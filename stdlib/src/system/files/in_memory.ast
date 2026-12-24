@@ -1,0 +1,163 @@
+/// Files without a disk, for tests: `files.in_memory`.
+
+import std/system/files/checking with checked
+import std/system/files/effect with
+  Files, number_of_file, number_of_walk, number_of_watch, numbered_file, numbered_walk,
+  numbered_watch
+import std/system/files/inner/disk
+import std/system/files/inner/memory
+import std/system/files/inner/trees
+import std/system/files/kinds with FileError, FileProblem, FileUse
+import std/system/paths
+
+/// Runs `body` with files in memory instead of a disk, for a test: `contents` has the path and the
+/// text of each one, and their folders are there too. They behave as files on a disk do, except
+/// that permissions forbid nothing, that a file is open until `close`, and that nothing waits: a
+/// watch ends when nothing changed since the last look, and `lock` fails if another open file has
+/// the lock. Each change is one second later than the one before.
+///
+/// What `body` does with a path of `failing`, or with something below it, fails with the problem
+/// that is there, so that a test sees what happens then: `failing: [("/work/out", NoSpace)]`.
+/// also: mock, fake, memfs
+pub(pkg) fn in_memory[T, E](
+  contents: Array[(String, String)] = [],
+  failing: Array[(String, FileProblem)] = [],
+  body: fn() -> T does (Files, E),
+) -> T does E {
+  if failing.is_empty() { return kept_in_memory(contents, body) }
+
+  with kept_in_memory(contents)
+  let check = fn(use: FileUse) {
+    match failing.find(fn(one) paths.is_inside(use.path, one.0)) {
+      Some((_, problem)) => Err(problem)
+      None => Ok(())
+    }
+  }
+  checked(check, body)
+}
+
+fn kept_in_memory[T, E](
+  contents: Array[(String, String)],
+  body: fn() -> T does (Files, E),
+) -> T does E {
+  let mut state = memory.with_files(contents)
+  let done = fn(result: Result[memory.Memory, FileError]) result.map(fn(next) { state = next })
+
+  let on_disk = fn(change: fn(disk.Disk) -> disk.Disk does Fail[FileError]) {
+    done(state.on_disk(change))
+  }
+
+  handle body() {
+    Files.open_file(path, mode) => {
+      let opened = done(state.open(path, mode))
+      resume(opened.map(fn(_) numbered_file(state.last())))
+    }
+
+    Files.replace_file(path, private) => {
+      let opened = done(state.replace(path, private))
+      resume(opened.map(fn(_) numbered_file(state.last())))
+    }
+
+    Files.read_part(file, count) => resume(state.read(number_of_file(file), count).map(fn(found) {
+      state = found.0
+      found.1
+    }))
+
+    Files.next_line(file) => {
+      let (next, line) = state.read_line(number_of_file(file))
+      state = next
+      resume(line)
+    }
+
+    Files.read_part_at(file, position, count) =>
+      resume(state.read_at(number_of_file(file), position, count))
+    Files.write_part(file, bytes) => resume(done(state.write(number_of_file(file), bytes)))
+
+    Files.write_part_at(file, position, bytes) => {
+      resume(done(state.write_at(number_of_file(file), position, bytes)))
+    }
+
+    Files.go_to(file, position) => resume(done(Ok(state.seek(number_of_file(file), position))))
+    Files.place_in(file) => resume(Ok(state.position(number_of_file(file))))
+    Files.resize(file, size) => resume(done(state.set_size(number_of_file(file), size)))
+    Files.sync_file(file) => resume(Ok(state.sync(number_of_file(file))))
+    Files.lock_file(file, kind) => resume(done(state.lock(number_of_file(file), kind)))
+
+    Files.lock_file_now(file, kind) => {
+      let (next, is_taken) = state.lock_now(number_of_file(file), kind)
+      state = next
+      resume(Ok(is_taken))
+    }
+
+    Files.unlock_file(file) => resume(done(Ok(state.unlock(number_of_file(file)))))
+    Files.file_info(file) => resume(Ok(state.file_info(number_of_file(file))))
+    Files.keep_file(file, _) => resume(done(state.keep(number_of_file(file))))
+
+    Files.close_file(file) => {
+      state = state.close(number_of_file(file))
+      resume(())
+    }
+
+    Files.info(path) => resume(state.disk_of().info(path, Through))
+    Files.link_info(path) => resume(state.disk_of().info(path, Itself))
+    Files.entries(path) => resume(state.disk_of().entries("list", path))
+    Files.create_folder(path) => resume(on_disk(fn(disk) disk.create_folder(path)?))
+    Files.create_link(path, to) => resume(on_disk(fn(disk) disk.create_link(path, to)?))
+    Files.create_hard_link(path, to) => resume(on_disk(fn(disk) disk.create_hard_link(path, to)?))
+    Files.read_link(path) => resume(state.disk_of().read_link(path))
+    Files.real_path(path) => resume(state.disk_of().real_path(path))
+    Files.move(from, to) => resume(on_disk(fn(disk) disk.move(from, to)?))
+    Files.copy_file(from, to, keep_dates) => resume(done(state.copy_file(from, to, keep_dates)))
+
+    Files.copy_tree(from, to, links, leave_out) => {
+      resume(on_disk(fn(disk) trees.copy(disk, from, to, links, leave_out)?))
+    }
+
+    Files.remove(path) => resume(on_disk(fn(disk) disk.remove(path)?))
+    Files.remove_all(path) => resume(on_disk(fn(disk) disk.remove_all(path)?))
+
+    Files.set_permissions(path, permissions) => {
+      resume(on_disk(fn(disk) disk.set_permissions(path, permissions)?))
+    }
+
+    Files.set_owner(path, user, group) => {
+      resume(on_disk(fn(disk) disk.set_owner(path, user, group)?))
+    }
+
+    Files.change_dates(path, changed, read) => {
+      resume(on_disk(fn(disk) disk.set_dates(path, changed, read)?))
+    }
+
+    Files.create_temporary_folder() => resume(state.create_temporary_folder().map(fn(made) {
+      state = made.0
+      made.1
+    }))
+
+    Files.folder(place) => resume(Ok(memory.folder(place)))
+    Files.space(path) => resume(state.space(path))
+
+    Files.start_walk(folder, leave_out, depth) => {
+      let begun = done(state.start_walk(folder, leave_out, depth))
+      let last = state.last()
+      resume(begun.map(fn(_) numbered_walk(last)))
+    }
+
+    Files.next_entry(walk) => {
+      let (next, found) = state.next_entry(number_of_walk(walk))
+      state = next
+      resume(found)
+    }
+
+    Files.start_watch(path, leave_out) => {
+      let begun = done(state.start_watch(path, leave_out))
+      let last = state.last()
+      resume(begun.map(fn(_) numbered_watch(last)))
+    }
+
+    Files.next_changes(watch) => {
+      let (next, changes) = state.next_changes(number_of_watch(watch))
+      state = next
+      resume(Ok(changes))
+    }
+  }
+}

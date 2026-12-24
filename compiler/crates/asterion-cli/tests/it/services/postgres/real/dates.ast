@@ -2,7 +2,7 @@
 
 import std/database with Database, DatabaseError, FromRow, Query, sql
 import std/database/postgres with Postgres
-import std/env with Env, EnvError
+import std/system/env with Env, EnvError
 import std/time with Date, LocalDateTime, Time, TimeError, TimeOfDay, Zone
 
 type Shift = {

@@ -26,7 +26,7 @@ import std/net/http/inner/frames with
 import std/net/http/inner/origins with is_from_another_site
 import std/net/http/sending with failed, prepared_call, usual_ways
 import std/net/http/streaming with go_on
-import std/random with Random
+import std/system/random with Random
 import std/time with Duration, duration
 
 /// What one side sends to the other.
@@ -181,7 +181,7 @@ pub fn accept[E](
 /// import std/async with Async
 /// import std/net/http with Http
 /// import std/net/http/socket with SocketError, SocketMessage
-/// import std/random with Random
+/// import std/system/random with Random
 ///
 /// fn first() -> Option[SocketMessage] does Http, Async, Random, Fail[SocketError] {
 ///   with chat = socket.connect("wss://chat.example.com/")?

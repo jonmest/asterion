@@ -9,8 +9,7 @@ use crate::files::foreign::page;
 use crate::files::run;
 use crate::program;
 
-const ROWS: &str = r#"import std/console with Console
-import std/foreign with IO
+const ROWS: &str = r#"import std/foreign with IO
 
 effect Counter { fn next() -> i32 }
 
@@ -44,7 +43,7 @@ fn the_row_of_a_foreign_function_names_the_effects_of_its_callbacks() {
                  and the effects of the functions that it passes to foreign code";
     assert!(outcome.errors.contains(extra), "{}", outcome.errors);
     assert!(
-        outcome.errors.contains("main.ast:11:75"),
+        outcome.errors.contains("main.ast:10:75"),
         "{}",
         outcome.errors
     );
@@ -52,14 +51,13 @@ fn the_row_of_a_foreign_function_names_the_effects_of_its_callbacks() {
                    supported yet";
     assert!(outcome.errors.contains(generic), "{}", outcome.errors);
     assert!(
-        outcome.errors.contains("main.ast:12:14"),
+        outcome.errors.contains("main.ast:11:14"),
         "{}",
         outcome.errors
     );
 }
 
 const SYSTEM: &str = r#"import std/time with Clock, Time
-import std/console with Console
 import std/foreign with IO
 
 extern "js" from "./page.js" {
@@ -107,8 +105,7 @@ fn callbacks_use_the_real_handlers_also_after_main_ended() {
     assert_eq!(node.status.code(), Some(0));
 }
 
-const FAILING: &str = r#"import std/console with Console
-import std/foreign with IO
+const FAILING: &str = r#"import std/foreign with IO
 
 extern "js" from "./page.js" {
   fn now(run: kept fn(String) -> Unit does (Console, Fail[String])) -> Unit does IO, Console, Fail[String]
@@ -169,8 +166,7 @@ fn a_failure_in_a_later_call_ends_the_program_as_at_the_end_of_main() {
     assert_eq!(node.status.code(), Some(1));
 }
 
-const ENDED: &str = r#"import std/console with Console
-import std/foreign with IO
+const ENDED: &str = r#"import std/foreign with IO
 
 effect Counter { fn next() -> i32 }
 
@@ -211,14 +207,13 @@ fn a_handler_of_the_program_does_not_answer_a_later_call() {
     assert_eq!(outcome.output, "now: 1\nmain is done\n");
     let message = "panic: `Counter` has no handler: foreign code called a function after `later` \
                    returned, and the handlers of the program around that call answer only while \
-                   it runs\n  src/main.ast:12 in count\n";
+                   it runs\n  src/main.ast:11 in count\n";
     assert_eq!(outcome.errors, message);
     assert_eq!(outcome.code, Some(101));
 }
 
 const WAITING: &str = r#"import std/async with Async
 import std/time with Duration
-import std/console with Console
 import std/foreign with IO
 
 extern "js" from "./page.js" {

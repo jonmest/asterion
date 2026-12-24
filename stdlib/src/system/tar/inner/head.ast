@@ -1,0 +1,173 @@
+/// The 512 bytes before each file in a tar file: POSIX.1-2017 `pax`, "ustar Interchange Format",
+/// with what GNU `tar` does differently.
+
+import std/system/tar/entry with TarError
+
+/// A head as it is written. A longer name and a larger size can come in a head before it.
+pub(pkg) type Head = {
+  name: Array[u8],
+  target: Array[u8],
+  permissions: u32,
+  size: u64,
+  seconds: i64,
+
+  /// What it is: `0` for a file, `5` for a folder, and so on.
+  kind: u8,
+}
+
+/// The size of a head, and of the blocks that the bytes of a file fill.
+pub(pkg) let block: usize = 512
+
+/// Reads a head. `None` for a block of zeros, which stands at the end.
+pub(pkg) fn read_head(bytes: Array[u8]) -> Option[Head] does Fail[TarError] {
+  // The sum is of all bytes, with spaces where it stands itself.
+  let mut sum = 0
+  let mut large = 0
+
+  for byte in bytes {
+    sum += byte.to_i64()
+    if byte > 127 { large += 1 }
+  }
+
+  if sum == 0 { return None }
+  for byte in bytes.slice(148, 156) {
+    sum += 32 - byte.to_i64()
+    if byte > 127 { large -= 1 }
+  }
+
+  // Old programs took bytes from 128 on for negative ones.
+  let said = number(bytes, 148, 8)?.try_to_i64()
+  if said != Some(sum) && said != Some(sum - large * 256) {
+    Fail.raise(TarError.NotTar("the check of a file in it is wrong"))
+  }
+
+  let first = text(bytes, 0, 100)
+  let prefix = text(bytes, 345, 155)
+  let is_posix = bytes.slice(257, 263) == [117, 115, 116, 97, 114, 0]
+
+  let name = if is_posix && !prefix.is_empty() {
+    prefix.push(47).concat(first)
+  } else {
+    first
+  }
+
+  Some(Head {
+    name,
+    target: text(bytes, 157, 100),
+    permissions: number(bytes, 100, 8)?.bit_and(0o777).to_u32(),
+    size: number(bytes, 124, 12)?,
+    seconds: number(bytes, 136, 12)?.try_to_i64().unwrap_or(0),
+    kind: bytes[156],
+  })
+}
+
+/// The bytes of a field until the first zero.
+fn text(bytes: Array[u8], at: usize, count: usize) -> Array[u8] {
+  bytes.slice(at, at + count).take_while(fn(byte) byte != 0)
+}
+
+/// The number in a field, in base 8, or in base 256 if its first bit is set, as GNU `tar` writes
+/// large ones. A negative one, which only a date can be, is 0.
+fn number(bytes: Array[u8], at: usize, count: usize) -> u64 does Fail[TarError] {
+  let field = bytes.slice(at, at + count)
+  let first = field[0]
+  let wrong = TarError.NotTar("a number in it is broken")
+
+  if first >= 128 {
+    if first == 255 { return 0 }
+    let rest = field.skip(1).fold(Some((first - 128).to_u64()), fn(sum: Option[u64], byte) {
+      sum.and_then(fn(sum) sum.try_mul(256)).and_then(fn(sum) sum.try_add(byte.to_u64()))
+    })
+    return rest.ok_or(wrong)?
+  }
+
+  let digits = field
+    .skip_while(fn(byte) byte == 32 || byte == 0)
+    .take_while(fn(byte) byte != 32 && byte != 0)
+
+  let mut value: u64 = 0
+  for digit in digits {
+    if digit < 48 || digit > 55 { Fail.raise(wrong) }
+    value = value * 8 + (digit - 48).to_u64()
+  }
+
+  value
+}
+
+/// The records of a head of the kind `x` or `g`: `21 path=a longer name\n`, whose number is the
+/// length of the whole record.
+pub(pkg) fn read_records(bytes: Array[u8]) -> Array[(String, Array[u8])] does Fail[TarError] {
+  let wrong = TarError.NotTar("a head for longer names is broken")
+  let mut records: Array[(String, Array[u8])] = []
+  let mut at: usize = 0
+
+  while at < bytes.len() {
+    let mut length: usize = 0
+    let mut place = at
+
+    while place < bytes.len() && bytes[place] != 32 {
+      let digit = bytes[place]
+      if digit < 48 || digit > 57 || length > bytes.len() {
+        Fail.raise(wrong)
+      }
+      length = length * 10 + (digit - 48).to_usize()
+      place += 1
+    }
+
+    let end = at + length
+    if end > bytes.len() || end < place + 3 || bytes[end - 1] != 10 {
+      Fail.raise(wrong)
+    }
+
+    let record = bytes.slice(place + 1, end - 1)
+    let sign = record.position(fn(byte) byte == 61).ok_or(wrong)?
+    let key = String.from_bytes(record.take(sign)).ok_or(wrong)?
+    if key.contains("\u{0}") { Fail.raise(wrong) }
+    records = records.push((key, record.skip(sign + 1)))
+    at = end
+  }
+
+  records
+}
+
+/// A name as `Files` writes it: bytes that are no UTF-8 are a zero character and two digits.
+pub(pkg) fn name_of(bytes: Array[u8]) -> String {
+  if let Some(name) = String.from_bytes(bytes) { return name }
+
+  let mut parts: Array[String] = []
+  let mut at: usize = 0
+
+  while at < bytes.len() {
+    let lengths: Array[usize] = [1, 2, 3, 4]
+    let found = lengths.filter_map(fn(length) {
+      if at + length > bytes.len() { return None }
+      String.from_bytes(bytes.slice(at, at + length))
+    }).first()
+
+    let part = found.unwrap_or_else(fn() {
+      let byte = bytes[at].to_usize()
+      "\u{0}${digits.skip(byte / 16).take(1)}${digits.skip(byte % 16).take(1)}"
+    })
+
+    at += found.map(fn(part) part.byte_len()).unwrap_or(1)
+    parts = parts.push(part)
+  }
+
+  parts.join("")
+}
+
+let digits: String = "0123456789abcdef"
+
+/// The bytes of a name that `name_of` gave.
+pub(pkg) fn bytes_of(name: String) -> Array[u8] {
+  let parts = name.split("\u{0}")
+  parts.skip(1).fold(parts[0].to_bytes(), fn(all, part) {
+    let byte = part
+      .take(2)
+      .chars()
+      .fold(0, fn(sum: usize, digit) {
+        sum * 16 + digits.chars().position(fn(other) other == digit).unwrap_or(0)
+      })
+    all.push((byte % 256).to_u8()).concat(part.skip(2).to_bytes())
+  })
+}

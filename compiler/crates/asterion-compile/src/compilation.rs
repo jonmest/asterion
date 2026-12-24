@@ -151,7 +151,7 @@ pub fn compile_packages(library: &Library, packages: Vec<Package>) -> Compilatio
 }
 
 /// Compiles a program as [`compile_packages`] does, with a function that reads the files for
-/// `std/packed` (PRG-54).
+/// `std/system/embed` (PRG-54).
 #[must_use]
 pub fn compile_with(
     library: &Library,
@@ -196,7 +196,7 @@ pub fn analyze(library: &Library, packages: Vec<Package>) -> Compilation {
     analyze_with(library, packages, &no_files)
 }
 
-/// The same as [`analyze`], with a function that reads the files for `std/packed`.
+/// The same as [`analyze`], with a function that reads the files for `std/system/embed`.
 #[must_use]
 pub fn analyze_with(
     library: &Library,

@@ -4,10 +4,10 @@
 /// server, and `orders_service`, which makes a service for `serve` of the handler that does the work.
 ///
 /// ```ml
-/// import std/time with Duration
-/// import std/env with Env
 /// import std/net/grpc with Target
 /// import std/net/grpc/health
+/// import std/system/env with Env
+/// import std/time with Duration
 ///
 /// fn main() {
 ///   if Env.args() == ["serve"] {

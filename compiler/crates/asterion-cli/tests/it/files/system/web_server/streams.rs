@@ -5,7 +5,6 @@ use super::basics;
 
 const PROGRAM: &str = r#"import std/async with Async, Publisher
 import std/time with Duration
-import std/console with Console
 import std/net/http with Http, HttpServer, HttpStream, Request, Response, Route
 import std/net/remote with Api, CallProblem, Feed
 import std/net/remote/calling

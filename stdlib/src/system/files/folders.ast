@@ -1,0 +1,144 @@
+/// Folders with all that is in them: walks, patterns, copies, sizes, and watching. Functions of
+/// `std/system/files`.
+
+import std/core/stream with Stream
+import std/system/files/effect with FileWalk, Files
+import std/system/files/kinds with FileChange, FileEntry, FileError, LinkRule
+import std/system/files/places with exists
+import std/system/paths
+import std/system/paths/inner/pattern with search
+
+/// The names in a folder, without the path, in the order of `Ord` for `String`.
+/// also: read_dir, readdir, list_files, listdir
+pub(pkg) fn list(folder: String) -> Array[String] does Files, Fail[FileError] {
+  Files.entries(folder)?.map(fn(entry) paths.name(entry.path))
+}
+
+/// Copies a folder with everything in it to `to`, with permissions and dates. If `to` is there
+/// already, it gets what is missing, and its files are replaced. Names that fit a pattern in
+/// `leave_out`, such as `.git` or `*.tmp`, are left out, and so are pipes, sockets, and devices.
+/// also: copytree, cp_r, copy_dir
+pub(pkg) fn copy_folder(
+  from: String,
+  to: String,
+  links: LinkRule = Kept,
+  leave_out: Array[String] = [],
+) -> Unit does Files, Fail[FileError] {
+  Files.copy_tree(from, to, links, leave_out)?
+}
+
+/// Everything below a folder, a folder before what is in it, and otherwise in the order of
+/// `entries`. Links are in it and are not followed, so the walk always ends and stays in the
+/// folder. Names that fit a pattern in `leave_out`, such as `.git` or `*.tmp`, are left out with
+/// all that is in them. With `depth: Some(1)`, it is only what is directly in the folder. Fails
+/// when it comes to a folder that cannot be read: `walk_results` goes on.
+/// also: walk_dir, list_recursive, rglob
+pub(pkg) fn walk(
+  folder: String,
+  leave_out: Array[String] = [],
+  depth: Option[usize] = None,
+) -> Stream[FileEntry, (Files, Fail[FileError])] {
+  walking(folder, leave_out, depth).map(fn(found) found?)
+}
+
+/// `walk` that does not stop at a folder that cannot be read: after the entry of the folder comes
+/// its error, and then what is behind it. If `folder` itself cannot be read, its error is all there
+/// is.
+/// also: each, onerror
+pub(pkg) fn walk_results(
+  folder: String,
+  leave_out: Array[String] = [],
+  depth: Option[usize] = None,
+) -> Stream[Result[FileEntry, FileError], Files] {
+  walking(folder, leave_out, depth)
+}
+
+/// Where a walk is.
+type Walking = Start | Below(FileWalk) | Over
+
+fn walking[E](
+  folder: String,
+  leave_out: Array[String],
+  depth: Option[usize],
+) -> Stream[Result[FileEntry, FileError], (Files, E)] {
+  let go_on = fn(walk) Files.next_entry(walk).map(fn(found) (found, Below(walk)))
+  let next = fn(walking) match walking {
+    Start => match Files.start_walk(folder, leave_out, depth) {
+      Ok(walk) => go_on(walk)
+      Err(error) => Some((Err(error), Over))
+    }
+    Below(walk) => go_on(walk)
+    Over => None
+  }
+  Stream.unfold(Start, next, fn(_) ())
+}
+
+/// The paths of the files that fit a pattern of `paths.matches`, in their order:
+/// `Files.find("src/**/*.md")`. Names that fit a pattern in `leave_out` are left out with all that
+/// is in them. A link counts if it leads to a file, and no folder is in the result.
+/// also: glob, search
+pub(pkg) fn find(
+  pattern: String,
+  leave_out: Array[String] = [],
+) -> Array[String] does Files, Fail[FileError] {
+  let { folder, depth, leave_out: hidden } = search(pattern)
+  if !exists(folder)? || Files.info(folder)?.kind != Folder {
+    return []
+  }
+
+  let mut found: Array[String] = []
+  for entry in walk(folder, leave_out: leave_out.concat(hidden), depth:)? {
+    let path = entry.path.strip_prefix("./").unwrap_or(entry.path)
+    if paths.matches(path, pattern) && is_file(entry) {
+      found = found.push(path)
+    }
+  }
+
+  found
+}
+
+fn is_file(entry: FileEntry) -> Bool does Files {
+  match entry.kind {
+    PlainFile => true
+    Link => Files.info(entry.path).map(fn(info) info.kind) == Ok(PlainFile)
+    Folder | Pipe | Socket | Device => false
+  }
+}
+
+/// The bytes in all files below a folder. A file with several paths counts once.
+/// also: du, dir_size
+pub(pkg) fn folder_size(folder: String) -> u64 does Files, Fail[FileError] {
+  let mut size: u64 = 0
+  let mut seen: Map[String, Unit] = Map.new()
+
+  for entry in walk(folder)? {
+    if entry.kind == PlainFile {
+      let info = Files.link_info(entry.path)?
+      if info.links == 1 || !seen.contains(info.id) { size += info.size }
+      if info.links > 1 { seen = seen.insert(info.id, ()) }
+    }
+  }
+
+  size
+}
+
+/// What changes in a folder and everything below it, or in a file. Each value has the changes that
+/// came soon after each other, so a program that saves a file is one value:
+/// `for changes in Files.watch("src", leave_out: ["*.tmp"])? { build() }`
+///
+/// It begins with this call and not with the loop, so that no change before the loop is lost, and
+/// ends when the folder is removed. If it cannot begin, that is the failure of the first value. A
+/// task that waits for the next changes can be cancelled. Links are not followed, and what the
+/// program changes itself counts too.
+/// also: notify, on_change
+pub(pkg) fn watch(
+  path: String,
+  leave_out: Array[String] = [],
+) -> Stream[Array[FileChange], (Files, Fail[FileError])] does Files {
+  // The watch is only in what the stream remembers, so it ends when the stream is closed.
+  Stream.unfold(
+    Files.start_watch(path, leave_out),
+    fn(begun) Files.next_changes(begun?)?.map(fn(changes) (changes, begun)),
+    fn(_) (),
+  )
+}

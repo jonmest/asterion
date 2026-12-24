@@ -3,10 +3,9 @@
 /// Run it with `asterion run examples/word_count -- --help`. A file that cannot be read gives an
 /// error on the standard error, and the exit code 1 after the other files are counted.
 
-import std/args with Program, Stop
-import std/console with StandardError
-import std/env with Env
-import std/files with Files
+import std/system/args with Program, Stop
+import std/system/env with Env
+import std/system/files with Files
 
 /// Counts the lines, words, and bytes of files, or of the standard input if there are none.
 type Options = {
@@ -22,7 +21,7 @@ type Options = {
 
 /// What the types do not say about the options.
 fn program() -> Program {
-  args.program("word_count")
+  Program.new("word_count")
     .short("lines", 'l')
     .short("words", 'w')
     .short("bytes", 'c')
@@ -65,7 +64,7 @@ fn format_line(counts: Counts, name: String, options: Options) -> String {
 
 /// Counts the files, and prints one line for each and a total. Without files, it counts the standard
 /// input. Gives the exit code 1 if a file cannot be read.
-fn count(options: Options) -> ExitCode does Console, StandardError, Files {
+fn count(options: Options) -> ExitCode does Console, Files {
   if options.files.is_empty() {
     print_line(format_line(count_text(Console.read_all()), "", options))
     return exit_code(0)
@@ -82,7 +81,7 @@ fn count(options: Options) -> ExitCode does Console, StandardError, Files {
         print_line(format_line(counts, path, options))
       }
       Err(error) => {
-        StandardError.print_line("word_count: ${error}")
+        Console.print_error("word_count: ${error}")
         code = exit_code(1)
       }
     }
@@ -92,7 +91,7 @@ fn count(options: Options) -> ExitCode does Console, StandardError, Files {
   code
 }
 
-fn main() -> ExitCode does Console, StandardError, Env, Files {
+fn main() -> ExitCode does Console, Env, Files {
   args.run(program(), count)
 }
 

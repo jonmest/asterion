@@ -402,7 +402,7 @@ fn system_effects_inside_the_types_of_public_declarations_are_noticed() {
     let cases = [
         (
             "Files",
-            "import std/files with Files\n\npub fn f() -> i32 { 1 }\n\
+            "import std/system/files with Files\n\npub fn f() -> i32 { 1 }\n\
              pub fn g() -> fn() -> String does Files { fn() -> String does Files { \"\" } }",
         ),
         (
@@ -412,7 +412,7 @@ fn system_effects_inside_the_types_of_public_declarations_are_noticed() {
         ),
         (
             "Files",
-            "import std/files with Files\n\npub fn f() -> i32 { 1 }\n\
+            "import std/system/files with Files\n\npub fn f() -> i32 { 1 }\n\
              pub let g: fn() -> String does Files = fn() -> String does Files { \"\" }",
         ),
         (
@@ -520,7 +520,7 @@ fn the_reasons_name_what_changed() {
 #[test]
 fn using_a_system_effect_for_the_first_time_is_listed() {
     let old = "pub fn f() -> i32 { 1 }";
-    let new = "import std/console with Console\n\npub fn f() -> i32 { 1 }\n\
+    let new = "pub fn f() -> i32 { 1 }\n\
                pub fn show() -> Unit does Console { Console.print_line(\"a\") }";
     let (number, reasons) = changes(old, new);
     assert_eq!(number, Number::Second);
@@ -532,7 +532,7 @@ fn using_a_system_effect_for_the_first_time_is_listed() {
         ]
     );
     // A private function shows nothing.
-    let hidden = "import std/console with Console\n\npub fn f() -> i32 { 1 }\n\
+    let hidden = "pub fn f() -> i32 { 1 }\n\
                   fn show() -> Unit does Console { Console.print_line(\"a\") }";
     assert_eq!(changes(old, hidden), (Number::Third, Vec::new()));
 }

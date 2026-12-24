@@ -133,20 +133,20 @@ fn a_function_of_another_module_is_written_with_the_module() {
             "pub fn wait() -> Unit { let _ = normali^ }\n",
             "paths.normalize"
         ),
-        "import std/paths\n\npub fn wait() -> Unit { let _ = paths.normalize }\n"
+        "import std/system/paths\n\npub fn wait() -> Unit { let _ = paths.normalize }\n"
     );
     // The module is there already.
-    let text = "import std/paths as places\n\npub fn wait() -> Unit { let _ = normali^ }\n";
+    let text = "import std/system/paths as places\n\npub fn wait() -> Unit { let _ = normali^ }\n";
     let changed = chosen_in(text, "places.normalize");
     assert!(
-        changed.starts_with("import std/paths as places\n\n"),
+        changed.starts_with("import std/system/paths as places\n\n"),
         "{changed}"
     );
     // The file calls functions of the module without it.
-    let text = "import std/paths with extension\n\npub fn wait() -> Unit {\n  let _ = extension\n  let _ = normali^\n}\n";
+    let text = "import std/system/paths with extension\n\npub fn wait() -> Unit {\n  let _ = extension\n  let _ = normali^\n}\n";
     let changed = chosen_in(text, "normalize");
     assert!(
-        changed.starts_with("import std/paths with extension, normalize\n"),
+        changed.starts_with("import std/system/paths with extension, normalize\n"),
         "{changed}"
     );
 }
@@ -161,14 +161,14 @@ fn what_follows_a_name_without_an_import_brings_it() {
     assert!(
         module
             .module("shop", "main")
-            .starts_with("import std/paths\n")
+            .starts_with("import std/system/paths\n")
     );
     let text = "pub fn read() -> String does Files { Files.read_te^ }\n";
     let effect = chosen(&World::file(text), "read_text");
     assert!(
         effect
             .module("shop", "main")
-            .starts_with("import std/files with Files\n")
+            .starts_with("import std/system/files with Files\n")
     );
 }
 

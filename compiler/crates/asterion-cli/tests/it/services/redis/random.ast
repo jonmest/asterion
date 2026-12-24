@@ -2,7 +2,7 @@
 //! replies. The arguments are the address, whose database is emptied, the first seed, and how many seeds.
 
 import std/database/redis with Redis, RedisError, Reply, cmd
-import std/env with Env
+import std/system/env with Env
 
 /// Numbers that look like chance, the same for the same seed.
 effect Chance { fn below(count: i64) -> i64 }

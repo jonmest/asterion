@@ -1,5 +1,4 @@
-import std/console with Console
-import std/files with FileError, Files
+import std/system/files with FileError, Files
 
 fn problem[T](result: Result[T, FileError]) -> String {
   match result {
@@ -11,37 +10,35 @@ fn problem[T](result: Result[T, FileError]) -> String {
 fn write() -> Unit does Files, Fail[FileError] {
   Files.create_folder("data/deep/er")?
   Files.create_folder("data/deep")?
-  files.opened("data/a.txt", Write, fn(file) file.write_text("old content that is longer")?)?
-  files.opened("data/a.txt", Write, fn(file) file.write_text("one\r\ntwo\n\nlast")?)?
-  files.opened("data/a.txt", Append, fn(file) {
-    Files.seek(file, 0)?
-    file.write_text("!")?
-  })?
-  files.opened("data/bytes", CreateNew, fn(file) {
-    Files.write(file, [0, 255, 10, 65])?
-    Files.seek(file, 0)?
-    Files.write(file, [7])?
-  })?
+  Files.open("data/a.txt", Write)?.write_text("old content that is longer")?
+  Files.open("data/a.txt", Write)?.write_text("one\r\ntwo\n\nlast")?
+  let file = Files.open("data/a.txt", Append)?
+  file.seek(0)?
+  file.write_text("!")?
+  let file = Files.open("data/bytes", CreateNew)?
+  file.write([0, 255, 10, 65])?
+  file.seek(0)?
+  file.write([7])?
 }
 
 fn read() -> Unit does Console, Files, Fail[FileError] {
   Console.print_line(files.read_text("data/a.txt")?.replace("\r", "R").replace("\n", "N"))
   let file = Files.open("data/a.txt", Read)?
-  defer Files.close(file)
-  while let Some(line) = Files.read_line(file)? { Console.print_line("[${line}]") }
-  Console.print_line("${Files.read(file, 4)?.len()} ${Files.read_line(file)? == None}")
-  Files.seek(file, 5)?
-  Console.print_line("${Files.read(file, 3)?.debug()} ${Files.read(file, 0)?.debug()}")
+  defer file.close()
+  while let Some(line) = file.read_line()? { Console.print_line("[${line}]") }
+  Console.print_line("${file.read(4)?.len()} ${file.read_line()? == None}")
+  file.seek(5)?
+  Console.print_line("${file.read(3)?.debug()} ${file.read(0)?.debug()}")
   Console.print_line(
-    "${Files.read_line(file)?.debug()} ${Files.read(file, 1)?.debug()} ${Files.read(file, 100)?.len()}",
+    "${file.read_line()?.debug()} ${file.read(1)?.debug()} ${file.read(100)?.len()}",
   )
   let bytes = Files.open("data/bytes", Read)?
-  defer Files.close(bytes)
-  Console.print_line("${Files.read(bytes, 100)?.debug()} ${problem(Files.read_line(bytes))}")
-  Files.seek(bytes, 0)?
-  Console.print_line(problem(Files.read_line(bytes)))
+  defer bytes.close()
+  Console.print_line("${bytes.read(100)?.debug()} ${problem(bytes.read_line())}")
+  bytes.seek(0)?
+  Console.print_line(problem(bytes.read_line()))
   Console.print_line(
-    "${Files.read_line(bytes)?.debug()} ${problem(files.read_text("data/bytes"))}",
+    "${bytes.read_line()?.debug()} ${problem(files.read_text("data/bytes"))}",
   )
 }
 
@@ -61,7 +58,7 @@ fn look() -> Unit does Console, Files, Fail[FileError] {
   Console.print_line("${Files.list("data")?.debug()}")
 }
 
-fn fail() -> Unit does Console, Files {
+fn fail() -> Unit does Console, Files, Fail[FileError] {
   Console.print_line(problem(Files.open("data/none.txt", Read)))
   Console.print_line(problem(Files.open("none/a.txt", Write)))
   Console.print_line(problem(Files.open("data", Read)))
@@ -75,19 +72,19 @@ fn fail() -> Unit does Console, Files {
   Console.print_line(problem(Files.move("none", "other")))
   Console.print_line(problem(Files.remove("none")))
   Console.print_line(
-    problem(files.opened("src/main.ast", Read, fn(file) Files.write(file, [1])?)),
+    problem(Files.open("src/main.ast", Read)?.write([1])),
   )
-  Console.print_line(problem(files.opened("data/w", Write, fn(file) Files.read(file, 1)?)))
-  Console.print_line(problem(files.opened("data/w", Append, fn(file) Files.read_line(file)?)))
+  Console.print_line(problem(Files.open("data/w", Write)?.read(1)))
+  Console.print_line(problem(Files.open("data/w", Append)?.read_line()))
 }
 
 fn main() -> Unit does Console, Files, Fail[FileError] {
   write()?
   read()?
-  fail()
+  fail()?
   Files.remove("data/w")?
   look()?
   let file = Files.open("src/main.ast", Read)?
-  Files.close(file)
-  let _ = Files.read(file, 1)?
+  file.close()
+  let _ = file.read(1)?
 }

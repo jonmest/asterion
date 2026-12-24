@@ -7,7 +7,6 @@ use crate::files::folder;
 
 const WAITING_EFFECT_HANDLER: &str = r#"import std/async with Async
 import std/time with Duration
-import std/console with Console
 
 effect Db { fn load(id: i32) -> String }
 
@@ -175,9 +174,7 @@ fn waiting_handler_for_application_effect_runs_with_real_runtime() {
 // [EFF-26]
 #[test]
 fn plain_handler_for_application_effect_stays_ordinary_javascript() {
-    let source = r#"import std/console with Console
-
-effect Db { fn load(id: i32) -> String }
+    let source = r#"effect Db { fn load(id: i32) -> String }
 
 fn find(id: i32) -> String does Db { Db.load(id) }
 
@@ -233,7 +230,6 @@ fn a_waiting_handler_that_nothing_calls_leaves_function_values_alone() {
     // Nothing calls `slow`, so its handler that waits makes no function value with `Db` a pair.
     let source = r#"import std/async with Async
 import std/time with Duration
-import std/console with Console
 
 effect Db { fn load(id: i32) -> String }
 
@@ -281,7 +277,6 @@ fn a_waiting_handler_for_one_type_argument_leaves_the_other_plain() {
     // Only `BoxCell[i32]` waits. `T.Item` is `String` here, so `read_item` stays ordinary.
     let source = r#"import std/async with Async
 import std/time with Duration
-import std/console with Console
 
 effect BoxCell[T] { fn read() -> T }
 

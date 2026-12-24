@@ -36,14 +36,12 @@
 
     | Part | Works in |
     |---|---|
-    | `std/args` | `native` |
     | `std/aws` | `native` |
-    | `std/compress/zip` | `native` |
     | `std/crypto` | `native` |
+    | `std/database` | `native` |
     | `std/encoding/compress` | `native` |
     | `std/dynamo` | `native` |
-    | `std/env` | `native` |
-    | `std/files` | `native` |
+    | `std/foreign` | `browser` |
     | `HttpServer` and `HttpStream` of `std/net/http` | `native` |
     | `std/net/http/around` | `native` |
     | `std/net/http/inner/frames` | `native` |
@@ -55,15 +53,19 @@
     | `std/net/kafka` | `native` |
     | `std/net/tcp` | `native` |
     | `std/objects` | `native` |
-    | `std/database` | `native` |
     | `std/observe/inspect` | `native` |
     | `std/oauth` | `native` |
-    | `std/process` | `native` |
     | `std/session` | `native` |
-    | `std/settings` | `native` |
+    | `std/system/args` | `native` |
+    | `std/system/env` | `native` |
+    | `std/system/files` | `native` |
+    | `std/system/processes` | `native` |
+    | `std/system/retry_env` | `native` |
+    | `std/system/settings` | `native` |
+    | `std/system/tar` | `native` |
+    | `std/system/zip` | `native` |
     | `std/web/page/browser` | `browser` |
     | `std/web/page/server` | `native` |
-    | `std/foreign` | `browser` |
     | Functions in `extern "js"` blocks (`[FFI-01]`) | `browser` |
 
     What `deriving (Remote)` writes for a service may use `HttpStream` in a package for both, because a page does not call it.

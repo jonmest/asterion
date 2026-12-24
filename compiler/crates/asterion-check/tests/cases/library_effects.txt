@@ -1,11 +1,9 @@
 //! file: lib
-import std/console with Console
 import std/time with Clock
 pub fn talk() -> Unit { Console.print_line("hi") }
 pub fn when() -> i64 { Clock.now().to_unix_millis() }
 //! file: main
 import lib
-import std/console with Console
 import std/time with Clock
 fn main() -> Unit does Console, Clock { lib.talk(); let _ = lib.when() }
 ----
@@ -18,12 +16,10 @@ import lib
 fn main() -> Unit { let _ = lib.run(fn() lib.read()) }
 ----
 //! file: lib
-import std/console with Console
 pub effect Log { fn write(text: String) -> Unit }
 pub fn log_and_print() -> Unit does Log { Log.write("a"); Console.print_line("b") }
 //! file: main
 import lib
-import std/console with Console
 fn main() -> Unit does Console { handle lib.log_and_print() { lib.Log.write(_) => resume(()) } }
 ----
 //! file: lib
@@ -40,11 +36,9 @@ fn main() -> Unit {
 }
 ----
 //! file: lib
-import std/console with Console
 pub fn cleanup() -> Unit { defer Console.print_line("done") }
 //! file: main
 import lib
-import std/console with Console
 fn main() -> Unit does Console { lib.cleanup() }
 ----
 //! file: lib
@@ -56,12 +50,10 @@ import std/time with Clock
 fn main() -> Unit does Clock { let _ = lib.started }
 ----
 //! file: lib
-import std/console with Console
 pub trait Greet { fn greet(self) -> Unit { Console.print_line("hi") } }
 impl Greet for i32 {}
 //! file: main
 import lib
-import std/console with Console
 fn main() -> Unit does Console { 1.greet() }
 ----
 //! file: lib

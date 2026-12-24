@@ -45,16 +45,15 @@ effect Notes {
 => 2:18 error[PRG-20] a function cannot be sent to another program; send the data that it would work on, and let the service run the code
    at `fn(String) -> Unit`
 
-import std/console with Console
 effect Notes {
   fn add(title: String) -> i32 does Console
   fn remove(id: i32) -> Unit does (Fail[String], Console)
   fn count() -> i32
 } deriving (Remote)
-=> 3:37 error[EFF-44] an operation can have only the effect `Fail`
+=> 2:37 error[EFF-44] an operation can have only the effect `Fail`
    at `Console`
    note: what it needs to do its work belongs to its handler
-=> 4:50 error[EFF-44] an operation can have only the effect `Fail`
+=> 3:50 error[EFF-44] an operation can have only the effect `Fail`
    at `Console`
    note: what it needs to do its work belongs to its handler
 

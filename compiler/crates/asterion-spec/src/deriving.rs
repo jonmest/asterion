@@ -31,7 +31,7 @@ const fn derived(name: &'static str, module: &'static str) -> Known {
 /// What the code that `deriving` writes names in each module.
 pub const WRITTEN: &[Written] = &[
     Written {
-        module: paths::ARGS,
+        module: paths::ARGS_READER,
         names: &[
             "Reader",
             "choice",
@@ -115,7 +115,7 @@ pub const WRITTEN: &[Written] = &[
         names: &["Http", "HttpError", "HttpStream", "Request", "Response"],
     },
     Written {
-        module: paths::PROPERTY,
+        module: paths::TESTING_ARBITRARY,
         names: &["Choices", "made", "variant"],
     },
     Written {

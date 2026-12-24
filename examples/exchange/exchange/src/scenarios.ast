@@ -5,7 +5,6 @@
 /// and reports every way it broke them.
 
 import std/async with Async
-import std/console with Console
 import std/time with Duration
 
 import checks

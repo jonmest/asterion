@@ -33,7 +33,7 @@ fn problems(package: Package) -> Vec<String> {
     program::problems(&compilation)
 }
 
-const FILES: &str = "import std/files with Files\n\n\
+const FILES: &str = "import std/system/files with Files\n\n\
                      pub fn there(path: String) -> Bool does Files {\n  \
                      Files.info(path).is_ok()\n}\n";
 
@@ -50,13 +50,13 @@ fn a_module_that_a_target_does_not_have_is_an_error_at_its_import() {
     assert_eq!(
         problems(package(&[Browser], &[], &[("lib", FILES)])),
         [
-            "lib.ast:1 error[PKG-03] `std/files` works only in native programs, and this module is for the browser"
+            "lib.ast:1 error[PKG-03] `std/system/files` works only in native programs, and this module is for the browser"
         ]
     );
     assert_eq!(
         problems(package(&[Native, Browser], &[], &[("lib", FILES)])),
         [
-            "lib.ast:1 error[PKG-03] `std/files` works only in native programs, and this module is for native programs and the browser"
+            "lib.ast:1 error[PKG-03] `std/system/files` works only in native programs, and this module is for native programs and the browser"
         ]
     );
 }

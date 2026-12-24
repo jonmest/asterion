@@ -51,7 +51,7 @@ fn a_program_uses_files_and_folders() {
     // Paths start at the folder that the program is started in.
     let output = command.arg("run").current_dir(&folder).output().unwrap();
     assert_eq!(String::from_utf8(output.stdout).unwrap(), WRITTEN.concat());
-    let errors = "panic: the file was closed\n  src/main.ast:92 in main\n";
+    let errors = "panic: the file was closed\n  src/main.ast:89 in main\n";
     assert_eq!(String::from_utf8(output.stderr).unwrap(), errors);
     assert_eq!(output.status.code(), Some(101));
     assert!(!folder.join("data/a.txt").exists());

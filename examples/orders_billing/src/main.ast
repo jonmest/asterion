@@ -2,8 +2,8 @@
 
 import std/async with Async
 import std/encoding with DecodeError
-import std/env with Env
 import std/net/kafka with Kafka, KafkaError, Message
+import std/system/env with Env
 
 import orders_events/events with OrderPlaced
 

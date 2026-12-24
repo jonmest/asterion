@@ -821,3 +821,97 @@ std/sqlite.{Sqlite connect in_memory} -> std/database/sqlite.*
 std/sqlite.{Options options} -> -   # parameters
 std/sqlite.Pool -> std/database/sqlite.SqlitePool
 std/sqlite.connect_with !> std/database/sqlite.connect   # parameters
+std/console.{Console print print_line} -> std/core.*
+std/console.Console.{print print_line} -> std/core/output.*
+std/console.Console.read_all -> std/core/output.read_all
+std/console.Console.is_terminal !> std/core/output.Console.terminal   # `Console.terminal(Output).is_some()`, and `Console.styled(text, Red)` for colors
+std/console.StandardError.print -> std/core/output.Console.write_error
+std/console.StandardError.print_line -> std/core/output.print_error
+std/console.StandardError.is_terminal !> std/core/output.Console.terminal   # `Console.terminal(Errors).is_some()`
+std/console.StandardError -> std/core.Console
+std/console.{Written collected} -> std/system/console.*
+std/env.{EnvError Env} -> std/system/env.*
+std/random.{Random between float pick text seeded} -> std/system/random.*
+std/random.{checked_between checked_text} -> -   # an `if` before it
+std/uuid.{Uuid UuidError parse} -> std/system/uuid.*
+std/uuid.new_random -> std/system/uuid.new
+std/packed.{text bytes} -> std/system/embed.*
+std/property.{Choices Arbitrary forall} -> std/testing.*
+std/property.{variant made} -> -   # only `deriving` needs it
+std/testing.assert_panics -> std/testing.*
+std/paths.{join parent name extension stem with_name with_extension parts is_absolute common is_inside inside matches shown normalize relative} -> std/system/paths.*
+std/paths/pattern.* -> -   # inside now
+std/files.{File FileMode FileKind FileEntry FileInfo FileError FileProblem FileChange ChangeKind LockKind LinkRule DiskSpace FileUse Files} -> std/system/files.*
+std/files.Place -> std/system/files.UserFolder
+std/files.{lines parts read_bytes read_text exists is_same list append_text copy set_dates copy_folder walk walk_results find folder_size watch absolute inside locked locked_now temporary_folder temporary_file in_memory checked only_reading} -> std/system/files.*
+std/files.write_text -> std/system/files/file.write_text
+std/files.save_text -> std/system/files.write_text
+std/files.save_bytes -> std/system/files.write_bytes
+std/files.save -> std/system/files.write
+std/files.opened !> std/system/files.open   # the file closes by itself: `let file = Files.open(path, Read)?`
+std/files.failing !> std/system/files.in_memory   # `files.in_memory(contents, failing: [(path, problem)])`
+std/files.{file number} -> -   # only the library handles `Files`
+std/files.{Walk Watch} -> -   # only the library handles `Files`
+std/files.Files.open -> std/system/files.open
+std/files.Files.read -> std/system/files/file.read
+std/files.Files.read_line -> std/system/files/file.read_line
+std/files.Files.read_at -> std/system/files/file.read_at
+std/files.Files.write -> std/system/files/file.write
+std/files.Files.write_at -> std/system/files/file.write_at
+std/files.Files.seek -> std/system/files/file.seek
+std/files.Files.position -> std/system/files/file.position
+std/files.Files.set_size -> std/system/files/file.set_size
+std/files.Files.sync -> std/system/files/file.sync
+std/files.Files.lock -> std/system/files/file.lock
+std/files.Files.lock_now -> std/system/files/file.lock_now
+std/files.Files.unlock -> std/system/files/file.unlock
+std/files.Files.file_info -> std/system/files/file.info
+std/files.Files.close -> std/system/files/file.close
+std/files.Files.keep !> std/system/files.write   # `files.write(path) { .. }` keeps the file at its end
+std/files/disk.* -> -   # inside now
+std/files/kinds.* -> -   # inside now
+std/files/memory.* -> -   # inside now
+std/files/trees.* -> -   # inside now
+std/compress/zip.Entry -> std/system/zip.ZipEntry
+std/compress/zip.Entry.packed -> std/system/zip.ZipEntry.packed_size
+std/compress/zip.{ZipError open open_file entries read extract pack} -> std/system/zip.*
+std/compress/zip.ZipError.Twice -> std/system/zip.ZipError.Repeated
+std/compress/zip.ZipError.NotThere -> std/system/zip.ZipError.Missing
+std/compress/zip.ZipError.Unknown -> std/system/zip.ZipError.Unsupported
+std/compress/zip.Archive -> std/system/zip.ZipArchive
+std/compress/zip.open_parts -> std/system/zip.open_with
+std/compress/zip.read_parts !> std/system/zip.read_stream   # gives a `Stream`
+std/compress/zip.pack_parts !> std/system/zip.create   # `with archive = zip.create(out)?`, and `archive.add_stream(..)?`
+std/process.{Destination Exit Finished Process ProcessError ProcessProblem Processes output started prints answered} -> std/system/processes.*
+std/process.ProcessProblem.TookTooLong -> std/system/processes.ProcessProblem.TimedOut
+std/process.Command -> std/system/processes.Command
+std/process.Command.{program arguments folder} -> std/system/processes/command.*
+std/process.Command.{variables input output errors most within} !> std/system/processes/command.new   # the parameters of `Command.new`; `most` is `most_bytes`
+std/process.command -> std/system/processes/command.new
+std/process.succeed !> std/system/processes.run   # gives nothing; `Processes.output` gives the text
+std/process.Processes.run -> std/system/processes.finish
+std/process.Processes.start -> std/system/processes/running.Processes.start
+std/process.Processes.stop -> std/system/processes/running.Processes.stop
+std/process.Processes.wait !> std/system/processes/running.wait   # `process.wait()?`
+std/process.Processes.end_input -> std/system/processes/running.end_input
+std/process.Processes.{read read_line} !> std/system/processes/running.output_stream   # `for line in process.output_stream().lines()? { }`
+std/process.Processes.write !> std/system/processes/running.input   # `process.input().write(bytes)?`
+std/process.write_text !> std/system/processes/running.input   # `process.input().write_text(text)?`
+std/process.Source -> -   # `process.output_stream()` and `process.error_stream()`
+std/process.Variables !> std/system/processes/command.new   # `Command.new(program, arguments, variables: ..)`
+std/process.{process number} -> -   # only the library handles `Processes`
+std/args.{Arguments Stop Program run parse value Reader} -> std/system/args.*
+std/args.{version short variable positional} -> std/system/args/program.*
+std/args.program -> std/system/args/program.new
+std/args.default !> std/system/args/program.default   # takes a value: `.default("size", 800)`, not "800"
+std/args.parse_with !> std/system/args.parse   # `variables:`
+std/args.{Variant Part Given Described} -> -   # inside now
+std/settings.Problem -> std/system/settings.SettingsProblem
+std/settings.{SettingsError default read} -> std/system/settings.*
+std/settings.new -> std/system/settings/sources.new
+std/settings.Sources -> std/system/settings.Settings
+std/settings.with_file -> std/system/settings.file
+std/settings.with_optional_file !> std/system/settings.file   # `optional: true`
+std/settings.with_text -> std/system/settings.text
+std/settings.with_env -> std/system/settings.env
+std/settings.with_args !> std/system/settings.args   # without the arguments

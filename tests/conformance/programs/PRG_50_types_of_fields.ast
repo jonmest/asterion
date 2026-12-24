@@ -3,8 +3,8 @@
 import std/core/decimal with Decimal
 import std/encoding with DecodeError
 import std/encoding/csv
+import std/system/uuid with Uuid
 import std/time with Date, Duration, LocalDateTime, Time, TimeOfDay
-import std/uuid with Uuid
 
 type Line = {
   item: String,

@@ -1,7 +1,7 @@
 // Files in memory, for tests of programs that use files.
 
-import std/files with FileEntry, FileError, Files
-import std/paths
+import std/system/files with FileEntry, FileError, FileProblem, FileUse, Files
+import std/system/paths
 
 fn shown[T](result: Result[T, FileError]) -> String {
   match result {
@@ -12,58 +12,68 @@ fn shown[T](result: Result[T, FileError]) -> String {
 
 test "a note is saved" {
   with files.in_memory([("a.txt", "old")])
-  Files.save_text("a.txt", "new")?
+  Files.write_text("a.txt", "new")?
   assert(Files.read_text("a.txt")? == "new")
   assert(Files.list(".")? == ["a.txt"])
 }
 
 test "the old notes stay when the disk is full" {
   with files.in_memory([("notes/a.txt", "old")])
-  let saved = files.failing("notes/a.txt", NoSpace) {
-    Files.save_text("notes/a.txt", "new")?
-  }
+  let is_full = fn(use: FileUse) if use.writes { Err(FileProblem.NoSpace) } else { Ok(()) }
+  let saved = files.checked(is_full) { Files.write_text("notes/a.txt", "new")? }
   assert(shown(saved) == "cannot open `notes/a.txt`: the disk is full")
   assert(Files.read_text("notes/a.txt")? == "old")
 }
 
+test "a path and all that is below it fail" {
+  with files.in_memory([("a", "1"), ("in/b", "2")], failing: [
+    ("in", NotAllowed),
+    ("full", NoSpace),
+  ])
+  assert(Files.read_text("a")? == "1")
+  assert(shown(Files.read_text("in/b")) == "cannot open `in/b`: there is no permission")
+  assert(shown(Files.write_text("full", "x")) == "cannot open `full`: the disk is full")
+  assert(shown(Files.write_text("fuller", "x")) == "fine")
+}
+
 test "a file is written, read by lines, and read in parts" {
   with files.in_memory([])
-  files.opened("a.txt", Write, fn(file) {
+  {
+    let file = Files.open("a.txt", Write)?
     file.write_text("one\r\ntwo\n\nlast")?
-    Files.seek(file, 0)?
+    file.seek(0)?
     file.write_text("O")?
-  })?
+  }
 
   Files.append_text("a.txt", "!")?
 
-  with file = files.opened("a.txt", Read)?
+  let file = Files.open("a.txt", Read)?
   let mut lines: Array[String] = []
 
-  while let Some(line) = Files.read_line(file)? {
+  while let Some(line) = file.read_line()? {
     lines = lines.push(line)
   }
 
   assert(lines == ["One", "two", "", "last!"])
-  assert(Files.read(file, 5)?.is_empty())
-  Files.seek(file, 1)?
-  assert(Files.read(file, 2)? == "ne".to_bytes())
+  assert(file.read(5)?.is_empty())
+  file.seek(1)?
+  assert(file.read(2)? == "ne".to_bytes())
   assert(shown(file.write_text("x")) == "cannot write `a.txt`: it was not opened for this")
-  assert(shown(Files.keep(file)) == "cannot keep `a.txt`: it was not opened for this")
 }
 
 test "an open file is still there after it was replaced and removed" {
   with files.in_memory([("a", "old")])
-  with file = files.opened("a", Read)?
-  Files.save_text("a", "new")?
+  let file = Files.open("a", Read)?
+  Files.write_text("a", "new")?
   Files.remove("a")?
-  assert(Files.read(file, 9)? == "old".to_bytes())
+  assert(file.read(9)? == "old".to_bytes())
   assert(!Files.exists("a")?)
 }
 
 test "a file that is not kept leaves no trace" {
   with files.in_memory([("a", "old")])
   let failed: Result[Unit, String] = attempt {
-    Files.save("a", fn(file) {
+    files.write("a", fn(file) {
       file.write_text("half")?
       Fail.raise("no more")
     })?
@@ -72,7 +82,7 @@ test "a file that is not kept leaves no trace" {
   assert(failed == Err("no more"))
   assert(Files.read_text("a")? == "old" && Files.list(".")? == ["a"])
 
-  Files.save("a", fn(file) {
+  files.write("a", fn(file) {
     file.write_text("whole")?
     assert(Files.read_text("a")? == "old")
   })?
@@ -93,7 +103,7 @@ test "operations fail as on a disk" {
   )
 
   assert(shown(Files.open("in", Read)) == "cannot open `in`: it is a folder")
-  assert(shown(Files.save_text("in", "x")) == "cannot open `in`: it is a folder")
+  assert(shown(Files.write_text("in", "x")) == "cannot open `in`: it is a folder")
   assert(shown(Files.open("a.txt", CreateNew)) == "cannot open `a.txt`: it exists already")
   assert(shown(Files.open("in", CreateNew)) == "cannot open `in`: it exists already")
   assert(shown(Files.list("a.txt")) == "cannot list `a.txt`: it is not a folder")
@@ -146,7 +156,7 @@ test "sizes, dates, and permissions" {
   assert(before.permissions == 0o644 && before.created == Some(before.changed))
   assert(Files.info(".")?.kind == Folder && Files.info(".")?.size == 0)
   Files.set_permissions("a", 0o755)?
-  Files.save_text("a", "changed")?
+  Files.write_text("a", "changed")?
   assert(Files.info("a")?.permissions == 0o755 && Files.info("b")?.permissions == 0o644)
   assert(Files.info("a")?.changed > before.changed)
 
@@ -171,8 +181,8 @@ test "a folder is walked, copied into, and removed" {
 }
 
 test "one closed folder does not end the walk" {
-  with files.in_memory([("a/1", ""), ("b/2", ""), ("b/.git/3", ""), ("c/4", "")])
-  with files.failing("b/", NotAllowed)
+  let there = [("a/1", ""), ("b/2", ""), ("b/.git/3", ""), ("c/4", "")]
+  with files.in_memory(there, failing: [("b/", NotAllowed)])
 
   let mut found: Array[String] = []
   for entry in Files.walk_results(".") {
@@ -204,7 +214,7 @@ test "names are left out with everything in them" {
 test "a folder and a file for a while" {
   with files.in_memory([])
   let gone = files.temporary_folder(fn(folder) {
-    Files.save_text(paths.join(folder, "a"), "a")?
+    Files.write_text(paths.join(folder, "a"), "a")?
     folder
   })?
   assert(!Files.exists(gone)?)

@@ -58,13 +58,13 @@ fn close_state[S, E](cell: Cell[Held[S]], close: fn(S) -> Unit does E) -> Unit d
 ///
 /// ```ml
 /// import std/core/stream with Stream
-/// import std/files with FileError, Files
+/// import std/system/files with FileError, Files
 ///
 /// fn lines(path: String) -> Stream[String, (Files, Fail[FileError])] {
 ///   Stream.new(
 ///     fn() Files.open(path, Read)?,
-///     fn(file) Files.read_line(file)?,
-///     fn(file) Files.close(file),
+///     fn(file) file.read_line()?,
+///     fn(file) file.close(),
 ///   )
 /// }
 /// ```

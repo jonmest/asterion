@@ -3,8 +3,8 @@
 import std/crypto with Key
 import std/net/http with HttpStream, Request, Response, Route
 import std/oauth/pretend with with_cookies_of
-import std/random with Random
 import std/session with Kept, Session, SessionStore, Settings
+import std/system/random with Random
 import std/time with Clock, Duration, Time, Zone
 
 /// The time, which a test moves on, and when somebody was signed out everywhere.

@@ -49,7 +49,7 @@ fn take(file: &OpenFile, kind: LockKind) -> Result<bool, Failed> {
     }
 }
 
-/// `Files.lock_now(file, kind)`.
+/// `Files.lock_file_now(file, kind)`.
 #[must_use]
 pub fn lock_now(file: u64, kind: u64) -> Pair {
     let kind = kind_of(kind);
@@ -57,7 +57,7 @@ pub fn lock_now(file: u64, kind: u64) -> Pair {
     with_file(file, work, |taken| results::ok_number(u64::from(taken)))
 }
 
-/// `Files.lock(file, kind)`. It looks again and again, because a thread that waits in the system
+/// `Files.lock_file(file, kind)`. It looks again and again, because a thread that waits in the system
 /// could not be stopped with its task.
 #[must_use]
 pub fn lock(file: u64, kind: u64) -> Pair {
@@ -82,7 +82,7 @@ fn take_shared(file: &Mutex<OpenFile>, kind: LockKind) -> Result<bool, Failed> {
     take(&file.lock().unwrap_or_else(PoisonError::into_inner), kind)
 }
 
-/// `Files.unlock(file)`.
+/// `Files.unlock_file(file)`.
 #[must_use]
 pub fn unlock(file: u64) -> Pair {
     let work = |file: &mut OpenFile| {

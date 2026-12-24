@@ -8,7 +8,7 @@ import std/async with Async, Scope, Task
 import std/net/http with HttpError, Request, Response
 import std/net/http/sending with exchange, failed, usual_ways
 import std/net/remote/calling
-import std/random with Random
+import std/system/random with Random
 import std/time with Duration
 import std/web/page/inner/effects with Event
 import std/web/page/inner/flow with Flow, Now, Story
@@ -144,7 +144,7 @@ fn noted(error: HttpError) -> HttpError {
 }
 
 fn random_id() -> String does Random {
-  random.text(16, "0123456789abcdef")
+  Random.text(16, "0123456789abcdef")
 }
 
 /// Starts and stops what the last draw wants and no longer wants.
@@ -216,5 +216,5 @@ fn heard_again(scope: local Scope[Runs], loop: Loop, now: Session) -> Loop does 
 /// as long, so that not all pages come back at the same moment after a service started again.
 fn pause_after(breaks: i32) -> Duration does Random {
   let shortest = (0..breaks.min(4)).fold(1000, fn(millis, _) millis * 2).min(15000)
-  Duration.millis((shortest + random.between(0, shortest)).to_i64())
+  Duration.millis((shortest + Random.between(0, shortest)).to_i64())
 }

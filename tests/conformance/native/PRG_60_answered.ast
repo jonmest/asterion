@@ -1,20 +1,20 @@
-//! Programs that `process.answered` plays: `[PRG-60]`.
+//! Programs that `processes.answered` plays: `[PRG-60]`.
 
-import std/process with Command, Exit, Finished, ProcessError, ProcessProblem, Processes
+import std/async with Async
+import std/system/processes with Command, Exit, Finished, ProcessError, ProcessProblem, Processes
 import std/testing with assert_panics
-import std/time with Duration
+import std/time with Clock, Duration
 
 /// The branches of a repository, without the mark of the current one.
 fn branches(folder: String) -> Array[String] does Processes, Fail[ProcessError] {
-  let git = process.command("git", ["branch"])
-  let text = process.output({ git with folder: Some(folder) })?
+  let text = Processes.output(Command.new("git", ["branch"], folder: Some(folder)))?
   text.lines().map(fn(line) line.replace("* ", "").trim())
 }
 
 /// Answers `git` and no other program.
 fn only_git(command: Command) -> Result[Finished, ProcessProblem] {
-  match (command.program, command.folder) {
-    ("git", Some("shop")) => Ok(process.prints("* main\n  other\n"))
+  match (command.program(), command.folder()) {
+    ("git", Some("shop")) => Ok(processes.prints("* main\n  other\n"))
     ("git", _) => {
       let errors = "fatal: not a git repository\n".to_bytes()
       Ok(Finished { exit: Code(128), output: [], errors })
@@ -24,69 +24,64 @@ fn only_git(command: Command) -> Result[Finished, ProcessProblem] {
 }
 
 test "the function sees the command, and the code its answer" {
-  let found = process.answered(only_git, fn() branches("shop"))
+  let found = processes.answered(only_git, fn() branches("shop"))
   assert(found == Ok(["main", "other"]))
 }
 
 test "another exit code than 0 is a failure with the error output" {
-  let found = process.answered(only_git, fn() branches("tmp"))
+  let found = processes.answered(only_git, fn() branches("tmp"))
   let Err(error) = found else { panic("it did not fail") }
   assert(error.problem == Failed { exit: Code(128), errors: "fatal: not a git repository\n" })
   let text = "`git` ended with the exit code 128: fatal: not a git repository"
   assert("${error}" == text)
 }
 
-test "run gives every exit code as a result" {
-  let finished = process.answered(only_git) { Processes.run(process.command("git", [])) }
+test "finish gives every exit code as a result" {
+  let finished = processes.answered(only_git) { Processes.finish(Command.new("git", [])) }
   assert(finished.map(fn(finished) finished.exit) == Ok(Code(128)))
 }
 
 test "output that is not text" {
   let answer: fn(Command) -> Result[Finished, ProcessProblem] =
     fn(_) Ok(Finished { exit: Code(0), output: [255], errors: [] })
-  let found = process.answered(answer) { process.output(process.command("cat", [])) }
+  let found = processes.answered(answer) { Processes.output(Command.new("cat", [])) }
   assert(found == Err(ProcessError { program: "cat", problem: NotText }))
 }
 
 /// Reads all that a started program gives.
 fn talk(command: Command) -> String does Processes, Fail[ProcessError] {
-  process.started(command, fn(running) {
-    running.write_text("one\n")?
-    Processes.end_input(running)
-    let first = Processes.read(running, Output, 2)?
-    let mut lines: Array[String] = []
-    while let Some(line) = Processes.read_line(running, Output)? {
-      lines = lines.push(line)
-    }
-    let ended = Processes.read(running, Output, 5)?
-    let error = Processes.read_line(running, Errors)?
-    "${first.debug()} ${lines.debug()} ${ended.len()} ${error.debug()} ${Processes.wait(running)}"
-  })?
+  with running = processes.started(command)?
+  running.input().write_text("one\n")?
+  running.end_input()
+  let lines = running.output_stream().lines().to_array()?.unwrap_or([])
+  let ended = running.output_stream().next()?
+  let error = running.error_stream().lines().next()?
+  "${lines.debug()} ${ended.debug()} ${error.debug()} ${running.wait()?}"
 }
 
-test "a program that is started is read in parts and lines" {
+test "a program that is started is read in lines" {
   let answer: fn(Command) -> Result[Finished, ProcessProblem] = fn(_) Ok(Finished {
     exit: Signal(15),
     output: "abc\r\n\nd".to_bytes(),
     errors: "e\n".to_bytes(),
   })
-  let text = process.answered(answer) { talk(process.command("server", [])) }
-  let expected = "[97, 98] [\"c\", \"\", \"d\"] 0 Some(\"e\") was ended by the signal SIGTERM"
+  let text = processes.answered(answer) { talk(Command.new("server", [])) }
+  let expected = "[\"abc\", \"\", \"d\"] None Some(\"e\") was ended by the signal SIGTERM"
   assert(text == Ok(expected))
 }
 
 test "a program that is not there cannot be started" {
-  let found = process.answered(only_git) { talk(process.command("gti", [])) }
+  let found = processes.answered(only_git) { talk(Command.new("gti", [])) }
   assert(found == Err(ProcessError { program: "gti", problem: NotFound }))
 }
 
 test "a process that was stopped is not used again" {
   let message = assert_panics {
-    process.answered(only_git) {
+    processes.answered(only_git) {
       let used: Result[Exit, ProcessError] = attempt {
-        let git = Processes.start(process.command("git", []))?
+        let git = Processes.start(Command.new("git", []))?
         Processes.stop(git)
-        Processes.wait(git)
+        git.wait()?
       }
       used
     }
@@ -95,12 +90,45 @@ test "a process that was stopped is not used again" {
   assert(message.contains("the process was stopped"))
 }
 
-test "what a command starts with" {
-  let command = process.command("git", ["log"])
-  assert(command.folder == None && command.variables == Added([]) && command.input == [])
-  assert(command.output == Kept && command.errors == Kept && command.within == None)
-  assert({ command with output: Shown } != { command with output: Dropped })
-  assert({ command with variables: Only([("A", "b")]) } != command)
+test "each program of a pipe is asked" {
+  let answer: fn(Command) -> Result[
+    Finished,
+    ProcessProblem,
+  ] = fn(command) match command.program() {
+    "yes" => Ok(Finished { exit: Signal(13), output: [], errors: "stopped\n".to_bytes() })
+    "bad" => Ok(Finished {
+      exit: Code(3),
+      output: "half".to_bytes(),
+      errors: "no\n".to_bytes(),
+    })
+    "none" => Err(NotFound)
+    _ => Ok(processes.prints(command.arguments().join(" ")))
+  }
+
+  with processes.answered(answer)
+  let echo = Command.new("echo", ["a", "b"])
+
+  // One that is ended because the next one reads no more did not fail.
+  let fine = Command.new("yes", []).pipe(echo)
+  assert(Processes.output(fine) == Ok("a b"))
+
+  let finished = Processes.finish(fine)?
+  assert(finished.exit == Code(0) && finished.errors == "stopped\n".to_bytes())
+
+  let wrong = Command.new("yes", []).pipe(Command.new("bad", [])).pipe(echo)
+  let failed: ProcessProblem = Failed { exit: Code(3), errors: "no\n" }
+  assert(Processes.run(wrong) == Err(ProcessError { program: "bad", problem: failed }))
+
+  assert(
+    Processes.finish(wrong)?.exit == Code(3) && Processes.finish(wrong)?.output == "a b".to_bytes(),
+  )
+
+  // The last one of a pipe has no next one.
+  let last = Processes.run(echo.pipe(Command.new("yes", [])))
+  assert(last.is_err())
+
+  let missing = Processes.run(echo.pipe(Command.new("none", [])))
+  assert(missing == Err(ProcessError { program: "none", problem: NotFound }))
 }
 
 /// The text of a problem of `git`.
@@ -115,7 +143,7 @@ test "the texts of problems" {
   let killed: ProcessProblem = Failed { exit: Signal(9), errors: "" }
   assert(shown(killed) == "`git` was ended by the signal SIGKILL")
   assert(shown(TooMuchOutput(10)) == "`git` was stopped after more than 10 bytes of output")
-  assert(shown(TookTooLong(Duration.seconds(2))) == "`git` was stopped after 2s")
+  assert(shown(TimedOut(Duration.seconds(2))) == "`git` was stopped after 2s")
   assert(shown(InputEnded) == "`git` reads no more input")
   assert(shown(NotText) == "the output of `git` is not text in UTF-8")
   assert(shown(Other("no memory")) == "`git`: no memory")
@@ -127,4 +155,38 @@ test "the texts of ends" {
   assert(texts[0] == "ended with the exit code 0")
   assert(texts[1] == "was ended by the signal SIGINT")
   assert(texts[4] == "was ended by the signal 31")
+}
+
+// The message of a program in other letters was empty before.
+test "errors that are no UTF-8 are still shown" {
+  let exit = Exit.Code(1)
+  let errors = "no caf".to_bytes().concat([233, 10])
+  with processes.answered(fn(_) Ok(Finished { exit, output: [], errors }))
+  let failed = Processes.run(Command.new("old", []))
+  assert(
+    failed.map_err(fn(error) "${error}") == Err("`old` ended with the exit code 1: no caf\u{fffd}"),
+  )
+}
+
+// [EFF-33]
+test "five programs at once take as long as one" {
+  let took = async.simulate {
+    with processes.answered(fn(_) {
+      Async.sleep(Duration.seconds(1))
+      Ok(processes.prints("main\n"))
+    })
+
+    let start = Clock.elapsed()
+    async.scope(fn(scope) {
+      for _ in 0..5 {
+        scope.spawn {
+          assert(Processes.output(Command.new("git", ["branch"])) == Ok("main\n"))
+        }
+      }
+    })
+
+    Clock.elapsed() - start
+  }
+
+  assert(took == Duration.seconds(1))
 }

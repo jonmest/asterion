@@ -1,7 +1,9 @@
 //! Other programs that a program of the native target runs (PRG-60): what it gets of them, and that
 //! none of them stays behind.
 
+use std::ffi::OsStr;
 use std::io::{BufRead, BufReader, Read};
+use std::os::unix::ffi::OsStrExt;
 use std::os::unix::process::ExitStatusExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdout, Command, Stdio};
@@ -16,11 +18,13 @@ folder: /usr
 only: A=1
 B=2
 added: 1 yes
+no name failed: `env`: `A=1;B` cannot be the name of a variable
 input: hello
 input that nobody reads: 
 both outputs: 300000 400000
 out
 shown: 0 0
+every exit code: Code(3) 3
 missing failed: there is no program `no-such-program`
 no program failed: the program `/etc/passwd` may not be run
 no folder failed: `pwd` cannot start in `/none`, which is not a folder
@@ -30,18 +34,34 @@ too much failed: `yes` was stopped after more than 1000 bytes of output
 too long failed: `/bin/sh` was stopped after 100ms
 no text failed: the output of `/bin/sh` is not text in UTF-8
 no terminal: 2
-talk: Some("zero") [111, 110] Some("e") Some("two") None ended with the exit code 0 true
+a zero character failed: `echo`: nul byte found in provided data
+a pipe: 1 apple, 2 pear
+two pipes: apple, pear
+the first input: olleh
+a pipe that ends early: y
+the middle failed: `/bin/sh` ended with the exit code 7: bad
+a missing one failed: there is no program `no-such-program`
+a pipe that is started: Some("apple") ended with the exit code 0
+a pipe that takes too long failed: `/bin/sh` was stopped after 100ms
+talk: Some("zero") Some("one") Some("two") None ended with the exit code 0 true
 errors: Some("a") ended with the exit code 4 Code(4)
+a signal that a program knows: Some("again") Code(5)
+waiting for much: Code(0) 300000
+waiting for too much failed: `/bin/sh` was stopped after more than 100000 bytes of output
+reading for too long failed: `/bin/sh` was stopped after 200ms
+waiting for too long failed: `/bin/sh` was stopped after 100ms
 tasks: 999900
+an argument: 72 e9
 cancelled: true, soon: true
 "#;
 
-// [PRG-60]
+// [PRG-60], [PRG-162], [PRG-163], [PRG-12]
 #[test]
 fn a_program_runs_others_and_talks_with_them() {
     let folder = commands::package("processes_ways", include_str!("processes/ways.ast"));
     let executable = commands::built(&folder, "processes_ways");
     let output = Command::new(executable)
+        .arg(OsStr::from_bytes(b"r\xe9"))
         .env("GIVEN", "yes")
         .env("ASTERION_CHECK_OBJECTS", "1")
         .output()
@@ -155,10 +175,10 @@ fn the_audit_says_that_a_package_can_start_programs() {
         &runner.join("asterion.toml"),
         "[package]\nname = \"runner\"\ntargets = [\"native\"]\n",
     );
-    let library = "import std/process with ProcessError, Processes
+    let library = "import std/system/processes with Command, ProcessError, Processes
 
 pub fn version() -> String does Processes, Fail[ProcessError] {
-  process.output(process.command(\"git\", [\"--version\"]))?
+  Processes.output(Command.new(\"git\", [\"--version\"]))?
 }
 ";
     folder::write(&runner.join("src/lib.ast"), library);

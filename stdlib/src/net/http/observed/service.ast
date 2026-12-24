@@ -8,7 +8,7 @@ import std/net/http/refusals with failed_answer, or_refused
 import std/observe/log with Field, Log
 import std/observe/metrics with Gauge, Histogram, Metrics
 import std/observe/trace with Ended, SpanContext, Trace
-import std/random with Random
+import std/system/random with Random
 import std/time with Clock, Duration
 
 /// Answers a request with `body`, and writes one entry `request` about it with the fields `method`,

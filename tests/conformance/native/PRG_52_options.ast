@@ -1,14 +1,14 @@
 // Options are a record. `parse` has no effect, so these tests need nothing.
 
-import std/args with Arguments, Program, Reader, Stop
-import std/console with StandardError
 import std/core/decimal with Decimal
-import std/env with Env, EnvError
+import std/system/args with Arguments, Program, Reader, Stop
+import std/system/console
+import std/system/env
 import std/testing with assert_panics
 
 /// Copies files.
 ///
-/// The help has only the first paragraph.
+/// The long help has this too.
 type Options = {
   /// Says what
   /// is copied.
@@ -36,12 +36,12 @@ type Options = {
 type Ask = Always | NeverAsk deriving (Arguments, Eq, Debug)
 
 fn program() -> Program {
-  args.program("copy")
+  Program.new("copy")
     .version("1.2")
     .short("verbose", 'v')
     .short("at_once", 'n')
     .short("without", 'w')
-    .default("at_once", "4")
+    .default("at_once", 4)
     .variable("at_once", "COPY_AT_ONCE")
     .variable("verbose", "COPY_VERBOSE")
     .default("ask", "never-ask")
@@ -148,19 +148,18 @@ test "one clear message says what is wrong" {
 
 test "variables come after arguments and before defaults" {
   let variables = [("COPY_AT_ONCE", "7"), ("COPY_VERBOSE", "1")]
-  let with_variables = fn(arguments) args.parse_with(program(), arguments, variables)
+  let with_variables = fn(arguments) args.parse(program(), arguments, variables: variables)
   let from_variables: Options = { usual with at_once: 7, verbose: true }
   assert(with_variables(["to"]) == Ok(from_variables))
   assert(with_variables(["to", "-n2"]) == Ok({ from_variables with at_once: 2 }))
-  let wrong: Result[Options, Stop] = args.parse_with(program(), ["to"], [("COPY_AT_ONCE", "many")])
+  let wrong: Result[Options, Stop] =
+    args.parse(program(), ["to"], variables: [("COPY_AT_ONCE", "many")])
   let expected = "`COPY_AT_ONCE` cannot be `many`: this is not a number"
   assert(wrong == Err(Wrong("${expected}\n`copy --help` shows what can be given")))
 }
 
 test "the help is made from the comments and the program" {
-  let expected = [
-    "Copies files.",
-    "",
+  let lines = [
     "Usage: copy [options] [<files>...] <folder>",
     "",
     "Arguments:",
@@ -174,12 +173,14 @@ test "the help is made from the comments and the program" {
     "  -w, --without <without>...    What to leave out.",
     "      --ask <always|never-ask>  When to ask. [default: never-ask]",
     "  -h, --help                    Shows this help.",
-    "      --version                 Shows the version.",
+    "  -V, --version                 Shows the version.",
   ]
 
-  assert(read(["--help"]) == Err(Help(expected.join("\n"))))
-  assert(read(["-nx", "-vh"]) == Err(Help(expected.join("\n"))))
-  assert(read(["--version"]) == Err(Version("copy 1.2")))
+  let short = ["Copies files.", ""].concat(lines)
+  let long = ["Copies files.", "", "The long help has this too.", ""].concat(lines)
+  assert(read(["--help"]) == Err(Help(long.join("\n"))))
+  assert(read(["-nx", "-vh"]) == Err(Help(short.join("\n"))))
+  assert(read(["--version"]) == Err(Version("copy 1.2")) && read(["-V"]) == read(["--version"]))
 }
 
 /// A type that is read from one text.
@@ -201,7 +202,7 @@ type Server = { at: Shared, name_: Option[String] } deriving (Arguments, Eq, Deb
 
 test "a record in a record adds its fields, and a type can read itself" {
   let read = fn(arguments: Array[String]) {
-    let read: Result[Server, Stop] = args.parse(args.program("server"), arguments)
+    let read: Result[Server, Stop] = args.parse(Program.new("server"), arguments)
     read
   }
   let expected = Server { at: Shared { host: "a", port: Port(80) }, name_: Some("b") }
@@ -229,7 +230,7 @@ test "a mistake in the description is a panic whatever the arguments are" {
   )
 
   let nested = assert_panics(fn() {
-    let read: Result[Nested, Stop] = args.parse(args.program("a"), [])
+    let read: Result[Nested, Stop] = args.parse(Program.new("a"), [])
     read
   })
 
@@ -241,37 +242,11 @@ test "a mistake in the description is a panic whatever the arguments are" {
 
 /// Runs the program with these arguments. Gives its exit code, its output, and its errors.
 fn started(arguments: Array[String]) -> (Bool, String, String) {
-  let mut output = ""
-  let mut errors = ""
-
-  let code = handle args.run(program(), fn(options: Options) {
+  let (code, { output, errors }) = console.collected {
+    with env.in_memory(args: arguments)
+    with options: Options = args.run(program())
     print_line(options.folder)
     exit_code(7)
-  }) {
-    Env.args() => resume(arguments)
-    Env.var(name) => resume(Err(EnvError.Missing(name)))
-
-    Console.print(text) => {
-      output = "${output}${text}"
-      resume(())
-    }
-
-    Console.print_line(text) => {
-      output = "${output}${text}\n"
-      resume(())
-    }
-
-    Console.is_terminal() => resume(false)
-    Console.read_line() => resume(None)
-    Console.read_all() => resume("")
-
-    StandardError.print_line(text) => {
-      errors = "${errors}${text}\n"
-      resume(())
-    }
-
-    StandardError.print(_) => resume(())
-    StandardError.is_terminal() => resume(false)
   }
 
   let is_expected = code == exit_code(if !errors.is_empty() {
@@ -290,4 +265,12 @@ test "`run` writes help to the output, and what is wrong to the standard error" 
   assert(started(["--version"]) == (true, "copy 1.2\n", ""))
   let wrong = "error: `<folder>` is missing\n`copy --help` shows what can be given\n"
   assert(started([]) == (true, "", wrong))
+}
+
+type Listed = { files: Array[String] } deriving (Arguments)
+
+test "as many arguments as `*` gives in a large folder" {
+  let names = (0..20000).to_array().map(fn(number) "photo ${number}.jpg")
+  let found: Result[Listed, Stop] = args.parse(Program.new("list").positional("files"), names)
+  assert(found.map(fn(found) found.files) == Ok(names))
 }

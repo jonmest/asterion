@@ -1,0 +1,7 @@
+/// A `Uuid` in HTML: its text. No module imports this one. A program gets it if it has both
+/// `std/text/html` and `std/system/uuid`.
+
+import std/system/uuid with Uuid
+import std/text/html with HtmlPart, ToHtml
+
+impl ToHtml for Uuid { fn to_html(self) -> HtmlPart { "${self}".to_html() } }

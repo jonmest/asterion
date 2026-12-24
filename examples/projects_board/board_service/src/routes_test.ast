@@ -4,8 +4,8 @@ import std/async with Async
 import std/crypto with Key
 import std/net/http with Http, HttpError, HttpStream, Request, Response
 import std/net/remote with Problem
-import std/random with Random
 import std/session
+import std/system/random with Random
 import std/time with Clock, Duration, Time, Zone
 
 import board_api with Board, Name, Password, Title

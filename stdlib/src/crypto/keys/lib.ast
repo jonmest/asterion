@@ -3,7 +3,7 @@
 ///
 /// ```ml
 /// import std/crypto/keys with PrivateKey
-/// import std/random with Random
+/// import std/system/random with Random
 ///
 /// fn main() -> Unit does Random, Console {
 ///   let key = PrivateKey.new(Ed25519)

@@ -1,7 +1,7 @@
 /// The files of a site.
 ///
 /// ```ml
-/// import std/files with Files
+/// import std/system/files with Files
 /// import std/net/http with HttpStream, Route
 /// import std/net/http/static
 ///
@@ -10,9 +10,9 @@
 /// }
 /// ```
 
-import std/files as disk with FileInfo, Files
 import std/net/http with HttpStream, Refusal, Request, Response, Route, media_type
 import std/net/http/inner/conditions with is_known, wanted
+import std/system/files as disk with FileInfo, Files
 
 /// Answers `Get` below `path` with the files in `folder`. The type of a file comes from its extension, and a path that
 /// ends with `/` is the file `index.html` there. A path that names no file, leaves the folder, has a step that starts
@@ -118,15 +118,15 @@ fn answer(
 
   let unsent = fn(reason: String) Unsent { path, reason }
   let file = Files.open(path, Read).map_err(fn(error) unsent("${error}"))?
-  defer Files.close(file)
-  Files.seek(file, first).map_err(fn(error) unsent("${error}"))?
+  defer file.close()
+  file.seek(first).map_err(fn(error) unsent("${error}"))?
 
   with out = http.stream_answer(kind, status:, headers: about.headers)
   let mut left = count
 
   while left > 0 {
     let most = left.min(65536).try_to_usize().unwrap_or(65536)
-    let part = Files.read(file, most).map_err(fn(error) unsent("${error}"))?
+    let part = file.read(most).map_err(fn(error) unsent("${error}"))?
     // The length was told already, so the answer is broken off.
     if part.is_empty() {
       Fail.raise(unsent("the file got shorter while it was sent"))

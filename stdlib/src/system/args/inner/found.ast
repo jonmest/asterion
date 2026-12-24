@@ -1,0 +1,271 @@
+/// Taking the words of a command line apart.
+
+import std/core/list with List
+import std/system/args/inner/completion with script, shells
+import std/system/args/inner/help_text with help
+import std/system/args/inner/level with Argument, Level, below, quoted
+import std/system/args/inner/words with listed, nearest
+import std/system/args/program with Program, Stop, content
+import std/system/args/reader with Word
+
+/// What the arguments have: those that are not read yet, the words, the commands, and the last command.
+pub(pkg) type Found = {
+  left: List[String],
+  /// The words, each with the field that gets it, the last one first.
+  words: List[(String, Word)],
+  commands: Array[String],
+  level: Level,
+}
+
+/// Takes the arguments apart, and gives those without a name to the fields for them.
+pub(pkg) fn found_in(
+  program: Program,
+  top: Level,
+  arguments: Array[String],
+) -> Found does Fail[Stop] {
+  let mut found = Found {
+    left: List.from_array(arguments),
+    words: [],
+    commands: [],
+    level: top,
+  }
+
+  let mut plain: Array[String] = []
+  let mut has_options = true
+
+  while let [argument, ..left] = found.left {
+    found = { found with left }
+    if has_options && argument == "--" {
+      has_options = false
+    } else if has_options && argument.starts_with("--") {
+      found = with_named(program, found, argument)?
+    } else if has_options && is_option(argument) {
+      found = with_letters(program, found, argument.skip(1))?
+    } else if found.level.commands.is_empty() {
+      plain = plain.push(argument)
+    } else {
+      found = with_command(program, found, argument)?
+    }
+  }
+
+  if found.level.needs_command {
+    let words = found.level.commands.map(fn(command) command.word)
+    wrong(found.level, "a command is missing: ${listed(words)}")
+  }
+
+  with_plain(found, plain)?
+}
+
+/// Whether an argument is an option: `-` alone is a value, and so is a negative number.
+fn is_option(argument: String) -> Bool {
+  match argument.take(2).chars() {
+    ['-', second] => !second.is_digit()
+    _ => false
+  }
+}
+
+/// Reads `--name` or `--name=value`, and the argument after it if that is the value.
+fn with_named(program: Program, found: Found, argument: String) -> Found does Fail[Stop] {
+  let (name, written) = match argument.skip(2).split_once("=") {
+    Some((name, text)) => (name, Some(text))
+    None => (argument.skip(2), None)
+  }
+
+  let options = found.level.arguments.filter(fn(argument) !argument.is_positional)
+  let has_version = content(program).version.is_some()
+
+  match options.find(fn(option) option.name == name) {
+    Some(option) => with_option(found, option, written)?
+    None if name == "help" => Fail.raise(Help(help(program, found.level, true)))
+    None if name == "version" && has_version => show_version(program)
+
+    None if name == "completions" && content(program).completes => {
+      show_completions(program, found, written)
+    }
+
+    None => {
+      let known = options.map(fn(option) option.name).push("help")
+      let known = if has_version { known.push("version") } else { known }
+      let hint = match nearest(name, known) {
+        Some(near) => ": did you mean `--${near}`?"
+        None => ""
+      }
+      wrong(found.level, "there is no option `--${name}`${hint}")
+    }
+  }
+}
+
+/// Reads the letters after a `-`: options without a value, and then perhaps one with its value.
+fn with_letters(program: Program, found: Found, letters: String) -> Found does Fail[Stop] {
+  let mut found = found
+  for (position, letter) in letters.chars().enumerate() {
+    match found.level.arguments.find(fn(argument) argument.letter == Some(letter)) {
+      Some(option) if option.kind.is_flag => found = with_value(found, option, "true")
+      Some(option) => {
+        let rest = letters.skip(position + 1)
+        let rest = rest.strip_prefix("=").unwrap_or(rest)
+        let written = if position + 1 == letters.char_len() { None } else { Some(rest) }
+        return with_option(found, option, written)?
+      }
+      None if letter == 'h' => Fail.raise(Help(help(program, found.level, false)))
+      None if letter == 'V' && content(program).version.is_some() => show_version(program)
+      None => wrong(found.level, "there is no option `-${letter}`")
+    }
+  }
+
+  found
+}
+
+/// Notes an option with the value that is written with it, or else with the next argument.
+fn with_option(found: Found, option: Argument, written: Option[String]) -> Found does Fail[Stop] {
+  match (option.kind.is_flag, written, found.left) {
+    (true, None, _) => with_value(found, option, "true")
+    (true, Some(_), _) => wrong(found.level, "`--${option.name}` takes no value")
+    (false, Some(text), _) => with_value(found, option, text)
+    (false, None, [next, ..left]) if !is_option(next) =>
+      with_value({ found with left }, option, next)
+    (false, None, [next, ..]) => wrong(
+      found.level,
+      "`--${option.name}` needs a value: if that is `${next}`, write `--${option.name}=${next}`",
+    )
+    (false, None, []) => wrong(found.level, "`--${option.name}` needs a value")
+  }
+}
+
+fn with_command(program: Program, found: Found, word: String) -> Found does Fail[Stop] {
+  let commands = found.level.commands
+  match commands.find(fn(command) command.word == word) {
+    Some(command) => {
+      // `checked_top` has looked at every command, so this one has no mistake.
+      let level = below(program, found.level, command).expect("a command without mistakes")
+      { found with commands: found.commands.push(command.name), level }
+    }
+
+    // `greet help add` is `greet add --help`.
+    None if word == "help" => with_command_for_help(program, found)
+
+    None => {
+      let words = commands.map(fn(command) command.word)
+      let hint = match nearest(word, words) {
+        Some(near) => ": did you mean `${near}`?"
+        None => ", only ${listed(words)}"
+      }
+      wrong(found.level, "there is no command `${word}`${hint}")
+    }
+  }
+}
+
+fn with_command_for_help(program: Program, found: Found) -> Never does Fail[Stop] {
+  let mut found = found
+  while let [word, ..left] = found.left {
+    if found.level.commands.is_empty() { break }
+    found = with_command(program, { found with left }, word)?
+  }
+  Fail.raise(Help(help(program, found.level, true)))
+}
+
+fn show_version(program: Program) -> Never does Fail[Stop] {
+  let { name, version, .. } = content(program)
+  Fail.raise(Version("${name} ${version.unwrap_or("")}"))
+}
+
+fn show_completions(
+  program: Program,
+  found: Found,
+  written: Option[String],
+) -> Never does Fail[Stop] {
+  let next = match found.left {
+    [next, ..] => Some(next)
+    [] => None
+  }
+
+  let shell = written.or(next).unwrap_or("")
+  match script(content(program).name, shell) {
+    Some(script) => Fail.raise(Completions(script))
+    None => wrong(
+      found.level,
+      "`--completions` needs the name of a shell: ${listed(shells)}",
+    )
+  }
+}
+
+fn with_value(found: Found, argument: Argument, text: String) -> Found {
+  let word = Word { text, from: quoted(argument) }
+  { found with words: [(argument.name, word), ..found.words] }
+}
+
+/// Gives the arguments without a name to the fields for them, in the order of the fields. Each
+/// field leaves enough for those after it that need one.
+fn with_plain(found: Found, plain: Array[String]) -> Found does Fail[Stop] {
+  let mut found = found
+  let mut left = plain
+  let positional = found.level.arguments.filter(fn(argument) argument.is_positional)
+  let is_needed = fn(argument: Argument) argument.kind.count == Once && argument.default.is_none()
+
+  for (position, argument) in positional.enumerate() {
+    let later = positional.skip(position + 1).count(is_needed)
+    let free = if left.len() > later { left.len() - later } else { 0 }
+
+    let wanted = if argument.kind.count == AnyNumber {
+      free
+    } else if is_needed(argument) {
+      left.len().min(1)
+    } else {
+      free.min(1)
+    }
+
+    for text in left.take(wanted) {
+      found = with_value(found, argument, text)
+    }
+
+    left = left.skip(wanted)
+  }
+
+  match left.first() {
+    Some(text) => wrong(found.level, "nothing takes the argument `${text}`")
+    None => found
+  }
+}
+
+/// The values with those from environment variables and the defaults, after a look at how many
+/// there are.
+pub(pkg) fn with_sources(
+  found: Found,
+  variables: Map[String, String],
+) -> Map[String, Array[Word]] does Fail[Stop] {
+  let named = found.words.reverse().to_array().group_by(fn(word) word.0)
+  let mut values = named.map_values(fn(words) words.map(fn(word) word.1))
+
+  for argument in found.level.arguments {
+    let given = values.get_or(argument.name, []).len()
+    let { is_flag, count, .. } = argument.kind
+
+    if given > 1 && count != AnyNumber && !is_flag {
+      wrong(
+        found.level,
+        "${quoted(argument)} is given ${given} times, and takes one value",
+      )
+    }
+
+    if given == 0 {
+      let variable = argument.variable.unwrap_or("")
+      let word = match (variables.get(variable), argument.default) {
+        (Some(text), _) => Some(Word { text, from: "`${variable}`" })
+        (None, Some(text)) => Some(Word { text, from: "the default of ${quoted(argument)}" })
+        (None, None) => None
+      }
+
+      match word {
+        Some(word) => values = values.insert(argument.name, [word])
+        None if count == Once => wrong(found.level, "${quoted(argument)} is missing")
+        None => ()
+      }
+    }
+  }
+
+  values
+}
+
+pub(pkg) fn wrong(level: Level, problem: String) -> Never does Fail[Stop] {
+  Fail.raise(Wrong("${problem}\n`${level.path} --help` shows what can be given"))
+}

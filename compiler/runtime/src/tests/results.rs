@@ -4,7 +4,7 @@
 use std::env;
 use std::time::{Duration, Instant};
 
-use asterion_runtime_panics::console::{self, Ending};
+use asterion_runtime_panics::console;
 use asterion_runtime_panics::failure;
 use asterion_runtime_values::text;
 
@@ -51,7 +51,7 @@ pub(crate) fn run(image: &Image) -> i32 {
 
 /// Writes a line of the results. If nobody can read them, no more tests run (PRG-11).
 fn say(line: &str) {
-    if let Err(lost) = console::print(line.as_bytes(), Ending::Line) {
+    if let Err(lost) = console::print(format!("{line}\n").as_bytes()) {
         failure::end_without_output(lost);
     }
 }

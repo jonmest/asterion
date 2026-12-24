@@ -3,7 +3,7 @@
 /// ```ml
 /// import std/database with Database, sql
 /// import std/database/postgres
-/// import std/env with Env
+/// import std/system/env with Env
 ///
 /// fn main() {
 ///   with postgres.connect(Env.var("DATABASE_URL")?, connections: 20)?

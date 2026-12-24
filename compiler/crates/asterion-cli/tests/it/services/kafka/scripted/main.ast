@@ -3,8 +3,8 @@
 
 import std/async with Async
 import std/encoding with DecodeError
-import std/env with Env
 import std/net/kafka with Kafka, KafkaError, Received
+import std/system/env with Env
 
 type Order = { id: i64 } deriving (Debug, Codec)
 

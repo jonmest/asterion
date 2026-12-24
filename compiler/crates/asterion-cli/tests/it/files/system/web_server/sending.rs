@@ -66,10 +66,9 @@ fn receive(stream: TcpStream, folder: &Path) -> Received {
 
 /// The program that sends two parts, and the second only when the raw server has the first.
 const SENDER: &str = r#"import std/async with Async
-import std/time with Duration
-import std/console with Console
-import std/files with Files
+import std/system/files with Files
 import std/net/http with Client, Request
+import std/time with Duration
 
 fn main() {
   let request = Request.new(Post, "/upload").with_header("content-type", "text/plain")

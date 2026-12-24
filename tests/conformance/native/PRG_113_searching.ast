@@ -1,0 +1,38 @@
+// `Files.find` looks only at the folders in which something can fit its pattern.
+
+import std/system/files with FileUse, Files
+
+/// The folder in which a search starts, and what it finds.
+fn searched(pattern: String) -> (String, Array[String]) {
+  with files.in_memory([
+    ("a/b.txt", ""),
+    ("a/.git/config", ""),
+    ("a/c/.git/config", ""),
+    ("a/c/d/e.txt", ""),
+    ("b/c/f", ""),
+    ("g.txt", ""),
+  ])
+
+  let mut looked: Array[String] = []
+  let note = fn(use: FileUse) {
+    looked = looked.push(use.path)
+    Ok(())
+  }
+
+  let found = files.checked(note) { Files.find(pattern)?.to_array() }
+  (looked.first().unwrap_or("nowhere"), found.unwrap_or(["it failed"]))
+}
+
+test "a search starts in the last folder that the pattern names" {
+  assert(searched("a/**/*.txt") == ("a", ["a/b.txt", "a/c/d/e.txt"]))
+  assert(searched("*.txt") == (".", ["g.txt"]))
+  assert(searched("a/b.txt") == ("a", ["a/b.txt"]))
+  assert(searched("{a,b/c}/*") == (".", ["a/b.txt", "b/c/f"]))
+}
+
+test "a hidden name is found only by a pattern that names one" {
+  assert(searched("a/**/*") == ("a", ["a/b.txt", "a/c/d/e.txt"]))
+  assert(searched("a/.git/*") == ("a/.git", ["a/.git/config"]))
+  assert(searched("a/*/.git/*") == ("a", ["a/c/.git/config"]))
+  assert(searched("**/config") == (".", []))
+}

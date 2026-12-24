@@ -2,8 +2,8 @@ import std/core/decimal with Decimal
 import std/database with Database, DatabaseError, FromRow, Migration, Query, sql
 import std/database/sqlite
 import std/encoding with Value
+import std/system/uuid with Uuid
 import std/time with Date, LocalDateTime, Time, TimeError, TimeOfDay
-import std/uuid with Uuid
 
 type Note = { id: i64, title: String, body: Option[String] } deriving (Eq, Debug, FromRow)
 

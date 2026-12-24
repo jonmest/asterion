@@ -338,7 +338,6 @@ fn c[E: NoFail](close: fn() -> Unit does E) -> Unit does Log, E { cleanup(close,
 fn d() -> i32 does Fail[String] { may_fail(fn() (), fn() Fail.raise("a"))? }
 fn e() -> Unit does Db { cleanup(fn() { let _ = Db.query("a") }, fn() ()) }
 ----
-import std/console with Console
 
 type Nothing = Unit
 
@@ -391,7 +390,7 @@ fn indexed_with_local_index(items: Array[i32], index: local usize) -> i32 { item
 ----
 fn main() { print_line("hi") }
 ----
-import std/random
+import std/system/random
 type Problem = | Closed
 impl Display for Problem { fn display(self) -> String { "closed" } }
 effect Store { fn load() -> i32 }

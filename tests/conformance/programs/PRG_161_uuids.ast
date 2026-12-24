@@ -1,0 +1,76 @@
+// UUIDs of both kinds, as text and as bytes.
+
+import std/encoding/json
+import std/system/random with Random
+import std/system/uuid with Uuid, UuidError
+import std/testing with forall
+import std/time with Clock, Time
+
+fn at[T, E](millis: i64, body: fn() -> T does (Clock, E)) -> T does E {
+  time.clock_at(Time.from_unix_millis(millis), body)
+}
+
+test "a new one is random and says that it is" {
+  let id = random.seeded(1) { Uuid.new() }
+  assert(id == random.seeded(1) { Uuid.new() })
+  assert(id != random.seeded(2) { Uuid.new() })
+  let groups = "${id}".split("-")
+  assert(groups.map(fn(group) group.char_len()) == [8, 4, 4, 4, 12])
+  assert(groups[2].starts_with("4") && ["8", "9", "a", "b"].contains(groups[3].take(1)))
+}
+
+test "version 7 begins with the time" {
+  // The example of RFC 9562, A.6: 2022-02-22T19:22:22Z.
+  let id = at(1645557742000) { random.seeded(1) { Uuid.v7() } }
+  assert("${id}".starts_with("017f22e2-79b0-7"))
+  let later = at(1645557742001) { random.seeded(2) { Uuid.v7() } }
+  assert(id < later && "${id}" < "${later}")
+}
+
+test "text is read again in small letters" {
+  let text = "0192F3C1-7c4e-7b0a-9d53-0c6a2b1e4f88"
+  let id = Uuid.parse(text)?
+  assert("${id}" == text.to_lower() && id.debug() == text.to_lower())
+  assert(json.encode(id) == "\"${id}\"")
+  assert(json.decode("\"${text}\"") == Ok(id))
+  assert(Uuid.parse("00000000-0000-0000-0000-000000000000") == Ok(Uuid.nil()))
+  assert(
+    "${Uuid.parse("ffffffff-ffff-ffff-ffff-ffffffffffff")?}"
+      == "ffffffff-ffff-ffff-ffff-ffffffffffff",
+  )
+}
+
+test "other text is refused" {
+  let good = "0192f3c1-7c4e-7b0a-9d53-0c6a2b1e4f88"
+  let others = [
+    "",
+    "0192f3c17c4e7b0a9d530c6a2b1e4f88",
+    "{${good}}",
+    " ${good}",
+    "${good}0",
+    good.replace("8", "g"),
+    good.replace("8", "é"),
+    "0192f3c-17c4e-7b0a-9d53-0c6a2b1e4f88",
+    "0192f3c1-7c4e-7b0a-9d53-0c6a2b1e4f8-",
+    "-".repeat(36),
+  ]
+
+  for text in others {
+    assert(Uuid.parse(text) == Err(UuidError { text }))
+  }
+}
+
+test "the bytes are those of the text" {
+  let id = Uuid.parse("00010203-0405-0607-0809-0a0b0c0d0eff")?
+  assert(id.to_bytes() == [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 255])
+  assert(Uuid.from_bytes(id.to_bytes()) == Some(id))
+  assert(Uuid.from_bytes([1, 2]) == None)
+}
+
+test "any 16 bytes are the same after text and back" {
+  forall(fn(seed: u64) {
+    let bytes = random.seeded(seed) { Random.bytes(16) }
+    let id = Uuid.from_bytes(bytes).unwrap_or(Uuid.nil())
+    assert(id.to_bytes() == bytes && Uuid.parse("${id}") == Ok(id))
+  })
+}

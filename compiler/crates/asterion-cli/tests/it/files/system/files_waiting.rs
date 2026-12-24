@@ -27,9 +27,8 @@ fn run_in(folder: &Path) -> Output {
 }
 
 const LARGE_READ: &str = r#"import std/async with Async
+import std/system/files with FileError, Files
 import std/time with Clock, Duration
-import std/console with Console
-import std/files with FileError, Files
 
 fn main() -> Unit does Async, Clock, Console, Files, Fail[FileError] {
   async.scope(fn(scope) {
@@ -78,7 +77,6 @@ fn a_task_keeps_printing_while_another_reads_a_large_file() {
 
 const WAITING_INPUT: &str = r#"import std/async with Async
 import std/time with Clock, Duration
-import std/console with Console
 
 fn main() -> Unit does Async, Clock, Console {
   Console.print_line("ready")
@@ -163,7 +161,6 @@ fn a_task_keeps_printing_while_another_waits_for_a_line() {
 
 const END_WITH_INPUT: &str = r#"import std/async with Async
 import std/time with Clock, Duration
-import std/console with Console
 
 fn main() -> Unit does Async, Clock, Console {
   let result = async.timeout(Duration.millis(30), fn() Console.read_line())
@@ -217,18 +214,17 @@ fn the_program_ends_when_main_ends_while_input_is_still_awaited() {
 }
 
 const TWO_WRITES: &str = r#"import std/async with Async
-import std/console with Console
-import std/files with FileError, Files
+import std/system/files with FileError, Files
 
 fn main() -> Unit does Async, Console, Files, Fail[FileError] {
   let first = "A".repeat(200000)
   let second = "B".repeat(250000)
   async.scope(fn(scope) {
     scope.spawn(fn() {
-      files.opened("one.txt", Write, fn(file) file.write_text(first)?)?
+      Files.open("one.txt", Write)?.write_text(first)?
     })
     scope.spawn(fn() {
-      files.opened("two.txt", Write, fn(file) file.write_text(second)?)?
+      Files.open("two.txt", Write)?.write_text(second)?
     })
   })?
   let one = files.read_text("one.txt")?
@@ -251,16 +247,10 @@ fn two_tasks_write_two_files_and_both_are_whole() {
 const FILE_SYSTEM: &str = include_str!("../file_system.ast");
 
 fn wait_file_system(folder: &Path) -> Output {
-    let source = FILE_SYSTEM
-        .replacen(
-            "import std/console with Console\n",
-            "import std/async with Async\nimport std/console with Console\n",
-            1,
-        )
-        .replace(
-            "fn main() -> Unit does Console, Files, Fail[FileError] {",
-            "fn main() -> Unit does Async, Console, Files, Fail[FileError] {",
-        );
+    let source = format!("import std/async with Async\n{FILE_SYSTEM}").replace(
+        "fn main() -> Unit does Console, Files, Fail[FileError] {",
+        "fn main() -> Unit does Async, Console, Files, Fail[FileError] {",
+    );
     fs::write(folder.join("src/main.ast"), source).unwrap();
     run_in(folder)
 }
@@ -279,12 +269,12 @@ fn the_existing_file_program_behaves_the_same_with_both_handlers() {
     );
     assert_eq!(
         String::from_utf8(sync.stderr.clone()).unwrap(),
-        "panic: the file was closed\n  src/main.ast:92 in main\n"
+        "panic: the file was closed\n  src/main.ast:89 in main\n"
     );
     // The other program has one more import.
     assert_eq!(
         String::from_utf8(waited.stderr.clone()).unwrap(),
-        "panic: the file was closed\n  src/main.ast:93 in main\n"
+        "panic: the file was closed\n  src/main.ast:90 in main\n"
     );
     assert_eq!(sync.status.code(), waited.status.code());
     assert_eq!(waited.status.code(), Some(101));
@@ -295,9 +285,7 @@ fn the_existing_file_program_behaves_the_same_with_both_handlers() {
     );
 }
 
-const ASKED: &str = r#"import std/console with Console
-
-fn main() -> Unit does Console {
+const ASKED: &str = r#"fn main() -> Unit does Console {
   Console.print("Lines: ")
   while let Some(line) = Console.read_line() {
     if line == "stop" { break }
@@ -310,16 +298,10 @@ fn main() -> Unit does Console {
 "#;
 
 fn waiting_asked() -> String {
-    ASKED
-        .replacen(
-            "import std/console with Console\n",
-            "import std/async with Async\nimport std/console with Console\n",
-            1,
-        )
-        .replace(
-            "fn main() -> Unit does Console {",
-            "fn main() -> Unit does Async, Console {",
-        )
+    format!("import std/async with Async\n\n{ASKED}").replace(
+        "fn main() -> Unit does Console {",
+        "fn main() -> Unit does Async, Console {",
+    )
 }
 
 // [PRG-11], [EFF-26]
@@ -349,7 +331,6 @@ fn the_existing_console_program_behaves_the_same_with_both_handlers() {
 
 const BROWSER: &str = r#"import std/async with Async
 import std/time with Duration
-import std/console with Console
 
 fn main() -> Unit does Async, Console {
   let line = Console.read_line()
@@ -384,9 +365,8 @@ fn there_is_no_console_input_in_a_browser() {
 }
 
 const CANCEL_FILE: &str = r#"import std/async with Async
+import std/system/files with FileError, Files
 import std/time with Clock, Duration
-import std/console with Console
-import std/files with FileError, Files
 
 fn main() -> Unit does Async, Clock, Console, Files, Fail[FileError] {
   Console.print_line("start")
@@ -453,4 +433,59 @@ fn a_line_that_comes_after_a_cancelled_wait_is_for_the_next_one() {
         assert_eq!(rest, "one\ntwo\nthree\n", "{target}");
         assert!(child.wait().unwrap().success());
     }
+}
+
+const CHECKED: &str = r#"import std/async with Async
+import std/system/files with FileError, Files
+import std/time with Clock, Duration
+
+fn take_turns() -> Unit does Async, Files, Console, Fail[FileError] {
+  let first = Files.open("lock", ReadWrite)?
+  first.lock(Alone)?
+  with scope = async.scope
+  scope.spawn(fn() {
+    let second = Files.open("lock", ReadWrite)?
+    print_line("the second waits")
+    second.lock(Alone)?
+    print_line("the second has it")
+    second.close()
+  })
+  Async.sleep(Duration.millis(200))
+  print_line("the first lets go")
+  first.close()
+}
+
+fn look() -> Unit does Async, Files, Console, Fail[FileError] {
+  Files.create_folder("in")?
+  let changes = Files.watch("in")
+  with scope = async.scope
+  scope.spawn(fn() {
+    let found = changes.next()?.unwrap_or([])
+    print_line("${found.len()} change")
+  })
+  Async.sleep(Duration.millis(200))
+  Files.write_text("in/a.txt", "a")?
+}
+
+fn main() -> Unit does Async, Clock, Console, Files, Fail[FileError] {
+  with files.checked(fn(_) Ok(()))
+  let result = async.timeout(Duration.seconds(20), fn() {
+    take_turns()?
+    look()?
+  })?
+  print_line("${result.is_some()}")
+}
+"#;
+
+// While one task waited for the lock or a change, no other task could use any file.
+// [PRG-13], [EFF-33]
+#[test]
+fn a_task_that_waits_with_a_checked_file_keeps_no_other_waiting() {
+    let folder = write_program("system_files_waiting_checked", CHECKED);
+    let ran = run_in(&folder);
+    assert_eq!(String::from_utf8(ran.stderr).unwrap(), "");
+    assert_eq!(
+        String::from_utf8(ran.stdout).unwrap(),
+        "the second waits\nthe first lets go\nthe second has it\n1 change\ntrue\n"
+    );
 }

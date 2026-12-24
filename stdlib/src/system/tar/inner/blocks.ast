@@ -1,0 +1,143 @@
+/// The bytes of a tar file that come in parts of any size, taken in pieces of the size that is
+/// wanted.
+
+import std/core/stream with Stream
+import std/system/tar/entry with TarError
+import std/system/zip/inner/state with State
+
+/// Where reading is. The entries and the bytes of each one go on with the same source.
+pub(pkg) opaque type Blocks[E] = { bytes: Stream[Array[u8], E], state: State[Position] }
+
+/// The bytes of `part` from `at` on were not used yet.
+type Position = {
+  part: Array[u8],
+  at: usize,
+
+  /// How many bytes of the file belong to it, and how many more fill its last block.
+  left: u64,
+  filling: u64,
+
+  /// Which file it is.
+  file: u64,
+
+  /// How many bytes were taken.
+  count: u64,
+}
+
+pub(pkg) fn new[E](bytes: Stream[Array[u8], E]) -> Blocks[E] {
+  Blocks {
+    bytes,
+    state: State.new(Position { part: [], at: 0, left: 0, filling: 0, file: 0, count: 0 }),
+  }
+}
+
+/// The next bytes, at least one and at most `most`, or `None` at the end.
+fn some[E](blocks: Blocks[E], most: u64) -> Option[Array[u8]] does E {
+  let position = blocks.state.take()
+  let mut part = position.part
+  let mut at = position.at
+
+  // What fails or is cancelled while it waits leaves nothing behind that could be read twice.
+  blocks.state.put({ position with part: [], at: 0 })
+
+  while at == part.len() {
+    let Some(next) = blocks.bytes.next() else { return None }
+    part = next
+    at = 0
+  }
+
+  let there = part.len() - at
+  let count = most.min(there.to_u64()).try_to_usize().unwrap_or(there)
+
+  let taken = if at == 0 && count == part.len() {
+    part
+  } else {
+    part.slice(at, at + count)
+  }
+
+  let position = blocks.state.take()
+  blocks.state.put({ position with
+    part,
+    at: at + count,
+    count: position.count + count.to_u64(),
+  })
+
+  Some(taken)
+}
+
+/// Exactly `count` bytes, or `None` if there are none at all any more.
+pub(pkg) fn exactly[E](
+  blocks: Blocks[E],
+  count: usize,
+) -> Option[Array[u8]] does Fail[TarError], E {
+  let mut bytes: Array[u8] = []
+  while bytes.len() < count {
+    match some(blocks, (count - bytes.len()).to_u64()) {
+      Some(part) => bytes = bytes.concat(part)
+      None if bytes.is_empty() => return None
+      None => Fail.raise(TarError.NotTar("it ends in the middle"))
+    }
+  }
+  Some(bytes)
+}
+
+/// Goes to the next file, and gives its number.
+pub(pkg) fn begin[E](blocks: Blocks[E], size: u64) -> u64 {
+  let position = blocks.state.take()
+  let file = position.file + 1
+  blocks.state.put({ position with left: size, filling: (512 - size % 512) % 512, file })
+  file
+}
+
+/// Passes over what is left of a file and of its last block.
+pub(pkg) fn leave[E](blocks: Blocks[E]) -> Unit does Fail[TarError], E {
+  let position = blocks.state.take()
+  blocks.state.put({ position with left: 0, filling: 0, file: position.file + 1 })
+
+  // One after the other: together they can be more than a number can say.
+  for size in [position.left, position.filling] {
+    let mut left = size
+    while left > 0 {
+      let part = some(blocks, left).ok_or(TarError.NotTar("it ends in the middle"))?
+      left -= part.len().to_u64()
+    }
+  }
+}
+
+/// The next bytes of the file with a number, or `None` at its end.
+pub(pkg) fn of_file[E](blocks: Blocks[E], file: u64) -> Option[Array[u8]] does Fail[TarError], E {
+  let position = blocks.state.take()
+  blocks.state.put(position)
+  if position.file != file {
+    panic("the bytes of a file in a tar file can only be read before the next file")
+  }
+  if position.left == 0 { return None }
+
+  let part = some(blocks, position.left).ok_or(TarError.NotTar("it ends in the middle"))?
+  let after = blocks.state.take()
+  blocks.state.put({ after with left: after.left - part.len().to_u64() })
+  Some(part)
+}
+
+/// Reads to the end of the source and forgets it, so that a check at its end is not passed over.
+pub(pkg) fn to_the_end[E](blocks: Blocks[E]) -> Unit does E {
+  while let Some(_) = blocks.bytes.next() {}
+}
+
+pub(pkg) fn close[E](blocks: Blocks[E]) -> Unit does E {
+  blocks.bytes.close()
+}
+
+/// `of_file` for the file that was begun last.
+pub(pkg) fn of_this_file[E](blocks: Blocks[E]) -> Option[Array[u8]] does Fail[TarError], E {
+  let position = blocks.state.take()
+  blocks.state.put(position)
+  of_file(blocks, position.file)?
+}
+
+/// Whether nothing was read yet.
+pub(pkg) fn is_new[E](blocks: Blocks[E]) -> Bool {
+  let position = blocks.state.take()
+  blocks.state.put(position)
+  position.count == 0
+}

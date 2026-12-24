@@ -11,8 +11,6 @@ import std/encoding with DecodeError
 import std/encoding/json
 import std/encoding/proto
 import std/encoding/proto/well_known with Any
-import std/env with EnvError
-import std/files with FileError, FileProblem
 import std/net/grpc with Code, Status
 import std/net/http with Header, HttpError, HttpProblem, Response
 import std/net/http/events with EventError
@@ -24,10 +22,12 @@ import std/net/urls with Url
 import std/oauth with OAuthError
 import std/objects with ObjectError
 import std/observe/inspect with InspectError
-import std/process with ProcessError, ProcessProblem
+import std/system/env with EnvError
+import std/system/files with FileError, FileProblem
+import std/system/processes with ProcessError, ProcessProblem
+import std/system/uuid with Uuid
 import std/text/regex with Regex
 import std/time with Duration, Time
-import std/uuid with Uuid
 
 /// What each failure says: `"again"` if it can be tried again, `"later"` if it is temporary only, and
 /// `"no"`.
@@ -237,7 +237,7 @@ test "events and sockets that broke" {
 test "the machine of the program" {
   let problems: Array[ProcessProblem] = [
     NotFound,
-    TookTooLong(Duration.seconds(1)),
+    TimedOut(Duration.seconds(1)),
     Failed { exit: Code(1), errors: "no" },
     NotText,
   ]

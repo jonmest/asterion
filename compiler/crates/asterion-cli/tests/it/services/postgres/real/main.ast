@@ -6,9 +6,9 @@ import std/core/decimal with Decimal
 import std/database with Database, DatabaseError, FromRow, Migration, Query, sql
 import std/database/postgres with Postgres
 import std/encoding with Value
-import std/env with Env, EnvError
+import std/system/env with Env, EnvError
+import std/system/uuid with Uuid
 import std/time with Clock, Duration, Time
-import std/uuid with Uuid
 
 type Everything = {
   small: i16,

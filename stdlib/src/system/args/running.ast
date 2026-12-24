@@ -1,0 +1,83 @@
+/// Reading the arguments of a program: functions of `std/system/args`.
+
+import std/system/args/inner/completion with candidates
+import std/system/args/inner/found with found_in, with_sources, wrong
+import std/system/args/inner/level with Level, checked_top
+import std/system/args/program with Program, Stop, content
+import std/system/args/reader with Arguments, Given, Reader, shape_of
+import std/system/env with Env
+
+/// What a program can end with: `Unit`, which is the exit code 0, or an `ExitCode`.
+pub(pkg) trait ToExitCode {
+  fn to_exit_code(self) -> ExitCode
+}
+
+impl ToExitCode for Unit { fn to_exit_code(self) -> ExitCode { exit_code(0) } }
+impl ToExitCode for ExitCode { fn to_exit_code(self) -> ExitCode { self } }
+
+/// The variable that a shell sets when it asks what can come next. Its value is the name of the
+/// shell.
+let asking: String = "ASTERION_COMPLETE"
+
+/// Reads the arguments that the program was started with, and runs `body` with what they say. If
+/// they are wrong, it writes why to the standard error and gives the exit code 2, and for `--help`
+/// and `--version` it writes the text to the standard output and gives 0. `body` gives nothing, or
+/// an exit code.
+/// also: main, parse_args
+pub(pkg) fn run[T: Arguments, R: ToExitCode, E](
+  program: Program,
+  body: fn(T) -> R does E,
+) -> ExitCode does Env, Console, E {
+  let reader: Reader[T] = T.reader()
+  if let Ok(shell) = Env.var(asking) {
+    let offered = candidates(program, level_of(program, reader), Env.args(), shell)
+    if !offered.is_empty() { print_line(offered) }
+    return exit_code(0)
+  }
+
+  let mut variables: Array[(String, String)] = []
+  for setting in content(program).settings {
+    if let FromVariable(name) = setting.what {
+      if let Ok(text) = Env.var(name) {
+        variables = variables.push((name, text))
+      }
+    }
+  }
+
+  match parse(program, Env.args(), variables:) {
+    Ok(options) => body(options).to_exit_code()
+    Err(Help(text)) | Err(Version(text)) | Err(Completions(text)) => {
+      print_line(text)
+      exit_code(0)
+    }
+    Err(Wrong(text)) => {
+      Console.print_error("error: ${text}")
+      exit_code(2)
+    }
+  }
+}
+
+/// Reads arguments as `run` does, without any effect, for a test. `variables` are those of the
+/// environment.
+pub(pkg) fn parse[T: Arguments](
+  program: Program,
+  arguments: Array[String],
+  variables: Array[(String, String)] = [],
+) -> T does Fail[Stop] {
+  let reader: Reader[T] = T.reader()
+  let found = found_in(program, level_of(program, reader), arguments)?
+  let values = with_sources(found, Map.from_array(variables))?
+  match reader.read_from(Given { values, commands: found.commands, here: Below }) {
+    Ok(value) => value
+    Err(problem) => wrong(found.level, problem)
+  }
+}
+
+fn level_of[T](program: Program, reader: Reader[T]) -> Level {
+  match checked_top(program, shape_of(reader)) {
+    Ok(top) => top
+    Err(mistake) => {
+      panic("the options of `${content(program).name}` are described wrongly: ${mistake}")
+    }
+  }
+}

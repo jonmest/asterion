@@ -286,7 +286,7 @@ impl<'program> Checker<'program, '_> {
     }
 
     /// The function `name` in the module of its own of a type. That module can have the name of the
-    /// type by chance, as `std/settings` for the `Settings` of `std/session`, so the function has to
+    /// type by chance, as `std/system/settings` for the `Settings` of `std/session`, so the function has to
     /// be about the type.
     // [MOD-19]
     fn own_function(&self, ty: TyId, name: Symbol) -> Option<ItemId> {

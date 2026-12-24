@@ -28,8 +28,9 @@ impl Debug for Target {
 /// TLS. Nothing connects before the first call, and all calls to a server share its connections.
 ///
 /// `headers` go with each call. A call that sends one message and gets one may take as long as `within`.
-/// One with a stream takes as long as its messages come: use `async.timeout` around it. `certificate` is for a server that asks who calls. A message with more
-/// than `most_bytes` is refused, and `compresses` makes large ones smaller with gzip.
+/// One with a stream takes as long as its messages come: use `async.timeout` around it. `certificate`
+/// is for a server that asks who calls. A message with more than `most_bytes` is refused, and
+/// `compresses` makes large ones smaller with gzip.
 ///
 /// ```ml
 /// import std/time with Duration

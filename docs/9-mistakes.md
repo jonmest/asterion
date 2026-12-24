@@ -53,7 +53,7 @@ To look at a value while you search for a mistake, use `echo(value)`, which need
 Wrong:
 
 <!-- with
-import std/files with FileError, Files
+import std/system/files with FileError, Files
 -->
 <!-- wrong: EFF-19 -->
 ```ml
@@ -65,7 +65,7 @@ fn lines(path: String) -> Array[String] does Files, Fail[FileError] {
 A call that can fail gives a `Result`: `Ok` with the value, or `Err` with the problem. `?` after it takes the value out, and passes the failure on to whoever called. The type of the function has to say that, with `Fail` after `does`:
 
 <!-- with
-import std/files with FileError, Files
+import std/system/files with FileError, Files
 -->
 ```ml
 fn lines(path: String) -> Array[String] does Files, Fail[FileError] {
@@ -76,7 +76,7 @@ fn lines(path: String) -> Array[String] does Files, Fail[FileError] {
 Or look at the `Result`, and nothing has to be said:
 
 <!-- with
-import std/files with Files
+import std/system/files with Files
 -->
 ```ml
 fn lines_or_none(path: String) -> Array[String] does Files {
@@ -94,7 +94,7 @@ A `?` can also be missing in a block. `within(limit) { send(mail) }` gives a `Re
 Wrong:
 
 <!-- with
-import std/files with FileError, Files
+import std/system/files with FileError, Files
 fn first_name() -> String does Files, Fail[FileError] {
   Files.read_text("names.txt")?.lines().first().unwrap_or("nobody")
 }
@@ -109,7 +109,7 @@ test "the first name is found" {
 A test reaches nothing outside of the program, so that it gives the same result everywhere. Put a handler around the code. The library has one for each of its effects:
 
 <!-- with
-import std/files with FileError, Files
+import std/system/files with FileError, Files
 fn first_name() -> String does Files, Fail[FileError] {
   Files.read_text("names.txt")?.lines().first().unwrap_or("nobody")
 }

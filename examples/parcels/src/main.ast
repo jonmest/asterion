@@ -3,9 +3,9 @@
 
 import std/async with Async
 import std/encoding/proto
-import std/env with Env
 import std/net/grpc with Status, Target
 import std/net/grpc/health
+import std/system/env with Env
 
 import carrier
 import grpc_extras

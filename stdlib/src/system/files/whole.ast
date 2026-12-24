@@ -1,0 +1,116 @@
+/// Whole files: reading, replacing, and copying them. Functions of `std/system/files`.
+
+import std/core/stream with Stream
+import std/system/files/effect with Files
+import std/system/files/file with File, keep, open, replace
+import std/system/files/kinds with FileError, FileMode
+
+/// The lines of a file without their line ends, for a file of any size:
+/// `for line in Files.lines("server.log")? { ... }`
+/// also: read_lines, readlines
+pub(pkg) fn lines(path: String) -> Stream[String, (Files, Fail[FileError])] {
+  Stream.new(fn() open(path, Read)?, fn(file) file.read_line()?, fn(file) file.close())
+}
+
+/// The bytes of a file in parts of at most `size` bytes, for a file of any size.
+/// also: chunks, read_chunks
+pub(pkg) fn parts(
+  path: String,
+  size: usize = 65536,
+) -> Stream[Array[u8], (Files, Fail[FileError])] {
+  if size == 0 { panic("a part of a file has at least one byte") }
+
+  let next = fn(file) {
+    let part = file.read(size)?
+    if part.is_empty() { None } else { Some(part) }
+  }
+  Stream.new(fn() open(path, Read)?, next, fn(file) file.close())
+}
+
+/// The whole content of a file.
+/// also: read, read_file
+pub(pkg) fn read_bytes(path: String) -> Array[u8] does Files, Fail[FileError] {
+  let mut all: Array[u8] = []
+  for part in parts(path, size: 1048576)? { all = all.concat(part) }
+  all
+}
+
+/// The whole content of a file. Fails with `NotText` if it is not UTF-8.
+/// also: read, read_file, read_to_string, slurp
+pub(pkg) fn read_text(path: String) -> String does Files, Fail[FileError] {
+  let mut texts: Array[String] = []
+  let mut rest: Array[u8] = []
+  let error = FileError { path, tried: "read", problem: NotText }
+
+  // A part at a time, so that no large array of bytes is kept.
+  for part in parts(path)? {
+    let (text, left) = String.from_part(rest.concat(part)).ok_or(error)?
+    texts = texts.push(text)
+    rest = left
+  }
+
+  if !rest.is_empty() { Fail.raise(error) }
+  texts.join("")
+}
+
+/// Replaces the whole file at `path` with text in UTF-8, or creates it. With `private: true`, only
+/// the user can ever read it. See `files.write`.
+pub(pkg) fn write_text(
+  path: String,
+  text: local String,
+  private: Bool = false,
+) -> Unit does Files, Fail[FileError] {
+  write_bytes(path, text.to_bytes(), private:)?
+}
+
+/// Replaces the whole file at `path` with bytes, or creates it. With `private: true`, only the user
+/// can ever read it. See `files.write`.
+pub(pkg) fn write_bytes(
+  path: String,
+  bytes: Array[u8],
+  private: Bool = false,
+) -> Unit does Files, Fail[FileError] {
+  with file = write(path, private:)?
+  file.write(bytes)?
+}
+
+/// Replaces the whole file at `path`, or creates it, with what `body` writes to the file that it
+/// gets. A crash, or a failure of `body`, leaves the whole old file, and nobody ever sees a part of
+/// the new one. So small pieces are written together, and many of them take no longer than a few
+/// large ones. The new file has the permissions of the old one. With `private: true`, only the user
+/// can read and write it, as a file with a key or a token needs it.
+pub(pkg) fn write[T, E](
+  path: String,
+  private: Bool = false,
+  body: fn(File) -> T does (Files, E),
+) -> T does Files, Fail[FileError], E {
+  let file = replace(path, private)?
+  defer file.close()
+  let result = body(file)
+  keep(file)?
+  result
+}
+
+/// Writes text in UTF-8 at the end of the file at `path`, and creates the file if needed. With
+/// `private: true`, only the user can read and write the file, also one that is there already.
+/// also: append
+pub(pkg) fn append_text(
+  path: String,
+  text: local String,
+  private: Bool = false,
+) -> Unit does Files, Fail[FileError] {
+  let mode: FileMode = if private { Private(Append) } else { Append }
+  open(path, mode)?.write_text(text)?
+}
+
+/// Copies the file at `from` to `to`, and replaces a file there, whose permissions stay. A new file
+/// has the permissions of the one at `from`. As with `write`, a crash or a failure leaves the whole
+/// old file or the whole new one. With `keep_dates: true`, the copy is as old as the file.
+/// also: cp, copy2
+pub(pkg) fn copy(
+  from: String,
+  to: String,
+  keep_dates: Bool = false,
+) -> Unit does Files, Fail[FileError] {
+  Files.copy_file(from, to, keep_dates)?
+}

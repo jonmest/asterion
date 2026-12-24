@@ -1,0 +1,76 @@
+/// What a test needs of `Console`: what a function wrote, and what it reads.
+///
+/// ```ml
+/// import std/system/console
+///
+/// fn greet() -> Unit does Console {
+///   let name = Console.ask("Who are you?").unwrap_or("nobody")
+///   print_line("Hello, ${name}!")
+/// }
+///
+/// test "a person is greeted" {
+///   let (_, written) = console.collected(input: "Ada\n") { greet() }
+///   assert(written.output == "Hello, Ada!\n" && written.errors == "Who are you? ")
+/// }
+/// ```
+
+import std/core/output with Terminal
+import std/core/stream/text_lines with text
+
+/// What a function wrote to the standard output and to the standard error. Bytes that are no UTF-8
+/// are `U+FFFD` here.
+pub type Written = { output: String, errors: String } deriving (Eq, Debug)
+
+/// Runs `body` for a test, and gives its result and what it wrote. It reads `input` as its standard
+/// input. Nothing leads to a terminal, or with `columns: Some(80)` all of it to one that has this
+/// many and shows colors.
+/// also: capture, capsys
+pub fn collected[T, E](
+  input: String = "",
+  columns: Option[usize] = None,
+  body: fn() -> T does (Console, E),
+) -> (T, Written) does E {
+  let mut output: Array[u8] = []
+  let mut errors = ""
+  let mut input = input.to_bytes()
+
+  let next_line = fn() {
+    if input.is_empty() { return None }
+    let end = input.position(fn(byte) byte == 10).unwrap_or(input.len())
+    let line = text(input.take(end))
+    input = input.skip(end + 1)
+    Some(line.strip_suffix("\r").unwrap_or(line))
+  }
+
+  let result = handle body() {
+    Console.write(text) => {
+      output = output.concat(text.to_bytes())
+      resume(())
+    }
+
+    Console.write_bytes(bytes) => {
+      output = output.concat(bytes)
+      resume(())
+    }
+
+    Console.write_error(text) => {
+      errors = "${errors}${text}"
+      resume(())
+    }
+
+    Console.read_line() => resume(next_line())
+    Console.read_secret() => resume(next_line())
+
+    Console.read_bytes(count) => {
+      let part = input.take(count)
+      input = input.skip(count)
+      resume(part)
+    }
+
+    Console.terminal(_) => {
+      resume(columns.map(fn(columns) Terminal { columns, has_colors: true }))
+    }
+  }
+
+  (result, Written { output: text(output), errors })
+}

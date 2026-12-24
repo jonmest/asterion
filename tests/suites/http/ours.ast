@@ -2,8 +2,8 @@
 //! first argument that answers with what it was asked. With two more, the paths of a certificate and its
 //! key, it speaks TLS.
 
-import std/env with Env
 import std/net/http with HttpServer, Request, Response, Route, Tls
+import std/system/env with Env
 
 fn main() {
   let (address, tls) = match Env.args() {

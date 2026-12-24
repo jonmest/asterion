@@ -47,9 +47,7 @@ pub(crate) fn built(folder: &Path, name: &str) -> PathBuf {
 // [PRG-52], [PRG-42]
 #[test]
 fn a_command_reads_its_options_and_its_variables() {
-    let main = "import std/args with Arguments
-import std/console with StandardError
-import std/env with Env
+    let main = "import std/system/args with Arguments, Program\nimport std/system/env with Env
 
 /// Greets people.
 type Options = {
@@ -58,8 +56,8 @@ type Options = {
   names: Array[String],
 } deriving (Arguments)
 
-fn main() -> ExitCode does Env, Console, StandardError {
-  let program = args.program(\"greet\")
+fn main() -> ExitCode does Env, Console {
+  let program = Program.new(\"greet\")
     .variable(\"times\", \"GREET_TIMES\")
     .default(\"times\", \"1\")
     .positional(\"names\")
@@ -95,8 +93,7 @@ fn main() -> ExitCode does Env, Console, StandardError {
 }
 
 /// Works in the folder that it is started in.
-const FOLDERS: &str = "import std/files with FileError, Files
-import std/paths
+const FOLDERS: &str = "import std/system/files with FileError, Files\nimport std/system/paths
 
 fn main() -> Unit does Console, Files, Fail[FileError] {
   let all = Files.walk(\"tree\").map(fn(entry) \"${entry.path} ${entry.kind.debug()}\").to_array()?
@@ -116,7 +113,7 @@ fn main() -> Unit does Console, Files, Fail[FileError] {
   let gone = files.temporary_folder(fn(folder) {
     assert(Files.info(folder)?.permissions == 0o700)
     Files.create_folder(paths.join(folder, \"a/b\"))?
-    files.save_text(paths.join(folder, \"a/b/c.txt\"), \"c\")?
+    Files.write_text(paths.join(folder, \"a/b/c.txt\"), \"c\")?
     folder
   })?
   print_line(Files.info(gone).is_err().debug())
@@ -185,17 +182,17 @@ fn only_the_native_target_has_the_file_system() {
     let folder = package("folders_js", FOLDERS);
     let outcome = asterion(&["build", "--target", "browser"], &folder);
     assert_eq!(outcome.code, Some(1), "{}", outcome.output);
-    let expected = "error[PKG-03]: `std/files` works only in native programs";
+    let expected = "error[PKG-03]: `std/system/files` works only in native programs";
     assert!(outcome.errors.contains(expected), "{}", outcome.errors);
 }
 
 // [PRG-54], [PKG-19]
 #[test]
 fn a_program_carries_the_files_that_it_names() {
-    let main = "import std/packed
+    let main = "import std/system/embed
 
-let page: String = packed.text(\"pages/index.html\")
-let logo: Array[u8] = packed.bytes(\"logo.bin\")
+let page: String = embed.text(\"pages/index.html\")
+let logo: Array[u8] = embed.bytes(\"logo.bin\")
 
 fn main() -> Unit does Console {
   print(page)
@@ -246,29 +243,29 @@ fn a_packed_file_is_named_in_the_code_and_is_inside_the_package() {
     folder::link("../secret.txt", &folder.join("src/link.txt"));
     for (code, problem) in [
         (
-            "packed.text(name)",
-            "the path of a packed file is written out",
+            "embed.text(name)",
+            "the path of an embedded file is written out",
         ),
         (
-            "packed.text(\"${name}.txt\")",
-            "the path of a packed file is written out",
+            "embed.text(\"${name}.txt\")",
+            "the path of an embedded file is written out",
         ),
         (
-            "packed.text(\"../secret.txt\")",
+            "embed.text(\"../secret.txt\")",
             "`../secret.txt` is not a path inside",
         ),
         (
-            "packed.text(\"link.txt\")",
+            "embed.text(\"link.txt\")",
             "`link.txt` is a link that leads out of the folder",
         ),
-        ("packed.text(\"logo.bin\")", "`logo.bin` is not UTF-8 text"),
+        ("embed.text(\"logo.bin\")", "`logo.bin` is not UTF-8 text"),
         (
-            "[name].map(packed.text).join(\"\")",
+            "[name].map(embed.text).join(\"\")",
             "can only be called with the path of a file",
         ),
     ] {
         let main = format!(
-            "import std/packed\n\nfn read(name: String) -> String {{ let _ = name; {code} }}\n\n\
+            "import std/system/embed\n\nfn read(name: String) -> String {{ let _ = name; {code} }}\n\n\
              fn main() -> Unit does Console {{ print_line(read(\"a\")) }}\n"
         );
         folder::write(&folder.join("src/main.ast"), &main);

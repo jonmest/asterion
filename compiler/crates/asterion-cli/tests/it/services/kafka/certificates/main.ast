@@ -1,10 +1,10 @@
 //! Connects to servers with certificates that cannot be used. They speak HTTP and not the protocol of
 //! Kafka, but nobody gets that far. `CERTIFICATES` is the folder of the certificates.
 
-import std/env with Env
-import std/files with Files
 import std/net/http with HttpServer, Tls
 import std/net/kafka with KafkaClient, KafkaError
+import std/system/env with Env
+import std/system/files with Files
 import std/time with duration
 
 fn connected(servers: String, roots: Option[String]) -> Unit does KafkaClient, Fail[KafkaError] {

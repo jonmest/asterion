@@ -1,0 +1,316 @@
+//! Tar files that this module writes and reads. The suite `tar` has those of other programs.
+
+import std/async with Async
+import std/core/stream with Stream, Writer
+import std/encoding/compress with CompressError
+import std/system/files with FileError, Files
+import std/system/tar with TarEntry, TarError
+import std/testing with assert_panics
+import std/time with Time, duration
+
+/// A stream of bytes in parts that fit no block.
+fn in_parts(bytes: Array[u8]) -> Stream[Array[u8], ()] {
+  Stream.from_items(bytes.chunks(100))
+}
+
+/// The entries of a tar file, each with its bytes as a text.
+fn read(bytes: Array[u8]) -> Array[(TarEntry, String)] does Fail[TarError] {
+  let mut all: Array[(TarEntry, String)] = []
+  for (entry, content) in tar.read(in_parts(bytes))? {
+    let bytes = content.to_bytes()?.unwrap_or([])
+    all = all.push((entry, String.from_bytes(bytes).unwrap_or("no text")))
+  }
+  all
+}
+
+test "what is written can be read" {
+  let long = "a long name of a folder/".repeat(10)
+  let files = [
+    ("a.txt", "tea"),
+    ("empty", ""),
+    ("${long}é.txt", "cake ".repeat(1000)),
+  ]
+
+  let packed = tar.pack(files.map(fn(file) (file.0, file.1.to_bytes())))?
+  assert(packed.len() % 512 == 0)
+
+  let found = read(packed)?
+  assert(found.map(fn(one) (one.0.name, one.1)) == files)
+  assert(found.map(fn(one) one.0.size) == [3, 0, 5000])
+  assert(found[0].0.kind == PlainFile && found[0].0.permissions == 0o644)
+}
+
+test "dates before a second, before 1970, and without one" {
+  let dates = [
+    "2026-12-22T10:29:18.250001Z",
+    "1960-01-02T03:04:05.5Z",
+    "2400-01-01T00:00:00Z",
+  ]
+
+  let times = dates.map(fn(date) Time.parse(date)?)?
+  let packed = Writer.in_memory(fn(out) {
+    with archive = tar.create(out)?
+    for (number, changed) in times.enumerate() {
+      archive.add("${number}", [], changed: Some(changed), is_executable: number == 1)?
+    }
+    archive.add("last/", [])?
+  })
+
+  let found = read(packed?)?.map(fn(one) one.0)
+  assert(found.take(3).map(fn(entry) entry.changed) == times)
+  assert(found.map(fn(entry) entry.permissions) == [0o644, 0o755, 0o644, 0o755])
+  assert(found[3].kind == Folder && found[3].name == "last")
+}
+
+/// Adds a file whose size was said before.
+fn with_size(size: u64, text: String) -> Result[Array[u8], TarError] {
+  Writer.in_memory(fn(out) {
+    with archive = tar.create(out)?
+    archive.add_stream("a", size, Stream.from_items([text.to_bytes(), text.to_bytes()]))?
+  })
+}
+
+test "the size stands before the bytes, so it has to be right" {
+  assert(read(with_size(6, "tea")?)?[0].1 == "teatea")
+  for size in [0, 5, 7] {
+    let problem = "`a` is broken: it did not have ${size} bytes, which stands before it"
+    assert(with_size(size, "tea").map_err(fn(error) "${error}") == Err(problem))
+  }
+}
+
+test "bytes that nobody reads are passed over, and those of an earlier file are gone" {
+  let packed = tar.pack([("a", "tea".to_bytes()), ("b", "cake".to_bytes())])?
+  let entries = tar.read(in_parts(packed))
+  let Some((_, first)) = entries.next()? else { panic("there is no file") }
+  let Some((entry, second)) = entries.next()? else { panic("there is one file") }
+  assert(entry.name == "b" && second.to_bytes()? == Some("cake".to_bytes()))
+  let message = assert_panics { first.next() }
+  assert(message.contains("can only be read before the next file"))
+}
+
+test "a folder on the disk and back, packed" {
+  with files.in_memory([
+    ("site/index.html", "<p>Hello</p>"),
+    ("site/bin/run.sh", "echo"),
+    ("site/r\u{0}e9.txt", "a name that is no UTF-8"),
+    ("site/.git/config", ""),
+  ])
+
+  Files.set_permissions("site/bin/run.sh", 0o775)?
+  Files.create_link("site/start.html", to: "index.html")?
+
+  let changed = Files.info("site/index.html")?.changed
+  {
+    with file = files.write("site.tar.gz")?
+    with packed = compress.writer(Gzip, file.writer())
+    with archive = tar.create(packed)?
+    archive.add_folder("site", "site", leave_out: [".git"])?
+  }
+
+  let unpacked = compress.unpack_stream(Gzip, Files.parts("site.tar.gz"))
+  tar.extract(unpacked, "again")?
+
+  let names = Files.walk("again")
+    .to_array()?
+    .unwrap_or([])
+    .map(fn(entry) entry.path.skip(11))
+
+  assert(names == ["", "bin", "bin/run.sh", "index.html", "r\u{0}e9.txt", "start.html"])
+  assert(Files.read_text("again/site/start.html") == Ok("<p>Hello</p>"))
+  assert(Files.read_link("again/site/start.html") == Ok("index.html"))
+  assert(Files.info("again/site/index.html")?.changed == changed)
+
+  // Others than the user may write nothing.
+  assert(Files.info("again/site/bin/run.sh")?.permissions == 0o755)
+}
+
+/// What unpacking a tar file with these files into `out` says.
+fn problem(names: Array[String]) -> String does Files, Fail[FileError] {
+  let written: Result[Unit, TarError] = attempt {
+    tar.pack(names.map(fn(name) (name, "x".to_bytes())))?
+  }.map(fn(_) ())
+  written.map_err(fn(error) "${error}").err().unwrap_or("nothing")
+}
+
+test "names that lead out of the folder are not written either" {
+  with files.in_memory
+  for name in ["../a", "/a", "a/../../b", "", "a//b", "a\\b", "C:/a"] {
+    assert(problem([name]) == Ok("a file in a tar file cannot have the name ${name.debug()}"))
+  }
+}
+
+test "a folder has no bytes" {
+  let expected = "`a/` cannot be used: a folder has no bytes"
+  let packed = tar.pack([("a/", [1])]).map_err(fn(error) "${error}")
+  assert(packed == Err(expected))
+
+  let added: Result[Array[u8], TarError] = Writer.in_memory(fn(out) {
+    with archive = tar.create(out)?
+    archive.add_stream("a/", 1, Stream.from_items([[1]]))?
+  })
+  assert(added.map_err(fn(error) "${error}") == Err(expected))
+}
+
+test "a limit holds for all files together" {
+  with files.in_memory
+  let packed = tar.pack([("a", "0".repeat(60).to_bytes()), ("b", "0".repeat(60).to_bytes())])?
+  let written: Result[Unit, TarError] = tar.extract(in_parts(packed), "out", most_bytes: 100)?
+  assert(written == Err(TooLarge { most_bytes: 100 }))
+  assert(Files.list("out") == Ok(["a"]))
+}
+
+test "a wrong check at the end of a packed one is found" {
+  let packed = compress.pack(Gzip, tar.pack([("a", "tea".to_bytes())])?)
+  let broken = packed.set(packed.len() - 6, 255 - packed[packed.len() - 6])
+
+  let read = fn() {
+    let mut count = 0
+    for (_, _) in tar.read(compress.unpack_stream(Gzip, in_parts(broken)))? {
+      count += 1
+    }
+    count
+  }
+
+  let found: Result[i32, CompressError] = read()?
+  assert(found.is_err())
+}
+
+// Each of them copied all that were there already once, which took minutes.
+test "many small files" {
+  let packed = tar.pack((0..5000).to_array().map(fn(number) ("files/${number}", [1])))?
+  let mut count: usize = 0
+  for (entry, _) in tar.read(in_parts(packed))? {
+    count += entry.size.to_usize()
+  }
+  assert(count == 5000)
+}
+
+/// `tar` with other bytes from `at` on, and the check of its first head as it has to be then.
+fn with_bytes(tar: Array[u8], at: usize, bytes: Array[u8]) -> Array[u8] {
+  let changed = tar.take(at).concat(bytes).concat(tar.skip(at + bytes.len()))
+  let sum = changed
+    .take(512)
+    .enumerate()
+    .fold(0, fn(sum: u32, item) {
+      sum + (if item.0 >= 148 && item.0 < 156 { 32 } else { item.1.to_u32() })
+    })
+
+  let digits = [4096, 512, 64, 8, 1].map(fn(power: u32) (sum / power % 8 + 48).to_u8())
+  changed
+    .take(148)
+    .push(48)
+    .concat(digits)
+    .concat([0, 32])
+    .concat(changed.skip(156))
+}
+
+// The largest size and what fills its last block were one number together.
+test "sizes that no file has" {
+  let whole = tar.pack([("a", "tea".to_bytes())])?
+  let largest = [128, 0, 0, 0].concat([255, 255, 255, 255, 255, 255, 255, 255])
+
+  // A file, a label, and a longer name.
+  for kind in "0VL".to_bytes() {
+    let broken = with_bytes(with_bytes(whole, 156, [kind]), 124, largest)
+    assert(read(broken).is_err())
+    with files.in_memory
+    let written: Result[Unit, TarError] = tar.extract(in_parts(broken), "out")?
+    assert(written.is_err())
+  }
+}
+
+test "what is said for all files and nobody knows is passed over" {
+  let packed = tar.pack([("said", "16 vendor.a=abc\n".to_bytes()), ("a", "tea".to_bytes())])?
+  let found = read(with_bytes(packed, 156, "g".to_bytes()))?
+  assert(found.map(fn(one) (one.0.name, one.1)) == [("a", "tea")])
+}
+
+test "every byte of a head can be wrong" {
+  let whole = tar.pack([("a", "tea".to_bytes()), ("b", [])])?
+  for position in 0..512 {
+    for value in [0, 47, 57, 120, 128, 255] {
+      let _ = read(with_bytes(whole, position, [value]))
+    }
+  }
+}
+
+test "a link below another link stays in the folder as well" {
+  with files.in_memory([("one/top/a.txt", ""), ("two/x/y/way/b.txt", "")])
+  Files.create_folder("one/x/y")?
+  Files.create_link("one/x/y/way", to: "../../top")?
+
+  // From `x/y/way`, this leads to `secret`. From `top`, where the link gets, it leads out.
+  Files.remove("two/x/y/way/b.txt")?
+  Files.create_link("two/x/y/way/link", to: "../../../secret")?
+
+  let packed = fn(folder: String) {
+    with out = Writer.in_memory
+    with archive = tar.create(out)?
+    archive.add_folder("", folder)?
+  }
+
+  let first: Array[u8] = packed("one")?
+  let second: Array[u8] = packed("two")?
+  tar.extract(in_parts(first), "out")?
+
+  let written: Result[Unit, TarError] = tar.extract(in_parts(second), "out")?
+  let reason = "it is a link out of the folder"
+  assert(written == Err(Unsupported { name: "x/y/way/link", reason }))
+  assert(Files.list("out/top") == Ok(["a.txt"]))
+}
+
+test "of a link and a file with one name, the last one counts" {
+  with files.in_memory([("folder/b", "")])
+  Files.create_link("folder/a", to: "b")?
+
+  let packed: Array[u8] = {
+    with out = Writer.in_memory
+    with archive = tar.create(out)?
+    archive.add_folder("", "folder")?
+    archive.add("a", "a file".to_bytes())?
+  }
+
+  tar.extract(in_parts(packed), "out")?
+  assert(Files.link_info("out/a")?.kind == PlainFile)
+  assert(Files.read_text("out/a") == Ok("a file"))
+}
+
+// The next name was read as the rest of the bytes, and nobody said so.
+test "nothing comes after a file that is not whole" {
+  let parts = fn(count: usize) Stream.from_items([Array.repeat(97, count)])
+  let packed: Result[Array[u8], TarError] = attempt {
+    with out = Writer.in_memory
+    with archive = tar.create(out)?
+
+    // A name that is refused has written nothing.
+    assert(archive.add("../a", []).is_err())
+    archive.add("a", [97])?
+    assert(archive.add_stream("log", 10, parts(4)).is_err())
+    assert(archive.add("b", [98]).is_err())
+  }
+
+  let reason = "it was not written whole, so nothing can follow"
+  assert(packed == Err(Damaged { name: "log", reason }))
+}
+
+test "two tasks do not mix the bytes of their files" {
+  let slow = fn() Stream.from_items([1, 2]).map(fn(byte: u8) {
+    Async.sleep(duration"1s")
+    [byte]
+  })
+
+  let message = assert_panics {
+    with async.simulate
+    let packed: Result[Array[u8], TarError] = attempt {
+      with out = Writer.in_memory
+      with archive = tar.create(out)?
+      async.scope(fn(scope) {
+        scope.spawn { let _ = archive.add_stream("a", 2, slow()) }
+        scope.spawn { let _ = archive.add_stream("b", 2, slow()) }
+      })
+    }
+    packed
+  }
+
+  assert(message.contains("two tasks use one archive at the same time"))
+}

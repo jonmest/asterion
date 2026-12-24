@@ -35,9 +35,9 @@ import std/encoding/json
 import std/net/http with Header, Http, HttpError, Request, Response
 import std/net/http/sending with exchange, failed, only_here
 import std/net/urls with Url
-import std/random with Random
+import std/system/random with Random
+import std/system/uuid
 import std/time with Clock, Duration, Time, duration
-import std/uuid
 
 /// A service that has the accounts of people or of programs and gives tokens for them.
 /// `std/oauth/providers` makes one.
@@ -637,5 +637,5 @@ fn proof_of(
 /// A token that says who asks, for one minute.
 fn signed(key: TokenKey, subject: String, audience: String) -> String does Clock, Random {
   let claims = Claims.new(subject, audience, Duration.minutes(1))
-  jwt.sign({ claims with id: Some("${uuid.new_random()}") }, key)
+  jwt.sign({ claims with id: Some("${uuid.new()}") }, key)
 }

@@ -2,11 +2,11 @@
 //! secrets. The tests play the standard error and the clock.
 
 import std/async with Async
-import std/console with StandardError
 import std/core/secret with Secret
 import std/encoding with Decode, DecodeError
 import std/encoding/json
 import std/observe/log with Field, Log, LogEntry, LogLevel, LogStyle
+import std/system/console
 import std/time with Clock, Duration, Time, Zone
 
 type Order = { item: String, count: i32 } deriving (Debug)
@@ -15,31 +15,25 @@ type Order = { item: String, count: i32 } deriving (Debug)
 /// clock is a second after the last one.
 fn lines[E](
   is_terminal: Bool,
-  body: fn() -> Unit does (StandardError, Clock, E),
+  body: fn() -> Unit does (Console, Clock, E),
 ) -> Array[String] does E {
-  let mut written: Array[String] = []
   let mut seconds: i64 = 0
 
-  handle body() {
-    StandardError.print_line(line) => {
-      written = written.push(line)
-      resume(())
+  let columns = if is_terminal { Some(80) } else { None }
+  let (_, written) = console.collected(columns: columns) {
+    handle body() {
+      Clock.now() => {
+        let time = Time.from_unix_millis(1766000000000 + seconds * 1000)
+        seconds = seconds + 1
+        resume(time)
+      }
+
+      Clock.elapsed() => resume(Duration.seconds(seconds))
+      Clock.zone() => resume(Ok(Zone.utc()))
     }
-
-    StandardError.print(_) => resume(())
-    StandardError.is_terminal() => resume(is_terminal)
-
-    Clock.now() => {
-      let time = Time.from_unix_millis(1766000000000 + seconds * 1000)
-      seconds = seconds + 1
-      resume(time)
-    }
-
-    Clock.elapsed() => resume(Duration.seconds(seconds))
-    Clock.zone() => resume(Ok(Zone.utc()))
   }
 
-  written
+  written.errors.lines()
 }
 
 fn place(order: Order) -> Unit does Log {

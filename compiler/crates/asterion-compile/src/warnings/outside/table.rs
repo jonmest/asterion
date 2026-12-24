@@ -80,7 +80,8 @@ const FLOAT: &[&str] = &[paths::FLOAT];
 const COMPARE: &[&str] = &[paths::COMPARE];
 const ENV: &[&str] = &[paths::ENV];
 const CONSOLE: &[&str] = &[paths::CONSOLE];
-const FILES: &[&str] = &[paths::FILES];
+const FILES: &[&str] = &[paths::FILES, paths::FILES_WHOLE];
+const OPEN_FILE: &[&str] = &[paths::FILES_FILE];
 const TCP: &[&str] = &[paths::TCP];
 const HTTP: &[&str] = &[paths::HTTP];
 const REQUEST: &[&str] = &[paths::HTTP_REQUEST];
@@ -102,9 +103,11 @@ const ROWS: &[Row] = &[
     row(ENV, "Env.args", Does::Gives(Source::Argument)),
     row(ENV, "Env.var", Does::Gives(Source::Variable)),
     row(CONSOLE, "Console.read_line", Does::Gives(Source::Input)),
-    row(CONSOLE, "Console.read_all", Does::Gives(Source::Input)),
-    row(FILES, "Files.read", Does::Gives(Source::File)),
-    row(FILES, "Files.read_line", Does::Gives(Source::File)),
+    row(CONSOLE, "Console.read_bytes", Does::Gives(Source::Input)),
+    row(CONSOLE, "read_all", Does::Gives(Source::Input)),
+    row(CONSOLE, "ask", Does::Gives(Source::Input)),
+    row(OPEN_FILE, "read", Does::Gives(Source::File)),
+    row(OPEN_FILE, "read_line", Does::Gives(Source::File)),
     row(FILES, "read_bytes", Does::Gives(Source::File)),
     row(FILES, "read_text", Does::Gives(Source::File)),
     row(TCP, "Tcp.read_some", Does::Gives(Source::Network)),
@@ -225,9 +228,9 @@ const ROWS: &[Row] = &[
     row(STRING, "pad_end", Does::Refuses(1, Danger::Large)),
     row(COMPARE, "Ord.clamp", Does::Stops(1, Danger::Low)),
     row(COMPARE, "Ord.clamp", Does::Stops(2, Danger::High)),
-    row(RANDOM, "between", Does::Stops(0, Danger::Low)),
-    row(RANDOM, "between", Does::Stops(1, Danger::High)),
-    row(RANDOM, "text", Does::Stops(1, Danger::Empty)),
+    row(RANDOM, "between", Does::Refuses(0, Danger::Low)),
+    row(RANDOM, "between", Does::Refuses(1, Danger::High)),
+    row(RANDOM, "text", Does::Refuses(1, Danger::Empty)),
     row(INTEGER, "Integer.shift_left", Does::Stops(1, Danger::Width)),
     row(
         INTEGER,

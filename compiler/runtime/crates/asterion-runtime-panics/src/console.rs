@@ -1,20 +1,11 @@
 //! Standard output and standard error.
 
 use std::fs::File;
-use std::io::{self, ErrorKind, IsTerminal, Write};
+use std::io::{self, ErrorKind, Write};
 use std::os::fd::AsFd;
 use std::os::unix::fs::FileTypeExt;
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-
-/// What comes after the text.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Ending {
-    /// A line break.
-    Line,
-    /// Nothing.
-    Nothing,
-}
 
 /// Why text for the standard output was lost (PRG-11).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -28,20 +19,13 @@ pub enum Lost {
 /// Whether the standard error says already that text for the standard output was lost.
 static SAID: AtomicBool = AtomicBool::new(false);
 
-/// Writes text to standard output.
+/// Writes to standard output.
 ///
 /// # Errors
 ///
 /// If the text, or some that waited, could not be written.
-pub fn print(text: &[u8], ending: Ending) -> Result<(), Lost> {
-    let written = {
-        let mut output = io::stdout().lock();
-        let written = output.write_all(text);
-        written.and_then(|()| match ending {
-            Ending::Line => output.write_all(b"\n"),
-            Ending::Nothing => Ok(()),
-        })
-    };
+pub fn print(text: &[u8]) -> Result<(), Lost> {
+    let written = io::stdout().lock().write_all(text);
     written.map_err(|error| lost(&error))
 }
 
@@ -143,18 +127,6 @@ fn has_room(millis: i32) -> bool {
     let count = unsafe { libc::poll(&raw mut asked, 1, millis) };
     // After a mistake, writing says what is wrong.
     count != 0
-}
-
-/// Whether a person sees the standard output in a terminal.
-#[must_use]
-pub fn is_output_terminal() -> bool {
-    io::stdout().is_terminal()
-}
-
-/// Whether a person sees the standard error in a terminal.
-#[must_use]
-pub fn is_error_terminal() -> bool {
-    io::stderr().is_terminal()
 }
 
 #[cfg(test)]

@@ -126,7 +126,7 @@ impl Value {
                 day: objects::field(field, 0).cast_signed(),
                 micros: objects::field(field, 1).cast_signed(),
             },
-            12 => Value::Id(text::string(field)),
+            12 => Value::Id(id_text(field)),
             13 => Value::Document(text::string(field)),
             14 => Value::Length(field.cast_signed()),
             _ => Value::Items(
@@ -160,7 +160,7 @@ impl Value {
                 let fields = [day.cast_unsigned(), micros.cast_unsigned()];
                 values::fields(11, &[values::fields(0, &fields, 0)], 1)
             }
-            Value::Id(value) => values::fields(12, &[text::new(value)], 1),
+            Value::Id(value) => values::fields(12, &[id_object(value)], 1),
             Value::Document(value) => values::fields(13, &[text::new(value)], 1),
             Value::Length(micros) => values::fields(14, &[micros.cast_unsigned()], 0),
             Value::Unread => values::fields(15, &[], 0),
@@ -221,6 +221,24 @@ impl Answer {
     }
 }
 
+/// The digits of a `Uuid`, which is an object with its two halves, with `-` between the groups.
+fn id_text(id: u64) -> String {
+    let (high, low) = (objects::field(id, 0), objects::field(id, 1));
+    let end = low & 0xffff_ffff_ffff;
+    let (first, second, third) = (high >> 32, (high >> 16) & 0xffff, high & 0xffff);
+    format!(
+        "{first:08x}-{second:04x}-{third:04x}-{:04x}-{end:012x}",
+        low >> 48
+    )
+}
+
+/// The `Uuid` with these digits. A database gives no others.
+fn id_object(digits: &str) -> u64 {
+    let number = u128::from_str_radix(&digits.replace('-', ""), 16).unwrap_or_default();
+    let half = |number: u128| u64::try_from(number & u128::from(u64::MAX)).unwrap_or_default();
+    values::fields(0, &[half(number >> 64), half(number)], 0)
+}
+
 #[cfg(test)]
 mod tests {
     use asterion_runtime_objects::objects;
@@ -238,7 +256,7 @@ mod tests {
             Value::Exact("12.50".into()),
             Value::Text("a".into()),
             Value::Moment(-1001),
-            Value::Id("b".into()),
+            Value::Id("0192f3c1-7c4e-7b0a-9d53-0c6a2b1e4f88".into()),
             Value::Length(-5),
             Value::Document("{}".into()),
             Value::Bytes(vec![0, 255]),

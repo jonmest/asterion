@@ -1,9 +1,9 @@
 //! What the library has for web sockets, for the harness of the suites: a server at the address of the first
 //! argument that sends back each message of at most 100000 bytes.
 
-import std/env with Env
 import std/net/http with HttpServer, Route
 import std/net/http/socket
+import std/system/env with Env
 
 fn main() {
   let address = Env.args().first().expect("the address to listen at is missing")

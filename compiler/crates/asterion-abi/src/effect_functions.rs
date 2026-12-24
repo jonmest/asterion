@@ -11,37 +11,39 @@ macro_rules! with_effect_functions {
             // Files and the network (PRG-13, PRG-17). An operation that can fail gives back a
             // `Result`. One that waits gives back the stop signal of a task that was cancelled
             // meanwhile (EFF-36).
-            /// `Files.open(path, mode)`.
+            /// `Files.open_file(path, mode)`.
             fn ast_files_open(path, mode) -> Pair = FilesOpen;
-            /// `Files.read(file, count)`.
+            /// `Files.replace_file(path, private)`.
+            fn ast_files_replace(path, private) -> Pair = FilesReplace;
+            /// `Files.read_part(file, count)`.
             fn ast_files_read(file, count) -> Pair = FilesRead;
-            /// `Files.read_line(file)`.
+            /// `Files.next_line(file)`.
             fn ast_files_read_line(file) -> Pair = FilesReadLine;
-            /// `Files.read_at(file, position, count)`.
+            /// `Files.read_part_at(file, position, count)`.
             fn ast_files_read_at(file, position, count) -> Pair = FilesReadAt;
-            /// `Files.write(file, bytes)`.
+            /// `Files.write_part(file, bytes)`.
             fn ast_files_write(file, bytes) -> Pair = FilesWrite;
-            /// `Files.write_at(file, position, bytes)`.
+            /// `Files.write_part_at(file, position, bytes)`.
             fn ast_files_write_at(file, position, bytes) -> Pair = FilesWriteAt;
-            /// `Files.seek(file, position)`.
+            /// `Files.go_to(file, position)`.
             fn ast_files_seek(file, position) -> Pair = FilesSeek;
-            /// `Files.position(file)`.
+            /// `Files.place_in(file)`.
             fn ast_files_position(file) -> Pair = FilesPosition;
-            /// `Files.set_size(file, size)`.
+            /// `Files.resize(file, size)`.
             fn ast_files_set_size(file, size) -> Pair = FilesSetSize;
-            /// `Files.sync(file)`.
+            /// `Files.sync_file(file)`.
             fn ast_files_sync(file) -> Pair = FilesSync;
-            /// `Files.lock(file, kind)`.
+            /// `Files.lock_file(file, kind)`.
             fn ast_files_lock(file, kind) -> Pair = FilesLock;
-            /// `Files.lock_now(file, kind)`.
+            /// `Files.lock_file_now(file, kind)`.
             fn ast_files_lock_now(file, kind) -> Pair = FilesLockNow;
-            /// `Files.unlock(file)`.
+            /// `Files.unlock_file(file)`.
             fn ast_files_unlock(file) -> Pair = FilesUnlock;
             /// `Files.file_info(file)`.
             fn ast_files_file_info(file) -> Pair = FilesFileInfo;
-            /// `Files.keep(file)`.
-            fn ast_files_keep(file) -> Pair = FilesKeep;
-            /// `Files.close(file)`.
+            /// `Files.keep_file(file, is_lasting)`.
+            fn ast_files_keep(file, is_lasting) -> Pair = FilesKeep;
+            /// `Files.close_file(file)`.
             fn ast_files_close(file) -> Pair = FilesClose;
             /// `Files.info(path)`.
             fn ast_files_info(path) -> Pair = FilesInfo;
@@ -89,19 +91,19 @@ macro_rules! with_effect_functions {
             fn ast_files_start_watch(path, leave_out) -> Pair = FilesStartWatch;
             /// `Files.next_changes(watch)`.
             fn ast_files_next_changes(watch) -> Pair = FilesNextChanges;
-            /// `Processes.run(command)` (PRG-60).
+            /// `Processes.run_to_end(command)` (PRG-60).
             fn ast_processes_run(command) -> Pair = ProcessesRun;
             /// `Processes.start(command)`.
             fn ast_processes_start(command) -> Pair = ProcessesStart;
-            /// `Processes.read(process, from, count)`.
-            fn ast_processes_read(process, from, count) -> Pair = ProcessesRead;
-            /// `Processes.read_line(process, from)`.
-            fn ast_processes_read_line(process, from) -> Pair = ProcessesReadLine;
-            /// `Processes.write(process, bytes)`.
+            /// `Processes.read_part(process, errors, count)`.
+            fn ast_processes_read(process, errors, count) -> Pair = ProcessesRead;
+            /// `Processes.send_signal(process, signal)`.
+            fn ast_processes_signal(process, signal) -> Pair = ProcessesSignal;
+            /// `Processes.write_part(process, bytes)`.
             fn ast_processes_write(process, bytes) -> Pair = ProcessesWrite;
             /// `Processes.end_input(process)`.
             fn ast_processes_end_input(process) -> Pair = ProcessesEndInput;
-            /// `Processes.wait(process)`.
+            /// `Processes.wait_for_end(process)`.
             fn ast_processes_wait(process) -> Pair = ProcessesWait;
             /// `Processes.stop(process)`.
             fn ast_processes_stop(process) -> Pair = ProcessesStop;

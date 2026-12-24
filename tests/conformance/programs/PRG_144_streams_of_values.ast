@@ -1,10 +1,10 @@
 //! Many values, one after the other, from parts that end anywhere.
 
-import std/console
 import std/core/stream with Stream
 import std/encoding with DecodeError, Value
 import std/encoding/csv
 import std/encoding/json
+import std/system/console
 
 type Visit = { page: String, seconds: Option[i32] } deriving (Eq, Debug, Codec)
 

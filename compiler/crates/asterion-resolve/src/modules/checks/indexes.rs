@@ -220,8 +220,12 @@ fn part_of_index(
     report
 }
 
-/// How a function of a type is called that its module does not give to others by name.
+/// How a function of a type is called that its module does not give to others by name. A type or an
+/// effect that a module of the core has is known everywhere.
 pub(crate) fn by_the_dot(name: &str) -> String {
+    if name.starts_with(char::is_uppercase) {
+        return format!("`{name}` needs no import: every module knows it");
+    }
     format!(
         "`{name}` needs no import: it is called on a value, as in `value.{name}(...)`, or on its \
          type, as in `Type.{name}(...)`"

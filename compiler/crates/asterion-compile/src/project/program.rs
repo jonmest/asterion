@@ -30,7 +30,7 @@ pub(crate) struct Project<'program> {
     /// The files of the program itself, and of the packages that it needs.
     pub(crate) others: Vec<File>,
     pub(crate) packages: Vec<Link>,
-    /// Reads the files that `std/packed` puts into the program (PRG-54).
+    /// Reads the files that `std/system/embed` puts into the program (PRG-54).
     pub(crate) packed: &'program ReadPacked<'program>,
     pub(crate) wanted: Wanted,
     /// The modules of the standard library that are only there for messages.

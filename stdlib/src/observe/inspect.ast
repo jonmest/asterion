@@ -2,7 +2,6 @@
 /// and which objects fill the memory.
 ///
 /// ```ml
-/// import std/console with Console
 /// import std/observe/inspect with Inspect
 ///
 /// fn main() -> Unit does Inspect, Console {

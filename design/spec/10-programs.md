@@ -48,11 +48,10 @@
 
   | Effect | Purpose |
   |---|---|
-  | `Console` | Standard input and output |
-  | `StandardError` | The output for errors and logs (`[PRG-33]`) |
+  | `Console` | Standard input, standard output, and standard error (`[PRG-11]`) |
   | `Inspect` | Looking into the running program (`[PRG-55]`) |
   | `Clock` | The present time, a clock for measuring, and the time zone |
-  | `Random` | Secure random numbers |
+  | `Random` | Secure random values |
   | `Env` | Arguments and environment variables |
   | `Files` | Files and folders (`[PRG-13]`, `[PRG-53]`) |
   | `Processes` | Other programs (`[PRG-60]`) |
@@ -95,49 +94,59 @@
   A failing query is reported where it was made (`[EFF-44]`), so it does not end the program. A test calls the same code with a different handler function, for example one that keeps its data in memory.
 
 ## 5. What the System Effects Can Do
-Each effect is in the module of the standard library with its name, such as `std/files`. The functions that are listed after an effect are ordinary functions of that module, which use the effect.
+Each effect is in the module of the standard library with its name, such as `std/system/files`; `Console` is in the prelude (`[MOD-19]`). The functions that are listed after an effect are ordinary functions of that module, which use the effect.
 
-- **[PRG-11]** **`Console`:**
+- **[PRG-11]** **`Console`:** The standard output, the standard error, and the standard input. Every module knows `Console`, `print`, and `print_line` without an import.
   ```ml
   pub effect Console {
-    fn print(text: String) -> Unit
-    fn print_line(text: String) -> Unit
-    fn is_terminal() -> Bool
+    fn write(text: String) -> Unit
+    fn write_bytes(bytes: Array[u8]) -> Unit
+    fn write_error(text: String) -> Unit
     fn read_line() -> Option[String]
-    fn read_all() -> String
+    fn read_bytes(count: usize) -> Array[u8]
+    fn read_secret() -> Option[String]
+    fn terminal(part: ConsolePart) -> Option[Terminal]
   }
+
+  pub type ConsolePart = Input | Output | Errors
+  pub type Terminal = { columns: usize, has_colors: Bool }
   ```
 
   | Function | Type |
   |---|---|
-  | `print[T: Display]` | `fn(local T) -> Unit does Console` |
-  | `print_line[T: Display]` | `fn(local T) -> Unit does Console` |
-  | `collected[T, E]` | For tests: `fn(input: String = "", fn() -> T does (Console, StandardError, E)) -> (T, Written) does E` |
+  | `print[T: Display]`, `print_line[T: Display]`, `Console.print_error[T: Display]` | `fn(local T) -> Unit does Console` |
+  | `Console.read_all` | `fn() -> String does Console` |
+  | `Console.input`, `Console.output` | `fn() -> Stream[Array[u8], Console]`, `fn() -> Writer[Console]` |
+  | `Console.styled` | `fn(String, TextStyle, part: ConsolePart = Output) -> String does Console` |
+  | `Console.ask`, `Console.ask_secret` | `fn(String) -> Option[String] does Console` |
+  | `console.collected[T, E]` of `std/system/console` | For tests: `fn(input: String = "", columns: Option[usize] = None, fn() -> T does (Console, E)) -> (T, Written) does E` |
 
-  - `print` writes the text to the standard output. `print_line` writes a line end after it. Where output can only be written in whole lines, as in a browser, the text of `print` is written with the next line end, or when the program ends.
-  - `is_terminal` says whether the standard output is a terminal, so that a program uses colors only where a person sees them. In a browser it is `false`.
-  - `read_line` returns the next line of the standard input without its line end, which is `\n` or `\r\n`. At the end of the input, it returns `None`. `read_all` returns the rest of the input.
-  - Input that is not UTF-8 is read with U+FFFD in the place of each wrong part. Where there is no input, as in a browser, the input is empty.
+  - `print` writes the `Display` text of any value to the standard output, and `print_line` a line end after it: `print_line(12)` writes `12`. A handler of `Console` catches them, because they use `write`. A value whose type has only `Debug`, such as an array, is written with `print_line(items.debug())` (`[TYP-50]`). Where output can only be written in whole lines, as in a browser, text without a line end is written with the next one, or when the program ends.
+  - **The standard error** is for what is about the work of a program and not its result, such as a log. `write_error` writes text there at once, and `Console.print_error(value)` a line in one piece, so that lines of several tasks do not mix.
+  - `read_line` returns the next line of the standard input without its line end, which is `\n` or `\r\n`. At the end of the input, it returns `None`. `read_bytes` returns the next bytes, at most `count` and at least one, and an empty array at the end. `read_all` returns the rest of the input as text, and `input` gives it as a stream, so that a program can stand in a pipe of any length.
+  - Input that is read as text and is not UTF-8 has U+FFFD in the place of each wrong part. Where there is no input, as in a browser, the input is empty.
+  - **A person at a terminal:** `terminal(part)` says how wide the terminal is that a part leads to, and whether it shows colors, or `None` if it leads to a file or another program, as in a browser. It has no colors if the variable `NO_COLOR` is set and not empty, or if `TERM` is `dumb`. `styled(text, Red)` gives the text with the signs for a color or for `Bold` and `Dim` if they are shown, and else only the text, so no file gets them. `ask(question)` writes the question to the standard error, so that the output has only the result, and reads a line. `ask_secret` does the same while the terminal does not show what is typed (`read_secret`); the terminal shows it again also if the program ends meanwhile. A program for the browser that runs in Node at a terminal cannot hide it, and panics.
   - **A write that fails** stops the program, because its output would be missing and nobody would know. `main` is stopped as by Ctrl-C (`[PRG-05]`), so pending `defer` expressions run. If nobody reads the output any more, as after `head` has its lines, the program says nothing and ends by the signal `SIGPIPE`, as other commands do. For any other reason, such as a full disk, it writes one line such as `error: cannot write to the standard output: no space left on device` to the standard error, and the exit code is 1. A write to the standard error that fails changes nothing. In a browser, a write never fails.
-  - The real `Console` handler waits for `read_line` and `read_all` only when `main` names both `Async` and `Console`; otherwise it reads without waiting.
-  - The functions `print` and `print_line`, which are in the prelude (`[MOD-19]`), write the `Display` text of any value with the operation of the same name: `print_line(12)` writes `12`, and `print_line("a")` writes `a`. A handler of `Console` therefore catches them as it catches the operations. A value whose type has only `Debug`, such as an array, is written with `print_line(items.debug())` (`[TYP-50]`).
-  - `collected` runs a function and gives its result and what it wrote: `pub type Written = { output: String, errors: String }` has the text of `Console` and that of `StandardError` (`[PRG-33]`), with all line ends. The function reads `input` as its standard input, and neither output is a terminal.
+  - The real `Console` handler waits for input only when `main` names both `Async` and `Console`; otherwise it reads without waiting.
+  - `collected` runs a function and gives its result and what it wrote: `pub type Written = { output: String, errors: String }`, with all line ends. The function reads `input` as its standard input. Nothing leads to a terminal, or with `columns` all of it to one of this width with colors.
 - **[PRG-12]** **`Env`:**
   ```ml
   pub effect Env {
     fn args() -> Array[String]
     fn var(name: String) -> String does Fail[EnvError]
+    fn vars() -> Array[(String, String)]
   }
 
   pub type EnvError = | Missing(String)
   ```
   - `args` returns the arguments of the program, without the name of the program itself.
-  - `var` returns the value of an environment variable. If there is none with this name, it fails with `Missing(name)`. `EnvError` implements `Display`.
-- **[PRG-52]** **Options of a command:** `std/args` reads the arguments of a program into a record of the program, and writes its help. `deriving (Arguments)` writes how for a record or a sum type that is not `opaque`; the name after `deriving` needs no import, as for `Encode` (`[TYP-39]`):
+  - `var` returns the value of an environment variable. If there is none with this name, it fails with `Missing(name)`. `EnvError` implements `Display`. `vars` returns the names and values of all of them, in the order of the names.
+  - **Bytes that are not UTF-8** in an argument or a variable are written as in a path of `Files` (`[PRG-113]`). So the name of a file from there is that of the same file for `Files`, and for a program that gets it (`[PRG-60]`).
+  - `env.in_memory(vars: [("PORT", "80")], args: ["-l"]) { .. }` runs a function with these variables and arguments and no others, for a test.
+- **[PRG-52]** **Options of a command:** `std/system/args` reads the arguments of a program into a record of the program, and writes its help. `deriving (Arguments)` writes how for a record or a sum type that is not `opaque`; the name after `deriving` needs no import, as for `Encode` (`[TYP-39]`):
   ```ml
-  import std/args
-  import std/console with StandardError
-  import std/env with Env
+  import std/system/args with Program
+  import std/system/env with Env
 
   /// Greets people.
   type Options = {
@@ -149,54 +158,57 @@ Each effect is in the module of the standard library with its name, such as `std
     names: Array[String],
   } deriving (Arguments)
 
-  fn main() -> ExitCode does Env, Console, StandardError {
-    let program = args.program("greet").short("loud", 'l').default("times", "1").positional("names")
+  fn main() -> ExitCode does Env, Console {
+    let program = Program.new("greet").short("loud", 'l').default("times", 1).positional("names")
     with options: Options = args.run(program)
     for name in options.names { greet(name, options) }
-    exit_code(0)
   }
   ```
 
   | Function | Type |
   |---|---|
-  | `program` | `fn(String) -> Program`, with the name that the help shows |
-  | `version` | `fn(Program, String) -> Program`: adds the option `--version` |
+  | `Program.new` | `fn(String) -> Program`, with the name that the help shows |
+  | `version` | `fn(Program, String) -> Program`: adds the options `--version` and `-V` |
+  | `completions` | `fn(Program) -> Program`: adds the option `--completions` (`[PRG-166]`) |
   | `short` | `fn(Program, String, Char) -> Program`: a letter for a field, as in `-l` |
-  | `default` | `fn(Program, String, String) -> Program`: the text that a field is read from if nothing is given |
+  | `default[V: Display]` | `fn(Program, String, V) -> Program`: the value of a field if nothing is given |
   | `variable` | `fn(Program, String, String) -> Program`: an environment variable for a field |
   | `positional` | `fn(Program, String) -> Program`: a field that is given without a name |
-  | `run[T: Arguments, E]` | `fn(Program, fn(T) -> ExitCode does E) -> ExitCode does (Env, Console, StandardError, E)` |
-  | `parse[T: Arguments]` | `fn(Program, Array[String]) -> Result[T, Stop]` |
-  | `parse_with[T: Arguments]` | `fn(Program, Array[String], Array[(String, String)]) -> Result[T, Stop]`, with environment variables |
-  | `value[T, X: Display]` | `fn(kept fn(String) -> T does Fail[X]) -> Reader[T]`, for `impl Arguments` of a type that is read from one text |
+  | `args.run[T: Arguments, R: ToExitCode, E]` | `fn(Program, fn(T) -> R does E) -> ExitCode does (Env, Console, E)`, where `R` is `Unit` or `ExitCode` |
+  | `args.parse[T: Arguments]` | `fn(Program, Array[String], variables: Array[(String, String)] = []) -> T does Fail[Stop]` |
+  | `args.value[T, X: Display]` | `fn(kept fn(String) -> T does Fail[X]) -> Reader[T]`, for `impl Arguments` of a type that is read from one text |
 
-  - **Fields:** A field `dry_run` is the option `--dry-run`, and one with a name for the outside (`[TYP-67]`) the words of that: `kind as "type"` is `--type`. A `Bool` is `true` if the option is there. An `Option[T]` is `None` without it, an `Array[T]` has every value that is given, and any other type has to be given once. Text, a `Char`, numbers, `Decimal`, `Time`, `Duration`, `Date`, `TimeOfDay`, `LocalDateTime`, `Zone`, `Uuid`, and a sum type whose variants hold nothing are read from one text: the variant `NeverAsk` from `never-ask`. The fields of a record inside the record are options of the same command.
+  - **Fields:** A field `dry_run` is the option `--dry-run`, and one with a name for the outside (`[TYP-67]`) the words of that: `kind as "type"` is `--type`. A `Bool` is `true` if the option is there. An `Option[T]` is `None` without it, an `Array[T]` has every value that is given, and any other type has to be given once. Text, a `Char`, numbers, `Decimal`, `Time`, `Duration`, `Date`, `TimeOfDay`, `LocalDateTime`, `Zone`, `Uuid`, a `Secret` of one of these, and a sum type whose variants hold nothing are read from one text: the variant `NeverAsk` from `never-ask`. A message about a `Secret` does not have its text. The fields of a record inside the record are options of the same command.
   - **Commands:** A sum type is a list of commands if a variant holds something, or if it is the type of the whole program. The variant `AddNote` is the command `add-note`, and what it holds is a record, its own named fields, or another list of commands. An option can be given after every command below the one that it belongs to.
   - **Writing them:** A value comes after a space or `=`, as in `--port 80` and `--port=80`, and after a letter also directly, as in `-p80`. Letters of options without a value can stand together, as in `-lw`. After `--`, nothing is an option. A value that begins with `-` and is not a number needs the `=`. A field with `positional` takes its values in the order of the fields: each one that has to be given gets one, and an `Array` gets what the others leave.
   - **Sources:** What the arguments say comes first, then the variable, then the default. A variable of a `Bool` is `true`, `false`, `1`, or `0`.
-  - **Help:** `--help` and `-h` give the first paragraph of the documentation comment of the type or variant, how to write the command, and for each argument, option, and command the first paragraph of its comment, with its default and its variable.
-  - **`parse`** needs no effect, so a test calls it with an array of texts. `Stop` is `Help(text)`, `Version(text)`, or `Wrong(text)`, which has the one thing that is wrong, and the nearest name if a name is unknown. `run` reads `Env`, writes the first two to the standard output with the exit code 0, and `Wrong` to the standard error with the exit code 2. Otherwise it runs the function, whose `ExitCode` it gives.
+  - **Help:** `--help` gives the documentation comment of the type or variant, how to write the command, and for each argument, option, and command the first paragraph of its comment, with its default and its variable. `-h` gives only the first paragraph of the comment of the type. A program with commands takes `help` before one of them too, so `greet help add` is `greet add --help`. Lines have at most 100 characters.
+  - **`parse`** needs no effect, so a test calls it with an array of texts. `Stop` is `Help(text)`, `Version(text)`, `Completions(text)`, or `Wrong(text)`, which has the one thing that is wrong, and the nearest name if a name is unknown. `run` reads `Env`, writes the first three to the standard output with the exit code 0, and `Wrong` to the standard error with the exit code 2. Otherwise it runs the function, whose `ExitCode` it gives, or 0 for `Unit`.
   - **Mistakes in the description** are a bug of the program, so every call panics, whatever the arguments are: a name that no field has, two fields or letters that are the same in one command, or a type that a command line cannot have, such as `Option[Array[T]]`.
-- **[PRG-13]** **`Files`:** The one effect for files and folders is in `std/files`. Everything that needs the disk is called with its name, also the functions that `std/files` has beside its operations, as `Files.read_text(path)` (`[EXP-40]`). `std/paths` changes paths as text (`[PRG-113]`).
+- **[PRG-166]** **Completing a command with the Tab key:** With `Program.completions`, the option `--completions bash`, `zsh`, or `fish` prints what this shell reads when it starts: `greet --completions bash > ~/.local/share/bash-completion/completions/greet`.
+  - The shell then asks the program itself, with the variable `ASTERION_COMPLETE` and the words so far as arguments, so what it offers never differs from what the program takes, also after an update. `args.run` answers and does not run its function. So nothing that takes long or changes something SHOULD stand before `args.run`.
+  - It offers the commands, the options that were not given yet, each with what is said about it where the shell shows that, and the values of an option that has only some. For every other value it offers the names of files.
+- **[PRG-13]** **`Files`:** The one effect for files and folders is in `std/system/files`. Everything that needs the disk is called with its name, also the functions that `std/system/files` has beside its operations, as `Files.read_text(path)` (`[EXP-40]`). What one does with an open file stands behind its dot, as `file.read(4096)`. `std/system/paths` changes paths as text (`[PRG-113]`).
   ```ml
   pub effect Files {
-    // An open file.
-    fn open(path: String, mode: FileMode) -> File does Fail[FileError]
-    fn read(file: local File, count: usize) -> Array[u8] does Fail[FileError]
-    fn read_line(file: local File) -> Option[String] does Fail[FileError]
-    fn read_at(file: local File, position: u64, count: usize) -> Array[u8] does Fail[FileError]
-    fn write(file: local File, bytes: Array[u8]) -> Unit does Fail[FileError]
-    fn write_at(file: local File, position: u64, bytes: Array[u8]) -> Unit does Fail[FileError]
-    fn seek(file: local File, position: u64) -> Unit does Fail[FileError]
-    fn position(file: local File) -> u64 does Fail[FileError]
-    fn set_size(file: local File, size: u64) -> Unit does Fail[FileError]
-    fn sync(file: local File) -> Unit does Fail[FileError]
-    fn lock(file: local File, kind: LockKind) -> Unit does Fail[FileError]
-    fn lock_now(file: local File, kind: LockKind) -> Bool does Fail[FileError]
-    fn unlock(file: local File) -> Unit does Fail[FileError]
-    fn file_info(file: local File) -> FileInfo does Fail[FileError]
-    fn keep(file: local File) -> Unit does Fail[FileError]
-    fn close(file: File) -> Unit
+    // An open file. A program uses the functions of `File`.
+    fn open_file(path: String, mode: FileMode) -> OpenFile does Fail[FileError]
+    fn replace_file(path: String, private: Bool) -> OpenFile does Fail[FileError]
+    fn read_part(file: local OpenFile, count: usize) -> Array[u8] does Fail[FileError]
+    fn next_line(file: local OpenFile) -> Option[String] does Fail[FileError]
+    fn read_part_at(file: local OpenFile, position: u64, count: usize) -> Array[u8] does Fail[FileError]
+    fn write_part(file: local OpenFile, bytes: Array[u8]) -> Unit does Fail[FileError]
+    fn write_part_at(file: local OpenFile, position: u64, bytes: Array[u8]) -> Unit does Fail[FileError]
+    fn go_to(file: local OpenFile, position: u64) -> Unit does Fail[FileError]
+    fn place_in(file: local OpenFile) -> u64 does Fail[FileError]
+    fn resize(file: local OpenFile, size: u64) -> Unit does Fail[FileError]
+    fn sync_file(file: local OpenFile) -> Unit does Fail[FileError]
+    fn lock_file(file: local OpenFile, kind: LockKind) -> Unit does Fail[FileError]
+    fn lock_file_now(file: local OpenFile, kind: LockKind) -> Bool does Fail[FileError]
+    fn unlock_file(file: local OpenFile) -> Unit does Fail[FileError]
+    fn file_info(file: local OpenFile) -> FileInfo does Fail[FileError]
+    fn keep_file(file: local OpenFile, is_lasting: Bool) -> Unit does Fail[FileError]
+    fn close_file(file: OpenFile) -> Unit
 
     // Files, folders, and links by their paths.
     fn info(path: String) -> FileInfo does Fail[FileError]
@@ -218,16 +230,16 @@ Each effect is in the module of the standard library with its name, such as `std
 
     // Places, and what goes on for a while.
     fn create_temporary_folder() -> String does Fail[FileError]
-    fn folder(place: Place) -> String does Fail[FileError]
+    fn folder(place: UserFolder) -> String does Fail[FileError]
     fn space(path: String) -> DiskSpace does Fail[FileError]
-    fn start_walk(folder: String, leave_out: Array[String], depth: Option[usize]) -> Walk does Fail[FileError]
-    fn next_entry(walk: local Walk) -> Option[Result[FileEntry, FileError]]
-    fn start_watch(path: String, leave_out: Array[String]) -> Watch does Fail[FileError]
-    fn next_changes(watch: local Watch) -> Option[Array[FileChange]] does Fail[FileError]
+    fn start_walk(folder: String, leave_out: Array[String], depth: Option[usize]) -> FileWalk does Fail[FileError]
+    fn next_entry(walk: local FileWalk) -> Option[Result[FileEntry, FileError]]
+    fn start_watch(path: String, leave_out: Array[String]) -> FileWatch does Fail[FileError]
+    fn next_changes(watch: local FileWatch) -> Option[Array[FileChange]] does Fail[FileError]
   }
 
-  pub opaque type File = { number: i32 }
-  pub type FileMode = Read | Write | Append | CreateNew | Replace | ReadWrite | Private(FileMode)
+  pub opaque type File = OpenFile
+  pub type FileMode = Read | Write | Append | CreateNew | ReadWrite | Private(FileMode)
   pub type FileError = { path: String, tried: String, problem: FileProblem }
   pub type FileProblem = NotFound | NoFolder | NotAllowed | WrongMode | IsFolder | NotFolder | Exists | NotEmpty | NotText | NoSpace | Other(String)
   ```
@@ -239,32 +251,42 @@ Each effect is in the module of the standard library with its name, such as `std
   | `read_text`, `read_bytes` | `fn(String) -> String`, `fn(String) -> Array[u8]` |
   | `lines` | `fn(String) -> Stream[String, (Files, Fail[FileError])]` |
   | `parts` | `fn(String, size: usize = 65536) -> Stream[Array[u8], (Files, Fail[FileError])]` |
-  | `save_text`, `save_bytes` | `fn(String, String, private: Bool = false) -> Unit`, and the same with `Array[u8]` |
+  | `write_text`, `write_bytes` | `fn(String, String, private: Bool = false) -> Unit`, and the same with `Array[u8]` |
   | `append_text` | `fn(String, String, private: Bool = false) -> Unit` |
-  | `save[T, E]` | `fn(String, private: Bool = false, fn(local File) -> T does (Files, E)) -> T` |
-  | `opened[T, E]` | `fn(String, FileMode, fn(local File) -> T does (Files, E)) -> T` |
-  | `write_text` | `fn(local File, String) -> Unit` |
+  | `files.write[T, E]` | `fn(String, private: Bool = false, fn(File) -> T does (Files, E)) -> T` |
   | `copy` | `fn(String, String, keep_dates: Bool = false) -> Unit` |
   | `exists`, `is_same` | `fn(String) -> Bool`, `fn(String, String) -> Bool` |
-  | `file`, `number` | `fn(i32) -> File`, `fn(local File) -> i32`, both without effects |
+
+  Those of an open file, which is the first parameter, are called by the dot:
+
+  | Function of `File` | Type of the rest |
+  |---|---|
+  | `read`, `read_line` | `fn(usize) -> Array[u8]`, `fn() -> Option[String]` |
+  | `write`, `write_text` | `fn(Array[u8]) -> Unit`, `fn(String) -> Unit` |
+  | `read_at`, `write_at` | `fn(u64, usize) -> Array[u8]`, `fn(u64, Array[u8]) -> Unit` |
+  | `writer` | `fn() -> Writer[(Files, Fail[FileError])]` (`[PRG-123]`) |
+  | `seek`, `position`, `set_size` | `fn(u64) -> Unit`, `fn() -> u64`, `fn(u64) -> Unit` |
+  | `info`, `sync` | `fn() -> FileInfo`, `fn() -> Unit` |
+  | `lock`, `lock_now`, `unlock` | `fn(LockKind) -> Unit`, `fn(LockKind) -> Bool`, `fn() -> Unit` |
+  | `close` | `fn() -> Unit`, which cannot fail |
 
   - **Paths** are text. `/` separates folders on every system. A path that does not start at the root starts at the folder that the program was started in. Links are followed, except where a rule says something else.
-  - **`open`:** `Read` needs a file that exists. `Write` creates the file, or empties it. `Append` creates the file if needed, and everything is written at its end. `CreateNew` creates the file, and fails with `Exists` if it is there. `Replace` writes a new file, which takes the place of the one at the path with `keep`. `ReadWrite` reads and writes the file, creates it if needed, and leaves what is in it. A file that was opened with `Read` cannot be changed, and one that was opened with another mode than `Read` and `ReadWrite` cannot be read: both fail with `WrongMode`. Opening a folder fails with `IsFolder`. A named pipe and a socket are not opened: that fails at once instead of waiting for another program. What is below `/dev` and `/proc` is, such as `/dev/stdin`.
-  - **Who may use a new file:** It has the permissions `0o666` without the umask of the process, as the files of every other program. With the umask `0o022`, which is usual, everybody can read it. With the mode `Private(mode)`, and with `private: true` of `save`, `save_text`, `save_bytes`, and `append_text`, only its user can read and write it (`0o600`), from the moment it exists. That is for keys, tokens, and all else that others must not read:
+  - **`open`:** `Read` needs a file that exists. `Write` creates the file, or empties it. `Append` creates the file if needed, and everything is written at its end. `CreateNew` creates the file, and fails with `Exists` if it is there. `ReadWrite` reads and writes the file, creates it if needed, and leaves what is in it. A file that was opened with `Read` cannot be changed, and one that was opened with another mode than `Read` and `ReadWrite` cannot be read: both fail with `WrongMode`. Opening a folder fails with `IsFolder`. A named pipe and a socket are not opened: that fails at once instead of waiting for another program. What is below `/dev` and `/proc` is, such as `/dev/stdin`.
+  - **Who may use a new file:** It has the permissions `0o666` without the umask of the process, as the files of every other program. With the umask `0o022`, which is usual, everybody can read it. With the mode `Private(mode)`, and with `private: true` of `write`, `write_text`, `write_bytes`, and `append_text`, only its user can read and write it (`0o600`), from the moment it exists. That is for keys, tokens, and all else that others must not read:
     ```ml
-    Files.save_text("service.key", key.to_text(), private: true)?
+    Files.write_text("service.key", key.to_text(), private: true)?
     let log = Files.open("sign-ins.log", Private(Append))?
     ```
-    A file that is there already becomes private too. `Replace` puts a private file in its place. The other modes go on with the same file, and take the permissions from others before they change anything in it. If the program may not do that, `open` fails, and the file is as before. Whoever had this file open before can still read what is written to it, so a secret SHOULD be saved with `save`. What is neither a file nor a folder keeps its permissions. `Private(Read)` is the same as `Read`.
+    A file that is there already becomes private too. `files.write` puts a private file in its place. Everything else goes on with the same file, and takes the permissions from others before it changes anything in it. If the program may not do that, `open` fails, and the file is as before. Whoever had this file open before can still read what is written to it, so a secret SHOULD be written with `write_text`. What is neither a file nor a folder keeps its permissions. `Private(Read)` is the same as `Read`.
   - **`read`** returns the next bytes, at most `count`, and at least one unless the file has ended. At the end, it returns an empty array. **`read_line`** returns the next line without its line end, and `None` at the end. It fails with `NotText` if the line is not UTF-8. Both go on where the last one stopped.
-  - **`write`** writes all bytes. The system has them when it returns, so that others see them, except with `Replace`: nobody sees that file before `keep`, so up to 64 KiB of small pieces are written together. **`seek`** sets the place of the next `read` or `write`, counted in bytes from the start of the file, and **`position`** gives it. With `Append`, it is the end.
+  - **`write`** writes all bytes. The system has them when it returns, so that others see them, except in `files.write`: nobody sees that file before it is kept, so up to 64 KiB of small pieces are written together. **`seek`** sets the place of the next `read` or `write`, counted in bytes from the start of the file, and **`position`** gives it. With `Append`, it is the end.
   - **`read_at`** and **`write_at`** read and write from a position on, and leave the place of the next `read` and `write`. `write_at` fails with `WrongMode` for `Append`. **`set_size`** cuts the file, or makes it longer with zeros.
   - **`sync`** waits until the content of the file is on the disk, and the name of a file that was created: what was written before it is there after a power failure.
-  - **`close`** ends the use of the file. Using a file after `close`, or closing it twice, is a panic. A file that is open when `main` ends is closed (`[PRG-05]`). A file is closed as well when the last reference to it goes, so a program that forgets to close files does not run out of them; a file that was closed before stays closed, and nothing else happens. A program SHOULD close a file with `defer`, or use `opened`, which passes the file as a `local` value and closes it however `body` ends (`[MODE-25]`):
+  - **`close`** ends the use of the file. Using a file after `close`, or closing it twice, is a panic. A file that is open when `main` ends is closed (`[PRG-05]`). A file is closed as well when the last reference to it goes, so a program that forgets to close files does not run out of them; a file that was closed before stays closed, and nothing else happens. So most programs need no `close`; one that wants to be sure when it happens writes it after `defer`:
     ```ml
     let file = Files.open("orders.csv", Read)?
-    defer Files.close(file)
-    while let Some(line) = Files.read_line(file)? { add(line) }
+    defer file.close()
+    while let Some(line) = file.read_line()? { add(line) }
     ```
   - **Large files:** `lines` and `parts` give the content of a file as a `Stream` (`[PRG-120]`): its lines without their ends, or its bytes in parts of at most `size` bytes. Only a part of the file is in memory. A `for` loop opens the file with the first value and closes it, also after `break` (`[EXP-60]`, `[EXP-61]`). A `size` of 0 is a panic:
     ```ml
@@ -272,13 +294,13 @@ Each effect is in the module of the standard library with its name, such as `std
       if line.contains("ERROR") { print_line(line) }
     }
     ```
-  - **`keep`** puts a file that was opened with `Replace` at its path, in one step: whoever opens the path gets the whole old file or the whole new one, also after a crash of the program. The content is on the disk before that, so after a crash of the whole machine as well it is one of the two, though it can be the old one if the crash comes at once. Until `keep`, and if the file is closed without it, the path is as before, and nothing is left of the new file. After `keep`, or with another mode, it fails with `WrongMode`. If there was a file at the path, the new one gets its permissions, unless it is private, and its owner and group as far as the program may give them. Until `keep`, only its user can read the new file, whatever it becomes. If the system does not say in `/proc/self/status` what the umask is, a new file of `Replace` stays private. A link stays, and the file that it leads to is replaced. What is neither a file nor a folder, such as `/dev/null`, is written directly. Until it is kept, the new file has a name of its own in the same folder, which starts with `.asterion-`. Only a crash of the program can leave it there.
-  - **`save`** opens the file at `path` with `Replace`, passes it to a function that writes it, and keeps it when the function ends. If the function or the writing fails, the old file stays as it was. `save_text(path, text)` and `save_bytes(path, bytes)` do this with one text, written as UTF-8, or with bytes. Several tasks MAY save to the same path at the same time: the last one that is done stays.
+  - **Replacing a file:** The operation `replace_file` opens a new file, and `keep_file` puts it at its path, in one step: whoever opens the path gets the whole old file or the whole new one, also after a crash of the program. With `is_lasting`, as `files.write` has it, the content is on the disk before that, so after a crash of the whole machine as well it is one of the two, though it can be the old one if the crash comes at once. Until then, and if the file is closed without it, the path is as before, and nothing is left of the new file. After that, or for a file of `open_file`, it fails with `WrongMode`. If there was a file at the path, the new one gets its permissions, unless it is private, and its owner and group as far as the program may give them. Until it is kept, only its user can read the new file, whatever it becomes. If the system does not say in `/proc/self/status` what the umask is, the new file stays private. A link stays, and the file that it leads to is replaced. What is neither a file nor a folder, such as `/dev/null`, is written directly. Until it is kept, the new file has a name of its own in the same folder, which starts with `.asterion-`. Only a crash of the program can leave it there.
+  - **`files.write(path) { .. }`** does both around a function that writes the file: it is kept when the function ends. If the function or the writing fails, the old file stays as it was. `Files.write_text(path, text)` and `Files.write_bytes(path, bytes)` do this with one text, written as UTF-8, or with bytes. Several tasks MAY write to the same path at the same time: the last one that is done stays.
     ```ml
-    with file = Files.save("report.csv")?
+    with file = files.write("report.csv")?
     for row in rows { file.write_text("${row.name},${row.count}\n")? }
     ```
-  - **`copy`** copies a file and replaces the one at the second path in one step as `save` does, so copying a file to itself changes nothing. If a file was there, its permissions stay, and otherwise the copy has those of the file at `from`, without the umask. So no copy shows a secret to others, and that of a program can be run. With `keep_dates: true`, it also has its dates.
+  - **`copy`** copies a file and replaces the one at the second path in one step as `write` does, so copying a file to itself changes nothing. If a file was there, its permissions stay, and otherwise the copy has those of the file at `from`, without the umask. So no copy shows a secret to others, and that of a program can be run. With `keep_dates: true`, it also has its dates.
   - **`move`** gives a file or folder a new path, and replaces a file, or an empty folder by a folder, that has this path. On the same disk that is one step, before which the content of a file is on the disk. On another disk, it copies the file, or the folder with everything in it, with the permissions and the dates, puts the copy at the new path in one step, and then removes the old one. If that fails, the old one is still whole. A link is moved itself, and not what it leads to.
   - **`create_folder`** also creates the folders above it that are missing, and does nothing if the folder exists. **`remove`** deletes a file, a link, or a folder that is empty, and fails with `NotEmpty` for another folder.
   - **`exists`** says whether there is something at a path. It is `false` for a link that leads to nothing, and it fails if the answer cannot be known, as in a folder that the program may not open.
@@ -288,20 +310,16 @@ Each effect is in the module of the standard library with its name, such as `std
 
     | Function | Type |
     |---|---|
-    | `in_memory[T, E]` | `fn(contents: Array[(String, String)] = [], body: fn() -> T does (Files, E)) -> T does E` |
-    | `failing[T, E]` | `fn(String, FileProblem, fn() -> T does (Files, E)) -> T does (Files, E)` |
+    | `in_memory[T, E]` | `fn(contents: Array[(String, String)] = [], failing: Array[(String, FileProblem)] = [], body: fn() -> T does (Files, E)) -> T does E` |
     | `checked[T, E]` | `fn(fn(FileUse) -> Result[Unit, FileProblem] does E, fn() -> T does (Files, E)) -> T does (Files, E)` |
     | `only_reading[T, E]` | `fn(fn() -> T does (Files, E)) -> T does (Files, E)` |
 
-    `in_memory(contents)` handles `Files` without a disk. It starts with the files of `contents`, each a path and a text, and with their folders, or with none if `contents` is left out. They behave as those on a disk do, with the same failures, except that permissions are kept but forbid nothing, and that nothing waits: `lock` fails if another open file has the lock, and a watch ends when nothing changed since the last look. The umask is `0o022`, the program is in `/work`, and the home folder is `/home/user`. There is no clock, so the dates start in 1970, and each change is one second later than the one before.
-  - `checked(check)` asks `check` before each use of a file or folder, a `FileUse` `{ path, writes }`: with `Err(problem)`, the operation fails with this problem, and otherwise it goes on to the files outside, in memory or on the disk. `failing(path, problem)` is this for one path and everything below it. `only_reading` refuses every change with `NotAllowed`, which is how a program shows, and makes sure, that it only reads:
+    `in_memory(contents)` handles `Files` without a disk. It starts with the files of `contents`, each a path and a text, and with their folders, or with none if `contents` is left out. They behave as those on a disk do, with the same failures, except that permissions are kept but forbid nothing, that a file is open until `close`, and that nothing waits: `lock` fails if another open file has the lock, and a watch ends when nothing changed since the last look. The umask is `0o022`, the program is in `/work`, and the home folder is `/home/user`. There is no clock, so the dates start in 1970, and each change is one second later than the one before. What is done with a path of `failing`, or with something below it, fails with the problem beside it.
+  - `checked(check)` asks `check` before each use of a file or folder, a `FileUse` `{ path, writes }`: with `Err(problem)`, the operation fails with this problem, and otherwise it goes on to the files outside, in memory or on the disk. A task that waits in both, as for a lock or for the next change of a watch, SHALL NOT keep another one from its files; only `check` itself runs for one use after the other. `only_reading` refuses every change with `NotAllowed`, which is how a program shows, and makes sure, that it only reads:
     ```ml
     test "the old notes stay when the disk is full" {
-      with files.in_memory([("notes/a.txt", "old")])
-      let saved = files.failing("notes/a.txt", NoSpace) {
-        Files.save_text("notes/a.txt", "new")?
-      }
-      assert(saved.is_err())
+      with files.in_memory([("notes/a.txt", "old")], failing: [("notes/b.txt", NoSpace)])
+      assert(add_note("notes/b.txt", "new").is_err())
       assert(Files.read_text("notes/a.txt") == Ok("old"))
     }
     ```
@@ -316,18 +334,18 @@ Each effect is in the module of the standard library with its name, such as `std
   }
   pub type FileKind = PlainFile | Folder | Link | Pipe | Socket | Device
   ```
-  - **`info`** describes what is at a path, **`link_info`** a link itself, and **`file_info`** an open file, whatever is at its path now. `size` is 0 for everything but a file, and `links` is 1 for a folder. `created` is `None` if the disk does not know it. `is_same(a, b)` says whether two paths have the same `id`, which is so for the same file or folder.
+  - **`info`** describes what is at a path, **`link_info`** a link itself, and **`info`** by the dot of an open file that file, whatever is at its path now. `size` is 0 for everything but a file, and `links` is 1 for a folder. `created` is `None` if the disk does not know it. `is_same(a, b)` says whether two paths have the same `id`, which is so for the same file or folder.
   - **`permissions`** are the last nine bits as Unix has them: `0o600` for a file that only its user reads and writes, `0o644` for one that everybody reads, `0o755` for a program or an open folder. `set_permissions` refuses more bits. **`set_dates(path, changed: None, read: None)`** changes when something was changed and read, and keeps a date for `None`. **`set_owner`** takes the numbers of a user and a group.
   - **`create_link(path, to)`** makes a symbolic link at `path`. `to` is written into it as it is, whether something is there or not, and starts at the folder of the link if it does not start at the root. **`read_link`** gives it back. **`create_hard_link(path, to)`** gives the file at `to` a second path. Both fail with `Exists` if something is at `path`. **`real_path`** gives the path from the root, without links and `..`.
 - **[PRG-53]** **Folders:** The functions also have the effects `Files` and `Fail[FileError]`, except those that give a `Stream` (`[PRG-120]`):
   ```ml
   pub type FileEntry = { path: String, kind: FileKind }
   pub type LinkRule = Kept | Followed | LeftOut
-  pub type Place = Current | Home | Settings | Data | Caches | Temporary
+  pub type UserFolder = Current | Home | Settings | Data | Caches | Temporary
   pub type DiskSpace = { free: u64, whole: u64 }
   ```
 
-  | Function of `std/files` | Type |
+  | Function of `std/system/files` | Type |
   |---|---|
   | `list` | `fn(String) -> Array[String]` |
   | `walk` | `fn(String, leave_out: Array[String] = [], depth: Option[usize] = None) -> Stream[FileEntry, (Files, Fail[FileError])]` |
@@ -352,7 +370,7 @@ Each effect is in the module of the standard library with its name, such as `std
   - **`absolute(path)`** is the path from the root on, as text. **`inside(folder, path)`** is `path` in `folder` for a path that comes from outside, such as a name in an archive or a request. It is `None` if the path starts at the root, or leads out of the folder with `..` or through a link, as `paths.inside` is for the text alone (`[PRG-113]`). Somebody who can change the folder at the same time can still do so afterwards.
   - **`temporary_folder`** makes an empty folder that only the user can open, in the folder for temporary files. It passes the path to the function, and removes the folder with everything in it when the function ends, however it ends. **`temporary_file`** does the same with an empty file.
 - **[PRG-111]** **Locks on files:** Programs that change a file together agree with a lock on it. `Shared` is for those that read, and any number of them can have it. `Alone` is for one that writes, and nobody else has a lock then. A lock only holds back programs that ask for one.
-  - `lock` waits for it, and `lock_now` gives `false` instead. The lock ends with `unlock`, with `close`, and with the program, also if it is killed. An open file has one lock, and asking again changes its kind. Two open files of one program hold each other back as those of two programs do.
+  - `file.lock(kind)` waits for it, and `file.lock_now(kind)` gives `false` instead. The lock ends with `unlock`, with `close`, and with the program, also if it is killed. An open file has one lock, and asking again changes its kind. Two open files of one program hold each other back as those of two programs do.
   - `locked(path) { body }` runs `body` with the lock `Alone` on the file at `path`, which it creates if needed and leaves there. `locked_now` gives `None` if somebody else has it:
     ```ml
     let done = Files.locked_now("backup.lock") { back_up()? }?
@@ -366,11 +384,11 @@ Each effect is in the module of the standard library with its name, such as `std
   }
   ```
   - It begins with the call of `watch` and not with the loop, so that no change in between is lost. If it cannot begin, that is the failure of the first value. Changes that come less than 50 ms after each other are one value, but no value waits for more than half a second. It has each path once, in their order, with what is different from the value before: what was created and removed in between is not in it.
-  - New folders are watched too, and what is in them when they are found is `Created`. A new name is `Removed` for the old path and `Created` for the new one. A file that another one takes the place of is `Changed`. Links are not followed. Folders that the program may not read are not watched, and neither are the files of `save` that are not at their path yet (`.asterion-`).
+  - New folders are watched too, and what is in them when they are found is `Created`. A new name is `Removed` for the old path and `Created` for the new one. A file that another one takes the place of is `Changed`. Links are not followed. Folders that the program may not read are not watched, and neither are the files of `write` that are not at their path yet (`.asterion-`).
   - The stream ends after the folder was removed. A file is watched also when it is removed, until its folder is. If the system lost changes because there were too many, everything is looked at again.
-- **[PRG-113]** **Paths and patterns:** `std/paths` changes paths as text and looks at no disk. It works on every target.
+- **[PRG-113]** **Paths and patterns:** `std/system/paths` changes paths as text and looks at no disk. It works on every target.
 
-  | Function of `std/paths` | Result |
+  | Function of `std/system/paths` | Result |
   |---|---|
   | `join(folder, path)` | `path` below `folder`, also if it starts at the root: `/srv/etc` for `/srv` and `/etc` |
   | `parent(path)` | The path without its last name: `Some("a")` for `a/b`, `None` for `a` and `/` |
@@ -395,68 +413,52 @@ Each effect is in the module of the standard library with its name, such as `std
   - `normalize`, `relative`, and what uses them only read the text, so they are wrong about a path with a link before `..`.
   - **Patterns:** `*` stands for any characters in one name, `?` for one of them, `[a-z]` and `[!a-z]` for one that is or is not in the set, `**` as a whole name for any number of folders, and `{md,txt}` for one of the texts. A name that starts with a dot fits only a part of a pattern that starts with one, so `**/*` leaves out `.git`. Small and capital letters differ. `[*]` stands for a star. What has no second half, such as `[a`, stands for itself.
   - **Names that are not UTF-8**, which old disks can have, are paths like all others. Each byte that does not fit is written as the character `U+0000` and two digits: `r\u{0}e9`. No name can have this character, so a path has one text and the text leads back to it, also from a file or from JSON. A path with it that no name gives fails. `shown`, which the `Display` text of a `FileError` uses, writes `r\xe9`.
-- **[PRG-54]** **Files inside the program:** `packed.text(path)` and `packed.bytes(path)` of `std/packed` are the content of a file at the time when the program is built, as a `String` or an `Array[u8]`. The program carries it and needs no file when it runs:
+- **[PRG-54]** **Files inside the program:** `embed.text(path)` and `embed.bytes(path)` of `std/system/embed` are the content of a file at the time when the program is built, as a `String` or an `Array[u8]`, and `embed.folder(path)` all files of a folder and below it, as an array of their paths from there and their bytes. The program carries them and needs no file when it runs:
   ```ml
-  import std/packed
+  import std/system/embed
 
-  let schema: String = packed.text("schema.sql")
+  let schema: String = embed.text("schema.sql")
   ```
   - The path starts at the folder of the modules of the package, `src`, whichever module names it. It is a text literal without `${ }`, so that the code says which files the program has. Anything else, and naming the functions without calling them, is a compile-time error.
   - It is a compile-time error if there is no file at the path, if the path or a link leads out of the folder, or if a file for `text` is not UTF-8.
   - A changed file is a changed program: `asterion dev` builds again (`[CMD-08]`, `[PKG-22]`), and `build.json` has another `input` (`[PKG-19]`).
-  - A top-level `let` reads the bytes once. In a function, every call of `packed.bytes` makes the array again.
-- **[PRG-60]** **Other programs:** `std/process` has the system effect `Processes`, which runs other programs. Only the native target has it:
+  - A top-level `let` reads the bytes once. In a function, every call of `embed.bytes` or `embed.folder` makes the array again. The files of a folder are in the order of their paths, without those whose name, or that of a folder, begins with a dot.
+- **[PRG-60]** **Other programs:** `std/system/processes` has the system effect `Processes`, which runs other programs. Only the native target has it:
   ```ml
-  pub effect Processes {
-    fn run(command: Command) -> Finished does Fail[ProcessError]
-    fn start(command: Command) -> Process does Fail[ProcessError]
-    fn read(process: local Process, from: Source, count: usize) -> Array[u8] does Fail[ProcessError]
-    fn read_line(process: local Process, from: Source) -> Option[String] does Fail[ProcessError]
-    fn write(process: local Process, bytes: Array[u8]) -> Unit does Fail[ProcessError]
-    fn end_input(process: local Process) -> Unit
-    fn wait(process: local Process) -> Exit
-    fn stop(process: Process) -> Unit
-  }
+  import std/system/processes with Command, ProcessError, Processes
 
-  pub type Finished = { exit: Exit, output: Array[u8], errors: Array[u8] }
-  pub type Exit = Code(i32) | Signal(i32)
-  pub type Source = Output | Errors
-
-  fn main() {
-    let git = process.command("git", ["status", "--short"])
-    print(process.output({ git with folder: Some("shop") })?)
+  fn changes(folder: String) -> String does Processes, Fail[ProcessError] {
+    Processes.output(Command.new("git", ["status", "--short"], folder: Some(folder)))?
   }
   ```
 
   | Function | Type |
   |---|---|
-  | `command` | `fn(String, Array[String]) -> Command`, for a program and its arguments |
-  | `output` | `fn(Command) -> String does (Processes, Fail[ProcessError])` |
-  | `succeed` | `fn(Command) -> Finished does (Processes, Fail[ProcessError])` |
-  | `started[T, E]` | `fn(Command, fn(local Process) -> T does (Processes, E)) -> T does (Processes, Fail[ProcessError], E)` |
-  | `write_text` | `fn(local Process, local String) -> Unit does (Processes, Fail[ProcessError])` |
-  | `answered[T, E]` | For tests: `fn(fn(Command) -> Result[Finished, ProcessProblem] does E, fn() -> T does (Processes, E)) -> T does E` |
-  | `prints` | `fn(local String) -> Finished`: exit code 0 with a text as the output, for `answered` |
-  | `process`, `number` | For an own handler of `Processes`: make a `Process` from a number, and read the number |
+  | `Processes.run` | `fn(Command) -> Unit does (Processes, Fail[ProcessError])` |
+  | `Processes.output` | `fn(Command) -> String does (Processes, Fail[ProcessError])` |
+  | `Processes.finish` | `fn(Command) -> Finished does (Processes, Fail[ProcessError])` |
+  | `processes.started[T, E]` | `fn(Command, fn(Process) -> T does (Processes, E)) -> T does (Processes, Fail[ProcessError], E)` |
+  | `processes.answered[T, E]` | For tests: `fn(fn(Command) -> Result[Finished, ProcessProblem] does E, fn() -> T does (Processes, E)) -> T does E` |
+  | `processes.prints` | `fn(String) -> Finished`: exit code 0 with a text as the output, for `answered` |
 
   - **No shell:** The arguments are a list, and the program gets each one as it is, with spaces, quotes, `*`, and `$`. A program without a `/` in its name is looked for in the folders of the variable `PATH` that it gets.
-  - **A `Command`** is changed with `with`. Its other fields are:
+  - **A `Command`** is made by `Command.new(program, arguments)`, whose other parameters are:
 
-    | Field | Meaning | From `command` |
+    | Parameter | Meaning | If it is left out |
     |---|---|---|
-    | `folder` | The folder that the program starts in, or `None` for that of this program | `None` |
-    | `variables` | `Added(pairs)`: the environment variables of this program, and these names and values. `Only(pairs)`: these and no others | `Added([])` |
-    | `input` | What the program reads from its standard input | Nothing |
+    | `folder` | The folder that the program starts in, as `Some(path)` | That of this program |
+    | `variables` | Names and values of environment variables that it gets besides those of this program. A name that is empty or has a `=` is a failure, because it would become another variable | None |
+    | `only_these_variables` | It gets only `variables`, and none of this program | `false` |
+    | `input` | What it reads: `Empty`, `Bytes(bytes)`, or `Terminal` (`[PRG-163]`) | `Empty` |
     | `output`, `errors` | `Kept` for this program to read, `Shown` where this program writes its own, such as a terminal, or `Dropped` | `Kept` |
-    | `most` | How many bytes of each of the two `run` keeps | 16 MiB (16,777,216) |
-    | `within` | How long `run` lets the program run | `None`, without an end |
+    | `most_bytes` | How many bytes of each of the two are kept | 16 MiB (16,777,216) |
+    | `within` | How long it may run, as `Some(duration)` | Without an end |
 
-  - **`run`** waits until the program has ended, and gives how it ended and what it wrote. Every exit code is a result and no failure. With more output than `most`, or after `within`, it stops the program and fails. **`succeed`** does the same and fails with `Failed` unless the exit code is 0, and **`output`** then gives the output as text.
-  - **`start`** gives a program that runs. `write` gives it more input after that of the command, until `end_input`, which a program that reads to the end waits for. `read` and `read_line` are those of `Files` (`[PRG-13]`), and several tasks can read and write at once. A program waits when it writes more than the system keeps, about 64 KiB, until someone reads it, so an output that nobody reads is `Shown` or `Dropped`. `wait` gives how the program ended, as often as it is asked. `most` and `within` are only for `run`: `async.timeout` limits the others. `started` lends its process, so other tasks cannot have it: for them, use `start` with `defer Processes.stop(process)`.
-  - **Nothing stays behind:** `stop` ends the program with everything that it started: it sends `SIGTERM`, sends `SIGKILL` to what is still there after 5 seconds, and returns when nothing is. Using the process afterwards, or stopping it twice, is a panic. `started` stops the program however its function ends, and `run` when its task is cancelled. When the last reference to a process goes, or this program ends, also by a failure, a panic, or Ctrl-C (`[PRG-05]`), it is stopped as well. When a program ends on its own, what it started and left running is stopped in the same way.
+  - **`finish`** waits until the program has ended, and gives a `Finished`: how it ended and what it wrote. Every exit code is a result and no failure. With more output than `most_bytes`, or after `within`, it stops the program and fails. **`run`** and **`output`** do the same and fail with `Failed` unless the exit code is 0; `output` gives the output as text.
+  - **Nothing stays behind:** `processes.started` stops its program however its function ends, and `finish`, `run`, and `output` when their task is cancelled. Stopping ends a program with everything that it started: it sends `SIGTERM`, sends `SIGKILL` to what is still there after 5 seconds, and returns when nothing is. When the last reference to a process goes, or this program ends, also by a failure, a panic, or Ctrl-C (`[PRG-05]`), it is stopped as well. When a program ends on its own, what it started and left running is stopped in the same way.
     - This reaches every process of the session that the program is started in, which is a new one. Only a process that made a session of its own, as servers do that go to the background, is not found.
     - If this program is ended by `SIGKILL`, or at once by a second Ctrl-C, there is no time for this: the program gets `SIGTERM` or `SIGKILL` from the system, and what it started may stay.
-  - **What the program gets:** the two outputs and the input as above, and no other open file or connection of this program. As it has a session of its own, it has no terminal to ask at, even with `Shown`: a program that asks for a password fails instead of waiting.
+  - **What the program gets:** the two outputs and the input as above, and no other open file or connection of this program. As it has a session of its own, it has no terminal to ask at, even with `Shown`, unless its input is `Terminal` (`[PRG-163]`): a program that asks for a password fails instead of waiting.
   - **Failures:** `ProcessError` is `{ program, problem }` and implements `Display`. No message has the arguments or the variables, which may be secret. A `ProcessProblem` is:
 
     | Problem | Meaning |
@@ -464,12 +466,38 @@ Each effect is in the module of the standard library with its name, such as `std
     | `NotFound` | There is no such program |
     | `NotAllowed` | This program may not run it |
     | `NoFolder(String)` | The folder to start in is not there |
-    | `Failed { exit, errors }` | It ended with another exit code than 0, or by a signal, and wrote this to its error output |
-    | `TooMuchOutput(usize)`, `TookTooLong(Duration)` | A limit of the command was reached |
-    | `InputEnded` | `write` after the program closed its input, or after `end_input` |
+    | `Failed { exit, errors }` | It ended with another exit code than 0, or by a signal, and wrote this to its error output, with `U+FFFD` for bytes that are no UTF-8 |
+    | `TooMuchOutput(usize)`, `TimedOut(Duration)` | A limit of the command was reached |
+    | `InputEnded` | Something was written after the program closed its input, or after `end_input` |
     | `NotText` | The output is not UTF-8 |
     | `Other(String)` | Another problem, with the message of the system |
-  - **Tests:** `answered(answer, body)` runs no program. `answer` gets each command that `body` runs or starts, and says how it ended, or why it does not run. A started program has written all of its output at once, and what is written to it goes nowhere.
+  - **Tests:** `answered(answer, body)` runs no program. `answer` gets each command that `body` runs or starts, also each one of a pipe, and says how it ended, or why it does not run. `command.program()`, `command.arguments()`, and `command.folder()` say what is asked. A started program has written all of its output at once, and what is written to it goes nowhere.
+- **[PRG-162]** **A program that runs:** `processes.started(command)` passes a `Process` to a function while the program runs:
+
+  | Function of `Process` | Type of the rest |
+  |---|---|
+  | `output_stream`, `error_stream` | `fn() -> Stream[Array[u8], (Processes, Fail[ProcessError])]` |
+  | `input` | `fn() -> Writer[(Processes, Fail[ProcessError])]` |
+  | `end_input` | `fn() -> Unit does Processes` |
+  | `signal` | `fn(ProcessSignal) -> Unit does Processes`, with `Terminate`, `Interrupt`, `HangUp`, `User1`, `User2`, or `Kill` |
+  | `wait` | `fn() -> Exit does (Processes, Fail[ProcessError])` |
+
+  ```ml
+  with server = processes.started(Command.new("python3", ["-m", "http.server"], errors: Shown))?
+  for line in server.output_stream().lines()? { print_line(line) }
+  ```
+  - What is written to the input comes after the `input` of the command. The program reads its end after `end_input`, for which a program such as `sort` waits. Several tasks can read and write at once. A program waits when it writes more than the system keeps, about 64 KiB, until somebody reads it.
+  - **`wait`** ends the input and gives how the program ended, as often as it is asked. It keeps what nobody reads meanwhile, up to `most_bytes`, for a stream that reads it later. So it never waits for a program that waits for a reader. It fails if the program was stopped for a limit, and so do the streams and the input after `within`.
+  - `signal` reaches the program and everything that it started.
+  - Using a process after its function has ended is a panic.
+- **[PRG-163]** **Pipes and the terminal:** `command.pipe(next)` is `next`, which reads what `command` writes, as `command | next` in a shell:
+  ```ml
+  let words = Command.new("cat", ["letter.txt"]).pipe(Command.new("sort", [])).pipe(Command.new("uniq", ["-c"]))
+  print(Processes.output(words)?)
+  ```
+  - The system passes the bytes on, and none of them come through this program. The first program gets its own `input`, the last one says where the output goes, and `most_bytes` and `within` of the last one hold for all. Each one has its own folder and variables.
+  - **All programs count:** `run` and `output` fail with the last program that failed, and name it. `finish` gives its `exit`, or that of the last program if none failed, and the errors of all of them. A program before the last one that was ended by `SIGPIPE` did not fail: the next one did not want more, as `head`. If one of them cannot be started, the others are stopped.
+  - **`Terminal`** as the `input` lets the other program read what this one would read. If that is a terminal, the other program has it until it ends, as the one that a shell runs: it gets Ctrl-C, can ask for a password, and can fill the screen. Then this program has it again, with its modes if the other one was ended by a signal.
 - **[PRG-14]** **Time:** `std/time` has everything about time in one import:
   ```ml
   import std/time with Clock, Date, TimeOfDay, Zone, duration, pattern
@@ -600,29 +628,38 @@ Each effect is in the module of the standard library with its name, such as `std
   - A pattern that cannot do what it is used for is a mistake in the program and a panic: writing a date with a part of the time of day, writing a `LocalDateTime` with `Offset`, or reading without one of the parts above, whatever the text is.
   - `Pattern.rfc3339()` is `2026-12-22T09:30:00+01:00`, with the offset of the zone. `Time.parse` reads it, and every other form of RFC 3339.
 - **[PRG-138]** **Dates of HTTP:** `time.to_http_date()` is the form that the headers of HTTP have, `Tue, 22 Dec 2026 08:30:00 GMT`, and `Time.parse_http_date(text)` reads it. It also reads the two older ones that RFC 9110 asks every reader to take: `Tuesday, 22-Dec-26 08:30:00 GMT` and `Tue Dec 22 08:30:00 2026`. A year of two digits is the one of this century, the last, or the next in which the date has this day of the week, so the answer does not depend on the present time. Another day of the week fails with `OutOfRange`.
-- **[PRG-15]** **`Random`:**
+- **[PRG-15]** **`Random`:** Random values come from the secure source of the system on every target. There is no other generator in the library, so nobody takes one by mistake whose values can be guessed.
   ```ml
   pub effect Random {
     fn bytes(count: usize) -> Array[u8]
   }
   ```
 
-  | Function | Type |
+  | Function of `std/system/random` | Type |
   |---|---|
-  | `between` | `fn(i32, i32) -> i32 does Random` |
-  | `checked_between` | `fn(i32, i32) -> Option[i32] does Random` |
-  | `float` | `fn() -> f64 does Random` |
-  | `pick[T]` | `fn(Array[T]) -> Option[T] does Random` |
-  | `text` | `fn(usize, String) -> String does Random` |
-  | `checked_text` | `fn(usize, String) -> Option[String] does Random` |
-  | `seeded[T, E]` | For tests: `fn(u64, fn() -> T does (Random, E)) -> T does E` |
+  | `Random.number` | `fn() -> u64 does Random` |
+  | `Random.between[N: Integer]` | `fn(N, N) -> N does Random` |
+  | `Random.float` | `fn() -> f64 does Random` |
+  | `Random.pick[T]` | `fn(Array[T]) -> Option[T] does Random` |
+  | `Random.shuffle[T]` | `fn(Array[T]) -> Array[T] does Random` |
+  | `Random.text` | `fn(usize, String) -> String does Random` |
+  | `random.seeded[T, E]` | For tests: `fn(u64, fn() -> T does (Random, E)) -> T does E` |
 
-  - `bytes` returns bytes from the secure source of the system. Each byte has every value with the same chance.
-  - `between(low, high)` returns a number from `low` to `high`, both included, each with the same chance. It panics if `low` is larger than `high`. `checked_between(low, high)` gives `None` for that, and asks for no bytes.
+  - `bytes` returns bytes, each of which has every value with the same chance. `number` returns 8 of them as a number, of which the first one is the smallest part. Everything else comes from `number`. A program MAY ask the system for more bits than it needs now, and forgets each one when it gives it out.
+  - `between(low, high)` returns a number of any type of whole numbers from `low` to `high`, both included, each with the same chance. It panics if `low` is larger than `high`.
   - `float` returns a number that is at least 0 and less than 1.
-  - `pick(items)` returns one of the elements, or `None` for an empty array.
-  - `text(length, characters)` returns `length` characters, each one picked from `characters`. It panics if `characters` is empty. `checked_text` gives `None` for that.
-  - `seeded(seed, body)` runs `body` with bytes that follow from `seed`, so that a test gets the same ones every time, on every target. Whoever knows `seed` knows them all, so a program SHALL NOT make secrets with it.
+  - `pick(items)` returns one of the elements, or `None` for an empty array. `shuffle(items)` returns all of them in another order, each order with the same chance.
+  - `text(length, characters)` returns `length` characters, each one picked from `characters`. It panics if `characters` is empty.
+- **[PRG-160]** **Random values that are the same in every run:** `random.seeded(seed, body)` runs `body` with values that follow from `seed` by SplitMix64, so that a test gets the same ones every time, on every target. Whoever knows the seed knows them all: a key that is made with them is no secret. So only the code of a test can call it: the body of a `test` (`[MOD-22]`), the code of a test file (`[MOD-03]`), and the library, for its own functions for tests. Anywhere else it is a compile-time error, as for `assert_panics` (`[MOD-30]`). A program that needs the same values again, such as a simulation, handles `Random` itself and says how.
+- **[PRG-161]** **`Uuid`:** `Uuid` of `std/system/uuid` is an opaque type of 128 bits. It implements `Eq`, `Ord`, `Display`, `Debug`, `Encode`, and `Decode`. As text it has 32 small letters and digits in groups, as in `0192f3c1-7c4e-7b0a-9d53-0c6a2b1e4f88`, also in JSON, and its order is that of the text.
+
+  | Function | What it gives |
+  |---|---|
+  | `Uuid.new()` | Version 4 of RFC 9562: 122 random bits. Needs `Random` |
+  | `Uuid.v7()` | Version 7: 48 bits for the milliseconds since 1970, and 74 random ones. One of a later millisecond is larger, so new rows of a table lie next to each other. Needs `Clock` and `Random` |
+  | `Uuid.nil()` | The one whose bits are all 0 |
+  | `Uuid.parse(text)` | The one with this text, of any version, in small or large letters. Any other form fails with a `UuidError` |
+  | `id.to_bytes()`, `Uuid.from_bytes(bytes)` | Its 16 bytes, and an `Option` of the one with these bytes |
 - **[PRG-30]** **Passwords:** `std/crypto/passwords` makes what a service keeps of a password, so that whoever reads the stored text cannot learn the password from it:
 
   | Function | Type |
@@ -1236,7 +1273,7 @@ Each effect is in the module of the standard library with its name, such as `std
   | `i8` to `i64`, `u8` to `u64`, `usize` | Every type of whole number, and `numeric`, if the number fits | `integer` |
   | `f32`, `f64` | `float4`, `float8`; `f64` reads both | `real` |
   | `Decimal` | `numeric` | `text` with its digits |
-  | `Bool`, `Uuid` of `std/uuid`, `Value` of `std/encoding` | `bool`, `uuid`, `json` or `jsonb` | `integer` with 0 or 1, `text`, `text` |
+  | `Bool`, `Uuid` of `std/system/uuid`, `Value` of `std/encoding` | `bool`, `uuid`, `json` or `jsonb` | `integer` with 0 or 1, `text`, `text` |
   | `String`, `Char`, and `Zone` of `std/time` with its name | A type of text, or an enum | `text` |
   | A sum type whose variants all hold nothing, with `deriving (ToSql, FromColumn)` | A type of text, or an enum, with the name of the variant | `text` |
   | `Time`, `Date`, `TimeOfDay`, `LocalDateTime` of `std/time` | `timestamptz`, `date`, `time`, `timestamp` | `text` |
@@ -1488,7 +1525,7 @@ Each effect is in the module of the standard library with its name, such as `std
     | Asterion | DynamoDB |
     |---|---|
     | Whole numbers, `f32`, `f64`, `Decimal` | Number, with all digits |
-    | `String`, `Time`, `Uuid` of `std/uuid` | String |
+    | `String`, `Time`, `Uuid` of `std/system/uuid` | String |
     | `Bool`, `Array[u8]` | Boolean, binary |
     | `Set[T]` | A set of strings, of numbers, or of binary, or a list if `T` becomes something else |
     | `Array[T]`, `Map[String, T]` | List, map |
@@ -1501,7 +1538,7 @@ Each effect is in the module of the standard library with its name, such as `std
   - **Repeating:** A request that fails is sent again after a random wait below a limit that grows from 50 milliseconds to 2 seconds, until `limit` (15 seconds) is over; one request can take `request_limit` (5 seconds). After a failure that says that nothing was done, such as too many requests, everything is sent again. When it is not known whether a request was done, only that is sent again which is the same when it is done twice: reads, puts and deletes without a condition whose old item is not asked for, and transactions, which have a token for this. An update or a write with a condition fails with `NoAnswer` then.
   - **Failures** are the variants of `DynamoError`: `ConditionFailed` with the position of the write in its transaction, `Throttled`, `Conflict` with another transaction, `NoTable`, `NotAllowed`, `NotSetUp` without keys or a region, `NoAnswer`, `BadAttribute`, and `Rejected` with the name that DynamoDB has for every other one.
   - **Keys:** `std/aws` has the keys of AWS, and `sign`, which signs a request with Signature Version 4. `sign_url` puts the signature into the URL instead, so that somebody without keys can send the request for some time. For the service `s3` both have the form that S3 wants: the path is signed as it is, and the digest of the body goes into a header. No answer to a signed request or to a request for keys that points to another address is followed (`[PRG-16]`), so nobody else gets the items, the session token, or the token of the container: it is a failure. `Source` says where keys come from: `Given(keys)`, or temporary ones from the address in a `Container` or a virtual `Machine`, which are kept, and renewed five minutes before they end. While keys are valid, no request waits for new ones: one task asks for at most two seconds, at most once a minute, and all others use the old ones. Without valid keys, tasks wait for the same answer, and share its failure. `with_keys(source, body)` handles the effect `AwsKeys`, which gives them. `options_from_env` takes the region from `AWS_REGION` or `AWS_DEFAULT_REGION`, the address from `AWS_ENDPOINT_URL_DYNAMODB` or `AWS_ENDPOINT_URL` if one is set, and the keys from `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`, with `AWS_SESSION_TOKEN`, or else from the container if `AWS_CONTAINER_CREDENTIALS_RELATIVE_URI` or `AWS_CONTAINER_CREDENTIALS_FULL_URI` is set, or else from the virtual machine. An address in `AWS_CONTAINER_CREDENTIALS_FULL_URI` with `http` instead of `https` SHALL be one of this machine or of the services that ECS and EKS have for this. A region has only letters of English, digits, and `-`, because it is a part of the address; with another one, every operation fails with `NotSetUp`. The secret key is in no text that these modules make.
-- **[PRG-33]** **Logs:** `std/observe/log` has the application effect `Log`, whose one operation `write` takes a `LogEntry` with a `level`, a `message`, and `fields`, so the type of a function shows that it logs. `to_standard_error` handles it with the system effect `StandardError` of `std/console`:
+- **[PRG-33]** **Logs:** `std/observe/log` has the application effect `Log`, whose one operation `write` takes a `LogEntry` with a `level`, a `message`, and `fields`, so the type of a function shows that it logs. `to_standard_error` handles it with `Console`:
   ```ml
   fn place(item: String, count: i32) -> Unit does Log {
     log.info("order placed", fields: [Field.new("item", item), Field.new("count", count)])
@@ -1519,7 +1556,7 @@ Each effect is in the module of the standard library with its name, such as `std
   | `Field.new[T: Debug]` | `fn(String, T) -> Field` |
   | `field.name()`, `field.value()` | The name, and the value as `DebugParts` (`[TYP-26]`) |
   | `fields[T, E]` | `fn(Array[Field], fn() -> T does (Log, E)) -> T does (Log, E)` |
-  | `to_standard_error[T, E]` | `fn(least: LogLevel = Info, style: LogStyle = ByTerminal, most: usize = 100, fn() -> T does (Log, E)) -> T does (StandardError, Clock, E)` |
+  | `to_standard_error[T, E]` | `fn(least: LogLevel = Info, style: LogStyle = ByTerminal, most: usize = 100, fn() -> T does (Log, E)) -> T does (Console, Clock, E)` |
   | `collected[T, E]` | For tests: `fn(fn() -> T does (Log, E)) -> (T, Array[LogEntry]) does E` |
   | `LogLevel.parse` | `fn(String) -> LogLevel does Fail[String]`. A `LogLevel` has `Encode` and `Decode` too, so a setting can be one (`[PRG-66]`): `debug`, `info`, `warning` or `warn`, and `error` |
 
@@ -1530,8 +1567,7 @@ Each effect is in the module of the standard library with its name, such as `std
     - If a variant has a field `type`, its fields are in an object `values`, because `type` is the name of the variant.
     - A type whose `Debug` is written by hand is the text of it, unless it has `debug_parts` too (`[TYP-50]`).
   - **Fields** become JSON only when the handler looks at them, so an entry that is left out costs no more than its message and its array of fields, and waits for no other task. `fields` puts its fields in front of those of each entry of its body, also in tasks that the body starts.
-  - **Lines:** `to_standard_error` leaves out the entries below its level, and writes each other one as one line, with one operation of `StandardError`, so that lines of several tasks do not mix. `JsonLines` is an object with `time`, `level` (`debug`, `info`, `warning`, or `error`), `message`, and `fields`, an object. Only the fields `trace_id`, `span_id`, and `trace_flags` are beside the message, where OpenTelemetry looks for them. `Readable` is the time, the level, the message, and the fields as `name=value`; a name or a value that is not a text of plain characters, and a message with a character that changes the terminal, is written as JSON, in which each such character is a code such as `\u009b`. The characters that change the terminal are U+0000 to U+001F, U+007F to U+009F, the ends of lines U+2028 and U+2029, and those that turn the direction of text: U+061C, U+200E, U+200F, U+202A to U+202E, and U+2066 to U+2069. `ByTerminal` is `Readable` if the standard error is a terminal, and `JsonLines` otherwise. Of fields with the same name, the last one counts.
-  - **`StandardError`** has `print_line(text) -> Unit`, which writes a line in one piece, `print(text) -> Unit`, which writes text without a line end at once, as for a number that goes up in one place, and `is_terminal() -> Bool`. In a browser, it is the console, and not a terminal, and the text of `print` is written with the next line end, or when the program ends. A test reads both outputs with `console.collected` (`[PRG-11]`).
+  - **Lines:** `to_standard_error` leaves out the entries below its level, and writes each other one as one line, with one operation of `Console`, so that lines of several tasks do not mix. `JsonLines` is an object with `time`, `level` (`debug`, `info`, `warning`, or `error`), `message`, and `fields`, an object. Only the fields `trace_id`, `span_id`, and `trace_flags` are beside the message, where OpenTelemetry looks for them. `Readable` is the time, the level, the message, and the fields as `name=value`; a name or a value that is not a text of plain characters, and a message with a character that changes the terminal, is written as JSON, in which each such character is a code such as `\u009b`. The characters that change the terminal are U+0000 to U+001F, U+007F to U+009F, the ends of lines U+2028 and U+2029, and those that turn the direction of text: U+061C, U+200E, U+200F, U+202A to U+202E, and U+2066 to U+2069. `ByTerminal` is `Readable` if the standard error is a terminal, and `JsonLines` otherwise. Of fields with the same name, the last one counts.
   - **Secrets:** `Secret[T]` of `std/core/secret` hides a value: `Secret.new(value)` makes one, and `secret.reveal()` gives the value. Its `Debug` is `***`, so a record that holds one can be logged, and the log has `"password":"***"`. It has no `Encode` and no `Display`, so a program that puts one into a text, or into JSON for a file or another program, does not compile: `***` in place of the password would lose it. It has `Decode` if `T` has. If its value cannot be read, the failure names the place of the secret, and nothing of what stood there.
 - **[PRG-172]** **A log never holds up the program:** A mistake can come thousands of times in a second, and whoever reads the log can be slow or gone.
   - **The same again and again:** Of the entries with the level `Warning` or `Error` and the same message, `to_standard_error` writes `most` in a second. An entry below `Warning` counts as the same only if its fields are those of the last one with its message too, so what a service says of each request is never left out. When the second is over, the next entry, or the end of the body, comes after one with the level of those that were left out, the message `the same came too often`, and the fields `message` and `left_out`, their number.
@@ -1592,7 +1628,7 @@ Each effect is in the module of the standard library with its name, such as `std
   - **For the requests that a program sends:** `with observed.calls_traced` makes a span of the kind `Client` of each request of its body with `Http`, up to the head of the answer, and gives the request the headers `traceparent` and `tracestate`. It has failed without an answer and from status 400 on, and has the address without its query. A request whose body is written in parts gets the headers too, but no span of its own. Its span is a part of the one around `calls_traced` and not of one inside of the body, because a handler runs where it stands. So it stands after `traced`: in `main`, each call would begin a trace of its own. `with observed.calls_measured` keeps the histogram `http_client_request_duration_seconds` with the labels `http_request_method`, `server_address`, `server_port`, `http_response_status_code`, which is empty without an answer, and `error_type`, which is empty for one below 400. What went wrong, `error.type` in a span, is the status, or without an answer the name of the variant of `HttpProblem`, such as `TimedOut`.
 - **[PRG-175]** **Sending traces:** `observed.traces_sent` of `std/net/http/observed` handles `Trace` and sends the spans to a collector, as OTLP over HTTP with JSON:
   ```ml
-  fn main() -> Unit does Http, Async, Clock, Random, StandardError {
+  fn main() -> Unit does Http, Async, Clock, Random, Console {
     with log.to_standard_error
     with observed.traces_sent("http://127.0.0.1:4318/v1/traces", "orders", part: 0.1)
     serve()
@@ -1689,8 +1725,8 @@ Each effect is in the module of the standard library with its name, such as `std
 - **[PRG-170]** **Sealing a stream:** `key.seal_stream(bytes, bound: "")` seals bytes that come in parts, such as those of a large file, with one of them in memory, and `key.open_stream(sealed, bound: "")` gives them back:
   ```ml
   fn back_up(key: Key) -> Unit does Files, Random, Fail[FileError] {
-    with out = Files.write_stream("backup.sealed")?
-    for part in key.seal_stream(Files.parts("orders.db"))? { out.write(part)? }
+    with file = files.write("backup.sealed")?
+    for part in key.seal_stream(Files.parts("orders.db"))? { file.write(part)? }
   }
   ```
   - What it makes is the format `AES256_GCM_HKDF_4KB` of Tink, which other languages have: the byte 40, a salt of 32 bytes, 7 bytes for the nonces, and segments of 4 KiB. HKDF-SHA-256 makes a key of its own for each stream, with the salt, and `bound` as its `info`. Each segment is sealed with AES-256-GCM, and its nonce has its number and whether it is the last one.
@@ -1911,11 +1947,12 @@ Each effect is in the module of the standard library with its name, such as `std
   - **The file** is made if it is not there, but its folder is not. It is in the mode `wal`, so that reading goes on while something is written, which keeps two more files next to it while it is open. References are checked (`foreign_keys`), and what a transaction kept is there also after a power failure (`synchronous = full`). `vacuum into ${path}` copies a database that is in use into a new file.
   - **Failures** are those of `[PRG-221]`, and none of them is `ConnectionLost`, because there is no connection that could be lost. The name of a broken rule is the one that Postgres gives it, such as `notes_title_key` for a column `title` that is `unique`, or that of a `create unique index`. SQLite names a `check` by its name or its text, and says no table for it and nothing about a reference. `Rejected` has the name that SQLite gives its code, such as `SQLITE_FULL`. A file that is no database fails with `NotConnected`.
   - **In memory**, there is one connection. A statement outside of an open transaction or stream waits for its end, and fails with `Conflict` where no task can end it meanwhile, as in a simulation. It needs no effect of the system, so tests can use it.
-- **[PRG-73]** **Smaller bytes:** `std/encoding/compress` makes bytes smaller and back, in the forms `Gzip` (RFC 1952), `Zlib` (RFC 1950), `Deflate` (RFC 1951), `Zstd` (RFC 8878), and `Brotli` (RFC 7932), and `std/compress/zip` reads and writes zip files:
+- **[PRG-73]** **Smaller bytes:** `std/encoding/compress` makes bytes smaller and back, in the forms `Gzip` (RFC 1952), `Zlib` (RFC 1950), `Deflate` (RFC 1951), `Zstd` (RFC 8878), and `Brotli` (RFC 7932):
   ```ml
-  fn album(photos: Array[Photo], out: local Writer) -> Unit does HttpStream, Fail[HttpError], Fail[ZipError] {
-    with add = zip.pack_parts(fn(part) http.write(out, part)?)?
-    for photo in photos { add(photo.name, fn(write) write(photo.bytes)?)? }
+  fn keep_log(lines: Array[String]) -> Unit does Files, Fail[FileError] {
+    with file = files.write("server.log.gz")?
+    with packed = compress.writer(Gzip, file.writer())?
+    for line in lines { packed.write_text("${line}\n")? }
   }
   ```
 
@@ -1926,18 +1963,56 @@ Each effect is in the module of the standard library with its name, such as `std
   | `writer[T, E]` | `fn(Format, Writer[E], level: CompressLevel = Usual, fn(Writer[E]) -> T does E) -> T does E` |
   | `unpack_stream[E]` | `fn(Format, Stream[Array[u8], E], most_bytes: usize = 1073741824) -> Stream[Array[u8], (Fail[CompressError], E)]` |
   | `crc32` | `fn(Array[u8], before: u32 = 0) -> u32` |
-  | `zip.open`, `zip.open_file`, `zip.open_parts[E]` | From an `Array[u8]`, from the path of a file, and from a size with a function that reads some bytes at a position, to an `Archive[E]`, whose row is what reading needs |
-  | `zip.entries` | `fn(Archive[E]) -> Array[Entry]`: `name`, `size`, `packed`, and `changed` |
-  | `zip.read`, `zip.read_parts` | `fn(Archive[E], String, most: usize = 16777216) -> Array[u8]`, and with a function that gets the parts before `most: usize = 1073741824` |
-  | `zip.extract` | `fn(Archive[E], String, most: usize = 1073741824) -> Unit does (Files, Fail[FileError], Fail[ZipError], E)`, into a folder |
-  | `zip.pack`, `zip.pack_parts[T, E]` | `fn(Array[(String, Array[u8])]) -> Array[u8]`, and in parts with a function that adds a file |
 
   - **In parts:** `with packed = compress.writer(Gzip, out)` stands before the code that writes into `packed`, and what is made goes to `out` (`[PRG-123]`). `unpack_stream` reads a stream while its own is read (`[PRG-120]`). At most 1 MiB of the bytes waits in memory, and unpacking gives at most 64 KiB at once.
   - **Limits:** Unpacking stops with `TooLarge` before more than `most_bytes` came out, because a few bytes can stand for very many.
   - **Broken bytes** fail with `Broken` and the reason: bytes of another form, a check that is wrong, an end that is missing, and other bytes after the end. The check that a zstd part can have is compared as well. Several gzip or zstd parts one after another are read as one. A zstd part may need a window of 8 MiB and a brotli one of 16 MiB, as for answers of the client (`[PRG-16]`).
   - **Levels:** `Fast`, `Usual`, and `Small` say how much work packing is. Zstd has only one, a fast one. The same bytes, format, and level always give the same result with the same version of the library.
-  - **Zip files:** Each file is packed with deflate, or read if it is not packed, or packed with deflate or zstd. Files with more than 4 GiB and more than 65535 files are possible. A name that leads out of the folder it is unpacked into fails with `BadName` when the zip file is opened and when it is written: an empty name or part, `.` or `..` between slashes, a `/` at the beginning, a drive such as `C:`, a `\`, and a control character. A name that is there twice, a file with a password, a link in `extract`, and a list of more than 16 MiB are failures too. The size and the check of each file are compared with its bytes.
-  - Only the native target has both modules, as with `std/crypto` (`[PRG-36]`).
+  - Only the native target has this module, as with `std/crypto` (`[PRG-36]`), and those of the next two rules.
+- **[PRG-164]** **Zip files:** `std/system/zip` reads and writes files that have many files in them, which come from anywhere:
+  ```ml
+  fn album(photos: Array[Photo], out: Writer[E]) -> Unit does Fail[ZipError], E {
+    with archive = zip.create(out)?
+    for photo in photos { archive.add("${photo.name}.jpg", photo.bytes, changed: Some(photo.taken))? }
+  }
+
+  zip.open_file("album.zip")?.extract("album")?
+  ```
+
+  | Function | Type |
+  |---|---|
+  | `zip.open`, `zip.open_file` | From an `Array[u8]` to a `ZipArchive[()]`, and from a path to one that reads the file when it is asked |
+  | `zip.open_with[E]` | `fn(size: u64, read_at: fn(u64, usize) -> Array[u8] does E) -> ZipArchive[E] does (Fail[ZipError], E)`, for one that is somewhere else |
+  | `archive.entries()` | `Array[ZipEntry]` in the order of the file: `name`, `is_folder`, `is_executable`, `size`, `packed_size`, and `changed` |
+  | `archive.read(name, most_bytes: 16777216)` | `Array[u8]` |
+  | `archive.read_stream(name, most_bytes: 1073741824)` | `Stream[Array[u8], (Fail[ZipError], E)]` |
+  | `archive.extract(folder, most_bytes: 1073741824)` | `Unit`, with `Files` and `Fail[FileError]` as well |
+  | `zip.pack` | `fn(Array[(String, Array[u8])]) -> Array[u8] does Fail[ZipError]` |
+  | `zip.create[T, E]` | `fn(Writer[E], fn(ZipWriter[E]) -> T does (Fail[ZipError], E)) -> T does (Fail[ZipError], E)` |
+  | `archive.add(name, bytes)`, `archive.add_stream(name, stream)` | A file, each with `changed: None` and `is_executable: false` |
+  | `archive.add_file(name, path)`, `archive.add_folder(name, path, leave_out: [])` | What is on the disk, with its dates |
+
+  - **Reading:** Each file is not packed, or packed with deflate or zstd. More than 4 GiB and more than 65535 files are possible, and bytes before the zip file, as in a program that unpacks itself. Only the list of files, of at most 16 MiB, and a part of one file are in memory at a time.
+  - **From somebody who means harm:** Two programs SHALL NOT see different files in one zip file, so what the list says and what stands before a file has to be the same. These are failures when it is opened: a list that is not where its end says or has another number of files, a name that is there twice, also as a file and a folder, a file that has a second name in UTF-8 (APPNOTE.TXT 4.6.9) which is another one, two files in the same bytes, and a name that leads out of the folder that it is unpacked into. Such a name is empty or has an empty part, has `.` or `..` between slashes, begins with a `/` or a drive such as `C:`, or has a `\` or a control character. A file with a password or in an unknown form is a failure when it is read, and a link in `extract`. A size or a check that does not fit the bytes is one at the end of the file.
+  - **`extract`** makes the folder if it is missing, gives each file and folder its date, and lets a program be run. A file that is there already is replaced in one step, without waiting for the disk as `files.write` does. It never writes through a link that leads out of the folder. It fails with `TooLarge` before it writes anything if the files have more than `most_bytes` together.
+  - **Writing:** Files are packed with deflate, or not at all if that makes them no smaller. A name that is there twice, or one that `open` would refuse, is a failure. So is a link in `add_folder`, and so are bytes for a name that ends with `/`, which is a folder. If adding a file fails in its middle, the zip file has the others and not this one. Two tasks that add files at the same time are a panic, here and in a tar file, because their bytes would be mixed.
+- **[PRG-165]** **Tar files:** `std/system/tar` does the same for tar files, which are read and written from front to back. What a program does with both has the same name:
+  ```ml
+  for (entry, bytes) in tar.read(compress.unpack_stream(Gzip, Files.parts("backup.tar.gz")))? {
+    print_line("${entry.name}: ${entry.size}")
+  }
+  ```
+
+  | Function | Type |
+  |---|---|
+  | `tar.read[E]` | `fn(Stream[Array[u8], E]) -> Stream[(TarEntry, Stream[Array[u8], (Fail[TarError], E)]), (Fail[TarError], E)]` |
+  | `tar.extract[E]` | `fn(Stream[Array[u8], E], String, most_bytes: usize = 1073741824) -> Unit does (Files, Fail[TarError], Fail[FileError], E)` |
+  | `tar.create`, `tar.pack`, `archive.add`, `archive.add_file`, `archive.add_folder` | As those of `zip`, with a `TarWriter[E]` |
+  | `archive.add_stream(name, size, stream)` | As that of `zip`. The size stands before the bytes in the file |
+
+  - **A `TarEntry`** has a `name` without `./` before it and without `/` at its end, a `kind` (`PlainFile`, `Folder`, `Link(to)`, `HardLink(to)`, or `Special` for a device or a pipe), `permissions`, `size`, and `changed`. Its bytes can only be read before the next entry; asking later is a panic.
+  - **Forms:** The forms `ustar`, `pax`, and that of GNU `tar` are read, and the old one before them. A file with holes, and a kind that is not known, are failures. Names that are not UTF-8 are written as in `Files` (`[PRG-113]`). A file that ends in the middle of a head or of a file is not whole. Two blocks of zeros are its end; they can be missing, because some programs do not write them. What comes after them is read to its end and forgotten, so that a wrong check at the end of a `.tar.gz` is found. `ustar` is written, with a head of `pax` for what does not fit into it. It says nothing about users, so the same files make the same bytes. If adding a file fails after its head was written, everything after it fails with `Damaged`, also the end of `create`: what follows would be read as the bytes of this file.
+  - **`extract`** makes the same promises as that of `zip`, and also makes links: one whose path stays in the folder, which begins with `..` at most as often as the link is deep. They are made after all files, so no file is written through one. A link whose folder is a link itself is measured from where that one leads. Of a file and a link with one name, the last one counts. A hard link leads to a file of the archive. Files get their permissions, except that others than the user may write nothing.
 
 ## 10. Trying Again, Caches, Formats, and Settings
 - **[PRG-150]** **What a failure knows about trying again:** `CanRetry` of `std/async` is a trait for the types of failures. `async.retry` asks it (`[PRG-151]`), and so does everything that goes through work by itself, such as a consumer of messages:
@@ -2054,38 +2129,39 @@ Each effect is in the module of the standard library with its name, such as `std
   - An alias stands for a copy of the value of its anchor. All aliases of a text together stand for at most 10000 values, so that a small text cannot become a large value. The merge key `<<` of YAML 1.1 is read, because files of Compose and of CI have it: a name in the map itself goes first, then the earlier map.
   - A list or a map as the name of a field is a mistake, because a `Value` has none. A name can have any length, and one of more than 1000 bytes is written after a `?`, as the specification asks. A nested list may have the indent of its name, as `- ` below `name:` is often written. The closing `]` or `}` can have any indent. A tab cannot indent.
   - `yaml.encode` writes lists and maps by indent, a text over several lines with `|`, and a text plain if the reader takes it for the same text, and in quotes otherwise, such as `"no"` and `"1.0"`. `"no"` has quotes for the readers of YAML 1.1.
-- **[PRG-66]** **Settings:** `std/settings` fills a record type of the program through `Decode` from the sources that the program names: default values, files in TOML, YAML, or JSON, environment variables, and the command line. A later source replaces what an earlier one says:
+- **[PRG-66]** **Settings:** `std/system/settings` fills a record type of a service through `Decode` from the sources that the program names: default values, files in TOML, YAML, or JSON, environment variables, and the command line. A later source replaces what an earlier one says:
   ```ml
   type Config = { host: String, port: u16, token: Secret[String], log_file: Option[String] }
     deriving (Decode)
 
   fn config() -> Config does Env, Files, Fail[SettingsError] {
-    settings.new()
+    Settings.new()
       .default("host", "localhost")
       .default("port", 8080)
-      .with_optional_file("shop.toml")
-      .with_env("SHOP")
-      .with_args(Env.args())
+      .file("shop.toml", optional: true)
+      .env("SHOP")
+      .args()
       .read()?
   }
   ```
   | Function | Type |
   |---|---|
-  | `new[T: Decode]` | `fn() -> Sources[T]`: no source yet |
-  | `default` | `fn[T, V: Encode](Sources[T], String, V) -> Sources[T]`, for a setting by its name; `pool.size` is in the record `pool` |
-  | `with_file`, `with_optional_file` | `fn[T](Sources[T], String) -> Sources[T] does Files`: the end of the name says TOML, YAML, or JSON; the second says nothing if the file is not there |
-  | `with_text` | `fn[T](Sources[T], String, String) -> Sources[T]`, with the name of a file and its text |
-  | `with_env` | `fn[T](Sources[T], String) -> Sources[T] does Env`, with the prefix |
-  | `with_args` | `fn[T](Sources[T], Array[String]) -> Sources[T]`, with what `Env.args()` gives |
-  | `read[T: Decode]` | `fn(Sources[T]) -> T does Fail[SettingsError]` |
-  | `SettingsError`, `Problem` | `{ problems: Array[Problem] }`, whose `Display` has a line for each, and `{ source: String, place: String, problem: String }`, whose `Display` is `source: problem` or `source: place: problem` |
+  | `Settings.new[T: Decode]` | `fn() -> Settings[T]`: no source yet |
+  | `default` | `fn[T, V: Encode](Settings[T], String, V) -> Settings[T]`, for a setting by its name; `pool.size` is in the record `pool` |
+  | `file` | `fn[T](Settings[T], String, optional: Bool = false) -> Settings[T] does Files`: the end of the name says TOML, YAML, or JSON; an `optional` one that is not there says nothing |
+  | `text` | `fn[T](Settings[T], String, String) -> Settings[T]`, with the name of a file and its text |
+  | `env` | `fn[T](Settings[T], String) -> Settings[T] does Env`, with the prefix |
+  | `args` | `fn[T](Settings[T]) -> Settings[T] does Env`: the arguments of the program |
+  | `read[T: Decode]` | `fn(Settings[T]) -> T does Fail[SettingsError]` |
+  | `SettingsError`, `SettingsProblem` | `{ problems: Array[SettingsProblem] }`, whose `Display` has a line for each, and `{ source: String, place: String, problem: String }`, whose `Display` is `source: problem` or `source: place: problem` |
 
   - **The settings** are the fields of `T`, which `shape` of `Decode` names (`[TYP-56]`), also those that are an `Option`. Files and `default` use their names for the outside (`[TYP-67]`), and variables and options the words of these, so `databaseUrl` is `SHOP_DATABASE_URL` and `--database-url` too. A field of a record inside the record is a setting of its own, at most 8 records deep. Objects of several sources are put together field by field, and everything else is replaced.
   - **Default values** are values of the language, each with the name of its setting, so that a setting without one can be left out and is told when it is missing. A name that no field has, and a value that does not fit, are problems of the source `defaults`.
+  - **Where a mistake is:** For a value or a name in a file, `place` begins with its line and column, and all mistakes of all sources are told at once: `shop.toml: line 3, column 8: pool.size: expected a number, found a string`.
   - **Names that no field has** in the default values or in a file are problems, with the name that is most like them. This holds inside of records, lists, maps, and variants. `Decode` elsewhere ignores them (`[TYP-39]`), because other programs may send more than was asked for, but a person who writes `limitt` made a mistake.
   - **Environment:** The variable for `database_url`, and for `url` in the record `database`, is `SHOP_DATABASE_URL` with the prefix `SHOP`; the prefix can be written with its `_`. The shape of the field says how the text is read: a text as it is, also for a `Date`, a `Decimal`, or an `i64`; a number; a `Bool` from `true`, `false`, `1`, or `0`; a variant of a type whose variants hold nothing from its name, as in `[PRG-52]`; and everything else as YAML, as in `[1, 2]`. An empty variable is `None` for an `Option`. A variable that is not set says nothing.
-  - **Command line:** `--database-url x` and `--database-url=x` are read in the same way, and `_` and `-` are the same in a name. A `Bool` may stand without a value, for `true`. A value that begins with `--` needs the `=`. An unknown name, a value that is missing, and an argument that is no option are problems.
-  - **All problems at once:** `read` fails with all problems of all sources. Each says where the value came from: `defaults`, the path of a file, `environment variable SHOP_PORT`, or ``command line `--port` ``. A setting that is nowhere is told with the ways to give it, as in ``settings: `token` is missing: set `SHOP_TOKEN` or give `--token` ``. If a whole source cannot be read, nothing is told to be missing. No problem holds the text of a `Secret` of `std/core/secret` (`[PRG-33]`).
+  - **Command line:** `--database-url x` and `--database-url=x` are read in the same way, and `_` and `-` are the same in a name. A `Bool` may stand without a value, for `true`. A value that begins with `--` needs the `=`. An unknown name with what may be its value, a value that is missing, and an argument that is no option are problems.
+  - **All problems at once:** `read` fails with all problems of all sources. Each says where the value came from: `defaults`, the path of a file, `environment variable SHOP_PORT`, or ``command line `--port` ``. For a mistake of a whole record whose fields come from several sources, that is `settings`. A setting that is nowhere is told with the ways to give it, as in ``settings: `token` is missing: set `SHOP_TOKEN` or give `--token` ``. If a whole source cannot be read, nothing is told to be missing. No problem holds the text of a `Secret` (`[PRG-33]`).
 
 ## 11. Accounts
 - **[PRG-71]** **OAuth 2 and OpenID Connect:** `std/oauth` and the modules below it sign people in with an account at a provider, check the tokens of requests to an API, and get tokens for requests to other services, as RFC 9700 asks for:
@@ -2336,7 +2412,7 @@ Each effect is in the module of the standard library with its name, such as `std
 
   ```ml
   // of something that is open outside of the program
-  Stream.new(fn() Files.open(path, Read)?, fn(file) Files.read_line(file)?, fn(file) Files.close(file))
+  Stream.new(fn() Files.open(path, Read)?, fn(file) file.read_line()?, fn(file) file.close())
   // of a calculation that remembers something
   Stream.unfold(1, fn(number) Some((number, number * 2)), fn(_) ())
   ```

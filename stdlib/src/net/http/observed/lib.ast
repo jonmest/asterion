@@ -7,7 +7,7 @@
 /// import std/observe/log with Log
 /// import std/observe/metrics with Metrics
 /// import std/observe/trace with Trace
-/// import std/random with Random
+/// import std/system/random with Random
 ///
 /// effect App = Clock, Http, Log, Metrics, Random, Trace
 ///

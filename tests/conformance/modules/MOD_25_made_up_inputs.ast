@@ -2,8 +2,7 @@
 
 import std/core/decimal with Decimal
 import std/core/list with List
-import std/property with Arbitrary, Choices, forall
-import std/testing with assert_panics
+import std/testing with Arbitrary, Choices, assert_panics, forall
 import std/time with Date, Duration, Time, Zone
 
 test "a property that holds" {

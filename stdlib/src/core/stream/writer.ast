@@ -1,6 +1,8 @@
 /// The type `Writer` of `std/core/stream`, whose functions are called with the type or a value before
 /// the dot, as `out.write(bytes)`, without another import.
 
+import std/core/cell with Cell
+
 /// Where bytes are written in parts, such as a file, the answer to a request, or an archive. A
 /// function that makes one passes it to a block, and what was written is complete when the block
 /// ends. `E` are the effects of writing.
@@ -10,6 +12,20 @@ pub(pkg) opaque type Writer[E] = fn(Array[u8]) -> Unit does E
 /// A writer that gives each part to `write`.
 pub fn new[E](write: kept fn(Array[u8]) -> Unit does E) -> Writer[E] {
   Writer(write)
+}
+
+/// All bytes that `body` writes, for what fits into the memory:
+/// `let page = Writer.in_memory(fn(out) out.write_text("<p>Hello</p>"))`
+/// also: buffer, BytesIO, to_bytes
+pub fn in_memory[E](body: fn(Writer[E]) -> Unit does E) -> Array[u8] does E {
+  let cell: Cell[Array[u8]] = Cell { value: [] }
+  body(Writer(fn(bytes) {
+    // Nobody else has the bytes meanwhile, so an assignment does not copy the ones before.
+    let mut all = cell.swap([])
+    all = all.concat(bytes)
+    let _ = cell.swap(all)
+  }))
+  cell.swap([])
 }
 
 /// Writes the next bytes.

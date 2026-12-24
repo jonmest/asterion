@@ -48,7 +48,6 @@ fn run_twice(name: &str, main: &str, page: &str) -> [Ran; 2] {
 }
 
 const HEAD: &str = r"import std/async with Async
-import std/console with Console
 import std/foreign with IO
 ";
 
@@ -147,7 +146,7 @@ fn the_value_of_a_promise_is_checked() {
     let ran = run_both("foreign_promise_wrong", &main, PAGE);
     assert_eq!(ran.output, "");
     let message = "panic: the foreign function `wrong` resolved its promise with a value that is \
-                   not `i32`\n  src/main.ast:16 in main\n";
+                   not `i32`\n  src/main.ast:15 in main\n";
     assert_eq!(ran.errors, message);
     assert_eq!(ran.code, Some(101));
 }
@@ -229,7 +228,6 @@ test "the next test runs" {
 #[test]
 fn a_handler_of_the_program_does_not_answer_while_a_promise_is_pending() {
     let main = r#"import std/async with Async
-import std/console with Console
 import std/foreign with IO
 
 effect Counter { fn next() -> i32 }
@@ -251,7 +249,7 @@ fn main() -> Unit does IO, Async, Console {
     assert_eq!(ran.output, "");
     let message = "panic: `Counter` has no handler: foreign code called a function after \
                    `call_while_pending` returned, and the handlers of the program around that \
-                   call answer only while it runs\n  src/main.ast:12 in a function in main\n";
+                   call answer only while it runs\n  src/main.ast:11 in a function in main\n";
     assert_eq!(ran.errors, message);
     assert_eq!(ran.code, Some(101));
 }

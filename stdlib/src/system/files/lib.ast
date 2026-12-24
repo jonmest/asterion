@@ -1,0 +1,35 @@
+/// Files and folders. What needs the disk is called with the name of the effect, and what one does
+/// with an open file stands behind its dot. `std/system/paths` changes paths as text.
+///
+/// ```ml
+/// import std/system/files with Files, FileError
+///
+/// fn count_words(folder: String) -> usize does Files, Fail[FileError] {
+///   let mut words: usize = 0
+///   for path in Files.find("${folder}/**/*.txt")? {
+///     for line in Files.lines(path)? { words += line.split(" ").len() }
+///   }
+///   words
+/// }
+///
+/// test "the words of all texts are counted" {
+///   with files.in_memory([("notes/a.txt", "one two"), ("notes/old/b.txt", "three")])
+///   assert(count_words("notes") == Ok(3))
+///   Files.write_text("notes/c.txt", "four five")?
+///   assert(count_words("notes") == Ok(5))
+/// }
+/// ```
+
+pub import std/system/files/checking with checked, only_reading
+pub import std/system/files/effect with Files, OpenFile, FileWalk, FileWatch
+pub import std/system/files/file with File, open
+pub import std/system/files/folders with
+  copy_folder, find, folder_size, list, walk, walk_results, watch
+pub import std/system/files/in_memory with in_memory
+pub import std/system/files/kinds with
+  ChangeKind, DiskSpace, FileChange, FileEntry, FileError, FileInfo, FileKind, FileMode,
+  FileProblem, FileUse, LinkRule, LockKind, UserFolder
+pub import std/system/files/places with
+  absolute, exists, inside, is_same, locked, locked_now, set_dates, temporary_file, temporary_folder
+pub import std/system/files/whole with
+  append_text, copy, lines, parts, read_bytes, read_text, write, write_bytes, write_text

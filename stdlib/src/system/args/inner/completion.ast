@@ -1,0 +1,212 @@
+/// Completing a command line in a shell. The shell asks the program itself what can come next, so
+/// what it offers never differs from what the program takes.
+
+import std/system/args/inner/level with Argument, Level, below
+import std/system/args/inner/words with first_paragraph
+import std/system/args/program with Program, content
+
+/// The shells that are known.
+pub(pkg) let shells: Array[String] = ["bash", "zsh", "fish"]
+
+/// What a shell reads when it starts, so that it asks the program.
+pub(pkg) fn script(name: String, shell: String) -> Option[String] {
+  let function = "_${name.replace("-", "_")}"
+  let text = match shell {
+    "bash" => for_bash
+    "zsh" => for_zsh
+    "fish" => for_fish
+    _ => return None
+  }
+  Some(text.trim().replace("FUNCTION", function).replace("PROGRAM", name))
+}
+
+let for_bash: String = """
+FUNCTION() {
+  local found one word=$${COMP_WORDS[COMP_CWORD]#=}
+  COMPREPLY=()
+  found=$(ASTERION_COMPLETE=bash "$1" "$${COMP_WORDS[@]:1:COMP_CWORD}" 2> /dev/null) || return
+  if [[ $found == files ]]; then
+    compopt -o default 2> /dev/null
+    return
+  fi
+  while IFS= read -r one; do
+    [[ -n $one && $one == "$word"* ]] && COMPREPLY+=("$one")
+  done <<< "$found"
+}
+complete -F FUNCTION PROGRAM
+"""
+
+let for_zsh: String = """
+#compdef PROGRAM
+FUNCTION() {
+  local found
+  found=$(ASTERION_COMPLETE=zsh "$words[1]" "$${(@)words[2,CURRENT]}" 2> /dev/null) || return
+  if [[ $found == files ]]; then
+    _files
+  else
+    local -a all=("$${(@f)found}")
+    _describe 'PROGRAM' all
+  fi
+}
+if [[ $funcstack[1] == FUNCTION ]]; then
+  FUNCTION "$@"
+else
+  compdef FUNCTION PROGRAM
+fi
+"""
+
+let for_fish: String = """
+function FUNCTION
+  set -l words (commandline -opc) (commandline -ct)
+  set -l found (ASTERION_COMPLETE=fish $words[1] $words[2..-1] 2> /dev/null)
+  if test "$found" = files
+    __fish_complete_path (commandline -ct)
+  else
+    string join \n -- $found
+  end
+end
+complete -c PROGRAM -f -a '(FUNCTION)'
+"""
+
+/// What can come next, one on a line, for the words after the name of the program, of which the
+/// last one is not finished. `files` stands for the names of files.
+pub(pkg) fn candidates(
+  program: Program,
+  top: Level,
+  words: Array[String],
+  shell: String,
+) -> String {
+  let words = joined(words)
+  let before = words.take(words.len() - words.len().min(1))
+  let current = words.last().unwrap_or("")
+  let at = place(program, top, before)
+
+  // `--color=a`: bash takes the part after the sign for a word of its own.
+  let (sign, option, start) = match current.split_once("=") {
+    Some((name, start)) if at.has_options && name.starts_with("--") => {
+      let sign = if shell == "bash" { "" } else { "${name}=" }
+      (sign, option_with(at.level, name), start)
+    }
+    _ => ("", at.option, current)
+  }
+
+  let offers = match option {
+    Some(option) => values_of(option)
+    None if at.has_options && current.starts_with("-") => options_of(program, at)
+    None if !at.level.commands.is_empty() => Some(at.level.commands.map(fn(command) {
+      (command.word, command.about)
+    }))
+    None => match at.level.arguments.filter(fn(argument) argument.is_positional) {
+      [] => Some([])
+      positional => values_of(positional[at.plain.min(positional.len() - 1)])
+    }
+  }
+
+  match offers {
+    None => "files"
+    Some(offers) => offers
+      .filter(fn(offer) offer.0.starts_with(start))
+      .map(fn(offer) line("${sign}${offer.0}", first_paragraph(offer.1), shell))
+      .join("\n")
+  }
+}
+
+/// bash gives `--color`, `=`, and `a` for `--color=a`.
+fn joined(words: Array[String]) -> Array[String] {
+  words.fold([], fn(all: Array[String], word) match all.last() {
+    Some(before) if word == "=" && before.starts_with("--") => {
+      all.take(all.len() - 1).push("${before}=")
+    }
+    Some(before) if before.starts_with("--") && before.ends_with("=") => {
+      all.take(all.len() - 1).push("${before}${word}")
+    }
+    _ => all.push(word)
+  })
+}
+
+/// An offer with what is said about it, in the form of a shell.
+fn line(word: String, about: String, shell: String) -> String {
+  match shell {
+    _ if about.is_empty() => word
+    "zsh" => "${word.replace(":", "\\:")}:${about}"
+    "fish" => "${word}\t${about}"
+    _ => word
+  }
+}
+
+/// Where a command line is after some words.
+type Place = {
+  level: Level,
+
+  /// The option whose value comes next.
+  option: Option[Argument],
+
+  /// The names of the options that were given.
+  given: Array[String],
+
+  /// How many words without a name there were.
+  plain: usize,
+  has_options: Bool,
+}
+
+fn place(program: Program, top: Level, words: Array[String]) -> Place {
+  let start = Place { level: top, option: None, given: [], plain: 0, has_options: true }
+  words.fold(start, fn(at, word) {
+    let is_option = at.has_options && word.starts_with("-") && word != "-"
+    let named = option_with(at.level, word.split("=")[0])
+
+    if at.option.is_some() {
+      { at with option: None }
+    } else if at.has_options && word == "--" {
+      { at with has_options: false }
+    } else if is_option {
+      let waits = named.filter(fn(option) !option.kind.is_flag && !word.contains("="))
+      let given = match named {
+        Some(option) => at.given.push(option.name)
+        None => at.given
+      }
+      { at with option: waits, given }
+    } else {
+      let command = at.level.commands.find(fn(command) command.word == word)
+      match command.and_then(fn(command) below(program, at.level, command).ok()) {
+        Some(level) => { at with level }
+        None => { at with plain: at.plain + 1 }
+      }
+    }
+  })
+}
+
+/// The option that is written like this: `--port` or `-p`.
+fn option_with(level: Level, word: String) -> Option[Argument] {
+  level.arguments.find(fn(argument) {
+    !argument.is_positional
+      && (word == "--${argument.name}" ||
+        argument.letter.map(fn(letter) "-${letter}") == Some(word))
+  })
+}
+
+/// The values that something can have, or `None` if they are not known, which can be a file.
+fn values_of(argument: Argument) -> Option[Array[(String, String)]] {
+  if argument.kind.choices.is_empty() {
+    None
+  } else {
+    Some(argument.kind.choices.map(fn(choice) (choice, "")))
+  }
+}
+
+/// The options that were not given yet.
+fn options_of(program: Program, at: Place) -> Option[Array[(String, String)]] {
+  let own = at.level.arguments.filter(fn(argument) {
+    let is_over = at.given.contains(argument.name) && argument.kind.count != AnyNumber
+    !argument.is_positional && !is_over
+  })
+
+  let known = own.map(fn(argument) ("--${argument.name}", argument.about))
+  let version = if content(program).version.is_some() {
+    [("--version", "Shows the version.")]
+  } else {
+    []
+  }
+
+  Some(known.push(("--help", "Shows this help.")).concat(version))
+}

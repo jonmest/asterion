@@ -7,4 +7,5 @@ pub mod env;
 pub mod input;
 pub mod name;
 pub mod random;
+pub mod terminal;
 pub mod zones;

@@ -1,0 +1,87 @@
+/// The types whose values a command line can have, for `std/system/args`.
+
+import std/core/decimal with Decimal
+import std/system/args/reader with
+  Arguments, Kind, Reader, Shape, as_field, read_from, reader_of, refuse, shape_of, single, value,
+  word_of
+
+/// `true` if the option is there.
+impl Arguments for Bool {
+  fn reader() -> Reader[Self] {
+    reader_of(
+      Single(Kind { is_flag: true, count: AtMostOnce, choices: [] }),
+      fn(given) match given.here {
+        Words([word, ..]) => match word.text {
+          "true" | "1" => true
+          "false" | "0" => false
+          _ => refuse(word, "it is `true` or `false`")
+        }
+        Words([]) | Below => false
+      },
+    )
+  }
+}
+
+impl Arguments for String {
+  fn reader() -> Reader[Self] {
+    reader_of(Single(single()), fn(given) word_of(given).text)
+  }
+}
+
+impl Arguments for i8 { fn reader() -> Reader[Self] { value(i8.parse) } }
+impl Arguments for i16 { fn reader() -> Reader[Self] { value(i16.parse) } }
+impl Arguments for i32 { fn reader() -> Reader[Self] { value(i32.parse) } }
+impl Arguments for i64 { fn reader() -> Reader[Self] { value(i64.parse) } }
+impl Arguments for u8 { fn reader() -> Reader[Self] { value(u8.parse) } }
+impl Arguments for u16 { fn reader() -> Reader[Self] { value(u16.parse) } }
+impl Arguments for u32 { fn reader() -> Reader[Self] { value(u32.parse) } }
+impl Arguments for u64 { fn reader() -> Reader[Self] { value(u64.parse) } }
+impl Arguments for usize { fn reader() -> Reader[Self] { value(usize.parse) } }
+impl Arguments for f32 { fn reader() -> Reader[Self] { value(f32.parse) } }
+impl Arguments for f64 { fn reader() -> Reader[Self] { value(f64.parse) } }
+impl Arguments for Decimal { fn reader() -> Reader[Self] { value(Decimal.parse) } }
+
+impl Arguments for Char {
+  fn reader() -> Reader[Self] {
+    value(fn(text) match text.chars() {
+      [character] => character
+      _ => Fail.raise("it is one character")
+    })
+  }
+}
+
+/// `None` if nothing is given.
+impl[T: Arguments] Arguments for Option[T] {
+  fn reader() -> Reader[Self] {
+    let inside: Reader[T] = T.reader()
+    let shape = match shape_of(inside) {
+      Single(kind) if kind.count == Once => Shape.Single({ kind with count: AtMostOnce })
+      Commands(about, variants, true) => Commands(about, variants, false)
+      Impossible(why) => Impossible(why)
+      _ => Impossible("an `Option` holds what is given once")
+    }
+
+    reader_of(shape, fn(given) match given.here {
+      Words([]) => None
+      Below if given.commands.is_empty() => None
+      _ => Some(inside.read_from(given)?)
+    })
+  }
+}
+
+/// Every value that is given.
+impl[T: Arguments] Arguments for Array[T] {
+  fn reader() -> Reader[Self] {
+    let inside: Reader[T] = T.reader()
+    let shape = match as_field(shape_of(inside)) {
+      Single(kind) if kind.count == Once => Shape.Single({ kind with count: AnyNumber })
+      Impossible(why) => Impossible(why)
+      _ => Impossible("an `Array` holds what is read from one text")
+    }
+
+    reader_of(shape, fn(given) match given.here {
+      Words(words) => words.map(fn(word) inside.read_from({ given with here: Words([word]) })?)?
+      Below => []
+    })
+  }
+}

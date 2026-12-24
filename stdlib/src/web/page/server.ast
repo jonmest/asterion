@@ -2,8 +2,8 @@
 /// it before its script runs, and search engines and previews read it.
 ///
 /// ```ml
-/// import std/files with Files
 /// import std/net/http with HttpStream, Route
+/// import std/system/files with Files
 /// import std/web/page with PageRoute, View, h1, text
 /// import std/web/page/server
 ///
@@ -16,9 +16,9 @@
 /// }
 /// ```
 
-import std/files with Files
 import std/net/http with HttpStream, Refusal, Request, Response, Route
 import std/net/http/static with Unsent
+import std/system/files with Files
 import std/text/html as safe
 import std/web/page/inner/answers with Answered
 import std/web/page/inner/first
@@ -43,7 +43,7 @@ pub fn pages[E](
   answer: kept fn(Request) -> Option[Response] does E,
 ) -> Array[Route[(Files, HttpStream, E)]] {
   let first = fn(request: Request) -> Response does Files, E {
-    match files.read_text("${folder}/index.html") {
+    match Files.read_text("${folder}/index.html") {
       Ok(index) => first_page(app, request, index, answer)
       Err(_) => http.text("there is no index.html: build the page first", status: 404)
     }

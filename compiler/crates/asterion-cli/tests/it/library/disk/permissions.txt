@@ -5,15 +5,15 @@ new, Append: FILE
 new, private, Append: 600
 new, CreateNew: FILE
 new, private, CreateNew: 600
-new, save_text: FILE
-new, private, save_text: 600
+new, write_text: FILE
+new, private, write_text: 600
 new, private, save_bytes: 600
 new, private, save: 600
 new, append_text: FILE
 new, private, append_text: 600
-there, save_text: 755
-there, private, save_text: 600
-private there, save_text: 600
+there, write_text: 755
+there, private, write_text: 600
+private there, write_text: 600
 there, private, Read: old: 644
 there, private, Write: new: 600
 there, private, Append: oldnew: 600

@@ -32,13 +32,13 @@ pub(crate) enum Derivable {
     /// `ToSql` of `std/database`, only for sum types whose variants all hold nothing. Those around
     /// another type pass it on.
     ToSql,
-    /// `Arguments` of `std/args`.
+    /// `Arguments` of `std/system/args`.
     Arguments,
     /// `ToAttribute` of `std/dynamo`, which is written as `Encode` is.
     ToAttribute,
     /// `FromAttribute` of `std/dynamo`, which is written as `Decode` is.
     FromAttribute,
-    /// `Arbitrary` of `std/property`.
+    /// `Arbitrary` of `std/testing`.
     Arbitrary,
 }
 

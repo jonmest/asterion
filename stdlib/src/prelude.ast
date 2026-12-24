@@ -1,9 +1,9 @@
 /// What every module can use without importing it. It also has the effect `Console` and the
-/// functions `print` and `print_line` of `std/console`.
+/// functions `print` and `print_line` of `std/core/output`.
 
-import std/console with Console, print, print_line
+import std/core/output with Console, print, print_line
 import std/debug
-import std/testing with differences
+import std/testing/compared with differences
 
 pub import std/core/compare with Eq, Ord, Ordering
 pub import std/core/float with Float

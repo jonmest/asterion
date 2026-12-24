@@ -3,7 +3,7 @@
 
 import std/async with Async
 import std/database/redis with Redis, RedisError, cmd
-import std/env with Env
+import std/system/env with Env
 import std/time with Clock
 
 import board

@@ -38,6 +38,8 @@ A reason that starts with `[native]` or `[browser]` is about this target only.
 | `decimal/python.txt` | `decimal` of Python | 4,000 results by chance, and all pairs of 16 numbers where digits are carried, made by `decimal/make.py`. The tests of the General Decimal Arithmetic have no licence that allows a copy; Python passes them |
 | `compress/brotli`, `zstd` | github.com/google/brotli, MIT, and github.com/facebook/zstd, BSD-3-Clause | The files of `tests/testdata` below 12 kB, and `golden-decompression` with its errors, without one of 128 kB |
 | `compress/made` | gzip 1.12, pigz 2.8, zstd 1.5.7, brotli 1.2.1, and zlib | Made by `compress/make.py`. The harness also takes parts away and changes bits |
+| `tar/go` | Go 1.24.5, `src/archive/tar/testdata`, BSD-3-Clause | The tar files, and `list.json` with what Go reads in them, made by `tar/oracle.go` |
+| `tar/made` | GNU tar 1.35 and `tarfile` of Python | Made by `tar/make.py`, with names and links that lead out of the folder, and files that are broken |
 | `zip/go` | Go 1.24.5, `src/archive/zip/testdata`, BSD-3-Clause | The zip files |
 | `zip/made` | Info-ZIP 3.0, 7-Zip, `jar`, and `zipfile` of Python | Made by `zip/make.py`, with names that lead out of the folder, and files that are broken |
 | `http/requests.json` | RFC 9112 and RFC 9110 | Our own list of raw requests, with those that smuggle a second one. The known collections are under the GPL or are programs |

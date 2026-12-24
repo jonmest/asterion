@@ -1,6 +1,6 @@
 import std/async with Async, CanRetry
 import std/net/kafka with Kafka, KafkaError, Message, Received
-import std/property with Arbitrary
+import std/testing with Arbitrary
 import std/time with duration
 
 /// What becomes of a message when its block runs.
@@ -120,7 +120,7 @@ fn some_wrong(given: Array[Given]) -> Array[Given] {
 }
 
 test "each message is done once or set aside once, and those of a key stay in order" {
-  property.forall(fn(given: Array[Given]) {
+  testing.forall(fn(given: Array[Given]) {
     let given = some_wrong(given)
     let (handled, aside) = run(given, false) {
       with received = kafka.consume("a", ["in"], at_once: 2, set_aside: Some("aside"))?
@@ -134,7 +134,7 @@ test "each message is done once or set aside once, and those of a key stay in or
 }
 
 test "the same holds for batches of any size" {
-  property.forall(fn(given: (Array[Given], u8)) {
+  testing.forall(fn(given: (Array[Given], u8)) {
     let (given, most) = given
     let given = some_wrong(given)
 
@@ -157,7 +157,7 @@ test "the same holds for batches of any size" {
 }
 
 test "with `twice`, each one that is done comes a second time" {
-  property.forall(fn(given: Array[Given]) {
+  testing.forall(fn(given: Array[Given]) {
     let given = given.filter(fn(one) one.fate != Wrong)
     let (handled, aside) = run(given, true) {
       with received = kafka.consume("a", ["in"], set_aside: Some("aside"))?

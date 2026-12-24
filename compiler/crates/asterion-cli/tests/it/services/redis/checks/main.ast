@@ -10,8 +10,8 @@ import std/database/redis/sets
 import std/database/redis/sorted_sets
 import std/database/redis/streams
 import std/encoding with Value
-import std/env with Env
 import std/session with Kept, SessionStore
+import std/system/env with Env
 import std/time with Clock, Duration, Time
 
 type User = { name: String, visits: i64 } deriving (Eq, Debug, Codec)

@@ -229,8 +229,8 @@ impl Start<'_, '_> {
             let name = self.text(&unifier.types, effect);
             let message = format!("nothing handles `{name}` outside of `main`");
             let report = Report::new(SpecRule::PRG_03, place, message);
-            let help = "the system only handles effects of the standard library, such as `Console` \
-                        from `std/console`";
+            let help = "the system only handles effects of the standard library, such as `Files` \
+                        from `std/system/files`";
             diagnostics.error(report.note(help));
             return None;
         }

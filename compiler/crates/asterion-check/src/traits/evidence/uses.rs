@@ -111,35 +111,39 @@ impl Checker<'_, '_> {
     }
 
     /// Reports a use of `assert_panics`, `forall`, or `in_test` outside of a test and of a test file
-    /// (MOD-30, MOD-25, PRG-224).
+    /// (MOD-30, MOD-25, PRG-224), and of `random.seeded`, because its values are no secrets (PRG-160).
+    /// The library has functions for tests that use the last one.
     pub(crate) fn check_test_only_functions(&mut self) {
         if self.is_in_test() {
             return;
         }
         let modules = self.context.program().modules;
+        let is_library = modules.package_of(self.item.file) == PackageId::LIBRARY;
         let mut reports = Vec::new();
         for UseAt { used, .. } in &self.found.functions {
             if modules.package_of(used.item.file) != PackageId::LIBRARY {
                 continue;
             }
-            let rule = if self.context.is(used.item, names::ASSERT_PANICS) {
-                SpecRule::MOD_30
+            let catches = "a program cannot catch a panic; call it in a `test` or in a test file";
+            let (rule, why) = if self.context.is(used.item, names::ASSERT_PANICS) {
+                (SpecRule::MOD_30, catches)
             } else if self.context.is(used.item, names::FORALL) {
-                SpecRule::MOD_25
+                (SpecRule::MOD_25, catches)
             } else if self.context.is(used.item, names::IN_TEST) {
-                SpecRule::PRG_224
+                let made = "it makes a database for a test and removes it again; a program has \
+                            `postgres.connect`";
+                (SpecRule::PRG_224, made)
+            } else if self.context.is(used.item, names::RANDOM_SEEDED) && !is_library {
+                let guessed = "whoever knows the seed knows every value, so a key or a password \
+                               made with it is no secret; a simulation can handle `Random` itself";
+                (SpecRule::PRG_160, guessed)
             } else {
                 continue;
-            };
-            let note = if rule == SpecRule::PRG_224 {
-                "it makes a database for a test and removes it again; a program has `postgres.connect`"
-            } else {
-                "a program cannot catch a panic; call it in a `test` or in a test file"
             };
             let name = self.text(used.item.name);
             let message = format!("`{name}` can only be used in a test");
             let report = Report::new(rule, self.place(used.node), message);
-            reports.push(report.note(note));
+            reports.push(report.note(why));
         }
         for report in reports {
             self.report(report);

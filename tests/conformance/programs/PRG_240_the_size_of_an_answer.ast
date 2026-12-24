@@ -19,7 +19,7 @@ fn long[T, E](
 ) -> (T, usize, Bool) does E {
   let mut read: usize = 0
   let mut is_closed = false
-  let whole: Array[u8] = Array.repeat(65, 17825792)
+  let whole = "A".repeat(17825792).to_bytes()
 
   with http.answered(fn(_) http.bytes(whole, "application/json"))
   let result = handle body() {

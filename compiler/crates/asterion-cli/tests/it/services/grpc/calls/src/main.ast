@@ -4,11 +4,11 @@ import std/async with Async, CanRetry, Channel, Closed
 import std/core/stream with Stream
 import std/encoding/proto
 import std/encoding/proto/well_known with StringValue
-import std/env with Env
 import std/net/grpc with Grpc, GrpcCaller, Status, Target
 import std/net/grpc/health
 import std/net/grpc/stubs with Replied
 import std/net/http with ClientCertificates, Header, Tls
+import std/system/env with Env
 import std/time with Clock, Duration
 
 import letters with Count, Letter, Post
@@ -233,6 +233,12 @@ fn limits(url: String) -> Unit does Grpc, Async, Console, Fail[Status] {
     with letters.post_at(Target.new(url, compresses: true))
     print_line("${Post.echo(letter("x".repeat(100000)))?.text.byte_len()}")
   }
+
+  // Every call has the headers of its target.
+  let named = Target.new(url, headers: [header("x-name", "Grace")])
+  let reply: Replied[Letter] =
+    stubs.ask_with_headers(named, "/letters.v1.Post/Echo", letter("named"))?
+  print_line(reply.trailers.map(fn(header) "${header.name}: ${header.value}").join(", "))
 
   let target = Target.new(url)
   print_line(shown(unknown(target, "/letters.v1.Post/Burn")))

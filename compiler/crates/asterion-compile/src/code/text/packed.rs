@@ -1,5 +1,5 @@
-//! Files that a program carries inside itself (PRG-54). `packed.text("schema.sql")` stays a call of
-//! the function of `std/packed`, and gets the content of the file as its argument.
+//! Files that a program carries inside itself (PRG-54). `embed.text("schema.sql")` stays a call of
+//! the function of `std/system/embed`, and gets the content of the file as its argument.
 
 use asterion_diag::{Diagnostics, Location, Report};
 use asterion_resolve::{Expr, ExprId, Literal};
@@ -9,8 +9,9 @@ use asterion_spec::library::{names, paths};
 
 use crate::code::lowering::Code;
 
-/// Reads a file for `std/packed`: the position of the package that names it, and its path from the
-/// folder of the modules of that package.
+/// Reads a file for `std/system/embed`: the position of the package that names it, and its path from
+/// the folder of the modules of that package. A path with a `/` at its end is a folder: its files come
+/// one after the other, each as its path, a zero, the number of its bytes, a zero, and its bytes.
 pub type ReadPacked<'files> = dyn Fn(usize, &str) -> Result<Vec<u8>, PackedError> + 'files;
 
 /// Why a file cannot be put into a program.
@@ -46,7 +47,7 @@ impl PackedError {
                 format!("`{path}` is a link that leads out of the folder of the modules")
             }
             Self::NotText => {
-                format!("`{path}` is not UTF-8 text: `packed.bytes` reads any file")
+                format!("`{path}` is not UTF-8 text: `embed.bytes` reads any file")
             }
             Self::Unreadable { file, message } => format!("{file}: {message}"),
         }
@@ -58,6 +59,7 @@ impl PackedError {
 enum Form {
     Text,
     Bytes,
+    Folder,
 }
 
 /// The text that each path in the code is replaced by.
@@ -95,8 +97,8 @@ pub(crate) fn contents(code: &Code<'_, '_>, diagnostics: &mut Diagnostics) -> Co
         let [argument] = &arguments[..] else { continue };
         let path = &code.body.expressions[argument.value];
         let Expr::Literal(Literal::String(text)) = path.content else {
-            let message = "the path of a packed file is written out, as in \
-                           `packed.text(\"schema.sql\")`, because it is read when the program is \
+            let message = "the path of an embedded file is written out, as in \
+                           `embed.text(\"schema.sql\")`, because it is read when the program is \
                            built";
             report(path.node, message.to_owned());
             continue;
@@ -113,7 +115,7 @@ pub(crate) fn contents(code: &Code<'_, '_>, diagnostics: &mut Diagnostics) -> Co
         if form_of(code, id).is_some() && !called.contains(&id) {
             let message = format!(
                 "a function of `{}` can only be called with the path of a file",
-                paths::PACKED
+                paths::EMBED
             );
             report(expr.node, message);
         }
@@ -121,17 +123,19 @@ pub(crate) fn contents(code: &Code<'_, '_>, diagnostics: &mut Diagnostics) -> Co
     contents
 }
 
-/// What the function that an expression names reads, if it is one of `std/packed`.
+/// What the function that an expression names reads, if it is one of `std/system/embed`.
 fn form_of(code: &Code<'_, '_>, function: ExprId) -> Option<Form> {
     form(code, code.checked.functions.get(&function)?.item)
 }
 
 fn form(code: &Code<'_, '_>, function: ItemId) -> Option<Form> {
     let program = code.context.names.program;
-    if program.is(function, names::PACKED_TEXT) {
+    if program.is(function, names::EMBED_TEXT) {
         Some(Form::Text)
-    } else if program.is(function, names::PACKED_BYTES) {
+    } else if program.is(function, names::EMBED_BYTES) {
         Some(Form::Bytes)
+    } else if program.is(function, names::EMBED_FOLDER) {
+        Some(Form::Folder)
     } else {
         None
     }
@@ -143,9 +147,13 @@ fn content(code: &Code<'_, '_>, path: &str, form: Form) -> Result<String, Packed
     let package = code.project.file(code.item.file).package;
     let mut packages = code.project.packages.iter();
     let package = packages.position(|link| link.package == package);
-    let bytes = (code.project.packed)(package.unwrap_or_default(), path)?;
+    let path = match form {
+        Form::Text | Form::Bytes => path.to_owned(),
+        Form::Folder => format!("{path}/"),
+    };
+    let bytes = (code.project.packed)(package.unwrap_or_default(), &path)?;
     match form {
         Form::Text => String::from_utf8(bytes).map_err(|_| PackedError::NotText),
-        Form::Bytes => Ok(bytes.into_iter().map(char::from).collect()),
+        Form::Bytes | Form::Folder => Ok(bytes.into_iter().map(char::from).collect()),
     }
 }

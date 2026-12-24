@@ -1,0 +1,32 @@
+/// The options, arguments, and commands of a program, read into a type of its own, and their help.
+/// `std/system/settings` is for a service, which has a file as well.
+///
+/// ```ml
+/// import std/system/args with Arguments, Program
+/// import std/system/env with Env
+///
+/// /// Greets people.
+/// type Options = {
+///   /// Writes in capital letters.
+///   loud: Bool,
+///   /// How often to greet.
+///   times: u32,
+///   /// Who to greet.
+///   names: Array[String],
+/// } deriving (Arguments)
+///
+/// fn main() -> ExitCode does Env, Console {
+///   let program = Program.new("greet").short("loud", 'l').default("times", 1).positional("names")
+///   with options: Options = args.run(program)
+///   for name in options.names {
+///     let greeting = "Hello, ${name}! ".repeat(options.times.to_usize()).trim()
+///     print_line(if options.loud { greeting.to_upper() } else { greeting })
+///   }
+/// }
+/// ```
+
+import std/system/args/values
+
+pub import std/system/args/program with Program, Stop
+pub import std/system/args/reader with Arguments, Reader, value
+pub import std/system/args/running with ToExitCode, parse, run

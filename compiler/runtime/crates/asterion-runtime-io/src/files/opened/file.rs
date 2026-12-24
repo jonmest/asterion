@@ -19,7 +19,7 @@ pub(super) struct OpenFile {
     pub(super) file: File,
     pub(super) path: String,
     pub(super) mode: Mode,
-    /// The place that a file with the mode `Replace` takes with `keep`, if it can take one.
+    /// The place that a file of `Files.replace_file` takes with `Files.keep_file`, if it can take one.
     pub(super) replacing: Option<Replacing>,
     pub(super) is_kept: bool,
     /// Where the system reads or writes next, or `None` if it knows this itself: when it writes at
@@ -119,7 +119,7 @@ pub(super) fn at_once<T>(file: u64, work: impl FnOnce(&mut OpenFile) -> Option<T
     work(&mut file)
 }
 
-/// `Files.seek(file, position)`.
+/// `Files.go_to(file, position)`.
 #[must_use]
 pub fn seek(file: u64, position: u64) -> Pair {
     let work = move |file: &mut OpenFile| {
@@ -133,7 +133,7 @@ pub fn seek(file: u64, position: u64) -> Pair {
     with_file(file, work, |()| results::ok_number(0))
 }
 
-/// `Files.position(file)`.
+/// `Files.place_in(file)`.
 #[must_use]
 pub fn position(file: u64) -> Pair {
     let tried = "ask for the position in";
@@ -165,7 +165,7 @@ pub fn file_info(file: u64) -> Pair {
     with_file(file, work, |facts| facts::object(&facts))
 }
 
-/// `Files.close(file)`. Closing a file that was closed is a panic.
+/// `Files.close_file(file)`. Closing a file that was closed is a panic.
 #[must_use]
 pub fn close(file: u64) -> Pair {
     if OPEN.remove(objects::field(file, 0)) {

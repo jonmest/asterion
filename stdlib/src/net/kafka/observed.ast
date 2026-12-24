@@ -28,9 +28,9 @@ pub(pkg) fn problems() -> Array[String] does Kafka { Kafka.trouble() }
 /// servers that go away, members that come, messages that are tried again.
 ///
 /// ```ml
-/// import std/env with Env
 /// import std/observe/log
 /// import std/net/kafka
+/// import std/system/env with Env
 ///
 /// fn main() {
 ///   with log.to_standard_error(style: JsonLines)

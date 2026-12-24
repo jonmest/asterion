@@ -18,10 +18,10 @@ use asterion_runtime_panics::failure;
 use tokio::sync::{oneshot, watch};
 use tokio::time;
 
-use super::command::Command;
+use super::command::{Command, Source};
 use super::pipes::Pipes;
 use super::problems::Problem;
-use super::start;
+use super::{start, terminal};
 use crate::reactor;
 
 /// How long programs that were asked to end have for it, before they are ended.
@@ -93,7 +93,7 @@ pub(super) fn launch(command: Command) -> (Arc<Child>, Answer) {
     let thread = thread::Builder::new()
         .name("asterion-process".to_owned())
         .stack_size(STACK)
-        .spawn(move || own.live(&command, sender));
+        .spawn(move || own.live(command, sender));
     if thread.is_err() {
         // The answer never comes, which `launched` finds.
         child.gone.send_replace(true);
@@ -111,11 +111,18 @@ impl Child {
     /// The life of a program, on a thread of its own.
     fn live(
         self: &Arc<Self>,
-        command: &Command,
+        command: Command,
         sender: oneshot::Sender<Result<Launched, Problem>>,
     ) {
+        let has_terminal = matches!(command.input, Source::Terminal);
+        let modes = has_terminal.then(terminal::Modes::now).flatten();
         match start::start(command) {
-            Ok(started) => self.follow(started, sender),
+            Ok(started) => {
+                self.follow(started, sender);
+                if let Some(modes) = modes {
+                    modes.give_back(*self.exit.borrow());
+                }
+            }
             Err(problem) => drop(sender.send(Err(problem))),
         }
         self.gone.send_replace(true);
@@ -147,7 +154,7 @@ impl Child {
     }
 
     /// Sends a signal to everything of the program that is there.
-    fn signal(&self, signal: libc::c_int) {
+    pub(super) fn signal(&self, signal: libc::c_int) {
         let group = self.group.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(group) = *group {
             send(group, signal);
@@ -210,15 +217,23 @@ fn running<T>(change: impl FnOnce(&mut BTreeMap<libc::pid_t, Arc<Child>>) -> T) 
     change(&mut RUNNING.lock().unwrap_or_else(PoisonError::into_inner))
 }
 
-/// Waits until the first process of a group has ended, and leaves its end to be asked for.
+/// Waits until the first process of a group has ended, and leaves its end to be asked for. One that
+/// has the terminal can be stopped with Ctrl-Z, and goes on at once: nobody else could wake it.
 fn wait_until_ended(group: libc::pid_t) {
     let id = libc::id_t::try_from(group).unwrap_or_default();
     loop {
         // SAFETY: an all-zero `siginfo_t` is a valid value.
         let mut info: libc::siginfo_t = unsafe { mem::zeroed() };
-        let flags = libc::WEXITED | libc::WNOWAIT;
+        let flags = libc::WEXITED | libc::WSTOPPED | libc::WNOWAIT;
         // SAFETY: `info` is valid for `waitid` to write.
         let waited = unsafe { libc::waitid(libc::P_PID, id, &raw mut info, flags) };
+        if waited == 0 && info.si_code == libc::CLD_STOPPED {
+            let flags = libc::WSTOPPED | libc::WNOHANG;
+            // SAFETY: `info` is valid for `waitid` to write.
+            unsafe { libc::waitid(libc::P_PID, id, &raw mut info, flags) };
+            send(group, libc::SIGCONT);
+            continue;
+        }
         if waited == 0 || !is_error(libc::EINTR) {
             return;
         }

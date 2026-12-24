@@ -314,7 +314,7 @@ fn assert_panics_is_only_for_tests() {
 #[test]
 fn forall_is_only_for_tests() {
     let problems = problems(
-        "//! package: shop\n//! file: main\nimport std/property with forall\n\
+        "//! package: shop\n//! file: main\nimport std/testing with forall\n\
          fn main() -> Unit { forall(fn(_: Bool) ()) }\n\
          test \"fine\" { forall(fn(_: Bool) ()) }\n",
     );
@@ -322,6 +322,24 @@ fn forall_is_only_for_tests() {
         problems,
         ["shop/main.ast:2 error[MOD-25] `forall` can only be used in a test"]
     );
+}
+
+// [PRG-160]
+#[test]
+fn a_program_cannot_take_random_values_from_a_seed() {
+    let problems = |file: &str, code: &str| {
+        program::problems(&compile(&format!(
+            "//! package: shop\n//! file: {file}\nimport std/system/random with Random\n\n{code}\n"
+        )))
+    };
+    let key = "fn key() -> Array[u8] { random.seeded(7) { Random.bytes(32) } }";
+    assert_eq!(
+        problems("main", key),
+        ["shop/main.ast:3 error[PRG-160] `seeded` can only be used in a test"]
+    );
+    assert_eq!(problems("keys_test", key), [""; 0]);
+    let test = "test \"a roll\" { assert(random.seeded(7) { Random.between(1, 6) } <= 6) }";
+    assert_eq!(problems("main", test), [""; 0]);
 }
 
 // [MOD-30]
@@ -441,9 +459,9 @@ fn audit_finds_system_effects_inside_the_types_of_public_declarations() {
          //! file: main\nfn main() -> Unit {}\n\
          //! package: numbers\n\
          //! file: lib\n\
-         import std/files with Files\n\
+         import std/system/files with Files\n\
          import std/foreign with IO\n\
-         import std/console with Console\n\n\
+         \n\
          pub fn returns() -> fn() -> String does Files {\n\
            fn() -> String does Files { \"\" }\n\
          }\n\
@@ -466,7 +484,7 @@ fn audit_includes_implementations_for_a_private_alias_of_a_public_type() {
          //! package: numbers -> base\n\
          //! file: lib\n\
          import base with Run\n\
-         import std/files with Files\n\
+         import std/system/files with Files\n\
          import std/foreign with IO\n\n\
          pub type Work = { value: i32 }\n\
          type Hidden = Work\n\
@@ -476,7 +494,7 @@ fn audit_includes_implementations_for_a_private_alias_of_a_public_type() {
          pub fn work() -> Unit { () }\n\
          //! package: base\n\
          //! file: lib\n\
-         import std/files with Files\n\
+         import std/system/files with Files\n\
          import std/foreign with IO\n\n\
          pub trait Run {\n\
            fn run(self, work: fn() -> Unit does IO) -> Unit does Files\n\
@@ -499,7 +517,7 @@ fn audit_does_not_count_effects_inside_an_opaque_type() {
          //! file: main\nfn main() -> Unit {}\n\
          //! package: numbers\n\
          //! file: lib\n\
-         import std/files with Files\n\n\
+         import std/system/files with Files\n\n\
          pub opaque type Handle = { f: fn() -> String does Files }\n",
     );
     assert_eq!(program::problems(&compilation), Vec::<String>::new());
@@ -522,7 +540,7 @@ fn audit_counts_the_types_that_inherited_functions_use() {
          impl Take for Work {}\n\
          //! package: base\n\
          //! file: lib\n\
-         import std/files with Files\n\
+         import std/system/files with Files\n\
          import std/time with Clock\n\n\
          pub trait Make {\n\
            type Action\n\
@@ -547,7 +565,7 @@ fn audit_counts_the_types_that_inherited_functions_use() {
 fn audit_counts_the_functions_that_an_implementation_does_not_write_itself() {
     let base = "//! package: base\n\
                 //! file: lib\n\
-                import std/files with Files\n\
+                import std/system/files with Files\n\
                 import std/time with Clock\n\n\
                 pub trait Run {\n\
                   fn run(self) -> Unit does Files\n\
@@ -574,17 +592,17 @@ fn audit_counts_the_functions_that_an_implementation_does_not_write_itself() {
     let derived = "\npub opaque type Id = i32 deriving (Run)\n";
     assert_eq!(effects_of(derived), ["Clock", "Files"]);
     // `later` has its code in the trait.
-    let written = "import std/files with Files\n\n\
+    let written = "import std/system/files with Files\n\n\
                    pub type Work = { value: i32 }\n\
                    impl Run for Work { fn run(self) -> Unit does Files { () } }\n";
     assert_eq!(effects_of(written), ["Clock", "Files"]);
     // An argument that an alias does not use hides nothing.
-    let phantom = "import std/files with Files\n\n\
+    let phantom = "import std/system/files with Files\n\n\
                    pub type Work = { value: i32 }\n\
                    type Secret = { x: i32 }\ntype Phantom[A] = Work\n\
                    impl Run for Phantom[Secret] { fn run(self) -> Unit does Files { () } }\n";
     assert_eq!(effects_of(phantom), ["Clock", "Files"]);
-    let private = "import std/files with Files\n\n\
+    let private = "import std/system/files with Files\n\n\
                    type Work = { value: i32 }\n\
                    impl Run for Work { fn run(self) -> Unit does Files { () } }\n";
     assert_eq!(effects_of(private), Vec::<String>::new());
@@ -602,7 +620,7 @@ fn audit_looks_through_an_alias_from_another_package() {
          pub fn get() -> Reader { fn() -> String { \"\" } }\n\
          //! package: base\n\
          //! file: lib\n\
-         import std/files with Files\n\n\
+         import std/system/files with Files\n\n\
          pub type Reader = fn() -> String does Files\n",
     );
     assert_eq!(program::problems(&compilation), Vec::<String>::new());
@@ -623,7 +641,7 @@ fn audit_includes_functions_of_public_implementations() {
          //! package: numbers -> base\n\
          //! file: lib\n\
          import base with Run\n\
-         import std/files with Files\n\
+         import std/system/files with Files\n\
          import std/foreign with IO\n\n\
          pub type Work = { value: i32 }\n\
          impl Run for Work {\n\
@@ -632,7 +650,7 @@ fn audit_includes_functions_of_public_implementations() {
          pub fn work() -> Unit { () }\n\
          //! package: base\n\
          //! file: lib\n\
-         import std/files with Files\n\
+         import std/system/files with Files\n\
          import std/foreign with IO\n\n\
          pub trait Run {\n\
            fn run(self, work: fn() -> Unit does IO) -> Unit does Files\n\
