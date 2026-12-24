@@ -140,6 +140,11 @@ fn calls_work_again_after_a_server_that_gave_no_answer_for_a_while() {
     assert_eq!(next(), "ready");
     // A process that is stopped keeps its connections and answers nothing.
     send("STOP", &server);
+    let state = Path::new("/proc").join(server.id().to_string()).join("stat");
+    // Its threads stop a moment after the signal was sent.
+    while !String::from_utf8_lossy(&folder::read(&state)).contains(") T ") {
+        thread::sleep(Duration::from_millis(1));
+    }
     asks.write_all(b"\n").unwrap();
     assert_eq!(next(), "DEADLINE_EXCEEDED DEADLINE_EXCEEDED");
     send("CONT", &server);
