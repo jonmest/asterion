@@ -172,8 +172,14 @@ test "a setting can be a level" {
     let config: Result[Config, DecodeError] = json.decode("{\"level\":\"${name}\"}")
     config.map(fn(config) config.level).map_err(fn(error) "${error}")
   }
+
   assert(read("debug") == Ok(Debug) && read("Info") == Ok(Info) && read("error") == Ok(Error))
   assert(read("warning") == Ok(Warning) && read("WARN") == Ok(Warning))
-  assert(read("loud") == Err("level: this is no level: there are debug, info, warning, and error"))
+
+  assert(
+    read("loud")
+      == Err("line 1, column 10: level: this is no level: there are debug, info, warning, and error"),
+  )
+
   assert(attempt { LogLevel.parse("")? }.is_err())
 }

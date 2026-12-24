@@ -70,6 +70,7 @@
     | `std/objects/server` | `native` |
     | `std/database` | `native` |
     | `std/database/types` | `native` |
+    | `std/observe/inspect` | `native` |
     | `std/oauth` | `native` |
     | `std/oauth/access` | `native` |
     | `std/oauth/api` | `native` |
@@ -79,7 +80,6 @@
     | `std/oauth/sign_in` | `native` |
     | `std/page/browser` | `browser` |
     | `std/page/screen` | `browser` |
-    | `std/observe/inspect` | `native` |
     | `std/postgres` | `native` |
     | `std/process` | `native` |
     | `std/redis` | `native` |

@@ -29,7 +29,7 @@ pub(pkg) opaque type PrivateKey = { bytes: Array[u8], public: PublicKey }
 /// The kind, and never the key itself.
 impl Debug for PrivateKey {
   fn debug(self) -> String {
-    "PrivateKey(${self.public.kind().debug()}, hidden)"
+    "PrivateKey(${self.public.kind().debug()}, ***)"
   }
 }
 

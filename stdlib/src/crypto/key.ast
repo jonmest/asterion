@@ -8,7 +8,7 @@ import std/encoding/base64
 import std/encoding/inner/reading with checked
 import std/random with Random
 
-/// A secret key that hides bytes. It never shows itself: its `Debug` is `Key(hidden)`, it has no
+/// A secret key that hides bytes. It never shows itself: its `Debug` is `Key(***)`, it has no
 /// `Encode`, and its memory is overwritten when it is freed.
 ///
 /// Changing it needs no other code. The text of a key can have several with a `,` between them: the
@@ -22,7 +22,7 @@ pub(pkg) opaque type Key = {
 
 /// Never the key itself.
 impl Debug for Key {
-  fn debug(self) -> String { "Key(hidden)" }
+  fn debug(self) -> String { "Key(***)" }
 }
 
 /// Why something is not a key, or not the right one. It has nothing of the text, which may be almost
@@ -76,8 +76,8 @@ pub fn parse(text: local String) -> Key does Fail[KeyError] {
 
 /// The 32 bytes of one key in a text.
 fn bytes_of(text: local String) -> Array[u8] does Fail[KeyError] {
-  let text = text.trim().replace("-", "+").replace("_", "/")
-  let bytes = base64.decode(text).ok_or(NotAKey("this is not base64: a key is 32 bytes in base64"))?
+  let bytes =
+    base64.decode(text.trim()).ok_or(NotAKey("this is not base64: a key is 32 bytes in base64"))?
   if bytes.len() != sealing.key_length {
     Fail.raise(WrongLength(bytes.len()))
   }

@@ -154,7 +154,7 @@ pub type Proof =
 /// Never the secret itself.
 impl Debug for Proof {
   fn debug(self) -> String {
-    if let Nothing = self { "Nothing" } else { "Proof(hidden)" }
+    if let Nothing = self { "Nothing" } else { "Proof(***)" }
   }
 }
 

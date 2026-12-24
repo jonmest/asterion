@@ -130,14 +130,15 @@ pub(pkg) fn traced[E](
   request: Request,
   body: fn() -> Response does (Trace, Log, E),
 ) -> Response does Trace, Log, E {
-  let state = http.header(request, "tracestate").unwrap_or("")
+  let state = http.header_values(request, "tracestate").join(",")
   let parent = http.header(request, "traceparent").and_then(
     fn(text) attempt { SpanContext.parse(text, state:)? }.ok(),
   )
 
   let fields = [
     Field.new("http.request.method", "${request.method}"),
-    Field.new("url.path", http.path(request)),
+    // A stranger can send a long one, and spans can wait for a while.
+    Field.new("url.path", http.path(request).take(1000)),
   ]
 
   with trace.span_of("${request.method}", Server, fields, parent)

@@ -29,13 +29,12 @@ std/crypto.verifying_key_to_text !> std/crypto/keys.to_pem   # another form of t
 std/crypto.verifying_key_from_text !> std/crypto/keys.from_pem   # `PublicKey.from_pem(..)`
 std/crypto.sign !> std/crypto/keys.sign   # `key.sign(bytes)`, needs Random
 std/crypto.verify !> std/crypto/keys.verify   # `key.verify(bytes, signature)`
-std/crypto.hex -> std/crypto/encoding.hex
-std/crypto.from_hex -> std/crypto/encoding.from_hex
-std/crypto.base64 -> std/crypto/encoding.base64
-std/crypto.base64_url -> std/crypto/encoding.base64_url
-std/crypto.from_base64 -> std/crypto/encoding.from_base64
-std/crypto.from_base64_url -> std/crypto/encoding.from_base64_url
-std/crypto/encoding.{is_same} -> std/crypto.*
+std/crypto.hex -> std/encoding/hex.encode
+std/crypto.from_hex -> std/encoding/hex.decode
+std/crypto.base64 -> std/encoding/base64.encode
+std/crypto.base64_url -> std/encoding/base64.encode_url
+std/crypto.from_base64 -> std/encoding/base64.decode
+std/crypto.from_base64_url -> std/encoding/base64.decode
 std/crypto/aead.{Algorithm key_length new_key key_to_bytes seal open Key key} -> -   # design/later/key-agreement.md; a `Key` of `std/crypto` hides bytes
 std/crypto/agreement.{shared_secret hkdf agreed_key} -> -   # design/later/key-agreement.md
 std/crypto/digest.{Hash hmac is_same} -> std/crypto.*
@@ -44,7 +43,7 @@ std/crypto/digest.of -> std/crypto.digest
 std/crypto/digest.{Unfinished start add finish} -> -   # `crypto.digest_stream(hash, stream)`
 std/crypto/digest.sha256 !> std/crypto.digest   # `crypto.digest(Sha256, bytes)`
 std/crypto/digest.hmac_sha256 !> std/crypto.hmac   # `crypto.hmac(Sha256, key, bytes)`
-std/crypto/digest.hex -> std/crypto/encoding.hex
+std/crypto/digest.hex -> std/encoding/hex.encode
 std/crypto/key_set.read !> std/crypto/jwt.from_json   # `TokenKey.from_json(set, issuer)`: needs the issuer now
 std/crypto/key_set.write !> std/crypto/jwt.to_json   # `TokenKey.to_json(keys)`
 std/crypto/keys.{PrivateKey PublicKey public_key rsa_numbers} -> std/crypto/keys.*

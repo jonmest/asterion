@@ -160,7 +160,7 @@ test "a token comes back as it was made, with every kind of key" {
 
   for key in shared.concat(pairs.map(fn(key) TokenKey.signing(key, "board"))) {
     assert(checked(signed(claims, key), key, 1500) == Ok(claims))
-    assert(key.debug().contains("hidden"))
+    assert(key.debug().contains("***"))
   }
 
   // Others get only the public half.

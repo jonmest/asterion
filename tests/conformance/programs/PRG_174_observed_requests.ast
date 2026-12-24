@@ -1,7 +1,7 @@
 //! The requests of a service, and those that a program sends, in logs, numbers, and traces.
 
 import std/async with Async
-import std/http with Http, HttpError, Refusal, Request, Response
+import std/http with Header, Http, HttpError, Refusal, Request, Response
 import std/net/http/observed
 import std/observe/log with Field, Log, LogEntry
 import std/observe/metrics with Metrics
@@ -255,6 +255,24 @@ test "a header that has another form starts a new trace" {
     }
   }
   assert(spans[1].parent == None)
+}
+
+test "what a stranger writes into the headers and the path stays short" {
+  let entry = "a=${"x".repeat(200)}"
+  let states = ["${entry},${entry}", "${entry},b=2"]
+
+  let request = { asking("traceparent", caller) with
+    url: "/${"p".repeat(50000)}",
+    headers: [Header { name: "traceparent", value: caller }]
+      .concat(states.map(fn(value) Header { name: "tracestate", value })),
+  }
+
+  let (((_, asked), spans), _) = log.collected {
+    trace.collected { against(fn(_) Ok(200)) { service(request) } }
+  }
+
+  assert(http.header(asked[0], "tracestate") == Some("${entry},${entry}"))
+  assert(spans[1].fields[1] == Field.new("url.path", "/${"p".repeat(999)}"))
 }
 
 test "a program that keeps no spans still passes the trace of its caller on" {

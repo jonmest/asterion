@@ -38,7 +38,7 @@ type Content =
 
 /// The algorithm, and never the key itself.
 impl Debug for TokenKey {
-  fn debug(self) -> String { "TokenKey(${self.name}, hidden)" }
+  fn debug(self) -> String { "TokenKey(${self.name}, ***)" }
 }
 
 /// A key from a secret that both sides have (HS256, HS384, or HS512). It fails if the secret is shorter

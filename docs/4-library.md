@@ -2266,7 +2266,7 @@ fn open_stream[E](
 
 ### More
 
-- `Key`, an opaque type. A secret key that hides bytes. It never shows itself: its `Debug` is `Key(hidden)`, it has no `Encode`, and its memory is overwritten when it is freed. Changing it needs no other code. The text of a key can have several with a `,` between them: the first one seals, and each of them opens. So a new key goes in front, and the old one goes when nothing that it sealed is left. Traits: `Debug`, `Decode`, `Shaped`.
+- `Key`, an opaque type. A secret key that hides bytes. It never shows itself: its `Debug` is `Key(***)`, it has no `Encode`, and its memory is overwritten when it is freed. Changing it needs no other code. The text of a key can have several with a `,` between them: the first one seals, and each of them opens. So a new key goes in front, and the old one goes when nothing that it sealed is left. Traits: `Debug`, `Decode`, `Shaped`.
 
 ```ml
 /// What makes a digest.
@@ -9806,8 +9806,9 @@ fn collected[T, E](body: fn() -> T does (Trace, E)) -> (T, Array[Span]) does E
 /// Also known as `traceparent`, `inject`.
 fn to_text(context: SpanContext) -> String
 
-/// The place in the text of the header `traceparent`, with that of `tracestate`. It
-/// has the form of W3C Trace Context, whose later versions may have more parts.
+/// The place in the text of the header `traceparent`, with that of `tracestate`, of which the first
+/// entries count that have 512 bytes together. It has the form of W3C Trace Context, whose later
+/// versions may have more parts.
 ///
 /// Also known as `extract`, `from_text`.
 fn parse(text: String, state: String = "") -> SpanContext does Fail[String]

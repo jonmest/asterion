@@ -96,7 +96,7 @@ test "every kind of key comes back from its files and its bytes" {
       assert(PublicKey.from_pem(public.to_pem())? == public)
       assert(PublicKey.from_der(public.to_der())? == public)
       assert(PublicKey.from_bytes(kind, public.to_bytes()) == Some(public))
-      assert(key.debug() == "PrivateKey(${kind.debug()}, hidden)")
+      assert(key.debug() == "PrivateKey(${kind.debug()}, ***)")
     }
   }?
 }
