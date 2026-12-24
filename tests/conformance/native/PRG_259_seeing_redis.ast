@@ -36,14 +36,14 @@ fn slow_server[T, E](body: fn() -> T does (Redis, E)) -> T does Async, E {
 /// What a program asks.
 fn work() -> Unit does Redis {
   let ask = fn(command: RedisCommand) {
-    let _: Result[Reply, RedisError] = redis.ask(command)
+    let _: Result[Reply, RedisError] = Redis.ask(command)
   }
   ask(cmd"get 10 ${"a secret"}")
   ask(cmd"get 200 ${"a secret"}")
   ask(cmd"incr ${"a secret"}")
   ask(cmd"set ${"a secret"} 1")
   // It was asked to wait, so it is not slow.
-  let _: Result[Reply, RedisError] = redis.ask(cmd"blpop 900", wait: Duration.seconds(1))
+  let _: Result[Reply, RedisError] = Redis.ask(cmd"blpop 900", wait: Duration.seconds(1))
 }
 
 fn shown(entry: LogEntry) -> String {

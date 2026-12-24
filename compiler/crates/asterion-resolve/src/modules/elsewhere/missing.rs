@@ -387,7 +387,16 @@ impl<'program> Missing<'program> {
                 },
             ),
         };
-        let line = self.line(path, &imported);
+        // The import of the module `regex` is enough for the tag `regex"..."` of it, and nothing else can
+        // be called `regex` beside it (MOD-08).
+        let is_module = self.visibility == Visibility::Private
+            && found.role == Role::Declared
+            && path.rsplit('/').next() == Some(&name);
+        let line = if is_module {
+            format!("import {path}")
+        } else {
+            self.line(path, &imported)
+        };
         let place = if self.imported.is_none() && !self.imports(path) {
             " at the top of the file"
         } else {
@@ -400,7 +409,7 @@ impl<'program> Missing<'program> {
             edits.push(Edit::Import {
                 file: self.from,
                 path: path.clone(),
-                name: Some(imported),
+                name: (!is_module).then_some(imported),
             });
         }
         Hint {

@@ -1,5 +1,6 @@
 import std/async with Async
-import std/database/redis with Redis, RedisError, cmd
+import std/database/redis with Redis, RedisCommand, RedisError, Reply, cmd
+import std/database/redis/lists
 import std/time with Clock, Duration, Time
 
 /// Runs `body` with a server in memory, in a time that goes on when it sleeps.
@@ -14,20 +15,99 @@ fn in_memory[T](body: fn() -> T does (Redis, Async, Clock, Fail[RedisError])) ->
 
 test "a value in memory ends with the time of the simulation" {
   let seen = in_memory {
-    redis.set("session", "Ada", expires: After(Duration.seconds(1800)))?
+    Redis.set("session", "Ada", expires: After(Duration.seconds(1800)))?
     Async.sleep(Duration.seconds(1799))
-    let before: Option[String] = redis.get("session")?
-    let left = redis.time_left("session")?
+    let before: Option[String] = Redis.get("session")?
+    let left = Redis.time_left("session")?
     Async.sleep(Duration.seconds(1))
-    let after: Option[String] = redis.get("session")?
+    let after: Option[String] = Redis.get("session")?
     (before, left, after)
   }
   assert(seen == (Some("Ada"), Some(Duration.seconds(1)), None))
 }
 
+test "those who wait in memory sleep until something comes, and get it in their order" {
+  let (taken, waited) = in_memory {
+    let start = Clock.elapsed()
+    let taken = async.scope(fn(scope) {
+      let waiting = ["a", "b"].map(fn(name) {
+        scope.spawn {
+          let found: Option[i32] = lists.wait_for_first("jobs", Duration.days(300))?
+          (name, found)
+        }
+      })
+
+      // Changes of something else wake them for nothing.
+      for _ in 1..=200 {
+        Async.sleep(Duration.days(1))
+        let _ = Redis.increment("days")?
+      }
+
+      let _ = lists.push("jobs", 1)?
+      let _ = lists.push("jobs", 2)?
+      waiting.map(fn(task) task.wait())
+    })
+
+    (taken, Clock.elapsed() - start)
+  }
+
+  assert(taken == Ok([("a", Some(1)), ("b", Some(2))]))
+  assert(waited == Duration.days(200))
+}
+
+test "an end that no time can have is a refusal and no panic" {
+  let far = "9223372036854775807"
+  let (texts, left) = in_memory {
+    Redis.set("session", "Ada")?
+
+    let texts = [
+      cmd"set session a ex ${far}",
+      cmd"set session a exat ${far}",
+      cmd"expire session ${far}",
+      cmd"expire session -9223372036854775808",
+      cmd"pexpire session ${far}",
+    ].map(fn(command) {
+      let answer: Result[Reply, RedisError] = Redis.ask(command)
+      "${answer.err().debug()}".contains("invalid expire time")
+    })
+
+    Redis.set(
+      "session",
+      "Ada",
+      expires: After(Duration.micros(9223372036854775807)),
+    )?
+
+    let is_there = Redis.contains("session")?
+
+    // An end before now takes the key away.
+    let _ = Redis.expire("session", At(Time.from_unix_millis(-1)))?
+    (texts, (is_there, Redis.contains("session")?))
+  }
+
+  assert(texts == [true, true, true, true, true] && left == (true, false))
+}
+
 test "a server in memory says which command it does not know" {
-  let refused: Result[Unit, RedisError] = in_memory { redis.script("return 1", ["a"], []) }
+  let refused: Result[Unit, RedisError] = in_memory { Redis.script("return 1", ["a"], []) }
   assert(refused.is_err())
-  let unknown: Result[Unit, RedisError] = in_memory { redis.ask(cmd"geoadd a 1 1 b") }
+  let unknown: Result[Unit, RedisError] = in_memory { Redis.ask(cmd"geoadd a 1 1 b") }
   assert(unknown.map_err(fn(error) "${error}".contains("`geoadd`")) == Err(true))
+}
+
+test "a command in memory lets the server wait for as long as it says itself" {
+  let after = fn(command: RedisCommand, wait: Duration) {
+    in_memory {
+      let start = Clock.elapsed()
+      let ended: Result[Option[Array[String]], RedisError] = Redis.ask(command, wait:)
+      ((Clock.elapsed() - start).to_millis(), ended)
+    }
+  }
+
+  assert(after(cmd"blpop a 0.5", Duration.seconds(9)) == (500, Ok(None)))
+  assert(after(cmd"xread block 70 streams a 0", Duration.seconds(9)) == (70, Ok(None)))
+  assert(after(cmd"lpop a", Duration.seconds(9)) == (0, Ok(None)))
+
+  // As with a real server, the connection is closed 5 seconds after `wait`.
+  let (millis, ended) = after(cmd"blpop a 0", Duration.seconds(1))
+  assert(millis == 6000 && ended == Err(ConnectionLost("no reply came within 6s")))
 }

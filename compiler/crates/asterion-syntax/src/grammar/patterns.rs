@@ -154,13 +154,13 @@ fn list_element(p: &mut Parser<'_>) {
         p.eat(SyntaxKind::LowerIdent);
     }
     rest.complete(p, SyntaxKind::RestPat);
-    expect_last(p, SyntaxKind::RBracket);
+    expect_last(p, SyntaxKind::RBracket, "`..` goes last");
 }
 
-/// Reports something after `..` in a list, except for a comma (GRM-19).
-pub(super) fn expect_last(p: &mut Parser<'_>, close: SyntaxKind) {
+/// Reports something after `..` in a list with `message`, except for a comma (GRM-19).
+pub(super) fn expect_last(p: &mut Parser<'_>, close: SyntaxKind, message: &str) {
     if p.at(SyntaxKind::Comma) && p.nth(1) != close {
-        p.error(SpecRule::GRM_19, "`..` goes last");
+        p.error(SpecRule::GRM_19, message);
     }
 }
 
@@ -171,7 +171,7 @@ fn fields(p: &mut Parser<'_>) {
         if p.eat(SyntaxKind::DotDot) {
             p.skip_third_dot();
             field.complete(p, SyntaxKind::RestPat);
-            expect_last(p, SyntaxKind::RBrace);
+            expect_last(p, SyntaxKind::RBrace, "`..` goes last");
         } else {
             if p.at_mut_name() {
                 p.bump();

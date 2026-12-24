@@ -1,5 +1,5 @@
 /// Hashes of Redis: fields with a name and a value under one key, which can be read and changed one by
-/// one. The key ends as a whole, with `redis.expire`.
+/// one. The key ends as a whole, with `Redis.expire`.
 ///
 /// ```ml
 /// import std/database/redis with Redis, RedisError

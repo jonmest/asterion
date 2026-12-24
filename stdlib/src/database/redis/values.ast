@@ -156,7 +156,7 @@ type Scan = { place: Option[String], found: Array[String] }
 /// import std/database/redis with Redis
 ///
 /// fn greeting(name: String) -> String does Redis {
-///   redis.cached("greeting:${name}", After(Duration.minutes(10))) { "Good evening, ${name}" }
+///   Redis.cached("greeting:${name}", After(Duration.minutes(10))) { "Good evening, ${name}" }
 /// }
 /// ```
 pub(pkg) fn cached[T: Encode + Decode, E](

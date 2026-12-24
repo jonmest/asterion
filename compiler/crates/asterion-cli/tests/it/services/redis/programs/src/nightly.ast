@@ -11,7 +11,7 @@ type Report = { text: String, number: i64 } deriving (Codec)
 
 /// Keeps a report if nobody with a later lock wrote one. It looks and writes in two steps, because the
 /// server in memory runs no scripts. A real store does it in one, with `update .. where number <= ..`
-/// or in `redis.script`, or somebody can come in between.
+/// or in `Redis.script`, or somebody can come in between.
 fn keep(report: Report) -> Bool does Redis, Fail[RedisError] {
   let before: Option[Report] = hashes.get("reports", "today")?
   if before.map(fn(before) before.number > report.number) == Some(true) {

@@ -6,6 +6,7 @@ import std/database/redis/memory/log with
 import std/database/redis/memory/store with
   Call, Store, as_text, count_of, counted, ok, refuse, shown, syntax_error, unknown, words,
   wrong_count, wrong_type
+import std/database/redis/memory/waiting with millis
 import std/database/redis/reply with Reply
 import std/time with Duration, Time
 
@@ -228,7 +229,7 @@ fn question(call: Call, start: usize) -> Question does Fail[Reply] {
     match words[at] {
       "count" if at + 1 < words.len() => most = count_of(call.given[at + 1])?
       // `in_memory` asks again until something is there.
-      "block" => ()
+      "block" if at + 1 < words.len() => { let _ = millis(call.given[at + 1])? }
       _ => syntax_error()
     }
     at += 2

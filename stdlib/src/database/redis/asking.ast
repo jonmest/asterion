@@ -4,18 +4,15 @@ import std/database/redis/command with RedisCommand, check, cmd, reason
 import std/database/redis/driver with Redis
 import std/database/redis/error with RedisError
 import std/database/redis/reply with FromReply, Reply
-import std/time with Duration
+import std/time with Duration, duration
 
-/// How long the server waits for a command that does not ask it to.
-pub(pkg) let no_wait: Duration = Duration.millis(0)
-
-/// Sends a command and reads its reply, as in `let count: i64 = redis.ask(cmd"strlen ${key}")?`. For a
+/// Sends a command and reads its reply, as in `let count: i64 = Redis.ask(cmd"strlen ${key}")?`. For a
 /// command that lets the server wait, such as `blpop`, `wait` says for how long, and it gets a
 /// connection beside the others. A command that changes the connection, such as `select`, is a
 /// `BadValue`.
 pub(pkg) fn ask[T: FromReply](
   command: RedisCommand,
-  wait: Duration = no_wait,
+  wait: Duration = duration"0s",
 ) -> T does Redis, Fail[RedisError] {
   check(command)?
   match Redis.send_commands([command], wait)?.replies.first() {
@@ -33,13 +30,13 @@ pub(pkg) fn ask[T: FromReply](
 pub(pkg) fn ask_all(commands: Array[RedisCommand]) -> Array[Reply] does Redis, Fail[RedisError] {
   if commands.is_empty() { return [] }
   for command in commands { check(command)? }
-  all_done(commands, Redis.send_commands(commands, no_wait)?.replies)?
+  all_done(commands, Redis.send_commands(commands, Duration.zero())?.replies)?
 }
 
 /// Runs several commands with nothing in between, and gives the reply to each. If one of them is no
 /// command, or the server cannot do any now, none runs. One that is refused for what is stored, such as
 /// `incr` of a text, is left out, the others are done, and this fails with `Partly`: Redis takes
-/// nothing back. What depends on a value that is there needs `redis.script`.
+/// nothing back. What depends on a value that is there needs `Redis.script`.
 /// also: multi, exec, atomic
 pub(pkg) fn transaction(
   commands: Array[RedisCommand],
@@ -48,7 +45,7 @@ pub(pkg) fn transaction(
   for command in commands { check(command)? }
 
   let together = [cmd"multi"].concat(commands).push(cmd"exec")
-  let replies = Redis.send_commands(together, no_wait)?.replies
+  let replies = Redis.send_commands(together, Duration.zero())?.replies
 
   match replies.last() {
     Some(Several(answers)) => all_done(commands, answers)?
@@ -96,7 +93,7 @@ fn all_done(
 /// /// Takes one from the stock if there is one.
 /// fn take_one(item: String) -> Bool does Redis, Fail[RedisError] {
 ///   let text = "if tonumber(redis.call('get', KEYS[1]) or 0) < 1 then return 0 end; redis.call('decr', KEYS[1]); return 1"
-///   redis.script(text, ["stock:${item}"], [])?
+///   Redis.script(text, ["stock:${item}"], [])?
 /// }
 /// ```
 /// also: eval, lua
