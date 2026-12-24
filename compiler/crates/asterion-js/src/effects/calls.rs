@@ -143,6 +143,7 @@ impl Code<'_> {
             AsyncOperation::Cancel
             | AsyncOperation::Lock
             | AsyncOperation::Channel
+            | AsyncOperation::Answer
             | AsyncOperation::Close
             | AsyncOperation::TrySend
             | AsyncOperation::Publisher
