@@ -4651,15 +4651,17 @@ const $ = (() => {
     Arrive: ({ address, entry: name }) => {
       atEntry = name;
       atPlace = name;
-      globalThis.history.pushState(entryState(), "", address);
+      // As in a browser, a link to the address that is shown makes no new entry.
+      const isShown = new URL(address, globalThis.location.href).href === globalThis.location.href;
+      globalThis.history[isShown ? "replaceState" : "pushState"](entryState(), "", address);
       shownAddress = pageAddress();
       wantedScroll = null;
-      const target = placeOf(globalThis.location.hash.slice(1));
-      if (target === null) globalThis.scrollTo(0, 0);
-      else target.scrollIntoView();
+      wantedPlace = globalThis.location.hash.slice(1);
+      globalThis.scrollTo(0, 0);
       tellArrival();
     },
     Return: () => {
+      wantedPlace = "";
       wantedScroll = scrolled.get(atPlace) ?? [0, 0];
       tellArrival();
     },
@@ -4721,9 +4723,16 @@ const $ = (() => {
   const SCROLLED = "asterion-scrolled";
   let scrolled = new Map();
   let wantedScroll = null;
+  // The name of the element that the address wants to be seen, until it is there.
+  let wantedPlace = "";
 
   // The page can be too short until its data is there.
   const scrollBack = () => {
+    const target = placeOf(wantedPlace);
+    if (target !== null) {
+      wantedPlace = "";
+      target.scrollIntoView();
+    }
     if (wantedScroll === null) return;
     const [x, y] = wantedScroll;
     globalThis.scrollTo(x, y);
@@ -4751,6 +4760,9 @@ const $ = (() => {
     globalThis.history.scrollRestoration = "manual";
     scrolled = readScrolled();
     wantedScroll = scrolled.get(atPlace) ?? null;
+    // The browser went there already if a service wrote the element.
+    const place = globalThis.location.hash.slice(1);
+    if (wantedScroll === null && placeOf(place) === null) wantedPlace = place;
     return [shownAddress, atEntry];
   };
 
@@ -4763,6 +4775,7 @@ const $ = (() => {
     for (const name of ["wheel", "touchmove", "pointerdown", "keydown"]) {
       globalThis.addEventListener(name, () => {
         wantedScroll = null;
+        wantedPlace = "";
         wantedFocus = null;
       }, { passive: true, capture: true });
     }
