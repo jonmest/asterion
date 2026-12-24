@@ -1,5 +1,6 @@
 /// One draw of a page: the elements that its functions say, and what else they ask for.
 
+import std/core/list with List
 import std/web/page/inner/effects with
   Action, Attribute, Drawing, LinkTarget, Question, attribute_of, wanted_of
 import std/web/page/inner/tree with Html
@@ -50,7 +51,9 @@ type Open = {
   key: Option[String],
   row: Option[String],
   attributes: Array[Attribute],
-  children: Array[Html],
+  /// The last one first. A list, because the elements around an open one wait in the stack, where another
+  /// child of theirs would copy an array of them.
+  children: List[Html],
 }
 
 /// The page, or the item of a list that is drawn. The elements at the top of an item get its key.
@@ -94,7 +97,13 @@ fn opened(name: String, class: String, id: String) -> Open {
 
 fn closed(open: Open) -> Html {
   let { name, key, row, attributes, children } = open
-  Element { name, key, row, attributes, children }
+  Element {
+    name,
+    key,
+    row,
+    attributes,
+    children: children.reverse().to_array(),
+  }
 }
 
 /// Whether an element can have only one of the two.
@@ -200,15 +209,20 @@ pub(pkg) fn drawn[E](around: Around, body: fn() -> Unit does (Drawing, E)) -> Dr
       let last = stack.len() - 1
       open = stack[last]
       stack = stack.take(last)
-      open = { open with children: open.children.push(done) }
+      open = { open with children: [done, ..open.children] }
       resume(())
     }
 
     Drawing.write(content) => {
       // A server writes two texts in a row as one, so the page has one as well.
       if !content.is_empty() {
-        open = { open with children: with_text(open.children, content) }
+        let children = match open.children {
+          [Text(before), ..others] => [Html.Text("${before}${content}"), ..others]
+          others => [Html.Text(content), ..others]
+        }
+        open = { open with children }
       }
+
       resume(())
     }
 
@@ -333,7 +347,7 @@ pub(pkg) fn drawn[E](around: Around, body: fn() -> Unit does (Drawing, E)) -> Dr
   }
 
   Drawn {
-    nodes: open.children,
+    nodes: open.children.reverse().to_array(),
     title,
     is_missing,
     loads,
@@ -341,13 +355,6 @@ pub(pkg) fn drawn[E](around: Around, body: fn() -> Unit does (Drawing, E)) -> Dr
     places,
     named: first,
     failed,
-  }
-}
-
-fn with_text(children: Array[Html], content: String) -> Array[Html] {
-  match children.last() {
-    Some(Text(before)) => children.take(children.len() - 1).push(Html.Text("${before}${content}"))
-    _ => children.push(Html.Text(content))
   }
 }
 

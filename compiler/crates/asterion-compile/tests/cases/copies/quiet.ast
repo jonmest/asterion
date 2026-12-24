@@ -83,6 +83,22 @@ pub fn collect() -> Array[i32] {
   items
 }
 
+// A function that only reads the array gets it after another argument.
+fn has(wanted: i32, items: local Array[i32]) -> Bool {
+  let mut position: usize = 0
+  while position < items.len() {
+    if items[position] == wanted { return true }
+    position += 1
+  }
+  false
+}
+
+pub fn different(numbers: Array[i32]) -> Array[i32] {
+  let mut items: Array[i32] = []
+  for number in numbers { if !has(number, items) { items = items.push(number) } }
+  items
+}
+
 test "a test may copy in a loop" {
   let mut items: Array[i32] = []
   for i in 0..10 { items = items.push(i).set(0, i) }

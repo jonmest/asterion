@@ -21,14 +21,13 @@ pub(pkg) fn next_line[E](
 
     // Two bytes more than `most` say whether only the end of the line is left.
     let is_whole = at < part.len() && part[at] == 10
-    let text_of_line = without_return(line)
-
-    if is_whole && text_of_line.len() <= most {
-      return Some((text(text_of_line), Rest { part, at: at + 1 }))
-    }
-
     if is_whole || line.len() == most + 2 {
-      return Some(piece(line, most, Rest { part, at }))
+      let without_end = without_return(line)
+      return Some(if is_whole && without_end.len() <= most {
+        (text(without_end), Rest { part, at: at + 1 })
+      } else {
+        piece(line, most, Rest { part, at })
+      })
     }
 
     match more() {

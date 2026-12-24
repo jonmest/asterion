@@ -266,7 +266,7 @@ fn written(query: local Query) -> Written {
       NoRows => { pieces = pieces.push("select where false") }
 
       NoItems => {
-        if ends_with_not_in(pieces.join("")) {
+        if ends_with_not_in(pieces) {
           problem = problem.or(Some(not_in_nothing()))
         }
         pieces = pieces.push("null")
@@ -277,7 +277,14 @@ fn written(query: local Query) -> Written {
   Written { text: pieces.join(""), values, problem }
 }
 
-fn ends_with_not_in(text: local String) -> Bool {
+fn ends_with_not_in(pieces: local Array[String]) -> Bool {
+  // The last three words are enough, and one more, because a piece can begin inside of a word.
+  let mut text = ""
+  let mut at = pieces.len()
+  while at > 0 && text.words().len() < 4 {
+    at -= 1
+    text = "${pieces[at]}${text}"
+  }
   let words = text.to_lower().replace("(", " ( ").replace(",", " ").words()
   words.skip(words.len() - words.len().min(3)) == ["not", "in", "("]
 }
