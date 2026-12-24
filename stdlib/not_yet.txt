@@ -252,7 +252,6 @@ std/kafka.Messages.send: a function has the name of this operation
 std/kafka.Options: a setting is a parameter with a default value
 std/kafka.Options: another module has a type of this name
 std/kafka.Place: another module has a type of this name
-std/kafka.Start: another module has a type of this name
 std/kafka.connect_with: a setting is a parameter with a default value
 std/kafka.options: a setting is a parameter with a default value
 std/kafka: it begins without an example
@@ -262,7 +261,6 @@ std/list: it is in none of the folders of the library
 std/list: the file has more than 500 lines
 std/log.Entry: another module has a type of this name
 std/log.Field: another module has a type of this name
-std/log.Log: another module has a type of this name
 std/log.Shape: another module has a type of this name
 std/log.with_fields: what runs a block has no `with_` in its name
 std/log: it begins without an example
@@ -273,7 +271,6 @@ std/map: the file has more than 500 lines
 std/metrics.Change: another module has a type of this name
 std/metrics: it begins without an example
 std/metrics: it is in none of the folders of the library
-std/net.Listener: another module has a type of this name
 std/net: it begins without an example
 std/oauth.Answer: another module has a type of this name
 std/oauth.Source: another module has a type of this name
@@ -370,7 +367,6 @@ std/page/markup: it begins without an example
 std/page/markup: it is in none of the folders of the library
 std/page/named: it is in none of the folders of the library
 std/page/parts.Event: another module has a type of this name
-std/page/parts.Parts: another module has a type of this name
 std/page/parts.Run: another module has a type of this name
 std/page/parts.Stream: another module has a type of this name
 std/page/parts.Updates: another module has a type of this name
@@ -421,7 +417,6 @@ std/postgres.connect_with: a setting is a parameter with a default value
 std/postgres.options: a setting is a parameter with a default value
 std/postgres: it begins without an example
 std/postgres: it is in none of the folders of the library
-std/process.Command: another module has a type of this name
 std/process.Source: another module has a type of this name
 std/process.number: a parameter hides the module
 std/process.write_text: a parameter hides the module
@@ -453,7 +448,6 @@ std/proto/special: it begins without an example
 std/proto/special: it is in none of the folders of the library
 std/proto/wire.Field: another module has a type of this name
 std/proto/wire.ProtoError: another module has a type of this name
-std/proto/wire: another module ends with the same word
 std/proto/wire: it begins without an example
 std/proto/wire: it is in none of the folders of the library
 std/proto: it begins without an example
@@ -469,7 +463,6 @@ std/remote.Answer: another module has a type of this name
 std/remote.Call: another module has a type of this name
 std/remote.Caller: another module has a type of this name
 std/remote.Event: another module has a type of this name
-std/remote.Heard: another module has a type of this name
 std/remote.Load: another module has a type of this name
 std/remote.Problem: another module has a type of this name
 std/remote.send_within: `limit` is a new word for a length of time
@@ -480,7 +473,6 @@ std/result: it begins without an example
 std/result: it is in none of the folders of the library
 std/secret: it begins without an example
 std/secret: it is in none of the folders of the library
-std/session.Kept: another module has a type of this name
 std/session.Session: another module has a type of this name
 std/session.Settings: another module has a type of this name
 std/session.SignedIn: another module has a type of this name
