@@ -13,6 +13,9 @@
 //! it, or the number of the task that has it, with the highest bit set while others wait. Taking a
 //! free turn and giving one back that no task waits for need no lock; the tasks that wait are in
 //! the table of tasks.
+//!
+//! The turns that a task has are a list, the last one first, which begins in its cell and goes on in
+//! the objects of the turns. Only the task itself reads and writes it, and what goes with a turn.
 
 use std::collections::VecDeque;
 use std::iter;
@@ -32,6 +35,12 @@ use super::super::{
 /// The bit of the state that says that tasks wait for the turn.
 const WAITERS: u64 = 1 << 63;
 
+/// The fields of the object of a turn, after what it is and its number: its state, the turn that its task
+/// took before it, and the `inner` of `Given`.
+const STATE: u32 = 2;
+const NEXT: u32 = 3;
+const INNER: u32 = 4;
+
 /// The tasks that wait for a turn.
 pub(crate) struct Line {
     /// The object of the turn, which the clauses that wait keep alive.
@@ -49,37 +58,34 @@ struct Waiter {
     task: Id,
 }
 
-/// The turn of a clause that a task is in.
-pub(crate) struct Held {
-    /// The object of the turn, which the clause keeps alive.
-    turn: u64,
-    /// Whether a clause around this one has the turn, which gives it back.
-    is_outer: bool,
-}
-
 /// A turn that was given back while a task waits.
 #[derive(Clone, Copy)]
 pub(crate) struct Given {
     turn: u64,
     holder: Id,
+    /// How many clauses inside of the one that has the turn are of the same `handle`. They give nothing
+    /// back when they end.
+    inner: u64,
 }
 
 /// A new turn, for a `handle` whose clauses tasks may run at the same time (EFF-33).
 #[must_use]
 pub extern "C" fn ast_turn_new() -> u64 {
     let id = registry::next();
-    let object = objects::allocate(48);
+    let object = objects::allocate(64);
     memory::write(object, COUNT, 1);
     let shape = Shape {
         kind: Kind::Native,
         tag: 0,
-        fields: 3,
+        fields: 5,
     };
     memory::write(object, SHAPE, shape.word());
     memory::write(object, MASK, 0);
     memory::write(object, objects::field_offset(0), Native::Turn.code());
     memory::write(object, objects::field_offset(1), id);
-    memory::write(object, objects::field_offset(2), 0);
+    for field in [STATE, NEXT, INNER] {
+        memory::write(object, objects::field_offset(field), 0);
+    }
     object
 }
 
@@ -88,12 +94,18 @@ pub extern "C" fn ast_turn_take(turn: u64) {
     let Some(running) = task_of_main() else {
         return;
     };
-    let is_outer = has(&running.cell, state_of(turn));
-    if !is_outer {
-        let holder = running.task;
-        take(&running, Given { turn, holder });
+    let holder = running.task;
+    let is_free = word(turn, STATE)
+        .compare_exchange(0, holder, Ordering::Acquire, Ordering::Relaxed)
+        .is_ok();
+    if !is_free {
+        if has(&running.cell, turn) {
+            word(turn, INNER).fetch_add(1, Ordering::Relaxed);
+            return;
+        }
+        take(&running, turn, holder);
     }
-    running.cell.hot().turns.push(Held { turn, is_outer });
+    note(&running.cell, turn);
 }
 
 /// A clause gives the turn of its `handle` back, if it has it.
@@ -101,15 +113,36 @@ pub extern "C" fn ast_turn_give(turn: u64) {
     let Some(running) = task_of_main() else {
         return;
     };
-    let held = {
-        let turns = &mut running.cell.hot().turns;
-        let place = turns.iter().rposition(|held| held.turn == turn);
-        place.map(|place| turns.remove(place))
-    };
-    if held.is_some_and(|held| !held.is_outer) {
-        let holder = running.task;
-        give(Given { turn, holder });
+    if !has(&running.cell, turn) {
+        return;
     }
+    let inner = word(turn, INNER);
+    match inner.load(Ordering::Relaxed) {
+        0 => {
+            forget(&running.cell, turn);
+            give(turn, running.task);
+        }
+        more => inner.store(more.saturating_sub(1), Ordering::Relaxed),
+    }
+}
+
+/// Puts a turn that the task took at the front of its list.
+fn note(cell: &Cell, turn: u64) {
+    let before = cell.turns.swap(turn, Ordering::Relaxed);
+    word(turn, NEXT).store(before, Ordering::Relaxed);
+}
+
+/// Takes a turn out of the list of the task. It is the first one, because clauses end from the inside out.
+fn forget(cell: &Cell, turn: u64) {
+    let next = word(turn, NEXT).load(Ordering::Relaxed);
+    let mut place = &cell.turns;
+    while place.load(Ordering::Relaxed) != turn {
+        match place.load(Ordering::Relaxed) {
+            0 => return,
+            other => place = word(other, NEXT),
+        }
+    }
+    place.store(next, Ordering::Relaxed);
 }
 
 /// Gives back the turns of the clauses whose code runs on the fiber of a task that is about to be put
@@ -117,30 +150,42 @@ pub extern "C" fn ast_turn_give(turn: u64) {
 pub(crate) fn give_all(cell: &Cell) -> Vec<Given> {
     let mut given = Vec::new();
     for cell in on_one_fiber(cell) {
-        let hot = cell.hot();
-        let taken = hot.turns.iter().rev().filter(|held| !held.is_outer);
-        given.extend(taken.map(|held| Given {
-            turn: held.turn,
-            holder: cell.id,
-        }));
-    }
-    for turn in &given {
-        give(*turn);
+        let mut turn = cell.turns.swap(0, Ordering::Relaxed);
+        while turn != 0 {
+            let next = word(turn, NEXT).load(Ordering::Relaxed);
+            let inner = word(turn, INNER).swap(0, Ordering::Relaxed);
+            let holder = cell.id;
+            given.push(Given {
+                turn,
+                holder,
+                inner,
+            });
+            give(turn, holder);
+            turn = next;
+        }
     }
     given
 }
 
 /// Takes the turns again that `give_all` gave back, in the order in which the clauses took them.
 pub(crate) fn take_back(running: &Running, given: &[Given]) {
-    for turn in given.iter().rev() {
-        take(running, *turn);
+    for Given {
+        turn,
+        holder,
+        inner,
+    } in given.iter().rev().copied()
+    {
+        take(running, turn, holder);
+        word(turn, INNER).store(inner, Ordering::Relaxed);
+        let cell = on_one_fiber(&running.cell).find(|cell| cell.id == holder);
+        note(cell.unwrap_or(&running.cell), turn);
     }
 }
 
-/// Takes a turn for a clause on the fiber of the task that runs, which waits for it if need be.
-fn take(running: &Running, wanted: Given) {
-    let Given { turn, holder } = wanted;
-    let state = state_of(turn);
+/// Takes a turn for the task `holder`, a clause of which runs on the fiber of `running`, which waits for
+/// it if need be.
+fn take(running: &Running, turn: u64, holder: Id) {
+    let state = word(turn, STATE);
     if state
         .compare_exchange(0, holder, Ordering::Acquire, Ordering::Relaxed)
         .is_ok()
@@ -171,26 +216,25 @@ fn take(running: &Running, wanted: Given) {
         put_aside(running);
     }
     running.cell.hot().handed = handed;
+    // A task that panicked did not take back what it noted here.
+    word(turn, INNER).store(0, Ordering::Relaxed);
 }
 
-/// Gives a turn back.
-fn give(given: Given) {
-    let Given { turn, holder } = given;
-    let state = state_of(turn);
+/// Gives a turn of the task `holder` back.
+fn give(turn: u64, holder: Id) {
+    let state = word(turn, STATE);
     if state
         .compare_exchange(holder, 0, Ordering::Release, Ordering::Relaxed)
-        .is_ok()
-        || state.load(Ordering::Relaxed) != holder | WAITERS
+        .is_err()
     {
-        return;
+        let id = id_of(turn, Native::Turn);
+        with(|world| pass_on(world, id, state));
     }
-    let id = id_of(turn, Native::Turn);
-    with(|world| pass_on(world, id, state));
 }
 
 /// Whether a clause whose code runs on the fiber of the task has the turn.
-fn has(cell: &Cell, state: &AtomicU64) -> bool {
-    let holder = state.load(Ordering::Relaxed) & !WAITERS;
+fn has(cell: &Cell, turn: u64) -> bool {
+    let holder = word(turn, STATE).load(Ordering::Relaxed) & !WAITERS;
     holder != 0 && on_one_fiber(cell).any(|cell| cell.id == holder)
 }
 
@@ -224,11 +268,11 @@ pub(crate) fn pass_all_on(world: &mut World, holder: Id) {
     let held: Vec<(Id, u64)> = world
         .turns
         .iter()
-        .filter(|(_, line)| state_of(line.turn).load(Ordering::Relaxed) & !WAITERS == holder)
+        .filter(|(_, line)| word(line.turn, STATE).load(Ordering::Relaxed) & !WAITERS == holder)
         .map(|(id, line)| (*id, line.turn))
         .collect();
     for (id, turn) in held {
-        pass_on(world, id, state_of(turn));
+        pass_on(world, id, word(turn, STATE));
     }
 }
 
@@ -255,7 +299,7 @@ fn task_of_main() -> Option<Running> {
     innermost(&|_| true).filter(|running| running.clock == Clock::Real)
 }
 
-/// The word of the state of a turn.
-fn state_of<'turn>(turn: u64) -> &'turn AtomicU64 {
-    memory::atomic_word(turn, objects::field_offset(2))
+/// A field of the object of a turn, which the clauses that have the turn or wait for it keep alive.
+fn word<'turn>(turn: u64, field: u32) -> &'turn AtomicU64 {
+    memory::atomic_word(turn, objects::field_offset(field))
 }
