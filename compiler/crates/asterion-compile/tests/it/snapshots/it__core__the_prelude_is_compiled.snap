@@ -46552,7 +46552,10 @@ fn needs_token(#0 service: TokenService, #1 call: HttpCall) match is_below(#0.ad
   true => impl Eq for Option[T].eq[String] by {impl Eq for String}(header(request_of(#1), "authorization"), Option[String].None { })
   false => false
 }
-fn no_token(#0 call: HttpCall, #1 error: OAuthError) failed(request_of(#0), HttpProblem.Other { _0: join("there is no token for it: ", impl Display for OAuthError.display(#1)) })
+fn no_token(#0 call: HttpCall, #1 error: OAuthError) {
+  let #2 failure: HttpError = failed(request_of(#0), HttpProblem.Other { _0: join("there is no token for it: ", impl Display for OAuthError.display(#1)) })
+  HttpError { repeatable: true, url: #2.url, problem: #2.problem }
+}
 fn first_token(#0 service: TokenService, #1 call: HttpCall) does (Fail[HttpError], OAuth) {
   match not(is_secure(#0.address)) {
     true => perform Fail[HttpError].raise(no_token(#1, not_secure(#0.address)))

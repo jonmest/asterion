@@ -168,7 +168,7 @@ fn asked(service: TokenService, keep: Keep) -> Answer does OAuth, Fail[OAuthErro
 
 /// Runs `body`, in which each request to the service has a token of `token`, unless it has the header `authorization`
 /// already. If the service does not take a token that was good for a while, the request is sent once more with a new one.
-/// A request that gets no token fails as if the service gave no answer.
+/// A request that gets no token is not sent, and fails with `Other`.
 /// also: with_client_credentials, authorized
 pub fn sent_to[T, E](
   service: TokenService,
@@ -204,8 +204,10 @@ fn needs_token(service: TokenService, call: HttpCall) -> Bool {
   is_below(service.address, call.url_of()) && request_of(call).header("authorization") == None
 }
 
+/// The service did nothing for the request, so it can be sent again, also one that would otherwise not be.
 fn no_token(call: HttpCall, error: OAuthError) -> HttpError {
-  failed(request_of(call), Other("there is no token for it: ${error}"))
+  let failure = failed(request_of(call), Other("there is no token for it: ${error}"))
+  { failure with repeatable: true }
 }
 
 fn first_token(service: TokenService, call: HttpCall) -> Answer does OAuth, Fail[HttpError] {

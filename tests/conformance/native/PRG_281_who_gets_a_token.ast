@@ -1,8 +1,8 @@
 // A token goes to its service and to what is below its address there, and to nobody else.
 
-import std/async
+import std/async with CanRetry
 import std/core/secret with Secret
-import std/net/http with Http, Request, Response
+import std/net/http with Client, Http, Request, Response
 import std/system/random with Random
 import std/time with Time
 import std/web/oauth with App, Provider
@@ -67,4 +67,22 @@ test "nobody else gets a token, however the address is written" {
   ]
 
   assert(!token_at("https://parcels.test/api", urls).any(fn(has) has))
+}
+
+test "a request without a token is not sent, so that it can be tried again" {
+  with random.seeded(7)
+  with async.simulate(Time.from_unix_seconds(1800000000))
+
+  let answer = fn(request: Request) {
+    assert(request.url.starts_with("https://id.test"))
+    Some(http.empty(status: 503))
+  }
+
+  let provider = Provider.openid("https://id.test")
+  with pretend.in_memory([], instead: Some(answer))
+  with tokens.sent_to(TokenService.new(App.new(provider, "shop"), "https://parcels.test"))
+
+  let sent = Client.new("https://parcels.test").post("/orders", "tea")
+  let error = sent.err().expect("the provider is away")
+  assert(error.can_retry() && error.is_temporary())
 }

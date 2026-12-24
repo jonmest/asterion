@@ -14755,7 +14755,7 @@ fn token(service: TokenService) -> Tokens does OAuth, Fail[OAuthError]
 
 /// Runs `body`, in which each request to the service has a token of `token`, unless it has the header `authorization`
 /// already. If the service does not take a token that was good for a while, the request is sent once more with a new one.
-/// A request that gets no token fails as if the service gave no answer.
+/// A request that gets no token is not sent, and fails with `Other`.
 ///
 /// Also known as `with_client_credentials`, `authorized`.
 fn sent_to[T, E](
