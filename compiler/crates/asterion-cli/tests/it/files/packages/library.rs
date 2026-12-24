@@ -32,7 +32,7 @@ fn copy(from: &Path, to: &Path) {
 #[test]
 fn a_file_of_the_standard_library_is_checked_as_a_part_of_it() {
     // It has `extern` declarations that only the library can have.
-    let crypto = library().join("crypto.ast");
+    let crypto = library().join("crypto/key.ast");
     let one = commands::asterion(&["check"], &crypto);
     assert_eq!(one.code, Some(0), "{}", one.errors);
     assert_eq!(one.errors, "no problems in 1 file\n");

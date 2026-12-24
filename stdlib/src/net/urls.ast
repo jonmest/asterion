@@ -12,6 +12,7 @@
 /// }
 /// ```
 
+import std/core/list with List
 import std/encoding with Decode, DecodeError, Encode, Shape, Shaped, Value
 import std/encoding/inner/reading with checked
 import std/net/inner/codes with decoded, encoded, is_plain
@@ -329,7 +330,7 @@ fn place(server: String, is_web: Bool) -> (String, Option[u16]) does Fail[UrlErr
 
 /// The URL whose path, query, and fragment came from outside, in the form that browsers send.
 fn made(url: local Url) -> Url does Fail[UrlError] {
-  let texts = [url.path].concat(url.query.to_array()).concat(url.fragment.to_array())
+  let texts = [url.path, url.query.unwrap_or(""), url.fragment.unwrap_or("")]
   if texts.any(has_space) { Fail.raise(BadCharacter) }
 
   let stays = fn(more: String) {

@@ -40,14 +40,9 @@
     | `std/aws` | `native` |
     | `std/compress/zip` | `native` |
     | `std/crypto` | `native` |
-    | `std/crypto/aead` | `native` |
-    | `std/crypto/agreement` | `native` |
-    | `std/crypto/digest` | `native` |
-    | `std/crypto/key_set` | `native` |
+    | `std/crypto/jwt` | `native` |
     | `std/crypto/keys` | `native` |
-    | `std/crypto/password` | `native` |
-    | `std/crypto/signature` | `native` |
-    | `std/crypto/token` | `native` |
+    | `std/crypto/passwords` | `native` |
     | `std/encoding/compress` | `native` |
     | `std/dynamo` | `native` |
     | `std/env` | `native` |
@@ -56,7 +51,6 @@
     | `std/files/kinds` | `native` |
     | `std/files/memory` | `native` |
     | `std/files/trees` | `native` |
-    | `std/inspect` | `native` |
     | `std/grpc` | `native` |
     | `std/grpc/health` | `native` |
     | `std/grpc/link` | `native` |
@@ -82,6 +76,7 @@
     | `std/database/postgres` | `native` |
     | `std/database/retry` | `native` |
     | `std/database/sqlite` | `native` |
+    | `std/observe/inspect` | `native` |
     | `std/oauth` | `native` |
     | `std/oauth/access` | `native` |
     | `std/oauth/api` | `native` |

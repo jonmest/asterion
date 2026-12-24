@@ -46,7 +46,7 @@ pub trait Display {
 pub trait Debug {
   fn debug(local self) -> String
 
-  /// The same value as data, for the JSON of a log (`std/log`).
+  /// The same value as data, for the JSON of a log (`std/observe/log`).
   fn debug_parts(local self) -> debug.DebugParts { Text(self.debug()) }
 }
 

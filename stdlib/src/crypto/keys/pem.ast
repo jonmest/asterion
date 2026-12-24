@@ -1,0 +1,71 @@
+/// PEM, the text in which keys are kept in files: DER in base64 between two lines that say what it is.
+
+import std/crypto/key with KeyError
+import std/encoding/base64
+
+extern "intrinsic" {
+  fn crypto_hide(bytes: local Array[u8]) -> Array[u8] does ()
+}
+
+/// The bytes of the first block whose label is `label`, maybe with a word before it as in
+/// `EC PRIVATE KEY`. If there is none, the failure says what is there instead.
+pub(pkg) fn read(text: local String, label: local String) -> Array[u8] does Fail[KeyError] {
+  let mut inside = ""
+  let mut lines: Array[String] = []
+  let mut others: Array[String] = []
+
+  for line in text.lines() {
+    let line = line.trim()
+    if inside.is_empty() {
+      let found = line.strip_prefix("-----BEGIN ").and_then(fn(rest) rest.strip_suffix("-----"))
+      match found {
+        Some(found) if ["", "EC ", "RSA "].contains(found.strip_suffix(label).unwrap_or("-")) => {
+          inside = found
+        }
+        Some(found) => { others = others.push(found) }
+        None => ()
+      }
+    } else if line == "-----END ${inside}-----" {
+      return crypto_hide(base64.decode(lines.join("")).ok_or(damaged())?)
+    } else {
+      lines = lines.push(line)
+    }
+  }
+
+  if !inside.is_empty() {
+    Fail.raise(NotAKey("the end of the key is missing"))
+  }
+
+  Fail.raise(NotAKey(instead(others, label)))
+}
+
+/// Why a key that should be there cannot be read.
+pub(pkg) fn damaged() -> KeyError {
+  NotAKey("the key is damaged, or of a kind that is not known: there are Ed25519, P-256, P-384, and RSA from 2048 bits on")
+}
+
+fn instead(others: Array[String], label: local String) -> String {
+  let has = fn(other: String) others.contains(other)
+  if has("ENCRYPTED PRIVATE KEY") {
+    "the key has a password: `openssl pkey -in key.pem -out open.pem` writes it without one"
+  } else if has("CERTIFICATE") {
+    "this is a certificate: `openssl x509 -pubkey -noout -in cert.pem` prints its public key"
+  } else if has("OPENSSH PRIVATE KEY") {
+    "this is a key of OpenSSH: `ssh-keygen -p -m PKCS8 -f key` writes it as `PRIVATE KEY`"
+  } else if others.any(fn(other) other.ends_with("PRIVATE KEY")) {
+    "this is a private key, and a public one is needed here"
+  } else if others.any(fn(other) other.ends_with("PUBLIC KEY")) {
+    "this is a public key, and a private one is needed here"
+  } else {
+    "there is no line `-----BEGIN ${label}-----` in this text"
+  }
+}
+
+/// Bytes with 64 characters on each line.
+pub(pkg) fn write(label: local String, der: local Array[u8]) -> String {
+  let mut lines = ["-----BEGIN ${label}-----"]
+  for start in (0..der.len()).step_by(48) {
+    lines = lines.push(base64.encode(der.skip(start).take(48)))
+  }
+  "${lines.join("\n")}\n-----END ${label}-----\n"
+}

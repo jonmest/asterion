@@ -3,9 +3,8 @@
 
 import std/async with Async
 import std/crypto
-import std/crypto/key_set
+import std/crypto/jwt with Claims, TokenKey
 import std/crypto/keys with PrivateKey
-import std/crypto/token
 import std/encoding with Number, Value
 import std/net/http with Http, Route
 import std/oauth with App, OAuth, OAuthError
@@ -30,7 +29,7 @@ effect World {
 effect All = World, Clock, Random, Async
 
 fn key_of(name: String) -> PrivateKey {
-  keys.private_from_bytes(P256, crypto.sha256(name.to_bytes())).expect("a key")
+  PrivateKey.from_bytes(P256, crypto.digest(Sha256, name.to_bytes())).expect("a key")
 }
 
 /// The provider, and a service at `api.test` that takes only the newest token.
@@ -52,7 +51,7 @@ fn routes() -> Array[Route[All]] {
       World.note("keys")
       if World.is_away() { return http.empty(status: 500) }
       let name = World.key_name()
-      http.json(key_set.write([(name, keys.public_key(key_of(name)))]))
+      http.json(TokenKey.to_json([token_key(name)]))
     }),
     Route.post("/tokens", fn(request) {
       World.note("tokens ${String.from_bytes(request.body).unwrap_or("")}")
@@ -152,15 +151,15 @@ fn asked() -> String {
   "tokens grant_type=client_credentials&scope=read%20write"
 }
 
+/// The key of the provider with this name.
+fn token_key(name: String) -> TokenKey {
+  TokenKey.signing(key_of(name), "https://id.test", id: Some(name))
+}
+
 /// Whether a token with the key `name`, signed now, holds.
 fn holds(name: String) -> Result[Unit, OAuthError] does OAuth, Clock, Random {
-  let key = token.signing_key(key_of(name)).expect("a key").named(name)
-  let claims = { token.claims("7", Clock.now().plus(Duration.hours(1))) with
-    issuer: Some("https://id.test"),
-    audience: ["shop"],
-  }
-  let made = token.sign(claims, key)
-  api.check(providers.openid("https://id.test"), made, token.rules("shop")).map(fn(_) ())
+  let made = jwt.sign(Claims.new("7", "shop", Duration.hours(1)), token_key(name))
+  api.check(providers.openid("https://id.test"), made, "shop").map(fn(_) ())
 }
 
 test "keys are kept for an hour, and an unknown one is asked for once a minute" {

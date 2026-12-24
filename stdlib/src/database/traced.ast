@@ -5,12 +5,17 @@ import std/database/begun with Begun, Key, remembered
 import std/database/error with DatabaseError
 import std/database/handles with Transaction
 import std/database/shown with kind_of, millis, shortened
-import std/log as logs with Field
+import std/observe/log with Field
+import std/observe/trace with Span, SpanContext, SpanKind, Trace
 import std/time with Duration, Time
-import std/trace with Place, Span, Trace
 
 /// A span that has begun.
-type Started = { place: Place, parent: Option[Place], start: Time, begun: Duration }
+type Started = {
+  context: SpanContext,
+  parent: Option[SpanContext],
+  start: Time,
+  begun: Duration,
+}
 
 /// A transaction or a stream whose span has not ended. A transaction has failed until it is kept.
 type Open = { span: Option[Started], text: String, has_failed: Bool }
@@ -21,26 +26,29 @@ fn ended[E](key: Key, then: fn(Open) -> Unit does E) -> Unit does Begun[Open], E
   if let Some(open) = open { then(open) }
 }
 
-fn begin_span(parent: Option[Place]) -> Option[Started] does Trace {
+/// The start of a span, or `None` if nobody keeps the trace.
+fn begin_span(parent: Option[SpanContext]) -> Option[Started] does Trace {
   match Trace.begin(parent) {
-    Some((place, start, begun)) => Some(Started { place, parent, start, begun })
-    None => None
+    Some((context, start, begun)) if context.is_kept =>
+      Some(Started { context, parent, start, begun })
+    _ => None
   }
 }
 
 fn end_span(
   span: Option[Started],
   name: String,
+  kind: SpanKind,
   fields: Array[Field],
   has_failed: Bool,
 ) -> Unit does Trace {
-  let Some({ place, parent, start, begun }) = span else { return () }
+  let Some({ context, parent, start, begun }) = span else { return () }
   let parent = parent.map(fn(parent) parent.span)
 
   Trace.end(Span {
     name,
-    kind: Internal,
-    place,
+    kind,
+    context,
     parent,
     fields,
     start,
@@ -50,11 +58,11 @@ fn end_span(
 }
 
 fn message(error: local DatabaseError) -> Field {
-  logs.field("error.message", "${error}")
+  Field.new("error.message", "${error}")
 }
 
 /// The place in the trace of what runs in the transaction, if there is one, or here.
-fn around(within: Option[Transaction]) -> Option[Place] does Begun[Open], Trace {
+fn around(within: Option[Transaction]) -> Option[SpanContext] does Begun[Open], Trace {
   let of_transaction = match within {
     Some(within) => {
       let open: Option[Open] = Begun.look(OfTransaction(within.number()))
@@ -64,7 +72,7 @@ fn around(within: Option[Transaction]) -> Option[Place] does Begun[Open], Trace 
   }
 
   match of_transaction {
-    Some(span) => Some(span.place)
+    Some(span) => Some(span.context)
     None => Trace.current()
   }
 }
@@ -76,12 +84,16 @@ fn end(
   fields: Array[Field],
   has_failed: Bool,
 ) -> Unit does Trace {
-  let shown = [logs.field("db.query.text", shortened(text))]
-  end_span(span, kind_of(text), shown.concat(fields), has_failed)
+  let shown = [Field.new("db.query.text", shortened(text))]
+  end_span(span, kind_of(text), Client, shown.concat(fields), has_failed)
 }
 
 /// Runs `body` with a span for each statement, stream, and transaction in it, each a part of the span
-/// around it. It has the text of the statement in the field `db.query.text`, and never a value.
+/// around this block. It has the text of the statement in the field `db.query.text`, and never a value.
+///
+/// In a service, it stands in `route.around_all` after `observed.traced(request)` of
+/// `std/net/http/observed`. In `main`, where no request is around it, each statement begins a trace of
+/// its own.
 pub(pkg) fn traced[T, E](body: fn() -> T does (Database, E)) -> T does Database, Trace, E {
   with remembered
 
@@ -92,8 +104,8 @@ pub(pkg) fn traced[T, E](body: fn() -> T does (Database, E)) -> T does Database,
 
       let fields = match answer {
         Ok(rows) => [
-          logs.field("db.response.returned_rows", rows.count()),
-          logs.field("waited_millis", millis(rows.waited())),
+          Field.new("db.response.returned_rows", rows.count()),
+          Field.new("waited_millis", millis(rows.waited())),
         ]
         Err(error) => [message(error)]
       }
@@ -137,8 +149,8 @@ pub(pkg) fn traced[T, E](body: fn() -> T does (Database, E)) -> T does Database,
       let count = rows.len()
       let added = Database.copy_rows(within, table, columns, rows)
       let fields = match added {
-        Ok(_) => [logs.field("rows", count)]
-        Err(error) => [logs.field("rows", count), message(error)]
+        Ok(_) => [Field.new("rows", count)]
+        Err(error) => [Field.new("rows", count), message(error)]
       }
       end(span, "insert into ${table}", fields, added.is_err())
       resume(added)
@@ -151,7 +163,7 @@ pub(pkg) fn traced[T, E](body: fn() -> T does (Database, E)) -> T does Database,
         Ok(_) => []
         Err(error) => [message(error)]
       }
-      end_span(span, "migrate", fields, applied.is_err())
+      end_span(span, "migrate", Internal, fields, applied.is_err())
       resume(applied)
     }
 
@@ -163,7 +175,7 @@ pub(pkg) fn traced[T, E](body: fn() -> T does (Database, E)) -> T does Database,
           let open = Open { span, text: "", has_failed: true }
           Begun.keep(OfTransaction(transaction.number()), open)
         }
-        Err(error) => end_span(span, "transaction", [message(error)], true)
+        Err(error) => end_span(span, "transaction", Internal, [message(error)], true)
       }
       resume(begun)
     }
@@ -180,7 +192,10 @@ pub(pkg) fn traced[T, E](body: fn() -> T does (Database, E)) -> T does Database,
     Database.finish(transaction) => {
       let number = transaction.number()
       Database.finish(transaction)
-      ended(OfTransaction(number), fn(open) end_span(open.span, "transaction", [], open.has_failed))
+      ended(
+        OfTransaction(number),
+        fn(open) end_span(open.span, "transaction", Internal, [], open.has_failed),
+      )
       resume(())
     }
   }

@@ -74,7 +74,7 @@ The system handles these effects when a program runs. "Yes" means that the effec
 | `StandardError` | Write to the standard error with and without a line end, and ask whether it is a terminal | `print(text)`, `print_line(text)`, `is_terminal()` | `PRG-33` | done | |
 | `Inspect` | What every task does, as text | `tasks()` | `PRG-55` | done | Machine code only |
 | | A profile of the processor time, and one of the objects that live | `processor(time)`, `memory()` | `PRG-56`, `PRG-57` | done | The same |
-| | Memory, tasks, threads, files, connections, and the use of databases | `numbers()`, and `measure` of `std/inspect` | `PRG-57` | done | The same |
+| | Memory, tasks, threads, files, connections, and the use of databases | `usage()`, and `measure` of `std/observe/inspect` | `PRG-57` | done | The same |
 | `Env` | Arguments of the program | `args()` | `PRG-12` | done | |
 | | Options and commands as a record, with help | `run`, `parse` of `std/args` | `PRG-52` | done | |
 | | Read a variable, or fail | `var(name)` | `PRG-12` | done | the `Result` has a variable that may be missing |

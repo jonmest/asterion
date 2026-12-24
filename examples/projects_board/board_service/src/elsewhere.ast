@@ -2,11 +2,11 @@
 
 import std/crypto with Key
 import std/env with Env
-import std/log with Log
 import std/net/http with Route
 import std/oauth with OAuth
 import std/oauth/providers
 import std/oauth/sign_in with Person, SignIn
+import std/observe/log with Log
 import std/random with Random
 import std/session with Session
 import std/time with Clock
@@ -56,7 +56,7 @@ pub fn routes[E](
     Err(Cancelled) => http.redirect("/")
 
     Err(problem) => {
-      Log.warning("somebody could not sign in: ${problem}", [])
+      Log.warning("somebody could not sign in: ${problem}")
       Fail.raise(sign_in.refusal(problem))
     }
   })

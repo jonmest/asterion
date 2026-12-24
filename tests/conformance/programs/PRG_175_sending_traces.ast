@@ -1,0 +1,247 @@
+//! Sending spans to a collector of OpenTelemetry, which the tests play.
+
+import std/async with Async
+import std/encoding with Value
+import std/encoding/json
+import std/net/http with Header, Http, HttpError, Request
+import std/net/http/observed
+import std/observe/log with Field, Log, LogEntry
+import std/observe/trace with Trace
+import std/random with Random
+import std/time with Clock, Duration, Time, Zone
+
+let url: String = "http://127.0.0.1:4318/v1/traces"
+
+let headers: Array[Header] = [Header { name: "x-key", value: "abc" }]
+
+/// Runs `body` with a clock that goes a millisecond on at each look, and with random bytes that
+/// begin with a number that counts up, and are 7 otherwise.
+fn simulated[T](body: fn() -> T does (Async, Clock, Random)) -> T {
+  let mut looks: i64 = 0
+  let mut count: u8 = 0
+  with async.simulate
+
+  handle body() {
+    Clock.now() => {
+      looks += 1
+      resume(Time.from_unix_millis(1766000000000 + looks))
+    }
+
+    Clock.elapsed() => {
+      looks += 1
+      resume(Duration.millis(looks))
+    }
+
+    Clock.zone() => resume(Ok(Zone.utc()))
+
+    Random.bytes(size) => {
+      count = count.wrapping_add(1)
+      resume([count].concat(Array.repeat(7, size - 1)))
+    }
+  }
+}
+
+/// The bodies of what `body` sent to a collector that gives these answers, and its log.
+fn sent(
+  answer: fn(Request) -> Result[u16, HttpError] does (Async, Clock, Random, Log),
+  part: f64 = 1.0,
+  body: fn() -> Unit does (Trace, Async, Http, Clock, Random, Log),
+) -> (Array[Value], Array[LogEntry]) {
+  let mut asked: Array[Request] = []
+  let ((), entries) = simulated {
+    log.collected {
+      let collector = fn(request: Request) {
+        asked = asked.push(request)
+        http.empty(status: answer(request)?)
+      }
+      http.answered(collector) { observed.traces_sent(url, "orders", part:, headers:, body:) }
+    }
+  }
+
+  for request in asked {
+    assert(request.method == Post && request.url == url)
+    assert(request.header("x-key") == Some("abc"))
+    assert(request.header("content-type") == Some("application/json"))
+  }
+
+  let bodies = asked.map(fn(request) {
+    json.parse(String.from_bytes(request.body).unwrap_or("")).expect("JSON")
+  })
+
+  (bodies, entries)
+}
+
+/// The names of the spans in a body.
+fn names(body: Value) -> Array[String] {
+  let inside = fn(value: Value, name: String) -> Array[Value] {
+    value.read([name]).unwrap_or([])
+  }
+  inside(body, "resourceSpans")
+    .flat_map(fn(one) inside(one, "scopeSpans"))
+    .flat_map(fn(one) inside(one, "spans"))
+    .filter_map(fn(span) match span.at(["name"]) {
+      Some(Text(name)) => Some(name)
+      _ => None
+    })
+}
+
+test "spans are sent as OTLP in JSON" {
+  let (bodies, entries) = sent(fn(_) Ok(200)) {
+    let fields = [
+      Field.new("item", "tea"),
+      Field.new("count", 2),
+      Field.new("share", 0.5),
+      Field.new("tags", ["a", "b"]),
+      Field.new("place", (1, "x")),
+      Field.new("paid", true),
+    ]
+    let _ = trace.span("place", fields:, kind: Client) { Fail.raise(1) }
+  }
+
+  let attributes = [
+    "{\"key\":\"item\",\"value\":{\"stringValue\":\"tea\"}}",
+    "{\"key\":\"count\",\"value\":{\"intValue\":\"2\"}}",
+    "{\"key\":\"share\",\"value\":{\"doubleValue\":0.5}}",
+    "{\"key\":\"tags\",\"value\":{\"arrayValue\":{\"values\":[{\"stringValue\":\"a\"},{\"stringValue\":\"b\"}]}}}",
+    "{\"key\":\"place\",\"value\":{\"arrayValue\":{\"values\":[{\"intValue\":\"1\"},{\"stringValue\":\"x\"}]}}}",
+    "{\"key\":\"paid\",\"value\":{\"boolValue\":true}}",
+  ].join(",")
+
+  let resource =
+    "{\"attributes\":[{\"key\":\"service.name\",\"value\":{\"stringValue\":\"orders\"}}]}"
+  let span = [
+    "{\"traceId\":\"01${"07".repeat(15)}\",\"spanId\":\"02${"07".repeat(7)}\",\"name\":\"place\"",
+    "\"kind\":3,\"startTimeUnixNano\":\"1766000000001000000\"",
+    "\"endTimeUnixNano\":\"1766000000002000000\",\"attributes\":[${attributes}]",
+    "\"status\":{\"code\":2}}",
+  ].join(",")
+
+  let scope = "{\"scope\":{\"name\":\"asterion\"},\"spans\":[${span}]}"
+  let right = "{\"resourceSpans\":[{\"resource\":${resource},\"scopeSpans\":[${scope}]}]}"
+  assert(bodies.map(fn(body) json.encode(body)) == [right])
+  assert(entries == [])
+}
+
+test "spans go together once a second, at most a thousand in one request" {
+  let (bodies, _) = sent(fn(_) Ok(200)) {
+    for name in ["one", "two"] { trace.span(name) { () } }
+    Async.sleep(Duration.millis(1500))
+    for _ in 0..1001 { trace.span("three") { () } }
+  }
+  assert(bodies.map(fn(body) names(body).len()) == [2, 1000, 1])
+  assert(names(bodies[0]) == ["one", "two"])
+}
+
+fn asking(flags: String) -> Request {
+  let caller = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-${flags}"
+  Request.new(Get, "/").with_header("traceparent", caller).with_header("tracestate", "congo=1")
+}
+
+test "the caller decides whether its trace is kept, whatever part is kept here" {
+  for part in [0.0, 1.0] {
+    let answered = fn(flags: String) sent(fn(_) Ok(200), part:) {
+      let _ = observed.traced(asking(flags)) { http.text("") }
+    }
+    assert(answered("00").0 == [])
+    let (bodies, _) = answered("01")
+    assert(bodies.map(names) == [["GET"]])
+    let text = json.encode(bodies[0])
+    assert(text.contains("\"parentSpanId\":\"00f067aa0ba902b7\""))
+    assert(text.contains("\"traceState\":\"congo=1\""))
+  }
+}
+
+test "a part of the traces is kept, and the others say so" {
+  // The end of every ID is 07 07 07 07 07 07 07, which is 0.0274 of the way.
+  let kept = fn(part: f64) {
+    let (bodies, entries) = sent(fn(_) Ok(200), part:) {
+      trace.span("one") {
+        log.info("${Trace.current().map(fn(context) context.is_kept).debug()}")
+        trace.span("two") { () }
+      }
+    }
+    (bodies.flat_map(names), entries.map(fn(entry) entry.message))
+  }
+
+  assert(kept(0.99) == (["two", "one"], ["Some(true)"]))
+  assert(kept(0.5) == ([], ["Some(false)"]))
+  assert(kept(0.0) == ([], ["Some(false)"]))
+}
+
+fn away() -> Result[u16, HttpError] {
+  Err(HttpError { url, problem: NotConnected("no"), repeatable: false })
+}
+
+test "spans wait for a collector that is away, and the log says it once" {
+  let mut count = 0
+  let (bodies, entries) = sent(
+    fn(_) {
+      count += 1
+      match count {
+        1 => away()
+        2 => {
+          Async.sleep(Duration.seconds(60))
+          Ok(200)
+        }
+        3 => Ok(503)
+        _ => Ok(200)
+      }
+    },
+  ) {
+    trace.span("one") { () }
+    Async.sleep(Duration.seconds(60))
+    trace.span("two") { () }
+  }
+
+  assert(bodies.map(names) == [["one"], ["one"], ["one"], ["one"], ["two"]])
+  assert(entries.map(fn(entry) (entry.level, entry.message)) == [
+    (Warning, "traces cannot be sent"),
+    (Info, "traces are sent again"),
+  ])
+}
+
+test "a collector that is away is asked less and less often" {
+  let (bodies, _) = sent(fn(_) away()) {
+    for _ in 0..120 {
+      trace.span("one") { () }
+      Async.sleep(Duration.seconds(1))
+    }
+  }
+  // After 1, 3, 7, 15, 31, 61, and 91 seconds, and at the end.
+  assert(bodies.len() == 8)
+}
+
+test "spans that have no room or are refused are lost, and the log says how many" {
+  let mut count = 0
+  let (bodies, entries) = sent(
+    fn(_) {
+      count += 1
+      if count == 1 { away() } else { Ok(200) }
+    },
+  ) {
+    for _ in 0..10003 { trace.span("one") { () } }
+    Async.sleep(Duration.seconds(5))
+  }
+  assert(bodies.len() == 11)
+
+  assert(entries.last() == Some(LogEntry {
+    level: Warning,
+    message: "traces are sent again, and some are lost",
+    fields: [Field.new("lost", 3)],
+  }))
+
+  let mut count = 0
+  let (bodies, entries) = sent(
+    fn(_) {
+      count += 1
+      Ok(if count == 1 { 400 } else { 200 })
+    },
+  ) {
+    trace.span("one") { () }
+    Async.sleep(Duration.seconds(5))
+    trace.span("two") { () }
+  }
+
+  assert(bodies.map(names) == [["one"], ["two"]])
+  assert(entries.last().map(fn(entry) entry.fields) == Some([Field.new("lost", 1)]))
+}

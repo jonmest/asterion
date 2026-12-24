@@ -1,6 +1,7 @@
 /// The bytes of web sockets (RFC 6455).
 
-import std/crypto/digest
+import std/core/list with List
+import std/crypto with digest
 
 /// What a frame is.
 pub(pkg) type Kind =
@@ -61,7 +62,7 @@ pub(pkg) type Read[T] =
 /// The four bytes that change the content of the frame `number` of a client, so that no proxy on the way takes it for
 /// something else. Nobody can guess them without `secret`.
 pub(pkg) fn mask_of(secret: Array[u8], number: u64) -> Array[u8] {
-  digest.sha256(secret.concat("${number}".to_bytes())).take(4)
+  digest(Sha256, secret.concat("${number}".to_bytes())).take(4)
 }
 
 /// The bytes of a frame that is a whole message or a sign.

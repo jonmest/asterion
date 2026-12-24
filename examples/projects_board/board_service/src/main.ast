@@ -14,15 +14,15 @@
 
 import std/async with Async, Publisher
 import std/console with Console
-import std/crypto
+import std/crypto with Key
 import std/encoding/json
 import std/env with Env
 import std/files with Files
-import std/log with Log
 import std/net/http with Http, HttpServer, HttpStream, Request, Response, Route, Tls
 import std/net/http/observed
 import std/net/http/static
 import std/oauth with OAuth
+import std/observe/log with Log
 import std/random with Random
 import std/remote with Versioned
 import std/session with Session
@@ -58,14 +58,14 @@ effect App =
   Store, Log, Clock, Random, Files, Http, HttpStream, Async, OAuth, Session[Unit], Provider
 
 fn main() {
-  with log.to_standard_error(Info, ByTerminal)
+  with log.to_standard_error
   let address = Env.var("BOARD_ADDRESS")?
   let folder = Env.var("BOARD_FILES")?
   let data = Env.var("BOARD_DATA").unwrap_or("board.json")
 
   // It seals what a browser keeps while somebody signs in at the provider, so a new one for each
   // start is enough.
-  let key = crypto.new_key()
+  let key = Key.new()
   let plan = elsewhere.plan(key)
   let start = store.read(data)?
   with scope = async.scope
@@ -91,9 +91,9 @@ fn main() {
 
   let board = own.concat(elsewhere.routes(plan))
   let board = Route.around_all(board, fn(request, next) {
+    with observed.logged(request)?
     with store.sessions?
     with session.stored(sessions, request)
-    with observed.logged(request)
     next()?
   })
 

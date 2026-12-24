@@ -210,8 +210,10 @@ fn asked_pause(response: Response) -> Option[Duration] {
     Err(OutOfRange) => Some(longest)
     Err(_) => {
       let date = fn(text: String) Time.parse_http_date(text).ok()
-      let now = response.header("date").and_then(date)
-      date(text).zip(now).map(fn(dates) dates.0.since(dates.1))
+      match (date(text), response.header("date").and_then(date)) {
+        (Some(until), Some(now)) => Some(until.since(now))
+        _ => None
+      }
     }
   }
 }

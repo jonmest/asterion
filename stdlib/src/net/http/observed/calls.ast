@@ -1,0 +1,209 @@
+/// The requests that a program sends, in numbers and traces.
+
+import std/net/http with Http, HttpCall, HttpError, HttpOpen, Request
+import std/net/http/observed/names with ends
+import std/net/http/sending with request_of, with_call_header
+import std/net/urls with Url
+import std/observe/log with Field
+import std/observe/metrics with Histogram, Metrics
+import std/observe/trace with Ended, Trace
+import std/time with Clock, Duration
+
+let durations: Histogram = Histogram.new(
+  "http_client_request_duration_seconds",
+  "The time from sending a request to the head of its answer.",
+  ends,
+  labels: [
+    "http_request_method",
+    "server_address",
+    "server_port",
+    "http_response_status_code",
+    "error_type",
+  ],
+)
+
+/// Runs `body`, and makes a span of each request that it sends with `Http`, up to the head of the
+/// answer. The request gets the header `traceparent`, so that the spans of the service that is asked
+/// are parts of that span. It has failed without an answer, and with a status from 400 on. The query
+/// of the address is left out, because it often has a secret.
+///
+/// The spans are parts of the one around this function, and not of one inside of `body`. So in a service
+/// it stands after `observed.traced(request)`: in `main`, each call would begin a trace of its own.
+pub(pkg) fn calls_traced[T, E](body: fn() -> T does (Http, E)) -> T does Http, Trace, E {
+  handle body() {
+    Http.ask(call) => resume(ask_traced(call))
+    // Its body is written over time, so it has no span of its own, and is a part of the span around it.
+    Http.begin_call(call) => resume(Http.begin_call(carrying(call)))
+    Http.upload(upload, bytes) => resume(Http.upload(upload, bytes))
+    Http.reply(upload) => resume(Http.reply(upload))
+    Http.drop_call(upload) => resume(Http.drop_call(upload))
+    Http.download(incoming, count) => resume(Http.download(incoming, count))
+    Http.drop_answer(incoming) => resume(Http.drop_answer(incoming))
+  }
+}
+
+/// The call with the place of the span around it.
+fn carrying(call: HttpCall) -> HttpCall does Trace {
+  let Some(context) = Trace.current() else { return call }
+  let call = call.with_call_header("traceparent", context.to_text())
+  if context.state.is_empty() {
+    call
+  } else {
+    call.with_call_header("tracestate", context.state)
+  }
+}
+
+fn ask_traced(call: HttpCall) -> Result[HttpOpen, HttpError] does Http, Trace {
+  let request = request_of(call)
+  let server = match server_of(request) {
+    Some((name, port)) => [Field.new("server.address", name), Field.new("server.port", port)]
+    None => []
+  }
+
+  let fields = [
+    Field.new("http.request.method", "${request.method}"),
+    Field.new("url.full", address_of(request)),
+  ].concat(server)
+
+  with trace.span_of("${request.method}", Client, fields, Trace.current())
+  let answer = Http.ask(carrying(call))
+  let (status, problem) = outcome(answer)
+  let mut fields: Array[Field] = []
+
+  if let Some(status) = status {
+    fields = fields.push(Field.new("http.response.status_code", status))
+  }
+
+  if !problem.is_empty() {
+    fields = fields.push(Field.new("error.type", problem))
+  }
+
+  if let Err(error) = answer {
+    fields = fields.push(Field.new("error.message", "${error}"))
+  }
+
+  (answer, Ended { fields, has_failed: !problem.is_empty() })
+}
+
+/// The status of an answer, and what went wrong as one of few texts: the status from 400 on, or the
+/// name of the problem. It is empty if nothing did.
+fn outcome(answer: Result[HttpOpen, HttpError]) -> (Option[u16], String) {
+  match answer {
+    Ok(incoming) => {
+      let status = incoming.status()
+      (Some(status), if status >= 400 { "${status}" } else { "" })
+    }
+    // What the system said stands behind the name.
+    Err(error) => (None, error.problem.debug().split("(")[0].split(" ")[0])
+  }
+}
+
+/// Runs `body`, and measures each request that it sends with `Http`: the histogram
+/// `http_client_request_duration_seconds` with the labels `http_request_method`, `server_address`,
+/// `server_port`, `http_response_status_code`, which is empty without an answer, and `error_type`: the
+/// status from 400 on, or the name of an `HttpProblem`.
+pub(pkg) fn calls_measured[T, E](body: fn() -> T does (Http, E)) -> T does Http, Metrics, Clock, E {
+  with uploads
+
+  handle body() {
+    Http.ask(call) => {
+      let start = Clock.elapsed()
+      let answer = Http.ask(call)
+      measure(request_of(call), start, answer)
+      resume(answer)
+    }
+
+    Http.begin_call(call) => {
+      let start = Clock.elapsed()
+      let upload = Http.begin_call(call)
+      match upload {
+        Ok(begun) => Uploads.keep(begun.number(), request_of(call), start)
+        Err(_) => measure(request_of(call), start, upload)
+      }
+      resume(upload)
+    }
+
+    Http.reply(upload) => {
+      let answer = Http.reply(upload)
+      if let Some((request, start)) = Uploads.end(upload.number()) {
+        measure(request, start, answer)
+      }
+      resume(answer)
+    }
+
+    Http.drop_call(upload) => {
+      let _ = Uploads.end(upload.number())
+      resume(Http.drop_call(upload))
+    }
+
+    Http.upload(upload, bytes) => resume(Http.upload(upload, bytes))
+    Http.download(incoming, count) => resume(Http.download(incoming, count))
+    Http.drop_answer(incoming) => resume(Http.drop_answer(incoming))
+  }
+}
+
+fn measure(
+  request: Request,
+  start: Duration,
+  answer: Result[HttpOpen, HttpError],
+) -> Unit does Metrics, Clock {
+  let (status, problem) = outcome(answer)
+  let status = status.map(fn(status) "${status}").unwrap_or("")
+
+  let (name, port) = match server_of(request) {
+    Some((name, port)) => (name, "${port}")
+    None => ("", "")
+  }
+
+  durations.observe((Clock.elapsed() - start).to_seconds_f64(), labels: [
+    "${request.method}",
+    name,
+    port,
+    status,
+    problem,
+  ])
+}
+
+/// The requests whose bodies are being written, by the numbers of their uploads. They are behind an effect
+/// because a clause that changes a variable takes turns with itself (`[EFF-33]`): while one request waits
+/// for its server, no other task could send one.
+effect Uploads {
+  fn keep(number: i32, request: Request, start: Duration) -> Unit
+  fn end(number: i32) -> Option[(Request, Duration)]
+}
+
+fn uploads[T, E](body: fn() -> T does (Uploads, E)) -> T does E {
+  let mut begun: Map[i32, (Request, Duration)] = Map.new()
+  handle body() {
+    Uploads.keep(number, request, start) => {
+      begun = begun.insert(number, (request, start))
+      resume(())
+    }
+
+    Uploads.end(number) => {
+      let found = begun.get(number)
+      begun = begun.remove(number)
+      resume(found)
+    }
+  }
+}
+
+/// The address of a request without its query and its fragment, and without a name and a password.
+fn address_of(request: Request) -> String {
+  let address = request.url.split("?")[0].split("#")[0]
+  let Some((scheme, rest)) = address.split_once("://") else { return address }
+  let (server, path) = rest.split_once("/").unwrap_or((rest, ""))
+  let server = server.split("@").last().unwrap_or(server)
+  "${scheme}://${server}/${path}"
+}
+
+/// The name and the port of the server that a request goes to, if its address can be read.
+fn server_of(request: Request) -> Option[(String, u16)] {
+  match Url.parse(address_of(request)) {
+    Ok(url) => Some((
+      url.host(),
+      url.port().unwrap_or(if url.scheme() == "https" { 443 } else { 80 }),
+    ))
+    Err(_) => None
+  }
+}

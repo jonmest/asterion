@@ -1,0 +1,196 @@
+/// Making and checking tokens, for `std/crypto/jwt`.
+
+import std/async/retry with CanRetry
+import std/crypto/jwt/claims as content with Claims
+import std/crypto/jwt/key with TokenKey
+import std/encoding with Value
+import std/encoding/base64
+import std/encoding/json
+import std/random with Random
+import std/time with Clock, Duration, Time, duration
+
+/// A token that says `claims`, signed with `key`, and with its issuer if they name none. Its `kind`
+/// (`typ`) is for programs that make tokens for several uses, such as `refresh+jwt`: `check` takes only
+/// the kind that it was asked for. Panics for a key that only checks, and for claims that name another
+/// issuer than the key.
+/// also: encode, issue
+pub(pkg) fn sign(claims: Claims, key: local TokenKey, kind: String = "JWT") -> String does Random {
+  let issuer = claims.issuer.or(key.issuer())
+  if key.issuer().is_some() && issuer != key.issuer() {
+    panic("the claims name another issuer than the key, so `check` would refuse the token")
+  }
+
+  let mut header = [
+    ("alg", Value.Text(key.algorithm_name())),
+    ("typ", Value.Text(kind)),
+  ]
+
+  if let Some(id) = key.id() {
+    header = header.push(("kid", Value.Text(id)))
+  }
+
+  let part = fn(part: Value) base64.encode_url(json.encode(part).to_bytes())
+  let text = "${part(Value.Object(header))}.${part(content.written({ claims with issuer }))}"
+  "${text}.${base64.encode_url(key.made(text.to_bytes()))}"
+}
+
+/// Why a token was refused. Only a token whose signature is right gives another one than
+/// `NotGenuine`.
+pub(pkg) type TokenError =
+  /// None of the keys made it, it was changed, or it is not a token.
+  | NotGenuine
+
+  /// It ended at this time.
+  | Expired(Time)
+
+  /// It begins at this time.
+  | NotYetValid(Time)
+
+  /// It has no end.
+  | NoEnd
+
+  /// It is for someone else.
+  | WrongAudience
+
+  /// The key belongs to another issuer than the token names.
+  | WrongIssuer
+
+  /// It is for another use, such as `refresh+jwt`.
+  | WrongKind
+
+  /// It is genuine, but a claim does not have the form that RFC 7519 says.
+  | Unreadable
+  deriving (Eq, Debug)
+
+impl CanRetry for TokenError {}
+
+impl Display for TokenError {
+  fn display(self) -> String {
+    match self {
+      NotGenuine => "the token is not genuine"
+      Expired(time) => "the token ended at ${time}"
+      NotYetValid(time) => "the token begins at ${time}"
+      NoEnd => "the token has no end"
+      WrongAudience => "the token is for someone else"
+      WrongIssuer => "the token is from someone else"
+      WrongKind => "the token is for another use"
+      Unreadable => "a claim of the token cannot be read"
+    }
+  }
+}
+
+/// What a token says, after everything about it was checked: that one of `keys` made it, with the
+/// algorithm of the key and for its issuer; that it is for `audience`, which is the name of this
+/// service, and of this `kind`, in small or capital letters; and that it has begun and not ended.
+///
+/// `needs_end: false` also takes tokens that never end. `leeway` is how much the clock of the issuer may
+/// differ.
+/// also: verify, decode, parse
+pub(pkg) fn check(
+  token: local String,
+  keys: local Array[TokenKey],
+  audience: local String,
+  kind: local String = "JWT",
+  needs_end: Bool = true,
+  leeway: Duration = duration"60s",
+) -> Claims does Clock, Fail[TokenError] {
+  let (header, claims, signature) = match token.split(".") {
+    [header, claims, signature] => (header, claims, signature)
+    _ => Fail.raise(NotGenuine)
+  }
+
+  let signature = canonical(signature).ok_or(NotGenuine)?
+  let head = json_of(header).ok_or(NotGenuine)?
+
+  // A token that says `crit` asks for something that has to be understood, which is nothing here.
+  if Value.field(head, "crit").is_some() { Fail.raise(NotGenuine) }
+
+  let signed = "${header}.${claims}".to_bytes()
+  let signers = keys.filter(fn(key) fits(key, head) && key.is_signed(signed, signature))
+  if signers.is_empty() { Fail.raise(NotGenuine) }
+
+  let claims = json_of(claims).and_then(content.read).ok_or(Unreadable)?
+  check_times(claims, needs_end, leeway)?
+
+  if !signers.any(fn(key) key.issuer().is_none() || key.issuer() == claims.issuer) {
+    Fail.raise(WrongIssuer)
+  }
+
+  if !is_kind(Value.field(head, "typ"), kind) { Fail.raise(WrongKind) }
+  if !claims.audience.contains(audience) { Fail.raise(WrongAudience) }
+  claims
+}
+
+/// Whether the `typ` of a header is this kind. It can have `application/` in front (RFC 7515), and one
+/// that is missing is `JWT`.
+fn is_kind(found: local Option[Value], kind: local String) -> Bool {
+  let small = kind.to_lower()
+  match found {
+    None => small == "jwt"
+    Some(Text(text)) => {
+      let text = text.to_lower()
+      text.strip_prefix("application/").unwrap_or(text) == small
+    }
+    Some(_) => false
+  }
+}
+
+/// Whether the times of a genuine token are right now.
+fn check_times(
+  claims: local Claims,
+  needs_end: Bool,
+  leeway: Duration,
+) -> Unit does Clock, Fail[TokenError] {
+  if needs_end && claims.expires.is_none() { Fail.raise(NoEnd) }
+  let now = Clock.now()
+  if let Some(end) = claims.expires {
+    if end.plus(leeway) <= now { Fail.raise(Expired(end)) }
+  }
+  if let Some(start) = claims.not_before {
+    if start > now.plus(leeway) { Fail.raise(NotYetValid(start)) }
+  }
+}
+
+/// Whether the header of a token names the algorithm of the key, and no other key.
+fn fits(key: local TokenKey, header: local Value) -> Bool {
+  let name = match Value.field(header, "alg") {
+    // The name of RFC 9864 for the same algorithm.
+    Some(Text("Ed25519")) => "EdDSA"
+    Some(Text(name)) => name
+    _ => return false
+  }
+
+  let other_key = match (key.id(), Value.field(header, "kid")) {
+    (Some(id), Some(found)) => found != Value.Text(id)
+    _ => false
+  }
+
+  name == key.algorithm_name() && !other_key
+}
+
+/// What a token says, without any check: anyone can have written it. It is for finding out which
+/// key to check with. `None` if it is not a token.
+pub(pkg) fn read_without_checking(token: local String) -> Option[(Value, Claims)] {
+  match token.split(".") {
+    [header, claims, _] => match (json_of(header), json_of(claims).and_then(content.read)) {
+      (Some(header), Some(claims)) => Some((header, claims))
+      _ => None
+    }
+    _ => None
+  }
+}
+
+/// The bytes of a part of a token. Only one text stands for them, so nobody can write a token in a
+/// second way that is not in a list of ended ones: no `=`, and only the letters for addresses.
+fn canonical(part: local String) -> Option[Array[u8]] {
+  base64.decode(part).filter(fn(bytes) base64.encode_url(bytes) == part)
+}
+
+/// The JSON object in a part of a token.
+fn json_of(part: local String) -> Option[Value] {
+  let text = canonical(part).and_then(fn(bytes) String.from_bytes(bytes))
+  match text.and_then(fn(text) json.parse(text).ok()) {
+    Some(Object(fields)) => Some(Value.Object(fields))
+    _ => None
+  }
+}

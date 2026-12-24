@@ -1,5 +1,6 @@
 /// Other services in a test.
 
+import std/core/list with List
 import std/net/http/arrival with HttpStream, without_server
 import std/net/http/open with HttpOpen, made
 import std/net/http/request with Request

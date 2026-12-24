@@ -95,7 +95,7 @@ pub mod paths {
         HTTP_ROUTE = "std/net/http/route";
         HTTP_SENDING = "std/net/http/sending";
         HTTP_CLIENT = "std/net/http/client";
-        INSPECT = "std/inspect";
+        INSPECT = "std/observe/inspect";
         INTEGER = "std/core/integer";
         ITER = "std/core/iter";
         JSON_READ = "std/encoding/json/read";

@@ -3,7 +3,7 @@
 
 import std/async with Async
 import std/aws with AwsKeys, Source
-import std/crypto/digest with sha256
+import std/crypto with digest
 import std/encoding/hex
 import std/env with Env
 import std/net/http with Http, Method, Request, Response
@@ -116,7 +116,7 @@ fn put(
   // If a condition does not hold, `written` says whether it was this write that came before.
   let written = "${uuid.new_random()}"
   let own = [
-    ("x-amz-meta-sha256", hex.encode(sha256(bytes))),
+    ("x-amz-meta-sha256", hex.encode(digest(Sha256, bytes))),
     ("x-amz-meta-written", written),
   ]
 

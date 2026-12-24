@@ -7,7 +7,7 @@ use std::fmt::Write;
 /// Whether a character does something to a terminal instead of standing in its line: the control
 /// characters, two of which start commands of a terminal in one character, the ends of lines of
 /// Unicode, and those that change the direction of text, so that it reads as something else. This
-/// is the list of PRG-33, which `std/log` has as well.
+/// is the list of PRG-33, which `std/observe/log` has as well.
 #[must_use]
 pub fn changes_terminal(character: char) -> bool {
     matches!(

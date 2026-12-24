@@ -1,7 +1,7 @@
 /// The rules of the board: who may do what, as the handler of `Board`.
 
 import std/async with Async
-import std/crypto/password
+import std/crypto/passwords
 import std/net/http with Http, HttpStream, Request, Response
 import std/random with Random
 import std/remote with Caller, Feed, Versioned
@@ -24,7 +24,7 @@ fn sign_up(
   name: String,
   secret: String,
 ) -> Unit does Store, Clock, Random, Session[Unit], Async, Fail[AccountProblem], Fail[String] {
-  let account = Account { name, password: Some(password.hash(secret)), person: None }
+  let account = Account { name, password: Some(passwords.hash(secret)), person: None }
   let is_new = Store.change(fn(stored) match store.with_account(stored, account) {
     Some(changed) => (changed, true)
     None => (stored, false)
@@ -46,7 +46,7 @@ fn sign_in(
   let stored = account.and_then(fn(account) account.password)
 
   // An unknown name, which has `None`, takes as long as a wrong password.
-  if !password.matches(secret, stored) {
+  if !passwords.matches(secret, stored) {
     Store.change(fn(stored) (store.failed_try(stored, name, now_ms), ()))?
     Fail.raise(AccountProblem.WrongPassword)
   }
@@ -54,8 +54,8 @@ fn sign_in(
   Store.change(fn(stored) (store.successful_try(stored, name), ()))?
 
   // A hash with less work than new ones have is made again while the password is there.
-  if stored.map(fn(hash) password.needs_new(hash)) == Some(true) {
-    let renewed = password.hash(secret)
+  if stored.map(fn(hash) passwords.needs_new(hash)) == Some(true) {
+    let renewed = passwords.hash(secret)
     Store.change(fn(stored) (store.with_new_hash(stored, name, renewed), ()))?
   }
 

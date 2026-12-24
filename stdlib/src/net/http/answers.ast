@@ -2,9 +2,9 @@
 
 import std/encoding with Encode
 import std/encoding/json as values
-import std/html as markup with Html
 import std/net/http/response with Response
 import std/net/inner/codes with encoded
+import std/text/html as markup with Html
 
 /// An answer with `value` in JSON: `http.json(order, status: 201)`.
 pub(pkg) fn json[T: Encode](value: T, status: u16 = 200) -> Response {
@@ -16,11 +16,11 @@ pub(pkg) fn text(text: String, status: u16 = 200) -> Response {
   bytes(text.to_bytes(), "text/plain; charset=utf-8", status:)
 }
 
-/// An answer with a page, which `html"..."` of `std/html` makes: no value in it can change the page. A page
+/// An answer with a page, which `html"..."` of `std/text/html` makes: no value in it can change the page. A page
 /// that is text already, such as a file, is `html.trusted(text)`.
 ///
 /// ```ml
-/// import std/html
+/// import std/text/html
 /// import std/net/http with Response
 ///
 /// fn hello(who: String) -> Response { http.html(html"<p>Hello ${who}</p>") }

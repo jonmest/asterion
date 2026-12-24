@@ -23,34 +23,7 @@ std/console: it is in none of the folders of the library
 std/core/range.Step: another module has a type of this name
 std/core/stream/stream.Stream: another module has a type of this name
 std/core/stream: another module ends with the same word
-std/crypto.Key: another module has a type of this name
-std/crypto.SigningKey: another module has a type of this name
-std/crypto/aead.Key: another module has a type of this name
-std/crypto/aead: it begins without an example
-std/crypto/agreement: it begins without an example
-std/crypto/digest.add: a parameter hides the module
-std/crypto/digest.finish: a parameter hides the module
-std/crypto/digest.is_same: a parameter hides the module
-std/crypto/digest: it begins without an example
-std/crypto/key_set: it begins without an example
-std/crypto/keys.Kind: another module has a type of this name
 std/crypto/keys: another module ends with the same word
-std/crypto/keys: it begins without an example
-std/crypto/password.Method: another module has a type of this name
-std/crypto/password.hash: a parameter hides the module
-std/crypto/password.hash_with: a parameter hides the module
-std/crypto/password.key: a parameter hides the module
-std/crypto/password.matches: a parameter hides the module
-std/crypto/password: it begins without an example
-std/crypto/signature.Form: another module has a type of this name
-std/crypto/signature.verify: a parameter hides the module
-std/crypto/signature: it begins without an example
-std/crypto/token.SigningKey: another module has a type of this name
-std/crypto/token.check: a parameter hides the module
-std/crypto/token.read_without_checking: a parameter hides the module
-std/crypto/token: it begins without an example
-std/crypto/token: the file has more than 500 lines
-std/crypto: it begins without an example
 std/database/observed: another module ends with the same word
 std/debug: it begins without an example
 std/debug: it is in none of the folders of the library
@@ -183,18 +156,6 @@ std/grpc/stream: it is in none of the folders of the library
 std/grpc: it begins without an example
 std/grpc: it is in none of the folders of the library
 std/grpc: the file has more than 500 lines
-std/inspect: it begins without an example
-std/inspect: it is in none of the folders of the library
-std/log.Entry: another module has a type of this name
-std/log.Field: another module has a type of this name
-std/log.Log: another module has a type of this name
-std/log.Shape: another module has a type of this name
-std/log.with_fields: what runs a block has no `with_` in its name
-std/log: it begins without an example
-std/log: it is in none of the folders of the library
-std/metrics.Change: another module has a type of this name
-std/metrics: it begins without an example
-std/metrics: it is in none of the folders of the library
 std/net/http/client.Client: another module has a type of this name
 std/net/http/events.Event: another module has a type of this name
 std/net/http/headers.Method: another module has a type of this name
@@ -249,6 +210,8 @@ std/objects/server: it is in none of the folders of the library
 std/objects: it begins without an example
 std/objects: it is in none of the folders of the library
 std/objects: the file has more than 500 lines
+std/observe/log.Field: another module has a type of this name
+std/observe/log.Log: another module has a type of this name
 std/packed: it begins without an example
 std/packed: it is in none of the folders of the library
 std/page.Page.attribute: a function has the name of this operation
@@ -266,7 +229,6 @@ std/page/compact: it begins without an example
 std/page/compact: it is in none of the folders of the library
 std/page/components.Action: another module has a type of this name
 std/page/components.Call: another module has a type of this name
-std/page/components.Form: another module has a type of this name
 std/page/components.Run: another module has a type of this name
 std/page/components: it is in none of the folders of the library
 std/page/data.Load: another module has a type of this name
@@ -314,7 +276,6 @@ std/page/routes.Route: another module has a type of this name
 std/page/routes: it is in none of the folders of the library
 std/page/screen: it begins without an example
 std/page/screen: it is in none of the folders of the library
-std/page/session.Change: another module has a type of this name
 std/page/session.Session: another module has a type of this name
 std/page/session.Watch: another module has a type of this name
 std/page/session: another module ends with the same word
@@ -454,8 +415,5 @@ std/testing: it begins without an example
 std/text/html.Html: another module has a type of this name
 std/text/html: another module ends with the same word
 std/time/duration.Duration: another module has a type of this name
-std/trace.Place: another module has a type of this name
-std/trace: it begins without an example
-std/trace: it is in none of the folders of the library
 std/uuid: it begins without an example
 std/uuid: it is in none of the folders of the library

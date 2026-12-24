@@ -1,7 +1,7 @@
 /// What every service of AWS asks for: keys, and requests that are signed with them.
 
 import std/async with Async, CanRetry, Lock
-import std/crypto/digest with hmac_sha256, sha256
+import std/crypto with digest, hmac
 import std/encoding with Value
 import std/encoding/hex
 import std/encoding/json
@@ -340,7 +340,7 @@ pub fn sign(
   service: local String,
   time: Time,
 ) -> Request {
-  let body = hex.encode(sha256(request.body))
+  let body = hex.encode(digest(Sha256, request.body))
   let dated = request.with_header("x-amz-date", moment(time))
 
   let dated = match keys.session {
@@ -396,7 +396,7 @@ pub fn sign_url(
   let body = if service == "s3" {
     "UNSIGNED-PAYLOAD"
   } else {
-    hex.encode(sha256([]))
+    hex.encode(digest(Sha256, []))
   }
 
   let (_, signature) = signature({ request with url: url }, keys, place, service, time, body)
@@ -450,11 +450,12 @@ fn signature(
 
   let (path, query) = path_and_query(request.url, service)
   let whole = "${request.method}\n${path}\n${query}\n${lines}\n${names}\n${body}"
-  let text = "AWS4-HMAC-SHA256\n${moment(time)}\n${scope}\n${hex.encode(sha256(whole.to_bytes()))}"
+  let text =
+    "AWS4-HMAC-SHA256\n${moment(time)}\n${scope}\n${hex.encode(digest(Sha256, whole.to_bytes()))}"
   let steps = scope.split("/").push(text)
 
   let signature = steps.fold("AWS4${keys.secret}".to_bytes(), fn(key, step) {
-    hmac_sha256(key, step.to_bytes())
+    hmac(Sha256, key, step.to_bytes())
   })
 
   (names, hex.encode(signature))

@@ -4,7 +4,7 @@
 
 import std/async with Async, Lock
 import std/core/list with List
-import std/crypto/digest with sha256
+import std/crypto with digest
 import std/encoding/hex
 import std/encoding/json
 import std/files with FileError, Files
@@ -44,7 +44,7 @@ pub fn keep[T, E](
     Objects.put(key, bytes, about, only) => {
       resume(writing.run(fn() {
         check(path, key, only)?
-        write(path, key, bytes, about, Some(hex.encode(sha256(bytes))))?
+        write(path, key, bytes, about, Some(hex.encode(digest(Sha256, bytes))))?
       }))
     }
 
@@ -87,7 +87,7 @@ pub fn keep[T, E](
       Files.save_bytes("${folder}/${number}", bytes)?
       Part {
         number,
-        version: hex.encode(sha256(bytes)).take(32),
+        version: hex.encode(digest(Sha256, bytes)).take(32),
         size: bytes.len().to_u64(),
       }
     }))
@@ -374,7 +374,7 @@ fn part(folder: String, number: usize) -> Part does Disk, Fail[FileError] {
   let bytes = Files.read_bytes("${folder}/${number}")?
   Part {
     number,
-    version: hex.encode(sha256(bytes)).take(32),
+    version: hex.encode(digest(Sha256, bytes)).take(32),
     size: bytes.len().to_u64(),
   }
 }
@@ -403,7 +403,7 @@ fn finish(
       for wanted in parts {
         let bytes: Result[Array[u8], FileError] = Files.read_bytes("${folder}/${wanted.number}")
         let bytes = bytes.ok_or(missing)?
-        if hex.encode(sha256(bytes)).take(32) != wanted.version {
+        if hex.encode(digest(Sha256, bytes)).take(32) != wanted.version {
           Fail.raise(missing)
         }
         Files.write(file, bytes)?

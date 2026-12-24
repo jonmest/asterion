@@ -1,7 +1,7 @@
 /// Links for a storage that has no server of its own, such as `std/objects/folder`: the program
 /// makes them itself, and answers those who use them.
 
-import std/crypto/digest with hmac_sha256, is_same
+import std/crypto with hmac, is_same
 import std/encoding/base64
 import std/encoding/json
 import std/net/http with Header, Request, Response, Route
@@ -41,7 +41,7 @@ pub fn make(links: Links, purpose: Purpose, lasting: Duration) -> Link does Cloc
 }
 
 fn seal(links: Links, text: String) -> String {
-  base64.encode_url(hmac_sha256(links.secret, text.to_bytes()))
+  base64.encode_url(hmac(Sha256, links.secret, text.to_bytes()))
 }
 
 /// The routes for the address of the links. An object that somebody writes has at most `most` bytes.

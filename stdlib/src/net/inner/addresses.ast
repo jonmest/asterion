@@ -84,7 +84,7 @@ pub(pkg) fn groups(text: String) -> Option[Array[u16]] {
     [start, end] => {
       let before = if start.is_empty() { Some([]) } else { some_groups(start, false) }
       let after = if end.is_empty() { Some([]) } else { some_groups(end, true) }
-      let Some((before, after)) = before.zip(after) else { return None }
+      let (Some(before), Some(after)) = (before, after) else { return None }
       let count = before.len() + after.len()
       if count > 7 { return None }
       Some(before.concat(Array.repeat(0, 8 - count)).concat(after))

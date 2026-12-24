@@ -16,7 +16,7 @@
 import std/async with Async, CanRetry, Channel
 import std/core/cell with Cell
 import std/core/stream with Stream
-import std/crypto/digest
+import std/crypto with digest
 import std/encoding/base64
 import std/net/http with
   Header, Http, HttpError, HttpProblem, HttpStream, Refusal, Request, Response
@@ -111,7 +111,7 @@ type Code = { code: Option[u16] }
 
 /// What the server answers to a client that sent `key`.
 fn accepted(key: String) -> String {
-  base64.encode(digest.of(Sha1, "${key}258EAFA5-E914-47DA-95CA-C5AB0DC85B11".to_bytes()))
+  base64.encode(digest(Sha1, "${key}258EAFA5-E914-47DA-95CA-C5AB0DC85B11".to_bytes()))
 }
 
 /// Answers a request that asks for a web socket, and runs `body` with it. It closes the socket when `body` returns. Another

@@ -2,8 +2,8 @@ import std/async with Async
 import std/console with Console
 import std/env with Env, EnvError
 import std/foreign with IO
-import std/log
 import std/net/http with HttpServer, Route
+import std/observe/log
 import std/random with Random
 
 import adapters/api

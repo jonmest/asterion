@@ -16,10 +16,10 @@ pub(pkg) fn is_known(request: Request, tag: String, changed: Option[Time]) -> Bo
   }
 
   let since = request.header("if-modified-since").and_then(fn(text) Time.parse_http_date(text).ok())
-  match since.zip(changed) {
+  match (since, changed) {
     // A date of HTTP has whole seconds.
-    Some((since, changed)) => changed.to_unix_seconds() <= since.to_unix_seconds()
-    None => false
+    (Some(since), Some(changed)) => changed.to_unix_seconds() <= since.to_unix_seconds()
+    _ => false
   }
 }
 

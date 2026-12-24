@@ -1,33 +1,24 @@
 //! Measurements kept in memory, and the page on which Prometheus reads them.
 
-import std/async with Async
-import std/metrics with Counter, Gauge, Histogram, Metrics
-import std/net/http with Request, Response
-import std/net/http/observed
+import std/async
+import std/observe/metrics with Counter, Gauge, Histogram, Metrics
 import std/testing with assert_panics
-import std/time with Clock, Duration, Time, Zone
 
-let orders: Counter = metrics.counter("orders_total", "Orders placed.", ["item", "paid"])
-let stock: Gauge = metrics.gauge("stock", "Items that are left:\nall \\ shelves.", [])
+let orders: Counter = Counter.new("orders_total", "Orders placed.", labels: ["item", "paid"])
+let stock: Gauge = Gauge.new("stock", "Items that are left:\nall \\ shelves.")
 
-let sizes: Histogram =
-  metrics.histogram("order_size", "Items of an order.", ["item"], [1.0, 2.5, 10.0])
-
-fn page() -> String does Metrics {
-  match http.text(Metrics.text()).read_text() {
-    Ok(text) => text
-    Err(problem) => panic("${problem}")
-  }
-}
+let sizes: Histogram = Histogram.new("order_size", "Items of an order.", [1.0, 2.5, 10.0], labels: [
+  "item",
+])
 
 test "a page has every metric with its description and its numbers by label" {
   let text = metrics.in_memory {
-    metrics.count(orders, ["tea", "yes"])
-    metrics.add(orders, ["tea", "yes"], 2.5)
-    metrics.count(orders, ["a \"b\"\n\\", "no"])
-    metrics.set(stock, [], 7.0)
-    metrics.move_by(stock, [], -3.0)
-    page()
+    orders.count(labels: ["tea", "yes"])
+    orders.count(by: 2.5, labels: ["tea", "yes"])
+    orders.count(labels: ["a \"b\"\n\\", "no"])
+    stock.set(7.0)
+    stock.move_by(-3.0)
+    Metrics.text()
   }
 
   assert(text == [
@@ -45,9 +36,9 @@ test "a page has every metric with its description and its numbers by label" {
 test "a range of a histogram has everything up to its end" {
   let text = metrics.in_memory {
     for size in [1.0, 2.0, 2.5, 3.0, 99.0] {
-      metrics.observe(sizes, ["tea"], size)
+      sizes.observe(size, labels: ["tea"])
     }
-    page()
+    Metrics.text()
   }
 
   assert(text == [
@@ -63,10 +54,13 @@ test "a range of a histogram has everything up to its end" {
   ].join("\n"))
 }
 
-test "the page says that it is in the format of Prometheus, and is empty before the first change" {
-  let page = metrics.in_memory { http.text(Metrics.text()) }
-  assert(page.status == 200 && page.body == [])
-  assert(page.header("content-type") == Some("text/plain; charset=utf-8"))
+test "a metric is there from its first change on, also as 0" {
+  assert(metrics.in_memory { Metrics.text() } == "")
+  let text = metrics.in_memory {
+    orders.count(by: 0.0, labels: ["tea", "no"])
+    Metrics.text()
+  }
+  assert(text.ends_with("\norders_total{item=\"tea\",paid=\"no\"} 0.0\n"))
 }
 
 test "tasks measure together" {
@@ -74,86 +68,58 @@ test "tasks measure together" {
     with metrics.in_memory
     async.scope(fn(scope) {
       for _ in 0..20 {
-        scope.spawn { metrics.count(orders, ["tea", "yes"]) }
+        scope.spawn { orders.count(labels: ["tea", "yes"]) }
       }
     })
-    page()
+    Metrics.text()
   }
   assert(text.contains("orders_total{item=\"tea\",paid=\"yes\"} 20.0\n"))
 }
 
-/// Runs `body` with a clock that is a quarter of a second later at each look.
-fn timed[T, E](body: fn() -> T does (Clock, E)) -> T does E {
-  let mut looks: i64 = 0
-  handle body() {
-    Clock.now() => resume(Time.from_unix_millis(0))
-    Clock.elapsed() => {
-      looks = looks + 1
-      resume(Duration.millis(looks * 250))
-    }
-    Clock.zone() => resume(Ok(Zone.utc()))
-  }
+test "names and numbers that Prometheus would not take are mistakes in the code" {
+  let rows = [
+    (
+      assert_panics { Counter.new("orders total", "") },
+      "`orders total` cannot name a metric",
+    ),
+    (assert_panics { Counter.new("", "") }, "`` cannot name"),
+    (
+      assert_panics { Counter.new("a_total", "", labels: ["2nd"]) },
+      "`2nd`",
+    ),
+    (assert_panics { Counter.new("orders", "") }, "ends with `_total`"),
+    (assert_panics { Gauge.new("orders_total", "") }, "is no counter"),
+    (assert_panics { Histogram.new("size_sum", "", []) }, "is no counter"),
+    (
+      assert_panics { Histogram.new("size", "", [2.0, 2.0]) },
+      "numbers that grow",
+    ),
+    (
+      assert_panics { Histogram.new("size", "", [1.0, 1.0 / 0.0]) },
+      "numbers that grow",
+    ),
+    (
+      assert_panics { Histogram.new("size", "", [1.0], labels: ["le"]) },
+      "the label `le`",
+    ),
+    (
+      assert_panics { Gauge.new("size", "", labels: ["__name__"]) },
+      "the label `__name__`",
+    ),
+  ]
+
+  for (message, words) in rows { assert(message.contains(words)) }
 }
 
-test "requests are measured by method and status, and those that run are counted" {
-  let answered = fn(body: fn() -> Response does (Metrics, Fail[String])) {
-    observed.measured(Request.new(Get, "/orders"), body)
-  }
-
-  let mut during = ""
-  let text = timed {
-    with metrics.in_memory
-    let first = answered {
-      during = page()
-      http.text("")
-    }
-    assert(first.is_ok())
-    assert((answered { Fail.raise("no disk") }) == Err("no disk"))
-    page()
-  }
-
-  assert(during.contains("\nhttp_requests_running 1.0\n"))
-  assert(text.contains("\nhttp_requests_running 0.0\n"))
-
-  let name = "http_request_duration_seconds"
-  assert(text.contains("\n${name}_bucket{method=\"GET\",status=\"200\",le=\"0.1\"} 0\n"))
-  assert(text.contains("\n${name}_bucket{method=\"GET\",status=\"200\",le=\"0.25\"} 1\n"))
-  assert(text.contains("\n${name}_sum{method=\"GET\",status=\"200\"} 0.25\n"))
-  assert(text.contains("\n${name}_count{method=\"GET\",status=\"500\"} 1\n"))
-}
-
-test "a request that is stopped runs no more and is not measured" {
-  let text = async.simulate {
-    with timed
-    with metrics.in_memory
-    let answered: Option[Result[Response, String]] = async.timeout(Duration.seconds(1)) {
-      observed.measured(Request.new(Get, "/slow")) {
-        Async.sleep(Duration.seconds(9))
-        http.text("")
-      }
-    }
-    assert(answered == None)
-    page()
-  }
-
-  assert(text.contains("\nhttp_requests_running 0.0\n"))
-  assert(!text.contains("duration"))
-}
-
-test "mistakes in the code are panics" {
-  let message = assert_panics { metrics.counter("orders total", "", []) }
-  assert(message.contains("`orders total` cannot name a metric or a label"))
-  assert(assert_panics { metrics.counter("total", "", ["2nd"]) }.contains("`2nd`"))
-  assert(assert_panics { metrics.histogram("size", "", [], [2.0, 2.0]) }.contains("grow"))
-
-  let run = fn(body: fn() -> Unit does Metrics) assert_panics { metrics.in_memory(body) }
-  assert(run { metrics.count(orders, ["tea"]) }.contains("has 2 labels and was given 1 values"))
-  assert(run { metrics.add(orders, ["tea", "no"], -1.0) }.contains("cannot go down"))
+test "a wrong use of a metric is a mistake too" {
+  let run = fn(body: fn() -> Unit does Metrics) assert_panics { metrics.in_memory(body:) }
+  assert(run { orders.count(labels: ["tea"]) }.contains("has 2 labels and was given 1 values"))
+  assert(run { orders.count(by: -1.0, labels: ["tea", "no"]) }.contains("cannot go down"))
+  assert(run { orders.count(by: 0.0 / 0.0, labels: ["tea", "no"]) }.contains("cannot go down"))
 
   let twice = run {
-    metrics.set(stock, [], 1.0)
-    metrics.count(metrics.counter("stock", "", []), [])
+    stock.set(1.0)
+    Gauge.new("stock", "Another one.").set(1.0)
   }
-
   assert(twice == "two metrics have the name `stock`")
 }

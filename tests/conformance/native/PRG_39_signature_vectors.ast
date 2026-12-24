@@ -1,18 +1,17 @@
 //! Signatures, with rows of Project Wycheproof: a public key as DER, and for it the scheme, the
 //! message, the signature, and whether it is right.
 
-import std/crypto/keys with PublicKey
-import std/crypto/signature with Scheme
+import std/crypto/keys with PublicKey, Scheme
 import std/encoding/hex
 
 test "signatures are right where Project Wycheproof says so" {
   let mut key: Option[PublicKey] = None
   for row in rows() {
     match row {
-      ["key", der] => { key = keys.public_from_der(bytes(der)) }
+      ["key", der] => { key = PublicKey.from_der(bytes(der)).ok() }
       [name, message, made, result] => {
         let public = key.expect("a public key cannot be read")
-        let is_right = signature.verify(public, scheme(name), bytes(message), bytes(made))
+        let is_right = public.verify(bytes(message), bytes(made), scheme: Some(scheme(name)))
         // The names of the row are there to show which one it was.
         assert((name, message, made, is_right) == (name, message, made, result == "valid"))
       }
@@ -24,8 +23,8 @@ test "signatures are right where Project Wycheproof says so" {
 fn scheme(name: String) -> Scheme {
   match name {
     "EdDsa" => EdDsa
-    "P256" | "P384" => EcDsa(Fixed)
-    "P256Der" | "P384Der" => EcDsa(Der)
+    "P256" | "P384" => EcDsaFixed
+    "P256Der" | "P384Der" => EcDsaDer
     "Pkcs256" => RsaPkcs1(Sha256)
     "Pkcs384" => RsaPkcs1(Sha384)
     "Pkcs512" => RsaPkcs1(Sha512)

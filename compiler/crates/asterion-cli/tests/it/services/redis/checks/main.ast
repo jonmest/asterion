@@ -2,7 +2,6 @@
 //! print the same.
 
 import std/async with Async
-import std/time with Clock, Duration, Time
 import std/env with Env
 import std/net/tcp with Tcp
 import std/redis with Heard, Redis, RedisError, Topic, cmd
@@ -16,9 +15,9 @@ import std/redis/sets
 import std/redis/streams
 import std/redis/wire with Reply
 import std/session with Kept, SessionStore
+import std/time with Clock, Duration, Time
 
-type User = { name: String, visits: i64 }
-  deriving (Eq, Debug, Codec)
+type User = { name: String, visits: i64 } deriving (Eq, Debug, Codec)
 
 effect Work = Redis, Async, Clock, Console, Fail[RedisError]
 
@@ -39,9 +38,11 @@ fn code(result: Result[i64, RedisError]) -> String {
 fn values() -> Unit does Work {
   let ada = User { name: "Ada", visits: 9223372036854775807 }
   redis.set("t:user", ada)?
+
   let read: Option[User] = redis.get("t:user")?
   let raw: Option[String] = redis.ask(cmd"get t:${"user"}")?
   print_line("${read == Some(ada)} ${raw.debug()}")
+
   for text in ["", "12", "null", "{\"a\":1}", " two words \r\n å"] {
     redis.set("t:text", text)?
     let back: Option[String] = redis.get("t:text")?
@@ -50,26 +51,32 @@ fn values() -> Unit does Work {
     let both: Option[Option[String]] = redis.get("t:maybe")?
     assert(back == Some(text) && both == Some(maybe))
   }
+
   let wrong: Result[Option[User], RedisError] = redis.get("t:text")
   print_line(wrong.is_err().debug())
+
   let all: Array[Option[String]] = redis.get_all(["t:nothing", "t:text"])?
   print_line(all.debug())
   print_line("${redis.set_if_absent("t:text", "b")?} ${redis.set_if_absent("t:new", "b")?}")
+
   let taken: Option[String] = redis.take("t:new")?
   print_line("${taken.debug()} ${redis.has("t:new")?}")
   print_line("${redis.increase("t:n")?} ${redis.increase("t:n", by: -5)?}")
   print_line(code(redis.increase("t:user")))
   print_line(code(attempt { lists.push("t:n", 1)?.to_u64().try_to_i64().unwrap_or(0) }))
+
   let mut seen: Array[String] = []
   redis.each_key("t:*", fn(key) { seen = seen.push(key) })?
   print_line(seen.sort().debug())
   print_line("${redis.remove("t:n")?} ${redis.remove("t:n")?} ${redis.remove_all(["t:user", "t:n"])?}")
+
   let found: Array[String] = [1, 2].map(
     fn(_) redis.cached("t:cached", Never) {
       print_line("made")
       "value"
     }?,
   )?
+
   print_line(found.debug())
 }
 
@@ -77,9 +84,7 @@ fn ends() -> Unit does Work {
   redis.set("e:a", 1, ends: After(Duration.millis(150)))?
   print_line("${redis.time_left("e:a")?.is_some()} ${redis.time_left("e:none")?.is_none()}")
   redis.set("e:b", 1)?
-  print_line(
-    "${redis.time_left("e:b")?.debug()} ${redis.set_end("e:b", After(Duration.millis(150)))?}",
-  )
+  print_line("${redis.time_left("e:b")?.debug()} ${redis.set_end("e:b", After(Duration.millis(150)))?}")
   redis.set("e:b", 2, ends: AsBefore)?
   redis.set("e:c", 3, ends: At(Clock.now().plus(Duration.seconds(100))))?
   print_line("${redis.set_end("e:c", Never)?} ${redis.time_left("e:c")?.debug()}")
@@ -105,28 +110,29 @@ fn kind(reply: Reply) -> String {
 }
 
 fn collections() -> Unit does Work {
-  print_line(
-    "${lists.push("c:l", "b")?} ${lists.push_all("c:l", ["c", "d"])?} ${lists.push_first("c:l", "a")?}",
-  )
+  print_line("${lists.push("c:l", "b")?} ${lists.push_all("c:l", ["c", "d"])?} ${lists.push_first("c:l", "a")?}")
+
   let some: Array[String] = lists.items("c:l", from: 1, to: -2)?
   let first: Option[String] = lists.take_first("c:l")?
   let last: Option[String] = lists.take_last("c:l")?
   print_line("${some.debug()} ${first.debug()} ${last.debug()}")
   lists.keep_last("c:l", 1)?
+
   let rest: Array[String] = lists.items("c:l")?
   print_line("${rest.debug()} ${lists.len("c:l")?}")
 
-  print_line(
-    "${sets.add("c:s", 1)?} ${sets.add("c:s", 1)?} ${sets.add("c:s", 2)?} ${sets.add("c:t", 2)?}",
-  )
+  print_line("${sets.add("c:s", 1)?} ${sets.add("c:s", 1)?} ${sets.add("c:s", 2)?} ${sets.add("c:t", 2)?}")
+
   let both: Array[i32] = sets.in_all(["c:s", "c:t"])?
   let any: Array[i32] = sets.in_any(["c:s", "c:t"])?
   print_line("${both.debug()} ${any.sort().debug()} ${sets.has("c:s", 1)?} ${sets.remove("c:s", 1)?}")
+
   let taken: Option[i32] = sets.take("c:s")?
   print_line("${taken.debug()} ${sets.len("c:s")?} ${redis.has("c:s")?}")
 
   hashes.set_all("c:h", Map.from_array([("a", 1), ("b", 2)]))?
   hashes.set("c:h", "c", 3)?
+
   let all: Map[String, i64] = hashes.all("c:h")?
   let one: Option[i64] = hashes.get("c:h", "b")?
   print_line("${all.to_array().debug()} ${one.debug()} ${hashes.increase("c:h", "b", by: 5)?}")
@@ -135,15 +141,12 @@ fn collections() -> Unit does Work {
   for (name, score) in [("Ada", 10.0), ("Ben", 7.5), ("Cleo", 10.0)] {
     let _ = scores.set("c:z", name, score)?
   }
+
   let top: Array[(String, f64)] = scores.top("c:z", 2)?
   let low: Array[(String, f64)] = scores.between("c:z", -1.0 / 0.0, 9.0)?
   print_line("${top.debug()} ${low.debug()}")
-  print_line(
-    "${scores.rank("c:z", "Ben")?.debug()} ${scores.rank("c:z", "Dan")?.debug()} ${scores.increase("c:z", "Ben", 3.0)?}",
-  )
-  print_line(
-    "${scores.get("c:z", "Ben")?.debug()} ${scores.remove_between("c:z", 0.0, 10.0)?} ${scores.len("c:z")?}",
-  )
+  print_line("${scores.rank("c:z", "Ben")?.debug()} ${scores.rank("c:z", "Dan")?.debug()} ${scores.increase("c:z", "Ben", 3.0)?}")
+  print_line("${scores.get("c:z", "Ben")?.debug()} ${scores.remove_between("c:z", 0.0, 10.0)?} ${scores.len("c:z")?}")
 }
 
 fn waiting() -> Unit does Work {
@@ -156,6 +159,7 @@ fn waiting() -> Unit does Work {
     let _ = lists.push("w:l", "work")?
     print_line(first.wait().debug())
   })?
+
   let none: Option[String] = lists.wait_for_first("w:l", Duration.millis(50))?
   print_line(none.debug())
 }
@@ -164,20 +168,26 @@ fn topics() -> Unit does Work {
   let heard = async.scope(fn(scope) {
     let messages = scope.channel(8)
     let all: Array[Topic] = [Named("n:a"), Like("n:b*")]
+
     let listening = scope.spawn {
-      let ended: Result[Unit, String] = attempt { redis.listen(all, fn(heard: Heard) {
-        let _ = messages.send_now(heard)
-        if let Message { topic: "n:bye", .. } = heard { Fail.raise("bye") }
-      })? }?
+      let ended: Result[Unit, String] = attempt {
+        redis.listen(all, fn(heard: Heard) {
+          let _ = messages.send_now(heard)
+          if let Message { topic: "n:bye", .. } = heard { Fail.raise("bye") }
+        })?
+      }?
       ended
     }
     assert(messages.receive() == Some(Listening))
+
     let counts = ["n:a", "n:other", "n:bye"].map(fn(topic) redis.publish(topic, "hello ${topic}")?)?
     print_line(counts.debug())
+
     let ended = listening.wait()
     assert(ended == Err("bye"))
     [messages.receive(), messages.receive()]
   })?
+
   for one in heard {
     if let Some(Message { topic, content }) = one {
       let text: String = redis.read(content)?
@@ -188,32 +198,42 @@ fn topics() -> Unit does Work {
 
 fn logs() -> Unit does Work {
   for number in 1..=3 { let _ = streams.add("s:log", number)? }
+
   let group = { streams.group("s:log", "readers", "one") with at_once: 2 }
   let read = fn(stop: i32, member: String) {
     let mut seen: Array[i32] = []
-    let ended: Result[Unit, String] = attempt { streams.consume(
-      { group with member },
-      fn(entry) {
-        let number: i32 = streams.decode(entry)?
-        seen = seen.push(number)
-        if number == stop { Fail.raise("stopped") }
-      },
-    )? }?
+    let ended: Result[Unit, String] = attempt {
+      streams.consume(
+        { group with member },
+        fn(entry) {
+          let number: i32 = streams.decode(entry)?
+          seen = seen.push(number)
+          if number == stop { Fail.raise("stopped") }
+        },
+      )?
+    }?
+
     print_line("${seen.debug()} ${ended.debug()}")
   }
   read(2, "one")?
+
   // It was not done with 2, so 2 comes again.
   read(3, "one")?
+
   let _ = streams.add("s:log", 4)?
   let _ = redis.ask_all([cmd"ping"])?
   let late = { group with member: "two", again: Duration.millis(1) }
   Async.sleep(Duration.millis(20))
+
   let mut seen: Array[i32] = []
-  let ended: Result[Unit, String] = attempt { streams.consume(late, fn(entry) {
-    seen = seen.push(streams.decode(entry)?)
-    if seen.len() == 2 { Fail.raise("enough") }
-  })? }?
+  let ended: Result[Unit, String] = attempt {
+    streams.consume(late, fn(entry) {
+      seen = seen.push(streams.decode(entry)?)
+      if seen.len() == 2 { Fail.raise("enough") }
+    })?
+  }?
   print_line("${seen.debug()} ${ended.debug()} ${streams.len("s:log")?}")
+
   let two = streams.entries("s:log", most: 2)?
   let rest = streams.entries("s:log", after: two[1].id)?
   print_line("${two.len()} ${rest.map(fn(entry) String.from_bytes(entry.content)).debug()}")
@@ -225,21 +245,25 @@ fn locking() -> Unit does Work {
     wait: i64,
     body: fn(i64) -> Unit does (Async, Redis, Console, Fail[RedisError]),
   ) {
-    let ended: Result[Unit, LockError] =
-      attempt { locks.alone("l", Duration.millis(ends), Duration.millis(wait), body)? }?
+    let ended: Result[Unit, LockError] = attempt {
+      locks.alone("l", Duration.millis(ends), Duration.millis(wait), body)?
+    }?
     print_line(ended.debug())
   }
+
   run(200, 0, fn(number) {
     print_line("first has number ${number}")
     // Longer than the lock would last by itself.
     Async.sleep(Duration.millis(500))
   })?
+
   async.scope(fn(scope) {
     scope.spawn { run(2000, 0, fn(_) Async.sleep(Duration.millis(300)))? }
     Async.sleep(Duration.millis(100))
     run(2000, 50, fn(_) print_line("never"))?
     run(2000, 2000, fn(number) print_line("now with number ${number}"))?
   })?
+
   // The server forgets the lock, so the code under it is stopped.
   run(150, 0, fn(_) {
     let _ = redis.remove("{l}:lock")?
@@ -256,6 +280,7 @@ fn signed_in() -> Unit does Work {
     let ends = now.plus(Duration.seconds(seconds))
     Kept { person: "Ada", value: "1", started: now, used: now, ends }
   }
+
   let value = fn(found: Option[Kept]) found.map(fn(found) found.value).debug()
   with sessions.keep?
   SessionStore.add("one", record(1000))
@@ -264,6 +289,7 @@ fn signed_in() -> Unit does Work {
   SessionStore.change("none", "2")
   SessionStore.renew("two", now, now.plus(Duration.seconds(700)))
   SessionStore.renew("none", now, now.plus(Duration.seconds(700)))
+
   let left = redis.time_left("sessions:Ada")?.map(fn(left) left.to_millis() > 900000)
   let (one, two) = (value(SessionStore.find("one")), value(SessionStore.find("two")))
   print_line("${one} ${two} ${value(SessionStore.find("none"))} ${left.debug()}")
@@ -274,7 +300,17 @@ fn signed_in() -> Unit does Work {
 }
 
 fn work() -> Unit does Work {
-  for part in [values, ends, together, collections, waiting, topics, logs, locking, signed_in] {
+  for part in [
+    values,
+    ends,
+    together,
+    collections,
+    waiting,
+    topics,
+    logs,
+    locking,
+    signed_in,
+  ] {
     part()?
   }
 }

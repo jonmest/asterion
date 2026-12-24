@@ -125,22 +125,6 @@ pub(pkg) fn with_whole_body(call: HttpCall, body: Array[u8]) -> HttpCall {
   { call with body }
 }
 
-/// Runs `body` with `change` applied to each request before it is sent.
-pub(pkg) fn changing_calls[T, E](
-  change: fn(HttpCall) -> HttpCall does E,
-  body: fn() -> T does (Http, E),
-) -> T does Http, E {
-  handle body() {
-    Http.ask(call) => resume(Http.ask(change(call)))
-    Http.begin_call(call) => resume(Http.begin_call(change(call)))
-    Http.upload(upload, bytes) => resume(Http.upload(upload, bytes))
-    Http.reply(upload) => resume(Http.reply(upload))
-    Http.drop_call(upload) => resume(Http.drop_call(upload))
-    Http.download(incoming, count) => resume(Http.download(incoming, count))
-    Http.drop_answer(incoming) => resume(Http.drop_answer(incoming))
-  }
-}
-
 pub(pkg) fn url_of(call: HttpCall) -> String { call.url }
 
 /// The call, for which an answer that points elsewhere is the answer.

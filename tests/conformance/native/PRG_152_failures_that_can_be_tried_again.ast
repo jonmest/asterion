@@ -11,7 +11,6 @@ import std/env with EnvError
 import std/files with FileError, FileProblem
 import std/grpc/details with RetryInfo
 import std/grpc/status with Code
-import std/inspect with InspectError
 import std/net/http with Header, HttpError, HttpProblem, Response
 import std/net/http/events with EventError
 import std/net/http/socket with SocketError
@@ -19,6 +18,7 @@ import std/net/kafka with KafkaError
 import std/net/tcp with TcpError, TcpProblem
 import std/oauth with OAuthError
 import std/objects with ObjectError
+import std/observe/inspect with InspectError
 import std/process with ProcessError, ProcessProblem
 import std/proto with Message
 import std/proto/known

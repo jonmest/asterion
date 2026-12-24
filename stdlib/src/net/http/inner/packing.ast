@@ -1,5 +1,6 @@
 /// Answers in fewer bytes.
 
+import std/core/list with List
 import std/encoding/compress with Format
 import std/net/http/arrival with Arrival, HttpStream
 import std/net/http/headers with Header, kind_of, length_of

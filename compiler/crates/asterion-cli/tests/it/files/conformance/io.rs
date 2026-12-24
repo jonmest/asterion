@@ -75,17 +75,17 @@ fn main() {
 const LOG: &str = r#"import std/async with Async
 import std/time with Clock
 import std/console with StandardError
-import std/log
+import std/observe/log with Field
 
 fn main() -> Unit does StandardError, Clock, Async {
-  with log.to_standard_error(Info, ByTerminal)
+  with log.to_standard_error
   with scope = async.scope
   for task in 0..8 {
     scope.spawn {
-      with log.with_fields([log.field("task", task)])
+      with log.fields([Field.new("task", task)])
       for step in 0..20 {
-        log.info("100%s of ${step}", [log.field("text", "ab".repeat(4000))])
-        log.detail("nobody asked", [])
+        log.info("100%s of ${step}", fields: [Field.new("text", "ab".repeat(4000))])
+        log.debug("nobody asked")
       }
     }
   }

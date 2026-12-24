@@ -5,6 +5,7 @@ import std/core/decimal with Decimal
 import std/encoding with Decode, DecodeError, Encode, Number, Value
 import std/encoding/json
 import std/net/urls with Url
+import std/observe/log with LogLevel
 import std/property with forall
 import std/time with Date, Duration, LocalDateTime, Time, TimeOfDay, Zone
 import std/uuid with Uuid
@@ -88,6 +89,13 @@ test "a URL" {
     same([read])
     same(Map.from_array([(1, read)]))
   }
+}
+
+test "a level of a log" {
+  for level in [LogLevel.Debug, Info, Warning, Error] {
+    comes_back(level)
+  }
+  assert(json.encode(LogLevel.Warning) == "\"warning\"")
 }
 
 test "a UUID" {

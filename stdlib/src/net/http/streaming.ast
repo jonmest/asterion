@@ -1,6 +1,7 @@
 /// Answers that a route sends in parts, and headers that wait for an answer.
 
 import std/core/cell with Cell
+import std/core/list with List
 import std/core/stream with Writer
 import std/net/http/arrival with Arrival, HttpStream, add_headers, added_headers, set_headers
 import std/net/http/headers with Header, is_name, is_value, replaced, with_missing

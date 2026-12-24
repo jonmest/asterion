@@ -1,13 +1,13 @@
 /// Tests of signing in at a provider, which runs in the test.
 
 import std/async
-import std/crypto
-import std/log
+import std/crypto with Key
 import std/net/http with Http, Request, Response, Route
 import std/oauth with OAuth
 import std/oauth/pretend
 import std/oauth/providers
 import std/oauth/sign_in with SignIn
+import std/observe/log with LogEntry
 import std/random with Random
 import std/session with Session
 import std/time with Clock, Duration, Time, Zone
@@ -17,7 +17,7 @@ import store with Store
 
 fn plan() -> SignIn {
   let app = oauth.app(providers.openid("https://id.test"), "board", "secret")
-  let key = crypto.key_from_bytes(crypto.sha256("board".to_bytes())).expect("32 bytes")
+  let key = Key.from_bytes(crypto.digest(Sha256, "board".to_bytes())).expect("32 bytes")
   sign_in.at(app, "https://board.test/sign-in/back", key)
 }
 

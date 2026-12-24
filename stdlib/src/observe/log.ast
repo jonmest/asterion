@@ -1,0 +1,395 @@
+/// What a program says about its work: entries with a level, a message, and fields. A person reads
+/// them as text, and a program as JSON.
+///
+/// ```ml
+/// import std/observe/log with Field, Log
+///
+/// fn place(item: String, count: i32) -> Unit does Log {
+///   log.info("order placed", fields: [Field.new("item", item), Field.new("count", count)])
+/// }
+///
+/// fn main() {
+///   with log.to_standard_error
+///   place("tea", 2)
+/// }
+/// ```
+///
+/// An entry goes to the standard error and nowhere else: whoever runs the program sends it on, into a
+/// file, to `journald`, or to a collector.
+
+import std/console with StandardError
+import std/debug as parts with DebugParts
+import std/encoding with Decode, DecodeError, Encode, Number, Shape, Shaped, Value
+import std/encoding/inner/reading with checked
+import std/encoding/json/write as json
+import std/time with Clock, Duration, Time
+
+/// How much an entry matters. A later one matters more.
+pub type LogLevel =
+  /// Only for somebody who looks for a mistake in the program.
+  | Debug
+  /// What the program did, as expected.
+  | Info
+  /// Something is wrong, and the program goes on with its work.
+  | Warning
+  /// Something could not be done.
+  | Error
+  deriving (Eq, Ord, Debug)
+
+/// The name in small letters, such as `info`.
+impl Display for LogLevel {
+  fn display(self) -> String {
+    match self {
+      Debug => "debug"
+      Info => "info"
+      Warning => "warning"
+      Error => "error"
+    }
+  }
+}
+
+/// The level with this name, in small or capital letters. `warn` is one too.
+/// also: from_string
+pub fn parse(name: local String) -> LogLevel does Fail[String] {
+  let name = name.to_lower()
+  if name == "warn" { return Warning }
+  [LogLevel.Debug, Info, Warning, Error]
+    .find(fn(level) "${level}" == name)
+    .ok_or("this is no level: there are debug, info, warning, and error")?
+}
+
+/// Its name, as `parse` reads it.
+impl Encode for LogLevel {
+  fn encode(self) -> Value { Text("${self}") }
+}
+
+/// Its name, so that a setting can be a level.
+impl Decode for LogLevel {
+  fn decode(value: Value) -> Self does Fail[DecodeError] {
+    checked(String.decode(value)?, fn(name) parse(name)?)?
+  }
+}
+
+impl Shaped for LogLevel {
+  fn shape() -> Shape { String.shape() }
+}
+
+/// A name and a value that belong to an entry.
+/// also: attribute, tag, kv
+pub opaque type Field = { name: String, value: fn() -> DebugParts }
+
+/// One entry of a log.
+/// also: Record, Event
+pub type LogEntry = {
+  level: LogLevel,
+  message: String,
+  fields: Array[Field],
+} deriving (Eq, Debug)
+
+/// Writing entries into a log, wherever its handler puts them.
+/// also: Logger
+pub effect Log {
+  /// Writes one entry. `log.info` and the others make it.
+  fn write(entry: LogEntry) -> Unit
+}
+
+/// How `to_standard_error` writes an entry.
+pub type LogStyle =
+  /// For a person: `2026-12-18T19:31:52.004000Z INFO order placed order=7 customer="Ada B"`.
+  | Readable
+  /// For a program: a JSON object with `time`, `level`, `message`, and `fields`.
+  | JsonLines
+  /// `Readable` if the standard error is a terminal, and `JsonLines` otherwise.
+  | ByTerminal
+  deriving (Eq, Debug)
+
+/// A field with a name and a value, which can be a whole record. What the `Debug` of the value hides,
+/// such as a `Secret`, is hidden in the log too. Nothing looks at the value unless the entry is written.
+pub fn new[T: Debug](name: String, value: T) -> Field {
+  Field { name, value: fn() value.debug_parts() }
+}
+
+/// The name of a field.
+pub fn name(field: local Field) -> String { field.name }
+
+/// The value of a field as data.
+pub fn value(field: local Field) -> DebugParts { (field.value)() }
+
+/// Two fields are equal if their names and their values as data are.
+impl Eq for Field {
+  fn eq(self, other: Self) -> Bool {
+    self.name == other.name && value(self) == value(other)
+  }
+}
+
+/// As the field stands in a log for a person: `order=7`.
+impl Debug for Field {
+  fn debug(self) -> String {
+    "${readable_text(self.name)}=${readable_value(value(self))}"
+  }
+}
+
+/// Writes an entry with the level `Debug`.
+/// also: trace, verbose
+pub fn debug(message: String, fields: Array[Field] = []) -> Unit does Log {
+  Log.write(LogEntry { level: Debug, message, fields })
+}
+
+/// Writes an entry with the level `Info`.
+pub fn info(message: String, fields: Array[Field] = []) -> Unit does Log {
+  Log.write(LogEntry { level: Info, message, fields })
+}
+
+/// Writes an entry with the level `Warning`.
+/// also: warn
+pub fn warning(message: String, fields: Array[Field] = []) -> Unit does Log {
+  Log.write(LogEntry { level: Warning, message, fields })
+}
+
+/// Writes an entry with the level `Error`.
+pub fn error(message: String, fields: Array[Field] = []) -> Unit does Log {
+  Log.write(LogEntry { level: Error, message, fields })
+}
+
+/// Runs `body`, and puts `fields` in front of those of every entry that it writes, also in tasks
+/// that it starts: `with log.fields([Field.new("order", id)])`.
+/// also: with_fields, context, bind
+pub fn fields[T, E](fields: Array[Field], body: fn() -> T does (Log, E)) -> T does Log, E {
+  handle body() {
+    Log.write(entry) => {
+      Log.write({ entry with fields: fields.concat(entry.fields) })
+      resume(())
+    }
+  }
+}
+
+/// Runs `body` and writes each of its entries that has at least the level `least` as one line to
+/// the standard error. Lines of several tasks do not mix. If two fields of an entry have the same
+/// name, the last one counts.
+///
+/// A mistake that comes thousands of times in a second would hide everything else. So of warnings and
+/// errors with the same message, `most` are written in a second, and one more entry says how many were
+/// left out. Of the others, only an entry that is the same as the one before it is left out like this.
+///
+/// If nobody reads the standard error, or its disk is full, lines are lost and the program goes on.
+/// also: init, start, stderr
+pub fn to_standard_error[T, E](
+  least: LogLevel = Info,
+  style: LogStyle = ByTerminal,
+  most: usize = 100,
+  body: fn() -> T does (Log, E),
+) -> T does StandardError, Clock, E {
+  let is_readable = match style {
+    Readable => true
+    JsonLines => false
+    ByTerminal => StandardError.is_terminal()
+  }
+
+  let write = fn(entry: LogEntry) {
+    let time = Clock.now()
+    StandardError.print_line(if is_readable {
+      readable_line(time, entry)
+    } else {
+      json_line(time, entry)
+    })
+  }
+
+  with counted(most, write)
+  handle body() {
+    Log.write(entry) => {
+      if entry.level >= least {
+        let (is_written, left_out) = Repeated.count(entry, Clock.elapsed())
+        for entry in left_out { write(entry) }
+        if is_written { write(entry) }
+      }
+      resume(())
+    }
+  }
+}
+
+/// Which entries come so often that they are left out. It is an effect of its own, so that tasks
+/// wait for each other only here, and an entry below the level waits for nobody.
+effect Repeated {
+  /// Whether to write an entry at this time, and what to write about others before it.
+  fn count(entry: LogEntry, now: Duration) -> (Bool, Array[LogEntry])
+}
+
+/// The entries of this second with one level and one message.
+type Same = { count: usize, left_out: usize, last: LogEntry }
+
+/// Runs `body`, and gives `write` what is left to say at its end.
+fn counted[T, E](
+  most: usize,
+  write: fn(LogEntry) -> Unit does (StandardError, Clock),
+  body: fn() -> T does (Repeated, E),
+) -> T does StandardError, Clock, E {
+  let mut start = Duration.zero()
+  let mut seen: Map[(String, LogLevel), Same] = Map.new()
+  defer for entry in left_out(seen) { write(entry) }
+
+  handle body() {
+    Repeated.count(entry, now) => {
+      let mut before: Array[LogEntry] = []
+      if now - start >= Duration.seconds(1) || now < start {
+        before = left_out(seen)
+        start = now
+        seen = Map.new()
+      }
+
+      let key = (entry.message, entry.level)
+      let same = seen.get(key).unwrap_or(Same { count: 0, left_out: 0, last: entry })
+      let is_written =
+        same.count < most || entry.level < Warning && entry.fields != same.last.fields
+      let left_out = same.left_out + if is_written { 0 } else { 1 }
+      seen = seen.insert(key, Same { count: same.count + 1, left_out, last: entry })
+      resume((is_written, before))
+    }
+  }
+}
+
+/// An entry for each message of which some were left out.
+fn left_out(seen: Map[(String, LogLevel), Same]) -> Array[LogEntry] {
+  seen
+    .values()
+    .filter(fn(same) same.left_out > 0)
+    .map(fn(same) {
+      let fields = [new("message", same.last.message), new("left_out", same.left_out)]
+      LogEntry { level: same.last.level, message: "the same came too often", fields }
+    })
+}
+
+/// Runs `body` and gives its result with the entries that it wrote, for a test.
+pub fn collected[T, E](body: fn() -> T does (Log, E)) -> (T, Array[LogEntry]) does E {
+  let mut entries: Array[LogEntry] = []
+  let result = handle body() {
+    Log.write(entry) => {
+      entries = entries.push(entry)
+      resume(())
+    }
+  }
+  (result, entries)
+}
+
+/// Whether another field with the name of this one comes later, which then counts.
+fn comes_again(fields: local Array[Field], position: usize) -> Bool {
+  for later in position + 1..fields.len() {
+    if fields[later].name == fields[position].name { return true }
+  }
+  false
+}
+
+/// Whether a field names a trace. Programs look for these beside the message and not in `fields`
+/// (OpenTelemetry, "Trace Context in non-OTLP Log Formats").
+fn is_of_trace(name: local String) -> Bool {
+  name == "trace_id" || name == "span_id" || name == "trace_flags"
+}
+
+fn json_line(time: Time, entry: LogEntry) -> String {
+  let mut line = [
+    ("time", Value.Text("${time}")),
+    ("level", Text("${entry.level}")),
+    ("message", Text(entry.message)),
+  ]
+
+  let mut inside: Array[(String, Value)] = []
+  for position in 0..entry.fields.len() {
+    if comes_again(entry.fields, position) { continue }
+    let field = entry.fields[position]
+    let named = (field.name, json_of(value(field)))
+    if is_of_trace(field.name) {
+      line = line.push(named)
+    } else {
+      inside = inside.push(named)
+    }
+  }
+
+  json.encode(Value.Object(line.push(("fields", Object(inside)))))
+}
+
+fn readable_line(time: Time, entry: LogEntry) -> String {
+  let message = if entry.message.chars().any(changes_terminal) {
+    with_codes(json.encode(entry.message))
+  } else {
+    entry.message
+  }
+
+  let mut line = "${time} ${"${entry.level}".to_upper()} ${message}"
+  for position in 0..entry.fields.len() {
+    if !comes_again(entry.fields, position) {
+      line = "${line} ${Debug.debug(entry.fields[position])}"
+    }
+  }
+
+  line
+}
+
+/// The value of a field as JSON.
+pub(pkg) fn json_of(parts: DebugParts) -> Value {
+  match parts {
+    Null => Null
+    Boolean(value) => Boolean(value)
+    // A whole number has no point in a log.
+    Number(number) => match number.try_to_i64() {
+      Some(whole) if whole.to_f64() == number => Number(Number.new(whole))
+      _ => Number(Number.from_f64(number))
+    }
+    Text(text) => Text(text)
+    List(items) => List(items.map(json_of))
+    Object(fields) => Object(fields.map(fn(field) (field.0, json_of(field.1))))
+  }
+}
+
+/// Text of plain characters stands for itself, and every other value is JSON.
+fn readable_value(value: DebugParts) -> String {
+  match value {
+    Text(text) => readable_text(text)
+    _ => with_codes(json.encode(json_of(value)))
+  }
+}
+
+fn readable_text(text: String) -> String {
+  if !text.is_empty() && text.chars().all(is_plain) {
+    text
+  } else {
+    with_codes(json.encode(text))
+  }
+}
+
+/// JSON with a code for each character that changes the terminal, which JSON itself asks for only
+/// below U+0020. Outside of its texts, JSON has none of them.
+fn with_codes(json: String) -> String {
+  if !json.chars().any(changes_terminal) { return json }
+  let shown = json.chars().map(fn(character) {
+    if changes_terminal(character) {
+      code(character.code())
+    } else {
+      "${character}"
+    }
+  })
+  shown.join("")
+}
+
+/// The code of a character below U+10000 in JSON.
+fn code(number: u32) -> String {
+  let digits = "0123456789abcdef".chars()
+  let digit = fn(place: u32) digits.get((number / place % 16).to_usize()).unwrap_or('0')
+  "\\u${digit(4096)}${digit(256)}${digit(16)}${digit(1)}"
+}
+
+/// Whether a character can stand in a value without quotes.
+fn is_plain(character: Char) -> Bool {
+  character > ' ' && character != '"' && character != '=' && character.code() < 127
+}
+
+/// Whether a character does something to a terminal instead of standing in its line: ends it, starts
+/// a command, or turns the direction of text. The compiler has the same list for its messages.
+fn changes_terminal(character: Char) -> Bool {
+  let code = character.code()
+  code < 32 ||
+    code >= 127 && code < 160 ||
+    code == 1564 ||
+    code == 8206 ||
+    code == 8207 ||
+    code >= 8232 && code <= 8238 ||
+    code >= 8294 && code <= 8297
+}

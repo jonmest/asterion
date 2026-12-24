@@ -3,7 +3,7 @@
 
 import std/async with Async
 import std/crypto with Key
-import std/crypto/keys
+import std/crypto/keys with PrivateKey
 import std/net/http with HttpError, Request, Response, Route
 import std/oauth with App, OAuth
 import std/oauth/pretend with Pretend
@@ -13,7 +13,7 @@ import std/random with Random
 import std/time with Clock, Duration, Time, Zone
 
 fn key() -> Key {
-  crypto.key_from_bytes(crypto.sha256("board".to_bytes())).expect("32 bytes")
+  Key.from_bytes(crypto.digest(Sha256, "board".to_bytes())).expect("32 bytes")
 }
 
 fn plan(app: App) -> SignIn {
@@ -78,11 +78,10 @@ fn signed_in(app: App, subject: String, path: String) -> String {
 }
 
 test "somebody signs in at each provider" {
-  let pem = keys.private_to_pem(
-    keys.private_from_bytes(P256, crypto.sha256("apple".to_bytes())).expect("a key"),
-  )
+  let apple_key = crypto.digest(Sha256, "apple".to_bytes())
+  let pem = PrivateKey.from_bytes(P256, apple_key).expect("a key").to_pem()
+  let apple_key = PrivateKey.from_pem(pem)?
 
-  let apple_key = keys.private_from_pem(pem).expect("a key")
   let apps = [
     oauth.app(providers.google(), "board", "a secret: with + signs"),
     oauth.app(providers.microsoft("common"), "board", "s"),

@@ -2,6 +2,7 @@
 /// and written.
 
 import std/core/cell with Cell
+import std/core/list with List
 import std/net/http/refusals with Refusal, refusal
 
 /// What the headers of a part say.
@@ -284,7 +285,7 @@ fn head_of(head: Array[u8]) -> Head does Fail[Refusal] {
 
 /// The value of `name` in a header such as `form-data; name="a"; filename="b.png"`.
 fn value_in(header: String, name: String) -> Option[String] {
-  let mut characters = header.chars().to_list()
+  let mut characters = List.from_array(header.chars())
   let mut key: Array[Char] = []
   let mut value: Array[Char] = []
   let mut is_value = false
