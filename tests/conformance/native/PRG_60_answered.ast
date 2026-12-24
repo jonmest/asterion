@@ -1,8 +1,9 @@
 //! Programs that `processes.answered` plays: `[PRG-60]`.
 
+import std/async with Async
 import std/system/processes with Command, Exit, Finished, ProcessError, ProcessProblem, Processes
 import std/testing with assert_panics
-import std/time with Duration
+import std/time with Clock, Duration
 
 /// The branches of a repository, without the mark of the current one.
 fn branches(folder: String) -> Array[String] does Processes, Fail[ProcessError] {
@@ -165,4 +166,27 @@ test "errors that are no UTF-8 are still shown" {
   assert(
     failed.map_err(fn(error) "${error}") == Err("`old` ended with the exit code 1: no caf\u{fffd}"),
   )
+}
+
+// [EFF-33]
+test "five programs at once take as long as one" {
+  let took = async.simulate {
+    with processes.answered(fn(_) {
+      Async.sleep(Duration.seconds(1))
+      Ok(processes.prints("main\n"))
+    })
+
+    let start = Clock.elapsed()
+    async.scope(fn(scope) {
+      for _ in 0..5 {
+        scope.spawn {
+          assert(Processes.output(Command.new("git", ["branch"])) == Ok("main\n"))
+        }
+      }
+    })
+
+    Clock.elapsed() - start
+  }
+
+  assert(took == Duration.seconds(1))
 }

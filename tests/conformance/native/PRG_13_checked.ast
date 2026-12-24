@@ -1,6 +1,8 @@
 // A function of the program that is asked before each use of a file.
 
+import std/async with Async
 import std/system/files with FileError, Files
+import std/time with Clock, Duration
 
 fn shown[T](result: Result[T, FileError]) -> String {
   match result {
@@ -68,4 +70,22 @@ test "a disk that is full while a file is written" {
   ) { Files.write_text("a", "new")? }
   assert(shown(saved) == "cannot keep `a`: the disk is full")
   assert(Files.read_text("a")? == "old" && Files.list(".")? == ["a"])
+}
+
+// [EFF-33]
+test "a check that waits lets other tasks use files meanwhile" {
+  let took = async.simulate {
+    with files.in_memory([("a.txt", "tea")])
+    with files.checked(fn(_) {
+      Async.sleep(Duration.seconds(1))
+      Ok(())
+    })
+    let start = Clock.elapsed()
+    async.scope(fn(scope) {
+      for _ in 0..5 { scope.spawn { assert(Files.info("a.txt").is_ok()) } }
+    })
+    Clock.elapsed() - start
+  }
+
+  assert(took == Duration.seconds(1))
 }
