@@ -24,7 +24,7 @@ type Config = {
 } deriving (Decode, Debug)
 
 fn base() -> Settings[Config] {
-  settings.new()
+  Settings.new()
     .default("host", "localhost")
     .default("port", 8080)
     .default("ratio", 1.0)
@@ -114,7 +114,7 @@ test "each kind of field is read from the environment" {
       ("ALL_TAGS", "[a, b]"),
       ("ALL_LIMITS", "ada: 1"),
     ],
-  ) { settings.new().env("ALL").read() }
+  ) { Settings.new().env("ALL").read() }
 
   assert(found == Ok(kinds()))
 }
@@ -137,14 +137,14 @@ test "each kind of field is read from the command line" {
   ]
 
   let found: Result[Kinds, SettingsError] = env.in_memory(args:) {
-    settings.new().args().read()
+    Settings.new().args().read()
   }
 
   assert(found == Ok(kinds()))
 }
 
 test "each kind of field is read from a file" {
-  let found: Result[Kinds, SettingsError] = settings.new()
+  let found: Result[Kinds, SettingsError] = Settings.new()
     .text("all.toml", """
     text = "80"
     optional = "true"
@@ -166,7 +166,7 @@ test "each kind of field is read from a file" {
 test "the _ after the prefix can be written, and no prefix is one too" {
   let variables = [("APP_SIZE", "3"), ("SIZE", "4")]
   let read = fn(prefix: String) env.in_memory(vars: variables) {
-    let sources: Settings[Pool] = settings.new().env(prefix)
+    let sources: Settings[Pool] = Settings.new().env(prefix)
     said(sources)
   }
   assert(read("APP") == "Pool { size: 3, wait: None }" && read("APP_") == read("APP"))
@@ -174,7 +174,7 @@ test "the _ after the prefix can be written, and no prefix is one too" {
 }
 
 test "a setting that is missing is told with what to set" {
-  let sources: Settings[Pool] = settings.new()
+  let sources: Settings[Pool] = Settings.new()
   assert(said(sources) == "settings: `size` is missing")
   with env.in_memory
   assert(said(sources.args()) == "settings: `size` is missing: give `--size`")
@@ -192,13 +192,13 @@ type Service = {
 type Rule = { name: String, folder: Option[String] } deriving (Debug, Decode)
 
 test "a missing record is told by what is in it" {
-  let sources: Settings[Service] = settings.new().text("base.toml", "rules = []\nkeys = {}")
+  let sources: Settings[Service] = Settings.new().text("base.toml", "rules = []\nkeys = {}")
   let text = env.in_memory { said(sources.env("X")) }
   assert(text == "settings: `pool.size` is missing: set `X_POOL_SIZE`")
 }
 
 test "a name that no field has is told, wherever it is" {
-  let sources: Settings[Service] = settings.new().text("shop.toml", """
+  let sources: Settings[Service] = Settings.new().text("shop.toml", """
     port = 80
     [pool]
     size = 1
@@ -231,7 +231,7 @@ type Store = { place: Place } deriving (Debug, Decode)
 
 test "names in a variant" {
   let read = fn(text: String) {
-    let sources: Settings[Store] = settings.new().text("store.yaml", text)
+    let sources: Settings[Store] = Settings.new().text("store.yaml", text)
     said(sources)
   }
   assert(read("place: {type: Disk, path: a}") == "Store { place: Disk { path: \"a\" } }")
@@ -297,7 +297,7 @@ test "a secret that has the wrong form is not shown" {
 type Hidden = { key: Secret[Array[i32]] } deriving (Debug, Decode)
 
 fn type_of_secret(text: String, expected: String) -> Unit {
-  let sources: Settings[Hidden] = env.in_memory(vars: [("S_KEY", text)]) { settings.new().env("S") }
+  let sources: Settings[Hidden] = env.in_memory(vars: [("S_KEY", text)]) { Settings.new().env("S") }
   assert(said(sources) == expected)
 }
 
@@ -314,13 +314,13 @@ test "a file is read by the end of its name, and a missing one can be allowed" {
 }
 
 test "a source that cannot be read does not make the others look incomplete" {
-  let sources: Settings[Pool] = settings.new().text("pool.toml", "size = = 3")
+  let sources: Settings[Pool] = Settings.new().text("pool.toml", "size = = 3")
   assert(said(sources) == "pool.toml: line 1, column 8: expected a value")
 }
 
 test "a default of a record inside, and one with a wrong name or value" {
   let sources: Settings[Service] =
-    settings.new().text("base.toml", "rules = []\nkeys = {}").default("pool.size", 4)
+    Settings.new().text("base.toml", "rules = []\nkeys = {}").default("pool.size", 4)
   assert(said(sources.default("pool.sise", 4)).contains("did you mean `size`"))
   assert(said(sources.default("pool.size", "many")).starts_with("defaults: pool.size:"))
 }

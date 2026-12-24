@@ -5,7 +5,7 @@ import std/database with Column, DatabaseError, sql
 import std/database/types with Value
 import std/dynamo with DynamoError
 import std/system/env
-import std/system/settings with SettingsError
+import std/system/settings with Settings, SettingsError
 
 type Status as "snake_case" =
   | Open
@@ -26,7 +26,7 @@ type Config = {
 
 fn config(text: String, variables: Array[(String, String)]) -> Result[Config, String] {
   let read: Result[Config, SettingsError] = env.in_memory(vars: variables) {
-    settings.new().text("shop.toml", text).env("SHOP").read()
+    Settings.new().text("shop.toml", text).env("SHOP").read()
   }
 
   read.map_err(fn(error) "${error}")

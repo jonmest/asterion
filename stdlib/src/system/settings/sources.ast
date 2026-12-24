@@ -10,7 +10,7 @@ import std/encoding/yaml
 import std/system/env as environment with Env
 import std/system/files with FileError, Files
 import std/system/settings/inner/values with
-  Setting, dashes, fields_in, is_object, merged, origin_of, origins_of, unknown, unknown_names,
+  Setting, dashes, fields_in, is_object, merged, origin_of, origins_of, unknown,
   value_of, with_records
 import std/system/settings/problem with SettingsError, SettingsProblem
 
@@ -41,7 +41,7 @@ pub(pkg) opaque type Settings[T] = {
 }
 
 /// No sources yet. The type of the record follows from what `read` gives.
-pub(pkg) fn new[T: Decode]() -> Settings[T] {
+pub fn new[T: Decode]() -> Settings[T] {
   Settings {
     value: Object([]),
     shape: T.shape(),

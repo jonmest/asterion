@@ -891,7 +891,7 @@ For a file that does not fit into the memory, `json.decode_stream` and `csv.deco
 ```ml
 import std/system/env with Env
 import std/system/files with Files
-import std/system/settings with SettingsError
+import std/system/settings with Settings, SettingsError
 import std/secret with Secret
 
 type Config = {
@@ -902,7 +902,7 @@ type Config = {
 } deriving (Decode)
 
 fn config() -> Config does Env, Files, Fail[SettingsError] {
-  settings.new()
+  Settings.new()
     .default("host", "localhost")
     .default("port", 8080)
     .file("shop.toml", optional: true)

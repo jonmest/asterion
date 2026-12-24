@@ -10,7 +10,9 @@ import std/objects with
   About, Condition, Info, Item, Link, Object, ObjectError, Objects, Page, Part, Purpose, Search,
   Upload
 import std/objects/requests with Client, Options, call, element, elements, headers_of, info_of
+import std/system/env with Env
 import std/system/random with Random
+import std/system/uuid
 import std/time with Clock, Duration
 
 /// Keys that the server gave this program: the name of the key, and the secret.

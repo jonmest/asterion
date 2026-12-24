@@ -5,7 +5,7 @@ import std/database with Column, DatabaseError, sql
 import std/dynamo with DynamoError
 import std/system/args with Program
 import std/system/env
-import std/system/settings with SettingsError
+import std/system/settings with Settings, SettingsError
 
 type Status as "snake_case" =
   | Open
@@ -41,7 +41,7 @@ type Config as "camelCase" = {
 } deriving (Eq, Debug, Decode)
 
 fn config(variables: Array[(String, String)], arguments: Array[String]) -> Result[Config, String] {
-  let sources = settings.new()
+  let sources = Settings.new()
     .default("maxOpen", 4)
     .text(
       "shop.json",
