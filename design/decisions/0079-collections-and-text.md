@@ -38,6 +38,12 @@ The runtime library got a function that compares two values, and called it for e
 ## A text that grows
 `text = "${text}${more}"` copied the text each time. It is the first thing that everybody writes, and the library did it too. A native text that only the variable can reach now gets room for more, as an array does. JavaScript did this already. A type to build texts with, as in Java, would be a second way.
 
+## Large arrays and texts are copied as fast as their bytes move
+Each copy of more than 32 KiB took ten times as long as moving the bytes. The `malloc` of musl gives such a block back to the system when it is freed, and the system fills each page of the next one with zeros: 40 of them for an array of 20,000 elements. The runtime library now keeps the eight blocks above 32 KiB that were freed last, of at most 4 MiB each, and gives one to the next request that needs at least half of it. 20,000 rounds of `items = items.skip(1)` take 0.05 s, and took 1.3 s.
+
+- **Larger size classes** in the slabs would have kept every block for good, and a service that once got many large requests would never give their memory back. Now that is 32 MiB at most.
+- **Another allocator**, such as mimalloc, is a new dependency for one kind of block (0027).
+
 ## The functions
 - **`Iter` gives everything that needs only the next element.** `List` had 38 functions of `Array` again; it has six now, needs an import, and is for code that takes a value apart. `Set.map` gives an array.
 - **`_by` takes a key** and calls it once for each element, so it can have effects and fail. `sort_with` takes a comparison, which is pure: no program needed another one, and the runtime library cannot wait in the middle of a sort.
@@ -54,5 +60,5 @@ The runtime library got a function that compares two values, and called it for e
 
 ## Costs
 - The code of maps is there twice, 330 lines in Rust and 200 in JavaScript. Tests compare both with models in Rust and Python by random programs.
-- `map.update(key, fn(old) old.unwrap_or([]).push(item))` still copies the array in the map each time, because the map has it while the function runs. `items.group_by(key)` does not.
+- `map.update(key, fn(old) old.unwrap_or([]).push(item))` still copies the array in the map each time, because the map has it while the function runs. For 20,000 items with one key that takes 0.07 s, and a hundred times as long for ten times as many. `items.group_by(key)` does not.
 - A map in a record in an array, as `rows[i].seen = rows[i].seen.insert(x)`, copies the nodes on the way to the key.
