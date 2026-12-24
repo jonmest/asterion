@@ -116,7 +116,7 @@ pub fn source_from_env() -> Source does Env, Fail[AwsError] {
         NotSet("`AWS_CONTAINER_CREDENTIALS_FULL_URI` needs an address with `https`, or one of this machine, because keys come from there"),
       )
     }
-    return Container { url, token }
+    return Container { url: url, token }
   }
 
   if variable("AWS_EC2_METADATA_DISABLED").map(fn(value) value.to_lower()) == Some("true") {
@@ -263,7 +263,7 @@ fn load(source: Source) -> Loaded does Http, Async, Fail[AwsError] {
   match source {
     Given(keys) => Loaded { keys, until: None }
 
-    Container { url, token } => {
+    Container { url: url, token } => {
       let request = http.request(Get, url)
       read_keys(asked(match token {
         Some(token) => request.with_header("authorization", token)

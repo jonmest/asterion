@@ -29,23 +29,15 @@ const FOLDERS: [&str; 4] = ["std/core/", "std/async/", "std/encoding", "std/time
 const MESSAGES: &str = "std/encoding/proto";
 
 /// The modules of the library that the programs of the tests use, beyond those of these `FOLDERS`.
-const MODULES: [&str; 17] = [
-    "std/array",
-    "std/char",
+const MODULES: [&str; 9] = [
     "std/console",
     "std/debug",
-    "std/html",
     "std/http",
     "std/http/fields",
     "std/http/form",
-    "std/list",
-    "std/map",
-    "std/option",
     "std/random",
-    "std/result",
-    "std/set",
-    "std/string",
     "std/testing",
+    "std/text/html",
     "std/uuid",
 ];
 

@@ -24,7 +24,7 @@ pub(pkg) fn whole_of(number: u64) -> Array[usize] {
 pub(pkg) fn text_of(parts: local Array[usize]) -> String {
   let Some(first) = parts.last() else { return "" }
   let rest = parts.take(parts.len() - 1).reverse()
-  let rest = rest.map(fn(part) "${part}".pad_start(digits_each, '0'))
+  let rest = rest.map(fn(part) "${part}".pad_start(digits_each, fill: '0'))
   "${first}${rest.join("")}"
 }
 

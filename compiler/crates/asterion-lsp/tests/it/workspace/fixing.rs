@@ -294,16 +294,16 @@ fn a_private_name_becomes_one_of_the_package() {
 // [PKG-24], [ARC-21]
 #[test]
 fn what_is_not_used_is_removed_or_says_so() {
-    let imports = "import std/encoding\nimport std/list\nimport std/time with ^Clock, Time\n\n\
-                   pub fn at(time: Time) -> Time { time }\n\npub fn none() -> usize { list.len([1].to_list()) }\n";
+    let imports = "import std/core/list\nimport std/encoding\nimport std/time with ^Clock, Time\n\n\
+                   pub fn at(time: Time) -> Time { time }\n\npub fn none() -> usize { list.len([1]) }\n";
     let one = chosen(&World::file(imports), "Remove `Clock` from the imports");
     assert!(
         one.module("shop", "main")
-            .starts_with("import std/encoding\nimport std/list\nimport std/time with Time\n")
+            .starts_with("import std/core/list\nimport std/encoding\nimport std/time with Time\n")
     );
     let all = fixed(imports, "Remove all unused imports");
     assert!(
-        all.starts_with("import std/list\nimport std/time with Time\n\n"),
+        all.starts_with("import std/core/list\nimport std/time with Time\n\n"),
         "{all}"
     );
     let title = "Say with `_` that it is not used";

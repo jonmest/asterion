@@ -1,3 +1,5 @@
+import std/core/list with List
+
 fn map[A, B](items: List[A], change: fn(A) -> B) -> List[B] {
   match items {
     [] => []
@@ -80,8 +82,8 @@ test "lists in lists" {
 test "long lists" { assert(length(count(100000, []), 0) == 100000) }
 
 // panics: first
-// |   expressions/EXP_49_lists.ast:45 in EXP_49_lists.evaluated
-// |   expressions/EXP_49_lists.ast:86 in test "elements come before the rest"
+// |   expressions/EXP_49_lists.ast:47 in EXP_49_lists.evaluated
+// |   expressions/EXP_49_lists.ast:88 in test "elements come before the rest"
 test "elements come before the rest" {
   let _: List[i32] = [evaluated("first"), ..[evaluated("second")]]
 }

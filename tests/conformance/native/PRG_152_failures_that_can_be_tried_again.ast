@@ -244,15 +244,15 @@ test "files" {
 
 test "what is wrong stays wrong" {
   let number: Result[i32, DecodeError] = json.decode("x")
-  assert(says(number.err().to_array()) == ["no"])
-  assert(says(i32.parse("x").err().to_array()) == ["no"])
+  assert(says([number.err().expect("a failure")]) == ["no"])
+  assert(says([i32.parse("x").err().expect("a failure")]) == ["no"])
   assert(says(["no"]) == ["no"])
   assert(says([async.Closed.Closed]) == ["no"])
-  assert(says(Time.parse("x").err().to_array()) == ["no"])
-  assert(says(Uuid.parse("x").err().to_array()) == ["no"])
+  assert(says([Time.parse("x").err().expect("a failure")]) == ["no"])
+  assert(says([Uuid.parse("x").err().expect("a failure")]) == ["no"])
 
   let nobody = { Any.empty() with type_url: "a/Nobody" }
-  assert(says(proto.encode_json(nobody).err().to_array()) == ["no"])
+  assert(says([proto.encode_json(nobody).err().expect("a failure")]) == ["no"])
   assert(says([InspectError.Busy, InspectError.NoTimer]) == ["again", "no"])
   assert(says([TooMany { wait: Duration.seconds(1) }]) == ["again"])
 }

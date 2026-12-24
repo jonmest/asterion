@@ -23,7 +23,7 @@ const FOREIGN: &[(&str, &str)] = &[
     ),
     (
         "len",
-        "how many elements there are is `items.len()`, and `text.char_count()` counts characters",
+        "how many elements there are is `items.len()`, and `text.char_len()` counts characters",
     ),
     ("parseInt", READ),
     ("parseFloat", READ),

@@ -5,7 +5,6 @@ import std/files/disk with Access, Disk
 import std/files/kinds with
   DiskSpace, FileChange, FileEntry, FileError, FileInfo, FileMode, FileProblem, LockKind, Place
 import std/files/trees with Walk, Watch
-import std/map with Map
 
 /// A file that is open.
 type Opened = {

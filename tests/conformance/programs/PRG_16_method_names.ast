@@ -5,7 +5,7 @@ import std/http with Method
 test "the names of the methods" {
   let methods: Array[Method] = [Get, Head, Post, Put, Patch, Delete, Options]
   let names = methods.map(fn(method) "${method}")
-  assert(" ".join(names) == "GET HEAD POST PUT PATCH DELETE OPTIONS")
+  assert(names.join(" ") == "GET HEAD POST PUT PATCH DELETE OPTIONS")
   let request = http.request(Post, "https://example.com/notes")
   assert("${request.method} ${request.url}" == "POST https://example.com/notes")
 }

@@ -95,7 +95,7 @@ fn length(digits: local Array[u8]) -> Option[usize] does Fail[Broken] {
 fn refused(text: String) -> Reply {
   let word = text.split(" ").first().unwrap_or("")
   if word == word.to_upper() && !word.is_empty() {
-    Refused { code: word, message: text.skip(word.char_count()).trim() }
+    Refused { code: word, message: text.skip(word.char_len()).trim() }
   } else {
     Refused { code: "ERR", message: text }
   }

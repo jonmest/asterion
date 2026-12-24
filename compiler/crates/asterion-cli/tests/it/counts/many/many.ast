@@ -22,7 +22,7 @@ fn deep(depth: i32, round: i32, items: Array[String]) -> usize {
     let _sum = big + big
   }
   let position: usize = 99
-  more[position].char_count()
+  more[position].char_len()
 }
 
 // A `handle` whose clause keeps what it was given, around the deep code.

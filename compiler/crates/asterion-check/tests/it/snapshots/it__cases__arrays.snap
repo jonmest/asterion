@@ -2,6 +2,8 @@
 source: crates/asterion-check/tests/it/cases.rs
 expression: "report(include_str!(\"../cases/arrays.txt\"))"
 ---
+import std/core/list with List
+
 fn a(items: Array[i32]) -> i32 { match items { [first, ..rest] => first, [] => 0 } }
 fn b(items: Array[i32]) -> i32 { match items { [] => 0, [_, _, ..] => 1 } }
 fn c(items: Array[i32]) -> i32 { items[1i32] }
@@ -11,13 +13,13 @@ fn f() -> Array[i32] { [1, "a"] }
 fn g(items: Array[i32]) -> Unit { items[0] = 1 }
 fn h() -> List[i32] { let items = [1]; items }
 fn i() -> Unit { let items = []; assert(items.len() == 0) }
-=> main:1 error[EXP-49] `rest`: the rest of an array cannot be a variable, because it would be a copy (write `..` to ignore it, or use a `List`, as in `items.to_list()`)
-=> main:1 warning[ARC-21] `rest`: `rest` is never used; write `_` if that is on purpose
-=> main:2 error[EXP-15] `match items { [] => 0, [_, _, ..] => 1 }`: this `match` does not cover `[_]`
-=> main:3 error[TYP-17] `1i32`: the position should be `usize`, but is `i32` (numbers are never converted on their own) (the conversion is `to_usize()`, which stops the program if the number does not fit; `try_to_usize()` gives `None` there)
-=> main:4 error[EXP-42] `items[0]`: only an `Array` has elements with positions, and this is `List[i32]`
-=> main:5 error[TYP-14] `Array`: `Array` needs the type of its elements, as in `Array[i32]`
-=> main:6 error[TYP-15] `"a"`: this element should be `i32`, but is `String`
-=> main:7 error[EXP-07] `items[0]`: `items` cannot be changed [line 7: write `mut items` to allow it]
-=> main:8 error[TYP-15] `items`: this should be `List[i32]`, but is `Array[i32]` [line 8: the type of the result]
-=> main:9 error[TYP-41] `[]`: the type of this is not known here (hint: write its type after the name, with the right one in place of `_`: `let items: Array[_] = ...`) [line 9: `items` is `Array[_]`, and nothing says what `_` is]
+=> main:3 error[EXP-49] `rest`: the rest of an array cannot be a variable, because it would be a copy (write `..` to ignore it, or use a `List`, as in `List.from_array(items)`)
+=> main:3 warning[ARC-21] `rest`: `rest` is never used; write `_` if that is on purpose
+=> main:4 error[EXP-15] `match items { [] => 0, [_, _, ..] => 1 }`: this `match` does not cover `[_]`
+=> main:5 error[TYP-17] `1i32`: the position should be `usize`, but is `i32` (numbers are never converted on their own) (the conversion is `to_usize()`, which stops the program if the number does not fit; `try_to_usize()` gives `None` there)
+=> main:6 error[EXP-42] `items[0]`: only an `Array` has elements with positions, and this is `List[i32]`
+=> main:7 error[TYP-14] `Array`: `Array` needs the type of its elements, as in `Array[i32]`
+=> main:8 error[TYP-15] `"a"`: this element should be `i32`, but is `String`
+=> main:9 error[EXP-07] `items[0]`: `items` cannot be changed [line 9: write `mut items` to allow it]
+=> main:10 error[TYP-15] `items`: this should be `List[i32]`, but is `Array[i32]` [line 10: the type of the result]
+=> main:11 error[TYP-41] `[]`: the type of this is not known here (hint: write its type after the name, with the right one in place of `_`: `let items: Array[_] = ...`) [line 11: `items` is `Array[_]`, and nothing says what `_` is]

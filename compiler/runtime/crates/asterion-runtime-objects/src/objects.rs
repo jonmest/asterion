@@ -102,9 +102,15 @@ fn check(object: u64) {
     }
 }
 
-/// A new array of `length` elements, which the caller fills in.
+/// The most elements of an array: the place of each one is a number of bytes that fits into an `i32`.
+pub const MOST_ELEMENTS: u64 = 268_435_452;
+
+/// A new array of `length` elements, which the caller fills in. Panics if they are too many (TYP-60).
 #[must_use]
 pub fn new_array(length: u64, kind: Kind) -> u64 {
+    if length > MOST_ELEMENTS {
+        upward::panic("the array is too large");
+    }
     let capacity = u32::try_from(length).unwrap_or(u32::MAX);
     let object = allocate(length.saturating_mul(8).saturating_add(24));
     let shape = Shape {
@@ -454,9 +460,9 @@ fn free(object: u64) {
 mod tests {
     use std::thread;
 
-    use asterion_abi::{COUNT, Kind, MASK, SHAPE, Shape};
+    use asterion_abi::{COUNT, FIELDS, Kind, MASK, SHAPE, Shape, WORD};
 
-    use super::field_offset;
+    use super::{MOST_ELEMENTS, field_offset};
     use super::{alive, allocate, count, drop_reference, hidden, make_static, new_array, release};
     use super::{read_cell, replace_cell, retain, share, swap_cell};
     use crate::checks::{self, Checking};
@@ -477,6 +483,15 @@ mod tests {
             memory::write(object, field_offset(field), value);
         }
         object
+    }
+
+    // [TYP-60]
+    #[test]
+    fn each_element_of_the_largest_array_has_a_place_of_its_own() {
+        let last = MOST_ELEMENTS - 1;
+        let place = i64::try_from(last).map(|last| i64::from(FIELDS) + last * i64::from(WORD));
+        let offset = u32::try_from(last).map(field_offset).map(i64::from);
+        assert_eq!(offset, place);
     }
 
     // [PRG-36]

@@ -3,7 +3,7 @@
 
 use asterion_abi::RuntimeFunction;
 use asterion_core::{
-    BuiltIn, CallHandler, Definition, Effects, ExprId, HttpOperation, Integer, Ty,
+    BuiltIn, Definition, Effects, ExprId, HttpOperation, Integer, RunOperation, Ty,
 };
 
 use crate::code::function::{Lowering, Valued};
@@ -20,10 +20,10 @@ impl Lowering<'_, '_> {
         effects: &Effects,
     ) -> Option<Lowered<Valued>> {
         match (function, arguments) {
-            (BuiltIn::CallHandler(CallHandler::Http), _) => {
+            (BuiltIn::Run(RunOperation::HttpCallHandler), _) => {
                 Some(self.http_call_handler(arguments, effects))
             }
-            (BuiltIn::CallHandler(CallHandler::Grpc), _) => {
+            (BuiltIn::Run(RunOperation::GrpcCallHandler), _) => {
                 Some(self.grpc_call_handler(arguments, effects))
             }
             (BuiltIn::Http(HttpOperation::Asked), _) => {

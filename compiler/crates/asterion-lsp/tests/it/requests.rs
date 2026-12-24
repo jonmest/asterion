@@ -324,8 +324,8 @@ fn inlay_hints_on_a_file_that_does_not_parse_do_not_crash() {
     assert!(answer["result"].is_array(), "{answer}");
 }
 
-const FOLDING: &str = "import std/list
-import std/map
+const FOLDING: &str = "import std/core/list
+import std/core/queue
 
 /// A type that has
 /// two lines of documentation.

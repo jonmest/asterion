@@ -5,7 +5,6 @@ import std/encoding/inner/units with Source, end
 import std/encoding/yaml/block with Around, read_node
 import std/encoding/yaml/space with gap, is_marker, line_end, rest_of_line
 import std/encoding/yaml/tree with Document, Node, Spot, at, column
-import std/map with Map
 
 /// The nodes of all documents.
 pub(pkg) fn read_documents(text: Source) -> Array[Node] does Fail[Wrong] {

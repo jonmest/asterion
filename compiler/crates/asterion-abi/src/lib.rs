@@ -16,8 +16,8 @@ mod table;
 
 pub use image::{HEADER_SIZE, Header, IMAGE_MAGIC, TRAILER_MAGIC, TRAILER_SIZE, Trailer};
 pub use layout::{
-    COUNT, FIELDS, HANDLERS, Kind, LENGTH, MASK, MASKED, NumberType, SHAPE, STATIC, SYSTEM_ASYNC,
-    Shape, WORD, mask_offset, words_of,
+    COUNT, FIELDS, HANDLERS, Kind, LENGTH, MASK, MASKED, NumberType, Order, SHAPE, STATIC,
+    SYSTEM_ASYNC, Shape, WORD, mask_offset, words_of,
 };
 pub use lines::{Line, Lines, Place, write_lines};
 pub use machine::Machine;

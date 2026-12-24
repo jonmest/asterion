@@ -1,3 +1,5 @@
+import std/core/list with List
+
 type Tx = { id: i32, name: String } deriving (Eq)
 type Holder = { tx: Tx, count: i32 } deriving (Eq)
 

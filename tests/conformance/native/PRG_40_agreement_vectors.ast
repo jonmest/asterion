@@ -13,7 +13,9 @@ test "two keys have the secret in common that Project Wycheproof says" {
     }
     let private = keys.private_from_bytes(kind(name), bytes(private))
     let public = keys.public_from_bytes(kind(name), bytes(public))
-    let made = private.zip(public).and_then(fn(both) agreement.shared_secret(both.0, both.1))
+    let made = private.and_then(
+      fn(private) public.and_then(fn(public) agreement.shared_secret(private, public)),
+    )
     assert(made == if secret == "none" { None } else { Some(bytes(secret)) })
   }
 }

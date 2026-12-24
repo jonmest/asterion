@@ -78,7 +78,7 @@ impl Compilation {
         self.library_files.contains(&file)
     }
 
-    /// The path of the module in a file, such as `std/list`, if the file belongs to the standard
+    /// The path of the module in a file, such as `std/core/list`, if the file belongs to the standard
     /// library that the program uses. A library that is itself what was compiled has no such files.
     #[must_use]
     pub fn library_module(&self, file: FileId) -> Option<&str> {

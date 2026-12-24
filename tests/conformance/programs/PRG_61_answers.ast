@@ -1,8 +1,8 @@
 // Answers of every kind, and cookies with safe settings.
 
-import std/html
 import std/http with Cookie, Response
 import std/testing with assert_panics
+import std/text/html
 import std/time with Duration
 
 fn cookie_of(response: Response) -> String {

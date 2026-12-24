@@ -2,22 +2,24 @@
 source: crates/asterion-check/tests/it/cases.rs
 expression: "report(include_str!(\"../cases/deriving.txt\"))"
 ---
+import std/core/list with List
+
 type Plain = { x: i32 }
 type A = { one: i32, two: Plain, three: fn() -> i32 } deriving (Eq)
 type B[T] = | One(T) | Two(List[Plain], Plain) | Three { plain: Plain } deriving (Eq, Ord)
 type C = { x: Unit } deriving (Ord)
 fn f[T](x: B[T]) -> Bool { x == x }
-=> main:2 error[TYP-25] `two`: `Plain` does not implement `Eq`
-=> main:2 error[TYP-25] `three`: it is not possible to compare values of type `fn() -> i32`
-=> main:3 error[TYP-25] `List[Plain]`: `Plain` does not implement `Eq` (so `List[Plain]` does not implement `Eq` either)
-=> main:3 error[TYP-25] `List[Plain]`: `Plain` does not implement `Ord` (so `List[Plain]` does not implement `Ord` either)
-=> main:3 error[TYP-25] `Plain`: `Plain` does not implement `Eq`
-=> main:3 error[TYP-25] `Plain`: `Plain` does not implement `Ord`
-=> main:3 error[TYP-25] `plain`: `Plain` does not implement `Eq`
-=> main:3 error[TYP-25] `plain`: `Plain` does not implement `Ord`
-=> main:4 error[TYP-25] `x`: `Unit` does not implement `Ord`
-=> main:4 error[TYP-36] `Ord`: this also needs an implementation of `Eq` for `C`
-=> main:5 error[TYP-23] `x == x`: `T` does not implement `Eq` (so `B[T]` does not implement `Eq` either) (write `T: Eq` where `T` is declared)
+=> main:4 error[TYP-25] `two`: `Plain` does not implement `Eq`
+=> main:4 error[TYP-25] `three`: it is not possible to compare values of type `fn() -> i32`
+=> main:5 error[TYP-25] `List[Plain]`: `Plain` does not implement `Eq` (so `List[Plain]` does not implement `Eq` either)
+=> main:5 error[TYP-25] `List[Plain]`: `Plain` does not implement `Ord` (so `List[Plain]` does not implement `Ord` either)
+=> main:5 error[TYP-25] `Plain`: `Plain` does not implement `Eq`
+=> main:5 error[TYP-25] `Plain`: `Plain` does not implement `Ord`
+=> main:5 error[TYP-25] `plain`: `Plain` does not implement `Eq`
+=> main:5 error[TYP-25] `plain`: `Plain` does not implement `Ord`
+=> main:6 error[TYP-25] `x`: `Unit` does not implement `Ord`
+=> main:6 error[TYP-36] `Ord`: this also needs an implementation of `Eq` for `C`
+=> main:7 error[TYP-23] `x == x`: `T` does not implement `Eq` (so `B[T]` does not implement `Eq` either) (write `T: Eq` where `T` is declared)
 
 trait Eq { fn same(self) -> Bool }
 trait Show { fn show(self) -> String }
@@ -69,6 +71,8 @@ type D = { x: i32 } deriving (Eq.Ord)
 => main:3 error[TYP-25] `run`: it is not possible to compare values of type `fn() -> Unit does E`
 => main:4 error[TYP-10] `Ord`: a variant is not a type; write the type it belongs to
 
+import std/core/list with List
+
 trait Show { fn show(self) -> String }
 trait Make { fn make() -> Option[Self] }
 trait Each { fn each(self, f: fn(Self) -> Unit) -> Unit }
@@ -89,18 +93,18 @@ opaque type G = G deriving (Show)
 opaque type H = I deriving (Show)
 opaque type I = H deriving (Show)
 opaque type J = { x: i32 } deriving (Show)
-=> main:11 error[MOD-17] `Add`: `Add` cannot be derived, because of its function `add` (it could create values of this type that this module never checked; write `impl Add for ...`, so that the module can check them)
-=> main:11 error[MOD-17] `Make`: `Make` cannot be derived, because of its function `make` (it could create values of this type that this module never checked; write `impl Make for ...`, so that the module can check them)
-=> main:11 error[MOD-17] `Each`: `Each` cannot be derived, because of its function `each` (it could create values of this type that this module never checked; write `impl Each for ...`, so that the module can check them)
-=> main:11 error[MOD-17] `Stop`: `Stop` cannot be derived, because of its function `stop` (it could create values of this type that this module never checked; write `impl Stop for ...`, so that the module can check them)
-=> main:12 error[MOD-17] `Show`: `String` does not implement `Show` (an `opaque` type passes on what the type inside of it has)
-=> main:13 error[MOD-17] `Show`: `String` does not implement `Show` (so `List[String]` does not implement `Show` either) (an `opaque` type passes on what the type inside of it has)
-=> main:14 error[TYP-36] `Sized`: this also needs an implementation of `Show` for `D`
-=> main:15 error[MOD-24] `Missing`: there is no type called `Missing` here (without a `|` this makes `E` another name for an existing type; a type with one variant is written `type E = | Missing`)
-=> main:16 error[MOD-24] `Missing`: there is no trait called `Missing` here
-=> main:16 error[TYP-20] `i32`: this is not a trait
-=> main:16 error[TYP-22] `Show`: `Show` is already implemented for `F`, or for some of these types [line 16: the other implementation]
-=> main:17 error[MOD-17] `Show`: nothing here has the functions of `Show`, because this type only contains itself
-=> main:18 error[MOD-17] `Show`: nothing here has the functions of `Show`, because this type only contains itself
+=> main:13 error[MOD-17] `Add`: `Add` cannot be derived, because of its function `add` (it could create values of this type that this module never checked; write `impl Add for ...`, so that the module can check them)
+=> main:13 error[MOD-17] `Make`: `Make` cannot be derived, because of its function `make` (it could create values of this type that this module never checked; write `impl Make for ...`, so that the module can check them)
+=> main:13 error[MOD-17] `Each`: `Each` cannot be derived, because of its function `each` (it could create values of this type that this module never checked; write `impl Each for ...`, so that the module can check them)
+=> main:13 error[MOD-17] `Stop`: `Stop` cannot be derived, because of its function `stop` (it could create values of this type that this module never checked; write `impl Stop for ...`, so that the module can check them)
+=> main:14 error[MOD-17] `Show`: `String` does not implement `Show` (an `opaque` type passes on what the type inside of it has)
+=> main:15 error[MOD-17] `Show`: `String` does not implement `Show` (so `List[String]` does not implement `Show` either) (an `opaque` type passes on what the type inside of it has)
+=> main:16 error[TYP-36] `Sized`: this also needs an implementation of `Show` for `D`
+=> main:17 error[MOD-24] `Missing`: there is no type called `Missing` here (without a `|` this makes `E` another name for an existing type; a type with one variant is written `type E = | Missing`)
+=> main:18 error[MOD-24] `Missing`: there is no trait called `Missing` here
+=> main:18 error[TYP-20] `i32`: this is not a trait
+=> main:18 error[TYP-22] `Show`: `Show` is already implemented for `F`, or for some of these types [line 18: the other implementation]
 => main:19 error[MOD-17] `Show`: nothing here has the functions of `Show`, because this type only contains itself
-=> main:20 error[TYP-24] `Show`: `Show` cannot be derived (`deriving` writes only `Eq`, `Ord`, `Debug`, `Encode`, `Decode`, `FromRow`, `FromColumn`, `ToRow`, `ToSql`, `Arguments`, `ToAttribute`, `FromAttribute`, and `Arbitrary`, and an `opaque` type around another type passes on the other traits of that type)
+=> main:20 error[MOD-17] `Show`: nothing here has the functions of `Show`, because this type only contains itself
+=> main:21 error[MOD-17] `Show`: nothing here has the functions of `Show`, because this type only contains itself
+=> main:22 error[TYP-24] `Show`: `Show` cannot be derived (`deriving` writes only `Eq`, `Ord`, `Debug`, `Encode`, `Decode`, `FromRow`, `FromColumn`, `ToRow`, `ToSql`, `Arguments`, `ToAttribute`, `FromAttribute`, and `Arbitrary`, and an `opaque` type around another type passes on the other traits of that type)

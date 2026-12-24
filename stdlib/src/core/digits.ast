@@ -10,7 +10,7 @@ pub(pkg) fn without_exponent(text: String) -> String {
   match exponent.strip_prefix("-") {
     // There is one digit before the `.` of a number with an exponent.
     Some(places) => "${sign}0.${"0".repeat(count_of(places) - 1)}${digits}"
-    None => "${sign}${digits.pad_end(count_of(exponent) + 1, '0')}"
+    None => "${sign}${digits.pad_end(count_of(exponent) + 1, fill: '0')}"
   }
 }
 
@@ -24,7 +24,7 @@ fn count_of(digits: String) -> usize {
 pub(pkg) fn rounded_text(text: String, places: usize) -> String {
   let (sign, digits) = without_sign(text)
   let (whole, fraction) = digits.split_once(".").unwrap_or((digits, ""))
-  let kept = "${whole}${fraction.take(places).pad_end(places, '0')}"
+  let kept = "${whole}${fraction.take(places).pad_end(places, fill: '0')}"
   let goes_up = fraction.skip(places).take(1) >= "5"
   let kept = if goes_up { after(kept) } else { kept }
   let sign = if kept.chars().all(fn(digit) digit == '0') { "" } else { sign }

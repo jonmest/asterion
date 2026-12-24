@@ -94,7 +94,7 @@ pub(pkg) fn fitting[T: Decode](
     .map(fn(mistake) (start_of(whole, mistake.path, is_name: false), mistake))
     .concat(unknown.map(fn(mistake) (start_of(whole, mistake.path, is_name: true), mistake)))
 
-  Fail.raise(together(found.sort_by_key(fn(one) one.0).map(fn(one) {
+  Fail.raise(together(found.sort_by(fn(one) one.0).map(fn(one) {
     let (at, mistake) = one
     let { line, column } = window.position(at)
     { mistake with line: Some(line), column: Some(column) }

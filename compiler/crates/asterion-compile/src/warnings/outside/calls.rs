@@ -126,7 +126,8 @@ impl Walk<'_, '_> {
                 | Does::Takes(_)
                 | Does::Measures(_)
                 | Does::Splits(_)
-                | Does::Stops(..) => None,
+                | Does::Stops(..)
+                | Does::Refuses(..) => None,
             });
             let is_closure = matches!(
                 self.code.body.expressions[value.value].content,
@@ -191,7 +192,7 @@ impl Walk<'_, '_> {
                 self.origins
                     .measure(&call.taint(parameter), Step::Call(item, None))
             }
-            Does::Stops(parameter, danger) => {
+            Does::Stops(parameter, danger) | Does::Refuses(parameter, danger) => {
                 if let (Some(item), Some(value)) = (call.item, call.value(parameter)) {
                     let name = self.known.program.symbols.text(item.name);
                     // A function of a trait is called without the name of the trait.
@@ -203,12 +204,13 @@ impl Walk<'_, '_> {
                         return Taint::default();
                     }
                     let start = if is_of_trait { "try" } else { "checked" };
-                    let safe = format!("{start}_{name}");
+                    let has_safe = matches!(does, Does::Stops(..));
+                    let safe = has_safe.then(|| format!("{start}_{name}"));
                     let at = At {
                         operation: call.id,
                         operand: value,
                     };
-                    self.sink(at, &call.taint(parameter), danger, &safe);
+                    self.sink(at, &call.taint(parameter), danger, safe.as_deref());
                 }
                 Taint::default()
             }

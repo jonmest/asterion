@@ -33,7 +33,10 @@ fn answer(request: Request) -> Response {
     "/item" => item(number(request, "position"))
     "/share" => http.response(200, "${12 / number(request, "people").max(1)}")
 
-    "/split" => match "a,b,c".checked_split(request.query("by").unwrap_or("")) {
+    "/split" => match request
+      .query("by")
+      .filter(fn(by) !by.is_empty())
+      .map(fn(by) "a,b,c".split(by)) {
       Some(parts) => http.response(200, "${parts.len()}")
       None => http.response(400, "the separator is empty")
     }

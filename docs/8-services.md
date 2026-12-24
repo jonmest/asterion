@@ -202,7 +202,7 @@ test "an order is found, or there is none" {
 A service can write HTML itself, such as a page for signing in. `html"..."` makes it out of text and values, as `sql"..."` makes a query:
 
 ```ml
-import std/html with Html
+import std/text/html with Html
 import std/http with Request, Response
 
 fn frame(title: String, content: Html) -> Html {

@@ -9,7 +9,6 @@
 import std/encoding with Value
 import std/encoding/json
 import std/http
-import std/map with Map
 import std/net/remote with CallProblem, Versioned
 import std/net/remote/calling with Heard
 import std/page/components
@@ -104,16 +103,16 @@ pub type Change =
 pub fn start(address: String) -> Session {
   Session {
     address,
-    stored: map.new(),
-    cells: map.new(),
-    slots: map.new(),
-    streams: map.new(),
+    stored: Map.new(),
+    cells: Map.new(),
+    slots: Map.new(),
+    streams: Map.new(),
     places: [],
-    named: map.new(),
+    named: Map.new(),
     running: [],
-    keys: map.new(),
+    keys: Map.new(),
     follows: [],
-    wanted: map.new(),
+    wanted: Map.new(),
     log: [],
   }
 }
@@ -361,8 +360,8 @@ fn heard_on(session: Session, stream: String, heard: Heard[Versioned[Value]]) ->
 fn forgot(session: Session, places: Array[String]) -> Session {
   let is_kept = fn(place: String) -> Bool { !places.contains(place) }
   { session with
-    cells: session.cells.filter(fn(place, _) is_kept(place)),
-    slots: session.slots.filter(fn(place, _) is_kept(place)),
+    cells: session.cells.filter(fn((place, _)) is_kept(place)),
+    slots: session.slots.filter(fn((place, _)) is_kept(place)),
   }
 }
 
@@ -388,8 +387,8 @@ pub fn drawn[E](
   let mut parts = [root]
   let mut places: Array[String] = []
   let mut wanted: Array[Wanted] = []
-  let mut named: Map[String, Value] = map.new()
-  let mut keys: Map[String, String] = map.new()
+  let mut named: Map[String, Value] = Map.new()
+  let mut keys: Map[String, String] = Map.new()
   let top = fn() -> String { path.last().unwrap_or(root) }
 
   handle body() {
@@ -466,7 +465,7 @@ pub fn redrawn(session: Session, drawing: Drawing) -> Session {
   let gone = session.places.filter(fn(place) !drawing.places.contains(place))
   let follows = drawing.wanted.filter_map(fn(load) watch(load))
   let remaining = if gone.is_empty() { session } else { applied(session, Forgot(gone)) }
-  let mut wanted: Map[String, String] = map.new()
+  let mut wanted: Map[String, String] = Map.new()
 
   for load in drawing.wanted {
     wanted = wanted.insert(load.place, asked_of(remaining, load))
@@ -554,7 +553,7 @@ pub fn said(change: Change) -> String {
     Focused(label) => "focus ${label}"
     Began(key) => "start ${short_key(key)}"
     Finished(key) => "end ${short_key(key)}"
-    Forgot(places) => "forget ${", ".join(places)}"
+    Forgot(places) => "forget ${places.join(", ")}"
   }
 }
 

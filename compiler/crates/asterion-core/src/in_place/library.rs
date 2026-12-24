@@ -2,7 +2,7 @@
 
 use asterion_span::{ItemId, UnorderedMap, UnorderedSet};
 
-use crate::built_in::BuiltIn;
+use crate::built_in::{BuiltIn, CollectionOperation};
 use crate::in_place::tree::Tree;
 use crate::pattern::Pattern;
 use crate::traits::Used;
@@ -58,6 +58,16 @@ impl Library {
             held: held(function),
             array: *called.arguments.first()?,
         })
+    }
+
+    /// The built-in function that a call runs, and its arguments.
+    pub(super) fn runs<'body>(
+        &self,
+        body: &'body Body,
+        call: ExprId,
+    ) -> Option<(BuiltIn, &'body [ExprId])> {
+        let called = self.called(body, call)?;
+        Some((called.function?, called.arguments))
     }
 
     /// Whether a call only reads the length of its first argument, and that is `read`.
@@ -154,6 +164,26 @@ fn owned(function: BuiltIn) -> Option<BuiltIn> {
         [BuiltIn::ArrayWith, BuiltIn::ArrayWithOwned],
         [BuiltIn::ArrayConcat, BuiltIn::ArrayConcatOwned],
         [BuiltIn::ArrayTake, BuiltIn::ArrayTakeOwned],
+        [
+            BuiltIn::Collection(CollectionOperation::TextAppend),
+            BuiltIn::Collection(CollectionOperation::TextAppendOwned),
+        ],
+        [
+            BuiltIn::Collection(CollectionOperation::ArrayInsert),
+            BuiltIn::Collection(CollectionOperation::ArrayInsertOwned),
+        ],
+        [
+            BuiltIn::Collection(CollectionOperation::ArrayRemove),
+            BuiltIn::Collection(CollectionOperation::ArrayRemoveOwned),
+        ],
+        [
+            BuiltIn::Collection(CollectionOperation::MapPut),
+            BuiltIn::Collection(CollectionOperation::MapPutOwned),
+        ],
+        [
+            BuiltIn::Collection(CollectionOperation::MapWithout),
+            BuiltIn::Collection(CollectionOperation::MapWithoutOwned),
+        ],
     ];
     let found = pairs.into_iter().find(|[copying, _]| *copying == function);
     found.map(|[_, owned]| owned)
@@ -174,7 +204,17 @@ fn held(function: BuiltIn) -> Option<BuiltIn> {
 /// Whether a built-in function only reads from an array that is its first argument, and keeps
 /// nothing.
 fn only_reads(function: BuiltIn) -> bool {
-    matches!(function, BuiltIn::ArrayElement | BuiltIn::ArrayLength)
+    matches!(
+        function,
+        BuiltIn::ArrayElement
+            | BuiltIn::ArrayLength
+            | BuiltIn::Collection(
+                CollectionOperation::MapFind
+                    | CollectionOperation::MapValue
+                    | CollectionOperation::MapLeaf
+                    | CollectionOperation::MapNextLeaf
+            )
+    )
 }
 
 /// The functions that only read elements or the length of their first parameter. One that passes

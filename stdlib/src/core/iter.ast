@@ -1,5 +1,4 @@
-/// What a loop can go through: `Iter`, for arrays and lists, and with what it gives all of them, such as
-/// `map` and `find`. Ranges, maps, and sets have it as well.
+/// What a loop can go through, and what all of that has, such as `map` and `find`.
 ///
 /// ```ml
 /// type Countdown = { from: i32 }
@@ -17,11 +16,12 @@
 /// assert(countdown.map(fn(number) number * 2) == [6, 4, 2])
 /// assert(countdown.sum() == 6 && countdown.max() == Some(3))
 /// ```
-
-import std/list with List
+///
+/// Arrays, lists, queues, maps, sets, and ranges have it, and each type with an `impl Iter`. A map gives
+/// pairs of a key and its value. The results are arrays; `Map.filter` and `Set.filter` give their own
+/// kind.
 
 extern "intrinsic" {
-  fn array_from_list[T](items: local List[T]) -> Array[T] does ()
   fn array_grow[T](items: Array[T], item: T) -> Array[T] does ()
 }
 
@@ -39,13 +39,14 @@ pub(pkg) trait Iter {
   fn next(local self, state: Self.State) -> Option[(Self.Item, Self.State)]
 
   /// An array of the elements.
+  /// also: entries, items, pairs, to_vec, to_list
   ///
   /// ```ml
   /// assert((0..3).to_array() == [0, 1, 2])
   /// ```
   fn to_array(local self) -> Array[Self.Item] {
     // Nobody else has `result` before it is returned, so it can grow in place.
-    let mut result: Array[Self.Item] = array_from_list([])
+    let mut result: Array[Self.Item] = []
     for item in self { result = array_grow(result, item) }
     result
   }
@@ -57,7 +58,7 @@ pub(pkg) trait Iter {
   /// assert([1, 2, 3].map(fn(number) number * 2) == [2, 4, 6])
   /// ```
   fn map[B, E](local self, change: fn(Self.Item) -> B does E) -> Array[B] does E {
-    let mut result: Array[B] = array_from_list([])
+    let mut result: Array[B] = []
     for item in self { result = array_grow(result, change(item)) }
     result
   }
@@ -69,7 +70,7 @@ pub(pkg) trait Iter {
   /// assert([1, 2, 3, 4].filter(fn(number) number % 2 == 0) == [2, 4])
   /// ```
   fn filter[E](local self, condition: fn(Self.Item) -> Bool does E) -> Array[Self.Item] does E {
-    let mut result: Array[Self.Item] = array_from_list([])
+    let mut result: Array[Self.Item] = []
     for item in self {
       if condition(item) {
         result = array_grow(result, item)
@@ -85,7 +86,7 @@ pub(pkg) trait Iter {
   /// assert(["1", "x", "3"].filter_map(fn(text) i32.parse(text).ok()) == [1, 3])
   /// ```
   fn filter_map[B, E](local self, change: fn(Self.Item) -> Option[B] does E) -> Array[B] does E {
-    let mut result: Array[B] = array_from_list([])
+    let mut result: Array[B] = []
     for item in self {
       if let Some(value) = change(item) {
         result = array_grow(result, value)
@@ -101,7 +102,7 @@ pub(pkg) trait Iter {
   /// assert(["a b", "c"].flat_map(fn(line) line.split(" ")) == ["a", "b", "c"])
   /// ```
   fn flat_map[B, E](local self, change: fn(Self.Item) -> Array[B] does E) -> Array[B] does E {
-    let mut result: Array[B] = array_from_list([])
+    let mut result: Array[B] = []
     for item in self {
       for value in change(item) { result = array_grow(result, value) }
     }
@@ -109,6 +110,8 @@ pub(pkg) trait Iter {
   }
 
   /// Combines all elements into one value. It begins with `start`, and adds one element at a time.
+  /// An array that `combine` adds to is copied for each element: `map` and `filter` make arrays, and a
+  /// loop with `push`.
   /// also: reduce, foldl, inject, aggregate
   ///
   /// ```ml
@@ -121,6 +124,7 @@ pub(pkg) trait Iter {
   }
 
   /// The first element for which `condition` is true, or `None` if none fits.
+  /// also: detect
   ///
   /// ```ml
   /// assert([3, 8, 9].find(fn(number) number > 5) == Some(8))
@@ -175,26 +179,6 @@ pub(pkg) trait Iter {
       if condition(item) { total += 1 }
     }
     total
-  }
-}
-
-/// The state is the rest of the list.
-impl[T] Iter for List[T] {
-  type Item = T
-  type State = List[T]
-
-  fn start(self) -> List[T] {
-    match self {
-      [] => []
-      [first, ..rest] => [first, ..rest]
-    }
-  }
-
-  fn next(self, state: List[T]) -> Option[(T, List[T])] {
-    match state {
-      [] => None
-      [first, ..rest] => Some((first, rest))
-    }
   }
 }
 

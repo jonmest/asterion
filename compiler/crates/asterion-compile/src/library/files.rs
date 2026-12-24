@@ -15,7 +15,7 @@ pub fn library() -> impl Iterator<Item = (&'static str, &'static str)> {
     [("prelude", PRELUDE)].into_iter().chain(modules)
 }
 
-/// The path of the file of a module of the standard library: `std/list.ast` for `std/list`, and
+/// The path of the file of a module of the standard library: `std/core/list.ast` for `std/core/list`, and
 /// `std/encoding/yaml/lib.ast` for `std/encoding/yaml`, which is a folder.
 #[must_use]
 pub fn library_path(module: &str) -> String {

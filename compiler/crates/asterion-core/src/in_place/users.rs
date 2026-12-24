@@ -6,7 +6,7 @@
 //! array to a function that reads elements while other code runs. Clauses of handlers and closures
 //! can change a variable from outside, so a call or an operation in between can do it.
 
-use crate::built_in::BuiltIn;
+use crate::built_in::{BuiltIn, CollectionOperation};
 use crate::in_place::library::Library;
 use crate::in_place::tree::{self, Link, Reach, Tree};
 use crate::tree::{Body, Effects, Expr, ExprId, VariableId};
@@ -138,10 +138,11 @@ impl Region<'_> {
         let calls = matches!(
             function,
             BuiltIn::ArraySortBy
+                | BuiltIn::Collection(
+                    CollectionOperation::ArrayPlaces | CollectionOperation::MapFind
+                )
                 | BuiltIn::Async(_)
-                | BuiltIn::CallHandler(_)
-                | BuiltIn::CatchPanic
-                | BuiltIn::WithSystem
+                | BuiltIn::Run(_)
         );
         match self.changers {
             Changers::Block => false,

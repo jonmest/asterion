@@ -1,3 +1,5 @@
+import std/core/list with List
+
 fn first_or[T](items: Array[T], other: T) -> T {
   if items.len() == 0 { other } else { items[0] }
 }
@@ -8,9 +10,9 @@ test "functions of arrays" {
   assert(items.filter(fn(item) item % 2 == 0) == [2, 4])
   assert(items.fold("", fn(text, item) "${text}${item}") == "1234")
   let list: List[i32] = [1, 2, 3, 4]
-  assert(items.to_list() == list && list.to_array() == items)
+  assert(List.from_array(items) == list && list.to_array() == items)
   let empty: Array[i32] = []
-  assert(empty.map(fn(item) item + 1) == empty && empty.to_list().to_array().len() == 0)
+  assert(empty.map(fn(item) item + 1) == empty && List.from_array(empty).to_array().len() == 0)
   assert(first_or(empty, 7) == 7 && first_or(["a"], "b") == "a")
 }
 

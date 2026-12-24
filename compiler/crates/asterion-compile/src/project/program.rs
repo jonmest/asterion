@@ -344,7 +344,10 @@ impl Project<'_> {
         };
         found.extend(lowered.found);
         program.known = known::find(&program, context);
-        let program = program.with_functions_for_types().with_ordered_values();
+        let program = program
+            .with_functions_for_types()
+            .with_loops_over_leaves()
+            .with_ordered_values();
         let changed = program.arrays_changed_in_place();
         let is_test_file = |file| whole.known.program.modules.is_test_file(file);
         found.push(copies::warnings(

@@ -182,6 +182,8 @@ fn same(order: Order) -> Bool {
   a.total == b.total && b.total == c.total
 }
 ----
+import std/core/list with List
+
 fn map[A, B](items: List[A], change: fn(A) -> B) -> List[B] {
   match items {
     [] => []
@@ -229,6 +231,8 @@ fn other(text: String) -> i32 does Fail[String] {
 fn nested(text: String) -> Result[Result[i32, i32], String] { attempt { attempt { both(text)? }? } }
 fn order() -> i32 does Fail[i32], Fail[String] { both("a")? }
 ----
+import std/core/list with List
+
 fn map[A, B, E](items: List[A], change: fn(A) -> B does E) -> List[B] does E {
   match items { [] => [], [first, ..rest] => [change(first), ..map(rest, change)] }
 }
@@ -254,7 +258,7 @@ fn raised() -> i32 does Fail[i64] { raise(1) }
 ----
 fn check(n: i32) -> i32 does Fail[String] { if n == 0 { Fail.raise("zero") } else { n } }
 fn several() -> Unit {
-  let checks: List[fn(i32) -> i32 does (Fail[String], Fail[i32])] = [check, fn(n) Fail.raise(n), fn(n) n]
+  let checks: Array[fn(i32) -> i32 does (Fail[String], Fail[i32])] = [check, fn(n) Fail.raise(n), fn(n) n]
   let _ = checks
 }
 fn forever[E](f: fn() -> i32 does E) -> i32 does E { forever(f) + forever(fn() f()) }

@@ -2,9 +2,12 @@
 //! standard library.
 
 mod known;
+mod loops;
+mod maps;
 mod used;
 mod values;
 
-pub use known::{Collection, Known, Walk, Walked};
+pub use known::{Collection, Known, OrderOf, Walk, Walked};
+pub use loops::ForLoop;
 pub(crate) use used::Search;
 pub use used::{Entry, Reach, ReachedFrom};

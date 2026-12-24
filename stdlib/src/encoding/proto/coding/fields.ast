@@ -20,7 +20,7 @@ pub(pkg) fn new(all: Array[Field], depth: u32) -> Fields {
   let in_order = if is_in_order(all) {
     all
   } else {
-    all.sort_by_key(fn(field) field.number)
+    all.sort_by(fn(field) field.number)
   }
   Fields { all, in_order, unknown: [], depth }
 }

@@ -1,4 +1,5 @@
 import std/async with Async
+import std/core/list with List
 import std/time with Duration, Time, Zone
 
 effect Log {
@@ -112,13 +113,13 @@ test "closures of such an implementation wait when the row waits" {
 
 test "derived implementations need nothing from a row parameter" {
   let (a, b) = (writing("a"), writing("b"))
-  let plan = Plan { first: Work(a), rest: [b].to_list() }
-  assert(plan == Plan { first: Work(a), rest: [b].to_list() })
-  assert(plan != Plan { first: Wait(1), rest: [b].to_list() })
+  let plan = Plan { first: Work(a), rest: List.from_array([b]) }
+  assert(plan == Plan { first: Work(a), rest: List.from_array([b]) })
+  assert(plan != Plan { first: Wait(1), rest: List.from_array([b]) })
   assert(Wait(5) < Work(a))
   assert(Work(a) < Work(b))
   assert(Debug.debug(plan) == "Plan { first: Work(Job(a)), rest: [Job(b)] }")
-  let steps = Steps([Work(a), Wait(2)].to_list())
+  let steps = Steps(List.from_array([Work(a), Wait(2)]))
   assert(Debug.debug(steps) == "[Work(Job(a)), Wait(2)]")
 }
 

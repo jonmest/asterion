@@ -2,10 +2,8 @@
 // names itself: [PRG-20], [PRG-21], [TYP-26].
 
 import std/http with Request, Response
-import std/map with Map
 import std/net/remote with Api
 import std/net/remote/calling
-import std/set with Set
 
 type Color = Red | Green deriving (Eq, Ord, Debug, Codec)
 

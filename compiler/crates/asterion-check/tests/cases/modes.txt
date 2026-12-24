@@ -1,3 +1,5 @@
+import std/core/list with List
+
 type Tx = { id: i32 } deriving (Eq)
 type Holder = { tx: Tx }
 fn keep(tx: Tx) -> i32 { tx.id }
@@ -48,6 +50,8 @@ fn alias_kept(make: kept Handler) -> Handler { make }
 fn of_parameter[T](make: T) -> T { make }
 fn uses_parameter(make: fn() -> i32) -> i32 { (of_parameter(make))() }
 ----
+import std/core/list with List
+
 type Button = { on_click: fn() -> i32 }
 fn button(on_click: kept fn() -> i32) -> Button { Button { on_click } }
 fn shared() -> fn() -> i32 { let mut count = 0; fn() { count = count + 1; count } }
@@ -82,6 +86,8 @@ fn value_through_return(tx: local Tx) -> Tx {
   handle { let _ = Take.take(); tx } { Take.take() => resume(Tx { id: 1 }), return value => value }
 }
 ----
+import std/core/list with List
+
 type Tx = { id: i32 }
 trait Runner { fn run(self, body: fn() -> i32) -> i32 }
 trait Keeper { fn keep(self, body: kept fn() -> i32) -> i32 }
@@ -102,6 +108,8 @@ fn annotated() -> i32 { ordinary(fn(tx: local Tx) load(tx)) + transaction(fn(tx:
 fn shown(keeps: fn(kept fn() -> i32) -> i32) -> i32 { keeps }
 fn in_list(all: List[fn(local Tx) -> i32]) -> List[fn(Tx) -> i32] { all }
 ----
+import std/core/list with List
+
 type Tx = { id: i32 }
 fn result(tx: Tx) -> local Tx { tx }
 type Wrong = { tx: local Tx, make: kept fn() -> i32 }
@@ -164,6 +172,8 @@ fn wrong(items: local Array[String]) -> Array[String] {
   stored
 }
 ----
+import std/core/list with List
+
 fn outer(items: local Array[String]) -> String {
   let mut saved = ""
   for item in items { saved = item }
@@ -211,6 +221,8 @@ fn insert_item(names: local Set[String], item: local String) -> Set[String] {
   names.insert(item)
 }
 ----
+import std/core/list with List
+
 type Tx = { id: i32 }
 fn from_if(tx: local Option[Tx]) -> Option[Tx] {
   if let whole @ Some(_) = tx { whole } else { None }

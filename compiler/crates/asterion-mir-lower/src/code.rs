@@ -6,6 +6,7 @@ pub(crate) mod children;
 pub(crate) mod closures;
 pub(crate) mod expressions;
 pub(crate) mod function;
+pub(crate) mod maps;
 pub(crate) mod names;
 pub(crate) mod places;
 pub(crate) mod rounds;

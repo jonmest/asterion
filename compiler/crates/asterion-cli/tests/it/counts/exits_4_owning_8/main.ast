@@ -15,14 +15,14 @@ fn work(t: String) -> usize does Stop {
   sum = sum + Stop.stop(1)
   sum = sum + Stop.stop(2)
   sum = sum + Stop.stop(3)
-  sum = sum + t0.char_count()
-  sum = sum + t1.char_count()
-  sum = sum + t2.char_count()
-  sum = sum + t3.char_count()
-  sum = sum + t4.char_count()
-  sum = sum + t5.char_count()
-  sum = sum + t6.char_count()
-  sum = sum + t7.char_count()
+  sum = sum + t0.char_len()
+  sum = sum + t1.char_len()
+  sum = sum + t2.char_len()
+  sum = sum + t3.char_len()
+  sum = sum + t4.char_len()
+  sum = sum + t5.char_len()
+  sum = sum + t6.char_len()
+  sum = sum + t7.char_len()
   sum
 }
 

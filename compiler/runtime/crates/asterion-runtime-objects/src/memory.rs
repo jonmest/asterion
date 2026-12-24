@@ -79,14 +79,30 @@ pub fn copy_at(object: u64, at: usize, bytes: &[u8]) {
     unsafe { ptr::copy_nonoverlapping(bytes.as_ptr(), start, bytes.len()) }
 }
 
+/// What is moved at once inside of an object.
+type Block = [u8; 64];
+
 /// Copies `length` bytes inside `object` from `from` to `to`, which may overlap.
 pub fn copy_within(object: u64, from: usize, to: usize, length: usize) {
     let from = u64::try_from(from).unwrap_or(u64::MAX);
     let to = u64::try_from(to).unwrap_or(u64::MAX);
     let source = pointer::<u8>(object.wrapping_add(from));
     let target = pointer::<u8>(object.wrapping_add(to));
+    let mut left = length;
+    if from < to && to - from < u64::try_from(length).unwrap_or(u64::MAX) {
+        // The `memmove` of musl goes backwards one word at a time, which takes ten times as long.
+        while let Some(before) = left.checked_sub(size_of::<Block>()) {
+            left = before;
+            let start = source.wrapping_add(left).cast::<Block>();
+            // SAFETY: the block lies within the object the caller owns, and nothing written so far is in it.
+            let block = unsafe { start.read_unaligned() };
+            let place = target.wrapping_add(left).cast::<Block>();
+            // SAFETY: the same for the target. What this covers of the source was read already.
+            unsafe { place.write_unaligned(block) }
+        }
+    }
     // SAFETY: both ranges lie within the object the caller owns, and `copy` handles overlap.
-    unsafe { ptr::copy(source, target, length) }
+    unsafe { ptr::copy(source, target, left) }
 }
 
 /// Overwrites the `length` bytes from `object` with `byte`.

@@ -1,0 +1,118 @@
+/// Lists, whose first element is taken off and put on without a copy.
+///
+/// ```ml
+/// import std/core/list with List
+///
+/// fn depth(open: List[Char], text: List[Char]) -> usize {
+///   match text {
+///     [] => open.len()
+///     ['(', ..rest] => depth(['(', ..open], rest)
+///     [_, ..rest] => depth(open, rest)
+///   }
+/// }
+///
+/// assert(depth([], List.from_array("a(b(c".chars())) == 2)
+/// ```
+///
+/// `List` is for a function that takes a value apart from its front, as above, and for a stack whose
+/// older states stay. Everything else is easier and faster with an `Array`: `to_array` makes one.
+
+import std/debug
+
+/// Elements that are linked one to the next. It has also what `Iter` gives.
+/// also: LinkedList, Stack
+pub opaque type List[T] =
+  | Empty
+  | Link(T, List[T])
+
+/// The elements of an array.
+/// also: to_list, from_list
+pub fn from_array[T](items: local Array[T]) -> List[T] {
+  let mut list: List[T] = []
+  let mut position = items.len()
+  while position > 0 {
+    position -= 1
+    list = [items[position], ..list]
+  }
+  list
+}
+
+/// How many elements there are. It counts them each time.
+/// also: length, size
+pub fn len[T](list: local List[T]) -> usize {
+  list.fold(0, fn(count, _) count + 1)
+}
+
+/// Whether there are no elements.
+pub fn is_empty[T](list: local List[T]) -> Bool {
+  match list {
+    [] => true
+    [_, ..] => false
+  }
+}
+
+/// The first element, or `None` if there is none.
+/// also: head, peek
+pub fn first[T](list: local List[T]) -> Option[T] {
+  match list {
+    [] => None
+    [first, ..] => Some(first)
+  }
+}
+
+/// The elements after the first one, or none if there is none.
+/// also: tail, pop
+pub fn rest[T](list: local List[T]) -> List[T] {
+  match list {
+    [] => []
+    [_, ..rest] => rest
+  }
+}
+
+/// The elements from the last one to the first.
+pub fn reverse[T](list: local List[T]) -> List[T] {
+  list.fold(List.from_array([]), fn(result, item) [item, ..result])
+}
+
+/// The state is the rest of the list.
+impl[T] Iter for List[T] {
+  type Item = T
+  type State = List[T]
+
+  fn start(self) -> List[T] {
+    match self {
+      [] => []
+      [first, ..rest] => [first, ..rest]
+    }
+  }
+
+  fn next(self, state: List[T]) -> Option[(T, List[T])] {
+    match state {
+      [] => None
+      [first, ..rest] => Some((first, rest))
+    }
+  }
+}
+
+impl[T: Eq] Eq for List[T] {
+  fn eq(self, other: Self) -> Bool {
+    self.to_array() == other.to_array()
+  }
+}
+
+/// The first elements that differ decide. A list comes before all longer ones that start with it.
+impl[T: Ord] Ord for List[T] {
+  fn compare(self, other: Self) -> Ordering {
+    Ord.compare(self.to_array(), other.to_array())
+  }
+}
+
+/// The code that makes the list where one is expected, such as `[1, 2]`.
+impl[T: Debug] Debug for List[T] {
+  fn debug(self) -> String {
+    Debug.debug(self.to_array())
+  }
+  fn debug_parts(self) -> debug.DebugParts {
+    Debug.debug_parts(self.to_array())
+  }
+}

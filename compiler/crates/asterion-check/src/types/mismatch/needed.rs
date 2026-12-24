@@ -386,10 +386,15 @@ impl Checker<'_, '_> {
                 let message = format!("this is `{ty}`, and all elements need the same type");
                 report.label(self.place(self.node(id)), message)
             }
-            Because::Rest => report.note("`..` adds the elements of a list"),
+            Because::Rest => report.note(
+                "`..` adds the elements of a list; those of an array come with `[1].concat(items)`",
+            ),
             Because::Left(id) | Because::Assigned(id) => {
                 let ty = self.writer().text(want.ty);
-                report.label(self.place(self.node(id)), format!("this is `{ty}`"))
+                let report = report.label(self.place(self.node(id)), format!("this is `{ty}`"));
+                let is_compared = matches!(want.because, Because::Left(_));
+                let advice = self.advice_for_wrapped(want.ty).filter(|_| is_compared);
+                advice.into_iter().fold(report, Report::note)
             }
             Because::NoElse => report.note("an `if` without `else` has no value"),
             Because::Statement => {

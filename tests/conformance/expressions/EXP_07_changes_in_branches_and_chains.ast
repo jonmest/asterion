@@ -1,0 +1,278 @@
+import std/testing with assert_panics
+
+type Row = { id: usize, items: Array[i32], name: String }
+
+fn failing(number: i32) -> i32 {
+  if number > 1 { panic("too much") }
+  number
+}
+
+fn grown(count: i32) -> Array[i32] {
+  let mut items: Array[i32] = []
+  for number in 0..count {
+    items = if number % 3 == 0 {
+      items.push(number).push(-number)
+    } else if number % 3 == 1 {
+      let last = items.last().unwrap_or(0)
+      items.skip_last(1).push(last * 2).concat(items.take(1))
+    } else {
+      items
+    }
+  }
+
+  items
+}
+
+test "a value of several branches and changes is that of the code" {
+  assert(grown(5) == [0, 0, 0, 3, -6, 0])
+}
+
+test "who has the old array keeps it" {
+  let mut items = [1, 2, 3]
+  let mut kept: Array[Array[i32]] = []
+
+  for number in 0..4 {
+    kept = kept.push(items)
+    items = items.push(number).push(number)
+    if number == 1 {
+      kept = kept.push(items)
+    }
+    items = match number {
+      0 => items.skip_last(2).push(9)
+      1 => items
+      _ => items.take(2).push(8).push(items[0] + 6)
+    }
+  }
+
+  assert(items == [1, 2, 8, 7])
+  assert(kept[0] == [1, 2, 3] && kept[1] == [1, 2, 3, 9] && kept[2] == [1, 2, 3, 9, 1, 1])
+  assert(kept[3] == [1, 2, 3, 9, 1, 1] && kept[4] == [1, 2, 8, 7])
+}
+
+test "what is added can be the array itself" {
+  let mut items = [1, 2]
+  items = items.push(items.len().to_i32()).concat(items).push(items[0])
+  assert(items == [1, 2, 2, 1, 2, 1])
+  items = items.take(1).concat(items)
+  assert(items == [1, 1, 2, 2, 1, 2, 1])
+}
+
+test "nothing is changed if what is added panics" {
+  let mut items = [1]
+  let mut row = Row { id: 1, items: [1], name: "a" }
+  assert(assert_panics(fn() { items = items.push(1).push(failing(2)) }).contains("too much"))
+  assert(assert_panics(fn() { items = items.skip_last(1).push(failing(2)) }).contains("too much"))
+
+  assert(
+    assert_panics(fn() {
+      items = if items.len() == 1 { items.push(1).push(failing(2)) } else { [] }
+    }).contains("too much"),
+  )
+
+  assert(
+    assert_panics(fn() { row.items = row.items.push(1).push(failing(2)) }).contains("too much"),
+  )
+
+  assert(items == [1] && row.items == [1])
+}
+
+test "a branch can leave the loop, and code can run after a branch" {
+  let mut items: Array[i32] = []
+  for number in 0..10 {
+    items = if number == 3 { break } else { items.push(number) }
+  }
+
+  assert(items == [0, 1, 2])
+
+  let mut log: Array[String] = []
+  let mut text = ""
+
+  text = {
+    defer { log = log.push("${text}!") }
+    "${text}a"
+  }
+
+  assert(text == "a" && log == ["!"])
+  for number in 0..3 {
+    text = if number == 1 { text } else { "${text}${number}" }
+  }
+
+  assert(text == "a02")
+}
+
+test "records and maps in branches" {
+  let mut row = Row { id: 0, items: [], name: "" }
+  let first = row
+  let mut counts: Map[i32, i32] = Map.new()
+
+  for number in 0..4 {
+    row = if number % 2 == 0 {
+      { row with
+        items: row.items.push(number).push(number),
+        name: "${row.name}${number}",
+      }
+    } else {
+      row
+    }
+
+    row.items = row.items.push(5).push(6)
+    counts = if number < 2 {
+      counts.insert(number, 1).insert(7, number)
+    } else {
+      counts.remove(0)
+    }
+  }
+
+  assert(row.items == [0, 0, 5, 6, 5, 6, 2, 2, 5, 6, 5, 6] && row.name == "02")
+  assert(first.items == [] && counts.to_array() == [(1, 1), (7, 1)])
+}
+
+type Seen = {
+  words: Map[String, i32],
+  ids: Set[i32],
+  text: String,
+  count: i32,
+} deriving (Eq, Debug)
+
+type Around = { seen: Seen, name: String } deriving (Eq, Debug)
+
+test "a record stays as it was if another of its fields fails" {
+  let words = Map.from_array([("a", 1)])
+  let mut seen = Seen { words, ids: Set.from_array([1]), text: "a", count: 1 }
+  let mut around = Around { seen, name: "a" }
+
+  // The variables have their values for themselves after this.
+  for number in 2..4 {
+    seen = { seen with
+      words: seen.words.insert("b", number),
+      ids: seen.ids.insert(number),
+      text: "${seen.text}b",
+      count: seen.count + failing(1),
+    }
+    around.seen = { around.seen with
+      text: "${around.seen.text}b",
+      ids: around.seen.ids.remove(1),
+    }
+  }
+
+  let (before, before_around) = (seen.debug(), around.debug())
+  let is_same = fn() seen.debug() == before && around.debug() == before_around
+  let fails = fn(step: fn() -> Unit) assert_panics(step).contains("too much")
+
+  assert(
+    fails(fn() {
+      seen = { seen with words: seen.words.insert("c", 9), count: failing(2) }
+    })
+      && is_same(),
+  )
+
+  assert(
+    fails(fn() {
+      seen = { seen with words: seen.words.remove("a"), count: failing(2) }
+    })
+      && is_same(),
+  )
+
+  assert(
+    fails(fn() {
+      seen = { seen with ids: seen.ids.insert(9), text: "${failing(2)}" }
+    })
+      && is_same(),
+  )
+
+  assert(fails(fn() { seen = { seen with text: "${seen.text}c", count: failing(2) } }) && is_same())
+
+  assert(fails(fn() { seen = { seen with count: failing(2), text: "${seen.text}c" } }) && is_same())
+
+  assert(
+    fails(fn() {
+      seen = { seen with
+        words: seen.words.update("a", fn(_) failing(2)),
+        text: "${seen.text}c",
+      }
+    })
+      && is_same(),
+  )
+
+  assert(
+    fails(fn() {
+      around.seen = { around.seen with text: "${around.seen.text}c", count: failing(2) }
+    })
+      && is_same(),
+  )
+
+  assert(
+    fails(fn() {
+      around = { around with
+        seen: { around.seen with ids: around.seen.ids.insert(7) },
+        name: "${failing(2)}",
+      }
+    })
+      && is_same(),
+  )
+
+  assert(seen.words.get("b") == Some(3) && seen.ids.len() == 3 && seen.text == "abb")
+  assert(around.seen.text == "abb" && words.len() == 1)
+}
+
+test "what is read before the arguments run is what it was then" {
+  let mut one = Set.from_array([1])
+  let mut other = Set.from_array([5])
+
+  one = other.insert({
+    other = other.insert(7)
+    2
+  })
+
+  assert(one.to_array() == [2, 5] && other.to_array() == [5, 7])
+
+  let mut words = Map.from_array([(1, "a")])
+  let mut more = words
+
+  words = more.insert_with(
+    1,
+    {
+      more = more.remove(1)
+      "b"
+    },
+    fn(old, new) "${old}${new}",
+  )
+
+  assert(words.get(1) == Some("ab") && more.is_empty())
+
+  let mut seen = Seen { words: Map.new(), ids: Set.from_array([1]), text: "a", count: 1 }
+  let mut before = seen
+  let mut count = 1
+
+  seen = { before with
+    ids: seen.ids.insert({
+      before.text = "b"
+      2
+    }),
+  }
+
+  assert(seen.text == "a" && before.text == "b" && seen.ids.len() == 2)
+
+  seen = { seen with
+    count,
+    ids: seen.ids.insert({
+      count = 9
+      3
+    }),
+  }
+
+  assert(seen.count == 1 && count == 9 && seen.ids.len() == 3)
+
+  seen = Seen {
+    words: seen.words.insert("a", count),
+    ids: seen.ids,
+    text: before.text,
+    count: {
+      count = 3
+      before.text = "c"
+      count
+    },
+  }
+
+  assert(seen.words.get("a") == Some(9) && seen.text == "b" && seen.count == 3)
+}

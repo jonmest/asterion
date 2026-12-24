@@ -1,7 +1,6 @@
 /// The names of an object that is read, to find one that is there twice.
 
 import std/encoding/value with Value
-import std/set with Set
 
 /// The names in a set, once there are many. Until then a new name is compared with those before.
 pub(pkg) type Names = { all: Set[String], is_set: Bool }

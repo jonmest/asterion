@@ -6,15 +6,10 @@ std/args.parse_with: a `parse` says why it fails
 std/args: it begins without an example
 std/args: it is in none of the folders of the library
 std/args: the file has more than 500 lines
-std/array: it begins without an example
-std/array: it is in none of the folders of the library
-std/array: the file has more than 500 lines
 std/aws.Source: another module has a type of this name
 std/aws.with_keys: what runs a block has no `with_` in its name
 std/aws: it begins without an example
 std/aws: it is in none of the folders of the library
-std/char: it begins without an example
-std/char: it is in none of the folders of the library
 std/compress/zip.Entry: another module has a type of this name
 std/compress/zip: it begins without an example
 std/compress/zip: it is in none of the folders of the library
@@ -143,10 +138,7 @@ std/files: it is in none of the folders of the library
 std/files: the file has more than 500 lines
 std/foreign: it begins without an example
 std/foreign: it is in none of the folders of the library
-std/html.Html: another module has a type of this name
-std/html.Part: another module has a type of this name
-std/html: another module ends with the same word
-std/html: it is in none of the folders of the library
+
 std/http.HttpParts.answer: a function has the name of this operation
 std/http.HttpParts.send: a function has the name of this operation
 std/http.HttpParts.write: a function has the name of this operation
@@ -190,9 +182,6 @@ std/http: it is in none of the folders of the library
 std/http: the file has more than 500 lines
 std/inspect: it begins without an example
 std/inspect: it is in none of the folders of the library
-std/list: it begins without an example
-std/list: it is in none of the folders of the library
-std/list: the file has more than 500 lines
 std/log.Entry: another module has a type of this name
 std/log.Field: another module has a type of this name
 std/log.Log: another module has a type of this name
@@ -200,9 +189,6 @@ std/log.Shape: another module has a type of this name
 std/log.with_fields: what runs a block has no `with_` in its name
 std/log: it begins without an example
 std/log: it is in none of the folders of the library
-std/map: it begins without an example
-std/map: it is in none of the folders of the library
-std/map: the file has more than 500 lines
 std/metrics.Change: another module has a type of this name
 std/metrics: it begins without an example
 std/metrics: it is in none of the folders of the library
@@ -267,8 +253,6 @@ std/objects/server: it is in none of the folders of the library
 std/objects: it begins without an example
 std/objects: it is in none of the folders of the library
 std/objects: the file has more than 500 lines
-std/option: it begins without an example
-std/option: it is in none of the folders of the library
 std/packed: it begins without an example
 std/packed: it is in none of the folders of the library
 std/page.Page.attribute: a function has the name of this operation
@@ -414,7 +398,6 @@ std/redis/stock_streams.Log: another module has a type of this name
 std/redis/stock_streams: it begins without an example
 std/redis/stock_streams: it is in none of the folders of the library
 std/redis/streams.Entry: another module has a type of this name
-std/redis/streams.Group: another module has a type of this name
 std/redis/streams: it begins without an example
 std/redis/streams: it is in none of the folders of the library
 std/redis/values: it begins without an example
@@ -424,30 +407,19 @@ std/redis/wire: it is in none of the folders of the library
 std/redis: it begins without an example
 std/redis: it is in none of the folders of the library
 std/redis: the file has more than 500 lines
-std/regex.Group: another module has a type of this name
-std/regex.Part: another module has a type of this name
-std/regex.Pattern: another module has a type of this name
-std/regex: it begins without an example
-std/regex: it is in none of the folders of the library
-std/result: it begins without an example
-std/result: it is in none of the folders of the library
-std/secret: it begins without an example
-std/secret: it is in none of the folders of the library
+
 std/session.Kept: another module has a type of this name
 std/session.Session: another module has a type of this name
 std/session.Settings: another module has a type of this name
 std/session.SignedIn: another module has a type of this name
 std/session: another module ends with the same word
 std/session: it is in none of the folders of the library
-std/set: it begins without an example
-std/set: it is in none of the folders of the library
 std/settings.Problem: another module has a type of this name
 std/settings: it is in none of the folders of the library
-std/string: it begins without an example
-std/string: it is in none of the folders of the library
 std/testing: it begins without an example
+std/text/html.Html: another module has a type of this name
+std/text/html: another module ends with the same word
 std/time/duration.Duration: another module has a type of this name
-std/time/pattern.Pattern: another module has a type of this name
 std/trace.Place: another module has a type of this name
 std/trace: it begins without an example
 std/trace: it is in none of the folders of the library

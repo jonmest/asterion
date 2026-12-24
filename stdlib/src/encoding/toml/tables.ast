@@ -1,10 +1,10 @@
 /// The tables of a TOML document while it is read. They know each other by their numbers, so that a
 /// line changes only one of them, however many are around it.
 
+import std/core/list as lists with List
 import std/encoding/inner/document with Wrong, deepest, fail
 import std/encoding/inner/places with Inside, Place, list
 import std/encoding/value as shared with Value
-import std/map with Map
 
 /// How a table came to be, which says who may add to it.
 type MadeBy =

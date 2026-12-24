@@ -25,7 +25,7 @@ pub opaque type Title = String deriving (Eq, Debug, Display, Encode, Decode(titl
 
 /// The title that `text` is, or why it cannot be one.
 pub fn title(text: String) -> Title does Fail[String] {
-  if text.trim().is_empty() { Fail.raise("a note needs a title") }
+  if text.is_blank() { Fail.raise("a note needs a title") }
   if text.chars().len() > longest_title() {
     Fail.raise("a title has at most 80 characters")
   }

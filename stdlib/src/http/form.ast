@@ -3,6 +3,7 @@
 /// one.
 
 import std/async with CanRetry
+import std/core/list with List
 import std/random with Random
 
 /// What is known about one part of a form before its content.
@@ -63,7 +64,7 @@ fn most_of_head() -> usize { 8192 }
 
 /// The value of `name` in a header such as `form-data; name="a"; filename="b.png"`.
 fn value_in(header: String, name: String) -> Option[String] {
-  let mut characters = header.chars().to_list()
+  let mut characters = List.from_array(header.chars())
   let mut key = ""
   let mut value = ""
   let mut is_value = false
