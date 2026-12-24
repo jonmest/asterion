@@ -130,7 +130,10 @@ pub fn access_of(guard: Guard, request: Request) -> Access does OAuth, Clock, Fa
   match found {
     Ok(access) => access
     Err(BadToken(error)) => wrong("${error}")
-    Err(_) => http.refuse(503, "tokens cannot be checked at the moment")
+    Err(error) => {
+      let refusal = http.refusal(503, "tokens cannot be checked at the moment")
+      Fail.raise(refusal.with_cause("${error}"))
+    }
   }
 }
 

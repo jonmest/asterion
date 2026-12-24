@@ -171,7 +171,7 @@ test "connections, calls, and logins" {
   let calls: Array[CallProblem] = [
     Refused { status: 429, message: "no" },
     Refused { status: 503, message: "no" },
-    Unreachable("no"),
+    Unreachable { address: "", reason: "no" },
     Denied("no"),
     OtherVersion { caller: "1", service: "2" },
     Refused { status: 500, message: "no" },
@@ -191,7 +191,8 @@ test "connections, calls, and logins" {
   ])
 
   let headers = [Header { name: "retry-after", value: "7" }]
-  let problem: HttpProblem = Status(Response { status: 429, headers, body: [], url: "" })
+  let problem: HttpProblem =
+    Status(Response { status: 429, headers, body: [], url: "", cause: None })
   let busy = HttpError { url: "https://login.example.com", problem, repeatable: false }
 
   let logins: Array[OAuthError] = [
