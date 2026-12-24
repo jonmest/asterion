@@ -166,14 +166,14 @@ fn effects_and_their_handlers_change_and_a_person_gets_the_rest() {
 #[test]
 fn a_variable_with_the_name_of_a_module_is_not_a_module() {
     let (text, notes) = renamed(
-        "import std/moon\nimport std/console with Console\n\n\
+        "import std/moon\n\n\
          type Calendar = { phase: i32 }\n\n\
          fn main() -> Unit does Console {\n  let phase = moon.phase(30)\n\
          \x20 let sky = Calendar { phase }\n  print_line(sky.phase)\n  print_line(moon.is_full(phase))\n}\n",
     );
     assert_eq!(
         text,
-        "import std/time/moon\nimport std/console with Console\n\n\
+        "import std/time/moon\n\n\
          type Calendar = { phase: i32 }\n\n\
          fn main() -> Unit does Console {\n  let phase = moon.phase(30)\n\
          \x20 let sky = Calendar { phase }\n  print_line(sky.phase)\n  print_line(moon.is_full(phase))\n}\n"

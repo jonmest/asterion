@@ -279,7 +279,6 @@ pub(super) fn ran(name: &str, source: &str, url: &str) -> String {
 }
 
 const CONNECTING: &str = "import std/system/env with Env, EnvError\n\
-                          n\
                           import std/database with DatabaseError, sql\n\
                           import std/database/postgres with Postgres, PostgresPool\n\
                           import std/time with duration\n\n";
