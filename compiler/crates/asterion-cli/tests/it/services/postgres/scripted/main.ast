@@ -3,7 +3,8 @@
 import std/time with Duration
 import std/env with Env, EnvError
 import std/database with Database, DatabaseError, FromRow, sql
-import std/postgres with Postgres
+import std/database/postgres with Postgres
+import std/postgres
 
 type Order = { id: i32, customer: String, note: Option[String] }
   deriving (Debug, FromRow)
@@ -19,17 +20,17 @@ fn show[T: Debug](result: Result[T, DatabaseError]) -> Unit does Console {
 }
 
 fn orders(customer: String) -> Array[Order] does Database, Fail[DatabaseError] {
-  database.query(sql"select * from orders where customer = ${customer}")?
+  Database.query(sql"select * from orders where customer = ${customer}")?
 }
 
 fn add(customer: String) -> usize does Database, Fail[DatabaseError] {
-  database.affected_rows(sql"insert into orders (customer) values (${customer})")?
+  Database.execute_count(sql"insert into orders (customer) values (${customer})")?
 }
 
 fn work() -> Unit does Database, Console, Fail[DatabaseError] {
   show(orders("'; drop table orders; --"))
   let wrong: Result[Array[Wrong], DatabaseError] =
-    database.query(sql"select * from orders where customer = ${"Ada"}")
+    Database.query(sql"select * from orders where customer = ${"Ada"}")
   show(wrong)
   show(add("Ada"))
   show(add("twice"))
@@ -41,13 +42,15 @@ fn work() -> Unit does Database, Console, Fail[DatabaseError] {
     },
   )
   show(database.transaction { add("twice")? })
-  show(database.affected_rows(sql"select sleep"))
+  show(Database.execute_count(sql"select sleep"))
   show(add("Eve"))
 }
 
 fn main() -> Unit does Postgres, Env, Console, Fail[EnvError], Fail[DatabaseError] {
+  // RENAME: std/postgres.options: parameters
   let options = postgres.options(Env.var("DATABASE_URL")?)
-  postgres.connect_with(
+  // RENAME: std/postgres.connect_with: parameters
+  postgres.connect(
     {
       options with
       connections: 1,

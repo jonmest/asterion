@@ -83,7 +83,7 @@ import std/database with Database, DatabaseError, sql
 ```ml
 fn pay(key: String, amount: i64) -> Unit does Database, Async, Fail[DatabaseError] {
   async.retry(repeatable: true) {
-    let _ = database.execute(sql"insert into payments (key, amount) values (${key}, ${amount}) on conflict do nothing")?
+    let _ = Database.execute(sql"insert into payments (key, amount) values (${key}, ${amount}) on conflict do nothing")?
   }?
 }
 ```
@@ -396,7 +396,7 @@ environment = ["SHOP_ADDRESS=0.0.0.0:8080", "DATABASE_URL"]
 
 ```ml
 import std/database with Database, DatabaseError, Migration, sql
-import std/sqlite
+import std/database/sqlite
 
 type Order = { id: i64, customer: String, note: Option[String] } deriving (FromRow)
 
@@ -404,7 +404,7 @@ fn tables() -> Array[Migration] {
   let orders = sql"""
     create table orders (id integer primary key, customer text not null, note text)
     """
-  [Migration { name: "orders", statements: [orders] }]
+  [Migration { name: "orders", sql: [orders] }]
 }
 
 fn orders_of(customer: String) -> Array[Order] does Database, Fail[DatabaseError] {
@@ -414,14 +414,14 @@ fn orders_of(customer: String) -> Array[Order] does Database, Fail[DatabaseError
 fn move_order(id: i64, customer: String) -> Unit does Database, Fail[DatabaseError] {
   database.transaction {
     let count =
-      Database.affected_rows(sql"update orders set customer = ${customer} where id = ${id}")?
+      Database.execute_count(sql"update orders set customer = ${customer} where id = ${id}")?
     if count == 0 { Fail.raise(DatabaseError.NoRow) }
   }?
 }
 
 fn main() {
   with sqlite.connect("shop.db")?
-  let _ = Database.migrate(tables())?
+  Database.migrate(tables())?
   Database.execute(sql"insert into orders (customer) values (${"Ada"})")?
   print_line("${orders_of("Ada")?.len()} orders")
 }
@@ -429,7 +429,7 @@ fn main() {
 test "an order moves to somebody else" {
   let moved: Result[usize, DatabaseError] = attempt {
     with sqlite.in_memory
-    let _ = Database.migrate(tables())?
+    Database.migrate(tables())?
     Database.execute(sql"insert into orders (id, customer) values (7, ${"Ada"})")?
     move_order(7, "Ben")?
     orders_of("Ben")?.len()
@@ -441,7 +441,7 @@ test "an order moves to somebody else" {
 - A value in `${}` goes to the database apart from the text, so no input can change what a statement does. A query in `${}` becomes a part of the new one.
 - `query` gives all rows, `one` and `maybe` a single one, `value` the only column of it, and `column_of` a column of all rows. `execute` runs a statement, and `affected_rows` also says how many rows it changed.
 - `deriving (FromRow)` reads each field from the column with its name. A column that is missing or has another type is a failure that names it. For a column called `end`, write `ends_at as "end": Time`.
-- `type Status as "snake_case" = Open | InProgress deriving (ToPart, FromColumn)` is a column with the text `open` or `in_progress`, or an enum of PostgreSQL.
+- `type Status as "snake_case" = Open | InProgress deriving (ToSql, FromColumn)` is a column with the text `open` or `in_progress`, or an enum of PostgreSQL.
 - `transaction` keeps all changes at its end, or takes them back if the block fails or is stopped. A broken rule of a table is `Violated`, with the name of the constraint.
 - `migrate` applies each migration once.
 

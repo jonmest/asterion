@@ -8,7 +8,8 @@ pub fn migrations() -> Array[Migration] {
   [
     Migration {
       name: "stock and orders",
-      statements: [
+      // RENAME: std/database.Migration.statements: one text
+      sql: [
         sql"""
         create table stock (
           item text primary key,
@@ -34,9 +35,8 @@ pub fn migrations() -> Array[Migration] {
     },
     Migration {
       name: "first stock",
-      statements: [
-        sql"insert into stock (item, available) values (${"tea"}, ${10}), (${"cups"}, ${2})",
-      ],
+      // RENAME: std/database.Migration.statements: one text
+      sql: [sql"insert into stock (item, available) values (${"tea"}, ${10}), (${"cups"}, ${2})"],
     },
   ]
 }

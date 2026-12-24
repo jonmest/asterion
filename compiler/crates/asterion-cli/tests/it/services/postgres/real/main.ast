@@ -7,7 +7,8 @@ import std/core/decimal with Decimal
 import std/env with Env, EnvError
 import std/encoding with Value
 import std/database with Database, DatabaseError, FromRow, Migration, Query, sql
-import std/postgres with Postgres
+import std/database/postgres with Postgres
+import std/postgres
 import std/uuid with Uuid
 
 type Everything = {
@@ -48,8 +49,10 @@ fn migrations(last: String) -> Array[Migration] {
   ]
   let links = sql"create table links (thing varchar not null references things (name))"
   [
-    Migration { name: "create things", statements: create },
-    Migration { name: last, statements: [links] },
+    // RENAME: std/database.Migration.statements: one text
+    Migration { name: "create things", sql: create },
+    // RENAME: std/database.Migration.statements: one text
+    Migration { name: last, sql: [links] },
   ]
 }
 
@@ -61,16 +64,16 @@ fn show[T: Debug](result: Result[T, DatabaseError]) -> Unit does Console {
 }
 
 fn add(name: String) -> usize does Database, Fail[DatabaseError] {
-  database.affected_rows(sql"insert into things (name) values (${name})")?
+  Database.execute_count(sql"insert into things (name) values (${name})")?
 }
 
-fn named(query: Query) -> Array[Named] does Database, Fail[DatabaseError] { database.query(query)? }
+fn named(query: Query) -> Array[Named] does Database, Fail[DatabaseError] { Database.query(query)? }
 
 /// The connection has prepared the statement before the table gets another column.
 fn changed() -> Unit does Database, Fail[DatabaseError] {
-  database.execute(sql"select * from links")?
-  database.execute(sql"alter table links add column note text")?
-  database.execute(sql"select * from links")?
+  Database.execute(sql"select * from links")?
+  Database.execute(sql"alter table links add column note text")?
+  Database.execute(sql"select * from links")?
 }
 
 fn values() -> Unit does Database, Console, Fail[DatabaseError] {
@@ -100,43 +103,43 @@ fn values() -> Unit does Database, Console, Fail[DatabaseError] {
   let it = everything
   let columns = ["small", "whole", "big", "unsigned", "half", "double", "flag", "name", "missing"]
     .concat(["price", "at", "id", "data", "raw", "raws", "tags", "numbers", "mood"])
-    .map(fn(column) database.name(column))
+    .map(fn(column) Query.identifier(column))
   let row = [
     sql"${it.small}, ${it.whole}, ${it.big}, ${it.unsigned}, ${it.half}, ${it.double}",
     sql"${it.flag}, ${it.name}, ${it.missing}, ${it.price}, ${it.at}, ${it.id}, ${it.data}",
     sql"${it.raw}, ${it.raws}, ${it.tags}, ${it.numbers}, ${it.mood}",
   ]
-  show(database.affected_rows(sql"insert into things (${columns}) values (${row})"))
-  let read: Everything = database.one(sql"select * from things where name = any(${[it.name]})")?
+  show(Database.execute_count(sql"insert into things (${columns}) values (${row})"))
+  let read: Everything = Database.query_one(sql"select * from things where name = any(${[it.name]})")?
   assert(read == everything)
   let digits: Array[Decimal] =
-    database.column_of(sql"select unnest(array[0, 0.05, 12345.678, 10000, -0.00001234]::numeric[])")?
+    Database.query(sql"select unnest(array[0, 0.05, 12345.678, 10000, -0.00001234]::numeric[])")?
   Console.print_line(digits.debug())
-  let none: Array[i64] = database.value(sql"select array[]::int8[]")?
+  let none: Array[i64] = Database.query_one(sql"select array[]::int8[]")?
   Console.print_line(none.debug())
-  show(database.affected_rows(sql"update things set day = ${"2026-02-29"}"))
+  show(Database.execute_count(sql"update things set day = ${"2026-02-29"}"))
 }
 
 fn failures() -> Unit does Database, Console {
   show(add("a"))
   show(add("a"))
-  show(database.affected_rows(sql"insert into things (positive) values (${-1})"))
-  show(database.affected_rows(sql"insert into links values (${"nobody"})"))
-  show(database.affected_rows(sql"insert into links values (null)"))
-  show(database.affected_rows(sql"insert into things (positive) values (${"x"})"))
-  show(database.affected_rows(sql"insert into things (small) values (${40000})"))
-  show(database.affected_rows(sql"insert into things (name) values ('${"x"}')"))
-  show(database.affected_rows(sql"nonsense 1"))
+  show(Database.execute_count(sql"insert into things (positive) values (${-1})"))
+  show(Database.execute_count(sql"insert into links values (${"nobody"})"))
+  show(Database.execute_count(sql"insert into links values (null)"))
+  show(Database.execute_count(sql"insert into things (positive) values (${"x"})"))
+  show(Database.execute_count(sql"insert into things (small) values (${40000})"))
+  show(Database.execute_count(sql"insert into things (name) values ('${"x"}')"))
+  show(Database.execute_count(sql"nonsense 1"))
   show(named(sql"select 1 as name"))
   show(named(sql"select null::text as name"))
   show(named(sql"select 'a' as other"))
   show(named(sql"select 'a' as name, 'b' as name"))
   show(named(sql"select current_date as name"))
   let none: Result[Named, DatabaseError] =
-    database.one(sql"select name from things where false")
+    Database.query_one(sql"select name from things where false")
   show(none)
   let two: Result[Option[Named], DatabaseError] =
-    database.maybe(sql"select 'a' as name union select 'b'")
+    Database.query_optional(sql"select 'a' as name union select 'b'")
   show(two)
 }
 
@@ -162,13 +165,15 @@ fn transactions() -> Unit does Database, Console, Fail[DatabaseError] {
   // The failure is caught, but Postgres has given up the transaction.
   show(database.transaction { let _ = add("outer") })
   show(
-    database.transaction_at(Serializable, fn() {
-      let level: String = database.value(sql"show transaction_isolation")?
+    // RENAME: std/database.transaction_at: `isolation:`, `read_only: true`
+    database.transaction(Serializable, fn() {
+      let level: String = Database.query_one(sql"show transaction_isolation")?
       level
     }),
   )
-  show(database.transaction { database.transaction_at(Serializable, fn() ())? })
-  let found: Array[String] = database.column_of(
+  // RENAME: std/database.transaction_at: `isolation:`, `read_only: true`
+  show(database.transaction { database.transaction(Serializable, fn() ())? })
+  let found: Array[String] = Database.query(
     sql"select name from things where name = any(${["lost", "inner", "outer", "after"]}) order by name",
   )?
   Console.print_line(found.debug())
@@ -176,15 +181,16 @@ fn transactions() -> Unit does Database, Console, Fail[DatabaseError] {
 
 /// Adds to a number after `wait`, in a transaction that has seen the number before.
 fn increase(wait: i64) -> Unit does Database, Async, Fail[DatabaseError] {
-  database.transaction_at(RepeatableRead, fn() {
-    let before: i32 = database.value(sql"select whole from things where name = 'a'")?
+  // RENAME: std/database.transaction_at: `isolation:`, `read_only: true`
+  database.transaction(RepeatableRead, fn() {
+    let before: i32 = Database.query_one(sql"select whole from things where name = 'a'")?
     Async.sleep(Duration.millis(wait))
-    database.execute(sql"update things set whole = ${before + 1} where name = 'a'")?
+    Database.execute(sql"update things set whole = ${before + 1} where name = 'a'")?
   })?
 }
 
 fn conflict() -> Unit does Database, Async, Console, Fail[DatabaseError] {
-  database.execute(sql"update things set whole = 100 where name = 'a'")?
+  Database.execute(sql"update things set whole = 100 where name = 'a'")?
   let second = async.scope(fn(scope) {
     scope.spawn(fn() increase(50)?)
     let second = scope.spawn(fn() increase(300))
@@ -199,16 +205,16 @@ fn stopped() -> Unit does Database, Async, Clock, Console, Fail[DatabaseError] {
     Duration.millis(200),
     fn() database.transaction {
       let _ = add("cancelled")?
-      database.execute(sql"select pg_sleep(20)")?
+      Database.execute(sql"select pg_sleep(20)")?
     }?,
   )?
   Console.print_line(cut.debug())
-  show(database.affected_rows(sql"select pg_sleep(20)"))
+  show(Database.execute_count(sql"select pg_sleep(20)"))
   assert(Clock.now().to_unix_millis() - start.to_unix_millis() < 5000)
   async.scope(fn(scope) {
     for number in 0..30 {
       scope.spawn(fn() {
-        database.execute(sql"insert into things (whole) values (${number})")?
+        Database.execute(sql"insert into things (whole) values (${number})")?
       })
     }
   })?
@@ -218,34 +224,34 @@ fn stopped() -> Unit does Database, Async, Clock, Console, Fail[DatabaseError] {
       for number in 30..40 {
         scope.spawn(fn() {
           let _ = database.transaction {
-            database.execute(sql"insert into things (whole) values (${number})")?
+            Database.execute(sql"insert into things (whole) values (${number})")?
           }?
         })
       }
     })?
   }?
   let count: i64 =
-    database.value(sql"select count(*) from things where whole < 40 and name is null")?
-  let cancelled: i64 = database.value(sql"select count(*) from things where name = 'cancelled'")?
+    Database.query_one(sql"select count(*) from things where whole < 40 and name is null")?
+  let cancelled: i64 = Database.query_one(sql"select count(*) from things where name = 'cancelled'")?
   Console.print_line("${count} and ${cancelled}")
-  show(database.affected_rows(sql"select pg_terminate_backend(pg_backend_pid())"))
-  let one: i32 = database.value(sql"select 1")?
+  show(Database.execute_count(sql"select pg_terminate_backend(pg_backend_pid())"))
+  let one: i32 = Database.query_one(sql"select 1")?
   Console.print_line("${one}")
 }
 
 fn work() -> Unit does Database, Async, Clock, Console, Fail[DatabaseError] {
-  database.execute(sql"drop schema if exists asterion_test cascade")?
-  database.execute(sql"create schema asterion_test")?
+  Database.execute(sql"drop schema if exists asterion_test cascade")?
+  Database.execute(sql"create schema asterion_test")?
   defer {
-    let _ = database.execute(sql"drop schema asterion_test cascade")
+    let _ = Database.execute(sql"drop schema asterion_test cascade")
   }
   let names = async.scope(fn(scope) {
-    let first = scope.spawn(fn() database.migrate(migrations("create links"))?)
-    let second = scope.spawn(fn() database.migrate(migrations("create links"))?)
+    let first = scope.spawn(fn() Database.migrate(migrations("create links"))?)
+    let second = scope.spawn(fn() Database.migrate(migrations("create links"))?)
     first.wait().len() + second.wait().len()
   })?
   Console.print_line("${names} migrations")
-  show(database.migrate(migrations("another name")))
+  show(Database.migrate(migrations("another name")))
   changed()?
   values()?
   failures()
@@ -255,6 +261,8 @@ fn work() -> Unit does Database, Async, Clock, Console, Fail[DatabaseError] {
 }
 
 fn main() -> Unit does Postgres, Env, Clock, Async, Console, Fail[EnvError], Fail[DatabaseError] {
+  // RENAME: std/postgres.options: parameters
   let options = postgres.options(Env.var("DATABASE_URL")?)
-  postgres.connect_with({ options with connections: 4, limit: Duration.seconds(1) }, work)?
+  // RENAME: std/postgres.connect_with: parameters
+  postgres.connect({ options with connections: 4, limit: Duration.seconds(1) }, work)?
 }

@@ -20,7 +20,8 @@ pub type NewNote = { title: String, text: String, tags: Array[String] } deriving
 pub fn migrations() -> Array[Migration] {
   [Migration {
     name: "notes",
-    statements: [
+    // RENAME: std/database.Migration.statements: one text
+    sql: [
       sql"""
         create table notes (
           id integer primary key,
@@ -49,7 +50,7 @@ pub fn migrations() -> Array[Migration] {
 pub fn keep(note: NewNote) -> Note does Database, Clock, Fail[DatabaseError] {
   database.transaction {
     Database.execute(sql"delete from notes where title = ${note.title}")?
-    Database.one(sql"""
+    Database.query_one(sql"""
       insert into notes (title, text, tags, changed_at)
       values (${note.title}, ${note.text}, ${note.tags}, ${Clock.now()})
       returning *
@@ -73,5 +74,5 @@ pub fn find(words: String) -> Array[Note] does Database, Fail[DatabaseError] {
 
 /// Removes a note, and says whether it was there.
 pub fn remove(id: i64) -> Bool does Database, Fail[DatabaseError] {
-  Database.affected_rows(sql"delete from notes where id = ${id}")? > 0
+  Database.execute_count(sql"delete from notes where id = ${id}")? > 0
 }

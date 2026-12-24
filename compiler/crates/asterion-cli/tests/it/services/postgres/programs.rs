@@ -130,19 +130,20 @@ fn a_connection_that_cannot_be_made_says_why_without_the_password() {
 /// A program with one connection, which a slow statement uses while a second task waits for it.
 const COUNTING: &str = r#"import std/async with Async
 import std/time with Duration
-import std/database with DatabaseError, sql
+import std/database with Database, DatabaseError, sql
+import std/database/postgres with Postgres
+import std/postgres
 import std/env with Env, EnvError
 import std/inspect with Inspect
-import std/postgres with Postgres
 
 fn main() -> Unit does Postgres, Env, Async, Console, Inspect, Fail[EnvError], Fail[DatabaseError] {
   let options = postgres.options(Env.var("DATABASE_URL")?)
   let few = { options with connections: 1, limit: Duration.millis(500) }
-  postgres.connect_with(few, fn() {
+  postgres.connect(few, fn() {
     print_line(Inspect.numbers().databases.debug())
     async.scope(fn(scope) {
       for _ in 0..2 {
-        scope.spawn(fn() { let _ = database.execute(sql"select sleep") })
+        scope.spawn(fn() { let _ = Database.execute(sql"select sleep") })
       }
       Async.sleep(Duration.millis(200))
       print_line(Inspect.numbers().databases.debug())
@@ -202,10 +203,10 @@ fn only_a_program_that_connects_gets_the_start_program_with_the_client() {
     let start = |name: &str| folder::read(&start.with_file_name(name));
     let client = built("postgres_client", include_str!("scripted/main.ast"));
     assert!(client.starts_with(&start("asterion-start")));
-    let answered = "import std/database with sql\n\n\
+    let answered = "import std/database with sql\nimport std/database/driver\n\n\
                     fn main() -> Unit does Console {\n  \
-                    let done = database.answered(fn(_) database.changed(1)) {\n    \
-                    database.execute(sql\"delete from orders\")\n  }\n  \
+                    let done = driver.answered(fn(_) driver.changed(1)) {\n    \
+                    Database.execute(sql\"delete from orders\")\n  }\n  \
                     Console.print_line(done.debug())\n}\n";
     assert!(built("postgres_answered", answered).starts_with(&start("asterion-start-plain")));
 }
@@ -281,8 +282,8 @@ fn ran(name: &str, source: &str, url: &str) -> String {
 
 const CONNECTING: &str = "import std/env with Env, EnvError\n\
                           import std/console with Console\n\
-                          import std/database with DatabaseError, sql\n\
-                          import std/postgres with Pool, Postgres\n\n";
+                          import std/database with Database, DatabaseError, sql\nimport std/database/postgres with Postgres, PostgresPool\n\
+                          n\n";
 
 // [PRG-28]
 #[test]

@@ -2,7 +2,8 @@
 // and items of DynamoDB.
 
 import std/args
-import std/database with Column, DatabaseError, sql
+import std/database with Database, DatabaseError, sql
+import std/database/driver with rows
 import std/dynamo with DynamoError
 import std/env with Env, EnvError
 import std/settings with SettingsError
@@ -11,7 +12,7 @@ type Status as "snake_case" =
   | Open
   | InProgress
   | Closed as "done"
-  deriving (Eq, Debug, Codec, Arguments, ToPart, FromColumn, ToAttribute, FromAttribute)
+  deriving (Eq, Debug, Codec, Arguments, ToSql, FromColumn, ToAttribute, FromAttribute)
 
 type Options = {
   /// Which kind to show.
@@ -86,13 +87,15 @@ type Ticket = { id as "ticketId": i64, status as "end": Status } deriving (Eq, D
 
 test "a row is read from the columns with these names" {
   let rows = fn(names: Array[String]) {
-    let columns = names.map(fn(name) Column { name, kind: "text" })
-    database.rows(columns, [[Whole(7), Text("done")]])
+    // RENAME: std/database.Column: a name is a text
+    let columns = names.map(fn(name) rows { name, kind: "text" })
+    // RENAME: std/database.rows: the names of the columns are texts
+    driver.rows(columns, [[Integer(7), Text("done")]])
   }
 
   let read = fn(names: Array[String]) {
     let ticket: Result[Ticket, DatabaseError] =
-      database.answered(fn(_) rows(names)) { database.one(sql"")? }
+      driver.answered(fn(_) rows(names)) { Database.query_one(sql"")? }
     ticket
   }
   assert(read(["ticketId", "end"]) == Ok(Ticket { id: 7, status: Closed }))

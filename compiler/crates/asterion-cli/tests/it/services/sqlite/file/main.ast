@@ -2,14 +2,16 @@
 
 import std/async with Async
 import std/time with Clock, Duration
-import std/database with Database, DatabaseError, Migration, sql
+import std/database with Database, DatabaseError, Migration, sql, transaction
+import std/database/sqlite with Sqlite
+import std/sqlite
 import std/env with Env
 import std/files with FileError, Files
-import std/sqlite with Sqlite
 
 fn migrations() -> Array[Migration] {
   let things = sql"create table things (id integer primary key, name text not null unique)"
-  [Migration { name: "make things", statements: [things] }]
+  // RENAME: std/database.Migration.statements: one text
+  [Migration { name: "make things", sql: [things] }]
 }
 
 fn show[T: Debug](result: Result[T, DatabaseError]) -> Unit does Console {
@@ -20,16 +22,16 @@ fn show[T: Debug](result: Result[T, DatabaseError]) -> Unit does Console {
 }
 
 fn add(name: String) -> usize does Database, Fail[DatabaseError] {
-  database.affected_rows(sql"insert into things (name) values (${name})")?
+  Database.execute_count(sql"insert into things (name) values (${name})")?
 }
 
 fn count() -> i64 does Database, Fail[DatabaseError] {
-  database.value(sql"select count(*) from things")?
+  Database.query_one(sql"select count(*) from things")?
 }
 
 /// A statement that never ends by itself.
 fn endless() -> i64 does Database, Fail[DatabaseError] {
-  database.value(
+  Database.query_one(
     sql"with recursive n (i) as (select 1 union all select i + 1 from n) select count(*) from n",
   )?
 }
@@ -38,7 +40,9 @@ fn endless() -> i64 does Database, Fail[DatabaseError] {
 fn reading_meanwhile() -> Unit does Database, Async, Console, Fail[DatabaseError] {
   async.scope(fn(scope) {
     scope.spawn {
-      database.transaction_at(ReadOnly) {
+      // RENAME: std/database.Isolation.ReadOnly: `read_only: true`
+      // RENAME: std/database.transaction_at: `isolation:`, `read_only: true`
+      database.transaction(transaction) {
         let before = count()?
         Async.sleep(Duration.millis(300))
         print_line("${before} and still ${count()?}")
@@ -99,17 +103,19 @@ fn stopped() -> Unit does Database, Async, Clock, Console, Fail[DatabaseError] {
 
 /// A second program could do the same.
 fn two_writers(path: String) -> Unit does Sqlite, Database, Console, Fail[DatabaseError] {
+  // RENAME: std/sqlite.options: parameters
   let options = { sqlite.options(path) with wait: Duration.millis(200) }
   database.transaction {
     let _ = add("first")?
-    show(sqlite.connect_with(options) { add("second")? })
+    // RENAME: std/sqlite.connect_with: parameters
+    show(sqlite.connect(options) { add("second")? })
   }?
 }
 
 fn work(path: String) -> Unit does Sqlite, Database, Async, Clock, Console, Fail[DatabaseError] {
   let names = async.scope(fn(scope) {
-    let first = scope.spawn { database.migrate(migrations())? }
-    let second = scope.spawn { database.migrate(migrations())? }
+    let first = scope.spawn { Database.migrate(migrations())? }
+    let second = scope.spawn { Database.migrate(migrations())? }
     first.wait().len() + second.wait().len()
   })?
   print_line("${names} migration")
@@ -117,7 +123,7 @@ fn work(path: String) -> Unit does Sqlite, Database, Async, Clock, Console, Fail
   many()?
   stopped()?
   two_writers(path)?
-  let mode: String = database.value(sql"pragma journal_mode")?
+  let mode: String = Database.query_one(sql"pragma journal_mode")?
   print_line(mode)
 }
 
@@ -125,11 +131,13 @@ fn main() -> Unit
   does Sqlite, Files, Env, Async, Clock, Console, Fail[DatabaseError], Fail[FileError] {
   let folder = Env.args()[0]
   let path = "${folder}/things.db"
+  // RENAME: std/sqlite.options: parameters
   let options = { sqlite.options(path) with limit: Duration.millis(500) }
-  sqlite.connect_with(options) {
+  // RENAME: std/sqlite.connect_with: parameters
+  sqlite.connect(options) {
     work(path)?
     print_line("${Files.list(folder)?.len()} files")
-    database.execute(sql"vacuum into ${"${folder}/copy.db"}")?
+    Database.execute(sql"vacuum into ${"${folder}/copy.db"}")?
   }?
   print_line(Files.list(folder)?.sort().debug())
   show(sqlite.connect("${folder}/copy.db", count))
