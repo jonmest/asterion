@@ -15,7 +15,7 @@ test "a new one is random and says that it is" {
   assert(id == random.seeded(1) { Uuid.new() })
   assert(id != random.seeded(2) { Uuid.new() })
   let groups = "${id}".split("-")
-  assert(groups.map(fn(group) group.char_count()) == [8, 4, 4, 4, 12])
+  assert(groups.map(fn(group) group.char_len()) == [8, 4, 4, 4, 12])
   assert(groups[2].starts_with("4") && ["8", "9", "a", "b"].contains(groups[3].take(1)))
 }
 

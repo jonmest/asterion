@@ -2,6 +2,7 @@
 //! standard error and the clock.
 
 import std/observe/log with Field, Log, LogLevel
+import std/system/console
 import std/time with Clock, Duration, Time, Zone
 
 /// Lets a program wait a while.
@@ -9,18 +10,10 @@ effect Pause { fn pause(millis: i64) -> Unit }
 
 /// The lines that `body` writes, without the time in front.
 fn lines(most: usize = 3, body: fn() -> Unit does (Log, Pause)) -> Array[String] {
-  let mut written: Array[String] = []
   let mut elapsed = Duration.seconds(5)
-  let run = fn() log.to_standard_error(style: Readable, most:, body:)
+  let run = fn() console.collected { log.to_standard_error(style: Readable, most:, body:) }
 
-  handle run() {
-    Console.print_error(line) => {
-      written = written.push(line.skip(28))
-      resume(())
-    }
-
-    Console.write_error(_) => resume(())
-    Console.terminal(_) => resume(None)
+  let (_, written) = handle run() {
     Clock.now() => resume(Time.from_unix_millis(0))
     Clock.elapsed() => resume(elapsed)
     Clock.zone() => resume(Ok(Zone.utc()))
@@ -31,7 +24,7 @@ fn lines(most: usize = 3, body: fn() -> Unit does (Log, Pause)) -> Array[String]
     }
   }
 
-  written
+  written.errors.lines().map(fn(line) line.skip(28))
 }
 
 fn times(count: i32, level: LogLevel) -> Unit does Log {
