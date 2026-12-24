@@ -32,7 +32,6 @@ std/net/http/client.Client: another module has a type of this name
 std/net/http/events.Event: another module has a type of this name
 std/net/http/request.Request: another module has a type of this name
 std/net/remote/answer.Answer: another module has a type of this name
-std/net/remote/api.Problem: another module has a type of this name
 std/net/remote/caller.Call: another module has a type of this name
 std/net/remote/live.Load: another module has a type of this name
 std/net/remote/page.Event: another module has a type of this name
