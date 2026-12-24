@@ -102,17 +102,17 @@ pub(pkg) fn ran_until_call(
 pub(pkg) fn waited(page: Pretended, limit: Duration) -> Pretended does Http {
   let end = page.time.plus(limit)
   let mut after = { page with beside: [] }
+  let mut running: Array[Beside] = []
 
   for beside in page.beside {
     let answer = fn(request: Request) Some(exchange(request, usual_ways()))
     let (next, left) = went_on(after, beside, Some(end), beside.story, answer)
-    after = next
-    if let Some(left) = left {
-      after = { after with beside: after.beside.push(left) }
-    }
+    running = running.concat(next.beside)
+    after = { next with beside: [] }
+    if let Some(left) = left { running = running.push(left) }
   }
 
-  { after with time: end }
+  { after with time: end, beside: running }
 }
 
 /// The page after `beside`, which runs `code`, went on from where it was until `end`, or to its end

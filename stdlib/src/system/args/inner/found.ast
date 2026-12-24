@@ -8,12 +8,11 @@ import std/system/args/inner/words with listed, nearest
 import std/system/args/program with Program, Stop, content
 import std/system/args/reader with Word
 
-/// What the arguments have: those that are not read yet, the texts for each name, those without a
-/// name, the commands, and the last command.
+/// What the arguments have: those that are not read yet, the words, the commands, and the last command.
 pub(pkg) type Found = {
   left: List[String],
-  values: Map[String, Array[Word]],
-  plain: Array[String],
+  /// The words, each with the field that gets it, the last one first.
+  words: List[(String, Word)],
   commands: Array[String],
   level: Level,
 }
@@ -26,13 +25,14 @@ pub(pkg) fn found_in(
 ) -> Found does Fail[Stop] {
   let mut found = Found {
     left: List.from_array(arguments),
-    values: Map.new(),
-    plain: [],
+    words: [],
     commands: [],
     level: top,
   }
 
+  let mut plain: Array[String] = []
   let mut has_options = true
+
   while let [argument, ..left] = found.left {
     found = { found with left }
     if has_options && argument == "--" {
@@ -42,7 +42,7 @@ pub(pkg) fn found_in(
     } else if has_options && is_option(argument) {
       found = with_letters(program, found, argument.skip(1))?
     } else if found.level.commands.is_empty() {
-      found.plain = found.plain.push(argument)
+      plain = plain.push(argument)
     } else {
       found = with_command(program, found, argument)?
     }
@@ -53,7 +53,7 @@ pub(pkg) fn found_in(
     wrong(found.level, "a command is missing: ${listed(words)}")
   }
 
-  with_plain(found)?
+  with_plain(found, plain)?
 }
 
 /// Whether an argument is an option: `-` alone is a value, and so is a negative number.
@@ -190,22 +190,15 @@ fn show_completions(
 }
 
 fn with_value(found: Found, argument: Argument, text: String) -> Found {
-  { found with values: with_word(found.values, argument, Word { text, from: quoted(argument) }) }
-}
-
-fn with_word(
-  values: Map[String, Array[Word]],
-  argument: Argument,
-  word: Word,
-) -> Map[String, Array[Word]] {
-  values.update(argument.name, fn(words) words.unwrap_or([]).push(word))
+  let word = Word { text, from: quoted(argument) }
+  { found with words: [(argument.name, word), ..found.words] }
 }
 
 /// Gives the arguments without a name to the fields for them, in the order of the fields. Each
 /// field leaves enough for those after it that need one.
-fn with_plain(found: Found) -> Found does Fail[Stop] {
+fn with_plain(found: Found, plain: Array[String]) -> Found does Fail[Stop] {
   let mut found = found
-  let mut left = found.plain
+  let mut left = plain
   let positional = found.level.arguments.filter(fn(argument) argument.is_positional)
   let is_needed = fn(argument: Argument) argument.kind.count == Once && argument.default.is_none()
 
@@ -221,9 +214,8 @@ fn with_plain(found: Found) -> Found does Fail[Stop] {
       free.min(1)
     }
 
-    if wanted > 0 {
-      let words = left.take(wanted).map(fn(text) Word { text, from: quoted(argument) })
-      found = { found with values: found.values.insert(argument.name, words) }
+    for text in left.take(wanted) {
+      found = with_value(found, argument, text)
     }
 
     left = left.skip(wanted)
@@ -241,7 +233,9 @@ pub(pkg) fn with_sources(
   found: Found,
   variables: Map[String, String],
 ) -> Map[String, Array[Word]] does Fail[Stop] {
-  let mut values = found.values
+  let named = found.words.reverse().to_array().group_by(fn(word) word.0)
+  let mut values = named.map_values(fn(words) words.map(fn(word) word.1))
+
   for argument in found.level.arguments {
     let given = values.get_or(argument.name, []).len()
     let { is_flag, count, .. } = argument.kind
@@ -262,7 +256,7 @@ pub(pkg) fn with_sources(
       }
 
       match word {
-        Some(word) => values = with_word(values, argument, word)
+        Some(word) => values = values.insert(argument.name, [word])
         None if count == Once => wrong(found.level, "${quoted(argument)} is missing")
         None => ()
       }

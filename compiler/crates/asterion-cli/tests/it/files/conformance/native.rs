@@ -377,3 +377,99 @@ fn an_array_in_a_shared_variable_is_changed_in_place_on_the_native_target() {
     let errors = String::from_utf8_lossy(&ran.stderr);
     assert_eq!(String::from_utf8_lossy(&ran.stdout), "true\n", "{errors}");
 }
+
+/// Reads long inputs with the library, and prints which of them took longer than five seconds. Each one copied
+/// all that was read so far at each step once, and took between 9 seconds and minutes for these.
+const LONG: &str = "import std/core/stream with Stream
+import std/encoding with Value
+import std/encoding/json
+import std/encoding/yaml
+import std/time with Clock, Duration
+import std/web/page as ui with View, p, route, text
+import std/web/page/visit
+
+fn is_soon(name: String, wanted: usize, work: fn() -> usize) -> Unit does Clock, Console {
+  let start = Clock.elapsed()
+  assert(work() == wanted)
+  if Clock.elapsed() - start > Duration.seconds(5) { print_line(\"${name} took too long\") }
+}
+
+fn many(count: i32) -> Unit does View {
+  for _ in 0..count { text(\"a\"); p { text(\"b\") } }
+}
+
+fn main() {
+  let count: usize = 40000
+  let names = (0..count).to_array().map(fn(n) \"\\\"k${n}\\\": ${n}\")
+  let fields = fn(value: Value) match value {
+    Object(fields) => fields.len()
+    _ => 0
+  }
+
+  let text = \"{${names.join(\",\")}}\"
+  is_soon(\"json\", count, fn() json.parse(text).map(fields).unwrap_or(0))
+  let text = names.join(\"\\n\")
+  is_soon(\"yaml\", count, fn() yaml.parse(text).map(fields).unwrap_or(0))
+
+  let part: Array[u8] = Array.repeat(97, 20)
+  is_soon(\"a line in many parts\", count * 20) {
+    let parts = Stream.from_items(Array.repeat(part, count))
+    let lines = parts.lines(most_bytes: 1000000).to_array().unwrap_or([])
+    lines.map(fn(line) line.byte_len()).sum()
+  }
+
+  is_soon(\"a page\", count * 2) {
+    with visit.without_calls
+    visit.open([route(\"/\", fn() many(40000))]).text().byte_len()
+  }
+}
+";
+
+// [EXP-07]
+#[test]
+fn long_inputs_are_read_without_copying_what_was_read_before() {
+    let place = same::package("native_long_inputs", LONG);
+    for target in ["native", "browser"] {
+        let ran = same::run(&place, &["--target", target]);
+        let errors = String::from_utf8_lossy(&ran.stderr);
+        assert!(ran.status.success(), "{target}: {errors}");
+        assert_eq!(String::from_utf8_lossy(&ran.stdout), "", "{target}");
+    }
+}
+
+/// The same for what only native programs have.
+const LONG_NATIVE: &str = "import std/database with Query, sql
+import std/system/args with Arguments, Stop
+import std/time with Clock, Duration
+
+type Input = { tag: Array[String], files: Array[String] } deriving (Arguments)
+
+fn main() {
+  let start = Clock.elapsed()
+  let count: usize = 20000
+  let given = Array.repeat([\"--tag\", \"a\", \"b\"], count).flatten()
+  let read: Result[Input, Stop] = args.program(\"tool\").positional(\"files\").parse(given)
+  assert(read.map(fn(input) (input.tag.len(), input.files.len())) == Ok((count, count)))
+  print_line(\"${Clock.elapsed() - start < Duration.seconds(5)}\")
+
+  let start = Clock.elapsed()
+  let none: Array[i32] = []
+  let conditions = Array.repeat(sql\"a not in (${Query.list(none)})\", 5000)
+  let query = conditions.fold(sql\"\", fn(all, one) sql\"${all} and ${one}\")
+  assert(query.text().ends_with(\"a not in (null)\"))
+  print_line(\"${Clock.elapsed() - start < Duration.seconds(5)}\")
+}
+";
+
+// [EXP-07]
+#[test]
+fn long_arguments_and_queries_are_read_without_copying_what_was_read_before() {
+    let place = same::package("native_long_arguments", LONG_NATIVE);
+    let ran = same::run(&place, &["--target", "native"]);
+    let errors = String::from_utf8_lossy(&ran.stderr);
+    assert_eq!(
+        String::from_utf8_lossy(&ran.stdout),
+        "true\ntrue\n",
+        "{errors}"
+    );
+}

@@ -12032,8 +12032,6 @@ fn main() -> ExitCode does Env, Console {
 }
 ```
 
-Works only in native programs.
-
 ### Functions of `Program`
 
 ```ml
@@ -12223,8 +12221,6 @@ test "the first argument is the name" {
 }
 ```
 
-Works only in native programs.
-
 ```ml
 /// Why a variable of the environment could not be read.
 pub type EnvError = | Missing(String) deriving (Eq, Debug)
@@ -12282,8 +12278,6 @@ test "the words of all texts are counted" {
   assert(count_words("notes") == Ok(5))
 }
 ```
-
-Works only in native programs.
 
 ### Functions of `File`
 
@@ -13139,8 +13133,6 @@ fn main() -> Unit does Processes, Fail[ProcessError] {
 }
 ```
 
-Works only in native programs.
-
 ### Functions of `Command`
 
 ```ml
@@ -13496,8 +13488,6 @@ test "variables come after a file" {
 place: a setting that is missing, a value that does not fit, and a name that no field has. What
 is wrong with a `Secret` is told without its text.
 
-Works only in native programs.
-
 ### Functions of `Settings`
 
 ```ml
@@ -13590,8 +13580,6 @@ test "a folder is there again" {
   assert(Files.exists("again/backup/b.tmp") == Ok(false))
 }
 ```
-
-Works only in native programs.
 
 ### Functions of `TarWriter`
 
@@ -13832,8 +13820,6 @@ test "a note is there again" {
   assert(Files.read_text("unpacked/notes/today.txt") == Ok("Buy milk"))
 }
 ```
-
-Works only in native programs.
 
 ### Functions of `ZipArchive`
 

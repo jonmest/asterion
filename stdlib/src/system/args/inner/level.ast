@@ -73,26 +73,28 @@ pub(pkg) fn with_parts(
   level: Level,
   parts: Array[Described],
 ) -> Level does Fail[String] {
+  let mut arguments = level.arguments
   let mut level = level
+
   for part in parts {
-    level = match part.shape {
+    match part.shape {
       Single(_) if part.name.is_empty() =>
         Fail.raise("`${level.path}` holds a value without a name: give it a field")
+      Single(kind) => arguments = arguments.push(argument_of(program, part, kind))
 
-      Single(kind) => {
-        let argument = argument_of(program, part, kind)
-        { level with arguments: level.arguments.push(argument) }
+      Group(_, inside) => {
+        level = with_parts(program, { level with arguments: [] }, inside)?
+        arguments = arguments.concat(level.arguments)
       }
 
-      Group(_, inside) => with_parts(program, level, inside)?
       Commands(_, _, _) if !level.commands.is_empty() =>
         Fail.raise("`${level.path}` has two fields with commands")
-      Commands(_, commands, needs_command) => { level with commands, needs_command }
+      Commands(_, commands, needs_command) => level = { level with commands, needs_command }
       Impossible(why) => Fail.raise("`${part.name}`: ${why}")
     }
   }
 
-  level
+  { level with arguments }
 }
 
 pub(pkg) fn argument_of(program: Program, part: Described, kind: Kind) -> Argument {

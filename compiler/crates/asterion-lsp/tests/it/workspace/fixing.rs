@@ -436,9 +436,7 @@ fn an_import_has_a_short_name_in_the_menu() {
         titles(&module),
         [
             "Import `std/database/observed`",
-            "Import `std/database/redis/observed`",
-            "Import `std/net/http/observed`",
-            "Import `std/net/kafka/observed`"
+            "Import `std/net/http/observed`"
         ]
     );
 }

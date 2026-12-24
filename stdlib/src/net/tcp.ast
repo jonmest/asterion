@@ -422,19 +422,19 @@ pub fn read_line(
     line = line.concat(part.slice(at, end))
 
     let is_whole = end < part.len()
-    let line_only = if is_whole && line.last() == Some(13) {
-      line.take(line.len() - 1)
+    let length = if is_whole && line.last() == Some(13) {
+      line.len() - 1
     } else {
-      line
+      line.len()
     }
 
-    if line_only.len() > most_bytes {
+    if length > most_bytes {
       Fail.raise(connection.failed(TooLong))
     }
 
     if is_whole {
       put_back(connection, part, end + 1)
-      return Some(connection.text_of(line_only)?)
+      return Some(connection.text_of(line.take(length))?)
     }
   }
 

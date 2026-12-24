@@ -87,11 +87,14 @@ pub(super) fn spec_rules(rules: &[Rule], page: &str) -> Result<String> {
         out,
         "\n    /// All rules, in the order of the specification."
     )?;
-    writeln!(out, "    pub const ALL: &[Self] = &[")?;
+    out.push_str("    pub const ALL: &[Self] = &RULES;\n}\n\n");
+    // A `static`, because a constant of this size would be made on the stack wherever it is used.
+    out.push_str("/// `SpecRule::ALL`.\n");
+    writeln!(out, "static RULES: [SpecRule; {}] = [", rules.len())?;
     for Rule { id, .. } in rules {
-        writeln!(out, "        Self::{},", id.replace('-', "_"))?;
+        writeln!(out, "    SpecRule::{},", id.replace('-', "_"))?;
     }
-    out.push_str("    ];\n}\n\n");
+    out.push_str("];\n\n");
     out.push_str("/// What only one target has, from the table of `[PKG-03]`.\n");
     out.push_str("pub(crate) const ONLY_ON: &[OnlyOn] = &[\n");
     for OnlyOn {

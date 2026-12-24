@@ -27,7 +27,7 @@ The program marks, while it runs, the arrays that only one variable can reach, a
   - Only the code of its own block: no change of `x` is inside.
   - Also clauses of a handler: in addition, no operation, no `resume`, no `handle`, no `defer`, and no call that has effects. A clause runs only for an operation, and a call without effects cannot reach one. A task that waits does so through an operation of `Async`, so two clauses cannot take turns between the read and the change.
   - Also closures or `defer`: in addition, no call that may get the closure. Since `[MODE-20]`, that is a call with effects, one of a function as a value that is not known, and one that gets such a function; a closure that is known is looked at itself.
-- **Every other read** of such a variable goes through `array_share`, which takes the mark away: passing it to a function, putting it into a record or another array, giving it to foreign code or to `resume`, `let a = x`, and returning it. A read that only gives the array to `items[i]`, `len`, or a function that only reads elements or the length of its first parameter, such as `get` and `contains`, keeps nothing and leaves the mark, if nothing can change `x` during that call by the same measure as above. Otherwise `items.any(fn(x) { items = items.push(x); false })` would see its own changes.
+- **Every other read** of such a variable goes through `array_share`, which takes the mark away: passing it to a function, putting it into a record or another array, giving it to foreign code or to `resume`, `let a = x`, and returning it. A read that only gives the array to `items[i]`, `len`, or a function that only reads elements or the length of that parameter, such as `get` and `contains`, keeps nothing and leaves the mark, if nothing can change `x` during that call by the same measure as above. Otherwise `items.any(fn(x) { items = items.push(x); false })` would see its own changes.
 - An array starts without the mark, so the first change after the variable gets an array, from wherever, makes one copy.
 - The mark is membership in a `WeakSet` of the runtime: a set of JavaScript that does not keep its members alive. The arrays themselves get no extra field, so foreign code sees ordinary JavaScript arrays (`[FFI-23]`).
 
@@ -133,6 +133,22 @@ The same change found a mistake in the pass: `let old = items; items = old.push(
 | `s.inner.items = s.inner.items.push(i)` | 700 ms | 1 ms |
 | `stack[0].children = stack[0].children.push(i)` | 700 ms | 1 ms |
 
+### Functions that read an array after another argument
+Added on 2026-12-24. A function that only reads an array counted as one only if the array was its first parameter. So `if !has(names, fields, name) { fields = fields.push(..) }` gave `fields` away at each step, and reading an object in JSON copied all fields before each one in a browser. The compiler now looks at each parameter on its own.
+
+The test about loops of the library that copy looked at a second run of this pass over the library, which no longer sees who gets the arrays that the first run changed in place. It looks at the first run now, and that showed more places. Each copied at every step, so the warning that users get for such code is right. They were written anew. Before and after, with 20,000 steps, or as many as the row says:
+
+| | native before | native now | browser before | browser now |
+|---|---|---|---|---|
+| an object in JSON | 124 ms | 81 ms | 4,872 ms | 143 ms |
+| a map in YAML | 529 ms | 194 ms | 3,299 ms | 304 ms |
+| a line of text that comes in parts of 20 bytes | 44 ms | 23 ms | 47,387 ms | 78 ms |
+| drawing a page with twice as many children | 32,401 ms | 76 ms | 19,747 ms | 96 ms |
+| a query with 2,000 lists without items | 3,566 ms | 16 ms | | |
+| 60,000 arguments of a program | 12,869 ms | 201 ms | | |
+
+The machine was busy with other work, so only the size of the differences says something. The elements of a page are in a `List` now: the open elements around one wait in a stack, and an array of children that went there could not be changed in place any more. What the arguments of a program cost was not in the test: there, functions gave each other the array, and the pass looks at one function at a time.
+
 ## What we did not choose
 - **Only at compile time:** a change happens in place only where the compiler can prove that the array is fresh and nobody has it. That needs the order of all reads and changes through loops, `break`, and handlers, and a variable that gets its array from a call, as in `let mut grid = zeros.to_array()`, could never be changed in place, because nothing says that the result is fresh. The mark gets both with less code: the compiler only finds the reads that give the array away.
 - **A mark per variable instead of per array:** a second hidden variable would have to change at every read that gives the array away. Core has no expression for "do this, then read", and a block in an argument becomes a function in JavaScript.
@@ -151,7 +167,7 @@ The same change found a mistake in the pass: `let old = items; items = old.push(
 - A function that changes an array in a record in place pays a removal from the set for each changed field at each read that gives the record away.
 - A change whose new value comes from a call with effects, in a variable that a clause changes, copies, as in `items = items.push(render(x))` where `render` performs an operation. So does every change of a variable that a closure changes, if the new value comes from a call. Writing `let next = render(x)` first, and then `items = items.push(next)`, makes it in place.
 - A clause that reads the variable, resumes or waits, and then changes it, as in `let old = items; resume(()); items = old.push(n)`, copies, because `old` is given away.
-- The compiler knows the functions that only read their first parameter by looking at their Core, not at their type. A function of another kind, such as one that takes a `local` array, is treated as one that keeps it. Core has no modes, and a `local` parameter would not be enough by itself: the function may put the array into a `mut` variable of its own (`[MODE-05]`) and change that in place, which would change the array of the caller.
+- The compiler knows the functions that only read a parameter by looking at their Core, not at their type. A function of another kind, such as one that takes a `local` array, is treated as one that keeps it. Core has no modes, and a `local` parameter would not be enough by itself: the function may put the array into a `mut` variable of its own (`[MODE-05]`) and change that in place, which would change the array of the caller.
 - Core has nine more built-in functions, which only this step makes, and the library one more, `array_take`. Every target needs them.
 - **Other targets:** a target for machine code would count the names of each array and record, as Lean, Koka, and Swift do. An array is then changed in place if its count is one, and an array in a record in an array if the counts of the outer array, the record, and the inner array are each one. It needs no notes: `array_share` and `array_release` do nothing there, `array_push_held` ignores its first argument, and the compiler marks the same places. The steps of this decision still say where a target may change an array at all, and the rule that nothing may leave a step after a change holds for every target.
 

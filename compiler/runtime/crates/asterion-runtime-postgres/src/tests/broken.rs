@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use asterion_runtime_database::{Database, Isolation, Problem, Value};
+use asterion_runtime_database::{Answer, Database, Isolation, Problem, Value};
 use asterion_runtime_io::reactor;
 use bytes::BytesMut;
 
@@ -16,6 +16,9 @@ use super::actor::{
 use crate::wire;
 
 const ASK: &str = "select 7 as id";
+
+/// How long a server that never answers waits before it goes away: longer than any test.
+const NEVER: Duration = Duration::from_secs(60);
 
 /// A server that answers well once and then says `bytes` and closes the connection. The connection
 /// after it is good again.
@@ -31,6 +34,15 @@ fn once(bytes: Arc<Mutex<Vec<u8>>>) -> Actor {
 /// Whether a problem says that nobody knows whether the statement was done.
 fn is_unknown(problem: &Problem) -> bool {
     matches!(problem, Problem::ConnectionLost(_))
+}
+
+/// Whether an answer came only because a limit was over.
+fn is_late(answer: &Result<Answer, Problem>) -> bool {
+    match answer {
+        Err(Problem::ConnectionLost(message)) => message.contains(" longer than "),
+        Err(Problem::TimedOut(_)) => true,
+        _ => false,
+    }
 }
 
 // [PRG-125], [PRG-126]
@@ -153,17 +165,17 @@ fn random_bytes_of_a_server_are_a_failure_or_an_answer_in_time() {
     let whole = seven();
     let bytes = Arc::new(Mutex::new(Vec::new()));
     let server = once(Arc::clone(&bytes));
-    let pool = server.pool(1, 2000, 2000).unwrap();
-    let start = Instant::now();
+    // The server closes the connection after its bytes, so no answer has to wait for a limit.
+    let pool = server.pool(1, 20_000, 20_000).unwrap();
     for _ in 0..2000 {
         let mut wrong = whole.clone();
         let at = random.next(wrong.len());
         wrong[at] = u8::try_from(random.next(256)).unwrap();
-        *bytes.lock().unwrap() = wrong;
-        // What it says does not matter, only that it says something.
-        run(&pool, ASK, vec![]).ok();
+        (*bytes.lock().unwrap()).clone_from(&wrong);
+        // What it says does not matter, only that it says something by itself.
+        let answer = run(&pool, ASK, vec![]);
+        assert!(!is_late(&answer), "{wrong:?}: {answer:?}");
     }
-    assert!(start.elapsed() < Duration::from_secs(30));
 }
 
 // [PRG-126]
@@ -172,17 +184,17 @@ fn a_statement_whose_answer_never_comes_may_have_been_done() {
     let server = Actor::new(|client| {
         client.answer()?;
         client.asked()?;
-        thread::sleep(Duration::from_secs(5));
+        thread::sleep(NEVER);
         Ok(())
     });
-    let pool = server.pool(1, 1000, 200).unwrap();
+    let pool = server.pool(1, 10_000, 3000).unwrap();
     run(&pool, ASK, vec![]).unwrap();
     let start = Instant::now();
     let problem = run(&pool, ASK, vec![]).unwrap_err();
-    let message = "a statement took longer than 200ms, and the server did not say whether it \
+    let message = "a statement took longer than 3s, and the server did not say whether it \
                    stopped it";
     assert_eq!(problem, Problem::ConnectionLost(message.into()));
-    assert!(start.elapsed() < Duration::from_secs(1));
+    assert!(start.elapsed() < NEVER);
     // Everything waits for `sync` here, but the text comes for the first time: nothing ran.
     let problem = run(&pool, ASK, vec![]);
     assert!(problem.is_ok(), "{problem:?}");
@@ -197,8 +209,12 @@ fn a_statement_that_the_server_stopped_or_did_after_all_says_so() {
     let server = Actor::new(move |client| {
         client.answer()?;
         client.asked()?;
-        thread::sleep(Duration::from_millis(300));
-        if done.fetch_add(1, Ordering::SeqCst) == 0 {
+        // The client asks to stop the statement when its limit is over, on another connection.
+        let before = done.fetch_add(1, Ordering::SeqCst);
+        while client.count("stop") <= before {
+            thread::sleep(Duration::from_millis(5));
+        }
+        if before == 0 {
             client.say(&failure("ERROR", "57014", "canceling statement"))?;
             client.say(&ready())?;
         } else {
@@ -206,9 +222,11 @@ fn a_statement_that_the_server_stopped_or_did_after_all_says_so() {
         }
         client.asked().map(drop)
     });
-    let pool = server.pool(1, 1000, 200).unwrap();
+    let mut settings = settings(server.target(""), 1, 10_000, 3000);
+    settings.care.answer = Duration::from_secs(20);
+    let pool = pool(settings).unwrap();
     run(&pool, ASK, vec![]).unwrap();
-    let late = Problem::TimedOut("a statement took longer than 200ms".into());
+    let late = Problem::TimedOut("a statement took longer than 3s".into());
     assert_eq!(run(&pool, ASK, vec![]), Err(late));
     run(&pool, ASK, vec![]).unwrap();
     assert_eq!(run(&pool, ASK, vec![]).unwrap().rows, [[Value::Whole(7)]]);

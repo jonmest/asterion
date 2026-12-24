@@ -264,3 +264,50 @@ test "joined arrays" {
   items = items.concat(items)
   assert(before == [1, 2, 3] && items == [1, 2, 3, 4, 1, 2, 3, 4])
 }
+
+fn holds(wanted: i32, items: local Array[i32]) -> Bool {
+  for item in items { if item == wanted { return true } }
+  false
+}
+
+fn second(_first: i32, items: Array[i32]) -> Array[i32] { items }
+
+fn longer(one: Array[i32], other: Array[i32]) -> Array[i32] {
+  if one.len() > other.len() { one } else { other }
+}
+
+/// Reads the array through another function, and puts it into a variable that it changes.
+fn with_more(count: usize, items: local Array[i32]) -> usize {
+  let mut own = items
+  while own.len() < count { own = own.push(0) }
+  if holds(7, items) { own.len() + 1 } else { own.len() }
+}
+
+/// Reads after each call, so it sees if somebody changes the array in the meantime.
+fn read_twice(look: fn() -> Unit, items: local Array[i32]) -> Array[usize] {
+  let before = items.len()
+  look()
+  [before, items.len()]
+}
+
+test "an array that a function gets after other arguments" {
+  let mut items: Array[i32] = []
+  let mut kept: Array[Array[i32]] = []
+
+  for number in 0..5 {
+    if !holds(number, items) { items = items.push(number) }
+    if number == 1 { kept = kept.push(second(0, items)) }
+    if number == 2 { kept = kept.push(longer([], items)) }
+    if number == 3 { assert(with_more(10, items) == 10) }
+  }
+
+  items[0] = 9
+  assert(items == [9, 1, 2, 3, 4] && kept == [[0, 1], [0, 1, 2]])
+}
+
+test "a function that changes the array while another one reads it" {
+  let mut items = [1, 2]
+  items = items.push(3)
+  let seen = read_twice(fn() { items = items.push(4) }, items)
+  assert(seen == [3, 3] && items == [1, 2, 3, 4])
+}

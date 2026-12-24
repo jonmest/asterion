@@ -299,22 +299,25 @@ pub(crate) fn about(text: &str) -> String {
 
 /// Which target has a module, such as `std/crypto/keys`, or its effects, if only one has them.
 pub(crate) fn place(module: &str) -> Option<String> {
-    let rows: Vec<_> = (OnlyOn::ALL.iter())
-        .filter(|row| row.module == module)
-        .collect();
-    let program = match rows.first()?.target {
+    let program = |target| match target {
         "browser" => "in the browser",
         _ => "in native programs",
     };
+    if let Some(target) = OnlyOn::target_of(module) {
+        return Some(format!("Works only {}.", program(target)));
+    }
+    let rows = OnlyOn::ALL.iter();
+    let rows: Vec<_> = rows
+        .filter(|row| row.module == module && row.effect.is_some())
+        .collect();
+    let program = program(rows.first()?.target);
     let effects = rows.iter().filter_map(|row| row.effect);
     let effects: Vec<_> = effects.map(|effect| format!("`{effect}`")).collect();
-    Some(match effects.split_last() {
-        None => format!("Works only {program}."),
-        Some((only, [])) => format!("{only} works only {program}."),
-        Some((last, [first])) => format!("{first} and {last} work only {program}."),
-        Some((last, before)) => {
-            format!("{}, and {last} work only {program}.", before.join(", "))
-        }
+    let (last, before) = effects.split_last()?;
+    Some(match before {
+        [] => format!("{last} works only {program}."),
+        [first] => format!("{first} and {last} work only {program}."),
+        before => format!("{}, and {last} work only {program}.", before.join(", ")),
     })
 }
 

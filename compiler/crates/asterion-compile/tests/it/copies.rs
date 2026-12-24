@@ -136,11 +136,9 @@ fn the_library_copies_no_array_in_a_loop() {
                    for i in 0..n { out = out.push(i).set(0, i) }\n  out\n}\n";
     let own = program::compile(copying).program.unwrap();
     assert_eq!(copies(&own.arrays_changed_in_place()), ["g: out, Chained"]);
-    let library = program::library().program;
-    assert_eq!(
-        copies(&library.arrays_changed_in_place()),
-        Vec::<String>::new()
-    );
+    // What the first run says: a second one does not see the changes that the first one made in place, nor who
+    // gets those arrays.
+    assert_eq!(copies(&program::library()), Vec::<String>::new());
 }
 
 /// The arrays that loops copy, with the functions around them and the reasons.

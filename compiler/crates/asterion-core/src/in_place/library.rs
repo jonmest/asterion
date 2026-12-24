@@ -15,9 +15,9 @@ pub(super) struct Library {
     /// The functions that only call a built-in function with their parameters, such as `push` of
     /// the standard library, which only calls `array_push`.
     wrappers: UnorderedMap<ItemId, BuiltIn>,
-    /// The functions that only read elements or the length of their first parameter, directly or
-    /// through others like them, such as `len` and `get`.
-    readers: UnorderedSet<ItemId>,
+    /// The functions that only read elements or the length of a parameter, directly or through others like
+    /// them, such as `len` and `get`, with the position of that parameter.
+    readers: UnorderedSet<(ItemId, usize)>,
     /// The positions of the parameters of each function that are functions.
     given: UnorderedMap<ItemId, Vec<usize>>,
 }
@@ -88,7 +88,7 @@ impl Library {
         })
     }
 
-    /// Whether a call only reads elements or the length of its first argument, and that is `read`.
+    /// Whether a call only reads elements or the length of its argument `read`.
     pub(super) fn only_reads(&self, body: &Body, call: ExprId, read: ExprId) -> bool {
         let Some(Called {
             function,
@@ -97,14 +97,16 @@ impl Library {
         else {
             return false;
         };
-        let is_reader = match function {
-            Some(function) => only_reads(function),
+        let Some(position) = arguments.iter().position(|argument| *argument == read) else {
+            return false;
+        };
+        match function {
+            Some(function) => only_reads(function) && position == 0,
             None => matches!(
                 &body.expressions[call],
-                Expr::Call { used, .. } if self.readers.contains(&used.function)
+                Expr::Call { used, .. } if self.readers.contains(&(used.function, position))
             ),
-        };
-        is_reader && arguments.first() == Some(&read)
+        }
     }
 
     /// The built-in function that a call of a function runs, if the function only calls it.
@@ -246,20 +248,25 @@ fn only_reads(function: BuiltIn) -> bool {
     )
 }
 
-/// The functions that only read elements or the length of their first parameter. One that passes
-/// it on as the first argument of another function counts once that one is known to.
-fn readers(functions: &[Function]) -> UnorderedSet<ItemId> {
-    let passing: Vec<_> = functions
-        .iter()
-        .filter_map(|function| Some((function.id, passed_to(&function.body)?)))
-        .collect();
+/// The functions that only read elements or the length of a parameter, each with the position of it. One that
+/// passes it on to another function counts once that one is known to.
+fn readers(functions: &[Function]) -> UnorderedSet<(ItemId, usize)> {
+    let mut passing = Vec::new();
+    for function in functions {
+        let tree = Tree::of(&function.body);
+        for (position, parameter) in function.body.parameters.iter().enumerate() {
+            if let Some(others) = passed_to(&function.body, &tree, *parameter) {
+                passing.push(((function.id, position), others));
+            }
+        }
+    }
     let mut readers = UnorderedSet::default();
     let mut has_grown = true;
     while has_grown {
         has_grown = false;
-        for (function, others) in &passing {
-            if !readers.contains(function) && others.iter().all(|other| readers.contains(other)) {
-                readers.insert(*function);
+        for (reader, others) in &passing {
+            if !readers.contains(reader) && others.iter().all(|other| readers.contains(other)) {
+                readers.insert(*reader);
                 has_grown = true;
             }
         }
@@ -267,12 +274,11 @@ fn readers(functions: &[Function]) -> UnorderedSet<ItemId> {
     readers
 }
 
-/// The functions that a body passes its first parameter to, if it otherwise only reads elements
-/// or the length of it, also through a `let` that stands for it, as a `for` over it has.
-fn passed_to(body: &Body) -> Option<Vec<ItemId>> {
-    let tree = Tree::of(body);
+/// The functions that a body passes a parameter to, each with the position there, if it otherwise only reads
+/// elements or the length of it, also through a `let` that stands for it, as a `for` over it has.
+fn passed_to(body: &Body, tree: &Tree, parameter: VariableId) -> Option<Vec<(ItemId, usize)>> {
     let mut others = Vec::new();
-    let mut names = vec![*body.parameters.first()?];
+    let mut names = vec![parameter];
     while let Some(name) = names.pop() {
         for read in tree.reads(body, name) {
             let parent = tree.parent(read)?;
@@ -298,26 +304,26 @@ fn other_name(body: &Body, steps: &[Step], read: ExprId) -> Option<VariableId> {
     (!body.variables[name].is_mutable).then_some(name)
 }
 
-/// The function that `call` gives its first argument `read` to, or nothing if it only reads from it.
-/// `None` if it does something else with it.
-fn passed_to_call(body: &Body, call: ExprId, read: ExprId) -> Option<Vec<ItemId>> {
+/// The function that `call` gives its argument `read` to, with the position there, or nothing if it only reads
+/// from it. `None` if it does something else with it.
+fn passed_to_call(body: &Body, call: ExprId, read: ExprId) -> Option<Vec<(ItemId, usize)>> {
     let call = &body.expressions[call];
-    let (others, arguments) = if let Expr::BuiltIn {
+    if let Expr::BuiltIn {
         function,
         arguments,
         ..
     } = call
         && only_reads(*function)
     {
-        (Vec::new(), arguments)
-    } else if let Expr::Call {
+        return (arguments.first() == Some(&read)).then(Vec::new);
+    }
+    if let Expr::Call {
         used, arguments, ..
     } = call
         && used.member.is_none()
     {
-        (vec![used.function], arguments)
-    } else {
-        return None;
-    };
-    (arguments.first() == Some(&read)).then_some(others)
+        let position = arguments.iter().position(|argument| *argument == read)?;
+        return Some(vec![(used.function, position)]);
+    }
+    None
 }
