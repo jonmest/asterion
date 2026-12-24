@@ -104,7 +104,7 @@ fn go[E](
 
 fn answer(request: Request) -> Response does (Session[Theme], Fail[String]) {
   with http.without_server
-  http.answer(pages(), request).map_err(fn(error) error.message)?
+  http.answer(pages(), request).map_err(fn(error) "${error}")?
 }
 
 fn by_cookie(request: Request) -> Response does Clock, Random, World {

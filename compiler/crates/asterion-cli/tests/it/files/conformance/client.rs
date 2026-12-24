@@ -140,7 +140,7 @@ fn main() {
 #[test]
 fn the_client_on_native_keeps_connections_and_follows_answers_as_fetch_does() {
     let serves = "import std/async with Async\n\
-                  import std/clock with Duration\n\
+                  import std/time with Duration\n\
                   import std/net/http with HttpServer, Request, Response, Route\n\
                   import std/net/tcp with Connection, Tcp, TcpError\n";
     let serving = same::serving("native_client", &format!("{serves}{RAW}{ROUTE}{SERVE}"), 2);

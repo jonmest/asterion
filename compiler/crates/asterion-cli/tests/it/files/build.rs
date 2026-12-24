@@ -458,6 +458,10 @@ fn main() -> Unit does Console, Http {
         parts: &[
             "core",
             "generators",
+            // For the limits of time and size.
+            "numbers",
+            "decimals",
+            "text",
             "arrays",
             "tasks",
             "console",

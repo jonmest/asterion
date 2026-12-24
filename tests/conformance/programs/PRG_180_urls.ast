@@ -30,7 +30,7 @@ test "two texts for one address are equal" {
 test "dots are followed, and a backslash is a slash" {
   assert(read("https://a.example/b/c/../d/./e")? == "https://a.example/b/d/e")
   assert(read("https://a.example/b/%2e%2E/../../c")? == "https://a.example/c")
-  assert(read("https:\\\\a.example\\b\\..\\c")? == "https://a.example/c")
+  assert(read("https://\\a.example\\b\\..\\c")? == "https://a.example/c")
   // Only the text in front of the first slash of any kind is the server.
   assert(Url.parse("https://a.example\\@evil.example/")?.host() == "a.example")
 }
@@ -41,6 +41,8 @@ test "what would mislead somebody is refused, and it is said why" {
       "a.example",
       "/books",
       "mailto:ada@a.example",
+    "https:\\\\a.example",
+    "https:/a.example",
       "https://",
       "file:///etc/passwd",
       "https://a.example:99999/",
@@ -53,6 +55,8 @@ test "what would mislead somebody is refused, and it is said why" {
     ])
       == [
         Some(NoScheme),
+    Some(NoScheme),
+    Some(NoScheme),
         Some(NoScheme),
         Some(NoScheme),
         Some(NoHost),

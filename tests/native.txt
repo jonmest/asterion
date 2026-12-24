@@ -251,6 +251,10 @@ programs/PRG_192_secrets_in_debug.ast
 programs/PRG_180_urls.ast
 programs/PRG_181_servers.ast
 programs/PRG_18_json_and_redirect.ast
+programs/PRG_193_health.ast
+programs/PRG_61_reading_requests.ast
+programs/PRG_61_routes.ast
+programs/PRG_61_routes_that_fail_in_several_ways.ast
 programs/PRG_20_a_page_and_its_service.ast
 programs/PRG_20_an_api_as_an_effect.ast
 programs/PRG_20_choices_and_maps_in_calls.ast
