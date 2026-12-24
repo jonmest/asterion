@@ -83,6 +83,9 @@ Random programs that run at the same time found these two once they also had `as
 
 So whoever wakes a task looks what it waits for, under the same lock.
 
+## The effect has a file of its own
+A function that stands beside an effect can be called with the name of the effect. While `Scope` and `Task` stood beside `Async`, there was `Async.cancel(task)` next to `task.cancel()`, and somebody who wrote `async.spawn { ... }` was told to write `Async.spawn(...)`, which cannot work. So the effect is in `std/async/waiting`, with `check` and `sleep_about`, which are about the task that calls them.
+
 ## A task without a result
 `task.wait()` for a task that failed or was cancelled used to cancel the task that waited, unless `cancel` had stopped the other one. In one scope this is never seen, because a failure cancels all of its tasks anyway. But a `Task` can go through a channel to another scope. Then nobody cancelled the scope of the one that waited, and it ended without a value for its result: a native program read the address 0 and crashed, JavaScript went on with `undefined`, and at the top of `main` the program ended with the exit code 0 and without a word. Kotlin has the same rule, and it is known as a trap there. Now it is a panic, as it was after `cancel`. A `Result` in place of it would make every `wait` in a scope say something about a case that cannot happen there.
 
@@ -93,7 +96,7 @@ A task that starts a task in a scope, and so on, can go as deep as the memory al
 ## Costs
 - A `Result` that is declared, `let ended: Result[Unit, String] = async.scope(fn(s) { s.spawn { ... } })`, is an error if the last task gives something other than `Unit`: `start` gave nothing, and `spawn` gives a `Task`. The message says so, and `()` at the end helps.
 - Each type of failure that takes part in `async.retry` has one more line.
-- Modules whose failures can be tried again import `std/async` for the trait. JSON does not: that a `DecodeError` cannot is said in `std/encoding/retry`, which a program gets if it has both folders, so a program without tasks does not read `std/async`.
+- Modules whose failures can be tried again import `std/async` for the trait. JSON does not: that a `DecodeError` cannot is said in `std/encoding/retry`, which a program gets if it has both folders, so a program without tasks does not read `std/async`. `std/async/patterns` does the same for the patterns of `std/text/regex`.
 
 ## Reconsider if
 - Programs often need a limit for all tries together that gives the last failure, and not `None`.

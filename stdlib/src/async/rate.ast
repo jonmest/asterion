@@ -15,7 +15,7 @@
 import std/async/lock with Lock
 import std/async/recent with Recent, since
 import std/async/retry with CanRetry
-import std/async/scope with Async
+import std/async/waiting with Async
 import std/core/cell with Cell
 import std/time with Clock, Duration
 
@@ -63,7 +63,8 @@ impl CanRetry for TooMany {
 /// A limit of `most` for each key in any time as long as `each`. Panics if one of them is zero.
 ///
 /// Whoever sends new keys all the time cannot fill the memory: `keys` of them are kept, a long one
-/// counts as one for each KiB, and then one that nobody used for a long time begins anew.
+/// counts as one for each KiB, and then one that nobody used for a long time begins anew. Each takes
+/// 8 bytes for every one of its last `most`, so a limit of many thousands needs fewer `keys`.
 pub fn new(most: usize, each: Duration, keys: usize = 100000) -> Rate does Async {
   if most == 0 { panic("a rate needs room for at least one") }
   if each == Duration.zero() {

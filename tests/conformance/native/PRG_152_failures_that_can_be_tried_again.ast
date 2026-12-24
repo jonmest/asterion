@@ -18,6 +18,7 @@ import std/net/http/events with EventError
 import std/net/http/socket with SocketError
 import std/net/kafka with KafkaError
 import std/net/tcp with TcpError, TcpProblem
+import std/net/urls with Url
 import std/oauth with OAuthError
 import std/objects with ObjectError
 import std/observe/inspect with InspectError
@@ -25,6 +26,7 @@ import std/process with ProcessError, ProcessProblem
 import std/proto with Message
 import std/proto/known
 import std/remote with CallProblem
+import std/text/regex with Regex
 import std/time with Duration, Time
 import std/uuid with Uuid
 
@@ -252,6 +254,8 @@ test "what is wrong stays wrong" {
   assert(says([async.Closed.Closed]) == ["no"])
   assert(says([Time.parse("x").err().expect("a failure")]) == ["no"])
   assert(says([Uuid.parse("x").err().expect("a failure")]) == ["no"])
+  assert(says([Regex.parse("(").err().expect("a failure")]) == ["no"])
+  assert(says([Url.parse("shop").err().expect("a failure")]) == ["no"])
   assert(says([InspectError.Busy, InspectError.NoTimer]) == ["again", "no"])
   assert(says([TooMany { wait: Duration.seconds(1) }]) == ["again"])
 }
