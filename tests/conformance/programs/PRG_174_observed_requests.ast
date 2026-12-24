@@ -340,7 +340,7 @@ test "calls are measured by server and status" {
   for labels in [
     "\"stock.test\",server_port=\"80\",http_response_status_code=\"200\",error_type=\"\"",
     "\"stock.test\",server_port=\"443\",http_response_status_code=\"\",error_type=\"NotConnected\"",
-    "\"\",server_port=\"\",http_response_status_code=\"200\",error_type=\"\"",
+    "\"\",server_port=\"\",http_response_status_code=\"\",error_type=\"BadUrl\"",
   ] {
     assert(text.contains("${start}${labels}} 1\n"))
   }

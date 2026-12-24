@@ -180,8 +180,9 @@ test "spans wait for a collector that is away, and the log says it once" {
       match count {
         1 => away()
         2 => {
-          Async.sleep(Duration.seconds(60))
-          Ok(200)
+          // As a client gives up a collector that takes too long.
+          Async.sleep(Duration.seconds(5))
+          Err(HttpError { url, problem: TimedOut, repeatable: false })
         }
         3 => Ok(503)
         _ => Ok(200)
