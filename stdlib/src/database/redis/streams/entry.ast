@@ -1,0 +1,139 @@
+/// Entries of a stream: adding them, and reading them without a group.
+
+import std/async with Async, CanRetry
+import std/core/cell with Cell
+import std/core/stream with Stream
+import std/database/redis/asking with ask
+import std/database/redis/command with cmd
+import std/database/redis/driver with Redis
+import std/database/redis/encoded with read, stored
+import std/database/redis/error with RedisError
+import std/database/redis/reply with Reply
+import std/encoding with Decode, Encode
+import std/time with duration
+
+/// An entry of a stream, with the name that the server gave it, such as `1798104600250-0`: the
+/// milliseconds since 1970, and a number. `add` writes the field `value`, and other programs may
+/// write others.
+pub(pkg) type StreamEntry = { id: String, fields: Map[String, Array[u8]] } deriving (Eq, Debug)
+
+/// Reads the value that `add` wrote.
+pub(pkg) fn decode[T: Decode](entry: local StreamEntry) -> T does Fail[RedisError] {
+  match entry.fields.get("value") {
+    Some(bytes) => read(bytes)?
+    None => Fail.raise(Unreadable("the entry has no field `value`"))
+  }
+}
+
+/// Adds a value at the end, and gives the name of its entry. With `most`, the oldest entries go when
+/// there are about that many, also those that a group has not worked on yet. Without it, the stream
+/// grows for ever.
+/// also: xadd, append, produce
+pub(pkg) fn add[T: Encode](
+  stream: String,
+  value: T,
+  most: Option[usize] = None,
+) -> String does Redis, Fail[RedisError] {
+  let limit = match most {
+    Some(most) => ["maxlen", "~", "${most}"]
+    None => []
+  }
+  ask(cmd"xadd ${stream} ${limit} * value ${stored(value)}")?
+}
+
+/// How many entries there are.
+pub(pkg) fn len(stream: String) -> usize does Redis, Fail[RedisError] {
+  ask(cmd"xlen ${stream}")?
+}
+
+/// The entries after the one with the name `after`, or from the first one, the oldest first.
+/// also: xrange
+pub(pkg) fn entries(
+  stream: String,
+  after: Option[String] = None,
+  most: usize = 100,
+) -> Array[StreamEntry] does Redis, Fail[RedisError] {
+  let from = match after {
+    Some(id) => "(${id}"
+    None => "-"
+  }
+  entries_of(ask(cmd"xrange ${stream} ${from} + count ${most}")?)?
+}
+
+/// The entries after the one with the name `after`, and then every one that is added, as it comes.
+/// Without `after`, only those that are added from now on. Each program that follows a stream gets all
+/// of them. If the connection is lost, it goes on where it was, for as long as that takes. It fails if
+/// the first question does.
+/// also: tail, xread
+pub(pkg) fn follow(
+  stream: String,
+  after: Option[String] = None,
+) -> Stream[StreamEntry, (Redis, Async, Fail[RedisError])] {
+  let line = Cell { value: Line { after, waiting: [], was_there: false } }
+
+  let next = fn(_) {
+    let mut pause = duration"100ms"
+    while true {
+      let { after, waiting, .. } = line.now()
+      if let Some(entry) = waiting.first() {
+        let rest = waiting.skip(1)
+        let _ = line.swap(Line { after: Some(entry.id), waiting: rest, was_there: true })
+        return Some((entry, ()))
+      }
+
+      match more(stream, after) {
+        Ok((after, waiting)) => {
+          let _ = line.swap(Line { after: Some(after), waiting, was_there: true })
+          pause = duration"100ms"
+        }
+        Err(error) if !line.now().was_there || !error.is_temporary() => Fail.raise(error)
+        Err(_) => {
+          Async.sleep_about(pause)
+          pause = pause.times(2).min(duration"5s")
+        }
+      }
+    }
+
+    None
+  }
+
+  Stream.unfold((), next, fn(_) ())
+}
+
+/// Where somebody who follows a stream is: the last entry that they got, and what they get next.
+type Line = {
+  after: Option[String],
+  waiting: Array[StreamEntry],
+  was_there: Bool,
+}
+
+/// The next entries, and the name after which they are. Waits up to 5 seconds for one.
+fn more(
+  stream: String,
+  after: Option[String],
+) -> (String, Array[StreamEntry]) does Redis, Fail[RedisError] {
+  let Some(after) = after else {
+    let last: Array[(String, Reply)] = ask(cmd"xrevrange ${stream} + - count 1")?
+    return (last.first().map(fn(entry) entry.0).unwrap_or("0-0"), [])
+  }
+  let came: Reply = ask(
+    cmd"xread count 100 block 5000 streams ${stream} ${after}",
+    wait: duration"5s",
+  )?
+  (after, entries_of_one(came)?)
+}
+
+/// The entries in the reply for one stream, or none if nothing came.
+pub(pkg) fn entries_of_one(reply: Reply) -> Array[StreamEntry] does Fail[RedisError] {
+  let read: Option[Array[(Reply, Reply)]] = Option.from_reply(reply)?
+  match read.unwrap_or([]).first() {
+    Some((_, found)) => entries_of(found)?
+    None => []
+  }
+}
+
+/// The entries in a reply.
+pub(pkg) fn entries_of(reply: Reply) -> Array[StreamEntry] does Fail[RedisError] {
+  let found: Array[(String, Map[String, Array[u8]])] = Array.from_reply(reply)?
+  found.map(fn(entry) StreamEntry { id: entry.0, fields: entry.1 })
+}

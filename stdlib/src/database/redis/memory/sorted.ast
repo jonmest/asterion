@@ -1,0 +1,195 @@
+/// Commands for sorted sets.
+
+import std/database/redis/memory/store with
+  Call, Store, as_text, change, count_of, counted, part, refuse, several, shown, unknown, whole,
+  wrong_count, wrong_type
+import std/database/redis/reply with Reply
+
+/// The reply to a command, or `None` if it is another one.
+pub(pkg) fn answer(call: Call) -> Option[Reply] does Store, Fail[Reply] {
+  Some(match (call.name, call.given) {
+    ("zadd", [key, _, _, ..]) => {
+      let pairs = call.given.skip(1)
+
+      // `nx`, `gt`, and the others stand before the first score.
+      if ["nx", "xx", "gt", "lt", "ch", "incr"].contains(as_text(pairs[0]).to_lower()) {
+        unknown(call)
+      }
+
+      if pairs.len() % 2 == 1 { refuse("ERR", "syntax error") }
+
+      let added = pairs.chunks(2).map(fn(pair) (pair[1], score(pair[0])?))?
+      let found = scores(key)?
+      let all = added.fold(found, fn(all, pair) all.insert(pair.0, pair.1))
+      change(key, Scores(all))
+      counted(all.len() - found.len())
+    }
+
+    ("zincrby", [key, by, value]) => {
+      let by = score(by)?
+      let found = scores(key)?
+      let sum = found.get(value).unwrap_or(0.0) + by
+      if sum.is_nan() {
+        refuse("ERR", "resulting score is not a number (NaN)")
+      }
+      change(key, Scores(found.insert(value, sum)))
+      number(sum)
+    }
+
+    ("zscore", [key, value]) => match scores(key)?.get(value) {
+      Some(score) => number(score)
+      None => Nothing
+    }
+
+    ("zrank", [key, value]) => place(ordered(key)?, value)
+    ("zrevrank", [key, value]) => place(ordered(key)?.reverse(), value)
+    ("zcard", [key]) => counted(scores(key)?.len())
+    ("zcount", [key, low, high]) => counted(between(key, low, high)?.len())
+
+    ("zrem", [key, _, ..]) => {
+      let found = scores(key)?
+      let rest = call.given.skip(1).fold(found, fn(rest, value) rest.remove(value))
+      change(key, Scores(rest))
+      counted(found.len() - rest.len())
+    }
+
+    ("zremrangebyscore", [key, low, high]) => {
+      let gone = between(key, low, high)?
+      change(
+        key,
+        Scores(gone.fold(scores(key)?, fn(rest, pair) rest.remove(pair.0))),
+      )
+      counted(gone.len())
+    }
+
+    ("zrange" | "zrevrange", [key, from, to, ..]) => {
+      let (from, to) = (whole(from)?, whole(to)?)
+      let all = ordered(key)?
+      let all = if call.name == "zrevrange" { all.reverse() } else { all }
+      listed(call, part(all, from, to), call.given.skip(3))?
+    }
+
+    ("zrangebyscore", [_, _, _, ..]) => ranged(call)?
+
+    _ => {
+      if names().contains(call.name) { wrong_count(call) }
+      return None
+    }
+  })
+}
+
+fn names() -> Array[String] {
+  [
+    "zadd",
+    "zincrby",
+    "zscore",
+    "zrank",
+    "zrevrank",
+    "zcard",
+    "zcount",
+    "zrem",
+    "zremrangebyscore",
+    "zrange",
+    "zrevrange",
+    "zrangebyscore",
+  ]
+}
+
+pub(pkg) fn scores(key: Array[u8]) -> Map[Array[u8], f64] does Store, Fail[Reply] {
+  match Store.find(key) {
+    None => Map.new()
+    Some({ content: Scores(scores), .. }) => scores
+    Some(_) => wrong_type()
+  }
+}
+
+/// The values with their scores, the lowest first, and those with the same one by their bytes.
+fn ordered(key: Array[u8]) -> Array[(Array[u8], f64)] does Store, Fail[Reply] {
+  // The values are in the order of their bytes already.
+  scores(key)?.to_array().sort_by(fn((_, score)) score)
+}
+
+fn score(digits: Array[u8]) -> f64 does Fail[Reply] {
+  match as_text(digits).to_lower() {
+    "inf" | "+inf" | "infinity" | "+infinity" => 1.0 / 0.0
+    "-inf" | "-infinity" => -1.0 / 0.0
+    text => match f64.parse(text) {
+      Ok(number) if !number.is_nan() => number
+      _ => refuse("ERR", "value is not a valid float")
+    }
+  }
+}
+
+fn number(score: f64) -> Reply {
+  if score == 1.0 / 0.0 { return shown("inf") }
+  if score == -1.0 / 0.0 { return shown("-inf") }
+  match score.try_to_i64() {
+    Some(whole) if whole.to_f64() == score => shown("${whole}")
+    _ => shown("${score}")
+  }
+}
+
+fn place(pairs: Array[(Array[u8], f64)], value: Array[u8]) -> Reply {
+  match pairs.position(fn(pair) pair.0 == value) {
+    Some(place) => counted(place)
+    None => Nothing
+  }
+}
+
+/// The values with a score from `low` to `high`, each of which is left out if it has a `(` in front.
+fn between(
+  key: Array[u8],
+  low: Array[u8],
+  high: Array[u8],
+) -> Array[(Array[u8], f64)] does Store, Fail[Reply] {
+  let bound = fn(text: Array[u8]) {
+    let is_out = text.first() == Some(40)
+    match score(if is_out { text.skip(1) } else { text }) {
+      Ok(score) => (score, is_out)
+      Err(_) => refuse("ERR", "min or max is not a float")
+    }
+  }
+
+  let ((low, no_low), (high, no_high)) = (bound(low)?, bound(high)?)
+
+  ordered(key)?.filter(fn(pair) {
+    let (_, score) = pair
+    (score > low || (score == low && !no_low)) && (score < high || (score == high && !no_high))
+  })
+}
+
+fn ranged(call: local Call) -> Reply does Store, Fail[Reply] {
+  let found = between(call.given[0], call.given[1], call.given[2])?
+  let options = call.given.skip(3)
+  let limit = options.position(fn(option) as_text(option).to_lower() == "limit")
+
+  match limit {
+    Some(place) if place + 3 == options.len() => {
+      let start = count_of(options[place + 1])?
+      let most = whole(options[place + 2])?
+      let found = found.skip(start)
+      // A negative number stands for all.
+      let found = if most < 0 {
+        found
+      } else {
+        found.take(most.try_to_usize().unwrap_or(0))
+      }
+      listed(call, found, options.take(place))?
+    }
+
+    _ => listed(call, found, options)?
+  }
+}
+
+/// The values, with their scores if the options ask for them.
+fn listed(
+  call: local Call,
+  pairs: Array[(Array[u8], f64)],
+  options: Array[Array[u8]],
+) -> Reply does Fail[Reply] {
+  match options.map(fn(option) as_text(option).to_lower()) {
+    [] => several(pairs.map(fn(pair) pair.0))
+    ["withscores"] => Several(pairs.flat_map(fn(pair) [Reply.Data(pair.0), number(pair.1)]))
+    _ => unknown(call)
+  }
+}

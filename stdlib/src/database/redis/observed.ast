@@ -1,0 +1,257 @@
+/// Seeing what a program does with Redis: in the log, in numbers, and in traces. `logged` and `measured`
+/// stand after `redis.connect`, and `traced` stands around the answer to each request, because its spans
+/// are parts of the span around it. Commands are shown with `$1` where a value or a key is.
+
+import std/database/redis/command with RedisCommand
+import std/database/redis/driver with Answers, Redis
+import std/database/redis/error with RedisError
+import std/observe/log with Field, Log
+import std/observe/metrics with Counter, Histogram, Metrics
+import std/observe/trace with Ended, Trace
+import std/time with Clock, Duration, duration
+
+/// Runs `body`, and writes a warning into the log for everything that fails, and for what takes longer
+/// than `longest`, with how long it ran and how long it waited for a connection. It also shows
+/// what `redis.cached` says to nobody, such as that Redis is away.
+///
+/// ```ml
+/// import std/database/redis
+/// import std/env with Env
+/// import std/observe/log
+///
+/// fn main() {
+///   with log.to_standard_error
+///   with redis.connect(Env.var("REDIS_URL")?)?
+///   with redis.logged
+///   redis.set("greeting", "Good evening")?
+/// }
+/// ```
+pub(pkg) fn logged[T, E](
+  longest: Duration = duration"100ms",
+  body: fn() -> T does (Redis, E),
+) -> T does Redis, Log, Clock, E {
+  handle watched(body) {
+    Seen.see(commands, wait, millis, ended) => {
+      let command = Field.new("command", shown(commands))
+      match ended {
+        Err(error) => Log.warning("Redis failed", fields: [
+          Field.new("millis", millis),
+          Field.new("failure", "${error}"),
+          command,
+        ])
+
+        Ok({ waited, replies }) => {
+          for reply in replies {
+            if let Some(code) = reply.code() {
+              Log.warning("Redis refused a command", fields: [Field.new("failure", code), command])
+            }
+          }
+
+          let ran = millis - in_millis(waited)
+          if millis > in_millis(longest + wait) {
+            Log.warning("slow command", fields: [
+              Field.new("millis", ran),
+              Field.new("waited_millis", in_millis(waited)),
+              command,
+            ])
+          }
+        }
+      }
+
+      resume(())
+    }
+  }
+}
+
+let ends: Array[f64] = [
+  0.0005,
+  0.001,
+  0.0025,
+  0.005,
+  0.01,
+  0.025,
+  0.05,
+  0.1,
+  0.25,
+  0.5,
+  1.0,
+  2.5,
+  5.0,
+  10.0,
+]
+
+let times: Histogram = Histogram.new(
+  "redis_command_duration_seconds",
+  "How long commands ran, without the time that they waited for a connection.",
+  ends,
+  labels: ["command"],
+)
+
+let waits: Histogram = Histogram.new(
+  "redis_wait_duration_seconds",
+  "How long commands waited until a connection was free.",
+  ends,
+)
+
+let failures: Counter = Counter.new(
+  "redis_failures_total",
+  "Commands that failed, by their name and the kind of the failure.",
+  labels: ["command", "failure"],
+)
+
+/// Runs `body`, and measures its commands, for a page as `Metrics.text()` makes it:
+///
+/// | Measurement | What it is |
+/// |---|---|
+/// | `redis_command_duration_seconds` | How long commands ran, by `command`: its first word, or `several` |
+/// | `redis_wait_duration_seconds` | How long they waited until a connection was free |
+/// | `redis_failures_total` | What failed, by `command` and `failure`, such as `NotConnected` or `OOM` |
+pub(pkg) fn measured[T, E](body: fn() -> T does (Redis, E)) -> T does Redis, Metrics, Clock, E {
+  handle watched(body) {
+    Seen.see(commands, wait, millis, ended) => {
+      let name = name_of(commands)
+      match ended {
+        Err(error) => failures.count(labels: [name, kind(error)])
+
+        Ok({ waited, replies }) => {
+          // What a command waited at the server because it asked for it says nothing about the server.
+          if wait == Duration.millis(0) {
+            times.observe((millis - in_millis(waited)) / 1000.0, labels: [name])
+          }
+          waits.observe(in_millis(waited) / 1000.0)
+          for reply in replies {
+            if let Some(code) = reply.code() {
+              failures.count(labels: [name, code])
+            }
+          }
+        }
+      }
+
+      resume(())
+    }
+  }
+}
+
+/// Runs `body` with a span for everything that is sent together, such as `redis get`, a part of the
+/// span around this block. In a service, it stands in `route.around_all` after `observed.traced(request)`
+/// of `std/net/http/observed`: in `main`, where no request is around it, each question would begin a trace
+/// of its own. The field `db.query.text` has the commands, and never a value. A span has failed if
+/// the server refused one of its commands.
+pub(pkg) fn traced[T, E](body: fn() -> T does (Redis, E)) -> T does Redis, Trace, E {
+  handle body() {
+    Redis.send_commands(commands, wait) => {
+      let fields = [
+        Field.new("db.system.name", "redis"),
+        Field.new("db.query.text", shown(commands)),
+      ]
+      resume(
+        trace.span_of("redis ${name_of(commands)}", Client, fields, Trace.current()) {
+          let ended = Redis.send_commands(commands, wait)
+          (ended, about(ended))
+        },
+      )
+    }
+
+    Redis.subscribe(topics) => resume(Redis.subscribe(topics))
+    Redis.next_messages(subscription) => resume(Redis.next_messages(subscription))
+    Redis.unsubscribe(subscription) => resume(Redis.unsubscribe(subscription))
+  }
+}
+
+/// What a span says at its end: whether something failed or was refused, and why.
+fn about(ended: local Result[Answers, RedisError]) -> Ended {
+  let problem = match ended {
+    Err(error) => Some("${error}")
+    Ok({ replies, .. }) => replies.find_map(fn(reply) reply.code())
+  }
+  match problem {
+    Some(text) => Ended { fields: [Field.new("error.message", text)], has_failed: true }
+    None => Ended { fields: [], has_failed: false }
+  }
+}
+
+/// What became of commands. It is an effect, and not a function that `watched` gets: a clause that calls a
+/// closure takes turns with itself (`[EFF-33]`), and then a task that listens would stop all others.
+effect Seen {
+  /// All that was sent together, how long the server may wait for it, how many milliseconds it took, and
+  /// what came of it.
+  fn see(
+    commands: Array[RedisCommand],
+    wait: Duration,
+    millis: f64,
+    ended: Result[Answers, RedisError],
+  ) -> Unit
+}
+
+/// Runs `body`, and tells `Seen` of all that it sends, and of listening only what failed.
+fn watched[T, E](body: fn() -> T does (Redis, E)) -> T does Redis, Clock, Seen, E {
+  handle body() {
+    Redis.send_commands(commands, wait) => {
+      let start = Clock.elapsed()
+      let ended: Result[Answers, RedisError] = Redis.send_commands(commands, wait)
+      Seen.see(commands, wait, since(start), ended)
+      resume(ended)
+    }
+
+    Redis.subscribe(topics) => {
+      let start = Clock.elapsed()
+      let ended = Redis.subscribe(topics)
+      if let Err(error) = ended {
+        Seen.see([], Duration.zero(), since(start), Err(error))
+      }
+      resume(ended)
+    }
+
+    Redis.next_messages(subscription) => {
+      let start = Clock.elapsed()
+      let ended = Redis.next_messages(subscription)
+      if let Err(error) = ended {
+        Seen.see([], Duration.zero(), since(start), Err(error))
+      }
+      resume(ended)
+    }
+
+    Redis.unsubscribe(subscription) => resume(Redis.unsubscribe(subscription))
+  }
+}
+
+/// The milliseconds since `start`.
+fn since(start: Duration) -> f64 does Clock {
+  in_millis(Clock.elapsed() - start)
+}
+
+fn in_millis(time: Duration) -> f64 {
+  time.to_micros().to_f64() / 1000.0
+}
+
+/// At most three commands of those that were sent together, as text without values.
+fn shown(commands: local Array[RedisCommand]) -> String {
+  let texts = commands.take(3).map(fn(command) command.text().take(200))
+  match commands.len() {
+    0 => "listen"
+    count if count > 3 => "${texts.join("; ")}; and ${count - 3} more"
+    _ => texts.join("; ")
+  }
+}
+
+fn name_of(commands: local Array[RedisCommand]) -> String {
+  match commands {
+    [] => "listen"
+    [command] => command.text().split(" ").first().unwrap_or("").to_lower()
+    _ => "several"
+  }
+}
+
+/// The kind of a failure, for a label: the word of the server, or the name of the variant.
+fn kind(error: RedisError) -> String {
+  match error {
+    NotConnected(_) => "NotConnected"
+    ConnectionLost(_) => "ConnectionLost"
+    TimedOut(_) => "TimedOut"
+    TooLarge { .. } => "TooLarge"
+    Rejected { code, .. } | Partly { code, .. } => code
+    Unreadable(_) => "Unreadable"
+    BadValue(_) => "BadValue"
+    Unhandled { .. } => "Unhandled"
+  }
+}

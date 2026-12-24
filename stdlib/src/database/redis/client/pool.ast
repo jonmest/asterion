@@ -1,0 +1,259 @@
+/// The connections of `connect`: who gets one, when a new one is opened, and what happens while the
+/// server is away.
+
+import std/async with Async, CanRetry, Channel
+import std/core/cell with Cell
+import std/database/redis/client/address with Target
+import std/database/redis/client/opening with Link, exchange
+import std/database/redis/command with cmd
+import std/database/redis/error with RedisError
+import std/net with Net
+import std/time with Clock, Duration, duration
+
+/// The connections to a server.
+pub(pkg) type Pool = {
+  target: Target,
+
+  /// How many can be used at the same time.
+  connections: usize,
+
+  /// How long to wait for one.
+  wait: Duration,
+
+  /// How long commands that are sent together can take.
+  within: Duration,
+
+  /// The most bytes that the replies to them can have.
+  most_bytes: usize,
+
+  /// Gives a place to the task that waits for one the longest.
+  turns: Channel[Unit],
+
+  /// Wakes the task that looks for a server that is away.
+  alarm: Channel[Unit],
+  state: Cell[PoolState],
+}
+
+pub(pkg) type PoolState = {
+  /// How many more connections can be used, and how many tasks wait for one. One of them is always 0.
+  places: usize,
+  waiting: usize,
+  /// The connections that nobody uses. The one that was used last is the last one.
+  idle: Array[Link],
+  away: Option[Away],
+  /// When a connection was lost last. Those that were not used since then may be lost too.
+  doubt: Option[Duration],
+}
+
+/// Since when no connection could be opened, and why.
+pub(pkg) type Away = { since: Duration, why: RedisError }
+
+/// A connection that was not used for this long is asked whether it works.
+let trusted: Duration = Duration.seconds(1)
+
+/// A connection is replaced after this long, so that a name that leads to another server now does so
+/// for everybody in the end.
+let lifetime: Duration = Duration.minutes(30)
+
+pub(pkg) fn new_state(places: usize) -> Cell[PoolState] {
+  Cell { value: PoolState { places, waiting: 0, idle: [], away: None, doubt: None } }
+}
+
+fn change(pool: local Pool, step: fn(PoolState) -> PoolState) -> Unit {
+  pool.state.change(fn(state) (step(state), ()))
+}
+
+/// Takes the place of a connection, or fails after a while. Tasks get one in the order in which they
+/// asked.
+pub(pkg) fn take_place(pool: local Pool) -> Unit does Async, Fail[RedisError] {
+  let is_free = pool.state.change(fn(state) {
+    if state.places == 0 {
+      return ({ state with waiting: state.waiting + 1 }, false)
+    }
+    ({ state with places: state.places - 1 }, true)
+  })
+  if is_free { return }
+
+  // The place counts as taken as soon as it is there, because a task can be cancelled while the time
+  // limit around its turn ends.
+  let mut has_place = false
+  let mut is_over = false
+
+  defer if !is_over {
+    if has_place { give_place(pool) } else { leave_line(pool) }
+  }
+
+  let _ = async.timeout(pool.wait) { has_place = pool.turns.receive().is_some() }
+  if !has_place {
+    Fail.raise(NotConnected("all ${pool.connections} connections were in use for ${pool.wait}"))
+  }
+
+  is_over = true
+}
+
+/// Stops waiting for a place. If one was given to this task meanwhile, it goes to the next one.
+fn leave_line(pool: local Pool) -> Unit does Async {
+  let was_given = pool.state.change(fn(state) {
+    if state.waiting == 0 { return (state, true) }
+    ({ state with waiting: state.waiting - 1 }, false)
+  })
+  if was_given {
+    let _ = pool.turns.receive()
+    give_place(pool)
+  }
+}
+
+/// Gives a place back, to the first task that waits for one.
+pub(pkg) fn give_place(pool: local Pool) -> Unit does Async {
+  let is_wanted = pool.state.change(fn(state) {
+    if state.waiting == 0 {
+      return ({ state with places: state.places + 1 }, false)
+    }
+    ({ state with waiting: state.waiting - 1 }, true)
+  })
+  if is_wanted { let _ = pool.turns.send_now(()) }
+}
+
+/// Keeps a connection for whoever comes next.
+pub(pkg) fn give(pool: local Pool, link: Link) -> Unit does Net {
+  let has_room = pool.state.change(fn(state) {
+    if state.idle.len() >= pool.connections { return (state, false) }
+    ({ state with idle: state.idle.push(link) }, true)
+  })
+  if !has_room { Net.close(link.connection) }
+}
+
+/// Closes the connections that nobody uses.
+pub(pkg) fn close_idle(pool: local Pool) -> Unit does Net {
+  let idle = pool.state.change(fn(state) ({ state with idle: [] }, state.idle))
+  for link in idle { Net.close(link.connection) }
+}
+
+/// Notes that a connection was lost.
+pub(pkg) fn doubt(pool: local Pool) -> Unit does Clock {
+  let now = Clock.elapsed()
+  change(pool, fn(state) { state with doubt: Some(now) })
+}
+
+/// A connection that works, and whether it was used before.
+pub(pkg) fn ready(
+  pool: local Pool,
+  asked_at: Duration,
+) -> (Link, Bool) does Net, Async, Clock, Fail[RedisError] {
+  match idle_link(pool) {
+    Some(link) => (link, true)
+    None => (new_link(pool, asked_at)?, false)
+  }
+}
+
+/// A connection that nobody uses and that works.
+fn idle_link(pool: local Pool) -> Option[Link] does Net, Async, Clock {
+  while let Some(link) = pool.state.change(taken_from) {
+    if is_alive(pool, link) { return Some(renewed(pool, link)) }
+
+    // Those below it were not used for longer, so what ended this one most likely ended them.
+    Net.close(link.connection)
+    close_idle(pool)
+  }
+  None
+}
+
+fn taken_from(state: PoolState) -> (PoolState, Option[Link]) {
+  let last = state.idle.last()
+  (
+    { state with idle: state.idle.take(state.idle.len().saturating_sub(1)) },
+    last,
+  )
+}
+
+/// Whether a connection works. The server, or something on the way, may have closed it, and only an
+/// answer shows that it did not.
+fn is_alive(pool: local Pool, link: local Link) -> Bool does Net, Async, Clock {
+  let is_fresh = Clock.elapsed() - link.used < trusted
+  let is_doubted = pool.state.now().doubt.map(fn(lost) link.used <= lost) == Some(true)
+  if is_fresh && !is_doubted { return true }
+  let answered = async.timeout(duration"1s") {
+    attempt { exchange(link.connection, [cmd"ping"], 65536)? }
+  }
+  answered.map(fn(result) result.is_ok()) == Some(true)
+}
+
+/// The connection, or a new one in its place if it is old and one can be opened.
+fn renewed(pool: local Pool, link: Link) -> Link does Net, Async, Clock {
+  if Clock.elapsed() - link.opened < lifetime { return link }
+  match opening.opened(pool.target, trusted) {
+    Ok(newer) => {
+      Net.close(link.connection)
+      newer
+    }
+    Err(_) => link
+  }
+}
+
+/// Opens a connection, and tries again while the server refuses it, until `wait` is over since
+/// `asked_at`. When nobody reached the server for that long, it fails at once, until `watch` did.
+pub(pkg) fn new_link(
+  pool: local Pool,
+  asked_at: Duration,
+) -> Link does Net, Async, Clock, Fail[RedisError] {
+  let mut pause = duration"50ms"
+  while true {
+    if let Some({ since, why }) = pool.state.now().away {
+      if Clock.elapsed() - since >= pool.wait { Fail.raise(why) }
+    }
+
+    let tried_at = Clock.elapsed()
+    let left = pool.wait.try_sub(tried_at - asked_at).unwrap_or(duration"0s")
+
+    match opening.opened(pool.target, left.max(duration"50ms")) {
+      Ok(link) => {
+        change(pool, fn(state) { state with away: None })
+        return link
+      }
+
+      Err(error) => {
+        if !error.can_retry() { Fail.raise(error) }
+        note_away(pool, tried_at, error)
+        let left = pool.wait.try_sub(Clock.elapsed() - asked_at).unwrap_or(duration"0s")
+        if left == duration"0s" { Fail.raise(error) }
+        Async.sleep_about(pause.min(left))
+      }
+    }
+
+    pause = pause.times(2).min(duration"1s")
+    if let Some(link) = idle_link(pool) { return link }
+  }
+
+  panic("unreachable")
+}
+
+/// Notes that the server was not reached at a time, and wakes the task that looks for it.
+fn note_away(pool: local Pool, tried_at: Duration, why: RedisError) -> Unit does Async {
+  change(pool, fn(state) {
+    let since = match state.away {
+      Some(away) => away.since
+      None => tried_at
+    }
+    { state with away: Some(Away { since, why }) }
+  })
+  let _ = pool.alarm.send_now(())
+}
+
+/// Looks for a server that is away until it is there again, so that no task has to wait for that.
+pub(pkg) fn watch(pool: local Pool) -> Unit does Net, Async, Clock {
+  for _ in pool.alarm {
+    let mut pause = duration"100ms"
+    while pool.state.now().away.is_some() {
+      match opening.opened(pool.target, pool.wait.max(duration"1s")) {
+        Ok(link) => {
+          change(pool, fn(state) { state with away: None })
+          give(pool, link)
+        }
+        // It is there, and whoever asks next hears what it said.
+        Err(error) if !error.can_retry() => change(pool, fn(state) { state with away: None })
+        Err(_) => Async.sleep_about(pause)
+      }
+      pause = pause.times(2).min(duration"1s")
+    }
+  }
+}

@@ -1,0 +1,104 @@
+/// The scripts in Lua of locks, streams, and sessions. The server in memory knows them by their text.
+
+/// A number that is larger than all before it under the key KEYS[1]. It is about the microseconds since
+/// 1970, so it is larger too if the server lost what it had. The key goes after a day without use.
+pub(pkg) let drawing: String = """
+  local time = redis.call('time')
+  local number = tonumber(time[1]) * 1000000 + tonumber(time[2])
+  number = math.max(number, tonumber(redis.call('get', KEYS[1]) or '0') + 1)
+  redis.call('set', KEYS[1], string.format('%.0f', number), 'px', 86400000)
+  return number
+  """
+
+/// Takes the lock KEYS[1] for the ticket ARGV[1] if it is free, and gives its number. Whoever has it
+/// already gets the same number, so asking again does no harm.
+pub(pkg) let taking: String = """
+  local held = redis.call('get', KEYS[1])
+  if held then
+    if string.match(held, '^%d+') ~= ARGV[1] then return false end
+    redis.call('pexpire', KEYS[1], ARGV[2])
+    return tonumber(string.match(held, '%d+$'))
+  end
+  local time = redis.call('time')
+  local number = tonumber(time[1]) * 1000000 + tonumber(time[2])
+  number = math.max(number, tonumber(redis.call('get', KEYS[2]) or '0') + 1)
+  local text = string.format('%.0f', number)
+  redis.call('set', KEYS[2], text, 'px', 86400000)
+  redis.call('set', KEYS[1], ARGV[1] .. ' ' .. text, 'px', ARGV[2])
+  return number
+  """
+
+/// Moves the end of the lock if the ticket still has it.
+pub(pkg) let keeping: String = """
+  if string.match(redis.call('get', KEYS[1]) or '', '^%d+') ~= ARGV[1] then return 0 end
+  return redis.call('pexpire', KEYS[1], ARGV[2])
+  """
+
+/// Gives the lock back if the ticket still has it.
+pub(pkg) let giving: String = """
+  if string.match(redis.call('get', KEYS[1]) or '', '^%d+') ~= ARGV[1] then return 0 end
+  return redis.call('del', KEYS[1])
+  """
+
+/// Makes the group ARGV[1] of the stream KEYS[1] if it is not there, forgets members that nobody heard
+/// of for an hour and that have nothing left to do, and gives a new member its name.
+pub(pkg) let joining: String = """
+  local made = redis.pcall('xgroup', 'create', KEYS[1], ARGV[1], ARGV[2], 'mkstream')
+  if made.err and not string.find(made.err, 'BUSYGROUP') then return made end
+  for _, member in ipairs(redis.call('xinfo', 'consumers', KEYS[1], ARGV[1])) do
+    if member[4] == 0 and member[6] > 3600000 then
+      redis.call('xgroup', 'delconsumer', KEYS[1], ARGV[1], member[2])
+    end
+  end
+  local time = redis.call('time')
+  local number = tonumber(time[1]) * 1000000 + tonumber(time[2])
+  while redis.call('xgroup', 'createconsumer', KEYS[1], ARGV[1], string.format('%.0f', number)) == 0 do
+    number = number + 1
+  end
+  return string.format('%.0f', number)
+  """
+
+/// Gives the member ARGV[2] at most ARGV[4] entries whose member did not say for ARGV[3] milliseconds
+/// that it works on them, each with how often it was begun before. Entries that are not in the stream
+/// any more are done.
+pub(pkg) let claiming: String = """
+  local found = {}
+  for _, left in ipairs(redis.call('xpending', KEYS[1], ARGV[1], 'idle', ARGV[3], '-', '+', ARGV[4])) do
+    local got = redis.call('xclaim', KEYS[1], ARGV[1], ARGV[2], 0, left[1])
+    if got[1] and got[1][2] then
+      table.insert(found, {left[1], got[1][2], left[4]})
+    else
+      redis.call('xack', KEYS[1], ARGV[1], left[1])
+    end
+  end
+  return found
+  """
+
+/// Says that the member ARGV[2] still works on the entries after ARGV[3], if that is 0, or gives them
+/// back as if nobody had begun them and nobody had been heard of for ARGV[3] milliseconds. Gives the
+/// names of those that the member does not have any more.
+pub(pkg) let holding: String = """
+  local lost = {}
+  for place = 4, #ARGV do
+    local held = redis.call('xpending', KEYS[1], ARGV[1], ARGV[place], ARGV[place], 1)
+    if not held[1] or held[1][2] ~= ARGV[2] then
+      table.insert(lost, ARGV[place])
+    elseif ARGV[3] == '0' then
+      redis.call('xclaim', KEYS[1], ARGV[1], ARGV[2], 0, ARGV[place], 'justid')
+    else
+      redis.call('xclaim', KEYS[1], ARGV[1], ARGV[2], 0, ARGV[place], 'idle', ARGV[3], 'retrycount',
+        held[1][4] - 1, 'justid')
+    end
+  end
+  return lost
+  """
+
+/// Notes in the sorted set KEYS[1] that the session ARGV[1] ends at ARGV[2], forgets those that ended
+/// before ARGV[3], and lets the set live as long as the session that ends last.
+pub(pkg) let noting: String = """
+  redis.call('zremrangebyscore', KEYS[1], '-inf', ARGV[3])
+  redis.call('zadd', KEYS[1], ARGV[2], ARGV[1])
+  local last = redis.call('zrange', KEYS[1], -1, -1, 'withscores')
+  redis.call('pexpireat', KEYS[1], last[2])
+  return 1
+  """

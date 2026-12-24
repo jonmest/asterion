@@ -1,0 +1,212 @@
+/// What a server replies, and how it becomes a value of the program.
+
+import std/database/redis/error with RedisError
+
+/// What the server replies to a command.
+pub(pkg) type Reply =
+  /// There is no value.
+  | Nothing
+  | Count(i64)
+  /// Text or other bytes.
+  | Data(Array[u8])
+  | Several(Array[Reply])
+  /// The server refused the command, with a word for the reason, such as `WRONGTYPE`.
+  | Refused { code: String, message: String }
+  deriving (Eq, Debug)
+
+/// The word for the reason if the reply is a refusal.
+pub(pkg) fn code(reply: local Reply) -> Option[String] {
+  match reply {
+    Refused { code, .. } => Some(code)
+    _ => None
+  }
+}
+
+/// Types that a reply can be read as, as in `let size: usize = redis.ask(cmd"strlen ${key}")?`.
+pub(pkg) trait FromReply {
+  /// Reads a reply that is no refusal.
+  fn from_reply(reply: Reply) -> Self does Fail[RedisError]
+
+  /// Reads an array of the type.
+  fn array_from_reply(reply: Reply) -> Array[Self] does Fail[RedisError] {
+    match reply {
+      Several(items) => items.map(fn(item) Self.from_reply(item)?)?
+      _ => unfit(reply, "an array")
+    }
+  }
+}
+
+/// Fails because a reply is not what was asked for.
+pub(pkg) fn unfit(reply: local Reply, wanted: local String) -> Never does Fail[RedisError] {
+  let found = match reply {
+    Nothing => "nothing"
+    Count(_) => "a number"
+    Data(_) => "text"
+    Several(_) => "an array"
+    Refused { .. } => "a refusal"
+  }
+  Fail.raise(Unreadable("the reply is ${found} and not ${wanted}"))
+}
+
+/// Every reply is one.
+impl FromReply for Reply {
+  fn from_reply(reply: Reply) -> Self does Fail[RedisError] { reply }
+}
+
+/// Every reply is read, for a command whose reply does not matter.
+impl FromReply for Unit { fn from_reply(_reply: Reply) -> Self does Fail[RedisError] { () } }
+
+/// A number is `true` if it is not 0, `OK` is `true`, and nothing, as from a `set` with `nx`, is
+/// `false`.
+impl FromReply for Bool {
+  fn from_reply(reply: Reply) -> Self does Fail[RedisError] {
+    match reply {
+      Nothing => false
+      Count(number) => number != 0
+      Data(bytes) => match String.from_bytes(bytes) {
+        Some("OK") | Some("1") | Some("true") => true
+        Some("0") | Some("false") => false
+        _ => unfit(reply, "`Bool`")
+      }
+      _ => unfit(reply, "`Bool`")
+    }
+  }
+}
+
+fn whole(reply: Reply) -> i64 does Fail[RedisError] {
+  match reply {
+    Count(number) => number
+    Data(digits) => match i64.parse(String.from_bytes(digits).unwrap_or("")) {
+      Ok(number) => number
+      Err(_) => unfit(reply, "a whole number")
+    }
+    _ => unfit(reply, "a whole number")
+  }
+}
+
+fn fitting[T](number: Option[T], reply: local Reply) -> T does Fail[RedisError] {
+  match number {
+    Some(number) => number
+    None => unfit(reply, "a whole number that fits the type")
+  }
+}
+
+impl FromReply for i64 {
+  fn from_reply(reply: Reply) -> Self does Fail[RedisError] {
+    whole(reply)?
+  }
+}
+
+impl FromReply for i32 {
+  fn from_reply(reply: Reply) -> Self does Fail[RedisError] {
+    fitting(whole(reply)?.try_to_i32(), reply)?
+  }
+}
+
+impl FromReply for u32 {
+  fn from_reply(reply: Reply) -> Self does Fail[RedisError] {
+    fitting(whole(reply)?.try_to_u32(), reply)?
+  }
+}
+
+impl FromReply for u64 {
+  fn from_reply(reply: Reply) -> Self does Fail[RedisError] {
+    match reply {
+      // One above the largest `i64` can only be in a text.
+      Data(digits) => fitting(u64.parse(String.from_bytes(digits).unwrap_or("")).ok(), reply)?
+      _ => fitting(whole(reply)?.try_to_u64(), reply)?
+    }
+  }
+}
+
+impl FromReply for usize {
+  fn from_reply(reply: Reply) -> Self does Fail[RedisError] {
+    fitting(whole(reply)?.try_to_usize(), reply)?
+  }
+}
+
+impl FromReply for f64 {
+  fn from_reply(reply: Reply) -> Self does Fail[RedisError] {
+    match reply {
+      Count(number) => number.to_f64()
+      Data(digits) => match String.from_bytes(digits) {
+        Some("inf") => 1.0 / 0.0
+        Some("-inf") => -1.0 / 0.0
+        text => match f64.parse(text.unwrap_or("")) {
+          Ok(number) => number
+          Err(_) => unfit(reply, "a number")
+        }
+      }
+      _ => unfit(reply, "a number")
+    }
+  }
+}
+
+impl FromReply for String {
+  fn from_reply(reply: Reply) -> Self does Fail[RedisError] {
+    match reply {
+      Data(bytes) => String.from_bytes(bytes).ok_or(Unreadable("the reply is no text in UTF-8"))?
+      Count(number) => "${number}"
+      _ => unfit(reply, "text")
+    }
+  }
+}
+
+/// An array of `u8` is read from one value.
+impl FromReply for u8 {
+  fn from_reply(reply: Reply) -> Self does Fail[RedisError] {
+    fitting(whole(reply)?.try_to_u8(), reply)?
+  }
+
+  fn array_from_reply(reply: Reply) -> Array[u8] does Fail[RedisError] {
+    match reply {
+      Data(bytes) => bytes
+      _ => unfit(reply, "bytes")
+    }
+  }
+}
+
+impl[T: FromReply] FromReply for Option[T] {
+  fn from_reply(reply: Reply) -> Self does Fail[RedisError] {
+    match reply {
+      Nothing => None
+      _ => Some(T.from_reply(reply)?)
+    }
+  }
+}
+
+impl[T: FromReply] FromReply for Array[T] {
+  fn from_reply(reply: Reply) -> Self does Fail[RedisError] {
+    T.array_from_reply(reply)?
+  }
+}
+
+/// Two values, such as the place and the keys that `scan` gives.
+impl[A: FromReply, B: FromReply] FromReply for (A, B) {
+  fn from_reply(reply: Reply) -> Self does Fail[RedisError] {
+    match reply {
+      Several([first, second]) => (A.from_reply(first)?, B.from_reply(second)?)
+      _ => unfit(reply, "two values")
+    }
+  }
+}
+
+/// What `hgetall` and `config get` give: names and values, one after the other.
+impl[T: FromReply] FromReply for Map[String, T] {
+  fn from_reply(reply: Reply) -> Self does Fail[RedisError] {
+    let mut found: Map[String, T] = Map.new()
+    for (name, value) in pairs(reply)? {
+      found = found.insert(String.from_reply(name)?, T.from_reply(value)?)
+    }
+    found
+  }
+}
+
+/// Values that come in twos, one after the other.
+pub(pkg) fn pairs(reply: Reply) -> Array[(Reply, Reply)] does Fail[RedisError] {
+  match reply {
+    Several(items) if items.len() % 2 == 0 =>
+      (0..items.len() / 2).map(fn(place) (items[place * 2], items[place * 2 + 1]))
+    _ => unfit(reply, "values in twos")
+  }
+}
