@@ -4099,7 +4099,7 @@ fn transaction(
 
 ```ml
 /// Runs `body`, and writes a warning into the log for everything that fails, and for what takes longer
-/// than `slower_than`, with how long it ran and how long it waited for a connection. It also shows
+/// than `longest`, with how long it ran and how long it waited for a connection. It also shows
 /// what `redis.cached` says to nobody, such as that Redis is away.
 ///
 /// ```ml
@@ -4108,14 +4108,14 @@ fn transaction(
 /// import std/log
 ///
 /// fn main() {
-///   with log.to_standard_error(Info, Readable)
+///   with log.to_standard_error(Info, ByTerminal)
 ///   with redis.connect(Env.var("REDIS_URL")?)?
 ///   with redis.logged
 ///   redis.set("greeting", "Good evening")?
 /// }
 /// ```
 fn logged[T, E](
-  slower_than: Duration = duration"100ms",
+  longest: Duration = duration"100ms",
   body: fn() -> T does (Redis, E),
 ) -> T does Redis, Log, Clock, E
 

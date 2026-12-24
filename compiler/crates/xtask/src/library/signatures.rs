@@ -8,7 +8,7 @@ use crate::library::modules::Module;
 
 /// The words of the library for how long something takes, and those of functions that are about a
 /// length of time themselves.
-const LENGTHS: [&str; 18] = [
+const LENGTHS: [&str; 17] = [
     "within",
     "wait",
     "retry_for",
@@ -26,7 +26,6 @@ const LENGTHS: [&str; 18] = [
     "keeps",
     "quiet",
     "ends_within",
-    "slower_than",
 ];
 
 /// The functions that made a record with settings before parameters had default values.

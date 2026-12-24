@@ -11,7 +11,7 @@ import std/time with Clock, Duration, duration
 import std/trace with Trace
 
 /// Runs `body`, and writes a warning into the log for everything that fails, and for what takes longer
-/// than `slower_than`, with how long it ran and how long it waited for a connection. It also shows
+/// than `longest`, with how long it ran and how long it waited for a connection. It also shows
 /// what `redis.cached` says to nobody, such as that Redis is away.
 ///
 /// ```ml
@@ -20,14 +20,14 @@ import std/trace with Trace
 /// import std/log
 ///
 /// fn main() {
-///   with log.to_standard_error(Info, Readable)
+///   with log.to_standard_error(Info, ByTerminal)
 ///   with redis.connect(Env.var("REDIS_URL")?)?
 ///   with redis.logged
 ///   redis.set("greeting", "Good evening")?
 /// }
 /// ```
 pub(pkg) fn logged[T, E](
-  slower_than: Duration = duration"100ms",
+  longest: Duration = duration"100ms",
   body: fn() -> T does (Redis, E),
 ) -> T does Redis, Log, Clock, E {
   watched(body, fn(commands, wait, millis, ended) {
@@ -47,7 +47,7 @@ pub(pkg) fn logged[T, E](
         }
 
         let ran = millis - in_millis(waited)
-        if millis > in_millis(slower_than + wait) {
+        if millis > in_millis(longest + wait) {
           log.warning("slow command", [
             log.field("millis", ran),
             log.field("waited_millis", in_millis(waited)),
