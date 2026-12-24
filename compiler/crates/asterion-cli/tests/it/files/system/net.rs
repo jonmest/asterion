@@ -140,7 +140,6 @@ fn check_echo_server(command: &mut Command) {
 
 const ECHO_SERVER: &str = r#"import std/async with Async
 import std/time with Duration
-import std/console with Console
 import std/net/tcp with Tcp, TcpError
 
 fn echo(connection: tcp.Connection) -> Unit does Tcp, Async, Fail[TcpError] {
@@ -172,7 +171,6 @@ fn a_client_that_ended_its_sending_still_gets_the_answer() {
         "system_net_half",
         r#"import std/async with Async
 import std/time with Duration
-import std/console with Console
 import std/net/tcp
 
 fn main() {
@@ -224,8 +222,7 @@ fn a_client_connects_writes_text_and_reads_a_line() {
         assert_eq!(line, "hello\n");
         stream.write_all(b"world\r\n").unwrap();
     });
-    let source = r#"import std/console with Console
-import std/net/tcp
+    let source = r#"import std/net/tcp
 
 fn main() {
   let connection = tcp.open("__ADDRESS__")?
@@ -246,7 +243,6 @@ fn main() {
 fn a_server_and_a_client_run_in_two_tasks_of_one_program() {
     let source = r#"import std/async with Async
 import std/time with Duration
-import std/console with Console
 import std/net/tcp
 
 fn main() {
@@ -297,8 +293,7 @@ fn five_megabytes_are_sent_and_counted() {
         stream.write_all(b"counted\n").unwrap();
         (total, sum)
     });
-    let source = r#"import std/console with Console
-import std/net/tcp
+    let source = r#"import std/net/tcp
 
 fn main() {
   let connection = tcp.open("__ADDRESS__")?
@@ -324,8 +319,7 @@ fn main() {
 // [PRG-17]
 #[test]
 fn in_use_and_bad_addresses_fail_as_the_rule_says() {
-    let source = r#"import std/console with Console
-import std/net/tcp with Tcp, TcpError
+    let source = r#"import std/net/tcp with Tcp, TcpError
 
 fn describe[T](result: Result[T, TcpError]) -> String {
   match result {
@@ -396,8 +390,7 @@ fn main() {
 #[test]
 fn a_refused_connection_fails_with_refused() {
     let address = unused_address();
-    let source = r#"import std/console with Console
-import std/net/tcp
+    let source = r#"import std/net/tcp
 
 fn main() {
   let result = tcp.open("__ADDRESS__")
@@ -427,8 +420,7 @@ fn writing_after_the_other_side_went_away_fails_with_closed() {
         sleep(Time::from_millis(30));
         drop(stream);
     });
-    let source = r#"import std/console with Console
-import std/net/tcp
+    let source = r#"import std/net/tcp
 
 fn main() {
   let connection = tcp.open("__ADDRESS__")?
@@ -460,7 +452,6 @@ fn main() {
 fn a_timeout_around_accept_gives_none_and_the_program_ends() {
     let source = r#"import std/async
 import std/time with Clock, Duration
-import std/console with Console
 import std/net/tcp with Tcp
 
 fn main() {
@@ -487,8 +478,7 @@ fn main() {
 // [PRG-17], [PRG-05]
 #[test]
 fn a_program_ending_with_an_open_listener_stops_at_once() {
-    let source = r#"import std/console with Console
-import std/net/tcp with Tcp
+    let source = r#"import std/net/tcp with Tcp
 
 fn main() {
   let listener = Tcp.listen("127.0.0.1:0")?

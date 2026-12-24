@@ -3,17 +3,15 @@ source: crates/asterion-check/tests/it/cases.rs
 expression: "report(include_str!(\"../cases/library_effects.txt\"))"
 ---
 //! file: lib
-import std/console with Console
 import std/time with Clock
 pub fn talk() -> Unit { Console.print_line("hi") }
 pub fn when() -> i64 { Clock.now().to_unix_millis() }
 //! file: main
 import lib
-import std/console with Console
 import std/time with Clock
 fn main() -> Unit does Console, Clock { lib.talk(); let _ = lib.when() }
-=> lib:3 error[EFF-06] `Console.print_line("hi")`: `print_line` can use the effect `Console`, but the type of `talk` does not say so (write `does Console` after the type of the result)
-=> lib:4 error[EFF-06] `Clock.now()`: `now` can use the effect `Clock`, but the type of `when` does not say so (write `does Clock` after the type of the result)
+=> lib:2 error[EFF-06] `Console.print_line("hi")`: `print_line` can use the effect `Console`, but the type of `talk` does not say so (write `does Console` after the type of the result) (to look at a value while you find a mistake, `echo(value)` needs no effect)
+=> lib:3 error[EFF-06] `Clock.now()`: `now` can use the effect `Clock`, but the type of `when` does not say so (write `does Clock` after the type of the result)
 
 //! file: lib
 pub effect Store { fn load() -> i32 }
@@ -25,14 +23,12 @@ fn main() -> Unit { let _ = lib.run(fn() lib.read()) }
 => lib:2 error[EFF-06] `Store.load()`: `load` can use the effect `Store`, but the type of `read` does not say so (write `does Store` after the type of the result)
 
 //! file: lib
-import std/console with Console
 pub effect Log { fn write(text: String) -> Unit }
 pub fn log_and_print() -> Unit does Log { Log.write("a"); Console.print_line("b") }
 //! file: main
 import lib
-import std/console with Console
 fn main() -> Unit does Console { handle lib.log_and_print() { lib.Log.write(_) => resume(()) } }
-=> lib:3 error[EFF-06] `Console.print_line("b")`: `print_line` can use the effect `Console`, but the type of `log_and_print` does not say so (add `Console` to the effects of `log_and_print`)
+=> lib:2 error[EFF-06] `Console.print_line("b")`: `print_line` can use the effect `Console`, but the type of `log_and_print` does not say so (add `Console` to the effects of `log_and_print`) (to look at a value while you find a mistake, `echo(value)` needs no effect)
 
 //! file: lib
 pub effect Store { fn load() -> i32 }
@@ -51,13 +47,11 @@ fn main() -> Unit {
 => main:3 error[EFF-30] `load`: the code does not have the effect `Store`, so this never runs
 
 //! file: lib
-import std/console with Console
 pub fn cleanup() -> Unit { defer Console.print_line("done") }
 //! file: main
 import lib
-import std/console with Console
 fn main() -> Unit does Console { lib.cleanup() }
-=> lib:2 error[EFF-06] `Console.print_line("done")`: `print_line` can use the effect `Console`, but the type of `cleanup` does not say so (write `does Console` after the type of the result)
+=> lib:1 error[EFF-06] `Console.print_line("done")`: `print_line` can use the effect `Console`, but the type of `cleanup` does not say so (write `does Console` after the type of the result) (to look at a value while you find a mistake, `echo(value)` needs no effect)
 
 //! file: lib
 import std/time with Clock
@@ -69,14 +63,12 @@ fn main() -> Unit does Clock { let _ = lib.started }
 => lib:2 error[EFF-06] `Clock.now()`: `now` can use the effect `Clock`, but a value outside of functions cannot (handle the effect with `handle`, or make `started` a function without parameters: `fn started() -> i64 does Clock`)
 
 //! file: lib
-import std/console with Console
 pub trait Greet { fn greet(self) -> Unit { Console.print_line("hi") } }
 impl Greet for i32 {}
 //! file: main
 import lib
-import std/console with Console
 fn main() -> Unit does Console { 1.greet() }
-=> lib:2 error[EFF-06] `Console.print_line("hi")`: `print_line` can use the effect `Console`, but the type of `Greet.greet` does not say so (write `does Console` after the type of the result)
+=> lib:1 error[EFF-06] `Console.print_line("hi")`: `print_line` can use the effect `Console`, but the type of `Greet.greet` does not say so (write `does Console` after the type of the result) (to look at a value while you find a mistake, `echo(value)` needs no effect)
 
 //! file: lib
 extern "js" from "./page.js" { fn call_js() -> Unit }

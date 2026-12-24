@@ -1,0 +1,216 @@
+/// Patterns for paths, such as `src/**/*.{md,txt}`. `paths.matches` uses them.
+
+/// Whether a name fits a pattern for one name. `*` stands for any characters, `?` for one, and
+/// `[a-z]` and `[!a-z]` for one that is or is not in a set. A name that starts with a dot needs a
+/// pattern that starts with one.
+///
+/// After a `*`, only the last one is tried again, so the time is at most the product of the two
+/// lengths.
+pub(pkg) fn fits_name(name: String, pattern: String) -> Bool {
+  if name.starts_with(".") && !pattern.starts_with(".") { return false }
+
+  let name = name.chars()
+  let pattern = pattern.chars()
+  let mut at: usize = 0
+  let mut next: usize = 0
+  let mut star: Option[(usize, usize)] = None
+
+  while at < name.len() {
+    if pattern.get(next) == Some('*') {
+      star = Some((at, next))
+      next += 1
+    } else {
+      match one(name[at], pattern, next) {
+        Some(length) => {
+          at += 1
+          next += length
+        }
+
+        None => match star {
+          Some((from, place)) => {
+            star = Some((from + 1, place))
+            at = from + 1
+            next = place + 1
+          }
+          None => return false
+        }
+      }
+    }
+  }
+
+  pattern.skip(next).all(fn(character) character == '*')
+}
+
+/// The length of the part of a pattern at `place` that stands for one character, if the character
+/// fits it.
+fn one(character: Char, pattern: Array[Char], place: usize) -> Option[usize] {
+  match pattern.get(place) {
+    None => None
+    Some('?') => Some(1)
+
+    Some('[') => match set_end(pattern, place + 1) {
+      Some(end) => {
+        let set = pattern.slice(place + 1, end)
+        if is_in(character, set) { Some(end + 1 - place) } else { None }
+      }
+      None => if character == '[' { Some(1) } else { None }
+    }
+
+    Some(other) => if character == other { Some(1) } else { None }
+  }
+}
+
+/// Where the `]` of a set is that starts at `from`. One that comes first is part of the set.
+fn set_end(pattern: Array[Char], from: usize) -> Option[usize] {
+  let first = if pattern.get(from) == Some('!') { from + 1 } else { from }
+  let after = pattern.skip(first + 1)
+  after.position(fn(character) character == ']').map(fn(place) first + 1 + place)
+}
+
+/// Whether a character is in a set such as `a-z_`, or not in one such as `!0-9`.
+fn is_in(character: Char, set: Array[Char]) -> Bool {
+  let is_other = set.first() == Some('!')
+  let set = if is_other { set.skip(1) } else { set }
+  let mut place: usize = 0
+  let mut is_found = false
+
+  while place < set.len() {
+    let first = set[place]
+    let last = set.get(place + 2).filter(fn(_) set.get(place + 1) == Some('-'))
+    is_found = is_found || character >= first && character <= last.unwrap_or(first)
+    place += if last.is_some() { 3 } else { 1 }
+  }
+
+  is_found != is_other
+}
+
+/// Whether the names of a path fit the names of a pattern, in which `**` stands for any number of
+/// folders. As with `*`, only the last `**` is tried again.
+pub(pkg) fn fits_names(names: Array[String], pattern: Array[String]) -> Bool {
+  let mut at: usize = 0
+  let mut next: usize = 0
+  let mut stars: Option[(usize, usize)] = None
+
+  while at < names.len() {
+    let is_last = next + 1 == pattern.len()
+    if pattern.get(next) == Some("**") && !is_last {
+      stars = Some((at, next))
+      next += 1
+    } else if pattern.get(next) == Some("**") && names.skip(at).all(is_shown) {
+      return true
+    } else if pattern
+    .get(next)
+    .map(fn(part) fits_name(names[at], part))
+    .unwrap_or(false) {
+      at += 1
+      next += 1
+    } else {
+      match stars {
+        Some((from, place)) if is_shown(names[from]) => {
+          stars = Some((from + 1, place))
+          at = from + 1
+          next = place + 1
+        }
+        Some(_) | None => return false
+      }
+    }
+  }
+
+  next == pattern.len()
+}
+
+/// Whether `**` stands for a folder with this name.
+fn is_shown(name: String) -> Bool { !name.starts_with(".") }
+
+/// The patterns that a pattern with `{a,b}` stands for. Without a `}`, a `{` stands for itself.
+pub(pkg) fn choices(pattern: String) -> Array[String] {
+  let characters = pattern.chars()
+  match first_choice(characters) {
+    None => [pattern]
+
+    Some((start, commas, end)) => {
+      let before = String.from_chars(characters.take(start))
+      let after = String.from_chars(characters.skip(end + 1))
+      let ends = commas.push(end)
+      let starts = [start].concat(commas)
+      starts.zip(ends).flat_map(fn(part) {
+        let inside = String.from_chars(characters.slice(part.0 + 1, part.1))
+        choices("${before}${inside}${after}")
+      })
+    }
+  }
+}
+
+/// Where the first `{` with a `}` is, the commas between them that belong to it, and the `}`.
+fn first_choice(characters: Array[Char]) -> Option[(usize, Array[usize], usize)] {
+  let mut from: usize = 0
+
+  while from < characters.len() {
+    if characters[from] == '{' {
+      if let Some((commas, end)) = choice_at(characters, from) {
+        return Some((from, commas, end))
+      }
+    }
+    from += 1
+  }
+
+  None
+}
+
+/// The commas and the `}` of the `{` at `start`. Without a comma, it is no choice.
+fn choice_at(characters: Array[Char], start: usize) -> Option[(Array[usize], usize)] {
+  let mut commas: Array[usize] = []
+  let mut depth: usize = 0
+
+  for place in start + 1..characters.len() {
+    match characters[place] {
+      '{' => depth += 1
+      ',' if depth == 0 => commas = commas.push(place)
+      '}' if depth == 0 => return if commas.is_empty() { None } else { Some((commas, place)) }
+      '}' => depth -= 1
+      _ => {}
+    }
+  }
+
+  None
+}
+
+/// How the files that fit a pattern are found.
+pub(pkg) type Search = {
+  /// The folder to start in.
+  folder: String,
+
+  /// How many folders below it the files can be at most.
+  depth: Option[usize],
+
+  /// What cannot be in the result.
+  leave_out: Array[String],
+}
+
+/// Where to look for the files that fit a pattern, so that nothing is read for nothing.
+pub(pkg) fn search(pattern: String) -> Search {
+  let names = pattern.split("/").filter(fn(name) !name.is_empty() && name != ".")
+  let is_fixed = fn(name: String) !["*", "?", "[", "{"].any(fn(sign) name.contains(sign))
+
+  // The last name is that of a file.
+  let above = names.take(names.len() - names.len().min(1)).take_while(is_fixed)
+  let start = above.join("/")
+
+  let folder = if pattern.starts_with("/") {
+    "/${start}"
+  } else if start.is_empty() {
+    "."
+  } else {
+    start
+  }
+
+  let left = names.skip(above.len())
+  let is_deep = left.any(fn(name) name.contains("**")) || pattern.contains("{")
+  let is_shown = !left.any(fn(name) name.starts_with(".")) && !pattern.contains("{")
+
+  Search {
+    folder,
+    depth: if is_deep { None } else { Some(left.len()) },
+    leave_out: if is_shown { [".*"] } else { [] },
+  }
+}

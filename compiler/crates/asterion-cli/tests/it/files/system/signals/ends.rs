@@ -64,8 +64,8 @@ impl Started {
 fn that_does(name: &str, lines: &str) -> PathBuf {
     let source = format!(
         "import std/async with Async\nimport std/time with Duration\n\
-         import std/console with StandardError\n\n\
-         fn main() -> Unit does Async, Console, StandardError {{\n  \
+         \n\
+         fn main() -> Unit does Async, Console {{\n  \
          defer print_line(\"cleaned up\")\n  print_line(\"start\")\n{lines}\n  \
          print_line(\"end\")\n}}\n"
     );
@@ -84,10 +84,7 @@ fn a_main_without_a_scope_runs_its_deferred_code_when_it_is_asked_to_stop() {
     let between = "  while true { async.scope(fn(_) { Async.sleep(Duration.millis(1)) }) }";
     let between = that_does("ends_between", between);
     assert_eq!(started(&between).stopped_by("TERM", 15), "cleaned up\n");
-    let writes = that_does(
-        "ends_writes",
-        "  while true { StandardError.print_line(\"\") }",
-    );
+    let writes = that_does("ends_writes", "  while true { Console.print_error(\"\") }");
     assert_eq!(started(&writes).stopped_by("TERM", 15), "cleaned up\n");
 }
 
@@ -136,9 +133,9 @@ const COUNT: &str = "let mut n = 0\n  while true { print_line(n); n = n + 1 }";
 /// A program whose `main` has pending code that writes a file, and then does what the lines say.
 fn endless(name: &str, lines: &str) -> PathBuf {
     let source = format!(
-        "import std/async with Async\nimport std/files with Files\n\n\
+        "import std/async with Async\nimport std/system/files with Files\n\n\
          fn main() -> Unit does Async, Console, Files {{\n  \
-         defer {{ let _ = Files.save_text(\"cleaned\", \"up\") }}\n  {lines}\n}}\n"
+         defer {{ let _ = Files.write_text(\"cleaned\", \"up\") }}\n  {lines}\n}}\n"
     );
     built(name, &source)
 }
@@ -233,7 +230,7 @@ fn results_of_tests_that_nobody_reads_end_the_run() {
 #[test]
 fn a_crash_does_not_write_the_reserved_memory() {
     let source = r#"import std/async with Async
-import std/files with FileError, Files
+import std/system/files with FileError, Files
 
 fn main() -> Unit does Async, Console, Files, Fail[FileError] {
   async.scope(fn(scope) {

@@ -4,8 +4,8 @@
 import std/database with Database, DatabaseError, sql
 import std/database/driver with ColumnValue, rows
 import std/dynamo with DynamoError
-import std/env with Env, EnvError
-import std/settings with SettingsError
+import std/system/env
+import std/system/settings with Settings, SettingsError
 
 type Status as "snake_case" =
   | Open
@@ -25,14 +25,8 @@ type Config = {
 } deriving (Eq, Debug, Decode)
 
 fn config(text: String, variables: Array[(String, String)]) -> Result[Config, String] {
-  let read: Result[Config, SettingsError] = handle {
-    settings.new().with_text("shop.toml", text).with_env("SHOP").read()
-  } {
-    Env.var(name) => {
-      let found = variables.find(fn(variable) variable.0 == name)
-      resume(found.map(fn(variable) variable.1).ok_or(EnvError.Missing(name)))
-    }
-    Env.args() => resume([])
+  let read: Result[Config, SettingsError] = env.in_memory(vars: variables) {
+    Settings.new().text("shop.toml", text).env("SHOP").read()
   }
 
   read.map_err(fn(error) "${error}")

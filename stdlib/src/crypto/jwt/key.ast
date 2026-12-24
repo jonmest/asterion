@@ -9,7 +9,7 @@ import std/crypto/keys/private with PrivateKey
 import std/crypto/keys/public with PublicKey
 import std/crypto/sealing
 import std/encoding with Value
-import std/random with Random
+import std/system/random with Random
 
 /// A key for the tokens of one issuer. It has one algorithm, in which the token has no say, and takes
 /// only tokens that name its issuer (`iss`), so that no issuer can speak for another one when a program

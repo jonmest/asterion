@@ -7,8 +7,8 @@ import std/database/column as columns with FromColumn
 import std/database/error with DatabaseError
 import std/database/value with ColumnValue
 import std/encoding with Value
+import std/system/uuid with Uuid
 import std/time with Date, Duration, LocalDateTime, Time, TimeOfDay, Zone
-import std/uuid with Uuid
 
 /// The columns of an answer. Two can have the same name, as after a join.
 type Columns = { all: Array[Column], have_doubles: Bool }

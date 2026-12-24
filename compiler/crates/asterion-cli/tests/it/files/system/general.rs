@@ -12,8 +12,7 @@ use super::browser;
 use super::deadline::{DEADLINE, TARGETS};
 use crate::files::folder;
 
-const STARTED: &str = r#"import std/console with Console
-import std/env with Env, EnvError
+const STARTED: &str = r#"import std/system/env with Env, EnvError
 
 fn main() -> Unit does Console, Env, Fail[EnvError] {
   for argument in Env.args() { Console.print_line(argument) }
@@ -28,7 +27,6 @@ fn main() -> Unit does Console, Env, Fail[EnvError] {
 "#;
 
 const TIMED: &str = r#"import std/time with Clock, Duration
-import std/console with Console
 
 fn main() -> Unit does Clock, Console {
   let now = Clock.now().to_unix_millis()
@@ -62,8 +60,7 @@ fn a_program_reads_the_clock() {
     }
 }
 
-const DRAWN: &str = r#"import std/console with Console
-import std/random with Random
+const DRAWN: &str = r#"import std/system/random with Random
 
 fn main() -> Unit does Console, Random {
   let number = random.between(1, 6)
@@ -92,9 +89,7 @@ fn a_program_gets_random_values() {
     }
 }
 
-const ASKED: &str = r#"import std/console with Console
-
-fn main() -> Unit does Console {
+const ASKED: &str = r#"fn main() -> Unit does Console {
   Console.print("Lines: ")
   while let Some(line) = Console.read_line() {
     if line == "stop" { break }
@@ -160,7 +155,6 @@ fn a_program_gets_its_arguments_and_the_environment() {
 
 const SLEEPING: &str = r#"import std/async with Async
 import std/time with Clock, Duration
-import std/console with Console
 
 fn main() -> Unit does Async, Clock, Console {
   Console.print_line("before")
@@ -235,7 +229,7 @@ fn failures_and_panics_after_sleep_match_synchronous_ones() {
             "panic: a bug\n  src/main.ast:LINE in main\n",
         ),
     ];
-    let header = "import std/async with Async\nimport std/time with Duration\nimport std/console with Console\n\n";
+    let header = "import std/async with Async\nimport std/time with Duration\n\n";
     for (name, sync_code, async_code, code, stdout, stderr) in cases {
         let kinds = [("sync", sync_code), ("async", async_code)];
         let both = TARGETS.map(|target| kinds.map(|(kind, body)| (kind, body, target)));
@@ -244,7 +238,7 @@ fn failures_and_panics_after_sleep_match_synchronous_ones() {
             let source = if kind == "async" {
                 format!("{header}{body}")
             } else {
-                format!("import std/console with Console\n\n{body}")
+                body.to_owned()
             };
             fs::write(folder.join("src/main.ast"), source).unwrap();
             let output = Command::new(env!("CARGO_BIN_EXE_asterion"))
@@ -254,7 +248,7 @@ fn failures_and_panics_after_sleep_match_synchronous_ones() {
             assert_eq!(output.status.code(), Some(code), "{name} {kind} {target}");
             assert_eq!(String::from_utf8(output.stdout).unwrap(), stdout);
             // The place of a panic is in the message (MODE-26).
-            let line = if kind == "async" { "8" } else { "5" };
+            let line = if kind == "async" { "7" } else { "3" };
             let stderr = stderr.replace("LINE", line);
             assert_eq!(String::from_utf8(output.stderr).unwrap(), stderr);
         }
@@ -267,7 +261,6 @@ fn waiting_defer_and_browser_mode_work() {
     let folder = folder::empty("system_async_extras");
     let defer_fail = r#"import std/async with Async
 import std/time with Duration
-import std/console with Console
 
 fn main() -> Unit does Async, Console, Fail[String] {
   defer {
@@ -356,9 +349,7 @@ fn async_main_reports_value_panic_and_stack_overflow() {
 // [EFF-20], [EFF-26]
 #[test]
 fn own_effect_named_async_is_not_compiled_as_waiting() {
-    let source = r#"import std/console with Console
-
-effect Async { fn tick(n: i32) -> i32 }
+    let source = r#"effect Async { fn tick(n: i32) -> i32 }
 
 fn run(n: i32) -> i32 does Async { Async.tick(n) + 1 }
 
@@ -385,8 +376,7 @@ fn main() -> Unit does Console {
     assert_eq!(String::from_utf8(node.stdout).unwrap(), "11\n");
 }
 
-const REFUSED_AND_UNKNOWN: &str = r#"import std/console with Console
-import std/net/http with Http, HttpProblem
+const REFUSED_AND_UNKNOWN: &str = r#"import std/net/http with Http, HttpProblem
 
 fn show(url: String) -> Unit does Console, Http {
   match Http.get(url) {

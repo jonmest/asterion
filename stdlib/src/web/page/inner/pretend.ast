@@ -3,7 +3,7 @@
 import std/async
 import std/net/http with Http, HttpError, Request, Response
 import std/net/http/sending with exchange, usual_ways
-import std/random
+import std/system/random
 import std/time with Clock, Duration, Time
 import std/web/page/inner/flow with Flow, Now, Story
 import std/web/page/inner/session with Session

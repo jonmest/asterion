@@ -195,7 +195,10 @@ fn completion_in_imports_offers_modules_and_visible_names() {
         std_labels.contains(&"core/list".to_owned()),
         "{std_labels:?}"
     );
-    assert!(std_labels.contains(&"console".to_owned()), "{std_labels:?}");
+    assert!(
+        std_labels.contains(&"system/console".to_owned()),
+        "{std_labels:?}"
+    );
     let main_with = "import geometry with \nfn main() -> Unit { }\n";
     let mut second = host(main_with);
     let messages = run(

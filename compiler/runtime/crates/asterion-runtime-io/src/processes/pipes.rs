@@ -1,7 +1,7 @@
 //! The input and the outputs of a program that runs.
 
 use std::fs::File;
-use std::io::Read;
+use std::io::{PipeReader, Read};
 use std::os::fd::{AsFd, OwnedFd};
 use std::process::Child as Started;
 use std::sync::Arc;
@@ -19,9 +19,9 @@ use crate::reactor;
 /// The most that one read of the system takes, which is what a pipe holds.
 const PART: usize = 65536;
 
-/// Which output of a program: the variants of `Source`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum Source {
+/// One of the two outputs of a program.
+#[derive(Debug, Clone, Copy)]
+pub(super) enum Which {
     Output,
     Errors,
 }
@@ -54,10 +54,21 @@ impl Pipes {
     }
 
     /// One of the two outputs.
-    pub(super) fn output_of(&self, source: Source) -> &Lock<Output> {
-        match source {
-            Source::Output => &self.output,
-            Source::Errors => &self.errors,
+    pub(super) fn output_of(&self, which: Which) -> &Lock<Output> {
+        match which {
+            Which::Output => &self.output,
+            Which::Errors => &self.errors,
+        }
+    }
+
+    /// The input of the first and the output of the last of several programs, and the errors of all
+    /// of them, which `errors` gives.
+    pub(super) fn joined(first: Pipes, last: Pipes, errors: PipeReader) -> Pipes {
+        let _reactor = reactor::tokio().enter();
+        Pipes {
+            input: first.input,
+            output: last.output,
+            errors: Lock::new(Output::of(Some(OwnedFd::from(errors)))),
         }
     }
 }
@@ -119,6 +130,9 @@ async fn write_all(
     Err(Problem::InputEnded)
 }
 
+/// There are more bytes than are kept.
+pub(super) struct TooMuch;
+
 /// An output of a program.
 pub(super) struct Output {
     /// `None` once it has ended.
@@ -163,30 +177,6 @@ impl Output {
         self.take(count)
     }
 
-    /// The next line without its line end, or `None` at the end.
-    pub(super) async fn read_line(&mut self, child: &Child) -> Option<Vec<u8>> {
-        let mut looked_at = 0;
-        let end = loop {
-            let new = self.bytes.get(looked_at..).unwrap_or_default();
-            if let Some(end) = new.iter().position(|byte| *byte == b'\n') {
-                break Some(looked_at + end);
-            }
-            looked_at = self.bytes.len();
-            if !self.more(child).await {
-                break None;
-            }
-        };
-        let Some(end) = end else {
-            return (!self.bytes.is_empty()).then(|| self.take(usize::MAX));
-        };
-        let mut line = self.take(end + 1);
-        line.pop();
-        if line.last() == Some(&b'\r') {
-            line.pop();
-        }
-        Some(line)
-    }
-
     /// Everything until the end, or `None` as soon as it is more than `most` bytes.
     pub(super) async fn all(&mut self, most: u64, child: &Child) -> Option<Vec<u8>> {
         loop {
@@ -197,6 +187,14 @@ impl Output {
                 return Some(self.take(usize::MAX));
             }
         }
+    }
+
+    /// Waits for more bytes unless more than `most` are kept already, and says whether some came.
+    pub(super) async fn keep(&mut self, most: u64, child: &Child) -> Result<bool, TooMuch> {
+        if u64::try_from(self.bytes.len()).unwrap_or(u64::MAX) > most {
+            return Err(TooMuch);
+        }
+        Ok(self.more(child).await)
     }
 
     fn take(&mut self, count: usize) -> Vec<u8> {

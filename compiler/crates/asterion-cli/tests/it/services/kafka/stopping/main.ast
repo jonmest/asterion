@@ -2,8 +2,8 @@
 //! how far the block came.
 
 import std/async with Async
-import std/env with Env
 import std/net/kafka
+import std/system/env with Env
 import std/time with Clock, Duration, duration
 
 fn main() {

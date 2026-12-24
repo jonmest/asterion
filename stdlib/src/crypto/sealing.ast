@@ -2,7 +2,7 @@
 /// how a stream is cut into segments that nobody can change, move, or leave out.
 
 import std/core/stream with Stream
-import std/random with Random
+import std/system/random with Random
 
 extern "intrinsic" {
   fn crypto_seal(

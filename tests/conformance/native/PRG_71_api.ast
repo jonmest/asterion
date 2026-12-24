@@ -11,7 +11,7 @@ import std/oauth/api with Bearer, Guard
 import std/oauth/pretend with Pretend
 import std/oauth/providers
 import std/oauth/sign_in
-import std/random with Random
+import std/system/random with Random
 import std/time with Clock, Duration, Time, Zone
 
 effect Later { fn pass(time: Duration) -> Unit }

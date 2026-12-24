@@ -1,64 +1,102 @@
-// A test decides which bytes the program gets.
+// A test decides which numbers the program gets.
 
-import std/random with Random
+import std/system/random with Random
 
-fn fixed_bytes[T, E](all: Array[Array[u8]], code: fn() -> T does (Random, E)) -> T does E {
+/// Runs `code` with these random numbers, one after the other.
+fn fixed[T, E](all: Array[u64], code: fn() -> T does (Random, E)) -> T does E {
   let mut calls = 0
   handle code() {
-    Random.bytes(_) => {
-      let bytes = all[calls]
-      calls = calls + 1
-      resume(bytes)
+    Random.bytes(count) => {
+      assert(count == 8)
+      let number = all[calls]
+      calls += 1
+      resume((0..8).to_array().map(fn(place) number.shift_right(place * 8).bit_and(255).to_u8()))
     }
   }
 }
 
-let zeros: Array[u8] = [0, 0, 0, 0, 0, 0, 0]
+let largest: u64 = 18446744073709551615
 
-let largest: Array[u8] = [255, 255, 255, 255, 255, 255, 255]
-
-let seven: Array[u8] = [0, 0, 0, 0, 0, 0, 7]
-
-test "a number is between the two ends" {
-  assert(fixed_bytes([zeros], fn() random.between(1, 6)) == 1)
-  assert(fixed_bytes([seven], fn() random.between(1, 6)) == 2)
-  assert(fixed_bytes([seven], fn() random.between(-3, -3)) == -3)
-  assert(fixed_bytes([seven], fn() random.between(-2147483648, 2147483647)) == -2147483641)
+test "a number has all 64 bits of 8 bytes" {
+  for number in [0, 1, 255, 256, 72623859790382856, largest] {
+    assert(fixed([number], fn() Random.number()) == number)
+  }
 }
 
-test "bytes that would make small numbers more likely are thrown away" {
-  assert(fixed_bytes([largest, largest, seven], fn() random.between(1, 6)) == 2)
+test "a number is between the two ends" {
+  assert(fixed([0], fn() Random.between(1, 6)) == 1)
+  assert(fixed([7], fn() Random.between(1, 6)) == 2)
+  assert(fixed([7], fn() Random.between(-3, -3)) == -3)
+  assert(fixed([7], fn() Random.between(-2147483648, 2147483647)) == -2147483641)
+  assert(fixed([4294967295], fn() Random.between(-2147483648, 2147483647)) == 2147483647)
+}
+
+test "every type of whole numbers, to both of its ends" {
+  assert(fixed([largest], fn() Random.between(0u64, largest)) == largest)
+  assert(fixed([0], fn() Random.between(i64.smallest(), i64.largest())) == i64.smallest())
+  assert(fixed([largest], fn() Random.between(i64.smallest(), i64.largest())) == i64.largest())
+  assert(fixed([9223372036854775808], fn() Random.between(i64.smallest(), i64.largest())) == 0)
+  assert(fixed([255], fn() Random.between(-128i8, 127)) == 127)
+  assert(fixed([3], fn() Random.between(-10i64, -7)) == -7)
+  assert(fixed([2], fn() Random.between(0usize, 9)) == 2)
+}
+
+test "numbers that would make small results more likely are thrown away" {
+  // 2^64 is 6 * 3074457345618258602 + 4, so the last four numbers are too many.
+  assert(fixed([largest, largest - 3, 7], fn() Random.between(1, 6)) == 2)
+  assert(fixed([largest - 4], fn() Random.between(1, 6)) == 6)
+  // Nothing is too many for a power of two.
+  assert(fixed([largest], fn() Random.between(1, 8)) == 8)
 }
 
 test "a float is less than 1" {
-  assert(fixed_bytes([zeros], random.float) == 0.0)
-  let last = fixed_bytes([largest], random.float)
-  assert(last < 1.0 && last > 0.9999999999999998)
+  assert(fixed([0], Random.float) == 0.0)
+  assert(fixed([largest], Random.float) == 0.9999999999999999)
 }
 
 test "one of the elements is picked" {
-  assert(fixed_bytes([seven], fn() random.pick(["a", "b", "c"])) == Some("b"))
+  assert(fixed([7], fn() Random.pick(["a", "b", "c"])) == Some("b"))
   let nothing: Array[i32] = []
-  assert(fixed_bytes([], fn() random.pick(nothing)) == None)
+  assert(fixed([], fn() Random.pick(nothing)) == None)
+}
+
+test "elements get another order, and none is lost" {
+  // From the end: the third one changes with the first, and the second one with the first.
+  assert(fixed([0, 0, 0], fn() Random.shuffle(["a", "b", "c"])) == ["b", "c", "a"])
+  assert(fixed([2, 1, 0], fn() Random.shuffle(["a", "b", "c"])) == ["a", "b", "c"])
+  let cards = (1..=52).to_array()
+  let mixed = random.seeded(3) { Random.shuffle(cards) }
+  assert(mixed != cards && mixed.sort() == cards)
+}
+
+test "each order comes up about as often" {
+  let counts = random.seeded(5) {
+    (0..6000).to_array().map(fn(_) Random.shuffle(["a", "b", "c"]).join(""))
+  }
+  for order in ["abc", "acb", "bac", "bca", "cab", "cba"] {
+    let count = counts.count(fn(found) found == order)
+    assert(count > 850 && count < 1150)
+  }
 }
 
 test "text is made of the characters" {
-  assert(fixed_bytes([zeros, seven, zeros], fn() random.text(3, "ab")) == "aba")
-  assert(fixed_bytes([], fn() random.text(0, "ab")) == "")
+  assert(fixed([0, 7, 0], fn() Random.text(3, "ab")) == "aba")
+  assert(fixed([5, 4], fn() Random.text(2, "åb中")) == "中b")
+  assert(fixed([], fn() Random.text(0, "ab")) == "")
 }
 
 // panics: there is no number from 2 to 1
-// |   programs/PRG_15_random.ast:55 in a function in test "the ends have to be in order"
-// |   programs/PRG_15_random.ast:7 in PRG_15_random.fixed_bytes
-// |   programs/PRG_15_random.ast:55 in test "the ends have to be in order"
+// |   programs/PRG_15_random.ast:93 in a function in test "the ends have to be in order"
+// |   programs/PRG_15_random.ast:8 in PRG_15_random.fixed
+// |   programs/PRG_15_random.ast:93 in test "the ends have to be in order"
 test "the ends have to be in order" {
-  let _ = fixed_bytes([], fn() random.between(2, 1))
+  let _ = fixed([], fn() Random.between(2, 1))
 }
 
 // panics: there are no characters to pick from
-// |   programs/PRG_15_random.ast:63 in a function in test "text needs characters"
-// |   programs/PRG_15_random.ast:7 in PRG_15_random.fixed_bytes
-// |   programs/PRG_15_random.ast:63 in test "text needs characters"
+// |   programs/PRG_15_random.ast:101 in a function in test "text needs characters"
+// |   programs/PRG_15_random.ast:8 in PRG_15_random.fixed
+// |   programs/PRG_15_random.ast:101 in test "text needs characters"
 test "text needs characters" {
-  let _ = fixed_bytes([], fn() random.text(1, ""))
+  let _ = fixed([], fn() Random.text(1, ""))
 }

@@ -1,0 +1,188 @@
+/// How a value is read from the words of a command line: the trait `Arguments` of
+/// `std/system/args`, and what `deriving (Arguments)` builds on.
+
+import std/system/args/inner/words with dashed, listed
+
+/// Types that arguments can be read as. `deriving (Arguments)` writes it for a record, whose fields
+/// are the options, and for a sum type, whose variants are commands or the choices of an option. A
+/// type that is read from one text needs only one line: `value(parse)`.
+pub(pkg) trait Arguments {
+  /// How a value is read, and what the help says about it.
+  fn reader() -> Reader[Self]
+}
+
+/// How a value is read. `args.value` makes one from a function that reads text.
+pub(pkg) opaque type Reader[T] = { shape: Shape, read: fn(Given) -> T does Fail[String] }
+
+/// A reader with a shape and a function, for the other files of `std/system/args`.
+pub(pkg) fn reader_of[T](shape: Shape, read: kept fn(Given) -> T does Fail[String]) -> Reader[T] {
+  Reader { shape, read }
+}
+
+/// What there is to give for the type of a reader.
+pub(pkg) fn shape_of[T](reader: Reader[T]) -> Shape { reader.shape }
+
+/// Reads a value.
+pub(pkg) fn read_from[T](reader: Reader[T], given: Given) -> T does Fail[String] {
+  (reader.read)(given)?
+}
+
+/// What there is to give for a type.
+pub(pkg) type Shape =
+  /// One text, or several of the same kind.
+  | Single(Kind)
+  /// The parts of a record, and what is said about the record.
+  | Group(String, Array[Described])
+  /// Commands, what is said about them, and whether one has to be given.
+  | Commands(String, Array[Variant], Bool)
+  /// A type that a command line cannot have, and why.
+  | Impossible(String)
+
+/// What a value is read from. Only one of `choices` is right, if there are any.
+pub(pkg) type Kind = { is_flag: Bool, count: Count, choices: Array[String] }
+
+/// How often a value is given.
+pub(pkg) type Count = Once | AtMostOnce | AnyNumber deriving (Eq)
+
+/// A field: its name on the command line, what is said about it, and what there is to give for it.
+/// The name is empty for what a variant holds without a name.
+pub(pkg) type Described = { name: String, about: String, shape: Shape }
+
+/// A variant, as `deriving (Arguments)` describes it: its name in the code and as a command.
+pub(pkg) type Variant = { name: String, word: String, about: String, parts: Array[Described] }
+
+/// A field that `deriving (Arguments)` reads.
+pub(pkg) type Part[T] = { described: Described, reader: Reader[T] }
+
+/// What was given: the texts for each name, the commands that are not read yet, and what the next
+/// value is read from.
+pub(pkg) type Given = {
+  values: Map[String, Array[Word]],
+  commands: Array[String],
+  here: Here,
+}
+
+pub(pkg) type Here = Words(Array[Word]) | Below
+
+/// A text, and where it comes from for messages, such as `--port` in backquotes.
+pub(pkg) type Word = { text: String, from: String }
+
+/// Describes one text that has to be given once.
+pub(pkg) fn single() -> Kind {
+  Kind { is_flag: false, count: Once, choices: [] }
+}
+
+/// Reads a value with a function that takes one text, such as `i32.parse`.
+pub(pkg) fn value[T, X: Display](read: kept fn(String) -> T does Fail[X]) -> Reader[T] {
+  Reader {
+    shape: Single(single()),
+    read: fn(given) {
+      let word = word_of(given)
+      match read(word.text) {
+        Ok(value) => value
+        Err(problem) => refuse(word, "${problem}")
+      }
+    },
+  }
+}
+
+pub(pkg) fn word_of(given: Given) -> Word {
+  match given.here {
+    Words([word, ..]) => word
+    Words([]) | Below => panic("nothing was given for a value of `std/system/args`")
+  }
+}
+
+pub(pkg) fn refuse(word: Word, why: String) -> Never does Fail[String] {
+  Fail.raise("${word.from} cannot be `${word.text}`: ${why}")
+}
+
+/// The field `name` of a record, for `deriving (Arguments)`. `about` is the comment above it.
+pub(pkg) fn part[T: Arguments](name: String, about: String) -> Part[T] {
+  let reader: Reader[T] = T.reader()
+  let shape = if name.is_empty() { reader.shape } else { as_field(reader.shape) }
+  Part {
+    described: Described { name: dashed(name), about, shape },
+    reader,
+  }
+}
+
+/// The description of a field, for `deriving (Arguments)`.
+pub(pkg) fn described[T](part: Part[T]) -> Described {
+  part.described
+}
+
+/// The value of a field, for `deriving (Arguments)`.
+pub(pkg) fn take[T](part: Part[T], given: Given) -> T does Fail[String] {
+  let here = match part.described.shape {
+    Single(_) => Words(given.values.get_or(part.described.name, []))
+    Group(_, _) | Commands(_, _, _) | Impossible(_) => Below
+  }
+  (part.reader.read)({ given with here })?
+}
+
+/// The reader of a record that `make` makes, for `deriving (Arguments)`.
+pub(pkg) fn record[T](
+  about: String,
+  parts: Array[Described],
+  make: kept fn(Given) -> T does Fail[String],
+) -> Reader[T] {
+  Reader { shape: Group(about, parts), read: make }
+}
+
+/// A variant with what it holds, for `deriving (Arguments)`.
+pub(pkg) fn variant(name: String, about: String, parts: Array[Described]) -> Variant {
+  let own = about.trim()
+  let about = match parts {
+    [{ name: "", shape: Group(inside, _), .. }] if own.is_empty() => inside
+    _ => own
+  }
+  Variant { name, word: dashed(name), about, parts }
+}
+
+/// The reader of a sum type, for `deriving (Arguments)`. `make` gets the name of the variant.
+pub(pkg) fn choice[T](
+  about: String,
+  variants: Array[Variant],
+  make: kept fn(String, Given) -> T does Fail[String],
+) -> Reader[T] {
+  Reader {
+    shape: Commands(about, variants, true),
+    read: fn(given) match given.here {
+      Below => {
+        let name = given.commands.first().unwrap_or("")
+        make(name, { given with commands: given.commands.skip(1) })?
+      }
+
+      Words(_) => {
+        let word = word_of(given)
+        match variants.find(fn(variant) variant.word == word.text) {
+          Some(variant) => make(variant.name, given)?
+          None => refuse(
+            word,
+            "it is one of ${listed(variants.map(fn(variant) variant.word))}",
+          )
+        }
+      }
+    },
+  }
+}
+
+/// Ends the `match` of a derived `Arguments`, which has an arm for each variant.
+pub(pkg) fn unknown(name: String) -> Never {
+  panic("there is no variant `${name}`")
+}
+
+/// Variants that hold nothing are the choices of an option.
+pub(pkg) fn as_field(shape: Shape) -> Shape {
+  match shape {
+    Commands(_, variants, is_needed) if variants.all(
+      fn(variant) variant.parts.is_empty(),
+    ) => Single(Kind {
+      is_flag: false,
+      count: if is_needed { Once } else { AtMostOnce },
+      choices: variants.map(fn(variant) variant.word),
+    })
+    _ => shape
+  }
+}

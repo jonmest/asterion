@@ -1091,8 +1091,8 @@ The pages of an app as routes of a service, which writes the first page of each 
 it before its script runs, and search engines and previews read it.
 
 ```ml
-import std/files with Files
 import std/net/http with HttpStream, Route
+import std/system/files with Files
 import std/web/page with PageRoute, View, h1, text
 import std/web/page/server
 

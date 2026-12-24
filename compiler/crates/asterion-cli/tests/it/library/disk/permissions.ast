@@ -1,6 +1,6 @@
 /// Makes files in every way, on the disk and then in memory, and writes who may use them.
 
-import std/files with FileError, Files, FileMode
+import std/system/files with FileError, FileMode, Files
 
 fn tell(what: String, path: String) -> Unit does Console, Files, Fail[FileError] {
   let mode = Files.info(path)?.permissions
@@ -9,25 +9,25 @@ fn tell(what: String, path: String) -> Unit does Console, Files, Fail[FileError]
 
 /// A file with these permissions and the text `old`.
 fn old(path: String, permissions: u32) -> Unit does Files, Fail[FileError] {
-  Files.save_text(path, "old")?
+  Files.write_text(path, "old")?
   Files.set_permissions(path, permissions)?
 }
 
 fn new_files() -> Unit does Console, Files, Fail[FileError] {
   for mode in [FileMode.Write, Append, CreateNew] {
-    files.opened("d/${mode.debug()}", mode, fn(file) file.write_text("a")?)?
+    Files.open("d/${mode.debug()}", mode)?.write_text("a")?
     tell("new, ${mode.debug()}", "d/${mode.debug()}")?
-    files.opened("d/p${mode.debug()}", Private(mode), fn(file) file.write_text("a")?)?
+    Files.open("d/p${mode.debug()}", Private(mode))?.write_text("a")?
     tell("new, private, ${mode.debug()}", "d/p${mode.debug()}")?
   }
-  Files.save_text("d/text", "a")?
-  tell("new, save_text", "d/text")?
-  Files.save_text("d/ptext", "a", private: true)?
-  tell("new, private, save_text", "d/ptext")?
-  Files.save_bytes("d/pbytes", [1], private: true)?
+  Files.write_text("d/text", "a")?
+  tell("new, write_text", "d/text")?
+  Files.write_text("d/ptext", "a", private: true)?
+  tell("new, private, write_text", "d/ptext")?
+  Files.write_bytes("d/pbytes", [1], private: true)?
   tell("new, private, save_bytes", "d/pbytes")?
   {
-    with file = files.save("d/psave", private: true)?
+    with file = files.write("d/psave", private: true)?
     file.write_text("a")?
   }
   tell("new, private, save", "d/psave")?
@@ -39,18 +39,18 @@ fn new_files() -> Unit does Console, Files, Fail[FileError] {
 
 fn files_there() -> Unit does Console, Files, Fail[FileError] {
   old("d/run", 0o755)?
-  Files.save_text("d/run", "new")?
-  tell("there, save_text", "d/run")?
-  Files.save_text("d/run", "new", private: true)?
-  tell("there, private, save_text", "d/run")?
-  Files.save_text("d/run", "new")?
-  tell("private there, save_text", "d/run")?
+  Files.write_text("d/run", "new")?
+  tell("there, write_text", "d/run")?
+  Files.write_text("d/run", "new", private: true)?
+  tell("there, private, write_text", "d/run")?
+  Files.write_text("d/run", "new")?
+  tell("private there, write_text", "d/run")?
   for mode in [FileMode.Read, Write, Append] {
     old("d/there", 0o644)?
-    files.opened("d/there", Private(mode), fn(file) { let _ = file.write_text("new") })?
+    let _ = Files.open("d/there", Private(mode))?.write_text("new")
     tell("there, private, ${mode.debug()}: ${Files.read_text("d/there")?}", "d/there")?
   }
-  files.opened("d/there", Private(Private(Read)), fn(file) print_line(Files.read(file, 1)?.debug()))?
+  print_line(Files.open("d/there", Private(Private(Read)))?.read(1)?.debug())
   print_line(Files.open("d/there", Private(CreateNew)).is_err().debug())
 }
 

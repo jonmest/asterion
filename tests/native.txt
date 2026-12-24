@@ -233,6 +233,7 @@ programs/PRG_04_values.ast
 programs/PRG_07_own_handlers.ast
 programs/PRG_09_handler_functions.ast
 programs/PRG_10_library_effects.ast
+programs/PRG_11_bytes_and_questions.ast
 programs/PRG_11_collected.ast
 programs/PRG_11_console.ast
 programs/PRG_11_printing_any_value.ast
@@ -244,9 +245,9 @@ programs/PRG_137_zones.ast
 programs/PRG_138_dates_of_http.ast
 programs/PRG_58_dates.ast
 programs/PRG_58_times_of_day.ast
-programs/PRG_15_checked_random.ast
 programs/PRG_15_random.ast
 programs/PRG_15_seeded.ast
+programs/PRG_161_uuids.ast
 programs/PRG_16_cookies.ast
 programs/PRG_16_headers_and_urls.ast
 programs/PRG_16_http.ast

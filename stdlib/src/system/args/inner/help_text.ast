@@ -1,0 +1,137 @@
+/// The help of a program and of its commands.
+
+import std/system/args/inner/completion with shells
+import std/system/args/inner/level with Argument, Level
+import std/system/args/inner/words with first_paragraph
+import std/system/args/program with Program, content
+
+/// The help for a program or one of its commands. With `is_long`, it begins with the whole comment
+/// above the type, and otherwise with its first paragraph.
+pub(pkg) fn help(program: Program, level: Level, is_long: Bool) -> String {
+  let { version, completes, .. } = content(program)
+  let positional = level.arguments.filter(fn(argument) argument.is_positional)
+  let options = level.arguments.filter(fn(argument) !argument.is_positional)
+  let mut usage = "Usage: ${level.path} [options]"
+
+  for argument in options.concat(positional) {
+    let form = form(argument)
+    if argument.kind.count == Once && argument.default.is_none() {
+      usage = "${usage} ${form}"
+    } else if argument.is_positional {
+      usage = "${usage} [${form}]"
+    }
+  }
+
+  if level.needs_command {
+    usage = "${usage} <command>"
+  } else if !level.commands.is_empty() {
+    usage = "${usage} [<command>]"
+  }
+
+  let mut rows = options.map(fn(option) {
+    let letter = option.letter.map(fn(letter) "-${letter}, ").unwrap_or("    ")
+    ("${letter}${form(option)}", about_with_sources(option))
+  })
+
+  let has_h = options.any(fn(option) option.letter == Some('h'))
+  rows = rows.push(("${if has_h { "    " } else { "-h, " }}--help", "Shows this help."))
+
+  if version.is_some() {
+    let has_v = options.any(fn(option) option.letter == Some('V'))
+    rows = rows.push((
+      "${if has_v { "    " } else { "-V, " }}--version",
+      "Shows the version.",
+    ))
+  }
+
+  if completes {
+    let about = "Prints what a shell needs to complete this program."
+    rows = rows.push(("    --completions <${shells.join("|")}>", about))
+  }
+
+  let parts = [
+    if is_long {
+      level.about.trim()
+    } else {
+      first_paragraph(level.about)
+    },
+    usage,
+    section(
+      "Commands",
+      level.commands.map(fn(command) (command.word, first_paragraph(command.about))),
+    ),
+    section(
+      "Arguments",
+      positional.map(fn(one) (form(one), about_with_sources(one))),
+    ),
+    section("Options", rows),
+  ]
+
+  parts.filter(fn(part) !part.is_empty()).join("\n\n")
+}
+
+/// How an argument is given: `--port <port>`, `--loud`, or `<files>...`.
+fn form(argument: Argument) -> String {
+  let { is_flag, count, choices } = argument.kind
+  let value = if choices.is_empty() { argument.name } else { choices.join("|") }
+  let more = if count == AnyNumber { "..." } else { "" }
+  if argument.is_positional {
+    "<${value}>${more}"
+  } else if is_flag {
+    "--${argument.name}"
+  } else {
+    "--${argument.name} <${value}>${more}"
+  }
+}
+
+fn about_with_sources(argument: Argument) -> String {
+  let default = argument.default.map(fn(text) "[default: ${text}]")
+  let variable = argument.variable.map(fn(name) "[variable: ${name}]")
+  let parts = [Some(first_paragraph(argument.about)), default, variable]
+  parts.filter_map(fn(part) part.filter(fn(part) !part.is_empty())).join(" ")
+}
+
+/// The columns of a line in which the help is still easy to read.
+let widest: usize = 100
+
+/// Rows of two columns under a title, or nothing without rows.
+fn section(title: String, rows: Array[(String, String)]) -> String {
+  if rows.is_empty() { return "" }
+
+  let width = rows.map(fn(row) row.0.char_len()).max().unwrap_or(0)
+
+  // The second column begins below a first one that is very long.
+  let is_below = width > widest / 2
+  let indent = if is_below { 10 } else { width + 4 }
+
+  let lines = rows.map(fn(row) {
+    let first = if is_below {
+      "  ${row.0}\n${" ".repeat(indent)}"
+    } else {
+      "  ${row.0.pad_end(width)}  "
+    }
+    "${first}${wrapped(row.1, indent)}".trim_end()
+  })
+
+  "${title}:\n${lines.join("\n")}"
+}
+
+/// A text on lines that are not longer than `widest`, of which all but the first one are indented.
+fn wrapped(text: String, indent: usize) -> String {
+  let most = widest - indent
+  let mut lines: Array[String] = []
+  let mut line = ""
+
+  for word in text.split(" ") {
+    if line.is_empty() {
+      line = word
+    } else if line.char_len() + 1 + word.char_len() <= most {
+      line = "${line} ${word}"
+    } else {
+      lines = lines.push(line)
+      line = word
+    }
+  }
+
+  lines.push(line).join("\n${" ".repeat(indent)}")
+}

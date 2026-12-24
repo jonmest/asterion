@@ -3,7 +3,8 @@
 use asterion_diag::ErrorReported;
 use asterion_span::{ItemId, NodeId};
 use asterion_spec::library::paths::{
-    ARGS, DATABASE, DATABASE_CELL, DATABASE_QUERY, DATABASE_ROW, DEBUG, DYNAMO, ENCODING, PROPERTY,
+    ARGS_READER, DATABASE, DATABASE_CELL, DATABASE_QUERY, DATABASE_ROW, DEBUG, DYNAMO, ENCODING,
+    TESTING_ARBITRARY,
 };
 
 use super::signature::{self, Derivable};
@@ -129,10 +130,13 @@ impl Lowering<'_> {
         self.derived_type(found, place.of, place.node)
     }
 
-    /// `Reader[Options]` of `std/args`.
+    /// `Reader[Options]` of `std/system/args`.
     fn reader(&mut self, place: Place) -> TypeId {
         let Place { target, node, of } = place;
-        let reader = match (signature::in_library(&self.names, ARGS, "Reader"), of) {
+        let reader = match (
+            signature::in_library(&self.names, ARGS_READER, "Reader"),
+            of,
+        ) {
             (Some(item), _) => TypeRef::Named(item, Box::new([target])),
             (None, Err(error)) => TypeRef::Error(error),
             (None, Ok(_)) => TypeRef::Error(self.missing(node)),
@@ -140,9 +144,9 @@ impl Lowering<'_> {
         self.add_type(reader, node)
     }
 
-    /// `Choices` of `std/property`.
+    /// `Choices` of `std/testing`.
     fn choosing(&mut self, node: NodeId) -> Row {
-        match signature::in_library(&self.names, PROPERTY, "Choices") {
+        match signature::in_library(&self.names, TESTING_ARBITRARY, "Choices") {
             Some(effect) => Row {
                 effects: Box::new([EffectRef {
                     effect,

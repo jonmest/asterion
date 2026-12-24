@@ -5,7 +5,7 @@
 /// import std/time with Clock, Duration
 /// import std/crypto/jwt with Claims, TokenKey
 /// import std/crypto/keys with PrivateKey
-/// import std/random with Random
+/// import std/system/random with Random
 ///
 /// fn main() -> Unit does Clock, Random, Console {
 ///   let key = TokenKey.signing(PrivateKey.new(Ed25519), "https://board.example.com")

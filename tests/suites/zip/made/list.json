@@ -118,10 +118,7 @@
   "a.txt": null,
   "b.txt": "cake cake cake cake cake cake cake cake cake cake cake cake cake cake cake cake cake cake cake cake cake cake cake cake cake cake cake cake cake cake cake cake cake cake cake cake cake cake cake cake cake cake cake cake cake cake cake cake cake cake "
  },
- "two-names-for-one-place.zip": {
-  "a.txt": "tea",
-  "b.txt": null
- },
+ "two-names-for-one-place.zip": null,
  "no-zip.zip": null,
  "empty-file.zip": null
 }

@@ -1,0 +1,207 @@
+/// What `std/system/files` works with: what is known about files and folders, and what can go wrong.
+
+import std/system/paths
+import std/time with Time
+
+/// What a file is opened for.
+pub(pkg) type FileMode =
+  /// Reads a file that exists.
+  | Read
+
+  /// Creates the file, or empties it.
+  | Write
+
+  /// Creates the file if needed, and writes everything at its end.
+  | Append
+
+  /// Creates the file, and fails with `Exists` if it is there.
+  | CreateNew
+
+  /// Reads and writes the file, and creates it if needed. What is in it stays, as a database needs it.
+  | ReadWrite
+
+  /// As the mode in it, and only the user can read and write the file from the moment it exists:
+  /// `Private(Append)`. A file that is there already becomes private first. With `Read` it changes
+  /// nothing.
+  | Private(FileMode)
+  deriving (Eq, Debug)
+
+/// What something in a folder is.
+pub(pkg) type FileKind =
+  /// A file with content.
+  | PlainFile
+  | Folder
+
+  /// A symbolic link to something else, whatever that is.
+  | Link
+
+  /// A named pipe, through which two programs talk.
+  | Pipe
+
+  /// A socket, at which a program answers others.
+  | Socket
+
+  /// A device, such as a disk or a terminal.
+  | Device
+  deriving (Eq, Debug)
+
+/// What is directly in a folder.
+pub(pkg) type FileEntry = { path: String, kind: FileKind } deriving (Eq, Debug)
+
+/// What is known about a file or folder.
+/// also: Stat, Metadata
+pub(pkg) type FileInfo = {
+  kind: FileKind,
+
+  /// The bytes in the file, and 0 for everything else.
+  size: u64,
+
+  /// When its content changed.
+  changed: Time,
+
+  /// When it was read. Many systems note this only once a day.
+  read: Time,
+
+  /// When it was created, if the disk knows it.
+  created: Option[Time],
+
+  /// Who may do what with it, as Unix has it: `0o644` if everybody reads it and its user writes it.
+  permissions: u32,
+
+  /// The numbers of its user and its group.
+  user: u32,
+  group: u32,
+
+  /// How many paths the file has: more than 1 with hard links.
+  links: u64,
+
+  /// What tells it from every other file: two paths with the same `id` lead to the same one. It says
+  /// nothing after the file was removed.
+  /// also: inode
+  id: String,
+} deriving (Eq, Debug)
+
+/// Why something could not be done with a file or folder: `cannot open "a.txt": it does not exist`.
+pub(pkg) type FileError = {
+  path: String,
+
+  /// What the program wanted to do with `path`, in words that go before it, such as `open`.
+  tried: String,
+  problem: FileProblem,
+} deriving (Eq, Debug)
+
+/// The kind of problem that a file or folder operation can have.
+pub(pkg) type FileProblem =
+  /// There is nothing at the path.
+  | NotFound
+
+  /// The folder in which something should be made does not exist.
+  | NoFolder
+
+  /// The system does not give the program permission for this.
+  | NotAllowed
+
+  /// The file was not opened for this: it is read after `Write`, or written after `Read`.
+  | WrongMode
+
+  /// The path is a folder, where a file was needed.
+  | IsFolder
+
+  /// The path is no folder, where one was needed.
+  | NotFolder
+
+  /// Something is already at the path.
+  | Exists
+
+  /// There is something in the folder.
+  | NotEmpty
+
+  /// The content is not UTF-8.
+  | NotText
+
+  /// There is no room on the disk, or none for this user.
+  | NoSpace
+
+  /// Another problem, in words.
+  | Other(String)
+  deriving (Eq, Debug)
+
+/// The text says what was tried, with which path, and why it failed.
+impl Display for FileError {
+  fn display(self) -> String {
+    let why = match self.problem {
+      NotFound => "it does not exist"
+      NoFolder => "the folder for it does not exist"
+      NotAllowed => "there is no permission"
+      WrongMode => "it was not opened for this"
+      IsFolder => "it is a folder"
+      NotFolder => "it is not a folder"
+      Exists => "it exists already"
+      NotEmpty => "it is not empty"
+      NotText => "it is not text in UTF-8"
+      NoSpace => "the disk is full"
+      Other(why) => why
+    }
+
+    "cannot ${self.tried} `${paths.shown(self.path)}`: ${why}"
+  }
+}
+
+/// How something in a watched folder is different.
+pub(pkg) type ChangeKind = Created | Changed | Removed deriving (Eq, Debug)
+
+/// Something that is different in a watched folder. A new name for a file is `Removed` for the old
+/// path and `Created` for the new one.
+pub(pkg) type FileChange = { path: String, kind: ChangeKind } deriving (Eq, Debug)
+
+/// Who else can have a lock on a file at the same time.
+pub(pkg) type LockKind =
+  /// Others that share it too, for reading.
+  | Shared
+
+  /// Nobody, for writing.
+  | Alone
+  deriving (Eq, Debug)
+
+/// What a copy of a folder does with the links in it.
+pub(pkg) type LinkRule =
+  /// The copy has the same links.
+  | Kept
+
+  /// The copy has what they lead to, wherever that is.
+  | Followed
+  | LeftOut
+  deriving (Eq, Debug)
+
+/// A folder that a system has for its users.
+pub(pkg) type UserFolder =
+  /// The one that the program was started in.
+  | Current
+
+  /// The one of the user: `/home/ada`.
+  | Home
+
+  /// For settings of programs: `/home/ada/.config`.
+  | Settings
+
+  /// For what programs keep: `/home/ada/.local/share`.
+  | Data
+
+  /// For what a program can make again: `/home/ada/.cache`.
+  | Caches
+
+  /// For files that nobody needs for long: `/tmp`.
+  | Temporary
+  deriving (Eq, Debug)
+
+/// The room on a disk, in bytes.
+pub(pkg) type DiskSpace = {
+  /// What this user can still fill.
+  free: u64,
+
+  /// The size of the disk.
+  whole: u64,
+} deriving (Eq, Debug)
+
+/// What `checked` is asked about: a path, and whether something there is written, made, or removed.
+pub(pkg) type FileUse = { path: String, writes: Bool } deriving (Eq, Debug)

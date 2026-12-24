@@ -89,7 +89,6 @@ fn build(name: &str, source: &str, expected: &Expected<'_>) {
 fn two_sleeping_tasks_run_concurrently() {
     let source = r#"import std/async with Async
 import std/time with Clock, Duration
-import std/console with Console
 
 fn main() -> Unit does Async, Clock, Console {
   let start = Clock.now().to_unix_millis()
@@ -153,7 +152,6 @@ fn main() -> Unit does Async, Console {
 fn timeout_really_cancels_and_runs_defer() {
     let source = r#"import std/async with Async
 import std/time with Clock, Duration
-import std/console with Console
 
 fn main() -> Unit does Async, Clock, Console {
   let start = Clock.now().to_unix_millis()
@@ -186,7 +184,6 @@ fn main() -> Unit does Async, Clock, Console {
 fn panic_in_a_task_runs_other_defer_and_exits_101() {
     let source = r#"import std/async with Async
 import std/time with Duration
-import std/console with Console
 
 fn main() -> Unit does Async, Console {
   async.scope(fn(s) {
@@ -206,12 +203,11 @@ fn main() -> Unit does Async, Console {
         source,
         101,
         "cleaned\n",
-        "panic: broken task\n  src/main.ast:13 in a function in main\n  src/main.ast:5 in main\n",
+        "panic: broken task\n  src/main.ast:12 in a function in main\n  src/main.ast:4 in main\n",
     );
 
     let body_panic = r#"import std/async with Async
 import std/time with Duration
-import std/console with Console
 
 fn main() -> Unit does Async, Console {
   async.scope(fn(s) {
@@ -232,7 +228,7 @@ fn main() -> Unit does Async, Console {
         body_panic,
         101,
         "waiting-defer\n",
-        "panic: body boom\n  src/main.ast:15 in a function in main\n  src/main.ast:5 in main\n",
+        "panic: body boom\n  src/main.ast:14 in a function in main\n  src/main.ast:4 in main\n",
     );
 }
 
@@ -241,7 +237,6 @@ fn main() -> Unit does Async, Console {
 fn only_the_first_panic_is_written_and_a_defer_that_waits_forever_does_not_hide_it() {
     let source = r#"import std/async with Async
 import std/time with Duration
-import std/console with Console
 
 fn main() -> Unit does Async, Console {
   async.scope(fn(s) {
@@ -267,7 +262,7 @@ fn main() -> Unit does Async, Console {
         source,
         101,
         "",
-        "panic: first\n  src/main.ast:19 in a function in main\n  src/main.ast:5 in main\n",
+        "panic: first\n  src/main.ast:18 in a function in main\n  src/main.ast:4 in main\n",
     );
 }
 
@@ -275,7 +270,6 @@ fn main() -> Unit does Async, Console {
 /// longer than any test may. `LAST` is one more task.
 const TOO_LONG: &str = r#"import std/async with Async
 import std/time with Duration
-import std/console with Console
 
 fn main() -> Unit does Async, Console {
   async.scope(fn(s) {
@@ -305,7 +299,7 @@ fn a_panic_ends_the_program_after_5_seconds_when_a_defer_waits_longer() {
         &TOO_LONG.replace("LAST", ""),
         101,
         "cleaned\n",
-        "panic: broken\n  src/main.ast:20 in a function in main\n  src/main.ast:5 in main\n",
+        "panic: broken\n  src/main.ast:19 in a function in main\n  src/main.ast:4 in main\n",
     );
 }
 
@@ -330,7 +324,6 @@ fn a_task_that_never_stops_does_not_keep_a_native_program_that_panicked() {
 fn failure_in_a_task_exits_1_after_defer() {
     let source = r#"import std/async with Async
 import std/time with Duration
-import std/console with Console
 
 fn main() -> Unit does Async, Console, Fail[String] {
   defer Console.print_line("main-defer")
@@ -360,7 +353,6 @@ fn main() -> Unit does Async, Console, Fail[String] {
 fn simulate_runs_inside_waiting_main_without_real_delay() {
     let source = r#"import std/async with Async
 import std/time with Clock, Duration
-import std/console with Console
 
 effect Outer {
   fn tag() -> String
@@ -400,7 +392,6 @@ fn main() -> Unit does Async, Clock, Console {
 fn timeout_cancels_loop_calling_check_in_real_runtime() {
     let source = r#"import std/async with Async
 import std/time with Clock, Duration
-import std/console with Console
 
 fn main() -> Unit does Async, Clock, Console {
   let start = Clock.now().to_unix_millis()
@@ -433,13 +424,12 @@ fn fifty_tasks_increment_one_file_under_a_lock() {
     let counter = dir.join("counter.txt");
     let source = format!(
         r#"import std/async with Async, Lock, Task
+import std/system/files with FileError, Files
 import std/time with Duration
-import std/console with Console
-import std/files with FileError, Files
 
 fn main() -> Unit does Async, Console, Files, Fail[FileError] {{
   let path = "{}"
-  files.opened(path, Write, fn(file) file.write_text("0")?)?
+  Files.open(path, Write)?.write_text("0")?
   let lock = Lock.new()
   let last = async.scope(fn(s) {{
     let mut tasks: Array[Task[i32]] = []
@@ -453,7 +443,7 @@ fn main() -> Unit does Async, Console, Files, Fail[FileError] {{
             Ok(number) => number
             Err(_) => panic("the file is not a number")
           }}
-          files.opened(path, Write, fn(file) file.write_text("${{value + 1}}")?)?
+          Files.open(path, Write)?.write_text("${{value + 1}}")?
           value + 1
         }})?
       }}))
@@ -486,7 +476,6 @@ fn main() -> Unit does Async, Console, Files, Fail[FileError] {{
 fn tasks_send_each_other_values_through_a_channel() {
     let source = r#"import std/async with Async, Channel
 import std/time with Duration
-import std/console with Console
 
 fn main() -> Unit does Async, Console {
   async.scope(fn(s) {
@@ -516,7 +505,6 @@ fn main() -> Unit does Async, Console {
 #[test]
 fn a_program_whose_tasks_all_wait_forever_panics() {
     let source = r#"import std/async with Async, Channel
-import std/console with Console
 
 fn main() -> Unit does Async, Console {
   async.scope(fn(s) {
@@ -536,7 +524,7 @@ fn main() -> Unit does Async, Console {
 "#;
     let stuck = "panic: the program cannot go on: every task waits, and nothing can wake one\n  \
                  `main` waits to receive from channel 2\n";
-    let calls = "  src/main.ast:16 in a function in main\n  src/main.ast:14 in main\n";
+    let calls = "  src/main.ast:15 in a function in main\n  src/main.ast:13 in main\n";
     let with_calls = format!("{stuck}{calls}");
     let expected = |stderr| Expected {
         code: 101,

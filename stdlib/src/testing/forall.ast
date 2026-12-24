@@ -1,0 +1,221 @@
+/// Tests with many inputs that the computer makes up: `testing.forall`.
+
+import std/core/list with List
+import std/system/random with mixed
+import std/testing/arbitrary with Arbitrary, Choices
+
+extern "intrinsic" {
+  fn catch_panic[T, E](body: fn() -> T does E) -> Option[String] does E
+  fn test_seed() -> u64 does ()
+}
+
+/// How many choices an input may take.
+fn most_choices() -> usize { 2000 }
+
+/// How often a smaller input is tried.
+fn most_tries() -> usize { 5000 }
+
+/// An input that failed.
+type Failing[T] = { value: T, choices: Array[u64], message: String }
+
+/// Calls `property` with `inputs` that are made up, and panics with a small one for which it
+/// panics or fails. Only a test can call it. The inputs are the same every time, unless
+/// `asterion test --seed` gives another seed.
+/// also: property, quickcheck, proptest, fuzz
+pub(pkg) fn forall[T: Arbitrary + Debug, X: Display, E](
+  inputs: usize = 100,
+  property: fn(T) -> Unit does (Fail[X], E),
+) -> Unit does E {
+  let seed = test_seed()
+  let mut made = false
+
+  for number in 0..inputs {
+    let choose: fn(usize, u64) -> u64 = fn(place, most) {
+      if number == 0 { 0 } else { random_choice(seed, number, place, most) }
+    }
+
+    if let Some((value, choices)) = make(choose) {
+      made = true
+      if let Some(message) = failure(property, value) {
+        let found = smaller(property, Failing { value, choices, message })
+        panic("the property does not hold for this input:\n    ${found.best.value.debug()}\n  ${
+            found.best.message
+          }\n  seed ${seed}: input ${number + 1} failed first, and was made smaller ${found.times} times")
+      }
+    }
+  }
+
+  if !made {
+    panic("no input was made: each one takes more than ${most_choices()} choices")
+  }
+}
+
+/// Makes a value with the numbers that `choose` gives for each place, and gives it with them.
+/// `None` if it takes too many.
+fn make[T: Arbitrary](choose: fn(usize, u64) -> u64) -> Option[(T, Array[u64])] {
+  let mut count: usize = 0
+  let mut choices: List[u64] = []
+
+  let value: Option[T] = handle Some(T.arbitrary()) {
+    Choices.choose(most) => if count >= most_choices() {
+      None
+    } else {
+      let number = choose(count, most)
+      count += 1
+      choices = [number, ..choices]
+      resume(number)
+    }
+  }
+
+  match value {
+    Some(value) => Some((value, choices.reverse().to_array()))
+    None => None
+  }
+}
+
+/// Why `property` does not hold for a value, if it does not.
+fn failure[T, X: Display, E](
+  property: fn(T) -> Unit does (Fail[X], E),
+  value: T,
+) -> Option[String] does E {
+  let mut failed: Option[String] = None
+  let panicked = catch_panic(fn() {
+    if let Err(error) = property(value) {
+      failed = Some("it failed with ${error}")
+    }
+  })
+  match panicked {
+    Some(message) => Some(message)
+    None => failed
+  }
+}
+
+/// A search for a simpler input that fails.
+type Search[T] = { best: Failing[T], times: usize, tries: usize }
+
+/// The simplest input found for which `property` does not hold either, and how often a simpler one
+/// was found on the way.
+fn smaller[T: Arbitrary, X: Display, E](
+  property: fn(T) -> Unit does (Fail[X], E),
+  first: Failing[T],
+) -> Search[T] does E {
+  let mut search = Search { best: first, times: 0, tries: most_tries() }
+  let mut goes_on = true
+  while goes_on {
+    let before = search.times
+    search = with_smaller_numbers(property, with_fewer_numbers(property, search))
+    goes_on = search.times > before && search.tries > 0
+  }
+  search
+}
+
+/// Tries an input that is made of some choices, and keeps it if `property` does not hold and it is
+/// simpler than the best one.
+fn tried[T: Arbitrary, X: Display, E](
+  property: fn(T) -> Unit does (Fail[X], E),
+  search: Search[T],
+  choices: Array[u64],
+) -> Search[T] does E {
+  if search.tries == 0 { return search }
+
+  let search = { search with tries: search.tries - 1 }
+  let choose: fn(usize, u64) -> u64 = fn(place, most) choices.get(place).unwrap_or(0).min(most)
+  let Some((value, choices)) = make(choose) else { return search }
+  if !is_simpler(choices, search.best.choices) { return search }
+
+  match failure(property, value) {
+    None => search
+    Some(message) => {
+      { search with
+        best: Failing { value, choices, message },
+        times: search.times + 1,
+      }
+    }
+  }
+}
+
+fn is_simpler(choices: Array[u64], others: Array[u64]) -> Bool {
+  if choices.len() != others.len() {
+    return choices.len() < others.len()
+  }
+  let differing = choices.zip(others).find(fn(pair) pair.0 != pair.1)
+  differing.map(fn(pair) pair.0 < pair.1).unwrap_or(false)
+}
+
+/// Leaves out some choices that follow each other, first many and then few. This takes elements
+/// out of arrays and texts.
+fn with_fewer_numbers[T: Arbitrary, X: Display, E](
+  property: fn(T) -> Unit does (Fail[X], E),
+  search: Search[T],
+) -> Search[T] does E {
+  let mut search = search
+  let sizes: Array[usize] = [64, 32, 16, 8, 7, 6, 5, 4, 3, 2, 1]
+
+  for size in sizes {
+    let mut end = search.best.choices.len()
+    while end >= size && search.tries > 0 {
+      let choices = search.best.choices
+      let next = tried(property, search, choices.take(end - size).concat(choices.skip(end)))
+      end = if next.times > search.times {
+        end.min(next.best.choices.len())
+      } else {
+        end - (if size >= 8 { size } else { 1 })
+      }
+      search = next
+    }
+  }
+
+  search
+}
+
+/// Makes each choice as small as it can be: 0, or the smallest one that is found by halving.
+fn with_smaller_numbers[T: Arbitrary, X: Display, E](
+  property: fn(T) -> Unit does (Fail[X], E),
+  search: Search[T],
+) -> Search[T] does E {
+  let mut search = search
+  for place in 0..search.best.choices.len() {
+    // The largest choice that does not fail, or that was not tried yet, and the smallest that does.
+    let mut low: Option[u64] = None
+    let mut high = search.best.choices.get(place).unwrap_or(0)
+
+    while high > low.map(fn(low) low + 1).unwrap_or(0) && search.tries > 0 {
+      let number = low.map(fn(low) low + (high - low) / 2).unwrap_or(0)
+      if place >= search.best.choices.len() { break }
+      let next = tried(property, search, search.best.choices.set(place, number))
+      if next.times > search.times {
+        high = number
+      } else {
+        low = Some(number)
+      }
+      search = next
+    }
+  }
+
+  search
+}
+
+/// The choice at a place of an input. Large ranges give small numbers and those at the edges more
+/// often than others. The further an input goes, the more often the choice is 0 where there are few
+/// of them, so that arrays and types that contain themselves come to an end.
+fn random_choice(seed: u64, number: usize, place: usize, most: u64) -> u64 {
+  let input = mixed(seed.wrapping_add(number.to_u64().wrapping_mul(0x9e3779b97f4a7c15)))
+  let random = mixed(input.wrapping_add(place.to_u64()))
+  let other = mixed(random)
+
+  if most <= 64 {
+    let ends = other % (most_choices() / 2).to_u64() < place.to_u64()
+    return if ends { 0 } else { random % (most + 1) }
+  }
+
+  match other % 16 {
+    0 => 0
+    1 => most
+    2 => most - 1
+    _ => {
+      let bits = other / 16 % 64 + 1
+      let small = random.shift_right((64 - bits).to_usize())
+      if small <= most { small } else { random % (most + 1) }
+    }
+  }
+}

@@ -29,7 +29,7 @@ pub trait Host {
         false
     }
 
-    /// The content of a file that `std/packed` puts into a program (PRG-54): `path` from the folder of
+    /// The content of a file that `std/system/embed` puts into a program (PRG-54): `path` from the folder of
     /// the modules of the package that `source` is a file of. Its text is left out.
     ///
     /// # Errors

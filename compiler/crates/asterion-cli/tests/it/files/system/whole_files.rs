@@ -7,8 +7,7 @@ use std::process::Command;
 use crate::files::folder;
 
 /// Saves files, and makes saving fail in three ways. A test adds its imports and its `main`.
-const SAVING: &str = r#"import std/console with Console
-import std/files with FileError, Files
+const SAVING: &str = r#"import std/system/files with FileError, Files
 
 fn shown(result: Result[Unit, FileError]) -> String {
   match result {
@@ -19,14 +18,14 @@ fn shown(result: Result[Unit, FileError]) -> String {
 
 fn save() -> Unit does Console, Files, Fail[FileError] {
   Files.create_folder("data/folder")?
-  files.save_text("data/a.txt", "old text that is longer")?
-  files.save_text("data/a.txt", "new")?
+  Files.write_text("data/a.txt", "old text that is longer")?
+  Files.write_text("data/a.txt", "new")?
   Console.print_line(files.read_text("data/a.txt")?)
-  files.save_bytes("data/b", [0, 255])?
+  files.write_bytes("data/b", [0, 255])?
   Console.print_line(files.read_bytes("data/b")?.debug())
-  Console.print_line(shown(files.save_text("none/a.txt", "x")))
-  Console.print_line(shown(files.save_text("data/folder", "x")))
-  let lost = files.save("data/a.txt", fn(file) {
+  Console.print_line(shown(Files.write_text("none/a.txt", "x")))
+  Console.print_line(shown(Files.write_text("data/folder", "x")))
+  let lost = files.write("data/a.txt", fn(file) {
     file.write_text("lost")?
     let _ = Files.info("missing")?
   })

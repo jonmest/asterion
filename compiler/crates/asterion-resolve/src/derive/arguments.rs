@@ -2,7 +2,7 @@
 //! comment above it, and a closure that makes the value.
 
 use asterion_span::{ItemId, NodeId, Symbol, SymbolTable, UnorderedMap};
-use asterion_spec::library::paths::ARGS;
+use asterion_spec::library::paths::ARGS_READER;
 use asterion_syntax::ast::{self, AstNode};
 
 use crate::code::pattern_tree::{Pattern, Sign};
@@ -13,7 +13,7 @@ use crate::derive::code::{Definition, Parts, RecordField, Writer};
 use crate::derive::signature;
 use crate::modules::names::{Constructor, Names};
 
-/// What the code uses of `std/args`.
+/// What the code uses of `std/system/args`.
 pub(super) struct Args {
     part: ItemId,
     described: ItemId,
@@ -26,7 +26,7 @@ pub(super) struct Args {
 
 impl Args {
     pub(super) fn find(names: &Names<'_>) -> Option<Self> {
-        let find = |name| signature::in_library(names, ARGS, name);
+        let find = |name| signature::in_library(names, ARGS_READER, name);
         Some(Self {
             part: find("part")?,
             described: find("described")?,
@@ -81,7 +81,7 @@ impl Comments {
 /// A field, and the variable that holds its description.
 struct Described {
     name: Symbol,
-    /// The name that `std/args` gets. Empty for what a variant holds without a name.
+    /// The name that `std/system/args` gets. Empty for what a variant holds without a name.
     text: String,
     local: LocalId,
     node: NodeId,

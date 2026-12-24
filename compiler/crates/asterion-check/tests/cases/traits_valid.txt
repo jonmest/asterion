@@ -1,4 +1,3 @@
-import std/console with Console
 trait Shape {
   fn area(self) -> i32 does Console
   fn scaled(self, by: i32) -> Self

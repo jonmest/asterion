@@ -1,4 +1,4 @@
-import std/console with Console
+import std/system/console
 
 type Money = { euros: i64, cents: i64 }
 
@@ -52,16 +52,6 @@ fn number(text: String, value: i32) -> i32 does Console {
 }
 
 test "values are evaluated from left to right" {
-  let (text, order) = handle ("${number("a", 1)}${number("b", 2)}", "") {
-    Console.print(_) => resume(())
-    Console.is_terminal() => resume(false)
-    Console.read_line() => resume(None)
-    Console.read_all() => resume("")
-    Console.print_line(text) => {
-      let (result, after) = resume(())
-      (result, "${text}${after}")
-    }
-  }
-
-  assert(text == "12" && order == "ab")
+  let (text, written) = console.collected { "${number("a", 1)}${number("b", 2)}" }
+  assert(text == "12" && written.output == "a\nb\n")
 }

@@ -1,0 +1,317 @@
+//! Zip files: those of this module, and those that `zipfile` of Python made.
+
+import std/core/stream with Stream, Writer
+import std/encoding/hex
+import std/system/files with Files
+import std/system/zip with ZipArchive, ZipEntry, ZipError
+import std/time with Time
+
+/// The bytes that hexadecimal digits stand for.
+fn bytes(lines: Array[String]) -> Array[u8] {
+  hex.decode(lines.join("")).unwrap_or([])
+}
+
+/// `docs/ä.txt`, which is packed, and `s.txt`, which is not, with a comment at the end.
+fn usual() -> Array[u8] {
+  bytes([
+    "504b03041400000808000539a658d3a8a44c09000000500000000b000000646f63732fc3a42e7478742b494d",
+    "5428a1220600504b03042d00000000000539a65886a61036ffffffffffffffff05001400732e747874010010",
+    "000500000000000000050000000000000068656c6c6f504b010214031400000808000539a658d3a8a44c0900",
+    "0000500000000b0000000000000000000000800100000000646f63732fc3a42e747874504b01022d032d0000",
+    "0000000539a65886a610360500000005000000050000000000000000000000800132000000732e747874504b",
+    "050600000000020002006c0000006e00000009006120636f6d6d656e74",
+  ])
+}
+
+/// The same `s.txt` with the numbers of eight bytes that large files have.
+fn large() -> Array[u8] {
+  bytes([
+    "504b03042d00000000000539a65886a61036ffffffffffffffff05001400732e747874010010000500000000",
+    "000000050000000000000068656c6c6f504b01022d032d00000000000539a65886a61036ffffffffffffffff",
+    "050014000000000000000000800100000000732e747874010010000500000000000000050000000000000050",
+    "4b06062c000000000000002d002d000000000000000000010000000000000001000000000000004700000000",
+    "0000003c00000000000000504b060700000000830000000000000001000000504b0506000000000100010047",
+    "0000003c0000000000",
+  ])
+}
+
+fn names(archive: ZipArchive[()]) -> Array[String] {
+  archive.entries().map(fn(entry) entry.name)
+}
+
+/// The text of what went wrong.
+fn problem[T, E](body: fn() -> T does (Fail[ZipError], E)) -> String does E {
+  match body() {
+    Ok(_) => "nothing"
+    Err(error) => "${error}"
+  }
+}
+
+test "zip files of another program" {
+  let archive = zip.open(usual())?
+  let changed = Some(Time.parse("2024-05-06T07:08:10Z")?)
+
+  assert(archive.entries() == [
+    ZipEntry {
+      name: "docs/ä.txt",
+      is_folder: false,
+      is_executable: false,
+      size: 80,
+      packed_size: 9,
+      changed,
+    },
+    ZipEntry {
+      name: "s.txt",
+      is_folder: false,
+      is_executable: false,
+      size: 5,
+      packed_size: 5,
+      changed,
+    },
+  ])
+
+  assert(archive.read("docs/ä.txt")? == "tea ".repeat(20).to_bytes())
+  assert(archive.read("s.txt")? == "hello".to_bytes())
+
+  let archive = zip.open(large())?
+  assert(archive.read("s.txt")? == "hello".to_bytes())
+}
+
+test "what is written can be read" {
+  let files = [
+    ("b/two.txt", "tea".repeat(100000).to_bytes()),
+    ("a ä.txt", []),
+    ("c/", []),
+  ]
+
+  let packed = zip.pack(files)?
+  assert(packed.len() < 2000)
+
+  let archive = zip.open(packed)?
+  assert(names(archive) == ["b/two.txt", "a ä.txt", "c/"])
+
+  for (name, content) in files {
+    assert(archive.read(name)? == content)
+  }
+
+  assert(names(zip.open(zip.pack([])?)?) == [])
+}
+
+test "in parts, with a time" {
+  let changed = Some(Time.parse("2026-12-22T10:29:19Z")?)
+  let packed = Writer.in_memory(fn(out) {
+    with archive = zip.create(out)?
+    for number in 1..=3 {
+      let lines = Stream.from_items(0..number).map(fn(_) "line\n".to_bytes())
+      archive.add_stream("${number}.txt", lines, changed:, is_executable: number == 2)?
+    }
+  })
+
+  let archive = zip.open(packed?)?
+
+  // Also the odd second, which the date of DOS cannot have.
+  assert(archive.entries().all(fn(entry) entry.changed == changed))
+  assert(archive.entries().map(fn(entry) entry.is_executable) == [false, true, false])
+  assert(archive.read("3.txt")? == "line\nline\nline\n".to_bytes())
+}
+
+test "what does not get smaller is not packed" {
+  let small = "ab".to_bytes()
+  let archive = zip.open(zip.pack([("a", small), ("b", "a".repeat(100).to_bytes())])?)?
+  assert(archive.entries()[0].packed_size == 2 && archive.entries()[1].packed_size < 100)
+  assert(archive.read("a")? == small)
+}
+
+test "a zip file somewhere else is read piece by piece" {
+  let whole = zip.pack([
+    ("a.txt", "tea".to_bytes()),
+    ("b.bin", "0123456789".repeat(100000).to_bytes()),
+  ])?
+
+  let archive = zip.open_with(whole.len().to_u64(), fn(from, count) {
+    assert(count <= 65557)
+    let start = from.to_usize()
+    whole.slice(start, start + count)
+  })?
+
+  let size = archive.read_stream("b.bin").fold(0, fn(size, part) size + part.len())?
+  assert(size == 1000000)
+}
+
+test "names that lead out of the folder" {
+  let out = bytes([
+    "504b03041400000000000539a6588316dc8c0100000001000000040000002e2e2f6178504b01021403140000",
+    "0000000539a6588316dc8c01000000010000000400000000000000000000008001000000002e2e2f61504b05",
+    "06000000000100010032000000230000000000",
+  ])
+  assert(problem(fn() zip.open(out)?) == "a file in a zip file cannot have the name \"../a\"")
+
+  let bad = [
+    "",
+    "/",
+    "/etc/passwd",
+    "a/../../b",
+    "..",
+    "a/..",
+    "./a",
+    "a//b",
+    "C:/a",
+    "a\\b",
+    "a\u{0}",
+  ]
+
+  for name in bad {
+    assert(
+      problem(fn() zip.pack([(name, [])])?)
+        == "a file in a zip file cannot have the name ${name.debug()}",
+    )
+  }
+
+  assert(problem(fn() zip.pack([("..a/b..", [])])?) == "nothing")
+  assert(problem(fn() zip.pack([("a", []), ("a", [])])?) == "`a` is there twice")
+}
+
+test "a name in the letters of old programs" {
+  let old = bytes([
+    "504b03041400000000000539a6588316dc8c0100000001000000070000005a81722e74787478504b01021403",
+    "1400000000000539a6588316dc8c01000000010000000700000000000000000000008001000000005a81722e",
+    "747874504b0506000000000100010035000000260000000000",
+  ])
+  assert(names(zip.open(old)?) == ["Zür.txt"])
+}
+
+test "broken zip files" {
+  assert(problem(fn() zip.open([])?) == "this is not a zip file: its end is missing")
+
+  let whole = usual()
+
+  // Without its beginning, no place is right any more.
+  assert(problem(fn() zip.open(whole.skip(60))?).starts_with("this is not a zip file: "))
+
+  // Another letter in `hello`, which is not packed.
+  let changed = zip.open(usual().set(105, 0))?
+  assert(problem(fn() changed.read("s.txt")?) == "`s.txt` is broken: its bytes were changed")
+
+  // Every byte that is another one gives a failure or the same content, and never a panic.
+  for position in 0..whole.len() {
+    let other = whole.set(position, 255 - whole[position])
+    let _ = problem(fn() {
+      let archive = zip.open(other)?
+      for name in names(archive) { let _ = archive.read(name)? }
+    })
+  }
+}
+
+test "limits" {
+  let archive = zip.open(zip.pack([("a", "0".repeat(1000).to_bytes())])?)?
+  assert(
+    problem(fn() archive.read("a", most_bytes: 999)?)
+      == "there are more bytes than the limit of 999 bytes",
+  )
+  assert(problem(fn() archive.read("a", most_bytes: 1000)?) == "nothing")
+  assert(problem(fn() archive.read("b")?) == "there is no `b` in the zip file")
+}
+
+test "a folder on the disk and back" {
+  with files.in_memory([
+    ("album/a.txt", "one"),
+    ("album/deep/run.sh", "echo"),
+    ("album/x.tmp", ""),
+  ])
+
+  Files.set_permissions("album/deep/run.sh", 0o755)?
+  Files.create_folder("album/empty")?
+
+  let changed = Files.info("album/a.txt")?.changed
+  {
+    with file = files.write("album.zip")?
+    with archive = zip.create(file.writer())?
+    archive.add_folder("", "album", leave_out: ["*.tmp"])?
+  }
+
+  let archive = zip.open_file("album.zip")?
+  let names = archive.entries().map(fn(entry) entry.name)
+  assert(names == ["a.txt", "deep/", "deep/run.sh", "empty/"])
+  archive.extract("again")?
+  assert(Files.read_text("again/a.txt") == Ok("one"))
+  assert(Files.info("again/a.txt")?.changed == changed)
+  assert(Files.info("again/deep")?.changed == Files.info("album/deep")?.changed)
+  assert(Files.info("again/deep/run.sh")?.permissions == 0o755)
+  assert(Files.list("again/empty") == Ok([]))
+}
+
+test "a link leads nowhere" {
+  with files.in_memory([("album/a.txt", "one"), ("secret/key", "x7f")])
+  Files.create_link("album/link", to: "../secret/key")?
+
+  let added: Result[Array[u8], ZipError] = Writer.in_memory(fn(out) {
+    with archive = zip.create(out)?
+    archive.add_folder("", "album")?
+  })?
+  assert(problem(fn() added?) == "`link` cannot be used: it is a link")
+
+  // One that is there already, and that a file would be written through.
+  Files.create_folder("out")?
+  Files.create_link("out/a", to: "../secret")?
+
+  let archive = zip.open(zip.pack([("a/key", "changed".to_bytes())])?)?
+  let written: Result[Unit, ZipError] = archive.extract("out")?
+  assert(problem(fn() written?) == "a file in a zip file cannot have the name \"a/key\"")
+  assert(Files.read_text("secret/key") == Ok("x7f"))
+}
+
+test "a folder has no bytes" {
+  let expected = "`a/` cannot be used: a folder has no bytes"
+  assert(problem(fn() zip.pack([("a/", [1])])?) == expected)
+
+  let added: Result[Array[u8], ZipError] = Writer.in_memory(fn(out) {
+    with archive = zip.create(out)?
+    archive.add_stream("a/", Stream.from_items([[1]]))?
+  })
+  assert(problem(fn() added?) == expected)
+}
+
+test "a limit holds for all files together, before one is written" {
+  with files.in_memory
+  let archive =
+    zip.open(zip.pack([("a", "0".repeat(60).to_bytes()), ("b", "0".repeat(60).to_bytes())])?)?
+  let written: Result[Unit, ZipError] = archive.extract("out", most_bytes: 100)?
+  assert(written == Err(TooLarge { most_bytes: 100 }) && Files.exists("out") == Ok(false))
+}
+
+test "a second name in UTF-8" {
+  // `caf\x82` in the letters of old programs, which is `café` in both.
+  let same = bytes([
+    "504b0304140000000000000021000000000000000000000000000400000063616682504b01022d002d000000",
+    "00000000210000000000000000000000000004000e0000000000000000000000000000006361668275700a00",
+    "01cb08d371636166c3a9504b0506000000000100010040000000220000000000",
+  ])
+  assert(names(zip.open(same)?) == ["café"])
+
+  // `good.txt`, whose second name is `evil.sh`.
+  let other = bytes([
+    "504b03041400000000000000210000000000000000000000000008000000676f6f642e747874504b01022d00",
+    "2d000000000000002100000000000000000000000000080010000000000000000000000000000000676f6f64",
+    "2e74787475700c00019f7879f46576696c2e7368504b0506000000000100010046000000260000000000",
+  ])
+  assert(problem(fn() zip.open(other)?) == "`good.txt` is broken: it has a second name, `evil.sh`")
+
+  // The same, but the second name belongs to a name that was there before.
+  let old = bytes([
+    "504b03041400000000000000210000000000000000000000000008000000676f6f642e747874504b01022d00",
+    "2d000000000000002100000000000000000000000000080010000000000000000000000000000000676f6f64",
+    "2e74787475700c0001070000006576696c2e7368504b0506000000000100010046000000260000000000",
+  ])
+
+  assert(names(zip.open(old)?) == ["good.txt"])
+}
+
+test "a file that is further behind than a number can say" {
+  // It begins at 2^64 - 1, and six bytes stand before the whole zip file.
+  let far = bytes([
+    "4245464f5245504b0304140000000000000021000000000000000000000000000100000061504b01022d002d",
+    "00000000000000210000000000000000000000000001000c0000000000000000000000ffffffff6101000800",
+    "ffffffffffffffff504b050600000000010001003b0000001f0000000000",
+  ])
+  assert(problem(fn() zip.open(far)?) == "`a` is broken: it is not where the list says")
+}

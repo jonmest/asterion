@@ -6,7 +6,7 @@ import std/net/http with Request
 import std/objects with ObjectError, Objects, Purpose, Upload, about
 import std/objects/memory
 import std/objects/server
-import std/random with Random
+import std/system/random with Random
 import std/time with Clock, Duration, Time, Zone
 
 /// The methods and URLs that `body` sends to a server that says yes to everything.

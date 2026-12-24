@@ -5,7 +5,6 @@
 /// /links/<code>/stats` answers `{"code": ..., "hits": ...}`. Tests ask the routes through the
 /// in-memory handler of `Links`, without sockets.
 
-import std/console with Console
 import std/core/list with List
 import std/net/http with HttpError, HttpServer, Method, Refusal, Request, Response, Route
 

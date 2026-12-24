@@ -1,6 +1,6 @@
 // Paths as text.
 
-import std/paths
+import std/system/paths
 
 test "the name, and what it is made of" {
   assert(paths.stem("a/b.txt") == "b" && paths.stem("a.tar.gz") == "a.tar")

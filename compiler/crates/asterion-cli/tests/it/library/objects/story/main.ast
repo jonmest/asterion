@@ -2,16 +2,16 @@
 //! `OBJECTS_FOLDER` names, or on the server that the other variables name. All print the same.
 
 import std/async with Async
-import std/time with Clock, Duration
-import std/env with Env
-import std/files with Files
+import std/system/env with Env
+import std/system/files with Files
+import std/system/random with Random
 import std/net/http with Http
+import std/time with Clock, Duration
 import std/objects with ObjectError, Objects, about
 import std/objects/folder
 import std/objects/links
 import std/objects/memory
 import std/objects/server
-import std/random with Random
 
 /// Shows how something ended.
 fn show[T: Debug, E](

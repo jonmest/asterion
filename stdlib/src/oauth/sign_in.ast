@@ -8,7 +8,7 @@
 /// import std/oauth with OAuth
 /// import std/oauth/providers
 /// import std/oauth/sign_in
-/// import std/random with Random
+/// import std/system/random with Random
 /// import std/session with Session
 ///
 /// fn service(key: Key) -> Array[Route[(OAuth, Clock, Random, Session[String])]] {
@@ -41,7 +41,7 @@ import std/net/urls with Url
 import std/oauth with Addresses, App, OAuth, OAuthError
 import std/oauth/access with Tokens, tokens_of
 import std/oauth/api
-import std/random with Random
+import std/system/random with Random
 import std/time with Clock, Duration, Time
 
 /// How people sign in at one provider. `at` makes it, to change with `with`.

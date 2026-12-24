@@ -13,10 +13,8 @@ const SPLIT: &str = "stops the program when the separator is empty";
 const SPLIT_ONCE: &str = "stops the program when the separator is empty";
 const REPLACE: &str = "stops the program when the part is empty";
 const CLAMP: &str = "stops the program when low is above high; `try_clamp` gives `None` instead";
-const BETWEEN: &str =
-    "stops the program when low is above high; `checked_between` gives `None` instead";
-const TEXT: &str =
-    "stops the program when there are no characters; `checked_text` gives `None` instead";
+const BETWEEN: &str = "stops the program when low is above high";
+const TEXT: &str = "stops the program when there are no characters";
 
 /// A function of the standard library that can stop the program, and its hint.
 pub(crate) struct Function {
@@ -65,14 +63,8 @@ pub(crate) const FUNCTIONS: &[Function] = &[
     Function::new(paths::STRING, "split", Some(1), SPLIT, None),
     Function::new(paths::STRING, "split_once", Some(1), SPLIT_ONCE, None),
     Function::new(paths::STRING, "replace", Some(1), REPLACE, None),
-    Function::new(
-        paths::RANDOM,
-        "between",
-        None,
-        BETWEEN,
-        Some("checked_between"),
-    ),
-    Function::new(paths::RANDOM, "text", None, TEXT, Some("checked_text")),
+    Function::new(paths::RANDOM, "between", None, BETWEEN, None),
+    Function::new(paths::RANDOM, "text", None, TEXT, None),
     Function::new(paths::COMPARE, "Ord.clamp", None, CLAMP, Some("try_clamp")),
 ];
 

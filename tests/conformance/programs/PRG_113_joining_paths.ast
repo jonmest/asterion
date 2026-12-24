@@ -1,6 +1,6 @@
 // Paths are text, so nothing here needs a disk.
 
-import std/paths
+import std/system/paths
 
 test "a path is put into a folder" {
   assert(paths.join("a", "b/c") == "a/b/c")

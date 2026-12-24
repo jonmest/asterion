@@ -6,10 +6,9 @@
 /// curl -s 'http://127.0.0.1:8090/api/stock/left?item=%22tea%22'
 /// ```
 
-import std/console with Console
-import std/env with Env
 import std/net/http with HttpServer, Request, Response, Route
 import std/net/remote/calling
+import std/system/env with Env
 
 import shelf
 import stock_api with Stock

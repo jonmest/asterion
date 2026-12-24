@@ -100,7 +100,7 @@ impl OpenFile {
     }
 }
 
-/// `Files.read(file, count)`.
+/// `Files.read_part(file, count)`.
 #[must_use]
 pub fn read(file: u64, count: u64) -> Pair {
     let count = usize::try_from(count).unwrap_or(usize::MAX);
@@ -120,7 +120,7 @@ pub fn read(file: u64, count: u64) -> Pair {
     with_file(file, work, make)
 }
 
-/// `Files.read_line(file)`: the next line without its line end, or `None` at the end.
+/// `Files.next_line(file)`: the next line without its line end, or `None` at the end.
 #[must_use]
 pub fn read_line(file: u64) -> Pair {
     // A line that was read already needs no other thread, which would take longer than the line.
@@ -152,7 +152,7 @@ fn line_object(line: Option<String>) -> u64 {
     }
 }
 
-/// `Files.read_at(file, position, count)`.
+/// `Files.read_part_at(file, position, count)`.
 #[must_use]
 pub fn read_at(file: u64, position: u64, count: u64) -> Pair {
     let count = usize::try_from(count).unwrap_or(usize::MAX);

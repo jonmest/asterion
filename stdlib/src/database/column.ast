@@ -9,8 +9,8 @@ import std/database/value as values with ColumnValue
 import std/encoding with Value
 import std/encoding/base64
 import std/encoding/json
+import std/system/uuid with Uuid
 import std/time with Date, Duration, LocalDateTime, Time, TimeOfDay, Zone
-import std/uuid with Uuid
 
 /// Types whose values can be read from a column. `deriving (FromColumn)` writes it for a sum type whose
 /// variants all hold nothing, which is text with the name of the variant or an enum of Postgres, and

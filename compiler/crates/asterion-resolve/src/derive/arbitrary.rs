@@ -1,7 +1,7 @@
 //! The code of derived `Arbitrary` (MOD-25), which makes up a value.
 
 use asterion_span::{ItemId, NodeId};
-use asterion_spec::library::paths::PROPERTY;
+use asterion_spec::library::paths::TESTING_ARBITRARY;
 
 use crate::code::pattern_tree::{Pattern, Sign};
 use crate::code::tree::{Argument, Expr, ExprId, FieldValue, Literal};
@@ -11,7 +11,7 @@ use crate::lowering::Lowering;
 use crate::modules::names::{Constructor, Names};
 use crate::types::{TypeId, TypeRef};
 
-/// What the code uses of `std/property`.
+/// What the code uses of `std/testing`.
 pub(super) struct Property {
     /// Which of some variants to make.
     variant: ItemId,
@@ -21,7 +21,7 @@ pub(super) struct Property {
 
 impl Property {
     pub(super) fn find(names: &Names<'_>) -> Option<Self> {
-        let find = |name| signature::in_library(names, PROPERTY, name);
+        let find = |name| signature::in_library(names, TESTING_ARBITRARY, name);
         Some(Self {
             variant: find("variant")?,
             made: find("made")?,

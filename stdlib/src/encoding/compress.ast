@@ -168,7 +168,7 @@ pub fn writer[T, E](
 ///
 /// ```ml
 /// import std/encoding/compress
-/// import std/files with Files
+/// import std/system/files with Files
 ///
 /// fn main() {
 ///   let mut size: usize = 0

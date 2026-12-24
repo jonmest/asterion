@@ -7,9 +7,9 @@ import std/async with CanRetry
 import std/core/list with List
 import std/crypto/digest
 import std/encoding/hex
-import std/files with FileError, Files
 import std/net/http with Header, Method
 import std/net/urls
+import std/system/files with FileError, Files
 import std/time with Duration, Time
 
 /// What is said about an object when it is written. `about` makes one, to change with `with`.
@@ -357,13 +357,8 @@ pub fn put_file(
   about: About,
   only: Condition = Always,
 ) -> Unit does Objects, Files, Fail[ObjectError], Fail[FileError] {
-  with file = Files.opened(path, Read)?
   with write = put_parts(key, about, only:)?
-  let mut bytes = Files.read(file, 1048576)?
-  while !bytes.is_empty() {
-    write(bytes)?
-    bytes = Files.read(file, 1048576)?
-  }
+  for bytes in Files.parts(path, size: 1048576)? { write(bytes)? }
 }
 
 /// The object with this key. Fails with `TooLarge` if it has more than `most` bytes, and with
@@ -425,7 +420,8 @@ pub fn get_file(
   key: String,
   path: String,
 ) -> Unit does Objects, Files, Fail[ObjectError], Fail[FileError] {
-  Files.save(path, fn(file) get_parts(key, fn(bytes) Files.write(file, bytes)?)?)?
+  with file = Files.write(path)?
+  get_parts(key, fn(bytes) file.write(bytes)?)?
 }
 
 /// The bytes of an object as text. Fails with `Invalid` if they are not UTF-8.

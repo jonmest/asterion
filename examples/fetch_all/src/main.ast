@@ -4,7 +4,6 @@
 /// the network.
 
 import std/async with Async
-import std/console with Console
 import std/time with Duration
 
 /// Where pages come from.

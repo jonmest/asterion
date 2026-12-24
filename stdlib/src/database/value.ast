@@ -1,7 +1,7 @@
 /// The values of a database, for `std/database/driver`.
 
+import std/system/uuid with Uuid
 import std/time with Date, Duration, LocalDateTime, Time, TimeOfDay
-import std/uuid with Uuid
 
 /// A value as it goes to a database and comes back. What stands here first is its type in Postgres,
 /// and then the one in SQLite, which has only five.

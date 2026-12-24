@@ -3,7 +3,7 @@
 
 import std/async with CanRetry
 import std/database/redis with Redis, RedisError, Reply, TopicEvent, cmd
-import std/env with Env
+import std/system/env with Env
 import std/time with Duration
 
 fn show(name: String, result: Result[Reply, RedisError]) -> Unit does Console {

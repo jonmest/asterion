@@ -23,7 +23,7 @@ writes a constant holding the rule's ID and its Markdown text. Withdrawn rules a
 
 `library` has the paths of the modules that the compiler knows (`library::paths`), the declarations in
 them (`library::names`), and lists of what `deriving` writes and of the modules with the functions of a
-type (WS-16). When a module of the library moves, its line in `paths` is the only one of the compiler
+type (WS-16). `between` has the modules that belong to two others, such as `Uuid` in JSON. When a module of the library moves, its line in `paths` is the only one of the compiler
 that changes. When a declaration moves to another module, its line in `names` is.
 
 ## Heads-up when changing it

@@ -8,7 +8,7 @@ use super::server::{Fault, Server};
 
 /// Five messages at once, each of which the server keeps after half a second.
 const FIVE: &str = r#"import std/async with Async
-import std/env with Env
+import std/system/env with Env
 import std/observe/log
 import std/observe/metrics
 import std/net/kafka

@@ -65,7 +65,7 @@ impl Style {
 }
 
 /// The words of a name in small letters. A capital letter after a small one or a digit begins a new
-/// one, as in the options of `std/args` (PRG-52).
+/// one, as in the options of `std/system/args` (PRG-52).
 fn words(name: &str) -> Vec<String> {
     let mut words = vec![String::new()];
     let mut before = '_';

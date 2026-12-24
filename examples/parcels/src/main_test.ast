@@ -1,9 +1,9 @@
 /// The caller and the service together, without a server and without a wait.
 
 import std/async
-import std/console
 import std/encoding/proto
 import std/net/grpc with Status
+import std/system/console
 import std/time with Clock, Duration, Time, Zone
 
 import carrier

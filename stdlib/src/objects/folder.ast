@@ -7,11 +7,11 @@ import std/core/list with List
 import std/crypto with digest
 import std/encoding/hex
 import std/encoding/json
-import std/files with FileError, Files
 import std/net/urls
 import std/objects with About, Condition, Info, Item, Object, ObjectError, Objects, Part, Upload
 import std/objects/links with Links
 import std/objects/memory
+import std/system/files with FileError, Files
 import std/time with Clock, Time
 
 /// What the folder knows about an object besides its file.
@@ -78,13 +78,13 @@ pub fn keep[T, E](
         let upload = Upload { key: objects.checked(key)?, id }
         let about = json.encode(objects.checked_about(about)?)
         Files.create_folder(parts_of(path, id))?
-        Files.save_text("${parts_of(path, id)}/about", about)?
+        Files.write_text("${parts_of(path, id)}/about", about)?
         upload
       }))
     }
 
     Objects.add(upload, number, bytes) => resume(in_parts(path, upload, fn(folder) {
-      Files.save_bytes("${folder}/${number}", bytes)?
+      Files.write_bytes("${folder}/${number}", bytes)?
       Part {
         number,
         version: hex.encode(digest(Sha256, bytes)).take(32),
@@ -148,7 +148,7 @@ fn path_of(key: String) -> String {
   segments.join("/")
 }
 
-/// Whether a file with this name is one that `Files.save` still writes.
+/// Whether a file with this name is one that `Files.write` still writes.
 fn is_unfinished(name: String) -> Bool {
   name.starts_with(".asterion-")
 }
@@ -239,7 +239,7 @@ fn write(
   failing(key, fn() {
     let file = file_of(path, key)
     Files.create_folder(folder_of(file))?
-    Files.save_bytes(file, bytes)?
+    Files.write_bytes(file, bytes)?
     note_about(path, key, about, sha256, version)?
   })?
 }
@@ -263,7 +263,7 @@ fn note_about(
 
   let place = note_of(path, key)
   Files.create_folder(folder_of(place))?
-  Files.save_text(place, json.encode(noted))?
+  Files.write_text(place, json.encode(noted))?
 }
 
 fn info(path: String, key: String) -> Info does Disk, Fail[ObjectError] {
@@ -314,19 +314,16 @@ fn read(
   }
 
   failing(key, fn() {
-    let mut parts: List[Array[u8]] = []
-    Files.opened(file_of(path, key), Read, fn(file) {
-      Files.seek(file, from)?
-      let mut left = count
-      while left > 0 {
-        let part = Files.read(file, left)?
-        if part.is_empty() { break }
-        left -= part.len()
-        parts = [part, ..parts]
-      }
-    })?
-
-    Object { info, bytes: parts.reverse().to_array().flatten() }
+    let file = Files.open(file_of(path, key), Read)?
+    defer file.close()
+    file.seek(from)?
+    let mut bytes: Array[u8] = []
+    while bytes.len() < count {
+      let part = file.read(count - bytes.len())?
+      if part.is_empty() { break }
+      bytes = bytes.concat(part)
+    }
+    Object { info, bytes }
   })?
 }
 
@@ -399,14 +396,14 @@ fn finish(
     let file = file_of(path, key)
     Files.create_folder(folder_of(file))?
 
-    Files.save(file, fn(file) {
+    Files.write(file, fn(file) {
       for wanted in parts {
         let bytes: Result[Array[u8], FileError] = Files.read_bytes("${folder}/${wanted.number}")
         let bytes = bytes.ok_or(missing)?
         if hex.encode(digest(Sha256, bytes)).take(32) != wanted.version {
           Fail.raise(missing)
         }
-        Files.write(file, bytes)?
+        file.write(bytes)?
       }
     })?
 

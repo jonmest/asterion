@@ -4,9 +4,9 @@ import std/core/decimal with Decimal
 import std/core/secret with Secret
 import std/encoding with Decode, DecodeError, Value
 import std/encoding/yaml
-import std/env with Env, EnvError
-import std/files with FileError
-import std/settings with SettingsError, Sources
+import std/system/env
+import std/system/files with FileError
+import std/system/settings with Settings, SettingsError
 import std/time with Date
 
 type Level = Quiet | VeryLoud deriving (Eq, Debug, Decode)
@@ -22,8 +22,8 @@ type Config = {
   log_file: Option[String],
 } deriving (Decode, Debug)
 
-fn base() -> Sources[Config] {
-  settings.new()
+fn base() -> Settings[Config] {
+  Settings.new()
     .default("host", "localhost")
     .default("port", 8080)
     .default("ratio", 1.0)
@@ -32,32 +32,18 @@ fn base() -> Sources[Config] {
 }
 
 /// What `sources` say, or the text of what is wrong.
-fn said[T: Decode + Debug](sources: Sources[T]) -> String {
-  match settings.read(sources) {
+fn said[T: Decode + Debug](sources: Settings[T]) -> String {
+  match sources.read() {
     Ok(config) => config.debug()
     Err(error) => "${error}"
   }
 }
 
-/// Runs `body` with these environment variables.
-fn with_variables[T, E](
-  variables: Array[(String, String)],
-  body: fn() -> T does (Env, E),
-) -> T does E {
-  handle body() {
-    Env.args() => resume([])
-    Env.var(name) => resume(match variables.find(fn(variable) variable.0 == name) {
-      Some((_, text)) => Ok(text)
-      None => Err(EnvError.Missing(name))
-    })
-  }
-}
-
 test "a later source replaces what an earlier one says" {
   let sources = base()
-    .with_text("first.toml", "host = \"from-toml\"\nport = 7000\n")
-    .with_text("second.yaml", "port: 6000\nis_open: true\n")
-    .with_text("third.json", "{\"host\":\"from-json\",\"ratio\":2.5}")
+    .text("first.toml", "host = \"from-toml\"\nport = 7000\n")
+    .text("second.yaml", "port: 6000\nis_open: true\n")
+    .text("third.json", "{\"host\":\"from-json\",\"ratio\":2.5}")
   assert(
     said(sources)
       == "Config { host: \"from-json\", port: 6000, ratio: 2.5, is_open: true, password: ***, log_file: None }",
@@ -65,15 +51,17 @@ test "a later source replaces what an earlier one says" {
 }
 
 test "environment variables and the command line come after a file" {
-  let text = with_variables([("APP_PORT", "9090"), ("APP_PASSWORD", "hunter2")]) {
+  let vars = [("APP_PORT", "9090"), ("APP_PASSWORD", "hunter2")]
+  let text = env.in_memory(vars:, args: ["--host", "from-cli", "--is-open"]) {
     let sources = base()
-      .with_text("extra.yaml", "port: 6000\n")
-      .with_env("APP")
-      .with_args(["--host", "from-cli", "--is-open"])
+      .text("extra.yaml", "port: 6000\n")
+      .env("APP")
+      .args()
     let config: Result[Config, SettingsError] = sources.read()
     let config = config.expect("no problem")
     "${config.host} ${config.port} ${config.is_open} ${config.password.reveal()}"
   }
+
   assert(text == "from-cli 9090 true hunter2")
 }
 
@@ -109,8 +97,8 @@ fn kinds() -> Kinds {
 }
 
 test "each kind of field is read from the environment" {
-  let found: Result[Kinds, SettingsError] = with_variables(
-    [
+  let found: Result[Kinds, SettingsError] = env.in_memory(
+    vars: [
       ("ALL_TEXT", "80"),
       ("ALL_OPTIONAL", "true"),
       ("ALL_EXACT", "9007199254740993"),
@@ -125,36 +113,38 @@ test "each kind of field is read from the environment" {
       ("ALL_TAGS", "[a, b]"),
       ("ALL_LIMITS", "ada: 1"),
     ],
-  ) { settings.new().with_env("ALL").read() }
+  ) { Settings.new().env("ALL").read() }
 
   assert(found == Ok(kinds()))
 }
 
 test "each kind of field is read from the command line" {
-  let found: Result[Kinds, SettingsError] = settings.new()
-    .with_args([
-      "--text=80",
-      "--optional",
-      "true",
-      "--exact=9007199254740993",
-      "--price=12.50",
-      "--day=2026-12-22",
-      "--is_on",
-      "--level=VeryLoud",
-      "--pool-size=3",
-      "--second-size=4",
-      "--second-wait=5",
-      "--tags=[a, b]",
-      "--limits={ada: 1}",
-    ])
-    .read()
+  let args = [
+    "--text=80",
+    "--optional",
+    "true",
+    "--exact=9007199254740993",
+    "--price=12.50",
+    "--day=2026-12-22",
+    "--is_on",
+    "--level=VeryLoud",
+    "--pool-size=3",
+    "--second-size=4",
+    "--second-wait=5",
+    "--tags=[a, b]",
+    "--limits={ada: 1}",
+  ]
+
+  let found: Result[Kinds, SettingsError] = env.in_memory(args:) {
+    Settings.new().args().read()
+  }
 
   assert(found == Ok(kinds()))
 }
 
 test "each kind of field is read from a file" {
-  let found: Result[Kinds, SettingsError] = settings.new()
-    .with_text("all.toml", """
+  let found: Result[Kinds, SettingsError] = Settings.new()
+    .text("all.toml", """
     text = "80"
     optional = "true"
     exact = "9007199254740993"
@@ -174,8 +164,8 @@ test "each kind of field is read from a file" {
 
 test "the _ after the prefix can be written, and no prefix is one too" {
   let variables = [("APP_SIZE", "3"), ("SIZE", "4")]
-  let read = fn(prefix: String) with_variables(variables) {
-    let sources: Sources[Pool] = settings.new().with_env(prefix)
+  let read = fn(prefix: String) env.in_memory(vars: variables) {
+    let sources: Settings[Pool] = Settings.new().env(prefix)
     said(sources)
   }
   assert(read("APP") == "Pool { size: 3, wait: None }" && read("APP_") == read("APP"))
@@ -183,10 +173,11 @@ test "the _ after the prefix can be written, and no prefix is one too" {
 }
 
 test "a setting that is missing is told with what to set" {
-  let sources: Sources[Pool] = settings.new()
+  let sources: Settings[Pool] = Settings.new()
   assert(said(sources) == "settings: `size` is missing")
-  assert(said(sources.with_args([])) == "settings: `size` is missing: give `--size`")
-  let both = with_variables([]) { said(sources.with_env("BOOKING").with_args([])) }
+  with env.in_memory
+  assert(said(sources.args()) == "settings: `size` is missing: give `--size`")
+  let both = said(sources.env("BOOKING").args())
   assert(both == "settings: `size` is missing: set `BOOKING_SIZE` or give `--size`")
 }
 
@@ -200,13 +191,13 @@ type Service = {
 type Rule = { name: String, folder: Option[String] } deriving (Debug, Decode)
 
 test "a missing record is told by what is in it" {
-  let sources: Sources[Service] = settings.new().with_text("base.toml", "rules = []\nkeys = {}")
-  let text = with_variables([]) { said(sources.with_env("X")) }
+  let sources: Settings[Service] = Settings.new().text("base.toml", "rules = []\nkeys = {}")
+  let text = env.in_memory { said(sources.env("X")) }
   assert(text == "settings: `pool.size` is missing: set `X_POOL_SIZE`")
 }
 
 test "a name that no field has is told, wherever it is" {
-  let sources: Sources[Service] = settings.new().with_text("shop.toml", """
+  let sources: Settings[Service] = Settings.new().text("shop.toml", """
     port = 80
     [pool]
     size = 1
@@ -225,11 +216,11 @@ test "a name that no field has is told, wherever it is" {
     """)
 
   assert(said(sources).lines() == [
-    "shop.toml: port: there is no setting `port`: did you mean `pool`?",
-    "shop.toml: pool.wiat: there is no setting `wiat`: did you mean `wait`?",
-    "shop.toml: rules[0].foldr: there is no setting `foldr`: did you mean `folder`?",
-    "shop.toml: keys.any.sizes: there is no setting `sizes`: did you mean `size`?",
-    "shop.toml: next.rule: there is no setting `rule`: did you mean `rules`?",
+    "shop.toml: line 1, column 1: port: there is no setting `port`: did you mean `pool`?",
+    "shop.toml: line 4, column 1: pool.wiat: there is no setting `wiat`: did you mean `wait`?",
+    "shop.toml: line 7, column 1: rules[0].foldr: there is no setting `foldr`: did you mean `folder`?",
+    "shop.toml: line 10, column 1: keys.any.sizes: there is no setting `sizes`: did you mean `size`?",
+    "shop.toml: line 13, column 1: next.rule: there is no setting `rule`: did you mean `rules`?",
   ])
 }
 
@@ -239,32 +230,32 @@ type Store = { place: Place } deriving (Debug, Decode)
 
 test "names in a variant" {
   let read = fn(text: String) {
-    let sources: Sources[Store] = settings.new().with_text("store.yaml", text)
+    let sources: Settings[Store] = Settings.new().text("store.yaml", text)
     said(sources)
   }
   assert(read("place: {type: Disk, path: a}") == "Store { place: Disk { path: \"a\" } }")
   assert(
     read("place: {type: Disk, path: a, pth: b}")
-      == "store.yaml: place.pth: there is no setting `pth`: did you mean `path`?",
+      == "store.yaml: line 1, column 30: place.pth: there is no setting `pth`: did you mean `path`?",
   )
 }
 
 test "all problems at once, each with where it came from, and no secret in any" {
-  let text = with_variables(
-    [
-      ("APP_IS_OPEN", "maybe"),
-      ("APP_PASSWORD", "hunter2"),
-      ("APP_PORT", "many"),
-    ],
-  ) {
+  let vars = [
+    ("APP_IS_OPEN", "maybe"),
+    ("APP_PASSWORD", "hunter2"),
+    ("APP_PORT", "many"),
+  ]
+
+  let text = env.in_memory(vars:, args: ["--prot", "7", "stray", "--ratio=x", "--host"]) {
     said(
       base()
-        .with_text("config.toml", "ratio = \"half\"\nhost = 5\n")
-        .with_text("bad.yaml", "ratio: [1,\n")
-        .with_text("notes.txt", "")
-        .with_text("list.json", "[]")
-        .with_env("APP")
-        .with_args(["--prot", "7", "stray", "--ratio=x", "--host"]),
+        .text("config.toml", "ratio = \"half\"\nhost = 5\n")
+        .text("bad.yaml", "ratio: [1,\n")
+        .text("notes.txt", "")
+        .text("list.json", "[]")
+        .env("APP")
+        .args(),
     )
   }
 
@@ -275,11 +266,10 @@ test "all problems at once, each with where it came from, and no secret in any" 
     "environment variable APP_PORT: expected a number",
     "environment variable APP_IS_OPEN: expected `true` or `false`",
     "command line: there is no setting `--prot`: did you mean `--port`?",
-    "command line: argument 2 is no setting, which begins with `--`",
     "command line: argument 3 is no setting, which begins with `--`",
     "command line `--ratio`: expected a number",
     "command line `--host`: the value is missing",
-    "config.toml: host: expected a string, found a number",
+    "config.toml: line 2, column 8: host: expected a string, found a number",
   ])
 }
 
@@ -305,16 +295,16 @@ test "a secret that has the wrong form is not shown" {
 type Hidden = { key: Secret[Array[i32]] } deriving (Debug, Decode)
 
 fn type_of_secret(text: String, expected: String) -> Unit {
-  let sources: Sources[Hidden] = with_variables([("S_KEY", text)]) { settings.new().with_env("S") }
+  let sources: Settings[Hidden] = env.in_memory(vars: [("S_KEY", text)]) { Settings.new().env("S") }
   assert(said(sources) == expected)
 }
 
 test "a file is read by the end of its name, and a missing one can be allowed" {
   let text = files.in_memory([("config.toml", "host = \"from-file\"\n")]) {
-    said(base().with_file("config.toml").with_optional_file("own.toml"))
+    said(base().file("config.toml", optional: true).file("own.toml", optional: true))
   }
   assert(text.contains("from-file"))
-  let missing = files.in_memory([]) { said(base().with_file("config.toml")) }
+  let missing = files.in_memory([]) { said(base().file("config.toml")) }
   assert(
     missing
       == "config.toml: ${FileError { path: "config.toml", tried: "open", problem: NotFound }}",
@@ -322,13 +312,13 @@ test "a file is read by the end of its name, and a missing one can be allowed" {
 }
 
 test "a source that cannot be read does not make the others look incomplete" {
-  let sources: Sources[Pool] = settings.new().with_text("pool.toml", "size = = 3")
+  let sources: Settings[Pool] = Settings.new().text("pool.toml", "size = = 3")
   assert(said(sources) == "pool.toml: line 1, column 8: expected a value")
 }
 
 test "a default of a record inside, and one with a wrong name or value" {
-  let sources: Sources[Service] =
-    settings.new().with_text("base.toml", "rules = []\nkeys = {}").default("pool.size", 4)
+  let sources: Settings[Service] =
+    Settings.new().text("base.toml", "rules = []\nkeys = {}").default("pool.size", 4)
   assert(said(sources.default("pool.sise", 4)).contains("did you mean `size`"))
   assert(said(sources.default("pool.size", "many")).starts_with("defaults: pool.size:"))
 }

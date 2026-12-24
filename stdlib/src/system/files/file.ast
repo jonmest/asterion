@@ -1,0 +1,146 @@
+/// An open file: the type `File` of `std/system/files`.
+
+import std/core/stream with Writer
+import std/system/files/effect with Files, OpenFile
+import std/system/files/kinds with FileError, FileInfo, FileMode, LockKind
+
+/// A file that is open. It is closed when nothing in the program has it any more, or by `close`.
+/// also: FileHandle, fd
+pub(pkg) opaque type File = OpenFile
+
+/// Opens a file. A new one has the permissions of the files of other programs, so usually
+/// everybody can read it, unless the mode is `Private`. A named pipe is not opened, because that
+/// would wait for another program.
+/// also: fopen, OpenOptions
+pub(pkg) fn open(path: String, mode: FileMode) -> File does Files, Fail[FileError] {
+  File(Files.open_file(path, mode)?)
+}
+
+/// Opens a new file for `files.write`, which takes the place of the one at `path` with `keep`.
+pub(pkg) fn replace(path: String, private: Bool) -> File does Files, Fail[FileError] {
+  File(Files.replace_file(path, private)?)
+}
+
+/// Puts a file of `replace` at its path.
+pub(pkg) fn keep(file: local File) -> Unit does Files, Fail[FileError] {
+  let File(file) = file
+  Files.keep_file(file, true)?
+}
+
+/// The next bytes, at most `count`, and at least one unless the file has ended. At the end, the
+/// array is empty.
+pub fn read(file: local File, count: usize) -> Array[u8] does Files, Fail[FileError] {
+  let File(file) = file
+  Files.read_part(file, count)?
+}
+
+/// The next line without its line end, and `None` at the end. Fails with `NotText` if the line is
+/// not UTF-8.
+/// also: readline, gets
+pub fn read_line(file: local File) -> Option[String] does Files, Fail[FileError] {
+  let File(file) = file
+  Files.next_line(file)?
+}
+
+/// The bytes from `position` on, as `read` gives them. The place of the next `read` stays.
+/// also: pread
+pub fn read_at(
+  file: local File,
+  position: u64,
+  count: usize,
+) -> Array[u8] does Files, Fail[FileError] {
+  let File(file) = file
+  Files.read_part_at(file, position, count)?
+}
+
+/// Writes all bytes.
+pub fn write(file: local File, bytes: Array[u8]) -> Unit does Files, Fail[FileError] {
+  let File(file) = file
+  Files.write_part(file, bytes)?
+}
+
+/// Writes text as UTF-8.
+pub fn write_text(file: local File, text: local String) -> Unit does Files, Fail[FileError] {
+  let File(file) = file
+  Files.write_part(file, text.to_bytes())?
+}
+
+/// Writes all bytes from `position` on. The place of the next `write` stays. Not for `Append`.
+/// also: pwrite
+pub fn write_at(
+  file: local File,
+  position: u64,
+  bytes: Array[u8],
+) -> Unit does Files, Fail[FileError] {
+  let File(file) = file
+  Files.write_part_at(file, position, bytes)?
+}
+
+/// A `Writer` to the file, for what writes in parts, such as `zip.create`.
+/// also: BufWriter, stream
+pub fn writer[E](file: File) -> Writer[(Files, Fail[FileError], E)] {
+  Writer.new(fn(bytes) file.write(bytes)?)
+}
+
+/// Sets the place of the next `read` or `write`, counted in bytes from the start of the file.
+pub fn seek(file: local File, position: u64) -> Unit does Files, Fail[FileError] {
+  let File(file) = file
+  Files.go_to(file, position)?
+}
+
+/// The place of the next `read` or `write`.
+/// also: tell
+pub fn position(file: local File) -> u64 does Files, Fail[FileError] {
+  let File(file) = file
+  Files.place_in(file)?
+}
+
+/// Cuts the file after `size` bytes, or makes it longer with zeros.
+/// also: truncate, set_len
+pub fn set_size(file: local File, size: u64) -> Unit does Files, Fail[FileError] {
+  let File(file) = file
+  Files.resize(file, size)?
+}
+
+/// Describes the file that is open, whatever is at its path now.
+/// also: fstat, len, size, metadata
+pub fn info(file: local File) -> FileInfo does Files, Fail[FileError] {
+  let File(file) = file
+  Files.file_info(file)?
+}
+
+/// Waits until everything that was written is on the disk, where it survives a power failure.
+/// also: fsync, flush, sync_all
+pub fn sync(file: local File) -> Unit does Files, Fail[FileError] {
+  let File(file) = file
+  Files.sync_file(file)?
+}
+
+/// Waits until this file can have a lock, and takes it. Only programs that ask for locks notice it.
+/// It ends with `unlock`, `close`, and the program, however that ends. `files.locked` is for a
+/// block.
+/// also: flock
+pub fn lock(file: local File, kind: LockKind) -> Unit does Files, Fail[FileError] {
+  let File(file) = file
+  Files.lock_file(file, kind)?
+}
+
+/// Takes a lock if nobody has one that is in the way, and says whether it did. It never waits.
+/// also: try_lock
+pub fn lock_now(file: local File, kind: LockKind) -> Bool does Files, Fail[FileError] {
+  let File(file) = file
+  Files.lock_file_now(file, kind)?
+}
+
+/// Lets go of the lock of this file.
+pub fn unlock(file: local File) -> Unit does Files, Fail[FileError] {
+  let File(file) = file
+  Files.unlock_file(file)?
+}
+
+/// Ends the use of the file now, and not when nothing has it any more. Using it afterwards, or
+/// closing it twice, is a panic.
+pub fn close(file: File) -> Unit does Files {
+  let File(file) = file
+  Files.close_file(file)
+}

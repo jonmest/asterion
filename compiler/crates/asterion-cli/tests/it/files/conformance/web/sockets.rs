@@ -10,7 +10,7 @@ import std/time with Duration
 import std/net/http with Http, HttpServer, HttpStream, Route, Tls
 import std/net/http/socket with Socket, SocketError
 import std/net/tcp
-import std/random with Random
+import std/system/random with Random
 
 fn echo(chat: Socket) -> Unit does Async, Fail[SocketError] {
   for message in chat.messages()? { chat.send(message)? }

@@ -12,6 +12,7 @@ use asterion_runtime_values::bytes;
 use super::file::{Mode, OpenFile, at_once, with_file};
 use crate::files::names;
 use crate::files::problems::Failed;
+use crate::files::replacing::Moment;
 use crate::results;
 
 /// How many bytes wait at most before they are written together.
@@ -60,7 +61,7 @@ impl OpenFile {
     }
 }
 
-/// `Files.write(file, bytes)`: writes all bytes.
+/// `Files.write_part(file, bytes)`: writes all bytes.
 #[must_use]
 pub fn write(file: u64, bytes: u64) -> Pair {
     let bytes = bytes::to_vec(bytes);
@@ -83,7 +84,7 @@ pub fn write(file: u64, bytes: u64) -> Pair {
     with_file(file, work, |()| results::ok_number(0))
 }
 
-/// `Files.write_at(file, position, bytes)`. The system writes everything at the end of a file with
+/// `Files.write_part_at(file, position, bytes)`. The system writes everything at the end of a file with
 /// the mode `Append`, wherever it is told to.
 #[must_use]
 pub fn write_at(file: u64, position: u64, bytes: u64) -> Pair {
@@ -101,7 +102,7 @@ pub fn write_at(file: u64, position: u64, bytes: u64) -> Pair {
     with_file(file, work, |()| results::ok_number(0))
 }
 
-/// `Files.set_size(file, size)`.
+/// `Files.resize(file, size)`.
 #[must_use]
 pub fn set_size(file: u64, size: u64) -> Pair {
     let work = move |file: &mut OpenFile| {
@@ -114,7 +115,7 @@ pub fn set_size(file: u64, size: u64) -> Pair {
     with_file(file, work, |()| results::ok_number(0))
 }
 
-/// `Files.sync(file)`: waits until the content is on the disk, and the name of a file that this
+/// `Files.sync_file(file)`: waits until the content is on the disk, and the name of a file that this
 /// program may have made.
 #[must_use]
 pub fn sync(file: u64) -> Pair {
@@ -155,10 +156,15 @@ fn sync_folder(path: &str) -> io::Result<()> {
     }
 }
 
-/// `Files.keep(file)`: the file takes its place. If that fails, the new file is gone.
+/// `Files.keep_file(file, is_lasting)`: the file takes its place. If that fails, the new file is gone.
 #[must_use]
-pub fn keep(file: u64) -> Pair {
-    let work = |file: &mut OpenFile| {
+pub fn keep(file: u64, is_lasting: u64) -> Pair {
+    let moment = if is_lasting == 0 {
+        Moment::AtOnce
+    } else {
+        Moment::Lasting
+    };
+    let work = move |file: &mut OpenFile| {
         if file.mode != Mode::Replace || file.is_kept {
             return Err(file.wrong_mode("keep"));
         }
@@ -166,7 +172,7 @@ pub fn keep(file: u64) -> Pair {
         file.is_kept = true;
         match file.replacing.take() {
             Some(replacing) => replacing
-                .keep(&file.file)
+                .keep(&file.file, moment)
                 .map_err(|error| file.failed("replace", &error)),
             None => Ok(()),
         }

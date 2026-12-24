@@ -36,21 +36,15 @@
 
     | Part | Works in |
     |---|---|
-    | `std/args` | `native` |
     | `std/aws` | `native` |
-    | `std/compress/zip` | `native` |
     | `std/crypto` | `native` |
     | `std/crypto/jwt` | `native` |
     | `std/crypto/keys` | `native` |
     | `std/crypto/passwords` | `native` |
+    | `std/database` | `native` |
     | `std/encoding/compress` | `native` |
     | `std/dynamo` | `native` |
-    | `std/env` | `native` |
-    | `std/files` | `native` |
-    | `std/files/disk` | `native` |
-    | `std/files/kinds` | `native` |
-    | `std/files/memory` | `native` |
-    | `std/files/trees` | `native` |
+    | `std/foreign` | `browser` |
     | `HttpServer` and `HttpStream` of `std/net/http` | `native` |
     | `std/net/http/around` | `native` |
     | `std/net/http/inner/frames` | `native` |
@@ -69,7 +63,6 @@
     | `std/objects/memory` | `native` |
     | `std/objects/requests` | `native` |
     | `std/objects/server` | `native` |
-    | `std/database` | `native` |
     | `std/database/driver` | `native` |
     | `std/database/observed` | `native` |
     | `std/database/postgres` | `native` |
@@ -105,12 +98,62 @@
     | `std/oauth/pretend` | `native` |
     | `std/oauth/providers` | `native` |
     | `std/oauth/sign_in` | `native` |
-    | `std/process` | `native` |
     | `std/session` | `native` |
-    | `std/settings` | `native` |
+    | `std/system/args` | `native` |
+    | `std/system/args/inner/completion` | `native` |
+    | `std/system/args/inner/found` | `native` |
+    | `std/system/args/inner/help_text` | `native` |
+    | `std/system/args/inner/level` | `native` |
+    | `std/system/args/inner/words` | `native` |
+    | `std/system/args/program` | `native` |
+    | `std/system/args/reader` | `native` |
+    | `std/system/args/running` | `native` |
+    | `std/system/args/secrets` | `native` |
+    | `std/system/args/times` | `native` |
+    | `std/system/args/uuids` | `native` |
+    | `std/system/args/values` | `native` |
+    | `std/system/env` | `native` |
+    | `std/system/files` | `native` |
+    | `std/system/files/checking` | `native` |
+    | `std/system/files/effect` | `native` |
+    | `std/system/files/file` | `native` |
+    | `std/system/files/folders` | `native` |
+    | `std/system/files/in_memory` | `native` |
+    | `std/system/files/inner/disk` | `native` |
+    | `std/system/files/inner/memory` | `native` |
+    | `std/system/files/inner/trees` | `native` |
+    | `std/system/files/kinds` | `native` |
+    | `std/system/files/places` | `native` |
+    | `std/system/files/retry` | `native` |
+    | `std/system/files/whole` | `native` |
+    | `std/system/processes` | `native` |
+    | `std/system/processes/answered` | `native` |
+    | `std/system/processes/command` | `native` |
+    | `std/system/processes/problem` | `native` |
+    | `std/system/processes/retry` | `native` |
+    | `std/system/processes/running` | `native` |
+    | `std/system/retry_env` | `native` |
+    | `std/system/settings` | `native` |
+    | `std/system/settings/inner/values` | `native` |
+    | `std/system/settings/retry` | `native` |
+    | `std/system/settings/sources` | `native` |
+    | `std/system/tar` | `native` |
+    | `std/system/tar/entry` | `native` |
+    | `std/system/tar/inner/blocks` | `native` |
+    | `std/system/tar/inner/head` | `native` |
+    | `std/system/tar/reading` | `native` |
+    | `std/system/tar/retry` | `native` |
+    | `std/system/tar/writing` | `native` |
+    | `std/system/zip` | `native` |
+    | `std/system/zip/entry` | `native` |
+    | `std/system/zip/inner/list` | `native` |
+    | `std/system/zip/inner/state` | `native` |
+    | `std/system/zip/inner/unpacking` | `native` |
+    | `std/system/zip/reading` | `native` |
+    | `std/system/zip/retry` | `native` |
+    | `std/system/zip/writing` | `native` |
     | `std/web/page/browser` | `browser` |
     | `std/web/page/server` | `native` |
-    | `std/foreign` | `browser` |
     | Functions in `extern "js"` blocks (`[FFI-01]`) | `browser` |
 
     What `deriving (Remote)` writes for a service may use `HttpStream` in a package for both, because a page does not call it.

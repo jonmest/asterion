@@ -1,0 +1,29 @@
+/// Zip files: what is in them, reading and writing one file of them after the other, and unpacking
+/// them into a folder. `std/system/tar` has the same names for the same things.
+///
+/// A zip file can come from somebody who means harm: a name that leads out of the folder, two files
+/// with one name or in the same bytes, and more bytes than a limit are failures.
+///
+/// ```ml
+/// import std/system/files with FileError, Files
+/// import std/system/zip with ZipError
+///
+/// fn save_notes(path: String) -> Unit does Files, Fail[FileError], Fail[ZipError] {
+///   with file = files.write(path)?
+///   with archive = zip.create(file.writer())?
+///   archive.add("notes/today.txt", "Buy milk".to_bytes())?
+/// }
+///
+/// test "a note is there again" {
+///   with files.in_memory
+///   save_notes("notes.zip")?
+///   let archive = zip.open_file("notes.zip")?
+///   assert(archive.entries().map(fn(entry) entry.name) == ["notes/today.txt"])
+///   archive.extract("unpacked")?
+///   assert(Files.read_text("unpacked/notes/today.txt") == Ok("Buy milk"))
+/// }
+/// ```
+
+pub import std/system/zip/entry with ZipEntry, ZipError
+pub import std/system/zip/reading with ZipArchive, open, open_file, open_with
+pub import std/system/zip/writing with ZipWriter, create, pack

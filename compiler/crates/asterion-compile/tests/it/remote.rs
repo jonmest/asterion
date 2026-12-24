@@ -132,7 +132,6 @@ effect Notes {
   fn count() -> i32
 } deriving (Remote)
 ----
-import std/console with Console
 effect Notes {
   fn add(title: String) -> i32 does Console
   fn remove(id: i32) -> Unit does (Fail[String], Console)

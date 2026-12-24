@@ -192,8 +192,8 @@ impl Lowering<'_> {
     /// The trait that a name after `deriving` means. `Encode`, `Decode`, and `Codec` mean the
     /// traits of `std/encoding`, `FromRow`, `ToRow`, `FromColumn`, and `ToSql` those of
     /// `std/database`,
-    /// `Arguments` that of `std/args`, and `ToAttribute` and `FromAttribute` those of `std/dynamo`, and
-    /// `Arbitrary` that of `std/property`, if the module has no such name of its own (TYP-39, PRG-28,
+    /// `Arguments` that of `std/system/args`, and `ToAttribute` and `FromAttribute` those of `std/dynamo`, and
+    /// `Arbitrary` that of `std/testing`, if the module has no such name of its own (TYP-39, PRG-28,
     /// PRG-32, PRG-52, MOD-25).
     /// `part` is the half of `Codec` that is asked for. Without it, `Codec` gives `Decode`, which is
     /// the half that can have a function.

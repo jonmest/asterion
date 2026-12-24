@@ -1,0 +1,32 @@
+/// The settings of a service, read into a record: default values, a file, environment variables, and
+/// the command line. What comes later replaces what an earlier one says. `std/system/args` is for a
+/// command that people type.
+///
+/// ```ml
+/// import std/core/secret with Secret
+/// import std/system/env
+/// import std/system/files
+/// import std/system/settings with Settings
+///
+/// type Config = { host: String, port: u16, token: Secret[String], log_file: Option[String] }
+///   deriving (Decode)
+///
+/// test "variables come after a file" {
+///   with env.in_memory(vars: [("SHOP_TOKEN", "x7f"), ("SHOP_LOG_FILE", "shop.log")])
+///   with files.in_memory([("shop.toml", "port = 80")])
+///   let config: Config = Settings.new()
+///     .default("host", "localhost")
+///     .file("shop.toml", optional: true)
+///     .env("SHOP")
+///     .args()
+///     .read()?
+///   assert(config.port == 80 && config.log_file == Some("shop.log"))
+/// }
+/// ```
+///
+/// `SHOP_LOG_FILE` and `--log-file` both fill `log_file`. All that is wrong is told at once, with its
+/// place: a setting that is missing, a value that does not fit, and a name that no field has. What
+/// is wrong with a `Secret` is told without its text.
+
+pub import std/system/settings/problem with SettingsError, SettingsProblem
+pub import std/system/settings/sources with Settings

@@ -146,7 +146,7 @@ mod tests {
     fn the_table_of_targets_is_read() {
         let rule = Rule {
             id: "PKG-03".to_owned(),
-            text: "| Part | Works in |\n|---|---|\n| `std/files` | `native` |\n\
+            text: "| Part | Works in |\n|---|---|\n| `std/system/files` | `native` |\n\
                    | `A` and `B` of `std/net/http` | `native` |\n\
                    | Functions in `extern` blocks | `browser` |\n"
                 .to_owned(),
@@ -165,7 +165,7 @@ mod tests {
         assert_eq!(
             rows,
             [
-                ("std/files", None, "native"),
+                ("std/system/files", None, "native"),
                 ("std/net/http", Some("A"), "native"),
                 ("std/net/http", Some("B"), "native"),
             ]

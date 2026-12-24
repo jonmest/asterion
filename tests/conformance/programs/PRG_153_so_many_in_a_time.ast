@@ -2,8 +2,7 @@
 
 import std/async with Async
 import std/async/rate with Rate, TooMany
-import std/property with forall
-import std/testing with assert_panics
+import std/testing with assert_panics, forall
 import std/time with Clock, Duration, Time
 
 fn millis() -> i64 does Clock { Clock.elapsed().to_millis() }

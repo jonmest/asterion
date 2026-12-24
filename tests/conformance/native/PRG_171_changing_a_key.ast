@@ -2,7 +2,7 @@
 //! sealed still opens.
 
 import std/crypto with Key
-import std/random with Random
+import std/system/random with Random
 
 fn first() -> Key {
   Key.from_bytes(Array.repeat(1, 32)).expect("a key")

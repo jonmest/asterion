@@ -8,7 +8,7 @@ import std/encoding/json
 import std/net/http with Client, Header, Http
 import std/observe/log with Field, Log
 import std/observe/trace with Span, SpanContext, Trace
-import std/random with Random
+import std/system/random with Random
 import std/time with Clock, Duration, Time, duration
 
 /// How often spans are sent, and the longest time between two tries while the collector is away.

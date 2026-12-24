@@ -1,0 +1,45 @@
+/// Putting what is in an archive into a folder, which `std/system/zip` and `std/system/tar` do in
+/// the same way. An archive can come from somebody who wants to write elsewhere.
+
+import std/core/stream with Stream
+import std/system/files with FileError, Files
+import std/system/paths
+import std/time with Time
+
+/// Whether something with this name lies inside the folder that it is unpacked into, on every
+/// system.
+pub(pkg) fn is_inside(name: String) -> Bool {
+  let segments = name.strip_suffix("/").unwrap_or(name).split("/")
+  let is_plain = name.chars().all(fn(character) character.code() >= 32 && character != '\\')
+  let is_drive = name.skip(1).starts_with(":")
+  is_plain
+    && !is_drive
+    && name.byte_len() <= 4096
+    && segments.all(fn(segment) segment != "" && segment != "." && segment != "..")
+}
+
+/// The path for a name below `folder`, whose folder exists then. `None` if a link that is in the
+/// folder already leads out of it.
+pub(pkg) fn place_for(folder: String, name: String) -> Option[String] does Files, Fail[FileError] {
+  let Some(path) = Files.inside(folder, name)? else { return None }
+  Files.create_folder(paths.parent(path).unwrap_or(folder))?
+  Some(path)
+}
+
+/// Writes a file, or replaces the one that is there, so that a failure on the way leaves no half of
+/// one. It does not wait for the disk, as `files.write` does, because that takes most of the time
+/// for many small files, and an archive can be unpacked again.
+pub(pkg) fn write_file[E](
+  path: String,
+  permissions: u32,
+  changed: Option[Time],
+  bytes: Stream[Array[u8], E],
+) -> Unit does Files, Fail[FileError], E {
+  // Nobody else can read a key in it before it has its permissions.
+  let file = Files.replace_file(path, true)?
+  defer Files.close_file(file)
+  for part in bytes { Files.write_part(file, part)? }
+  Files.keep_file(file, false)?
+  Files.set_permissions(path, permissions)?
+  Files.set_dates(path, changed:)?
+}

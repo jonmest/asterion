@@ -1,7 +1,7 @@
 /// What a page needs of the browser that it is in.
 
 import std/net/http with Http, Request, Response
-import std/random with Random
+import std/system/random with Random
 import std/time with Clock
 import std/web/page/inner/effects with Event
 import std/web/page/inner/session with Order, Session

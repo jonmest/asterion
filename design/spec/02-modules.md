@@ -96,7 +96,7 @@
   - **Effects:** `Fail`, and `Console` (`[MOD-20]`).
   - **Traits:** `Eq`, `Ord`, `Debug`, `Display`, `Iter` (`[TYP-72]`), `Numeric`, `Integer`, `Zero`, and `One` (`[TYP-73]`), `Float` (`[TYP-86]`), `Step` (`[TYP-66]`), and the operator traits `Add`, `Sub`, `Mul`, `Div`, `Rem`, and `Neg`.
   - **Bound for effects:** `NoFail` (`[EFF-45]`).
-  - **Functions:** `panic`, `assert`, `attempt`, `exit_code`, `exit_number`, `echo` and `todo` (`[PRG-77]`), and `print` and `print_line` of `std/console` (`[PRG-11]`).
+  - **Functions:** `panic`, `assert`, `attempt`, `exit_code`, `exit_number`, `echo` and `todo` (`[PRG-77]`), and `print` and `print_line` (`[PRG-11]`).
 
   The prelude declares little itself: it is an index (`[MOD-33]`) that nobody imports, and passes on names of modules of the library. An import of one of its parts is an error that says that no import is needed.
 - **[MOD-41]** **Modules of types:** The functions of a type of the standard library are in the module that declares it, or in a module of their own, whose name is that of the type in small letters, with `_` between words, such as `std/core/option` for `Option`. It is in the folder of the module that declares the type, in the folder that this module itself is, in `std/core`, or directly in `std`; the first one of these that has a function for the type decides. So `items.map(f)` works without an import (`[EXP-39]`). `Char`, `String`, and arrays, which are built into the language, have such a module as well, in `std/core`. The types of numbers have their functions from traits (`[TYP-73]`). Nobody imports the module of a type that every module knows.
@@ -132,9 +132,9 @@
   - A panic ends `body` as it ends a program (`[MODE-26]`): the `defer` expressions that are pending inside `body` do not run, no `handle` or `attempt` inside `body` sees it, and nothing in `body` can catch it, except another `assert_panics`. Only the call of `assert_panics` stops it, and the code after the call goes on as in any test: values that `body` changed stay changed, and the `defer` expressions and handlers around the call work as always.
   - A panic in a task that `body` starts in a scope inside of `body` ends that scope and is then the panic of `body` (`[EFF-22]`). The same holds under `async.simulate` inside of `body`, and `assert_panics` may also be inside of `async.simulate`. A panic of a task that `body` did not start is not caught by it.
   - Only the code of a test can call `assert_panics`: the body of a `test` (`[MOD-22]`) and the code of a test file (`[MOD-03]`), which are both left out of a program. Anywhere else it is a compile-time error, so a program still cannot catch a panic.
-- **[MOD-25]** **Tests with many inputs:** `forall(property)` of `std/property` calls a function with 100 inputs that it makes up. The test fails with the first input for which the function panics or fails:
+- **[MOD-25]** **Tests with many inputs:** `forall(property)` of `std/testing` calls a function with 100 inputs that it makes up, or with as many as `forall(inputs: 1000, property)` says. The test fails with the first input for which the function panics or fails:
   ```ml
-  import std/property with forall
+  import std/testing with forall
 
   test "reversing twice changes nothing" {
     forall(fn(items: Array[i32]) {
@@ -155,7 +155,7 @@
       main.ast:3 in test "reversing changes nothing"
     ```
   - **The same inputs every time:** The inputs follow from a number, the **seed**, which is 0. So a test gives the same result until the code changes. `asterion test --seed <number>` takes other inputs, and with the seed of a failure the same ones. The first input is always the simplest value of the type.
-  - **`Arbitrary`** is the trait of types whose values can be made up. `std/property` has it for `Unit`, `Bool`, `Char`, `String`, all numbers, `Option`, `Result`, `List`, `Array`, tuples of two to four, `Map`, `Set`, `Duration`, `Time`, `Date`, and `Decimal`. Values at the edges, such as the largest number, `NaN`, an empty text, and characters of several bytes, come more often than others.
+  - **`Arbitrary`** is the trait of types whose values can be made up. `std/testing` has it for `Unit`, `Bool`, `Char`, `String`, all numbers, `Option`, `Result`, `List`, `Array`, tuples of two to four, `Map`, `Set`, `Duration`, `Time`, `Date`, and `Decimal`. Values at the edges, such as the largest number, `NaN`, an empty text, and characters of several bytes, come more often than others.
   - `deriving (Arbitrary)` writes it for a record and a sum type. The name needs no import. Every type inside needs the trait too, and a type parameter gets it as a bound. An `opaque` type cannot derive it, because values that somebody made up could break what its module promises. It is written by hand, from the values of other types or from `Choices.choose(most)`, which gives a number from 0 to `most`:
     ```ml
     impl Arbitrary for Email {

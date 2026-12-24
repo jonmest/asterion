@@ -46,7 +46,7 @@ fn a_release_that_is_left_out_is_found_before_and_after_the_program_runs() {
     ];
     let ran = run("joined", &unchecked);
     assert_eq!(String::from_utf8_lossy(&ran.stdout), "hello world\n");
-    assert_eq!(errors(&ran), "objects still alive: 1 of 2\n");
+    assert_eq!(errors(&ran), "objects still alive: 1 of 3\n");
     assert_eq!(ran.status.code(), Some(3));
 }
 

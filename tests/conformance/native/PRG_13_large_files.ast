@@ -1,6 +1,6 @@
 // Lines and parts of files, one after the other.
 
-import std/files with FileError, Files
+import std/system/files with FileError, Files
 
 test "a loop goes through the lines of a file" {
   with files.in_memory([("log", "one\r\ntwo\n\nlast")])
@@ -22,7 +22,7 @@ test "a loop can end before the file does" {
 
 test "a line that is no text fails where it is reached" {
   with files.in_memory([])
-  Files.save_bytes("log", [97, 10, 255, 10])?
+  Files.write_bytes("log", [97, 10, 255, 10])?
   let mut found: Array[String] = []
   let read: Result[Unit, FileError] = attempt {
     for line in Files.lines("log")? { found = found.push(line) }
@@ -44,9 +44,9 @@ test "text is read in parts, even in the middle of a character" {
   with files.in_memory([])
   for before in 65533..=65536 {
     let text = "${"x".repeat(before)}😀é"
-    Files.save_text("a", text)?
+    Files.write_text("a", text)?
     assert(Files.read_text("a")? == text)
   }
-  Files.save_bytes("a", "é".to_bytes().take(1))?
+  Files.write_bytes("a", "é".to_bytes().take(1))?
   assert(Files.read_text("a").is_err())
 }

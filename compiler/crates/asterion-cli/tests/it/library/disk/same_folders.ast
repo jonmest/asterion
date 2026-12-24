@@ -1,10 +1,10 @@
 /// Does the same with folders, links, locks, and watches on the disk and in memory, and writes what
 /// differs.
 
+import std/system/console with Written
+import std/system/files with File, FileChange, FileError, FileInfo, Files, LinkRule
+import std/system/paths
 import std/time with Time
-import std/console with Written
-import std/files with FileChange, FileError, Files, FileInfo, LinkRule
-import std/paths
 
 fn tell[T: Debug](result: Result[T, FileError]) -> Unit does Console { print_line(result.debug()) }
 
@@ -37,7 +37,7 @@ fn from_here(real: String) -> String does Files, Fail[FileError] {
 
 fn links() -> Unit does Console, Files, Fail[FileError] {
   Files.create_folder("l/in/deep")?
-  Files.save_text("l/file", "content")?
+  Files.write_text("l/file", "content")?
   Files.create_link("l/link", to: "file")?
   Files.create_link("l/way", to: "in/deep")?
   Files.create_link("l/lost", to: "nowhere/at/all")?
@@ -64,12 +64,12 @@ fn links() -> Unit does Console, Files, Fail[FileError] {
   tell(Files.is_same("l/file", "l/in"))
 
   // Writing through a link and to a file with two paths.
-  Files.save_text("l/link", "through")?
+  Files.write_text("l/link", "through")?
   Files.append_text("l/twin", "+")?
-  tell(Files.save_text("l/lost", "x"))
+  tell(Files.write_text("l/lost", "x"))
   Files.create_link("l/soon", to: "in/soon")?
-  Files.save_text("l/soon", "x")?
-  Files.save_text("l/in/new", "y")?
+  Files.write_text("l/soon", "x")?
+  Files.write_text("l/in/new", "y")?
   tree("l")?
   about("l/twin")
   Files.create_folder("l/way/more")?
@@ -82,7 +82,7 @@ fn links() -> Unit does Console, Files, Fail[FileError] {
 fn walks() -> Unit does Console, Files, Fail[FileError] {
   for place in ["w/b/2.md", "w/a.md", "w/b/c/3.md", "w/.git/x.md", "w/b/c/4.txt", "w/d.tmp/5.md"] {
     Files.create_folder(paths.parent(place).unwrap_or("."))?
-    Files.save_text(place, place)?
+    Files.write_text(place, place)?
   }
   Files.create_link("w/link.md", to: "a.md")?
   Files.create_link("w/loop.md", to: "../w")?
@@ -112,10 +112,10 @@ fn walks() -> Unit does Console, Files, Fail[FileError] {
 
 fn copies() -> Unit does Console, Files, Fail[FileError] {
   Files.create_folder("c/from/in")?
-  Files.save_text("c/from/run.sh", "echo")?
+  Files.write_text("c/from/run.sh", "echo")?
   Files.set_permissions("c/from/run.sh", 0o755)?
-  Files.save_text("c/from/in/key", "secret", private: true)?
-  Files.save_text("c/from/in/x.tmp", "")?
+  Files.write_text("c/from/in/key", "secret", private: true)?
+  Files.write_text("c/from/in/x.tmp", "")?
   Files.create_link("c/from/link", to: "in")?
   Files.set_dates("c/from/run.sh", changed: Some(Time.from_unix_millis(1234567)))?
   Files.set_permissions("c/from/in", 0o750)?
@@ -123,8 +123,8 @@ fn copies() -> Unit does Console, Files, Fail[FileError] {
   Files.copy_folder("c/from", "c/new/to", leave_out: ["*.tmp"])?
   tree("c/new")?
   print_line("${Files.info("c/new/to/run.sh")?.changed}")
-  Files.save_text("c/new/to/extra", "stays")?
-  Files.save_text("c/new/to/run.sh", "changed")?
+  Files.write_text("c/new/to/extra", "stays")?
+  Files.write_text("c/new/to/run.sh", "changed")?
   Files.set_permissions("c/new/to", 0o700)?
   Files.copy_folder("c/from", "c/new/to", links: LinkRule.LeftOut)?
   tree("c/new")?
@@ -157,7 +157,7 @@ fn copies() -> Unit does Console, Files, Fail[FileError] {
 
 fn places() -> Unit does Console, Files, Fail[FileError] {
   Files.create_folder("p/in")?
-  Files.save_text("p/secret", "")?
+  Files.write_text("p/secret", "")?
   Files.create_link("p/in/out", to: "../secret")?
   Files.create_link("p/in/here", to: "../in")?
   Files.create_link("p/in/lost", to: "../../none")?
@@ -174,42 +174,41 @@ fn places() -> Unit does Console, Files, Fail[FileError] {
 }
 
 fn open_files() -> Unit does Console, Files, Fail[FileError] {
-  let file = Files.open("data", ReadWrite)?
-  let other = Files.open("data", ReadWrite)?
+  let file = files.open("data", ReadWrite)?
+  let other = files.open("data", ReadWrite)?
   file.write_text("one\ntwo\nthree\n")?
-  tell(Files.read_line(other))
-  tell(Files.position(other))
+  tell(other.read_line())
+  tell(other.position())
   other.write_text("TWO")?
-  tell(Files.read_line(other))
-  tell(Files.read_line(other))
-  tell(Files.read_at(other, 1, 3))
-  tell(Files.write_at(file, 20, [65]))
-  tell(Files.position(file))
-  tell(Files.file_info(other).map(facts))
-  tell(Files.set_size(file, 3))
+  tell(other.read_line())
+  tell(other.read_line())
+  tell(other.read_at(1, 3))
+  tell(file.write_at(20, [65]))
+  tell(file.position())
+  tell(other.info().map(facts))
+  tell(file.set_size(3))
   tell(Files.read_bytes("data"))
-  tell(Files.read(other, 1))
-  tell(Files.sync(file))
+  tell(other.read(1))
+  tell(file.sync())
 
-  tell(Files.lock_now(file, Shared))
-  tell(Files.lock_now(other, Shared))
-  tell(Files.lock_now(other, Alone))
-  tell(Files.unlock(file))
-  tell(Files.lock_now(other, Alone))
-  tell(Files.lock_now(file, Shared))
+  tell(file.lock_now(Shared))
+  tell(other.lock_now(Shared))
+  tell(other.lock_now(Alone))
+  tell(file.unlock())
+  tell(other.lock_now(Alone))
+  tell(file.lock_now(Shared))
   tell(Files.locked_now("data", fn() 1))
-  Files.close(other)
-  tell(Files.lock(file, Alone))
-  Files.close(file)
+  other.close()
+  tell(file.lock(Alone))
+  file.close()
   tell(Files.locked("data", fn() 1))
 
-  let new = Files.open("data", Replace)?
-  for number in 0..1000 { new.write_text("${number} ${"x".repeat(100)}\n")? }
-  tell(Files.position(new))
-  tell(Files.write_at(new, 0, [66]))
-  tell(Files.file_info(new).map(fn(info) info.size))
-  Files.keep(new)?
-  Files.close(new)
+  files.write("data", fn(new) {
+    for number in 0..1000 { new.write_text("${number} ${"x".repeat(100)}\n")? }
+    tell(new.position())
+    tell(new.write_at(0, [66]))
+    tell(new.info().map(fn(info) info.size))
+  })?
   let mut count = 0
   for line in Files.lines("data")? { count += line.byte_len() }
   print_line("${count}")
@@ -222,19 +221,19 @@ fn show(changes: Option[Array[FileChange]]) -> Unit does Console {
 
 fn watches() -> Unit does Console, Files, Fail[FileError] {
   Files.create_folder("v/old/in")?
-  Files.save_text("v/old/in/a", "a")?
-  Files.save_text("v/b", "b")?
+  Files.write_text("v/old/in/a", "a")?
+  Files.write_text("v/b", "b")?
   let changes = Files.watch("v", leave_out: ["*.tmp", ".git"])
 
-  Files.save_text("v/b", "changed")?
-  Files.save_text("v/new", "n")?
-  Files.save_text("v/x.tmp", "n")?
-  Files.save_text("v/short", "n")?
+  Files.write_text("v/b", "changed")?
+  Files.write_text("v/new", "n")?
+  Files.write_text("v/x.tmp", "n")?
+  Files.write_text("v/short", "n")?
   Files.remove("v/short")?
   show(changes.next()?)
 
   Files.create_folder("v/one/two")?
-  Files.save_text("v/one/two/three", "3")?
+  Files.write_text("v/one/two/three", "3")?
   Files.create_folder("v/.git/x")?
   show(changes.next()?)
 
@@ -242,14 +241,14 @@ fn watches() -> Unit does Console, Files, Fail[FileError] {
   Files.move("v/old", "v/older")?
   show(changes.next()?)
 
-  Files.save_text("v/older/in/a", "again")?
+  Files.write_text("v/older/in/a", "again")?
   Files.set_permissions("v/b", 0o600)?
   Files.remove_all("v/one")?
   show(changes.next()?)
 
   let one = Files.watch("v/b")
-  Files.save_text("v/other", "")?
-  Files.save_text("v/b", "c")?
+  Files.write_text("v/other", "")?
+  Files.write_text("v/b", "c")?
   show(one.next()?)
   Files.remove("v/b")?
   show(one.next()?)

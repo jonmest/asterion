@@ -5,7 +5,7 @@
 /// import std/time with Clock
 /// import std/crypto with Key
 /// import std/net/http with Request, Response, Route
-/// import std/random with Random
+/// import std/system/random with Random
 /// import std/session with Session
 ///
 /// fn me(_request: Request) -> Response does Session[String] {
@@ -30,7 +30,7 @@ import std/encoding/hex
 import std/encoding/json
 import std/net/http with Cookie, Header, Refusal, Request, Response, SameSite
 import std/net/http/streaming with adding_headers
-import std/random with Random
+import std/system/random with Random
 import std/time with Clock, Duration, Time
 
 /// How sessions are kept. `settings` makes one, to change with `with`.

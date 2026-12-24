@@ -3,7 +3,7 @@
 import std/crypto with Key, hmac
 import std/crypto/keys with PublicKey, Scheme
 import std/crypto/passwords with PasswordMethod
-import std/random with Random
+import std/system/random with Random
 
 import cases
 

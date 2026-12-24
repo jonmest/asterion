@@ -3,7 +3,7 @@
 import std/core/stream with Stream
 import std/crypto with Key, KeyError
 import std/encoding/hex
-import std/random with Random
+import std/system/random with Random
 
 /// Hears that the source of a stream is closed.
 effect Source { fn closed() -> Unit }

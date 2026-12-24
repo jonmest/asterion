@@ -136,9 +136,9 @@ button { font: inherit; margin: 0.5rem 0; padding: 0.25rem 1rem; }
 const SERVICE: &str = r#"/// The service: keeps the tasks while it runs, and sends the files of the page.
 
 import PACKAGE_NAME_api with Tasks
-import std/env with Env
 import std/net/http with HttpServer
 import std/net/http/static
+import std/system/env with Env
 
 /// Runs `body` with the tasks in memory.
 fn in_memory[T, E](body: fn() -> T does (Tasks, E)) -> T does E {

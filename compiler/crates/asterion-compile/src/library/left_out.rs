@@ -11,7 +11,7 @@ use asterion_syntax::ast::{AstNode, SourceFile};
 #[derive(Clone)]
 pub(crate) struct LeftOut {
     pub(crate) id: FileId,
-    /// Its path, such as `std/files`.
+    /// Its path, such as `std/system/files`.
     pub(crate) module: &'static str,
     text: &'static str,
     /// Its declarations, once a message asked for them.

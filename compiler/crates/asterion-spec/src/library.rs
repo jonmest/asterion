@@ -2,7 +2,7 @@
 //!
 //! The compiler treats some declarations of the library in a special way: the effects that the
 //! system handles, the traits that `deriving` writes, the types with a message of their own. No
-//! other file of the compiler has the path of a module. So a module that moves is one line in
+//! other file of the compiler but `between.rs` has the path of a module. So a module that moves is one line in
 //! [`paths`], and a declaration that moves to another module is one line in [`names`]. The tests
 //! of `asterion-compile` say so if the library does not have something that is written here.
 
@@ -62,14 +62,15 @@ pub mod paths {
     pub const CORE: &str = "std/core";
 
     modules! {
-        ARGS = "std/args";
+        ARGS = "std/system/args";
+        ARGS_READER = "std/system/args/reader";
         ARRAY = "std/core/array";
         ASYNC = "std/async";
         ASYNC_SCOPE = "std/async/scope";
         BROWSER = "std/web/page/browser";
         CHAR = "std/core/char";
         COMPARE = "std/core/compare";
-        CONSOLE = "std/console";
+        CONSOLE = "std/core/output";
         DATABASE = "std/database";
         DATABASE_CELL = "std/database/cell";
         DATABASE_COLUMN = "std/database/column";
@@ -78,11 +79,14 @@ pub mod paths {
         DEBUG = "std/debug";
         DECIMAL = "std/core/decimal/number";
         DYNAMO = "std/dynamo";
+        EMBED = "std/system/embed";
         ENCODING = "std/encoding";
         ENCODING_DERIVED = "std/encoding/inner/derived";
         ENCODING_READING = "std/encoding/inner/reading";
-        ENV = "std/env";
-        FILES = "std/files";
+        ENV = "std/system/env";
+        FILES = "std/system/files";
+        FILES_FILE = "std/system/files/file";
+        FILES_WHOLE = "std/system/files/whole";
         FLOAT = "std/core/float";
         FOREIGN = "std/foreign";
         GRPC = "std/net/grpc";
@@ -90,6 +94,7 @@ pub mod paths {
         GRPC_LINK = "std/net/grpc/inner/link";
         GRPC_STATUS_MESSAGE = "std/net/grpc/inner/rpc_status";
         GRPC_STUBS = "std/net/grpc/stubs";
+        HTML = "std/text/html";
         HTTP = "std/net/http";
         HTTP_CLIENT = "std/net/http/client";
         HTTP_REQUEST = "std/net/http/request";
@@ -107,16 +112,14 @@ pub mod paths {
         NUMERIC = "std/core/numeric";
         OPERATORS = "std/core/operators";
         OPTION = "std/core/option";
-        PACKED = "std/packed";
         POSTGRES = "std/database/postgres";
-        PROCESS = "std/process";
-        PROPERTY = "std/property";
+        PROCESSES = "std/system/processes";
         PROTO = "std/encoding/proto";
         PROTO_CODING = "std/encoding/proto/coding";
         PROTO_WELL_KNOWN = "std/encoding/proto/well_known";
         PROTO_WELL_KNOWN_MESSAGES = "std/encoding/proto/well_known/messages";
         PROTO_WELL_KNOWN_WRAPPERS = "std/encoding/proto/well_known/wrappers";
-        RANDOM = "std/random";
+        RANDOM = "std/system/random";
         RANGE = "std/core/range";
         REGEX = "std/text/regex";
         REMOTE = "std/net/remote";
@@ -124,14 +127,21 @@ pub mod paths {
         RESULT = "std/core/result";
         SECRET = "std/core/secret";
         SET = "std/core/set";
+        SETTINGS = "std/system/settings";
         SQLITE = "std/database/sqlite";
         STREAM = "std/core/stream";
         STRING = "std/core/string";
+        SYSTEM_CONSOLE = "std/system/console";
+        TAR = "std/system/tar";
         TESTING = "std/testing";
+        TESTING_ARBITRARY = "std/testing/arbitrary";
+        TESTING_COMPARED = "std/testing/compared";
         TCP = "std/net/tcp";
         TIME = "std/time";
+        UUID = "std/system/uuid";
         URLS = "std/net/urls";
         VISIT = "std/web/page/visit";
+        ZIP = "std/system/zip";
     }
 }
 
@@ -140,7 +150,7 @@ pub mod names {
     use super::{Known, paths};
 
     declarations! {
-        ARBITRARY = PROPERTY "Arbitrary";
+        ARBITRARY = TESTING "Arbitrary";
         ARGUMENTS = ARGS "Arguments";
         ASSERT_PANICS = TESTING "assert_panics";
         ASYNC = ASYNC "Async";
@@ -149,18 +159,21 @@ pub mod names {
         CHANNEL = ASYNC "Channel";
         CLOCK = TIME "Clock";
         CONSOLE = CONSOLE "Console";
-        CONSOLE_COLLECTED = CONSOLE "collected";
+        CONSOLE_COLLECTED = SYSTEM_CONSOLE "collected";
         DATE_TAG = TIME "date";
         DECIMAL_TAG = DECIMAL "decimal";
         DURATION_TAG = TIME "duration";
         DECODE = ENCODING "Decode";
+        EMBED_BYTES = EMBED "bytes";
+        EMBED_FOLDER = EMBED "folder";
+        EMBED_TEXT = EMBED "text";
         ENCODE = ENCODING "Encode";
         ENUMERATE = ARRAY "enumerate";
         ENV = ENV "Env";
         FEED = REMOTE "Feed";
         FILES = FILES "Files";
         FILES_IN_MEMORY = FILES "in_memory";
-        FORALL = PROPERTY "forall";
+        FORALL = TESTING "forall";
         FROM_ATTRIBUTE = DYNAMO "FromAttribute";
         FROM_COLUMN = DATABASE "FromColumn";
         FROM_ROW = DATABASE "FromRow";
@@ -178,11 +191,9 @@ pub mod names {
         MAP = MAP "Map";
         MAP_ERR = RESULT "map_err";
         OPTION_OK_OR = OPTION "ok_or";
-        PACKED_BYTES = PACKED "bytes";
-        PACKED_TEXT = PACKED "text";
         POSTGRES = POSTGRES "Postgres";
-        PROCESSES = PROCESS "Processes";
-        PROCESS_ANSWERED = PROCESS "answered";
+        PROCESSES = PROCESSES "Processes";
+        PROCESS_ANSWERED = PROCESSES "answered";
         RANDOM = RANDOM "Random";
         RANGE_WITHOUT_END = RANGE "range";
         RANGE_WITH_END = RANGE "range_with_end";
@@ -196,7 +207,6 @@ pub mod names {
         SHAPED = ENCODING "Shaped";
         SPAWN = ASYNC_SCOPE "spawn";
         SQLITE = SQLITE "Sqlite";
-        STANDARD_ERROR = CONSOLE "StandardError";
         STREAM = STREAM "Stream";
         TASK = ASYNC "Task";
         TCP = TCP "Tcp";
@@ -264,30 +274,7 @@ pub const ALWAYS: &[&str] = &[
     paths::RESULT,
     paths::SET,
     paths::STRING,
-    paths::TESTING,
-];
-
-/// A module that only says what two others have to do with each other, such as how a date is
-/// written into JSON. No module imports it: a program gets it if it has both of the others, so none of these two brings
-/// the other one along.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Between {
-    /// Its path.
-    pub module: &'static str,
-    /// The two others.
-    pub of: [&'static str; 2],
-}
-
-const fn between(module: &'static str, of: [&'static str; 2]) -> Between {
-    Between { module, of }
-}
-
-/// All modules of this kind.
-pub const BETWEEN: &[Between] = &[
-    between("std/async/patterns", [paths::ASYNC, paths::REGEX]),
-    between("std/database/retry", [paths::ASYNC, paths::DATABASE]),
-    between("std/encoding/retry", [paths::ASYNC, paths::ENCODING]),
-    between("std/encoding/times", [paths::ENCODING, paths::TIME]),
+    paths::TESTING_COMPARED,
 ];
 
 /// Where the names of earlier versions of the library are now, one line for each (MOD-42). The top of

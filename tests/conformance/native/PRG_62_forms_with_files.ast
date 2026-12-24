@@ -1,10 +1,10 @@
 // A form with files is read in parts, with limits for each part, all of them, and their number, and
 // the client writes one.
 
-import std/files with FileError
+import std/system/files with FileError
+import std/system/random with Random
 import std/net/http with Refusal, Request
 import std/net/http/upload with SavedForm
-import std/random with Random
 
 type Seen = (String, Option[String], Option[String], usize)
 

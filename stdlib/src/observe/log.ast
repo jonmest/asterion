@@ -17,7 +17,6 @@
 /// An entry goes to the standard error and nowhere else: whoever runs the program sends it on, into a
 /// file, to `journald`, or to a collector.
 
-import std/console with StandardError
 import std/debug as parts with DebugParts
 import std/encoding with Decode, DecodeError, Encode, Number, Shape, Shaped, Value
 import std/encoding/inner/reading with checked
@@ -178,11 +177,11 @@ pub fn to_standard_error[T, E](
   style: LogStyle = ByTerminal,
   most: usize = 100,
   body: fn() -> T does (Log, E),
-) -> T does StandardError, Clock, E {
+) -> T does Console, Clock, E {
   let is_readable = match style {
     Readable => true
     JsonLines => false
-    ByTerminal => StandardError.is_terminal()
+    ByTerminal => Console.terminal(Errors).is_some()
   }
 
   with counted(most, is_readable)
@@ -201,9 +200,9 @@ pub fn to_standard_error[T, E](
 /// Writes one entry. It is a function and not a closure in `to_standard_error`: a clause that calls a
 /// closure takes turns with itself (`[EFF-33]`), and then entries below the level would wait for a reader
 /// that is slow.
-fn write(entry: LogEntry, is_readable: Bool) -> Unit does StandardError, Clock {
+fn write(entry: LogEntry, is_readable: Bool) -> Unit does Console, Clock {
   let time = Clock.now()
-  StandardError.print_line(if is_readable {
+  Console.print_error(if is_readable {
     readable_line(time, entry)
   } else {
     json_line(time, entry)
@@ -225,7 +224,7 @@ fn counted[T, E](
   most: usize,
   is_readable: Bool,
   body: fn() -> T does (Repeated, E),
-) -> T does StandardError, Clock, E {
+) -> T does Console, Clock, E {
   let mut start = Duration.zero()
   let mut seen: Map[(String, LogLevel), Same] = Map.new()
   defer for entry in left_out(seen) { write(entry, is_readable) }

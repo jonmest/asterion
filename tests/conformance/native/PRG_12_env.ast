@@ -1,6 +1,6 @@
 // A test gives the program its own arguments and variables.
 
-import std/env with Env, EnvError
+import std/system/env with Env, EnvError
 
 fn port() -> String does Env, Fail[EnvError] {
   match Env.args() {
@@ -9,15 +9,8 @@ fn port() -> String does Env, Fail[EnvError] {
   }
 }
 
-fn started[T, E](arguments: Array[String], code: fn() -> T does (Env, E)) -> T does E {
-  handle code() {
-    Env.args() => resume(arguments)
-    Env.var(name) => if name == "PORT" {
-      resume(Ok("80"))
-    } else {
-      resume(Err(Missing(name)))
-    }
-  }
+fn started[T, E](args: Array[String], code: fn() -> T does (Env, E)) -> T does E {
+  env.in_memory(vars: [("PORT", "80"), ("EMPTY", "")], args:, body: code)
 }
 
 test "the arguments come first" {
@@ -31,6 +24,11 @@ test "a variable is read" {
 test "a variable that is not set is a failure" {
   let found = started([], fn() Env.var("HOME")?)
   assert(found == Err(Missing("HOME")))
+}
+
+test "all variables, in the order of their names" {
+  assert(started([], Env.vars) == [("EMPTY", ""), ("PORT", "80")])
+  assert(started([], fn() Env.var("EMPTY")?) == Ok(""))
 }
 
 test "the failure says which variable" {

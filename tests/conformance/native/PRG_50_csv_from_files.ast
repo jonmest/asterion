@@ -2,7 +2,7 @@
 
 import std/encoding with DecodeError
 import std/encoding/csv with CsvRow
-import std/files with FileError, Files
+import std/system/files with FileError, Files
 
 fn rows_of(path: String) -> Array[CsvRow] does Files, Fail[FileError], Fail[DecodeError] {
   let mut rows: Array[CsvRow] = []
@@ -17,7 +17,7 @@ test "a file is read in parts, even in the middle of a character" {
   // The parts have 65536 bytes.
   for before in 65520..65526 {
     let filler = "x".repeat(before)
-    Files.save_text("people.csv", "\u{FEFF}name,age\n${filler}😀é,7\n😀,9\n")?
+    Files.write_text("people.csv", "\u{FEFF}name,age\n${filler}😀é,7\n😀,9\n")?
     let rows = rows_of("people.csv")?
     assert(rows.len() == 2)
     assert(rows[0].get("name") == Some("${filler}😀é") && rows[0].get("age") == Some("7"))
@@ -27,7 +27,7 @@ test "a file is read in parts, even in the middle of a character" {
 
 test "bytes that are not UTF-8 are a failure" {
   with files.in_memory([])
-  Files.save_bytes("people.csv", "name\né".to_bytes().concat([255]))?
+  Files.write_bytes("people.csv", "name\né".to_bytes().concat([255]))?
   let read: Result[Array[CsvRow], DecodeError] = attempt { rows_of("people.csv")? }?
   let problem = read.map_err(fn(error) "${error}").err()
   assert(problem == Some("the bytes are no text in UTF-8, after line 1"))

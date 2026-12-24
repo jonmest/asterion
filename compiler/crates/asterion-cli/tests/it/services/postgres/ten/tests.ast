@@ -8,8 +8,8 @@ import std/database with Database, DatabaseError, Migration, Query, sql
 import std/database/postgres
 import std/encoding with Value
 import std/encoding/csv
+import std/system/uuid with Uuid
 import std/time with Clock, Duration, Time, duration
-import std/uuid with Uuid
 
 fn tables() -> Array[Migration] {
   let files = [

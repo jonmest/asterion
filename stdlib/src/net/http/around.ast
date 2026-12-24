@@ -6,7 +6,7 @@
 /// import std/net/http/around
 /// import std/net/http/observed
 /// import std/observe/log with Log
-/// import std/random with Random
+/// import std/system/random with Random
 /// import std/time with Clock, duration
 ///
 /// effect App = Async, Clock, Log, Random, HttpStream

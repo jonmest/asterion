@@ -4,7 +4,7 @@
 
 import std/async with Async
 import std/async/cache with Cache
-import std/property with forall
+import std/testing with forall
 import std/time with Clock, Duration
 
 type Step =

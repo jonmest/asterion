@@ -2,7 +2,7 @@
 
 import std/async with Async
 import std/net/http with Http
-import std/random
+import std/system/random
 import std/testing
 import std/time with Clock, Duration
 import std/web/page with

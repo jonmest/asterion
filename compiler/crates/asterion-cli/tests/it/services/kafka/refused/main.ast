@@ -1,8 +1,8 @@
 //! Reads 45 messages, each for a tenth of a second, and stops in the middle of the last one.
 
 import std/async with Async
-import std/env with Env
 import std/net/kafka
+import std/system/env with Env
 import std/time with duration
 
 fn main() {

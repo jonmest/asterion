@@ -1,0 +1,164 @@
+/// Running programs: the effect `Processes` and the type `Process` of `std/system/processes`.
+
+import std/core/stream with Stream, Writer
+import std/system/processes/command with Command, programs
+import std/system/processes/problem with
+  Exit, Finished, ProcessError, exit_of_all, failed_one, failure
+
+/// Other programs. A test answers for them with `processes.answered`.
+/// also: subprocess, exec, shell
+pub(pkg) effect Processes {
+  /// Runs all programs of a command to their ends. `Processes.finish` puts together what they gave.
+  fn run_to_end(command: Command) -> Array[Finished] does Fail[ProcessError]
+
+  /// Starts a program, or all of a pipe. `processes.started` also stops it.
+  fn start(command: Command) -> Process does Fail[ProcessError]
+
+  /// The next bytes of the output, or of the errors, at most `count`. At the end, the array is
+  /// empty.
+  fn read_part(process: Process, errors: Bool, count: usize) -> Array[u8] does Fail[ProcessError]
+
+  /// Writes to the input, after what the command has for it.
+  fn write_part(process: Process, bytes: Array[u8]) -> Unit does Fail[ProcessError]
+
+  /// Ends the input, and does nothing if it has ended.
+  fn close_input(process: Process) -> Unit
+
+  /// How each program of a process ended. It waits for them, and keeps what nobody read yet.
+  fn wait_for_end(process: Process) -> Array[Exit] does Fail[ProcessError]
+
+  /// Sends a signal to a program and all that it started.
+  fn send_signal(process: Process, signal: ProcessSignal) -> Unit
+
+  /// Stops a program with everything that it started, and waits until it is gone. Using the process
+  /// afterwards, or stopping it twice, is a panic. `processes.started` does it at the end.
+  fn stop(process: Process) -> Unit
+}
+
+/// A program that was started, or a pipe of several.
+/// also: Child, Popen
+pub(pkg) opaque type Process = { number: i32, held: Held }
+
+/// What keeps a process in use. The runtime library puts a value of its own here, and stops the
+/// program when the last reference to it goes.
+type Held = { number: i32 }
+
+/// The process with a number, for `processes.answered`.
+pub(pkg) fn numbered(number: i32) -> Process {
+  Process { number, held: Held { number } }
+}
+
+/// The number that the handler of `Processes` gave a process.
+pub(pkg) fn number_of(process: Process) -> i32 { process.number }
+
+/// What a program can be told with a signal. What it does then is its own decision.
+pub(pkg) type ProcessSignal =
+  /// `SIGTERM`: please end.
+  | Terminate
+
+  /// `SIGINT`, as Ctrl-C sends it.
+  | Interrupt
+
+  /// `SIGHUP`, at which many servers read their settings again.
+  | HangUp
+  | User1
+  | User2
+
+  /// `SIGKILL`, which ends the program at once, without asking it.
+  | Kill
+  deriving (Eq, Debug)
+
+/// Runs a program, and waits until it has ended. Fails with `Failed` unless its exit code is 0. In
+/// a pipe, each program has to end well.
+/// also: check_call, exec
+pub(pkg) fn run(command: Command) -> Unit does Processes, Fail[ProcessError] {
+  let _ = ended_well(command)?
+}
+
+/// Runs a program as `run` does, and gives its output as text.
+/// also: check_output, capture
+pub(pkg) fn output(command: Command) -> String does Processes, Fail[ProcessError] {
+  let finished = ended_well(command)?
+  let error = ProcessError { program: command.program(), problem: NotText }
+  String.from_bytes(finished.output).ok_or(error)?
+}
+
+/// Runs a program, and gives how it ended and what it wrote. Every exit code is a result here, and
+/// only a program that could not run, or that was stopped for a limit, is a failure.
+pub(pkg) fn finish(command: Command) -> Finished does Processes, Fail[ProcessError] {
+  let all = Processes.run_to_end(command)?
+  Finished {
+    exit: exit_of_all(all.map(fn(finished) finished.exit)),
+    output: all[all.len() - 1].output,
+    errors: all.flat_map(fn(finished) finished.errors),
+  }
+}
+
+/// What the last program of a command gave, or the failure of the last one that failed.
+fn ended_well(command: Command) -> Finished does Processes, Fail[ProcessError] {
+  let all = Processes.run_to_end(command)?
+  if let Some(place) = failed_one(all.map(fn(finished) finished.exit)) {
+    Fail.raise(failure(programs(command)[place].program(), all[place]))
+  }
+  all[all.len() - 1]
+}
+
+/// Starts a program, runs `body` with it, and stops it with everything that it started, however
+/// `body` ends. `with server = processes.started(command)?`
+pub(pkg) fn started[T, E](
+  command: Command,
+  body: fn(Process) -> T does (Processes, E),
+) -> T does Processes, Fail[ProcessError], E {
+  let process = Processes.start(command)?
+  defer Processes.stop(process)
+  body(process)
+}
+
+/// What the program writes to its standard output, as it comes: `for line in
+/// process.output_stream().lines()? { }`. A program waits when nobody reads the last 64 KiB.
+/// also: stdout
+pub fn output_stream(process: Process) -> Stream[Array[u8], (Processes, Fail[ProcessError])] {
+  stream_of(process, false)
+}
+
+/// What the program writes to its standard error.
+/// also: stderr
+pub fn error_stream(process: Process) -> Stream[Array[u8], (Processes, Fail[ProcessError])] {
+  stream_of(process, true)
+}
+
+fn stream_of(process: Process, errors: Bool) -> Stream[Array[u8], (Processes, Fail[ProcessError])] {
+  let next = fn(_: Unit) {
+    let part = Processes.read_part(process, errors, 65536)?
+    if part.is_empty() { None } else { Some((part, ())) }
+  }
+  Stream.unfold((), next, fn(_) ())
+}
+
+/// The input of the program, after what its command has for it:
+/// `process.input().write_text("yes\n")?`. Writing waits while the program reads nothing.
+/// `end_input` ends it.
+/// also: stdin
+pub fn input[E](process: Process) -> Writer[(Processes, Fail[ProcessError], E)] {
+  Writer.new(fn(bytes) Processes.write_part(process, bytes)?)
+}
+
+/// Ends the input of the program, for which programs such as `sort` wait.
+/// also: close_stdin
+pub fn end_input(process: Process) -> Unit does Processes {
+  Processes.close_input(process)
+}
+
+/// Ends the input of the program, and waits until it has ended. What it writes meanwhile and nobody
+/// reads is kept, up to `most_bytes` of its command, so it does not wait for somebody who reads it.
+/// Fails if the program had to be stopped for a limit; every exit code is a result.
+pub fn wait(process: Process) -> Exit does Processes, Fail[ProcessError] {
+  Processes.close_input(process)
+  exit_of_all(Processes.wait_for_end(process)?)
+}
+
+/// Tells the program something with a signal: `server.signal(HangUp)`.
+/// also: kill, send_signal
+pub fn signal(process: Process, signal: ProcessSignal) -> Unit does Processes {
+  Processes.send_signal(process, signal)
+}

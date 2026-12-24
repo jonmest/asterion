@@ -9,7 +9,7 @@ const FIVE: &str = r#"import std/async with Async
 import std/database with Database, sql
 import std/database/observed
 import std/database/postgres
-import std/env with Env
+import std/system/env with Env
 import std/observe/log
 import std/observe/metrics
 import std/observe/trace

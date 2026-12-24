@@ -9,12 +9,12 @@ import std/database/sqlite
 import std/encoding with DecodeError
 import std/encoding/hex
 import std/encoding/json
-import std/env with Env
-import std/files with FileError, Files
 import std/net/http with HttpError, Refusal, Request, Response, Route
 import std/net/kafka with Kafka, KafkaError
 import std/observe/log with LogEntry
 import std/observe/metrics with Metrics
+import std/system/env with Env
+import std/system/files with File, FileError, Files
 import std/time with Clock, Time, duration
 
 type Order = { id: i64, customer: String, sum: i64 } deriving (Eq, Debug, Codec)
@@ -69,7 +69,7 @@ fn archive(
   with batch = kafka.consume_batches("archive", ["orders"], most: 10000, wait: duration"2s")?
   let lines = batch.map(fn(received) String.from_bytes(received.content()?).unwrap_or("?"))?
   let content = lines.join("\n")
-  files.save_text(
+  Files.write_text(
     "${folder}/${hex.encode(crypto.digest(Sha256, content.to_bytes()))}.jsonl",
     content,
   )?

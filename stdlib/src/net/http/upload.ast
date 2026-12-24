@@ -1,10 +1,10 @@
 /// Forms with files, as a page sends them (`multipart/form-data`).
 ///
 /// ```ml
-/// import std/files with FileError, Files
+/// import std/system/files with FileError, Files
 /// import std/net/http with HttpStream, Refusal, Request, Response, Route
 /// import std/net/http/upload
-/// import std/random with Random
+/// import std/system/random with Random
 ///
 /// type About = { title: String } deriving (Decode)
 ///
@@ -23,13 +23,13 @@
 
 import std/core/stream with Stream
 import std/encoding with Decode, DecodeError
-import std/files as disk with FileError, Files
+import std/system/files as disk with FileError, Files
 import std/net/http with HttpStream, Refusal, Request
 import std/net/http/inner/multipart with
   Form, Head, Limits, finish, form, next_content, next_part, start
 import std/net/http/refusals with unfit
 import std/net/inner/fields as records
-import std/random with Random
+import std/system/random with Random
 
 /// A form whose files are in a folder.
 pub type SavedForm[T] = {
@@ -117,10 +117,10 @@ fn write_all(
   content: Stream[Array[u8], (HttpStream, Fail[Refusal])],
 ) -> usize does HttpStream, Files, Fail[Refusal], Fail[FileError] {
   let file = Files.open(path, CreateNew)?
-  defer Files.close(file)
+  defer file.close()
   let mut size: usize = 0
   for bytes in content? {
-    Files.write(file, bytes)?
+    file.write(bytes)?
     size += bytes.len()
   }
   size

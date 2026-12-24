@@ -3,7 +3,7 @@
 // the lock in its place.
 
 import std/async with Async, Channel, Lock
-import std/files with Files
+import std/system/files with Files
 import std/time with Duration
 
 fn main() {

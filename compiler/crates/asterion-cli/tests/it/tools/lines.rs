@@ -29,16 +29,20 @@ pub(super) fn run(folder: &Path, text: &str, more: &[&str]) -> Outcome {
 fn lines_run_with_the_effects_that_they_have() {
     let folder = folder::empty("lines_run");
     folder::write(&folder.join("name.txt"), "Ada\n");
-    let lines = "import std/env with Env\nimport std/files\n\n\
+    let lines = "import std/system/env with Env\nimport std/system/files with Files\n\n\
                  fn twice(text: String) -> String { \"${text}${text}\" }\n\n\
                  // The name.\n\
-                 let name = files.read_text(\"name.txt\")?.trim()\n\
+                 let name = Files.read_text(\"name.txt\")?.trim()\n\
                  print_line(\"${twice(name)} ${Env.args().len()}\")\n";
     let outcome = run(&folder, lines, &["a", "b"]);
     assert_eq!((outcome.code, &*outcome.errors), (Some(0), ""));
     assert_eq!(outcome.output, "AdaAda 2\n");
 
-    let missing = run(&folder, "import std/files\nfiles.read_text(\"no\")\n", &[]);
+    let missing = run(
+        &folder,
+        "import std/system/files\nfiles.read_text(\"no\")\n",
+        &[],
+    );
     assert_eq!(missing.code, Some(1));
     let whole = "fn main() -> Unit does Console { print_line(\"whole\") }\n";
     assert_eq!(run(&folder, whole, &[]).output, "whole\n");

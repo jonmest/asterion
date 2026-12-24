@@ -1,9 +1,10 @@
 //! The files that a program carries inside itself (PRG-54).
 
 use std::cell::RefCell;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io;
 use std::iter;
+use std::os::unix::ffi::OsStrExt;
 use std::path::{Component, Path, PathBuf};
 
 use asterion_compile::{Compilation, Package, PackedError, Source};
@@ -67,7 +68,50 @@ pub(crate) fn read(folder: &Path, path: &str) -> Result<Vec<u8>, PackedError> {
     if !full.starts_with(&whole) {
         return Err(PackedError::LinkOutside);
     }
+    if path.ends_with('/') {
+        return read_all(folder, &file);
+    }
     disk::read(&full).map_err(unreadable)
+}
+
+/// The files below `inside`, in the order of their paths, as `ReadPacked` gives them.
+fn read_all(folder: &Path, inside: &Path) -> Result<Vec<u8>, PackedError> {
+    let mut all = Vec::new();
+    for file in files_in(inside)? {
+        let name = |start: &Path| {
+            let name = file.strip_prefix(start).ok().and_then(Path::to_str);
+            name.ok_or_else(|| PackedError::Unreadable {
+                file: file.display().to_string(),
+                message: "its name is not UTF-8".to_owned(),
+            })
+        };
+        let content = read(folder, name(folder)?)?;
+        all.extend_from_slice(format!("{}\0{}\0", name(inside)?, content.len()).as_bytes());
+        all.extend_from_slice(&content);
+    }
+    Ok(all)
+}
+
+/// The files of a folder and those below it, without names that begin with a dot.
+fn files_in(folder: &Path) -> Result<BTreeSet<PathBuf>, PackedError> {
+    let unreadable = |error: io::Error| PackedError::Unreadable {
+        file: folder.display().to_string(),
+        message: error.to_string(),
+    };
+    let mut files = BTreeSet::new();
+    for entry in disk::entries(folder).map_err(unreadable)? {
+        let path = entry.path();
+        if entry.file_name().as_bytes().starts_with(b".") {
+            continue;
+        }
+        // A link to a folder is no file, and following it could go in a circle.
+        if disk::is_folder(&path) && !disk::is_link(&path).map_err(unreadable)? {
+            files.extend(files_in(&path)?);
+        } else {
+            files.insert(path);
+        }
+    }
+    Ok(files)
 }
 
 /// The folder of the modules of the package that `source` is a file of.

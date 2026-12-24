@@ -215,12 +215,8 @@ fn functions_of_types(index: &Read, all: &[Read]) -> Vec<Item> {
             *audience == Audience::Everyone && item.kind == Kind::Function
         });
         for (_, item) in own {
-            let mut words = item
-                .code
-                .split(|end: char| !end.is_alphanumeric() && end != '_');
-            let named = words.find_map(|word| types.iter().find(|ty| ty.name == word));
             // Nobody can call one that is about none of them.
-            let Some(ty) = named else {
+            let Some(ty) = subject(&item.code, &types) else {
                 continue;
             };
             found.push(Item {
@@ -235,6 +231,21 @@ fn functions_of_types(index: &Read, all: &[Read]) -> Vec<Item> {
         }
     }
     found
+}
+
+/// The type that a function is about: that of its first parameter, or of its result, or else one that
+/// its code names.
+fn subject<'types>(code: &str, types: &[&'types Item]) -> Option<&'types Item> {
+    let named = |code: &str| {
+        let mut words = code.split(|end: char| !end.is_alphanumeric() && end != '_');
+        words.find_map(|word| types.iter().find(|ty| ty.name == word).copied())
+    };
+    let (_, parameters) = code.split_once('(').unwrap_or_default();
+    let first = parameters.split([',', ')']).next().unwrap_or_default();
+    let (_, result) = code.rsplit_once("->").unwrap_or_default();
+    named(first)
+        .or_else(|| named(result))
+        .or_else(|| named(code))
 }
 
 /// The heading of the functions of a type in a part of an index. Nobody can import a part of the prelude,
@@ -438,13 +449,16 @@ mod tests {
         let texts = [
             (
                 "shop/calendar",
-                "/// Days.\n\n/// Days\npub import calendar/day with Day, today\n",
+                "/// Days.\n\n/// Days\npub import calendar/day with Day, Order, today\n",
             ),
             (
                 "shop/calendar/day",
                 "/// A day.\npub(pkg) opaque type Day = i32\n\n/// This one.\n\
                  pub(pkg) fn today() -> Day { Day(1) }\n\n/// Reads one.\n\
                  pub fn parse(text: String) -> Option[Day] { None }\n\n\
+                 /// Reads one in another order.\n\
+                 pub fn read(text: String, order: Order) -> Option[Day] { None }\n\n\
+                 /// Which part is first.\npub(pkg) type Order = i32\n\n\
                  pub fn helper() -> i32 { 1 }\npub type Lost = i32\n",
             ),
         ];
@@ -458,7 +472,10 @@ mod tests {
             panic!("{modules:?}");
         };
         let expected = "shop/calendar\n\nDays.\n\nDays\n  Day             A day.\n  \
-                        calendar.today  This one.\n\nFunctions of `Day`\n  Day.parse  Reads one.\n";
+                        Order           Which part is first.\n  \
+                        calendar.today  This one.\n\nFunctions of `Day`\n  \
+                        Day.parse  Reads one.\n  \
+                        Day.read   Reads one in another order.\n";
         assert_eq!(terminal::page(&Found::Module(index)), expected);
         let found = crate::find(&modules, "Day.parse");
         assert!(matches!(found, Answer::Named(all) if all.len() == 1));

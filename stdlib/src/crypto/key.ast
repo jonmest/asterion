@@ -7,7 +7,7 @@ import std/crypto/sealing
 import std/encoding with Decode, DecodeError, Shape, Shaped, Value
 import std/encoding/base64
 import std/encoding/inner/reading with checked
-import std/random with Random
+import std/system/random with Random
 
 /// A secret key that hides bytes. It never shows itself: its `Debug` is `Key(***)`, it has no
 /// `Encode`, and its memory is overwritten when it is freed.
@@ -167,14 +167,12 @@ pub fn open(
 ///
 /// ```ml
 /// import std/crypto with Key
-/// import std/files with FileError, Files
-/// import std/random with Random
+/// import std/system/files with FileError, Files
+/// import std/system/random with Random
 ///
 /// fn back_up(key: Key) -> Unit does Files, Random, Fail[FileError] {
-///   let file = Files.open("orders.sealed", Replace)?
-///   defer Files.close(file)
-///   for part in key.seal_stream(Files.parts("orders.db"))? { Files.write(file, part)? }
-///   Files.keep(file)?
+///   with file = Files.write("orders.sealed")?
+///   for part in key.seal_stream(Files.parts("orders.db"))? { file.write(part)? }
 /// }
 /// ```
 pub fn seal_stream[E](

@@ -10,12 +10,12 @@ import std/encoding/base64
 import std/encoding/error with problem
 import std/encoding/inner/reading with inside, inside_position
 import std/encoding/json
-import std/env with Env
 import std/net/http with Http, HttpError
 import std/net/http/sending with exchange, only_here
-import std/random with Random
+import std/system/env with Env
+import std/system/random with Random
+import std/system/uuid with Uuid
 import std/time with Clock, Duration, Time
-import std/uuid with Uuid
 
 /// A value of DynamoDB. An item is an `Object`.
 pub type Attribute =
@@ -1079,7 +1079,7 @@ fn run(options: Options, request: Request) -> Answer does Client, Fail[DynamoErr
         Value.Object([(name, Object(input))])
       })
       // With a token, DynamoDB does a transaction once, however often it is sent.
-      let token = ("ClientRequestToken", Value.Text("${uuid.new_random()}"))
+      let token = ("ClientRequestToken", Value.Text("${uuid.new()}"))
       let input = [("TransactItems", Value.List(changes)), token]
       let _ = call(options, "TransactWriteItems", input, true)?
       nothing()

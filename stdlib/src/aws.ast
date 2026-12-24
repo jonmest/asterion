@@ -5,10 +5,10 @@ import std/crypto with digest, hmac
 import std/encoding with Value
 import std/encoding/hex
 import std/encoding/json
-import std/env with Env
 import std/net/http with Http, Request
 import std/net/http/sending with exchange, only_here
 import std/net/urls
+import std/system/env with Env
 import std/time with Clock, Duration, Time
 
 /// Keys that requests are signed with. The secret one is in no text that this module makes.

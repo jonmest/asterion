@@ -1,12 +1,12 @@
 // Names for the outside in what only a native program has: options, settings, rows of a database,
 // and items of DynamoDB.
 
-import std/args
 import std/database with Database, DatabaseError, sql
 import std/database/driver with rows
 import std/dynamo with DynamoError
-import std/env with Env, EnvError
-import std/settings with SettingsError
+import std/system/args with Program
+import std/system/env
+import std/system/settings with Settings, SettingsError
 
 type Status as "snake_case" =
   | Open
@@ -26,7 +26,7 @@ type Command =
   deriving (Eq, Debug, Arguments)
 
 test "the options and commands of a program have these names" {
-  let program = args.program("tasks")
+  let program = Program.new("tasks")
   assert(
     args.parse(program, ["list", "--type", "tea", "--from", "in-progress"])
       == Ok(Command.List(Options { kind: "tea", first_status: InProgress })),
@@ -42,21 +42,15 @@ type Config as "camelCase" = {
 } deriving (Eq, Debug, Decode)
 
 fn config(variables: Array[(String, String)], arguments: Array[String]) -> Result[Config, String] {
-  let sources = settings.new()
+  let sources = Settings.new()
     .default("maxOpen", 4)
-    .with_text(
+    .text(
       "shop.json",
       "{\"databaseUrl\":\"db\",\"firstStatus\":\"in_progress\"}",
     )
 
-  let read: Result[Config, SettingsError] = handle {
-    sources.with_env("SHOP").with_args(arguments).read()
-  } {
-    Env.var(name) => {
-      let found = variables.find(fn(variable) variable.0 == name)
-      resume(found.map(fn(variable) variable.1).ok_or(EnvError.Missing(name)))
-    }
-    Env.args() => resume([])
+  let read: Result[Config, SettingsError] = env.in_memory(vars: variables, args: arguments) {
+    sources.env("SHOP").args().read()
   }
 
   read.map_err(fn(error) "${error}")

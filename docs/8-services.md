@@ -279,8 +279,8 @@ fn main() {
 A clause can fail, for example because the disk is full. Without more, the failure goes to where the handler stands. That is around `HttpServer.serve`, so one failed save ends the whole service. Let the operation fail instead: declare the failure in the effect, and resume with the `Result` in the clause. Then only the request that wanted to save gets status 500:
 
 ```ml
-import std/files with FileError, Files
 import std/net/http with HttpServer, Request, Response, Route
+import std/system/files with FileError, Files
 
 effect Notes {
   fn add(note: String) -> Unit does Fail[FileError]
@@ -292,7 +292,7 @@ fn in_file[T, E](path: String, body: fn() -> T does (Notes, E)) -> T does Files,
   handle body() {
     Notes.add(note) => {
       let changed = "${notes}${note}\n"
-      let saved = Files.save_text(path, changed)
+      let saved = Files.write_text(path, changed)
       if saved.is_ok() { notes = changed }
       resume(saved)
     }
@@ -310,8 +310,7 @@ fn main() {
 }
 
 test "a failed save is a failure of the one who saves" {
-  with files.in_memory
-  with files.failing("notes.txt", Other("the disk is full"))
+  with files.in_memory(failing: [("notes.txt", Other("the disk is full"))])
   with in_file("notes.txt")
   assert(Notes.add("tea").is_err())
 }
@@ -467,7 +466,7 @@ A test asks a real server with `with postgres.in_test(tables())`, which gives it
 ```ml
 import std/database/redis with Redis, RedisError, cmd
 import std/database/redis/sorted_sets
-import std/env with Env
+import std/system/env with Env
 import std/time with Duration
 
 type Visitor = { name: String, visits: i64 } deriving (Eq, Codec)
@@ -588,7 +587,7 @@ fn main() {
 ```ml
 import std/async with Async
 import std/crypto/passwords
-import std/random with Random
+import std/system/random with Random
 
 effect Accounts {
   fn hash_of(name: String) -> Option[String]
@@ -610,7 +609,7 @@ A `Key` of `std/crypto` seals bytes, so that only who has the key can read or ch
 
 ```ml
 import std/crypto with Key
-import std/random with Random
+import std/system/random with Random
 
 fn main() -> Unit does Random, Console {
   let key = Key.new()
@@ -635,7 +634,7 @@ fn _read() -> Key does Env, Fail[String] { key()? }
 -->
 ```ml
 import std/crypto with Key
-import std/env with Env
+import std/system/env with Env
 
 fn key() -> Key does Env, Fail[String] {
   let text = Env.var("SHOP_KEY").ok_or("set SHOP_KEY")?
@@ -651,21 +650,17 @@ A text that is not a key says why, as in `SHOP_KEY: this is 24 bytes, and a key 
 
 ```ml
 import std/crypto with Key, KeyError
-import std/files with FileError, Files
-import std/random with Random
+import std/system/files with FileError, Files
+import std/system/random with Random
 
 fn back_up(key: Key) -> Unit does Files, Random, Fail[FileError] {
-  let file = Files.open("orders.sealed", Replace)?
-  defer Files.close(file)
-  for part in key.seal_stream(Files.parts("orders.db"))? { Files.write(file, part)? }
-  Files.keep(file)?
+  with file = files.write("orders.sealed")?
+  for part in key.seal_stream(Files.parts("orders.db"))? { file.write(part)? }
 }
 
 fn restore(key: Key) -> Unit does Files, Fail[FileError], Fail[KeyError] {
-  let file = Files.open("orders.db", Replace)?
-  defer Files.close(file)
-  for part in key.open_stream(Files.parts("orders.sealed"))? { Files.write(file, part)? }
-  Files.keep(file)?
+  with file = files.write("orders.db")?
+  for part in key.open_stream(Files.parts("orders.sealed"))? { file.write(part)? }
 }
 ```
 
@@ -680,7 +675,7 @@ If somebody changed the file or cut its end off, `restore` fails, and the old `o
 import std/time with Clock
 import std/crypto with Key
 import std/net/http with Request, Response, Route
-import std/random with Random
+import std/system/random with Random
 import std/session with Session
 
 fn me(_request: Request) -> Response does Session[Unit] {
@@ -717,7 +712,7 @@ import std/net/http with Route
 import std/oauth with OAuth
 import std/oauth/providers
 import std/oauth/sign_in
-import std/random with Random
+import std/system/random with Random
 import std/session with Session
 
 fn routes(
@@ -775,7 +770,7 @@ The other side gets its tokens with `std/oauth/access`: `with access.to(access.s
 ```ml
 import std/time with Clock, Duration
 import std/crypto/jwt with Claims, TokenError, TokenKey
-import std/random with Random
+import std/system/random with Random
 
 fn made(name: String, key: TokenKey) -> String does Clock, Random {
   jwt.sign(Claims.new(name, "board", Duration.minutes(10)), key)
@@ -887,8 +882,8 @@ This program reads them, and writes a bill for each into a database:
 ```ml
 import std/database with Database, sql
 import std/database/postgres
-import std/env with Env
 import std/net/kafka
+import std/system/env with Env
 
 type Order = { id: i64, customer: String, sum: i64 } deriving (Codec)
 
@@ -1027,10 +1022,10 @@ pub fn carrying[T, E](body: fn() -> T does (Parcels, E)) -> T does Book, Clock, 
 A body can go in parts, so that a large file is never in memory at once. That is the effect `HttpStream`. A form with files, for example, needs one line, and a route that is `streamed`:
 
 ```ml
-import std/files with FileError, Files
+import std/system/files with FileError, Files
+import std/system/random with Random
 import std/net/http with HttpStream, Refusal, Request, Response, Route
 import std/net/http/upload with SavedForm
-import std/random with Random
 
 type About = { album: String } deriving (Decode)
 
@@ -1084,7 +1079,7 @@ On a **web socket**, both sides send messages whenever they want. `socket.accept
 import std/async with Async
 import std/net/http with Http, HttpStream, Refusal, Request, Response
 import std/net/http/socket with SocketError, SocketMessage
-import std/random with Random
+import std/system/random with Random
 
 fn repeat(request: Request) -> Response does HttpStream, Async, Fail[Refusal] {
   with chat = socket.accept(request)?
@@ -1100,7 +1095,7 @@ fn greet(address: String) -> Option[SocketMessage] does Http, Async, Random, Fai
 
 The socket is closed at the end of the block.
 
-`std/encoding/compress` makes bytes smaller (`Gzip`, `Zstd`, and `Brotli`), and `std/compress/zip` reads and writes zip files. [`examples/web_server`](../examples/web_server) sends files and events.
+`std/encoding/compress` makes bytes smaller (`Gzip`, `Zstd`, and `Brotli`), and `std/system/zip` reads and writes zip files. [`examples/web_server`](../examples/web_server) sends files and events.
 
 ## TLS
 Most services stand behind a proxy that speaks `https` with the browsers. A server can also do it itself, with the PEM files of its certificate and its key. It looks at the files again while it runs, so a new certificate needs no restart:

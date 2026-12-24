@@ -27,5 +27,5 @@ pub(crate) fn generate(seed: u64) -> String {
     } else {
         ""
     };
-    format!("import std/console with Console\n{list}\n{text}")
+    format!("{list}\n{text}")
 }

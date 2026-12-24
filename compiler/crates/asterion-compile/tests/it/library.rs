@@ -15,7 +15,6 @@ use crate::program;
 /// one in the standard library, which the standard library cannot name (EXP-39).
 const PROGRAMS: [&str; 5] = [
     r#"
-import std/console with Console
 
 fn main() -> Unit does Console {
   Console.print_line("${[1, 2].len()}")
@@ -41,7 +40,6 @@ impl Debug for Option[i32] {
 }
 "#,
     r#"
-import std/console with Console
 
 effect App = Console
 
@@ -243,7 +241,7 @@ fn a_program_that_reaches_modules_without_an_import_becomes_the_same() {
 #[test]
 fn several_programs_share_what_any_of_them_can_reach() {
     let first = "import std/time with Duration\nfn a() -> Duration { Duration.seconds(1) }\n";
-    let second = "import std/random with Random\nfn b() -> i32 does Random { Random.int(0..6) }\n";
+    let second = "import std/system/random with Random\nfn b() -> i32 does Random { Random.int(0..6) }\n";
     let whole = Library::new();
     let shared = Library::for_texts([first, second].into_iter());
     for text in [first, second] {
@@ -258,19 +256,19 @@ fn several_programs_share_what_any_of_them_can_reach() {
 const NAMING: [(&str, &str); 5] = [
     (
         "fn text() -> String { Files.read_text(\"a\") }",
-        "`Files` is in `std/files`",
+        "`Files` is in `std/system/files`",
     ),
     (
         "fn text() -> String { paths.name(\"a/b\") }",
-        "write `import std/paths`",
+        "write `import std/system/paths`",
     ),
-    ("import std/filez with Files\n", "std/files"),
+    ("import std/filez with Files\n", "std/system/files"),
     (
         "fn text() -> Json { 1.encode() }",
         "import std/encoding with Encode",
     ),
     (
-        "import std / paths\n\nfn text() -> String { paths.nme(\"a/b\") }",
+        "import std / system / paths\n\nfn text() -> String { paths.nme(\"a/b\") }",
         "`name`",
     ),
 ];
@@ -389,7 +387,10 @@ fn is_the_same_alone(module: &str, added: &str) {
 // [PKG-24], [TST-17]
 #[test]
 fn a_changed_module_of_the_library_gives_the_same_alone() {
-    is_the_same_alone("std/paths", "\nfn _added(a: i32) -> i32 { a + true }\n");
+    is_the_same_alone(
+        "std/system/paths/paths",
+        "\nfn _added(a: i32) -> i32 { a + true }\n",
+    );
 }
 
 // [PKG-24], [TST-17]
@@ -410,18 +411,24 @@ fn a_module_of_the_library_that_cannot_be_parsed_gives_the_same_alone() {
 fn only_a_changed_declaration_matters_to_other_files_of_the_library() {
     let library = Library::for_few();
     let compare = |module: &str, added: &str| library.compare(&sources(module, added));
-    assert_eq!(compare("std/paths", ""), LibraryChange::Nothing);
     assert_eq!(
-        compare("std/paths", "\n// A comment.\n"),
+        compare("std/system/paths/paths", ""),
+        LibraryChange::Nothing
+    );
+    assert_eq!(
+        compare("std/system/paths/paths", "\n// A comment.\n"),
         LibraryChange::Inside
     );
     assert_eq!(
-        compare("std/paths", "\nfn broken(\n"),
+        compare("std/system/paths/paths", "\nfn broken(\n"),
         LibraryChange::Inside
     );
     let function = "\nfn _added() -> i32 { 1 }\n";
-    assert_eq!(compare("std/paths", function), LibraryChange::Declarations);
-    let mut fewer = sources("std/paths", "");
+    assert_eq!(
+        compare("std/system/paths/paths", function),
+        LibraryChange::Declarations
+    );
+    let mut fewer = sources("std/system/paths/paths", "");
     fewer.pop();
     assert_eq!(library.compare(&fewer), LibraryChange::Files);
     assert!(library.analyze(fewer, Indexed::All).is_none());
@@ -430,8 +437,8 @@ fn only_a_changed_declaration_matters_to_other_files_of_the_library() {
 // [PKG-24]
 #[test]
 fn a_library_without_a_prelude_gives_nothing() {
-    let library = Library::of(sources("std/paths", "").split_off(1));
-    let rest = sources("std/paths", "").split_off(1);
+    let library = Library::of(sources("std/system/paths/paths", "").split_off(1));
+    let rest = sources("std/system/paths/paths", "").split_off(1);
     assert!(library.analyze(rest, Indexed::All).is_none());
 }
 

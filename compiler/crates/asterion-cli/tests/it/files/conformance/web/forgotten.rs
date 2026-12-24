@@ -9,17 +9,18 @@ use crate::files::conformance::same;
 /// Forgets more files, connections, and streams than the program may have open, some of them after
 /// closing them. The server sees that a forgotten connection ended.
 const FORGETS: &str = r#"import std/async with Async, Channel
-import std/files with File, FileError, Files
+import std/system/files with File, FileError, Files
 import std/net/http with Client, Http, HttpError, HttpServer, Request, Route
 import std/net/tcp with Tcp, TcpError
+import std/time with Duration
 
 fn forgotten_files() -> usize does Files, Fail[FileError] {
-  files.save_text("a.txt", "one\ntwo\n")?
+  Files.write_text("a.txt", "one\ntwo\n")?
   let mut read: usize = 0
   for turn in 0..200 {
     let file = Files.open("a.txt", Read)?
-    if Files.read_line(file)? == Some("one") { read = read + 1 }
-    if turn % 2 == 0 { Files.close(file) }
+    if file.read_line()? == Some("one") { read = read + 1 }
+    if turn % 2 == 0 { file.close() }
   }
   read
 }
@@ -78,11 +79,11 @@ fn first_part(url: String) -> usize does Http, Fail[HttpError] {
 fn main() {
   print_line("files ${forgotten_files()?}")
   let file = kept_file()?
-  print_line("kept ${Files.read_line(file)?.unwrap_or("?")}")
+  print_line("kept ${file.read_line()?.unwrap_or("?")}")
   print_line("connections ${forgotten_connections()?}")
   print_line("listeners ${forgotten_listeners()?}")
   print_line("answers ${forgotten_answers()?}")
-  Files.close(file)
+  file.close()
 }
 "#;
 

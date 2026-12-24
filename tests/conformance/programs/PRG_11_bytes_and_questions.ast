@@ -1,0 +1,84 @@
+// Bytes, questions, and colors: what stands in a pipe, and what a person sees.
+
+import std/system/console with Written
+
+test "a program in a pipe reads and writes bytes" {
+  let (size, written) = console.collected(input: "tea\ncake\n") {
+    let out = Console.output()
+    let mut size: usize = 0
+    for part in Console.input() {
+      size += part.len()
+      out.write(part)
+    }
+    out.write([0xc3])
+    out.write([0xa4, 0xff])
+    size
+  }
+
+  // A character whose bytes come one after the other is whole.
+  assert(size == 9 && written.output == "tea\ncake\nä\u{fffd}" && written.errors == "")
+}
+
+test "lines, bytes, and the rest go on where the last one stopped" {
+  let (found, _) = console.collected(input: "one\r\ntwo\n\nfour\nfive") {
+    let first = Console.read_line()
+    let bytes = Console.read_bytes(2)
+    let line = Console.read_line()
+    let nothing = Console.read_bytes(0)
+    let rest = Console.read_all()
+
+    (
+      first,
+      bytes,
+      line,
+      nothing.len(),
+      rest,
+      Console.read_line(),
+      Console.read_bytes(9).len(),
+    )
+  }
+
+  let (first, bytes, line, nothing, rest, end, last) = found
+  assert(first == Some("one") && bytes == [116, 119] && line == Some("o"))
+  assert(rest == "\nfour\nfive" && end == None && nothing + last == 0)
+}
+
+test "a question is no part of the result" {
+  let (answers, written) = console.collected(input: "Ada\nhunter2\n") {
+    let name = Console.ask("Name?")
+    let secret = Console.ask_secret("Password?")
+    print_line(name.unwrap_or(""))
+    [name, secret, Console.ask("More?")]
+  }
+  assert(answers == [Some("Ada"), Some("hunter2"), None])
+  assert(written.output == "Ada\n" && written.errors == "Name? Password? More? ")
+}
+
+test "colors are only for a terminal" {
+  let write = fn() {
+    print(Console.styled("no", Red))
+    Console.print_error(Console.styled("b", Bold, part: Errors))
+  }
+
+  let (_, written) = console.collected(columns: Some(80), body: write)
+  assert(written == Written { output: "\u{1b}[31mno\u{1b}[39m", errors: "\u{1b}[1mb\u{1b}[22m\n" })
+
+  let (_, written) = console.collected(body: write)
+  assert(written == Written { output: "no", errors: "b\n" })
+
+  let (columns, _) = console.collected(columns: Some(40)) {
+    Console.terminal(Output).map(fn(terminal) terminal.columns)
+  }
+
+  assert(columns == Some(40))
+}
+
+test "values of any type with a text, on both outputs" {
+  let (_, written) = console.collected {
+    print(1)
+    print_line(true)
+    Console.print_error(2.5)
+    Console.write_error("40%")
+  }
+  assert(written == Written { output: "1true\n", errors: "2.5\n40%" })
+}

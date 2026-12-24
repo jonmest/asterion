@@ -1,0 +1,192 @@
+/// What a program and each of its commands take, from the types and from what the program says.
+
+import std/system/args/program with Program, content
+import std/system/args/reader with Described, Kind, Shape, Variant
+
+/// Something that can be given, with what the program says about it.
+pub(pkg) type Argument = {
+  name: String,
+  about: String,
+  kind: Kind,
+  letter: Option[Char],
+  default: Option[String],
+  variable: Option[String],
+  is_positional: Bool,
+}
+
+/// A command or the program itself, with all that can be given to it, also what belongs to the
+/// commands before it.
+pub(pkg) type Level = {
+  path: String,
+  about: String,
+  arguments: Array[Argument],
+  commands: Array[Variant],
+  needs_command: Bool,
+}
+
+/// The program itself, after a look at every command for mistakes in the description.
+pub(pkg) fn checked_top(program: Program, shape: Shape) -> Level does Fail[String] {
+  let start = Level {
+    path: content(program).name,
+    about: "",
+    arguments: [],
+    commands: [],
+    needs_command: false,
+  }
+
+  let top = match shape {
+    Group(about, parts) => with_parts(program, { start with about }, parts)?
+    Commands(about, _, _) => with_parts(
+      program,
+      { start with about },
+      [Described { name: "", about: "", shape }],
+    )?
+    Single(_) => Fail.raise("the options are a record or a sum type")
+    Impossible(why) => Fail.raise(why)
+  }
+
+  let names = checked_names(program, top)?
+  for setting in content(program).settings {
+    if !names.contains(setting.name) {
+      Fail.raise("no field has the name `${setting.name}`")
+    }
+  }
+
+  top
+}
+
+/// The command `variant` below `level`.
+pub(pkg) fn below(program: Program, level: Level, variant: Variant) -> Level does Fail[String] {
+  let next = Level {
+    path: "${level.path} ${variant.word}",
+    about: variant.about,
+    arguments: level.arguments,
+    commands: [],
+    needs_command: false,
+  }
+  with_parts(program, next, variant.parts)?
+}
+
+/// Adds what the parts of a record or a variant are to a level.
+pub(pkg) fn with_parts(
+  program: Program,
+  level: Level,
+  parts: Array[Described],
+) -> Level does Fail[String] {
+  let mut level = level
+  for part in parts {
+    level = match part.shape {
+      Single(_) if part.name.is_empty() =>
+        Fail.raise("`${level.path}` holds a value without a name: give it a field")
+
+      Single(kind) => {
+        let argument = argument_of(program, part, kind)
+        { level with arguments: level.arguments.push(argument) }
+      }
+
+      Group(_, inside) => with_parts(program, level, inside)?
+      Commands(_, _, _) if !level.commands.is_empty() =>
+        Fail.raise("`${level.path}` has two fields with commands")
+      Commands(_, commands, needs_command) => { level with commands, needs_command }
+      Impossible(why) => Fail.raise("`${part.name}`: ${why}")
+    }
+  }
+
+  level
+}
+
+pub(pkg) fn argument_of(program: Program, part: Described, kind: Kind) -> Argument {
+  let mut argument = Argument {
+    name: part.name,
+    about: part.about,
+    kind,
+    letter: None,
+    default: None,
+    variable: None,
+    is_positional: false,
+  }
+
+  for setting in content(program).settings {
+    if setting.name == part.name {
+      argument = match setting.what {
+        Letter(letter) => { argument with letter: Some(letter) }
+        Otherwise(text) => { argument with default: Some(text) }
+        FromVariable(name) => { argument with variable: Some(name) }
+        WithoutName => { argument with is_positional: true }
+      }
+    }
+  }
+
+  argument
+}
+
+/// Looks for mistakes in a level and every command below it. Gives the names of all fields.
+pub(pkg) fn checked_names(program: Program, level: Level) -> Array[String] does Fail[String] {
+  let mut names = ["help"]
+  if content(program).version.is_some() {
+    names = names.push("version")
+  }
+
+  if content(program).completes { names = names.push("completions") }
+
+  let mut letters: Array[Char] = []
+  for argument in level.arguments {
+    let name = argument.name
+    if names.contains(name) {
+      Fail.raise("`${level.path}` has the name `${name}` twice")
+    }
+
+    names = names.push(name)
+    if let Some(letter) = argument.letter {
+      if letters.contains(letter) {
+        Fail.raise("`${level.path}` has the letter `${letter}` twice")
+      }
+      if letter.is_digit() || letter == '-' {
+        Fail.raise("`${letter}` cannot stand for `${name}`, because it is no letter")
+      }
+      letters = letters.push(letter)
+    }
+
+    let { is_flag, count, .. } = argument.kind
+    if argument.default.is_some() && (is_flag || count == AnyNumber) {
+      Fail.raise("`${name}` cannot have a default, because it can be left out")
+    }
+
+    if argument.variable.is_some() && count == AnyNumber {
+      Fail.raise("`${name}` cannot have a variable, because it has several values")
+    }
+
+    if argument.is_positional && is_flag {
+      Fail.raise("`${name}` is a `Bool`, which has no value to give without its name")
+    }
+  }
+
+  let positional = level.arguments.filter(fn(argument) argument.is_positional)
+  if positional.count(fn(argument) argument.kind.count == AnyNumber) > 1 {
+    Fail.raise("`${level.path}` has two arrays without names")
+  }
+
+  if !level.commands.is_empty() && !positional.is_empty() {
+    Fail.raise("`${level.path}` has both commands and a value without a name")
+  }
+
+  for variant in level.commands {
+    names = names.concat(checked_names(program, below(program, level, variant)?)?)
+  }
+
+  names
+}
+
+/// The name of an argument in a message.
+pub(pkg) fn quoted(argument: Argument) -> String {
+  "`${shown(argument)}`"
+}
+
+/// `<file>`, or `--port`.
+pub(pkg) fn shown(argument: Argument) -> String {
+  if argument.is_positional {
+    "<${argument.name}>"
+  } else {
+    "--${argument.name}"
+  }
+}

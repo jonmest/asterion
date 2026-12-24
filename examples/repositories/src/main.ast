@@ -2,9 +2,8 @@
 ///
 /// Run it with `asterion run examples/repositories -- . ../another`.
 
-import std/console with StandardError
-import std/env with Env
-import std/process with Command, Finished, ProcessError, ProcessProblem, Processes
+import std/system/env with Env
+import std/system/processes with Command, Finished, ProcessError, ProcessProblem, Processes
 
 /// What the program shows of a repository.
 type Repository = { branch: String, changed: usize, last: String } deriving (Eq, Debug)
@@ -12,8 +11,11 @@ type Repository = { branch: String, changed: usize, last: String } deriving (Eq,
 /// What `git` writes for some arguments in a folder. Without `--no-optional-locks` it could be in
 /// the way of a `git` that somebody else runs there.
 fn git(folder: String, arguments: Array[String]) -> String does Processes, Fail[ProcessError] {
-  let command = process.command("git", ["--no-optional-locks"].concat(arguments))
-  Processes.output({ command with folder: Some(folder) })?
+  Processes.output(Command.new(
+    "git",
+    ["--no-optional-locks"].concat(arguments),
+    folder: Some(folder),
+  ))?
 }
 
 /// Asks `git` about the repository of a folder.
@@ -31,7 +33,7 @@ fn line(folder: String, repository: Repository) -> String {
   "${folder}: ${branch}, ${changed} changed, ${last}"
 }
 
-fn main() -> ExitCode does Env, Processes, Console, StandardError {
+fn main() -> ExitCode does Env, Processes, Console {
   let folders = Env.args()
   let mut failed = false
 
@@ -43,7 +45,7 @@ fn main() -> ExitCode does Env, Processes, Console, StandardError {
     match read(folder) {
       Ok(repository) => print_line(line(folder, repository))
       Err(error) => {
-        StandardError.print_line("${folder}: ${error}")
+        Console.print_error("${folder}: ${error}")
         failed = true
       }
     }
@@ -54,23 +56,23 @@ fn main() -> ExitCode does Env, Processes, Console, StandardError {
 
 /// Plays `git` in a repository `shop`.
 fn played(command: Command) -> Result[Finished, ProcessProblem] {
-  assert(command.program == "git" && command.folder == Some("shop"))
-  match command.arguments.skip(1) {
-    ["branch", ..] => Ok(process.prints("main\n"))
-    ["status", ..] => Ok(process.prints(" M a.ast\n?? b.ast\n"))
-    ["log", ..] => Ok(process.prints("Add b (2 hours ago)\n"))
+  assert(command.program() == "git" && command.folder() == Some("shop"))
+  match command.arguments().skip(1) {
+    ["branch", ..] => Ok(processes.prints("main\n"))
+    ["status", ..] => Ok(processes.prints(" M a.ast\n?? b.ast\n"))
+    ["log", ..] => Ok(processes.prints("Add b (2 hours ago)\n"))
     _ => Err(NotFound)
   }
 }
 
 test "a repository is read from what git writes" {
-  let read = process.answered(played) { read("shop") }
+  let read = processes.answered(played) { read("shop") }
   let expected = Repository { branch: "main", changed: 2, last: "Add b (2 hours ago)" }
   assert(read == Ok(expected))
   assert(line("shop", expected) == "shop: main, 2 changed, Add b (2 hours ago)")
 }
 
 test "a program without git says so" {
-  let read = process.answered(fn(_) Err(NotFound)) { read("shop") }
+  let read = processes.answered(fn(_) Err(NotFound)) { read("shop") }
   assert(read.map_err(fn(error) "${error}") == Err("there is no program `git`"))
 }

@@ -1,6 +1,6 @@
 // What is known about files, and links between them.
 
-import std/files with Files
+import std/system/files with Files
 import std/time with Time
 
 test "a link and what it leads to" {

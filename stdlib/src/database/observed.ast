@@ -6,8 +6,8 @@
 /// import std/database with Database, sql
 /// import std/database/observed
 /// import std/database/postgres
-/// import std/env with Env
 /// import std/observe/log
+/// import std/system/env with Env
 /// import std/time with duration
 ///
 /// fn main() {

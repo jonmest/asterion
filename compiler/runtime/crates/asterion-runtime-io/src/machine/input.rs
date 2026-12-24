@@ -1,12 +1,14 @@
-//! Standard input for `Console.read_line` and `Console.read_all` (PRG-11).
+//! Standard input for `Console.read_line`, `read_bytes`, and `read_secret` (PRG-11).
 
 use std::io::{self, ErrorKind};
+use std::mem;
 use std::sync::{Mutex, MutexGuard};
 
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_panics::failure;
-use asterion_runtime_values::{text, values};
+use asterion_runtime_values::{bytes, text, values};
 
+use super::terminal;
 use crate::reactor::{self, Waited, Work};
 use crate::results;
 
@@ -43,10 +45,22 @@ pub fn read_line() -> Pair {
     })
 }
 
-/// The rest of the input, as a `String`.
+/// The next bytes, at most `count` and none at the end, as an `Array[u8]`.
 #[must_use]
-pub fn read_all() -> Pair {
-    results::answer(taken(take_all), |bytes| decode(&bytes))
+pub fn read_bytes(count: u64) -> Pair {
+    let count = usize::try_from(count).unwrap_or(usize::MAX);
+    results::answer(taken(|input| take_bytes(input, count)), |bytes| {
+        bytes::array(&bytes)
+    })
+}
+
+/// `read_line` while the terminal does not show what is typed.
+#[must_use]
+pub fn read_secret() -> Pair {
+    let hidden = terminal::Hidden::start();
+    let line = read_line();
+    drop(hidden);
+    line
 }
 
 /// The state of standard input, even if another thread panicked while it was locked.
@@ -108,9 +122,16 @@ fn take_line(input: &mut Input) -> Option<Line> {
     })
 }
 
-/// All of the input, once it ended.
-fn take_all(input: &mut Input) -> Option<Vec<u8>> {
-    input.done.then(|| input.bytes.drain(..).collect())
+/// The next bytes of the input, or `None` if more have to be read first.
+fn take_bytes(input: &mut Input, count: usize) -> Option<Vec<u8>> {
+    if input.bytes.is_empty() && !input.done && count > 0 {
+        return None;
+    }
+    let count = count.min(input.bytes.len());
+    if count == input.bytes.len() {
+        return Some(mem::take(&mut input.bytes));
+    }
+    Some(input.bytes.drain(..count).collect())
 }
 
 /// Reads one more part of the input into the state, unless another thread did so since the state had

@@ -1,0 +1,10 @@
+/// Whether it helps to try again after a failure of `std/system/settings`. No module imports this one. A program
+/// gets it if it has both `std/system/settings` and `std/async`, so neither of the two brings the other along.
+
+import std/async with CanRetry
+import std/system/settings with SettingsError
+
+/// The program was not set up right, which has nothing to do with what it works on.
+impl CanRetry for SettingsError {
+  fn is_temporary(self) -> Bool { true }
+}

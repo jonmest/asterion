@@ -30,7 +30,7 @@ fn dev(folder: &Path, passed: &[&str]) -> Watch {
 /// A service at the address of its first argument, which answers with a word.
 fn service(word: &str) -> String {
     format!(
-        "import std/env with Env\nimport std/net/http with HttpServer, Route\n\n\
+        "import std/system/env with Env\nimport std/net/http with HttpServer, Route\n\n\
          fn main() {{\n  \
          defer print_line(\"{word} ends\")\n  \
          print_line(\"{word} starts\")\n  \
@@ -132,7 +132,7 @@ fn the_same_program_goes_on() {
 // [CMD-08]
 #[test]
 fn a_program_that_ends_is_started_again_by_the_next_change() {
-    let main = "import std/env with Env\n\n\
+    let main = "import std/system/env with Env\n\n\
                 fn main() -> Unit does Console, Env {\n  \
                 print_line(Env.args().join(\" and \"))\n  \
                 let input = Console.read_line()\n  \

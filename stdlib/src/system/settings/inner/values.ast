@@ -1,0 +1,133 @@
+/// What the values of all sources are, put together, and what a type of the program makes of them.
+
+import std/encoding with Shape, Value
+import std/encoding/inner/one_text with from_text
+import std/encoding/yaml
+import std/system/args/inner/words with dashed, listed
+
+/// A setting that one text can fill: the names of its field and of those around it, from the
+/// outside in, and what the field is read from.
+pub(pkg) type Setting = { at: Array[String], shape: Shape }
+
+/// Fields can be this deep in each other. A record can have a field of its own type.
+fn deepest() -> usize { 8 }
+
+/// The settings of a record at `at`, with those of the records in it.
+pub(pkg) fn fields_in(shape: Shape, at: Array[String]) -> Array[Setting] {
+  let inside = match shape {
+    Nullable(inside) => inside()
+    _ => shape
+  }
+  match inside {
+    Fields(fields) if at.len() < deepest() =>
+      fields().flat_map(fn(field) fields_in(field.1, at.push(field.0)))
+    _ if at.is_empty() => []
+    _ => [Setting { at, shape }]
+  }
+}
+
+/// The words in the names of a setting, with a `-` between them.
+pub(pkg) fn dashes(at: Array[String]) -> String {
+  at.map(dashed).join("-")
+}
+
+pub(pkg) fn unknown(name: local String, near: Option[String]) -> String {
+  let hint = match near {
+    Some(near) => ": did you mean `${near}`?"
+    None => ""
+  }
+  "there is no setting `${name}`${hint}"
+}
+
+pub(pkg) fn is_object(value: local Value) -> Bool {
+  match value {
+    Object(_) => true
+    _ => false
+  }
+}
+
+/// The value that a text stands for. A failure does not say what the text is, because it can be a
+/// secret.
+pub(pkg) fn value_of(text: String, shape: Shape) -> Result[Value, String] {
+  match shape {
+    Nullable(inside) if !text.is_empty() => value_of(text, inside())
+
+    Variants(variants, takes_others) if shape.is_a_name() => {
+      let names = variants().map(fn(variant) variant.0)
+      match names.find(fn(name) dashed(name) == dashed(text)) {
+        Some(name) => Ok(Text(name))
+        None if takes_others => Ok(Text(text))
+        None => Err("expected ${listed(names.map(dashed))}")
+      }
+    }
+
+    _ => from_text(text, shape, fn(text) {
+      yaml.parse(text).map_err(fn(error) {
+        let first = error.mistakes[0]
+        "this is not YAML, at line ${first.line.unwrap_or(1)}, column ${first.column.unwrap_or(1)}"
+      })
+    })
+  }
+}
+
+/// `value` with an empty object for each record that is missing, so that reading it names the fields
+/// that are missing.
+pub(pkg) fn with_records(value: Value, shape: Shape, depth: usize) -> Value {
+  match (value, shape) {
+    (Object(_), Fields(fields)) if depth < deepest() => fields().fold(value, fn(value, field) {
+      let (name, shape) = field
+      match (value.field(name), shape) {
+        (None, Fields(_)) | (Some(_), Fields(_)) | (Some(_), Nullable(_)) => {
+          let inside = match shape {
+            Nullable(inside) => inside()
+            _ => shape
+          }
+          let found = value.field(name).unwrap_or(Object([]))
+          merged(value, Object([(name, with_records(found, inside, depth + 1))]))
+        }
+        _ => value
+      }
+    })
+
+    _ => value
+  }
+}
+
+/// `old` with what `new` says. Objects are put together field by field.
+pub(pkg) fn merged(old: Value, new: Value) -> Value {
+  match (old, new) {
+    (Object(before), Object(after)) => Object(after.fold(before, fn(fields, field) {
+      let (name, value) = field
+      match fields.position(fn(other) other.0 == name) {
+        Some(position) => fields.set(position, (name, merged(fields[position].1, value)))
+        None => fields.push(field)
+      }
+    }))
+    _ => new
+  }
+}
+
+/// `origins` with `source` for each part of `value` that is not an object with fields.
+pub(pkg) fn origins_of(
+  value: Value,
+  source: String,
+  at: Array[String],
+  origins: Map[String, String],
+) -> Map[String, String] {
+  match value {
+    Object(fields) if !fields.is_empty() => fields.fold(origins, fn(origins, field) {
+      origins_of(field.1, source, at.push(field.0), origins)
+    })
+    _ => origins.insert(at.join("."), source)
+  }
+}
+
+/// The source of the value at `at`, or of the one around it.
+pub(pkg) fn origin_of(origins: Map[String, String], at: Array[String]) -> String {
+  let mut at = at
+  while !at.is_empty() {
+    if let Some(source) = origins.get(at.join(".")) { return source }
+    at = at.take(at.len() - 1)
+  }
+  "settings"
+}

@@ -14,7 +14,6 @@
 
 import std/core/decimal with Decimal
 import std/time with Date, Duration, LocalDateTime, Time, TimeOfDay
-import std/uuid with Uuid
 
 /// HTML. `html"..."` makes it, and `"${page}"` is its text.
 pub opaque type Html = { text: String } deriving (Eq, Debug)
@@ -78,8 +77,6 @@ impl ToHtml for Date { fn to_html(self) -> HtmlPart { Text("${self}") } }
 impl ToHtml for TimeOfDay { fn to_html(self) -> HtmlPart { Text("${self}") } }
 
 impl ToHtml for LocalDateTime { fn to_html(self) -> HtmlPart { Text("${self}") } }
-
-impl ToHtml for Uuid { fn to_html(self) -> HtmlPart { Text("${self}") } }
 
 /// `None` is nothing.
 impl[T: ToHtml] ToHtml for Option[T] {

@@ -1,4 +1,4 @@
-//! `Files.open`.
+//! `Files.open_file` and `Files.replace_file`.
 
 use std::fs::{File, OpenOptions};
 use std::io;
@@ -20,16 +20,30 @@ use crate::handles::{self, Handle};
 use crate::results;
 
 /// The position of the variant `Private` of `Mode`.
-const PRIVATE_MODE: u16 = 6;
+const PRIVATE_MODE: u16 = 5;
 
 /// Why a named pipe is not opened.
 const PIPE: &str = "it is a named pipe, which waits for another program";
 
-/// `Files.open(path, mode)`.
+/// `Files.open_file(path, mode)`.
 #[must_use]
 pub fn open(path: u64, mode: u64) -> Pair {
-    let path = text::string(path);
     let (mode, access) = mode_of(mode);
+    opened(text::string(path), mode, access)
+}
+
+/// `Files.replace_file(path, private)`.
+#[must_use]
+pub fn replace(path: u64, private: u64) -> Pair {
+    let access = if private == 0 {
+        Access::Usual
+    } else {
+        Access::Private
+    };
+    opened(text::string(path), Mode::Replace, access)
+}
+
+fn opened(path: String, mode: Mode, access: Access) -> Pair {
     problems::wait(
         move || open_file(path, mode, access),
         |file| {
@@ -57,8 +71,7 @@ fn mode_of(mut value: u64) -> (Mode, Access) {
         Some(1) => Mode::Write,
         Some(2) => Mode::Append,
         Some(3) => Mode::CreateNew,
-        Some(4) => Mode::Replace,
-        Some(5) => Mode::ReadWrite,
+        Some(4) => Mode::ReadWrite,
         Some(_) | None => Mode::Read,
     };
     (mode, access)

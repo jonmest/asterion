@@ -1,0 +1,8 @@
+/// Whether it helps to try again after a failure of `std/system/tar`. No module imports this one. A program
+/// gets it if it has both `std/system/tar` and `std/async`, so neither of the two brings the other along.
+
+import std/async with CanRetry
+import std/system/tar with TarError
+
+/// The same bytes are wrong at every try.
+impl CanRetry for TarError {}

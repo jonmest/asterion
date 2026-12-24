@@ -6,12 +6,11 @@
 /// then gives `hello Ada`. Everything but `main` is the same as without TLS, as in
 /// `examples/web_server`, so the test needs no certificate.
 
-import std/console with Console
-import std/env with Env
-import std/files with Files
 import std/net/http with HttpServer, HttpStream, Request, Route, Tls
 import std/net/http/around
 import std/net/http/static
+import std/system/env with Env
+import std/system/files with Files
 
 /// The greeting.
 pub fn hello[E]() -> Array[Route[E]] {

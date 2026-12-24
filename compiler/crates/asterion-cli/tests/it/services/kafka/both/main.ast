@@ -2,8 +2,8 @@
 //! three partitions and no messages yet. Both have to print the same.
 
 import std/async with Async, CanRetry
-import std/env with Env
 import std/net/kafka with Kafka, KafkaError, Message, Received
+import std/system/env with Env
 import std/time with Clock, duration
 
 type WorkError = Away | Wrong deriving (Eq, Debug)

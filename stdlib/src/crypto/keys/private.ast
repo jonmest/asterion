@@ -7,7 +7,7 @@ import std/crypto/keys/kind as kinds with KeyKind, Scheme
 import std/crypto/keys/pem
 import std/crypto/keys/public with PublicKey
 import std/crypto/sealing
-import std/random with Random
+import std/system/random with Random
 
 extern "intrinsic" {
   fn crypto_public_key(kind: local String, private: local Array[u8]) -> Option[Array[u8]] does ()

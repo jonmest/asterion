@@ -232,7 +232,7 @@ let Some(user) = find(id) else { Fail.raise(NoUser) }
   Duration.seconds(5)          // fine: `seconds` gives a `Duration`
   Time.seconds(5)              // error: it neither takes nor gives a `Time`
   Files.read_text(path)        // fine: `read_text` has the effect `Files`
-  StandardError.print("40%")   // error: `print` of the module has the effect `Console`
+  Random.print("40%")          // error: `print` has the effect `Console`
   ```
 - **[EXP-62]** **What gives something with an effect:** After the name of an effect, a function counts as well if the effect is in the type of what it gives. `Files.lines(path)` gives a `Stream[String, (Files, Fail[FileError])]` (`[PRG-120]`). It does nothing with files itself, but whoever reads the lines does, so the call begins with `Files` as every other one that is about files.
 - **[EXP-41]** To call a function stored in a record field, put the field access in parentheses: `(button.on_click)(event)`.

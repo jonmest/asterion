@@ -11,7 +11,7 @@ import std/time with Clock, Duration
 import std/dynamo
 import std/net/http with Client, Http, HttpError, HttpServer, Request, Route
 import std/net/tcp
-import std/random with Random
+import std/system/random with Random
 
 type Item = { id: String }
   deriving (ToAttribute)
