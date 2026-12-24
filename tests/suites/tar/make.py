@@ -1,5 +1,5 @@
 """Writes made/: tar files that GNU tar and Python made, and files that are broken or that want to do
-harm, and go/list.json with what Go reads in its own files. made/list.json has what `extract` leaves
+harm, and go.json with what Go reads in its own files. made/list.json has what `extract` leaves
 in a folder for each: the text of a file, `-> path` for a link, or null for a folder. null in place of
 all means that the whole has to be refused. Needs GNU tar, Python 3.12, and Go."""
 
@@ -129,4 +129,4 @@ add("records-many.tar", with_records(b"1048580 path=" + b"a" * 1048566 + b"\n"),
 (made / "list.json").write_text(json.dumps(right, ensure_ascii=False, indent=1) + "\n")
 files = sorted((here / "go/testdata").glob("*.tar"))
 found = subprocess.run(["go", "run", here / "oracle.go", *files], capture_output=True, check=True).stdout
-(here / "go/list.json").write_bytes(found)
+(here / "go.json").write_bytes(found)

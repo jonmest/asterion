@@ -358,10 +358,10 @@ It also needs a file `guests_page/index.html`. Copy [the one of the example](../
 ```ml
 /// The service: keeps the names while it runs, and sends the files of the page.
 
-import std/system/env with Env
 import std/http
 import std/http/route
 import std/remote
+import std/system/env with Env
 
 import guests_api with Guests
 

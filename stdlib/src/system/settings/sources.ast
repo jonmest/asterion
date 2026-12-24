@@ -10,8 +10,8 @@ import std/encoding/yaml
 import std/system/env as environment with Env
 import std/system/files with FileError, Files
 import std/system/settings/inner/values with
-  Setting, dashes, fields_in, is_object, merged, origin_of, origins_of, unknown,
-  value_of, with_records
+  Setting, dashes, fields_in, is_object, merged, origin_of, origins_of, unknown, value_of,
+  with_records
 import std/system/settings/problem with SettingsError, SettingsProblem
 
 /// The sources so far, for a record of type `T`.
@@ -298,11 +298,7 @@ fn told[T](settings: Settings[T], whole: Value, mistake: Mistake) -> Option[Sett
 }
 
 /// Notes in which line of a file each mistake is.
-fn with_lines[T](
-  settings: Settings[T],
-  source: String,
-  error: Option[DecodeError],
-) -> Settings[T] {
+fn with_lines[T](settings: Settings[T], source: String, error: Option[DecodeError]) -> Settings[T] {
   let mistakes = error.map(fn(error) error.mistakes).unwrap_or([])
   let lines = mistakes.fold(settings.lines, fn(lines, mistake) match line_of(mistake) {
     Some(line) => lines.insert((source, mistake.path), line)

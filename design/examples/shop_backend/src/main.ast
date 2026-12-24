@@ -1,10 +1,10 @@
 import std/async with Async
-import std/system/env with Env, EnvError
 import std/foreign with IO
 import std/http with ServerError
 import std/http/route
 import std/log
 import std/net with Net
+import std/system/env with Env, EnvError
 import std/system/random with Random
 
 import adapters/api

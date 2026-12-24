@@ -1,7 +1,7 @@
 //! Tar files that this module writes and reads. The suite `tar` has those of other programs.
 
-import std/encoding/compress with CompressError
 import std/core/stream with Stream, Writer
+import std/encoding/compress with CompressError
 import std/system/files with FileError, Files
 import std/system/tar with TarEntry, TarError
 import std/testing with assert_panics

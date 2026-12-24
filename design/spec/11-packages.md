@@ -96,7 +96,7 @@
     | `std/system/args` | `native` |
     | `std/system/args/inner/completion` | `native` |
     | `std/system/args/inner/found` | `native` |
-    | `std/system/args/inner/help` | `native` |
+    | `std/system/args/inner/help_text` | `native` |
     | `std/system/args/inner/level` | `native` |
     | `std/system/args/inner/words` | `native` |
     | `std/system/args/program` | `native` |
@@ -105,7 +105,8 @@
     | `std/system/args/values` | `native` |
     | `std/system/env` | `native` |
     | `std/system/files` | `native` |
-    | `std/system/files/checked` | `native` |
+    | `std/system/files/checking` | `native` |
+    | `std/system/files/effect` | `native` |
     | `std/system/files/file` | `native` |
     | `std/system/files/folders` | `native` |
     | `std/system/files/in_memory` | `native` |
@@ -121,6 +122,8 @@
     | `std/system/processes/problem` | `native` |
     | `std/system/processes/running` | `native` |
     | `std/system/settings` | `native` |
+    | `std/system/settings/inner/values` | `native` |
+    | `std/system/settings/sources` | `native` |
     | `std/system/tar` | `native` |
     | `std/system/tar/entry` | `native` |
     | `std/system/tar/inner/blocks` | `native` |
@@ -130,7 +133,6 @@
     | `std/system/zip` | `native` |
     | `std/system/zip/entry` | `native` |
     | `std/system/zip/inner/list` | `native` |
-    | `std/system/zip/inner/number` | `native` |
     | `std/system/zip/inner/state` | `native` |
     | `std/system/zip/inner/unpacking` | `native` |
     | `std/system/zip/reading` | `native` |

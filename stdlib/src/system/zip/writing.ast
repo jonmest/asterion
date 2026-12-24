@@ -1,7 +1,7 @@
 /// Writing zip files: the type `ZipWriter` of `std/system/zip`.
 
-import std/encoding/compress
 import std/core/stream with Stream, Writer
+import std/encoding/compress
 import std/map with Map
 import std/system/files with FileError, Files
 import std/system/paths
@@ -165,6 +165,7 @@ fn begin_stream[E](
   let head = begin(archive, name, changed, is_executable)?
   let sizes = Sizes { size: 0, packed_size: 0, crc: 0, method: 8 }
   give(archive, local_head(head, sizes, true))
+
   Packing {
     head,
     worker: compress.packer(Deflate),

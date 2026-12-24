@@ -55,7 +55,7 @@ fn changed(entries: &Value, key: &str, value: &str) -> Value {
 
 /// The files of Go. We read no files with holes.
 fn of_go() -> Vec<Case> {
-    let cases = list("tar/go/list.json").into_iter().map(|(name, entries)| {
+    let cases = list("tar/go.json").into_iter().map(|(name, entries)| {
         let bytes = upstream::bytes(&format!("tar/go/{name}"));
         let right = match (name.as_str(), &entries) {
             (_, Value::String(_)) => Right::Refused,

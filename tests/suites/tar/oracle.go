@@ -1,5 +1,5 @@
 // Writes what the tar package of Go reads in the files that it is given, as JSON: the source of
-// list.json. A file that it refuses is null.
+// go.json. A file that it refuses is null.
 package main
 
 import (

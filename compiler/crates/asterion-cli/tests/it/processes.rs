@@ -54,7 +54,7 @@ an argument: 72 e9
 cancelled: true, soon: true
 "#;
 
-// [PRG-60] [PRG-162] [PRG-163] [PRG-12]
+// [PRG-60], [PRG-162], [PRG-163], [PRG-12]
 #[test]
 fn a_program_runs_others_and_talks_with_them() {
     let folder = commands::package("processes_ways", include_str!("processes/ways.ast"));

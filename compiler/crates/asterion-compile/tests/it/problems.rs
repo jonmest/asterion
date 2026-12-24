@@ -1098,7 +1098,7 @@ fn functions_of_other_languages_say_which_one_does_it_here() {
 // [EXP-04], [EFF-39]
 #[test]
 fn a_clause_for_one_value_of_an_argument_says_to_use_match() {
-    let notes = notes("handle print_line(1) { Console.print_line(\"1\") => resume(()) }");
+    let notes = notes("handle print_line(1) { Console.write(\"1\") => resume(()) }");
     assert!(
         notes.join("\n").contains("look at it with `match`"),
         "{notes:?}"

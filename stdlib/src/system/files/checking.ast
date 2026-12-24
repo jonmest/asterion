@@ -1,7 +1,7 @@
 /// Looking at each use of a file before it happens: `files.checked` and `files.only_reading`.
 
 import std/map with Map
-import std/system/files/effect with Files, OpenFile, FileWalk, number_of_file, number_of_walk
+import std/system/files/effect with FileWalk, Files, OpenFile, number_of_file, number_of_walk
 import std/system/files/kinds with FileEntry, FileError, FileProblem, FileUse
 import std/system/paths
 

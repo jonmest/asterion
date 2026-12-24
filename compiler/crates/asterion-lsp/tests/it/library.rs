@@ -222,7 +222,11 @@ fn a_file_uses_what_another_changed_file_of_the_library_has() {
     );
     let user = format!(
         "{}\nfn uses_added() -> String {{ paths.added() }}\n",
-        with("std/log", "import std/", "import std/system/paths\nimport std/")
+        with(
+            "std/log",
+            "import std/",
+            "import std/system/paths\nimport std/"
+        )
     );
     let messages = [
         open(WORK, "paths.ast", &added),

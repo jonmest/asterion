@@ -244,7 +244,7 @@ const NAMING: [(&str, &str); 5] = [
         "import std/encoding with Encode",
     ),
     (
-        "import std / paths\n\nfn text() -> String { paths.nme(\"a/b\") }",
+        "import std / system / paths\n\nfn text() -> String { paths.nme(\"a/b\") }",
         "`name`",
     ),
 ];

@@ -1,3 +1,6 @@
+# https://github.com/golang/go, src/archive/tar/testdata
+# version 1.24.5
+911f8f5782931320f5b8d1160a76365b83aea6447ee6c04fa6d5591467db9dad  LICENSE
 97b7612d21901a62cb80af3b976878da051b512f0a8018c16931ffd6e176067b  testdata/file-and-dir.tar
 675b784cae33a0a4856b66b1752a3892455b983f505d3e27505b07a525d61055  testdata/gnu-incremental.tar
 146a47c77ea4b77dff0d94403a80e6164629262d66ec56d8dbad0195174c8a47  testdata/gnu-long-nul.tar

@@ -319,7 +319,6 @@ std/page/screen: it begins without an example
 std/page/screen: it is in none of the folders of the library
 std/page/session.Change: another module has a type of this name
 std/page/session.Session: another module has a type of this name
-std/page/session.Watch: another module has a type of this name
 std/page/session: another module ends with the same word
 std/page/session: it begins without an example
 std/page/session: it is in none of the folders of the library

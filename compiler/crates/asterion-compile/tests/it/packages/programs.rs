@@ -328,9 +328,9 @@ fn forall_is_only_for_tests() {
 #[test]
 fn a_program_cannot_take_random_values_from_a_seed() {
     let problems = |file: &str, code: &str| {
-        problems(&format!(
+        program::problems(&compile(&format!(
             "//! package: shop\n//! file: {file}\nimport std/system/random with Random\n\n{code}\n"
-        ))
+        )))
     };
     let key = "fn key() -> Array[u8] { random.seeded(7) { Random.bytes(32) } }";
     assert_eq!(
