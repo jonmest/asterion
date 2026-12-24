@@ -43,7 +43,8 @@ pub fn with_cookie(response: Response, cookie: Cookie) -> Response {
   response.add_header("set-cookie", text_of(cookie))
 }
 
-/// The answer that lets the browser forget a cookie of every path of this host.
+/// The answer that lets the browser forget a cookie of this host with the path `/`, which `Cookie.new` gives it. One with
+/// another path or a domain needs the same in a cookie that `lives` for no time.
 /// also: delete_cookie, clear_cookie
 pub fn without_cookie(response: Response, name: String) -> Response {
   response.with_cookie(Cookie.new(name, "", lives: Some(Duration.seconds(0))))
