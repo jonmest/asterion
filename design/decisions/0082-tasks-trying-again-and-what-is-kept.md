@@ -40,7 +40,7 @@ The price is that a program waits for a person, or for a consumer that comes bac
 ## A question ends with the scope of its inbox
 `inbox.ask(...)` waits for a channel that another task answers. The first form made this channel in a scope of its own, so a task that asked from outside waited forever when the scope of the inbox had ended, with the question in it. Now the channel is in the scope of the inbox, and `ask` gives `None` when that scope ends. A task that takes a question and forgets it, while its scope goes on, still leaves the one who asked waiting: to see that, the compiler has to know when an answer goes away unused (`design/later/tasks.md`).
 
-A scope that goes on for as long as a service forgets a channel that is over. It kept all of them before, and grew with each request that made one. The native target knows when nothing refers to a channel any more. JavaScript does not, so there it is over when it is closed and empty: whoever makes a channel in the scope of a whole service closes it.
+A scope that goes on for as long as a service forgets a channel that is over. It kept all of them before, and grew with each request that made one. The native target knows when nothing refers to a channel any more. JavaScript does not, so there it is over when it is closed and empty: whoever makes a channel in the scope of a whole service closes it. The scope does not know its publishers at all, only the channels of those who subscribed, so one for each room of a chat goes away with the last one who has it.
 
 ## `Rate` and `Cache` are values
 They are made where the program starts, and passed to who needs them, as a lock is. **They need no scope**, other than in the design: nothing in them is a task. The time comes from the clock that never goes back.

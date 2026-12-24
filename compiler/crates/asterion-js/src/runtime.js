@@ -3262,7 +3262,7 @@ const $ = (() => {
         channel.count += 1;
         channel.senders.delete(sender);
         wakeWith(channel, sender, true);
-      } else if (channel.closed && channel.count === 0 && channel.whenOver !== null) {
+      } else if (channel.closed && channel.count === 0) {
         channel.whenOver();
       }
       return { value: { tag: "Some", _0: value } };
@@ -3280,7 +3280,7 @@ const $ = (() => {
     if (channel.closed) return;
     channel.closed = true;
     if (channel.whenClosed !== null) channel.whenClosed();
-    if (channel.count === 0 && channel.whenOver !== null) channel.whenOver();
+    if (channel.count === 0) channel.whenOver();
     const receivers = [...channel.receivers.keys()];
     channel.receivers.clear();
     for (const receiver of receivers) wakeWith(channel, receiver, { tag: "None" });
@@ -3289,11 +3289,13 @@ const $ = (() => {
     for (const sender of senders) wakeWith(channel, sender, false);
   };
 
-  // A channel of no scope. Its owner says with `whenClosed` what happens when it is closed, and
-  // drops it with `dropChannel` when the owner ends.
-  const makeChannel = (scheduler, capacity) => {
+  const asyncChannel = (scope, capacity) => {
+    if (capacity < 1) panic("a channel needs room for at least one value");
+    if (scope.closed) panic("the scope has already ended");
+    const { scheduler } = scope;
     scheduler.channels = (scheduler.channels ?? 0) + 1;
-    return {
+    const finish = () => dropChannel(channel);
+    const channel = {
       scheduler,
       number: scheduler.channels,
       capacity,
@@ -3304,10 +3306,13 @@ const $ = (() => {
       closed: false,
       dropped: false,
       whenClosed: null,
-      // What runs when it is closed and empty.
-      whenOver: null,
-      scope: null,
+      // What runs when it is closed and empty: a scope can go on for long, and forgets it.
+      whenOver: () => scope.finishers.delete(finish),
+      scope,
     };
+    scope.finishers ??= new Set();
+    scope.finishers.add(finish);
+    return channel;
   };
 
   // Closes the channel and drops the values in it, as the end of its scope does.
@@ -3316,19 +3321,6 @@ const $ = (() => {
     channel.dropped = true;
     channel.values = makeQueue();
     channel.count = 0;
-  };
-
-  const asyncChannel = (scope, capacity) => {
-    if (capacity < 1) panic("a channel needs room for at least one value");
-    if (scope.closed) panic("the scope has already ended");
-    const channel = makeChannel(scope.scheduler, capacity);
-    channel.scope = scope;
-    const finish = () => dropChannel(channel);
-    scope.finishers ??= new Set();
-    scope.finishers.add(finish);
-    // A scope can go on for long, and forgets a channel that is over.
-    channel.whenOver = () => scope.finishers.delete(finish);
-    return channel;
   };
 
   function* asyncSend(channel, value) {
@@ -3369,26 +3361,20 @@ const $ = (() => {
   const asyncAnswer = (channel) => (channel.scope.closed ? channel : asyncChannel(channel.scope, 1));
 
   // A publisher keeps the channels of its subscribers in the order in which they came. A channel
-  // leaves the publisher as soon as it is closed, by its subscriber or by `publish`, so a
-  // subscriber that leaves keeps nothing in the publisher or its scope. When the scope of the
-  // publisher ends, it drops the channels that are left.
+  // leaves the publisher and the scope as soon as it is closed, by its subscriber, by `publish`, or by
+  // the end of the scope, also if there are values in it that nobody receives any more. The scope does
+  // not know the publisher itself, which would stay in there.
   const asyncPublisher = (scope) => {
     if (scope.closed) panic("the scope has already ended");
-    const publisher = { scope, subscribers: new Set() };
-    scope.finishers ??= new Set();
-    scope.finishers.add(() => {
-      for (const channel of [...publisher.subscribers]) dropChannel(channel);
-    });
-    return publisher;
+    return { scope, subscribers: new Set() };
   };
 
   const asyncSubscribe = (publisher, capacity) => {
-    const { scope } = publisher;
-    if (capacity < 1) panic("a channel needs room for at least one value");
-    if (scope.closed) panic("the scope has already ended");
-    const channel = makeChannel(scope.scheduler, capacity);
-    channel.scope = scope;
-    channel.whenClosed = () => publisher.subscribers.delete(channel);
+    const channel = asyncChannel(publisher.scope, capacity);
+    channel.whenClosed = () => {
+      publisher.subscribers.delete(channel);
+      channel.whenOver();
+    };
     publisher.subscribers.add(channel);
     return channel;
   };
