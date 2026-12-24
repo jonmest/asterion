@@ -180,7 +180,7 @@ fn map_values[K, V, B, E](map: local Map[K, V], change: fn(V) -> B does E) -> Ma
 
 /// The entries of both maps. If both have a key, the value of `other` counts.
 ///
-/// Also known as `union`, `extend`, `concat`, `plus`.
+/// Also known as `union`, `extend`, `concat`, `plus`, `put_all`.
 fn merge[K: Ord, V](map: Map[K, V], other: Map[K, V]) -> Map[K, V]
 
 /// The entries of both maps, with `combine(mine, theirs)` for a key that both have.
@@ -911,6 +911,7 @@ pub trait Iter {
   fn fold[R, E](local self, start: R, combine: fn(R, Self.Item) -> R does E) -> R does E
 
   /// The first element for which `condition` is true, or `None` if none fits.
+  /// also: detect
   ///
   /// ```ml
   /// assert([3, 8, 9].find(fn(number) number > 5) == Some(8))
@@ -2521,7 +2522,7 @@ fn byte_len(text: local String) -> usize
 
 /// How many characters the text has. It counts them each time.
 ///
-/// Also known as `len`, `length`, `size`, `count`, `char_count`.
+/// Also known as `len`, `length`, `size`, `char_count`.
 fn char_len(text: local String) -> usize
 
 /// Whether the text has no characters.
