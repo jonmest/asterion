@@ -1,5 +1,5 @@
 import std/async with Async
-import std/database/redis with Redis, RedisCommand, RedisError, cmd
+import std/database/redis with Redis, RedisCommand, RedisError, Reply, cmd
 import std/time with Clock, Duration, Time
 
 /// Runs `body` with a server in memory, in a time that goes on when it sleeps.
@@ -23,6 +23,38 @@ test "a value in memory ends with the time of the simulation" {
     (before, left, after)
   }
   assert(seen == (Some("Ada"), Some(Duration.seconds(1)), None))
+}
+
+test "an end that no time can have is a refusal and no panic" {
+  let far = "9223372036854775807"
+  let (texts, left) = in_memory {
+    Redis.set("session", "Ada")?
+
+    let texts = [
+      cmd"set session a ex ${far}",
+      cmd"set session a exat ${far}",
+      cmd"expire session ${far}",
+      cmd"expire session -9223372036854775808",
+      cmd"pexpire session ${far}",
+    ].map(fn(command) {
+      let answer: Result[Reply, RedisError] = Redis.ask(command)
+      "${answer.err().debug()}".contains("invalid expire time")
+    })
+
+    Redis.set(
+      "session",
+      "Ada",
+      expires: After(Duration.micros(9223372036854775807)),
+    )?
+
+    let is_there = Redis.contains("session")?
+
+    // An end before now takes the key away.
+    let _ = Redis.expire("session", At(Time.from_unix_millis(-1)))?
+    (texts, (is_there, Redis.contains("session")?))
+  }
+
+  assert(texts == [true, true, true, true, true] && left == (true, false))
 }
 
 test "a server in memory says which command it does not know" {
