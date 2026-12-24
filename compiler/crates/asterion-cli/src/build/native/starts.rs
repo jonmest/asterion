@@ -161,7 +161,7 @@ fn needed_by(body: &Body, library: &Library) -> Start {
     let is_full = |function| {
         matches!(
             function,
-            BuiltIn::Compress(_) | BuiltIn::Regex(_) | BuiltIn::Sqlite(_)
+            BuiltIn::Compress(_) | BuiltIn::Regex(_) | BuiltIn::Sqlite(_) | BuiltIn::WithSystem
         )
     };
     let least = if calls(body, is_full) || makes_keys(body, library) {

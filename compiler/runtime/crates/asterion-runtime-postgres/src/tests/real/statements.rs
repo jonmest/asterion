@@ -15,9 +15,9 @@ fn a_table_that_changes_between_two_statements_is_no_failure() {
         schema.run("insert into notes values (1, 'a')");
         let one = || schema.run("select * from notes").remove(0);
         assert_eq!(one(), [Value::Whole(1), text("a")]);
-        schema.run("alter table notes add column at interval default '1 day'");
+        schema.run("alter table notes add column at inet default '10.0.0.1'");
         assert_eq!(one(), [Value::Whole(1), text("a"), Value::Unread]);
-        assert_eq!(one(), [Value::Whole(1), text("a"), text("1 day")]);
+        assert_eq!(one(), [Value::Whole(1), text("a"), text("10.0.0.1")]);
         schema.run("alter table notes drop column at");
         assert_eq!(one(), [Value::Whole(1), text("a")]);
         // The type of a value changes too, and the next value only fits the new one.
@@ -33,7 +33,7 @@ fn a_table_that_changes_between_two_statements_is_no_failure() {
         add(Value::Whole(5_000_000_000)).unwrap();
         // The same in a transaction, where a failure would end it.
         wait(async {
-            let transaction = Arc::clone(&schema.pool).begin(Isolation::AsSet).await?;
+            let transaction = Arc::clone(&schema.pool).begin(Isolation::Standard).await?;
             let run = |text: &str| Arc::clone(&transaction).run(statement(text, vec![]));
             run("select * from notes").await?;
             run("alter table notes add column again int").await?;

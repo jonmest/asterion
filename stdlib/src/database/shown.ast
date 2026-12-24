@@ -1,0 +1,30 @@
+/// What `observed.logged`, `observed.measured`, and `observed.traced` show of a statement.
+
+import std/time with Duration
+
+/// The milliseconds of a time, with what is smaller after the point.
+pub(pkg) fn millis(duration: Duration) -> f64 {
+  duration.to_micros().to_f64() / 1000.0
+}
+
+/// A text that fits into a line of a log.
+pub(pkg) fn shortened(text: String) -> String {
+  let words = text.words().join(" ")
+  if words.byte_len() <= 1000 { words } else { "${words.take(1000)}.." }
+}
+
+/// What a statement does, by its first word.
+pub(pkg) fn kind_of(text: String) -> String {
+  let mut rest = text.trim_start()
+  while rest.starts_with("--") {
+    rest = rest
+      .split_once("\n")
+      .map(fn(parts) parts.1)
+      .unwrap_or("")
+      .trim_start()
+  }
+
+  let first = rest.take(7).to_lower()
+  let kinds = ["select", "insert", "update", "delete"]
+  kinds.find(fn(kind) first.starts_with(kind)).unwrap_or("other")
+}

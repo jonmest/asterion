@@ -1,4 +1,4 @@
-//! The real `Net` handler on TCP connections.
+//! The real `Tcp` handler on TCP connections.
 
 use std::fs;
 use std::io::{BufRead, BufReader, ErrorKind, Read, Write};

@@ -7,7 +7,7 @@ use std::path::{Path, PathBuf};
 use crate::files::folder;
 
 /// The traits for one value in a format, on a command line, and in a database.
-const PLACES: [&str; 5] = ["Encode", "Decode", "Arguments", "FromColumn", "ToPart"];
+const PLACES: [&str; 5] = ["Encode", "Decode", "Arguments", "FromColumn", "ToSql"];
 
 /// A type that lacks some of the traits, and why.
 struct Hole {
@@ -16,15 +16,15 @@ struct Hole {
     why: &'static str,
 }
 
-const HOLES: [Hole; 8] = [
+const HOLES: [Hole; 7] = [
     Hole {
-        ty: "Duration",
-        lacks: &["FromColumn", "ToPart"],
-        why: "Postgres has `interval` for it, whose months have no fixed length",
+        ty: "ColumnValue",
+        lacks: &["Encode", "Decode", "Arguments", "FromColumn"],
+        why: "it is what a handler of a database gives, and a program reads into a type",
     },
     Hole {
         ty: "Key",
-        lacks: &["Encode", "Arguments", "FromColumn", "ToPart"],
+        lacks: &["Encode", "Arguments", "FromColumn", "ToSql"],
         why: "a service reads its secret from its settings, and `key_to_text` writes one on purpose",
     },
     Hole {
@@ -34,30 +34,24 @@ const HOLES: [Hole; 8] = [
     },
     Hole {
         ty: "Unit",
-        lacks: &["Arguments", "FromColumn", "ToPart"],
+        lacks: &["Arguments", "FromColumn", "ToSql"],
         why: "it has no text",
     },
     Hole {
         ty: "Url",
-        lacks: &["Arguments", "FromColumn", "ToPart"],
+        lacks: &["Arguments", "FromColumn", "ToSql"],
         why: "pages use it, and the modules of the traits are for native programs or large; a \
               record keeps the text, and `url.parse` reads it",
     },
     Hole {
         ty: "Number",
-        lacks: &["Arguments", "FromColumn", "ToPart"],
+        lacks: &["Arguments", "FromColumn", "ToSql"],
         why: "it is a part of a `Value`, and a program reads into a type for numbers",
     },
     Hole {
         ty: "Value",
-        lacks: &["Arguments", "FromColumn"],
-        why: "there are two of this name: that of a database is no value of the program, and that of \
-              `std/encoding` is `encoding.Value` where a database reads it",
-    },
-    Hole {
-        ty: "encoding.Value",
-        lacks: &["Encode", "Decode", "Arguments"],
-        why: "it is not one value but many, and its traits are where it is declared",
+        lacks: &["Arguments"],
+        why: "it is not one value but many",
     },
 ];
 

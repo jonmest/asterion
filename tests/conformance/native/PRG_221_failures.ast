@@ -1,0 +1,75 @@
+import std/database with Constraint, Database, DatabaseError, sql
+import std/database/sqlite
+
+fn tables() -> Unit does Database, Fail[DatabaseError] {
+  Database.execute(sql"create table shops (id integer primary key, name text not null, city text unique, size integer constraint not_small check (size > 1))")?
+  Database.execute(sql"create table orders (shop integer not null references shops (id))")?
+}
+
+/// The rule that a statement breaks, with its name and its table.
+fn broken(result: Result[Unit, DatabaseError]) -> (Option[Constraint], String, String) {
+  match result {
+    Err(Violated { constraint, name, table, .. }) => (Some(constraint), name, table)
+    other => (None, other.debug(), "")
+  }
+}
+
+test "a rule that is broken has its kind, its name, and its table" {
+  with sqlite.in_memory
+  tables()?
+  Database.execute(sql"insert into shops values (1, 'a', 'Oslo', 2)")?
+
+  let add = fn(name: Option[String], city: String, size: i32) {
+    broken(
+      Database.execute(sql"insert into shops (name, city, size) values (${name}, ${city}, ${size})"),
+    )
+  }
+
+  assert(add(None, "Rome", 2) == (Some(NotNull), "name", "shops"))
+  assert(add(Some("b"), "Oslo", 2) == (Some(Unique), "shops_city_key", "shops"))
+  assert(add(Some("b"), "Rome", 1) == (Some(Check), "not_small", ""))
+
+  let order = broken(Database.execute(sql"insert into orders values (9)"))
+  assert(order == (Some(ForeignKey), "", ""))
+}
+
+test "what the database refuses has its code, and no message has a value" {
+  with sqlite.in_memory
+  tables()?
+
+  match Database.execute(sql"insert into shop values (${"secret"})") {
+    Err(Rejected { code, message }) =>
+      assert(code == "SQLITE_ERROR" && message == "no such table: shop")
+    other => panic(other.debug())
+  }
+
+  match Database.execute(sql"insert into shops (name, size) values ('a', ${"secret"})") {
+    Err(error) => assert(!"${error}".contains("secret"))
+    Ok(_) => panic("text went into a column of numbers")
+  }
+
+  match Database.execute(sql"select ${1}, '${2}'") {
+    Err(BadValue(message)) => assert(message.contains("cannot stand inside of quotes"))
+    other => panic(other.debug())
+  }
+}
+
+test "a failure is a sentence for a person" {
+  let shown = [
+    "${DatabaseError.NotConnected("refused")}",
+    "${DatabaseError.Conflict("two at once")}",
+    "${DatabaseError.Rejected { code: "42P01", message: "no table" }}",
+    "${DatabaseError.BadColumn { column: "id", problem: "it is null" }}",
+    "${DatabaseError.TooLarge { most_bytes: 268435456 }}",
+    "${DatabaseError.BadMigration { name: "1-shops", problem: "has no statement" }}",
+  ]
+
+  assert(shown == [
+    "no connection to the database: refused",
+    "another transaction was in the way: two at once",
+    "no table (42P01)",
+    "the column `id`: it is null",
+    "the rows take more than 256 MiB of memory: `limit` asks for fewer, and `Database.query_stream` reads any number",
+    "the migration `1-shops` has no statement",
+  ])
+}

@@ -3,12 +3,14 @@
 
 import std/async with Async
 import std/crypto
-import std/database with Column, Database, DatabaseError, Query, Rows
+import std/database with Database, DatabaseError, Query
+import std/database/driver with Rows
+import std/database/observed as queries
+import std/database/postgres
 import std/log with Entry, Log
 import std/metrics with Counter, Metrics
 import std/net/http with Http, HttpServer, Refusal, Request, Response, Route
 import std/net/http/observed
-import std/postgres
 import std/random with Random
 import std/redis with Redis, RedisError
 import std/redis/memory
@@ -129,10 +131,8 @@ fn main() {
   with postgres.connect(config.database_url.reveal())?
   with redis.connect(config.redis_url.reveal())?
 
-  for name in Database.migrate(tables.migrations())? {
-    Console.print_line("applied `${name}`")
-  }
-
+  with queries.logged
+  Database.migrate(tables.migrations())?
   Console.print_line("the service is at http://${config.address}")
   HttpServer.serve(config.address, service(settings))?
 }
@@ -140,8 +140,9 @@ fn main() {
 /// Answers as a database would that has 10 of each item and no order.
 fn small_database(query: Query) -> Rows does Fail[DatabaseError] {
   if query.text().starts_with("insert into orders ") {
-    database.rows([Column { name: "id", kind: "int8" }], [[Whole(7)]])
-  } else if query.text().starts_with("update stock") && query.values().first() == Some(Whole(11)) {
+    driver.rows(["id"], [[Integer(7)]])
+  } else if query.text().starts_with("update stock")
+    && query.values().first() == Some(Integer(11)) {
     Fail.raise(DatabaseError.Violated {
       constraint: Check,
       name: "enough_stock",
@@ -149,7 +150,7 @@ fn small_database(query: Query) -> Rows does Fail[DatabaseError] {
       message: "too few",
     })
   } else {
-    database.rows([], [])
+    driver.rows([], [])
   }
 }
 
@@ -159,15 +160,13 @@ fn answered(requests: Array[Request]) -> (Array[Response], Array[Entry]) {
   let key = crypto.key_from_bytes(Array.repeat(7, 32)).expect("a key has 32 bytes")
   let run = fn() {
     with memory.keep
-    with database.answered(small_database)
+    with driver.answered(small_database)
     with metrics.in_memory
     with trace.ignored
 
     let mut cookie = ""
     requests.map(fn(request) {
-      let request = request
-        .with_header("content-type", "application/json")
-        .with_header("cookie", cookie)
+      let request = request.with_header("cookie", cookie)
 
       let response = match http.answer(orders_routes(session.settings(key)), request) {
         Ok(response) => response
@@ -202,11 +201,11 @@ fn text(response: Response) -> String {
 fn ordered(order: String) -> (Response, Array[Entry]) {
   let sign_in = Request.new(Post, "/sessions").with_body(
     "{\"customer\":\"Ada\"}".to_bytes(),
-    "text/plain; charset=utf-8",
+    "application/json",
   )
   let (responses, entries) = answered([
     sign_in,
-    Request.new(Post, "/orders").with_body(order.to_bytes(), "text/plain; charset=utf-8"),
+    Request.new(Post, "/orders").with_body(order.to_bytes(), "application/json"),
   ])
   (responses[1], entries)
 }
@@ -225,7 +224,7 @@ test "an order is placed with its number, or refused with the reason" {
 
 test "nobody places an order without signing in" {
   let order =
-    Request.new(Post, "/orders").with_body(some_tea(2).to_bytes(), "text/plain; charset=utf-8")
+    Request.new(Post, "/orders").with_body(some_tea(2).to_bytes(), "application/json")
   let guessed = order.with_header("cookie", "__Host-session=guessed")
   assert(answered([order, guessed]).0.map(fn(response) response.status) == [401, 401])
 }

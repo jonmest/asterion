@@ -1,0 +1,124 @@
+/// What the tests in `tests.ast` cannot do, because it needs effects of the system: a service that
+/// listens, a stream of many rows in little memory, and what the log and the measurements say.
+
+import std/async with Async
+import std/core/stream with Stream
+import std/database with Database, DatabaseError, sql
+import std/database/observed
+import std/database/postgres with Postgres
+import std/env with Env
+import std/inspect with Inspect
+import std/log
+import std/metrics with Metrics
+import std/net/http with Refusal, Request, Response, Route
+import std/time with Clock, duration
+import std/trace
+
+type Note = { id: i64, text: String } deriving (FromRow, Encode)
+
+fn notes(_request: Request) -> Response does Database, Fail[Refusal], Fail[DatabaseError] {
+  let notes: Array[Note] =
+    Database.query(sql"select id, text from ten.notes order by id desc limit 50")?
+  http.json(notes)
+}
+
+/// A service whose requests ask the database.
+fn service() -> Unit does Database, Console, Fail[DatabaseError] {
+  Database.execute(sql"create table ten.notes (id int8 generated always as identity primary key, text text not null)")?
+  Database.execute(sql"insert into ten.notes (text) values ('tea'), ('cups')")?
+  let answered = http.answer([Route.get("/notes", notes)], Request.new(Get, "/notes"))
+  let body =
+    answered.map(fn(response) String.from_bytes(response.body).unwrap_or("")).unwrap_or("no")
+  print_line(body)
+}
+
+/// Waits for what others send in their transactions, and does what is in the table.
+fn listening(url: String) -> Unit does Postgres, Database, Console, Async, Fail[DatabaseError] {
+  Database.execute(sql"create table ten.jobs (id int8 generated always as identity primary key, letter text not null)")?
+  async.scope(fn(scope) {
+    let worker = scope.spawn {
+      let mut heard: Array[String] = []
+      for text in Postgres.listen(url, "ten jobs")? {
+        let gone: Array[String] = Database.query(sql"delete from ten.jobs returning letter")?
+        heard = heard.push("${text.unwrap_or("look")}: ${gone.join(", ")}")
+        if heard.len() == 3 { break }
+      }
+      heard
+    }
+    Async.sleep(duration"300ms")
+
+    for letter in ["first", "second"] {
+      database.transaction {
+        Database.execute(sql"insert into ten.jobs (letter) values (${letter})")?
+        Database.execute(sql"select pg_notify('ten jobs', ${letter})")?
+        Async.sleep(duration"200ms")
+      }?
+    }
+
+    print_line(worker.wait().join("; "))
+  })?
+}
+
+/// A million rows, of which only a few are in memory.
+fn large() -> Unit does Database, Console, Inspect, Fail[DatabaseError] {
+  let before = Inspect.numbers().memory
+  let rows: Stream[
+    (i64, String),
+    (Database, Fail[DatabaseError]),
+  ] = Database.query_stream(sql"select n::int8, repeat('x', 100) from generate_series(1, 1000000) as n")
+
+  let mut count = 0
+  let mut most: i64 = 0
+
+  for _ in rows? {
+    count += 1
+    if count % 50000 == 0 { most = most.max(Inspect.numbers().memory) }
+  }
+
+  print_line("${count} rows, less than 60 MB more: ${most - before < 60000000}")
+}
+
+/// What the log, the measurements, and the trace say about a statement that is slow and one that fails.
+fn watched() -> Unit does Database, Console, Clock, Fail[DatabaseError] {
+  let ((page, spans), entries) = log.collected {
+    trace.collected {
+      with metrics.in_memory
+      with observed.traced
+      with observed.measured
+      with observed.logged(longest: duration"100ms")
+      Database.execute(sql"select pg_sleep(0.2), ${"secret"}::text")?
+      let failed: Result[Unit, DatabaseError] = database.transaction {
+        Database.execute(sql"insert into ten.notes (text) values (null)")?
+      }
+      assert(failed.is_err())
+      Metrics.text()
+    }?
+  }?
+
+  for entry in entries {
+    let fields = entry.fields.filter(fn(field) field.name() == "sql" || field.name() == "rows")
+    print_line("${entry.message}: ${fields.debug()}")
+  }
+
+  for span in spans {
+    print_line("${span.name} ${span.parent.is_some()} ${span.has_failed}")
+  }
+
+  for line in page.split("\n") {
+    if line.starts_with("database_failures_total") || line.contains("_count") {
+      print_line(line)
+    }
+  }
+}
+
+fn main() {
+  let url = Env.var("DATABASE_URL")?
+  with postgres.connect(url, connections: 3)?
+  Database.execute(sql"drop schema if exists ten cascade")?
+  Database.execute(sql"create schema ten")?
+  service()?
+  listening(url)?
+  large()?
+  watched()?
+  Database.execute(sql"drop schema ten cascade")?
+}

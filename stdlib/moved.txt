@@ -342,3 +342,54 @@ std/kafka.{Options options} -> -   # parameters
 std/kafka.Kafka -> std/net/kafka.KafkaClient
 std/kafka.connect_with !> std/net/kafka.connect   # parameters
 std/kafka.in_memory !> std/net/kafka.collected   # gives back what was sent, without what was given
+std/database.Database.{run begin commit finish} !> std/database/driver.answered   # a handler by hand
+std/postgres.Postgres.* -> -   # only the library handles it
+std/sqlite.Sqlite.* -> -   # only the library handles it
+std/database.Isolation.AsSet -> std/database.Isolation.Standard
+std/database.Isolation.ReadOnly !> std/database.transaction   # `read_only: true`
+std/database.Isolation.Migrating -> -   # only `migrate` needs it
+std/database.DatabaseError.ManyRows !> std/database.DatabaseError.ManyRows   # has no number any more
+std/database.Migration.statements !> std/database.Migration.sql   # one text
+std/database/types.Value.Flag -> std/database/driver.ColumnValue.Bool
+std/database/types.Value.Whole -> std/database/driver.ColumnValue.Integer
+std/database/types.Value.Exact -> std/database/driver.ColumnValue.Decimal
+std/database/types.Value.Moment -> std/database/driver.ColumnValue.Timestamp
+std/database/types.Value.Id -> std/database/driver.ColumnValue.Uuid
+std/database/types.Value.Document -> std/database/driver.ColumnValue.JsonText
+std/database/types.Value.Items -> std/database/driver.ColumnValue.List
+std/database/types.Value.Day -> std/database/driver.ColumnValue.Date
+std/database/types.Value.Hours -> std/database/driver.ColumnValue.TimeOfDay
+std/database/types.Value.Shown !> std/database/driver.ColumnValue.LocalDateTime   # holds a LocalDateTime
+std/database.Part.* -> -   # opaque
+std/database/types.Cell.value !> std/database.ColumnCell.value   # `cell.value()`
+std/database/types.Cell.kind !> std/database.ColumnCell.kind   # `cell.kind()`
+std/database.{Query sql embed Row Constraint DatabaseError Isolation Database transaction FromRow Migration} -> std/database.*
+std/database.{query execute migrate} -> std/database.Database.*
+std/database.{text join values} -> std/database.Query.*
+std/database.column -> std/database.Row.column
+std/database.Part -> std/database.SqlPart
+std/database.ToPart -> std/database.ToSql
+std/database.{Rows changed Transaction transaction_of answered} -> std/database/driver.*
+std/database.name -> std/database.Query.identifier
+std/database.Column !> std/database/driver.rows   # a name is a text
+std/database.rows !> std/database/driver.rows   # the names of the columns are texts
+std/database.number -> -   # inside
+std/database.transaction_at !> std/database.transaction   # `isolation:`, `read_only: true`
+std/database.one -> std/database.Database.query_one
+std/database.maybe -> std/database.Database.query_optional
+std/database.column_of -> std/database.Database.query
+std/database.value -> std/database.Database.query_one
+std/database.maybe_value -> std/database.Database.query_optional
+std/database.affected_rows -> std/database.Database.execute_count
+std/database/types.Value -> std/database/driver.ColumnValue
+std/database/types.Cell -> std/database.ColumnCell
+std/database/types.FromColumn -> std/database.*
+std/database/types.unfit !> std/database/driver.expected   # `driver.expected(what, cell)`: the other way round
+std/postgres.{Postgres connect} -> std/database/postgres.*
+std/postgres.{Options options} -> -   # parameters
+std/postgres.Pool -> std/database/postgres.PostgresPool
+std/postgres.connect_with !> std/database/postgres.connect   # parameters
+std/sqlite.{Sqlite connect in_memory} -> std/database/sqlite.*
+std/sqlite.{Options options} -> -   # parameters
+std/sqlite.Pool -> std/database/sqlite.SqlitePool
+std/sqlite.connect_with !> std/database/sqlite.connect   # parameters

@@ -85,7 +85,7 @@ pub type DatabaseNumbers = {
 } deriving (Eq, Debug)
 
 /// Sets gauges whose names start with `asterion_` to the numbers of now. Called right before
-/// `metrics.page()`, it puts them on the page.
+/// `Metrics.text()`, it puts them on the page.
 pub fn measure() -> Unit does Inspect, Metrics {
   let now = Inspect.numbers()
   set(

@@ -1,0 +1,133 @@
+//! Changes of the tables that belong to a version of a program, each made once. `SQLite` lets one
+//! program in at a time, so those that start together take turns without more to do.
+
+use std::time::{Duration, Instant};
+
+use asterion_runtime_database::{Applied, Migration, Problem};
+use rusqlite::fallible_iterator::FallibleIterator;
+use rusqlite::{Batch, params};
+
+use crate::desk::Desk;
+use crate::failures;
+use crate::problems;
+use crate::tables;
+
+/// Remembers which were applied.
+const TABLE: &str = "create table if not exists asterion_migrations (
+  position integer primary key,
+  name text not null unique,
+  sql text not null,
+  applied_at text not null default current_timestamp,
+  took_ms integer not null
+) strict";
+
+const APPLIED: &str = "select name, sql from asterion_migrations order by position";
+
+const REMEMBER: &str =
+    "insert into asterion_migrations (position, name, sql, took_ms) values (?1, ?2, ?3, ?4)";
+
+impl Desk<'_> {
+    /// Applies the first migration that the database does not have, and says whether there was one.
+    /// Another program that changes something has at most `within` to end.
+    pub(crate) fn migrate(&mut self, all: &[Migration], within: Duration) -> Result<bool, Problem> {
+        let failed = |error: &rusqlite::Error| problems::of(error, self.settings);
+        let waits = self.connection.busy_timeout(within.min(problems::LONGEST));
+        waits.map_err(|error| failed(&error))?;
+        let done = self.apply_next(all);
+        self.connection.busy_timeout(self.settings.wait).ok();
+        done
+    }
+
+    fn apply_next(&mut self, all: &[Migration]) -> Result<bool, Problem> {
+        self.begin_migrating()?;
+        self.command(TABLE)?;
+        let applied = self.applied().map_err(Applied::unread)?;
+        let position = Migration::next(all, &applied)?;
+        let next = position.and_then(|position| Some((position, all.get(position)?)));
+        let Some((position, migration)) = next else {
+            self.commit()?;
+            return Ok(false);
+        };
+        let began = Instant::now();
+        if migration.is_alone() {
+            // The statements are not in a transaction, so nothing keeps another program out.
+            self.commit()?;
+            self.statements(migration)?;
+            self.begin_migrating()?;
+        } else {
+            self.statements(migration)?;
+        }
+        self.remember(position, migration, began)?;
+        self.commit()
+            .map_err(|problem| migration.failed_at(0, 1, problem))?;
+        Ok(true)
+    }
+
+    fn applied(&self) -> Result<Vec<Applied>, Problem> {
+        let failed = |error: &rusqlite::Error| problems::of(error, self.settings);
+        let mut prepared = self
+            .connection
+            .prepare(APPLIED)
+            .map_err(|error| failed(&error))?;
+        let rows = prepared.query_map([], |row| {
+            Ok(Applied {
+                name: row.get(0)?,
+                text: row.get(1)?,
+            })
+        });
+        let rows = rows.map_err(|error| failed(&error))?;
+        let applied: rusqlite::Result<Vec<Applied>> = rows.collect();
+        applied.map_err(|error| failed(&error))
+    }
+
+    /// Runs the statements of a migration one after the other. `SQLite` itself says where one ends.
+    fn statements(&self, migration: &Migration) -> Result<(), Problem> {
+        let failed =
+            |error: &rusqlite::Error| failures::explained(self.connection, error, self.settings);
+        let mut batch = Batch::new(self.connection, &migration.sql);
+        let mut count = 0;
+        loop {
+            let at = |problem| migration.failed_at(count, usize::MAX, problem);
+            let next = batch.next().map_err(|error| at(failed(&error)))?;
+            let Some(statement) = next else {
+                break;
+            };
+            let text = statement.expanded_sql().unwrap_or_default();
+            drop(statement);
+            let first = tables::first_word(&text);
+            if let Some(word) = tables::ENDS.into_iter().find(|word| *word == first) {
+                return Err(migration.breaks(word));
+            }
+            let run = |text: &str| {
+                self.connection
+                    .execute_batch(text)
+                    .map_err(|error| failed(&error))
+            };
+            let ran = if tables::makes_one(&text) {
+                tables::strictly(self.connection, self.settings, &text, run)
+            } else {
+                run(&text)
+            };
+            ran.map_err(at)?;
+            count += 1;
+        }
+        if count == 0 {
+            return Err(migration.is_empty());
+        }
+        Ok(())
+    }
+
+    fn remember(
+        &self,
+        position: usize,
+        migration: &Migration,
+        began: Instant,
+    ) -> Result<(), Problem> {
+        let number = i64::try_from(position + 1).unwrap_or(i64::MAX);
+        let took = i64::try_from(began.elapsed().as_millis()).unwrap_or(i64::MAX);
+        let values = params![number, migration.name, migration.text(), took];
+        let kept = self.connection.execute(REMEMBER, values);
+        kept.map(drop)
+            .map_err(|error| problems::of(&error, self.settings))
+    }
+}

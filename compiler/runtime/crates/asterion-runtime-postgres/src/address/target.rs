@@ -331,11 +331,11 @@ mod tests {
         let of = |end: &str| problem(&format!("postgres://a:secret@c/d?{end}"));
         assert_eq!(
             of("connection_limit=77"),
-            "the address has `connection_limit`, which is not known here: write `connections` in \
-             the options of the program"
+            "the address has `connection_limit`, which is not known here: write `connections: 5` in \
+             the program, after the address"
         );
         assert!(of("search_path=shop").contains("options=-c%20search_path%3Dshop"));
-        assert!(of("statement_timeout=77").contains("`limit`"));
+        assert!(of("statement_timeout=77").contains("`within: "));
         assert_eq!(
             of("odd=77"),
             "the address has `odd`, which is not known here"

@@ -1,0 +1,31 @@
+/// What a program asks of its database, seen in the log, in numbers, and in traces. Each of the three
+/// stands after the line that connects.
+///
+/// ```ml
+/// import std/database with Database, sql
+/// import std/database/observed
+/// import std/database/postgres
+/// import std/env with Env
+/// import std/log
+/// import std/time with duration
+///
+/// fn main() {
+///   with log.to_standard_error(Info, ByTerminal)
+///   with postgres.connect(Env.var("DATABASE_URL")?)?
+///   with observed.logged(longest: duration"200ms")
+///   let count: i64 = Database.query_one(sql"select count(*) from orders")?
+///   print_line("${count}")
+/// }
+/// ```
+///
+/// | To see | Write |
+/// |---|---|
+/// | Which statement is slow, and why | `observed.logged` |
+/// | How long statements take, wait, and how many fail | `observed.measured` |
+/// | What a request asked, one after the other | `observed.traced` |
+
+pub import std/database/logged with logged
+
+pub import std/database/measured with measured
+
+pub import std/database/traced with traced

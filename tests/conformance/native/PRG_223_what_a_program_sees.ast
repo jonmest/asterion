@@ -1,0 +1,131 @@
+import std/async with Async
+import std/core/stream with Stream
+import std/database with Database, DatabaseError, sql
+import std/database/driver
+import std/database/observed
+import std/log
+import std/metrics with Metrics
+import std/time with Clock, Time, duration
+import std/trace
+
+/// Runs `body` with a database that takes a second for a statement with `slow` in it.
+fn slow_one[T, E](body: fn() -> T does (Database, Async, Clock, E)) -> T does E {
+  async.simulate(start: Time.from_unix_seconds(0)) {
+    driver.answered(
+      fn(query) {
+        if query.text().contains("slow") { Async.sleep(duration"1s") }
+        if query.text().contains("bad") {
+          Fail.raise(DatabaseError.Conflict("two at once"))
+        }
+        driver.changed(3)
+      },
+      body,
+    )
+  }
+}
+
+test "a slow statement is in the log with its text and never with a value" {
+  let (_, entries) = log.collected {
+    slow_one {
+      with observed.logged(longest: duration"200ms")
+      Database.execute(sql"update fast set a = ${1}")?
+      Database.execute(sql"update slow\n  set a = ${"secret"}")?
+      let _ = Database.execute(sql"slow and bad")
+    }
+  }
+
+  assert(entries.map(fn(entry) "${entry.message} ${entry.fields.debug()}") == [
+    "slow statement [millis=1000, waited_millis=0, rows=3, sql=\"update slow set a = $1\"]",
+    "slow statement [millis=1000, failure=\"another transaction was in the way: two at once\", sql=\"slow and bad\"]",
+  ])
+}
+
+test "a transaction and a stream that were open for long are in the log" {
+  let (_, entries) = log.collected {
+    slow_one {
+      with observed.logged
+      database.transaction {
+        Database.execute(sql"select 1")?
+        Async.sleep(duration"2s")
+        Database.execute(sql"select 2")?
+      }?
+    }
+  }
+
+  assert(entries.len() == 1 && entries[0].message == "slow transaction")
+  assert(entries[0].fields.debug() == "[millis=2000, statements=2, sql=\"select 1\"]")
+}
+
+test "a stream that is read slowly is in the log with its rows" {
+  let (_, entries) = log.collected {
+    async.simulate(start: Time.from_unix_seconds(0)) {
+      with driver.answered(fn(_) driver.rows(["n"], [[Integer(1)], [Integer(2)]]))
+      with observed.logged
+      let rows: Stream[i64, (Database, Fail[DatabaseError])] =
+        Database.query_stream(sql"select n from numbers")
+      for _ in rows? { Async.sleep(duration"1s") }
+    }
+  }
+
+  assert(
+    entries.map(fn(entry) "${entry.message} ${entry.fields.debug()}")
+      == ["slow stream [millis=2000, rows=2, sql=\"select n from numbers\"]"],
+  )
+}
+
+test "the measurements have how long statements took, by what they do, and what failed" {
+  let page = slow_one {
+    with metrics.in_memory
+    with observed.measured
+    Database.execute(sql"-- a comment\nUPDATE slow set a = ${1}")?
+    Database.execute(sql"with a as (select 1) select * from a")?
+    let failed: Result[Unit, DatabaseError] = database.transaction {
+      Database.execute(sql"insert into bad values (${"secret"})")?
+    }
+    assert(failed.is_err())
+    Metrics.text()
+  }?
+
+  let lines = page.split("\n")
+  for line in [
+    "database_statement_duration_seconds_sum{statement=\"update\"} 1.0",
+    "database_statement_duration_seconds_count{statement=\"other\"} 1",
+    "database_failures_total{statement=\"insert\",failure=\"Conflict\"} 1.0",
+    "database_transaction_duration_seconds_count 1",
+    "database_wait_duration_seconds_count 3",
+  ] {
+    if !lines.contains(line) { panic("${line}\n${page}") }
+  }
+
+  assert(!page.contains("secret"))
+}
+
+test "a trace has a span for each statement, below its transaction" {
+  let (_, spans) = trace.collected {
+    slow_one {
+      with observed.traced
+      Database.execute(sql"select ${"secret"}")?
+      database.transaction {
+        Database.execute(sql"insert into a values (1)")?
+        let inner: Result[Unit, DatabaseError] = database.transaction {
+          Database.execute(sql"delete from bad")?
+        }
+        assert(inner.is_err())
+      }?
+    }
+  }
+
+  let shown = spans.map(
+    fn(span) "${span.name} ${span.place.span.skip(15)} in ${span.parent.map(fn(id) id.skip(15)).unwrap_or("-")} ${span.has_failed}",
+  )
+
+  assert(shown == [
+    "select 1 in - false",
+    "insert 3 in 2 false",
+    "delete 5 in 4 true",
+    "transaction 4 in 2 true",
+    "transaction 2 in - false",
+  ])
+
+  assert(spans[0].fields[0].debug() == "db.query.text=\"select $1\"")
+}

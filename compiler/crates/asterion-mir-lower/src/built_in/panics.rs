@@ -22,6 +22,9 @@ impl Lowering<'_, '_> {
         if function == BuiltIn::CatchPanic {
             return self.catch_panic(arguments, effects);
         }
+        if function == BuiltIn::WithSystem {
+            return self.with_system(arguments, effects);
+        }
         if let Some(web) = self.web_built_in(function, arguments, effects) {
             return web;
         }

@@ -16,10 +16,10 @@ const HOLDING: &str = r#"import std/async with Async, Channel, Lock
 import std/time with Duration
 import std/console with StandardError
 import std/database with Database, FromRow, sql
+import std/database/sqlite
 import std/files with Files
 import std/net/http with HttpServer, HttpStream, Refusal, Request, Route
 import std/net/tcp
-import std/sqlite
 
 effect Notes {
   fn note(text: String) -> Unit
@@ -60,7 +60,7 @@ fn limited(places: Lock) -> Route[Held] {
 fn kept() -> Route[Held] {
   Route.get("/kept/:by", fn(request) {
     let count = database.transaction {
-      let _ = database.execute(sql"insert into notes (text) values (${request.url})")?
+      let _ = Database.execute(sql"insert into notes (text) values (${request.url})")?
       divided(request)?
     }?
     http.json(count)
@@ -69,7 +69,7 @@ fn kept() -> Route[Held] {
 
 fn count() -> Route[Held] {
   Route.get("/count", fn(_) {
-    let notes: Array[Note] = database.query(sql"select text from notes")?
+    let notes: Array[Note] = Database.query(sql"select text from notes")?
     http.json(notes.len())
   })
 }
@@ -145,7 +145,7 @@ fn main() {
   let address = tcp.served(fn(_) (), fn(address) address)?
   let lock = Lock.new()
   with sqlite.in_memory
-  let _ = database.execute(sql"create table notes (text text not null) strict")?
+  let _ = Database.execute(sql"create table notes (text text not null) strict")?
   async.scope(fn(scope) {
     let is_over: Channel[Unit] = scope.channel(1)
     let routes = [

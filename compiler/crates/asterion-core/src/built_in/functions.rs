@@ -153,6 +153,8 @@ pub enum BuiltIn {
     HttpCallHandler,
     /// Runs a function and gives the message of the panic that ends it, if it panics (MOD-30).
     CatchPanic,
+    /// Runs a function of a test with `Async`, `Clock`, and `Postgres` of the system (PRG-224).
+    WithSystem,
 }
 
 impl BuiltIn {
@@ -223,6 +225,7 @@ impl BuiltIn {
             Self::ArraySortBy,
             Self::HttpCallHandler,
             Self::CatchPanic,
+            Self::WithSystem,
         ]
         .into_iter()
         .chain(ZoneOperation::ALL.into_iter().map(Self::Zone))
@@ -296,6 +299,7 @@ impl BuiltIn {
             Self::Async(operation) => operation.name().to_owned(),
             Self::HttpCallHandler => "http_call_handler".to_owned(),
             Self::CatchPanic => "catch_panic".to_owned(),
+            Self::WithSystem => "with_system".to_owned(),
             Self::Fits(ty) => format!("fits_{}", ty.name()),
             Self::Read(ty) => format!("read_{}", ty.name()),
             Self::Convert(from, to) => name_of_two("convert", from, to),
@@ -313,7 +317,7 @@ impl BuiltIn {
     pub fn has_effects(self) -> bool {
         matches!(
             self,
-            Self::Async(_) | Self::HttpCallHandler | Self::CatchPanic
+            Self::Async(_) | Self::HttpCallHandler | Self::CatchPanic | Self::WithSystem
         )
     }
 }
