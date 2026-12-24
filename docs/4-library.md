@@ -1157,7 +1157,7 @@ fn new(at_once: usize = 1) -> Lock does Async
 /// fn add(saving: Lock, note: String) -> Unit does Async, Fail[FileError], Files {
 ///   with saving.run
 ///   let notes = Files.read_text("notes.txt")?
-///   Files.save_text("notes.txt", "${notes}${note}\n")?
+///   Files.write_text("notes.txt", "${notes}${note}\n")?
 /// }
 /// ```
 ///

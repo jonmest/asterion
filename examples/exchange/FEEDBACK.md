@@ -118,7 +118,7 @@ numbers. `OrderView.quantity` is `i32` for that reason; internal share counts ar
 What would have helped: `Encode`/`Decode` for `Result`, `Map`, and `Set` (and a documented tuple
 shape), or a generic `derive Codec` that can map a `Map` to an array of pairs. As it stands,
 "save a record with a map in it" is a hand-written conversion exercise. It worked, and
-`Files.save_text`'s atomic replace made crash safety easy to reason about, but the codec gaps are
+`Files.write_text`'s atomic replace made crash safety easy to reason about, but the codec gaps are
 the largest chunk of boilerplate in the example.
 
 ## 4. Array ownership warning on a `local` helper, workaround with `List`
@@ -221,7 +221,7 @@ but pervasive UI paper cut.
 ## 7. A handler that waits needs a lock in every clause, and that is easy to miss
 
 The file-backed clearing service keeps `let mut current = loaded` in the handler that wraps
-`http.serve`. Each clause changes `current` and saves with `Files.save_text`, which waits when
+`http.serve`. Each clause changes `current` and saves with `Files.write_text`, which waits when
 `main` names `Async`. A handler runs one clause at a time only until the clause waits; while one
 request is waiting on the file write, another clause could read the old `current` and both would
 save. The fix, copied from `examples/notes_api/src/storage.ast`, is:
@@ -302,7 +302,7 @@ id after restart and completing the remaining shares, but it is not part of `ast
 
 A test helper that provides a temporary real folder (or a `std/testing` in-memory `Files`
 handler with rename semantics) would let crash/save tests live with the rest of the suite. The
-atomic `Files.save_text` is good enough to build on; the gap is only how to test it under
+atomic `Files.write_text` is good enough to build on; the gap is only how to test it under
 `asterion test`.
 
 ## 11. `try` annotations and nested `Result`s

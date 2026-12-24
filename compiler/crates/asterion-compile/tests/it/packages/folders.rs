@@ -221,4 +221,10 @@ fn what_needs_no_import_any_more_says_how_it_is_called() {
             "there is no module `std/ordering`\n  what it had needs no import now: leave the import out",
         ]
     );
+    let found =
+        said("import std/console with Console\n\nfn f() -> Unit does Console { print_line(1) }\n");
+    assert_eq!(
+        found,
+        ["there is no module `std/console`\n  `Console` needs no import: every module knows it"]
+    );
 }
