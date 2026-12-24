@@ -1,13 +1,13 @@
 //! What type code should have, and the messages if it has another one.
 
-use asterion_diag::{ErrorReported, Report};
+use asterion_diag::Report;
 use asterion_resolve::{ClosureForm, Expr, ExprId, Pattern, Primitive};
 use asterion_span::{ItemId, NodeId, Symbol};
 use asterion_spec::SpecRule;
 
 use crate::checker::Checker;
 use crate::types::ty::{Function, Ty, TyId};
-use crate::types::unify::{Mismatch, Origin, Unknown, Variable, VariableId, VariableKind};
+use crate::types::unify::{Mismatch, Origin, Variable, VariableId, VariableKind};
 
 /// The type that code should have.
 #[derive(Debug, Clone, Copy)]
@@ -68,6 +68,8 @@ pub(crate) enum Because {
     Loop,
     /// It is the block of a `for` loop, or what it goes through.
     For,
+    /// It is what a `for` loop goes through, and this type is written for each value.
+    Item(NodeId),
     /// It is the new value of this variable, or of a part of it.
     Assigned(ExprId),
 }
@@ -84,10 +86,30 @@ pub(crate) struct FixedNumber {
 impl Checker<'_, '_> {
     /// Checks that a value of the type `found` can be used where `want` is needed.
     pub(crate) fn expect(&mut self, found: TyId, want: Want, node: NodeId) -> TyId {
+        self.expect_by(found, want, node, |checker| {
+            checker.usable(found, want.ty, node)
+        })
+    }
+
+    /// The same for a value that nothing can change on its way, as the values that a loop goes
+    /// through: a function has to have the same effects.
+    pub(crate) fn expect_same(&mut self, found: TyId, want: Want, node: NodeId) -> TyId {
+        self.expect_by(found, want, node, |checker| {
+            checker.unifier.unify(want.ty, found)
+        })
+    }
+
+    fn expect_by(
+        &mut self,
+        found: TyId,
+        want: Want,
+        node: NodeId,
+        fit: impl FnOnce(&mut Self) -> Result<(), Mismatch>,
+    ) -> TyId {
         let open = self.open_number(found);
         // Code that never finishes fits everywhere (TYP-04).
         if !self.unifier.is(found, Primitive::Never)
-            && let Err(mismatch) = self.usable(found, want.ty, node)
+            && let Err(mismatch) = fit(self)
         {
             let report = self.mismatch(mismatch, found, want, node);
             self.report(report);
@@ -115,7 +137,7 @@ impl Checker<'_, '_> {
     }
 
     /// Says where the type of a number was decided, if other code did that (TYP-17).
-    fn where_fixed(&self, report: Report, found: TyId, node: NodeId) -> Report {
+    pub(super) fn where_fixed(&self, report: Report, found: TyId, node: NodeId) -> Report {
         let mut chain = Vec::new();
         let mut ty = found;
         while let Ty::Variable(variable) = *self.unifier.types.get(ty) {
@@ -180,7 +202,7 @@ impl Checker<'_, '_> {
     }
 
     /// The name of the parameter of a closure at `node`, if it is one.
-    fn closure_parameter_at(&self, node: NodeId) -> Option<Symbol> {
+    pub(super) fn closure_parameter_at(&self, node: NodeId) -> Option<Symbol> {
         let closures = self.body.expressions.iter().filter_map(|(_, expr)| {
             let Expr::Closure(closure) = &expr.content else {
                 return None;
@@ -193,39 +215,6 @@ impl Checker<'_, '_> {
             return None;
         };
         Some(self.body.locals[local].name)
-    }
-
-    /// Reports a type that could not be found out (TYP-41).
-    pub(crate) fn unknown_type(&mut self, unknown: &Unknown) -> ErrorReported {
-        let parameter = self.closure_parameter_at(unknown.node);
-        let place = self.place(unknown.node);
-        if let (Origin::Parameter, Some(name)) = (unknown.origin, parameter) {
-            let name = self.text(name);
-            let what = format!("the type of `{name}` is not known here");
-            let hint = self.annotated_parameter(&name, unknown.node, unknown.node);
-            return self.report(Report::new(SpecRule::TYP_41, place, what).hint(hint));
-        }
-        let what = match unknown.origin {
-            Origin::Parameter => "the type of this parameter is not known here".to_owned(),
-            Origin::Generic { name, of } => format!(
-                "the code does not say what the type `{}` of `{}` is here",
-                self.text(name),
-                self.text(of)
-            ),
-            Origin::Literal
-            | Origin::Result
-            | Origin::Element
-            | Origin::Effects
-            | Origin::Hole
-            | Origin::OfEffect { .. } => "the type of this is not known here".to_owned(),
-        };
-        let report = Report::new(SpecRule::TYP_41, place, what);
-        if unknown.origin == Origin::Parameter {
-            return self.report(report.note("write it down, as in `fn(x: i32) ...`"));
-        }
-        let ty = self.unifier.types.add(Ty::Variable(unknown.id));
-        let report = self.with_annotation(report, unknown.node, ty);
-        self.report(report)
     }
 
     /// Why the type of a number was decided where it was.
@@ -260,6 +249,7 @@ impl Checker<'_, '_> {
             | Because::Deferred
             | Because::Loop
             | Because::For
+            | Because::Item(_)
             | Because::Assigned(_) => "of this".to_owned(),
         }
     }
@@ -320,6 +310,10 @@ impl Checker<'_, '_> {
         if let Some(advice) = self.advice_for_answer(found, want.ty) {
             return report.note(advice);
         }
+        // What follows is for the code at `node`, and not for each value of it.
+        if let Because::Item(_) = want.because {
+            return self.advice_for_items(report, found, want.ty, node);
+        }
         let repair = self.repair(want.ty, found, node);
         let report = repair.into_iter().fold(report, Report::fix);
         if are_numbers {
@@ -349,6 +343,7 @@ impl Checker<'_, '_> {
             Because::ClosureParameter => "this parameter".to_owned(),
             Because::Answer(name) => format!("the answer of `{}`", self.text(name)),
             Because::Element(_) => "this element".to_owned(),
+            Because::Item(_) => "each value of this".to_owned(),
             Because::Position => "the position".to_owned(),
             Because::Result(_)
             | Because::ClosureResult(_)
@@ -375,7 +370,9 @@ impl Checker<'_, '_> {
                 "`main` gives `Unit`, unless it says another result, as in `fn main() -> ExitCode`",
             ),
             Because::Result(node) => report.label(self.place(node), "the type of the result"),
-            Because::Annotation(node) => report.label(self.place(node), "because of this type"),
+            Because::Annotation(node) | Because::Item(node) => {
+                report.label(self.place(node), "because of this type")
+            }
             Because::Branch(id) => {
                 let ty = self.writer().text(want.ty);
                 let message = format!("this is `{ty}`, and all results need the same type");
@@ -426,7 +423,7 @@ impl Checker<'_, '_> {
         }
     }
 
-    fn is_number(&self, ty: TyId) -> bool {
+    pub(super) fn is_number(&self, ty: TyId) -> bool {
         match self.unifier.kind(ty) {
             Some(kind) => matches!(kind, VariableKind::Integer | VariableKind::Float),
             None => {
@@ -447,6 +444,7 @@ fn rule(because: Because) -> SpecRule {
         | Because::ClosureResult(_)
         | Because::ClosureParameter
         | Because::Annotation(_)
+        | Because::Item(_)
         | Because::Test
         | Because::Argument { .. }
         | Because::Field(_)

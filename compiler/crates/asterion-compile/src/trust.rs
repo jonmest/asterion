@@ -43,6 +43,10 @@ pub(crate) fn audit<'program>(
     let written: Vec<_> = written.filter(|signature| is_written(signature)).collect();
     for (id, signature) in declarations {
         let package = modules.package_of(id.file);
+        // Nobody asks what the standard library uses, and it is most of the declarations.
+        if package == PackageId::LIBRARY {
+            continue;
+        }
         let Some(item) = project.item(id) else {
             continue;
         };

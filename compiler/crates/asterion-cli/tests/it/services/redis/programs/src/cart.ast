@@ -1,0 +1,25 @@
+//! 8. A cart that is gone after a day without a change, and that is ordered once.
+
+import std/database/redis with Redis, RedisError, cmd
+import std/database/redis/hashes
+import std/time with Duration
+
+fn put(cart: String, item: String, count: i64) -> i64 does Redis, Fail[RedisError] {
+  let sum = hashes.increment(cart, item, by: count)?
+  let _is_there = redis.expire(cart, After(Duration.days(1)))?
+  sum
+}
+
+/// Everything in the cart, which is empty then. Two orders at the same time do not both get it.
+fn order(cart: String) -> Map[String, i64] does Redis, Fail[RedisError] {
+  match redis.transaction([cmd"hgetall ${cart}", cmd"unlink ${cart}"])? {
+    [items, _] => Map.from_reply(items)?
+    _ => Map.new()
+  }
+}
+
+pub fn run() -> Unit does Redis, Console, Fail[RedisError] {
+  print_line("${put("cart:7", "cup", 2)?} ${put("cart:7", "tea", 1)?} ${put("cart:7", "cup", 1)?}")
+  print_line("${redis.time_left("cart:7")?.map(fn(left) left > Duration.hours(23)).debug()}")
+  print_line("${order("cart:7")?.to_array().debug()} ${order("cart:7")?.len()}")
+}

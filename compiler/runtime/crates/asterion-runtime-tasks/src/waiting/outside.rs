@@ -16,8 +16,8 @@ use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_panics::failure;
 
 use super::super::cells::{self, Cell};
-use super::super::scopes::{Cancel, Reason, State};
-use super::super::{Id, Target, answer, cancel, cancelled, current, stopping, suspend, with};
+use super::super::scopes::{Reason, State};
+use super::super::{Id, Target, answer, cancel, current, stopping, suspend, with};
 
 /// The result of work outside of the program.
 pub(crate) type Outcome = Box<dyn Any + Send>;
@@ -163,9 +163,8 @@ pub fn park(work: Work, start: impl FnOnce(Deliver) -> Abort) -> Parked {
 /// task stop here.
 fn waits(cell: &Cell, work: Work, slot: &Arc<Slot>) -> Result<(), Pair> {
     let mut hot = cell.hot();
-    if hot.cancel == Cancel::Asked && hot.defers == 0 {
-        hot.cancel = Cancel::Unwinding;
-        return Err(cancelled(hot.fiber));
+    if let Some(stop) = hot.stop() {
+        return Err(stop);
     }
     hot.state = State::Waiting(Reason::Outside(work));
     hot.outside = Some(Arc::clone(slot));

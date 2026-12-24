@@ -1,0 +1,211 @@
+//! What `streams.consume` does with entries that fail, that take long, and that others left behind.
+
+import std/async with Async, CanRetry
+import std/database/redis with Redis, RedisError, cmd
+import std/database/redis/lists
+import std/database/redis/streams
+import std/time with Clock, Duration
+
+type Trouble = Busy | Broken
+
+impl Display for Trouble {
+  fn display(self) -> String {
+    match self {
+      Busy => "busy"
+      Broken => "broken"
+    }
+  }
+}
+
+impl CanRetry for Trouble {
+  fn is_temporary(self) -> Bool {
+    match self {
+      Busy => true
+      Broken => false
+    }
+  }
+}
+
+/// Runs `body` with a server in memory and a time that costs nothing, for as many seconds.
+fn during[T](
+  seconds: i64,
+  body: fn() -> T does (Redis, Async, Clock, Fail[RedisError]),
+) -> Option[T] does Redis, Async, Clock, Fail[RedisError] {
+  async.timeout(Duration.seconds(seconds), body)?
+}
+
+fn in_memory(body: fn() -> Unit does (Redis, Async, Clock, Fail[RedisError])) -> Unit {
+  let ended: Result[Unit, RedisError] = async.simulate { redis.in_memory(body) }
+  assert(ended == Ok(()))
+}
+
+fn add_all(count: i32) -> Unit does Redis, Fail[RedisError] {
+  for number in 1..=count { let _ = streams.add("work", number)? }
+}
+
+fn note(name: String, entry: streams.StreamEntry) -> Unit does Redis, Fail[RedisError] {
+  let number: i32 = streams.decode(entry)?
+  let _ = lists.push(name, number)?
+}
+
+fn noted(name: String) -> Array[i32] does Redis, Fail[RedisError] {
+  lists.items(name)?
+}
+
+/// How many entries members began and are not done with.
+fn open_count() -> i64 does Redis, Fail[RedisError] {
+  let found: Array[redis.Reply] = redis.ask(cmd"xpending work all")?
+  match found.first() {
+    Some(Count(count)) => count
+    _ => -1
+  }
+}
+
+test "each entry is done once, however long it takes" {
+  in_memory {
+    add_all(8)?
+    let _ = during(700) {
+      async.map(["a", "b"], at_once: 2, change: fn(_) {
+        with entry = streams.consume("work", "all", at_once: 2, within: Duration.minutes(5))?
+        Async.sleep(Duration.seconds(100))
+        note("done", entry)?
+      })?
+    }?
+    assert(noted("done")?.sort() == [1, 2, 3, 4, 5, 6, 7, 8] && open_count()? == 0)
+  }
+}
+
+test "what goes away by itself is tried again, and the rest is set aside" {
+  in_memory {
+    add_all(3)?
+
+    let _ = during(60) {
+      with entry = streams.consume("work", "all", at_once: 1, set_aside: Some("aside"))?
+      let number: i32 = streams.decode(entry)?
+      note("begun", entry)?
+      if number == 1 && noted("begun")?.len() < 4 { Fail.raise(Busy) }
+      if number == 2 { Fail.raise(Broken) }
+    }?
+    assert(noted("begun")? == [1, 1, 1, 1, 2, 3] && open_count()? == 0)
+
+    let [aside] = streams.entries("aside")? else { panic("one is aside") }
+    let number: i32 = streams.decode(aside)?
+    assert(number == 2 && aside.fields.get("failed-problem") == Some("broken".to_bytes()))
+    assert(aside.fields.get("failed-stream") == Some("work".to_bytes()))
+  }
+}
+
+test "without a place for it, an entry that fails ends the loop and comes again" {
+  in_memory {
+    add_all(1)?
+
+    let consumed = fn() streams.consume("work", "all", fn(entry) {
+      note("begun", entry)?
+      if noted("begun")?.len() < 3 { Fail.raise(Broken) }
+      Async.sleep(Duration.minutes(20))
+    })
+
+    let first = during(10) {
+      let ended: Result[Unit, RedisError] = consumed()
+      ended
+    }?
+
+    assert(
+      first.map(fn(ended) ended.map_err(fn(error) "${error}".contains("broken")))
+        == Some(Err(true)),
+    )
+
+    let second = during(10) {
+      let ended: Result[Unit, RedisError] = consumed()
+      ended
+    }?
+    assert(second.is_some())
+
+    // It never ends in its minute, so it is tried again for a quarter of an hour.
+    let third = during(4000) {
+      let ended: Result[Unit, RedisError] = consumed()
+      ended
+    }?
+
+    assert(
+      third.map(fn(ended) ended.map_err(fn(error) "${error}".contains("longer than")))
+        == Some(Err(true)),
+    )
+
+    assert(noted("begun")?.len() > 10)
+  }
+}
+
+test "after ten entries that were set aside in a row, the fault is not theirs" {
+  in_memory {
+    add_all(30)?
+
+    let ended = during(60) {
+      let ended: Result[Unit, RedisError] = streams.consume(
+        "work",
+        "all",
+        at_once: 1,
+        set_aside: Some("aside"),
+        each: fn(_) Fail.raise(Broken),
+      )
+      ended
+    }?
+
+    assert(ended.map(fn(ended) ended.is_err()) == Some(true) && streams.len("aside")? == 10)
+  }
+}
+
+test "entries that a program left behind go to another one, but not for ever" {
+  in_memory {
+    add_all(1)?
+    let _: Unit = redis.ask(cmd"xgroup create work all 0")?
+    // Members that crash: they get the entry and are never heard of again.
+    let _: redis.Reply = redis.ask(cmd"xreadgroup group all crashed streams work >")?
+
+    let _ = during(20) { streams.consume("work", "all", fn(entry) note("done", entry)?)? }?
+    assert(noted("done")? == [])
+    let _ = during(20) { streams.consume("work", "all", fn(entry) note("done", entry)?)? }?
+    assert(noted("done")? == [1] && open_count()? == 0)
+  }
+}
+
+test "a program that is stopped gives its entries back at once" {
+  in_memory {
+    add_all(1)?
+    let _ = during(2) {
+      streams.consume("work", "all", fn(_) Async.sleep(Duration.seconds(50)))?
+    }?
+    let _ = during(2) { streams.consume("work", "all", fn(entry) note("done", entry)?)? }?
+    assert(noted("done")? == [1])
+  }
+}
+
+test "somebody who follows a stream gets what was there and what comes" {
+  in_memory {
+    add_all(2)?
+
+    let seen = async.scope(fn(tasks) {
+      let all = tasks.spawn { streams.follow("work", after: Some("0")).take(3).to_array()? }
+      let new = tasks.spawn { streams.follow("work").take(1).to_array()? }
+      Async.sleep(Duration.seconds(60))
+      let _ = streams.add("work", 3)?
+      (all.wait().unwrap_or([]), new.wait().unwrap_or([]))
+    })?
+
+    let numbers = fn(entries: Array[streams.StreamEntry]) -> Array[i32] {
+      entries.map(fn(entry) streams.decode(entry)?)?
+    }
+
+    assert(numbers(seen.0)? == [1, 2, 3] && numbers(seen.1)? == [3])
+  }
+}
+
+test "an entry that cannot be set aside stays in the group" {
+  in_memory {
+    add_all(1)?
+    redis.set("aside", "no stream")?
+    let ended: Result[Unit, RedisError] =
+      streams.consume("work", "all", set_aside: Some("aside"), each: fn(_) Fail.raise("broken"))
+    assert(ended.is_err() && open_count()? == 1)
+  }
+}

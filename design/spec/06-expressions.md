@@ -144,6 +144,12 @@ let Some(user) = find(id) else { Fail.raise(NoUser) }
 - **[EXP-46]** `if let pat = expr { a } else { b }` runs `a` when the pattern matches, with its variables bound, and otherwise `b`. It desugars to a `match`, and `[EXP-18]` applies when `else` is missing.
 - **[EXP-47]** `&&` and `||` evaluate the right side only when the left side does not decide the result.
 - **[EXP-19]** `for pat in items { body }` iterates over any type implementing the `Iter` trait `[TYP-34]`; `body` has type `Unit`. `a..b` and `a..=b` create a `Range` of integers, or of days (`[TYP-100]`), without and with the upper end; if the start is greater than the end, the range is empty. `[TYP-66]` has the functions of a range. A stream has its own rules (`[EXP-60]`).
+  - `for pat: T in items { body }` says the type of each value, as `let pat: T = value` does. It decides what `items` leaves open, such as what a row or a line is read as. The type is that of the whole value, also for a pattern with several names: `for (name, count): (String, i32) in pairs { ... }`.
+  - The values SHALL have this type, and nothing is converted on the way. If they have another one, the message is at `items` and shows the type.
+  - If nothing says what the values of a stream are, the message SHALL say to write the type there.
+  ```ml
+  for sale: Sale in Database.query_stream(sql"select item, cents from sales")? { cents += sale.cents }
+  ```
 - **[EXP-60]** **`for` through a stream:** `for pat in stream { body }` goes through a `Stream` of `std/core/stream` (`[PRG-120]`): the values that come one after the other from a file, a query, or another task. It reads one value, runs `body` with it, and then reads the next one, so the function has the effects `E` of the `Stream[T, E]`.
   - If `E` names a `Fail`, reading can fail, and a `?` SHALL follow the stream: `for pat in stream? { body }`. It passes on what goes wrong at any value, also at the first one, and stands there because the loop reads the values. If `E` names none, there SHALL be no `?`. A `Fail` that only a type parameter of the function hides is not seen, as with a call (`[EFF-19]`).
   - A function that gives a stream does not fail itself (`[PRG-120]`), so there is one `?`, whether the stream is made in this line or before it. If a call gives a stream and can fail as well, each has its own: `for pat in open(name)?? { body }`.

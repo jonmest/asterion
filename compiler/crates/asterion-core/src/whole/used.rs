@@ -135,6 +135,49 @@ impl Program {
         search.finish_with_ways()
     }
 
+    /// This program with what it can reach of `library`, which stands before it. All of its own
+    /// code stays, also what nothing uses. The declarations of the library stay as well: they only
+    /// describe.
+    #[must_use]
+    pub fn after(self, library: &Self) -> Self {
+        let mut search = Search::new(library);
+        search.add(&self);
+        search.all_of(&self);
+        let reach = search.finish_with_ways();
+        let mut whole = library.only_reached(&reach);
+        whole.functions.extend(self.functions);
+        whole.values.extend(self.values);
+        whole.foreign.extend(self.foreign);
+        whole.traits.extend(self.traits);
+        whole.implementations.extend(self.implementations);
+        whole.tests.extend(self.tests);
+        whole.points.extend(self.points);
+        whole.declared.extend(self.declared);
+        whole.main = self.main;
+        whole
+    }
+
+    /// A copy of what is in `reach`. Most of a library is not in it, and is never copied. Traits and
+    /// implementations keep all of their functions, also those that nothing calls: the steps after
+    /// this one read there which functions a type has.
+    fn only_reached(&self, reach: &Reach) -> Self {
+        let used = &reach.found;
+        let functions = self.functions.iter().filter(|one| used.contains(&one.id));
+        let values = self.values.iter().filter(|value| used.contains(value));
+        let foreign = self.foreign.iter().filter(|one| used.contains(&one.id));
+        let implementations = self.implementations.iter();
+        let implementations = implementations.filter(|one| used.contains(&one.id));
+        Self {
+            functions: functions.cloned().collect(),
+            values: values.copied().collect(),
+            foreign: foreign.cloned().collect(),
+            traits: self.traits.clone(),
+            implementations: implementations.cloned().collect(),
+            declared: self.declared.clone(),
+            ..Self::default()
+        }
+    }
+
     /// Keeps the functions and implementations in `reach`. Everything that is left is in the same
     /// order as before. Traits only describe, so all of them stay. A function of a trait that nothing
     /// calls is left out of the trait and of each implementation, so that both keep the same
@@ -187,17 +230,9 @@ pub(crate) struct Search<'program> {
 
 impl<'program> Search<'program> {
     pub(crate) fn new(program: &'program Program) -> Self {
-        let mut functions = UnorderedMap::default();
-        for function in &program.functions {
-            functions.insert(function.id, function);
-        }
-        let mut implementations = UnorderedMap::default();
-        for implementation in &program.implementations {
-            implementations.insert(implementation.id, implementation);
-        }
-        Self {
-            functions,
-            implementations,
+        let mut search = Self {
+            functions: UnorderedMap::default(),
+            implementations: UnorderedMap::default(),
             found: UnorderedSet::default(),
             called: UnorderedSet::default(),
             waiting: UnorderedMap::default(),
@@ -205,6 +240,47 @@ impl<'program> Search<'program> {
             from: None,
             ways: UnorderedMap::default(),
             roots: UnorderedSet::default(),
+        };
+        search.add(program);
+        search
+    }
+
+    /// Lets the search look into what `program` declares as well.
+    fn add(&mut self, program: &'program Program) {
+        for function in &program.functions {
+            self.functions.insert(function.id, function);
+        }
+        for implementation in &program.implementations {
+            self.implementations
+                .insert(implementation.id, implementation);
+        }
+    }
+
+    /// Starts at everything that `program` declares. Its traits and implementations keep all of
+    /// their functions.
+    fn all_of(&mut self, program: &'program Program) {
+        let functions = program.functions.iter().map(|function| function.id);
+        let implementations = program.implementations.iter().map(|one| one.id);
+        self.left.extend(functions.chain(implementations));
+        for described in &program.traits {
+            for function in &described.functions {
+                self.call(function.id);
+            }
+        }
+        for implementation in &program.implementations {
+            for member in &implementation.functions {
+                self.call(member.wanted);
+            }
+        }
+        for test in &program.tests {
+            self.body(&test.body);
+            for failure in &test.failures {
+                self.used(&failure.text);
+            }
+        }
+        let of_main = program.main.iter().flat_map(|start| &start.failures);
+        for failure in of_main {
+            self.used(&failure.text);
         }
     }
 

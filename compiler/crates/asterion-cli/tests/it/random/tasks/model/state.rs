@@ -56,6 +56,7 @@ pub(super) enum Waits {
 #[derive(Debug, Clone)]
 pub(super) enum State {
     Ready(Input),
+    Runs,
     Waiting(Waits),
     Done(Exit),
 }
@@ -85,10 +86,14 @@ pub(super) struct Task {
     pub(super) cancel: Cancel,
     /// How much deferred code it runs, in which nothing cancels it (EXP-36).
     pub(super) deferred: usize,
+    /// Whether it was cancelled in there, so that it stops where that ends (EFF-36).
+    pub(super) stops_after: bool,
     /// A value from this channel that it got and has not looked at (EFF-23).
     pub(super) handed: Option<Handed>,
     /// The tasks of the group around its code.
     pub(super) group: Vec<TaskId>,
+    /// The tasks of groups that its code is in, the outermost first.
+    pub(super) inside: Vec<TaskId>,
     pub(super) waiters: Vec<TaskId>,
 }
 
@@ -226,8 +231,10 @@ impl Model {
             after: None,
             cancel: Cancel::No,
             deferred: 0,
+            stops_after: false,
             handed: None,
             group: Vec::new(),
+            inside: Vec::new(),
             waiters: Vec::new(),
         });
         self.tasks.len() - 1

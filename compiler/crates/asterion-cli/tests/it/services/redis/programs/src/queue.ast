@@ -1,0 +1,61 @@
+//! 5. Work for several programs: three workers send letters. One letter needs three tries, and one can
+//! never be sent.
+
+import std/async with Async, CanRetry
+import std/database/redis with Redis, RedisError
+import std/database/redis/streams
+import std/time with Clock, Duration
+
+type Letter = { to: String } deriving (Codec)
+
+type PostError = Busy | NoSuchPerson deriving (Eq)
+
+impl Display for PostError {
+  fn display(self) -> String {
+    if self == Busy {
+      "the office is busy"
+    } else {
+      "nobody has this name"
+    }
+  }
+}
+
+impl CanRetry for PostError {
+  fn is_temporary(self) -> Bool { self == Busy }
+}
+
+/// Sends a letter. The first two tries for Ben find a busy office.
+fn send(letter: Letter) -> Unit does Redis, Fail[PostError], Fail[RedisError] {
+  if letter.to == "Nobody" { Fail.raise(NoSuchPerson) }
+  let tries = redis.increment("tries:${letter.to}")?
+  if letter.to == "Ben" && tries < 3 { Fail.raise(Busy) }
+  let _ = redis.increment("sent:${letter.to}")?
+}
+
+fn work() -> Unit does Redis, Async, Clock, Fail[RedisError] {
+  with entry = streams.consume("letters", "post", at_once: 2, set_aside: Some("letters-failed"))?
+  let letter: Letter = streams.decode(entry)?
+  send(letter)?
+}
+
+pub fn run() -> Unit does Redis, Async, Clock, Console, Fail[RedisError] {
+  let people = ["Ada", "Ben", "Nobody", "Cleo", "Dan", "Eve"]
+  for to in people {
+    let _id = streams.add("letters", Letter { to }, most: Some(10000))?
+  }
+
+  let _: Option[Unit] = async.timeout(Duration.seconds(3)) {
+    async.scope(fn(tasks) {
+      for _ in 0..3 { tasks.spawn { work()? } }
+    })?
+  }?
+
+  let sent: Array[Option[i32]] = redis.get_all(people.map(fn(to) "sent:${to}"))?
+  print_line(sent.debug())
+
+  for entry in streams.entries("letters-failed")? {
+    let letter: Letter = streams.decode(entry)?
+    let problem: String = redis.read(entry.fields.get("failed-problem").unwrap_or([]))?
+    print_line("not sent to ${letter.to}: ${problem}")
+  }
+}

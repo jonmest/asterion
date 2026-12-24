@@ -69,6 +69,7 @@ impl Values<'_> {
             pattern,
             items,
             body,
+            ..
         } = *content
         {
             self.a_for(pattern, items, body);

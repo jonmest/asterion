@@ -303,3 +303,12 @@ fn signature_help_shows_the_parameters_and_marks_the_current_one() {
     // Outside of a call there is none.
     assert_eq!(signature_at_end("  let a = (1, 2)"), Value::Null);
 }
+
+// [PKG-24], [EXP-19]
+#[test]
+fn the_type_of_a_loop_is_offered_after_its_colon() {
+    for line in ["  for shape: ", "  for shape: Sh"] {
+        let answer = complete_at_end(line);
+        assert!(labels(&answer).contains(&"Shape".to_owned()), "{line}");
+    }
+}

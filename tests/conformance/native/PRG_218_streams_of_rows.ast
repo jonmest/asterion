@@ -15,12 +15,11 @@ test "a stream gives all rows, one after the other" {
   with sqlite.in_memory
   numbers(100000)?
 
-  let rows: Rows[(i64, Bool)] =
-    Database.query_stream(sql"select n, is_even from numbers order by n")
+  let rows = Database.query_stream(sql"select n, is_even from numbers order by n")
   let mut count: i64 = 0
   let mut even: i64 = 0
 
-  for (number, is_even) in rows? {
+  for (number, is_even): (i64, Bool) in rows? {
     count += 1
     assert(number == count)
     if is_even { even += 1 }
@@ -46,9 +45,8 @@ test "other statements of a transaction run between the rows" {
   numbers(500)?
 
   database.transaction {
-    let outer: Rows[i64] =
-      Database.query_stream(sql"select n from numbers where n % 100 = 0 order by n")
-    for number in outer? {
+    let outer = Database.query_stream(sql"select n from numbers where n % 100 = 0 order by n")
+    for number: i64 in outer? {
       let inner: Rows[i64] =
         Database.query_stream(sql"select n from numbers where n <= ${number} order by n desc")
       let nearest = inner.take(2).to_array()?
@@ -65,8 +63,7 @@ test "outside of a transaction a stream has the only connection of a database in
   with sqlite.in_memory
   numbers(10)?
 
-  let rows: Rows[i64] = Database.query_stream(sql"select n from numbers")
-  for _ in rows? {
+  for _: i64 in Database.query_stream(sql"select n from numbers")? {
     let other: Result[i64, DatabaseError] = Database.query_one(sql"select 1")
     match other {
       Err(Conflict(message)) => assert(message.contains("a transaction or a stream is open"))

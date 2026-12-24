@@ -1452,6 +1452,41 @@ let counts: Array[i32] = Stream.from_items([1]).to_array().unwrap_or([])
     insta::assert_snapshot!(problems_with_advice(source));
 }
 
+// [EXP-19], [TYP-41]
+#[test]
+fn an_unknown_type_of_the_values_of_a_stream_is_written_in_the_loop() {
+    let source = "import std/core/stream with Stream
+import std/encoding with DecodeError
+import std/encoding/json
+
+type Sale = { item: String, cents: i64 } deriving (Decode)
+
+fn total(bytes: Stream[Array[u8], ()]) -> i64 does Fail[DecodeError] {
+  let mut total = 0
+  for sale in json.decode_stream(bytes)? { total += sale.cents }
+  for { cents, .. } in json.decode_stream(bytes)? { total += cents }
+  let sales = json.decode_stream(bytes)
+  for _ in sales? { total += 1 }
+  for (name, cents) in json.decode_stream(bytes)? { total += cents; let _ = name }
+  total
+}
+";
+    let found = problems_with_advice(source);
+    for loop_with_type in ["for sale: Sale in ...", "for { cents, .. }: Sale in ..."] {
+        assert!(found.contains(loop_with_type), "{found}");
+    }
+    let written = source.replace("sale in", "sale: Sale in");
+    let found = problems_with_advice(&written.replace("cents, .. }", "cents, .. }: Sale"));
+    for loop_with_type in ["for _: String in ...", "for (name, cents): (_, i64) in ..."] {
+        assert!(found.contains(loop_with_type), "{found}");
+    }
+    let written = written
+        .replace("cents, .. }", "cents, .. }: Sale")
+        .replace("_ in sales", "_: Sale in sales")
+        .replace("(name, cents)", "(name, cents): (String, i64)");
+    assert_eq!(problems_with_advice(&written), "");
+}
+
 // [EXP-60], [EXP-62], [PRG-120], [EFF-18]
 #[test]
 fn the_question_mark_of_a_stream_stands_at_its_loop() {

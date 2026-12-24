@@ -108,7 +108,7 @@ impl Checker<'_, '_> {
     /// aliases (TYP-13), but a message names the type as the code writes it.
     pub(crate) fn written_alias(&mut self, want: Want) -> Option<String> {
         let content = match want.because {
-            Because::Result(node) | Because::Annotation(node) => {
+            Because::Result(node) | Because::Annotation(node) | Because::Item(node) => {
                 let in_body = self.body.types.iter().map(|(_, ty)| ty);
                 let mut all = in_body.chain(self.signature.types.iter().map(|(_, ty)| ty));
                 &all.find(|ty| ty.node == node)?.content

@@ -31,7 +31,7 @@ lint:
 # The browser test passes without a browser, those of Kafka without its start programs, and those with a
 # real Postgres without its address, so the last lines say whether they ran.
 test: runtime
-    rm -f target/tmp/browser-test.txt target/tmp/kafka-tests.txt target/tmp/postgres-tests.txt target/tmp/debugger-*.txt target/tmp/h2spec.txt
+    rm -f target/tmp/browser-test.txt target/tmp/kafka-tests.txt target/tmp/postgres-tests.txt target/tmp/redis-tests.txt target/tmp/debugger-*.txt target/tmp/h2spec.txt
     @# Whoever built the client of Kafka once has it built again, so that it fits the compiler.
     if [ -e target/debug/asterion-start-kafka ]; then just runtime-kafka; fi
     @# The same for the start programs of the other machine.
@@ -46,6 +46,7 @@ test: runtime
     @cat target/tmp/browser-test.txt 2>/dev/null || echo "the browser test did not run: it wrote no report"
     @cat target/tmp/kafka-tests.txt 2>/dev/null || echo "the tests of programs with Kafka did not run: they wrote no report"
     @cat target/tmp/postgres-tests.txt 2>/dev/null || echo "the tests with a real Postgres did not run: they wrote no report"
+    @cat target/tmp/redis-tests.txt 2>/dev/null || echo "the tests with a real Redis did not run: they wrote no report"
     @cat target/tmp/debugger-*.txt 2>/dev/null || echo "the tests with a debugger did not run: they wrote no report"
     @cat target/tmp/h2spec.txt 2>/dev/null || echo "h2spec did not run: its test wrote no report"
 
@@ -145,6 +146,11 @@ check-kafka-servers: runtime-kafka
 # that are free, and removes them at the end.
 check-postgres: runtime
     ./runtime/crates/asterion-runtime-postgres/with-servers.sh {{musl}}
+
+# The tests of `std/database/redis` with real servers: Redis 6.2, 7.2, and 8, and Valkey 9 (decision
+# 0090). Needs Docker.
+check-redis: runtime
+    ./crates/asterion-cli/tests/it/services/redis/with-servers.sh
 
 # The files of a release, in `target/dist` (decision 0040): an archive for each machine, the
 # extension for VS Code, `install.sh`, and the checksums. Needs `clang` and `npm`.

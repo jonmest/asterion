@@ -706,7 +706,7 @@ const $ = (() => {
   const CLOSE_CHECK = new TaskOp(OP_CANCEL, undefined, undefined);
   // How many clauses are closed right now, and the depth of the deferred code outside of tasks.
   let closings = 0;
-  const outsideOfTasks = { deferDepth: 0 };
+  const outsideOfTasks = { deferDepth: 0, unwinding: false, stopsAfterDefers: false };
 
   // Wraps the value passed to `resume` inside `handleWaiting`, apart from `Wait` requests.
   class Resume {
@@ -869,7 +869,9 @@ const $ = (() => {
     } finally {
       task.deferDepth -= 1;
     }
-    if (task.cancelRequested && task.deferDepth === 0) yield CANCEL_CHECK;
+    // A panic goes on, whatever else stops the task.
+    if (hasPanicked) return;
+    if ((task.unwinding || task.stopsAfterDefers) && task.deferDepth === 0) yield CANCEL_CHECK;
     if (closings > 0) yield CLOSE_CHECK;
     if (stop !== undefined) throw stop;
   }
@@ -2178,6 +2180,8 @@ const $ = (() => {
     stopped: false,
     unwinding: false,
     deferDepth: 0,
+    // Whether it was cancelled in deferred code, and stops where that ends.
+    stopsAfterDefers: false,
     nextKind: "next",
     nextInput: undefined,
     nextIsPanic: false,
@@ -2287,10 +2291,17 @@ const $ = (() => {
     enqueue(scheduler, task, front);
   };
 
+  // Whether a task that was cancelled stops where it is. Deferred code goes on to its end.
+  const stopsNow = (task) =>
+    task !== null && task.cancelRequested && !task.unwinding && task.deferDepth === 0;
+
   const cancelTask = (scheduler, task) => {
     if (task.state === "done" || task.unwinding) return;
     task.cancelRequested = true;
-    if (task.deferDepth > 0) return;
+    if (task.deferDepth > 0) {
+      task.stopsAfterDefers = true;
+      return;
+    }
     for (const close of taskClosers) close(task);
     if (task.state === "waiting") {
       if (task.childScope !== null) {
@@ -2356,7 +2367,7 @@ const $ = (() => {
     }
     const parent = scope.parentTask;
     parent.childScope = null;
-    const cancelParent = parent.cancelRequested && !parent.unwinding && parent.deferDepth === 0;
+    const cancelParent = stopsNow(parent);
     const front = !scope.suspended;
     if (scope.hasFailure) {
       if (cancelParent && !scope.failureIsPanic) {
@@ -2382,8 +2393,7 @@ const $ = (() => {
       const waiter = lock.waiters.shift();
       if (waiter.state !== "waiting") continue;
       waiter.onCancelWait = null;
-      // Deferred code goes on, also in a task that is cancelled.
-      if (waiter.cancelRequested && !waiter.unwinding && waiter.deferDepth === 0) {
+      if (stopsNow(waiter)) {
         enqueueReturn(waiter.scheduler, waiter);
         continue;
       }
@@ -2432,7 +2442,7 @@ const $ = (() => {
         if (waiter.state !== "waiting") continue;
         waiter.onCancelWait = null;
         if (status === "ok") {
-          if (waiter.cancelRequested && !waiter.unwinding && waiter.deferDepth === 0) {
+          if (stopsNow(waiter)) {
             enqueueReturn(scheduler, waiter);
           } else {
             enqueueNext(scheduler, waiter, valueOrError);
@@ -2474,7 +2484,7 @@ const $ = (() => {
   };
 
   const handleRequest = (scheduler, task, req) => {
-    if (task.cancelRequested && !task.unwinding && task.deferDepth === 0) {
+    if (stopsNow(task)) {
       task.state = "ready";
       task.nextKind = "return";
       task.nextInput = undefined;
@@ -2519,7 +2529,7 @@ const $ = (() => {
         scheduler.activePromises -= 1;
         scheduler.stops.delete(stop);
         task.onCancelWait = null;
-        if (task.cancelRequested && !task.unwinding && task.deferDepth === 0) {
+        if (stopsNow(task)) {
           enqueueReturn(scheduler, task);
         } else if (succeeded) {
           enqueueNext(scheduler, task, value);
@@ -2909,8 +2919,7 @@ const $ = (() => {
     if (hasPlace(lock, task)) panic("this task already holds the lock");
     try {
       // A task that gets a place at once goes on without its scheduler, unless it has to stop here.
-      const stops = task?.cancelRequested && !task.unwinding && task.deferDepth === 0;
-      if (task !== null && !stops && lock.holders.size < lock.places) {
+      if (task !== null && !stopsNow(task) && lock.holders.size < lock.places) {
         lock.holders.add(task);
       } else {
         yield new TaskOp(OP_LOCK, scheduler === REAL ? (task?.scheduler ?? REAL) : scheduler, { lock });
@@ -2922,7 +2931,8 @@ const $ = (() => {
     }
   }
   function* asyncLockedNow(lock, body, handlers, asyncKey) {
-    if (!hasPlace(lock, currentTask) && lock.holders.size >= lock.places) return { tag: "None" };
+    const isFull = lock.holders.size >= lock.places && !hasPlace(lock, currentTask);
+    if (isFull && !stopsNow(currentTask)) return { tag: "None" };
     return { tag: "Some", _0: yield* asyncLocked(lock, body, handlers, asyncKey) };
   }
 
@@ -3143,9 +3153,7 @@ const $ = (() => {
         }
         suspended = null;
         resumeForwarded(scheduler, forwarded.task, value, throwing);
-        if (outer !== null && outer.cancelRequested && !outer.unwinding && outer.deferDepth === 0) {
-          yield CANCEL_CHECK;
-        }
+        if (stopsNow(outer)) yield CANCEL_CHECK;
       }
     } finally {
       if (!scheduler.done && !deadlocked) {
@@ -3251,6 +3259,8 @@ const $ = (() => {
         channel.count += 1;
         channel.senders.delete(sender);
         wakeWith(channel, sender, true);
+      } else if (channel.closed && channel.count === 0 && channel.whenOver !== null) {
+        channel.whenOver();
       }
       return { value: { tag: "Some", _0: value } };
     }
@@ -3267,6 +3277,7 @@ const $ = (() => {
     if (channel.closed) return;
     channel.closed = true;
     if (channel.whenClosed !== null) channel.whenClosed();
+    if (channel.count === 0 && channel.whenOver !== null) channel.whenOver();
     const receivers = [...channel.receivers.keys()];
     channel.receivers.clear();
     for (const receiver of receivers) wakeWith(channel, receiver, { tag: "None" });
@@ -3290,6 +3301,8 @@ const $ = (() => {
       closed: false,
       dropped: false,
       whenClosed: null,
+      // What runs when it is closed and empty.
+      whenOver: null,
       scope: null,
     };
   };
@@ -3311,9 +3324,7 @@ const $ = (() => {
     scope.finishers ??= new Set();
     scope.finishers.add(finish);
     // A scope can go on for long, and forgets a channel that is over.
-    channel.whenClosed = () => {
-      if (channel.count === 0) scope.finishers.delete(finish);
-    };
+    channel.whenOver = () => scope.finishers.delete(finish);
     return channel;
   };
 

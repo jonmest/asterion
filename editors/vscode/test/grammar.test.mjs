@@ -133,6 +133,11 @@ assertScope(escapes, "\\w+\\.", "string.quoted.double.tagged.asterion");
 assertScope(escapes, "\\n", "constant.character.escape.asterion");
 assertScope(escapes, "\\w", "invalid.illegal.escape.asterion");
 
+// The type in a `for` (EXP-19).
+const loop = tokenize("for (name, sale): (String, Sale) in sales? {");
+assertScope(loop, "Sale", "entity.name.type.asterion");
+assertScope(loop, "in", "keyword.control.asterion");
+
 // Words that have a meaning only at certain places are names everywhere else (GRM-06).
 const words = [
   ["type Event = { type: String }", "keyword.declaration.type.asterion", "variable.other.asterion"],

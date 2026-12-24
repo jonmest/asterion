@@ -1,0 +1,207 @@
+//! What `redis.connect` does with a server that a test plays.
+
+import std/async with Async, CanRetry
+import std/database/redis with Redis, RedisError, cmd
+import std/net with Net, NetError
+import std/time with Clock, Duration
+
+/// What a server that only knows a few answers does with the bytes that it gets: it answers each
+/// write with the next part of `script`, and closes the connection after an empty one.
+fn scripted[T](
+  script: Array[Array[String]],
+  body: fn() -> T does (Redis, Async, Clock),
+) -> (Result[T, RedisError], Array[String]) {
+  let mut opened: usize = 0
+  let mut waiting: Array[(i32, Array[Array[u8]])] = []
+  let mut written: Array[String] = []
+
+  let work = fn() {
+    with async.simulate
+    redis.connect(
+      "redis://ada:se%20cret@cache/2",
+      connections: 1,
+      most_bytes: 100,
+      body:,
+    )
+  }
+
+  let result = handle work() {
+    Net.connect(address) => {
+      written = written.push("open ${address}")
+      match script.get(opened) {
+        Some(parts) => {
+          opened = opened + 1
+          let number = opened.to_u64().try_to_i32().unwrap_or(0)
+          waiting = waiting.push((number, parts.map(fn(part) part.to_bytes())))
+          resume(Ok(net.connection(number, address)))
+        }
+        None => resume(Err(NetError { address, problem: Refused }))
+      }
+    }
+
+    Net.write(_, bytes) => {
+      let text = String.from_bytes(bytes).unwrap_or("?")
+      written = written.push(text.replace("\r\n", " ").trim())
+      resume(Ok(()))
+    }
+
+    Net.read(connection, _) => {
+      let mine = connection.number()
+      let left = waiting.find(fn(one) one.0 == mine).map(fn(one) one.1).unwrap_or([])
+      waiting = waiting.map(fn(one) if one.0 == mine { (mine, one.1.skip(1)) } else { one })
+      resume(Ok(left.first().unwrap_or([])))
+    }
+
+    Net.close(connection) => {
+      written = written.push("close ${connection.number()}")
+      resume(())
+    }
+
+    Net.connect_tls(address) => resume(Err(NetError { address, problem: Refused }))
+    Net.listen(address) => resume(Err(NetError { address, problem: NotAllowed }))
+    Net.accept(_) => resume(Err(NetError { address: "", problem: NotAllowed }))
+    Net.stop(_) => resume(())
+  }
+
+  (result, written)
+}
+
+/// What a server says to a login.
+let welcome: String = "+OK\r\n+OK\r\n+PONG\r\n"
+
+/// The number under the key `n`, or why there is none.
+fn asked() -> Result[i64, RedisError] does Redis {
+  redis.ask(cmd"get n")
+}
+
+fn counted() -> Result[i64, RedisError] does Redis {
+  redis.ask(cmd"incr n")
+}
+
+test "a program logs in, chooses a database, and reads replies that come in pieces" {
+  let (result, written) =
+    scripted([["+OK\r\n+O", "K\r\n+PONG\r\n", "$", "2\r", "\n4", "2\r\n"]], asked)
+  assert(result == Ok(Ok(42)))
+  assert(written == [
+    "open cache:6379",
+    "*3 $4 auth $3 ada $7 se cret *2 $6 select $1 2 *1 $4 ping",
+    "*2 $3 get $1 n",
+    "close 1",
+  ])
+}
+
+test "reading is tried once more after a connection was lost, and counting is not" {
+  let first = [welcome, ""]
+  let second = [welcome, "$1\r\n7\r\n"]
+  let (result, written) = scripted([first, second], asked)
+  assert(result == Ok(Ok(7)))
+  assert(written.count(fn(line) line.starts_with("open")) == 2 && written.contains("close 1"))
+
+  let (result, _) = scripted([first, [welcome, ":7\r\n"]], fn() (counted(), counted()))
+  assert(result == Ok((Err(ConnectionLost("the server closed the connection")), Ok(7))))
+}
+
+test "a connection that was not used for a while is asked whether it works" {
+  let first = [welcome, "$1\r\n1\r\n", ""]
+  let second = [welcome, ":2\r\n"]
+  let (result, _) = scripted([first, second]) {
+    let one = asked()
+    Async.sleep(Duration.seconds(10))
+    (one, counted())
+  }
+  assert(result == Ok((Ok(1), Ok(2))))
+}
+
+test "replies that are too large or no replies end the connection" {
+  let (large, _) = scripted([[welcome, "$5000000000\r\n"]], counted)
+  assert(large == Ok(Err(TooLarge { most_bytes: 100 })))
+  let (many, _) = scripted([[welcome, "*1000000\r\n", ":1\r\n".repeat(30)]], counted)
+  assert(many == Ok(Err(TooLarge { most_bytes: 100 })))
+  let (wrong, _) = scripted([[welcome, "HTTP/1.1 400\r\n"]], counted)
+  assert(wrong == Ok(Err(ConnectionLost("the server sent something else than a reply of Redis"))))
+  let (deep, _) = scripted([[welcome, "*1\r\n".repeat(20), "*1\r\n".repeat(4)]], counted)
+  assert(deep.unwrap_or(Ok(0)).is_err())
+}
+
+test "a wrong password fails at once, and a server that is away is waited for" {
+  let refusal = "-WRONGPASS invalid username-password pair\r\n+OK\r\n+PONG\r\n"
+  let (refused, written) = scripted([[refusal]], asked)
+  let wrong = RedisError.Rejected { code: "WRONGPASS", message: "invalid username-password pair" }
+  assert(refused == Err(wrong) && written.len() == 3)
+  assert(!wrong.can_retry())
+
+  let (nobody, written) = scripted([], asked)
+  assert(nobody == Err(NotConnected("`cache:6379` refused the connection")))
+  assert(written.len() > 5)
+}
+
+test "while the server is away, only the first commands wait" {
+  let (result, _) = scripted([[welcome, ""]]) {
+    let _ = counted()
+    let start = Clock.elapsed()
+    let first = counted()
+    let middle = Clock.elapsed()
+    let second = counted()
+    let end = Clock.elapsed()
+
+    (first.is_err(), second.is_err(), middle - start, end - middle)
+  }
+
+  assert(result == Ok((true, true, Duration.seconds(5), Duration.zero())))
+}
+
+/// Why an address cannot be used.
+fn problem(url: String) -> String {
+  let (result, _) = {
+    let connected = fn() {
+      with async.simulate
+      redis.connect(url, body: asked)
+    }
+
+    let ended = handle connected() {
+      Net.connect(address) => resume(Err(NetError { address, problem: Refused }))
+      Net.connect_tls(address) => resume(Err(NetError { address, problem: Refused }))
+      Net.write(_, _) => resume(Ok(()))
+      Net.read(_, _) => resume(Ok([]))
+      Net.close(_) => resume(())
+      Net.listen(address) => resume(Err(NetError { address, problem: NotAllowed }))
+      Net.accept(_) => resume(Err(NetError { address: "", problem: NotAllowed }))
+      Net.stop(_) => resume(())
+    }
+
+    (ended, 0)
+  }
+
+  match result {
+    Ok(_) => "it works"
+    Err(error) => "${error}"
+  }
+}
+
+test "an address says what is wrong with it, and never its password" {
+  let refused = "no connection to Redis: `cache:6379` refused the connection"
+  let good = [
+    "redis://cache",
+    "valkeys://cache/0",
+    " redis://:pa@ss@cache:6379/3 ",
+    "REDISS://cache?protocol=3",
+  ]
+
+  for url in good { assert(problem(url) == refused) }
+  assert(problem("redis://[::1]:7") == "no connection to Redis: `[::1]:7` refused the connection")
+
+  let bad = [
+    ("cache:6379", "looks like"),
+    ("http://cache", "redis://"),
+    ("redis://:481516@", "no host"),
+    ("redis://:481516@cache/first", "number"),
+    ("redis://:481516@cache?ssl_cert_reqs=none", "`ssl_cert_reqs`"),
+    ("redis://:481516@one,two", "several"),
+    ("redis-sentinel://:481516@one/main", "Sentinel"),
+  ]
+
+  for (url, reason) in bad {
+    let text = problem(url)
+    assert(text.contains(reason) && !text.contains("481516"))
+  }
+}

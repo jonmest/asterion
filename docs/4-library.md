@@ -545,7 +545,7 @@ fn is_disjoint[T: Ord](set: local Set[T], other: local Set[T]) -> Bool
 
 ### More
 
-- `Map[K, V]`, an opaque type. Values by their keys, in the order of the keys. Also known as `HashMap`, `BTreeMap`, `Dict`, `Dictionary`, `TreeMap`, `Hash`, `Object`. Traits: `Eq`, `Ord`, `Iter`, `Debug`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `Shaped`, `Arbitrary`.
+- `Map[K, V]`, an opaque type. Values by their keys, in the order of the keys. Also known as `HashMap`, `BTreeMap`, `Dict`, `Dictionary`, `TreeMap`, `Hash`, `Object`. Traits: `Eq`, `Ord`, `Iter`, `Debug`, `FromReply`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `Shaped`, `Arbitrary`.
 - `Range[T]`, an opaque type. The values from one to another, or every so many of them. `a..b` is from `a` up to, but not including, `b`, and `a..=b` is with `b`. If `last` is smaller than `first`, they go down. Also known as `Interval`. Traits: `Eq`, `Iter`, `Debug`.
 - `Set[T]`, an opaque type. Values of which no two are equal, in their order. With pairs such as `(time, job)`, `first` and `remove` take the smallest one next. Also known as `HashSet`, `BTreeSet`, `TreeSet`, `SortedSet`, `Heap`, `PriorityQueue`. Traits: `Eq`, `Ord`, `Iter`, `Debug`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `Shaped`, `Arbitrary`.
 - `ExitCode`, an opaque type. The code a program ends with, from 0 to 255. `main` may return it. Traits: `Eq`.
@@ -1104,7 +1104,7 @@ pub type Option[T] =
   /// also: Nothing, Null, Nil
   | None
   deriving (Eq)
-// Traits: Eq, Ord, Debug, Arguments, FromColumn, ToSql, FromRow, ToAttribute, FromAttribute, Encode, Decode, Shaped, Arbitrary, FromReply, ToHtml
+// Traits: Eq, Ord, Debug, Arguments, FromColumn, ToSql, FromRow, FromReply, ToAttribute, FromAttribute, Encode, Decode, Shaped, Arbitrary, ToHtml
 
 /// Types whose values come one after the other, as whole numbers do, so that a range can go through
 /// them. `Integer` requires it.
@@ -1299,7 +1299,8 @@ fn new[K: Ord, V, X](most: usize, lives: Duration) -> Cache[K, V, X] does Async
 
 /// The value under `key`. If there is none, `make` makes it, once for all tasks that ask at the same
 /// time: the others wait, and get the same value or the same failure. A failure is not kept, so
-/// whoever asks later tries again.
+/// whoever asks later tries again. A `make` that asks for the same key would wait for itself, and is a
+/// panic.
 ///
 /// Also known as `get_or_compute`, `get_or_insert_with`, `fetch`, `memoize`.
 fn get[K: Ord, V, X, E](
@@ -1544,8 +1545,9 @@ pub effect Async {
 ```
 
 ```ml
-/// Makes a channel in `scope` in which up to `capacity` values can wait. The channel is closed
-/// when the scope ends. Panics if `capacity` is zero.
+/// Makes a channel in `scope` in which up to `capacity` values can wait. The channel is closed when
+/// the scope ends, and a scope that goes on, such as that of a service, keeps it until somebody closes
+/// it. Panics if `capacity` is zero.
 fn channel[T, E](scope: local Scope[E], capacity: usize) -> Channel[T] does Async
 
 /// Makes a publisher in `scope`. When the scope ends, the channels of its subscribers are closed.
@@ -3783,16 +3785,15 @@ fn query_optional[T: FromRow](query: Query) -> Option[T] does Database, Fail[Dat
 /// They are all as they were when the first one was read.
 ///
 /// ```ml
-/// import std/core/stream with Stream
 /// import std/database with Database, DatabaseError, sql
 ///
 /// type Sale = { item: String, cents: i64 } deriving (FromRow)
 ///
 /// fn total() -> i64 does Database, Fail[DatabaseError] {
-///   let sales: Stream[Sale, (Database, Fail[DatabaseError])] =
-///     Database.query_stream(sql"select item, cents from sales order by id")
-///   let mut cents: i64 = 0
-///   for sale in sales? { cents += sale.cents }
+///   let mut cents = 0
+///   for sale: Sale in Database.query_stream(sql"select item, cents from sales order by id")? {
+///     cents += sale.cents
+///   }
 ///   cents
 /// }
 /// ```
@@ -4473,6 +4474,817 @@ fn in_test[T, E](
   migrations: Array[Migration],
   body: fn() -> T does (Database, Async, Clock, E),
 ) -> T does E
+```
+
+## `std/database/redis/hashes`
+Hashes of Redis: fields with a name and a value under one key, which can be read and changed one by
+one. The key ends as a whole, with `redis.expire`.
+
+```ml
+import std/database/redis with Redis, RedisError
+import std/database/redis/hashes
+
+fn add_to_cart(cart: String, item: String) -> i64 does Redis, Fail[RedisError] {
+  hashes.increment("cart:${cart}", item)?
+}
+```
+
+Works only in native programs.
+
+```ml
+/// Gives a field a value.
+fn set[T: Encode](key: String, field: String, value: T) -> Unit does Redis, Fail[RedisError]
+
+/// Gives several fields their values at once.
+fn set_all[T: Encode](
+  key: String,
+  fields: Map[String, T],
+) -> Unit does Redis, Fail[RedisError]
+
+/// The value of a field, or `None` if there is none.
+fn get[T: Decode](key: String, field: String) -> Option[T] does Redis, Fail[RedisError]
+
+/// All fields with their values. None are there if the key is not.
+///
+/// Also known as `hgetall`.
+fn all[T: Decode](key: String) -> Map[String, T] does Redis, Fail[RedisError]
+
+/// Adds to the number in a field, which is 0 if there is none, and gives the sum.
+///
+/// Also known as `hincrby`, `increase`.
+fn increment(key: String, field: String, by: i64 = 1) -> i64 does Redis, Fail[RedisError]
+
+/// Removes a field, and says whether it was there.
+fn remove(key: String, field: String) -> Bool does Redis, Fail[RedisError]
+
+/// Whether a field is there.
+///
+/// Also known as `hexists`, `has`.
+fn contains(key: String, field: String) -> Bool does Redis, Fail[RedisError]
+
+/// How many fields there are.
+fn len(key: String) -> usize does Redis, Fail[RedisError]
+```
+
+## `std/database/redis`
+Redis and Valkey: values that every program of a system can reach, each under a key and with an end
+if it needs one, and messages between programs. The modules below this one have hashes, lists,
+sets, sorted sets, streams, and locks.
+
+```ml
+import std/time with Duration
+import std/database/redis with Redis, RedisError
+
+type Visitor = { name: String, visits: i64 } deriving (Codec)
+
+fn welcome(session: String, name: String) -> Option[Visitor] does Redis, Fail[RedisError] {
+  let visits = Redis.increment("visits:${name}")?
+  Redis.set(session, Visitor { name, visits }, expires: After(Duration.minutes(30)))?
+  Redis.get(session)?
+}
+```
+
+Works only in native programs.
+
+### Reaching a server.
+
+```ml
+/// Why Redis did not do what was asked. Each variant says what is known: whether something was
+/// changed is only unclear after `ConnectionLost`. No text has a key or a value in it.
+pub type RedisError =
+  /// Nothing was changed: no connection could be opened, none was free in time, or it was lost while
+  /// something was only read.
+  | NotConnected(String)
+
+  /// Nobody knows whether something was changed: the connection was lost, or the reply took too long.
+  | ConnectionLost(String)
+
+  /// Something that was only read took longer than `within`, so nothing was changed.
+  | TimedOut(String)
+
+  /// The server refused it, with its word for the reason, such as `WRONGTYPE`. Nothing was changed,
+  /// but for a script, which keeps what it did before.
+  | Rejected { code: String, message: String }
+
+  /// The server refused one of several commands, and `done` of the others were done.
+  | Partly { done: usize, code: String, message: String }
+
+  /// The value that is there, or the reply, cannot be read as the type that was asked for.
+  | Unreadable(String)
+
+  /// The reply has more bytes than `connect` allows. The command was done.
+  | TooLarge { most_bytes: usize }
+
+  /// The address or the command cannot be used, so nothing was sent.
+  | BadValue(String)
+
+  /// `streams.consume` ends, because the code for an entry of the stream failed or never ended.
+  | Unhandled { entry: String, problem: String }
+  deriving (Eq, Debug)
+// Traits: Eq, Display, Debug, CanRetry
+```
+
+```ml
+/// Connects to the server at `url`, such as `rediss://user:password@redis.example.com:6379/0`, runs
+/// `body` with it, and closes the connections however `body` ends. With `rediss`, the connection is
+/// encrypted and the certificate of the server checked; with `redis`, it is neither.
+///
+/// At most `connections` are open for commands at the same time. A subscription, and a command that
+/// waits at the server, has one more. `wait` is how long to wait for one, also while the server
+/// starts or another one takes its place; after that, everything fails at once until it is there.
+/// `within` is how long commands that are sent together can take, and `most_bytes` how much their
+/// replies can have.
+///
+/// It needs a server on its own, or the one of a group that takes writes, and not a cluster, whose
+/// servers share the keys.
+fn connect[T, E](
+  url: String,
+  connections: usize = 10,
+  wait: Duration = duration"5s",
+  within: Duration = duration"5s",
+  most_bytes: usize = 67108864,
+  body: fn() -> T does (Redis, E),
+) -> T does Net, Async, Clock, Fail[RedisError], E
+
+/// Runs `body` with a server in memory that is empty at the beginning, for tests. It knows the commands
+/// behind the functions of `std/database/redis` and the modules below it, and some more, and does with
+/// them what a real one does. It refuses other commands, and scripts, and says so. Values end by
+/// `Clock`, so in `async.simulate` they end with the time that the code sleeps.
+///
+/// ```ml
+/// import std/async
+/// import std/database/redis
+///
+/// test "each visit counts" {
+///   with async.simulate
+///   with redis.in_memory
+///   let _ = redis.increment("visits:Ada")?
+///   assert(redis.increment("visits:Ada")? == 2)
+/// }
+/// ```
+///
+/// Also known as `fake`, `mock`, `fakeredis`.
+fn in_memory[T, E](body: fn() -> T does (Redis, E)) -> T does Async, Clock, E
+```
+
+### Values under a key.
+
+```ml
+/// When a value is gone by itself.
+pub type Expiry =
+  | Never
+  /// After this time from now.
+  | After(Duration)
+  /// At this time.
+  | At(Time)
+  /// When the value that it replaces would be.
+  | Unchanged
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+```
+
+```ml
+/// The value of a key, or else what `make` gives, which is kept under the key for the next ones. It is
+/// a cache, and never the reason why something fails: a value that cannot be read, as after a new
+/// version of the program, is made again, and so is every value while Redis is away. `redis.logged`
+/// writes down when that happens. Several who ask at the same time may each make the value.
+///
+/// ```ml
+/// import std/time with Duration
+/// import std/database/redis with Redis
+///
+/// fn greeting(name: String) -> String does Redis {
+///   redis.cached("greeting:${name}", After(Duration.minutes(10))) { "Good evening, ${name}" }
+/// }
+/// ```
+///
+/// Also known as `remember`, `fetch`, `memoize`.
+fn cached[T: Encode + Decode, E](
+  key: String,
+  expires: Expiry,
+  make: fn() -> T does E,
+) -> T does Redis, E
+
+/// Whether a key is there.
+///
+/// Also known as `exists`, `has`.
+fn contains(key: String) -> Bool does Redis, Fail[RedisError]
+
+/// Says when a key is gone, and gives whether it is there now.
+///
+/// Also known as `pexpire`, `persist`, `ttl`, `set_ttl`.
+fn expire(key: String, expires: Expiry) -> Bool does Redis, Fail[RedisError]
+
+/// The value of a key, or `None` if there is none.
+fn get[T: Decode](key: String) -> Option[T] does Redis, Fail[RedisError]
+
+/// The values of several keys, in the same order.
+///
+/// Also known as `mget`.
+fn get_all[T: Decode](
+  keys: Array[String],
+) -> Array[Option[T]] does Redis, Fail[RedisError]
+
+/// Adds to the number of a key, which is 0 if there is none, and gives the sum. The end of the key stays.
+///
+/// Also known as `incr`, `decr`, `add`, `increase`.
+fn increment(key: String, by: i64 = 1) -> i64 does Redis, Fail[RedisError]
+
+/// Every key that fits a pattern such as `user:*`. They are read a few at a time, so that the server
+/// goes on with other work, and it looks at all keys for it. A key that comes or goes meanwhile may be
+/// left out, and one can come twice.
+///
+/// Also known as `scan`.
+fn keys(pattern: String) -> Stream[String, (Redis, Fail[RedisError])]
+
+/// Removes a key with everything in it, and says whether it was there.
+///
+/// Also known as `del`, `delete`, `unlink`.
+fn remove(key: String) -> Bool does Redis, Fail[RedisError]
+
+/// Removes several keys, and gives the number of those that were there.
+fn remove_all(keys: Array[String]) -> usize does Redis, Fail[RedisError]
+
+/// Gives a key a value, in place of the one before, whatever that was. Without `expires`, the end of the
+/// one before is gone too.
+fn set[T: Encode](
+  key: String,
+  value: T,
+  expires: Expiry = Never,
+) -> Unit does Redis, Fail[RedisError]
+
+/// Gives a key a value if it has none, and says whether it did.
+///
+/// Also known as `setnx`, `add`.
+fn set_if_absent[T: Encode](
+  key: String,
+  value: T,
+  expires: Expiry = Never,
+) -> Bool does Redis, Fail[RedisError]
+
+/// The value of a key, which is gone then: only one of those who ask at the same time gets it.
+///
+/// Also known as `getdel`, `pop`.
+fn take[T: Decode](key: String) -> Option[T] does Redis, Fail[RedisError]
+
+/// How long a key is still there, or `None` if it has no end or is not there.
+///
+/// Also known as `ttl`, `pttl`.
+fn time_left(key: String) -> Option[Duration] does Redis, Fail[RedisError]
+
+/// Reads what `set` and the other functions kept, or another program did: a text and bytes as they
+/// are, a number as its digits, and everything else as JSON.
+fn read[T: Decode](bytes: Array[u8]) -> T does Fail[RedisError]
+```
+
+### Messages for everybody who listens now.
+
+```ml
+/// What is published to the topics from now on, and `Listening` before that. If the connection is
+/// lost, it connects again, for as long as that takes, and `Listening` comes once more, because
+/// messages can be missing. It fails if the first connection does, or if the server refuses it. A
+/// message that fits several of the topics comes once for each. The `content` is read with
+/// `redis.read`.
+///
+/// ```ml
+/// import std/async with Async
+/// import std/database/redis with Redis, RedisError
+///
+/// fn news() -> Unit does Redis, Async, Console, Fail[RedisError] {
+///   for heard in redis.listen([Named("news")])? {
+///     match heard {
+///       Listening => print_line("listening")
+///       Message { content, .. } => {
+///         let text: String = redis.read(content)?
+///         print_line(text)
+///       }
+///     }
+///   }
+/// }
+/// ```
+///
+/// Also known as `subscribe`, `psubscribe`, `pubsub`.
+fn listen(topics: Array[Topic]) -> Stream[TopicEvent, (Redis, Async, Fail[RedisError])]
+
+/// Sends a message to everybody who listens to a topic now, and gives how many heard it. Nobody
+/// keeps it: `streams.add` of `std/database/redis/streams` is for what must not be lost.
+fn publish[T: Encode](topic: String, message: T) -> usize does Redis, Fail[RedisError]
+```
+
+### Every other command.
+
+- `CommandParts`, an opaque type. What a `${}` of `cmd` stands for: one part, or several.
+- `RedisCommand`, an opaque type. A command as a list of parts, which go to the server apart from each other. `cmd` makes one. Its `Debug` text has `$1` where a value is. Traits: `Eq`, `Debug`, `ToParts`.
+- `no_wait: Duration`, a value. How long the server waits for a command that does not ask it to.
+- `Subscription`, an opaque type. Somebody who listens. `Redis.unsubscribe` ends it.
+
+```ml
+/// Types whose values can stand in a `${}` of `cmd`.
+pub trait ToParts {
+  /// The parts that `self` stands for.
+  fn to_parts(self) -> Array[Array[u8]]
+
+  /// The parts that an array of the type stands for.
+  fn array_to_parts(items: Array[Self]) -> Array[Array[u8]]
+}
+
+/// Types that a reply can be read as, as in `let size: usize = redis.ask(cmd"strlen ${key}")?`.
+pub trait FromReply {
+  /// Reads a reply that is no refusal.
+  fn from_reply(reply: Reply) -> Self does Fail[RedisError]
+
+  /// Reads an array of the type.
+  fn array_from_reply(reply: Reply) -> Array[Self] does Fail[RedisError]
+}
+
+/// What the server replies to a command.
+pub type Reply =
+  /// There is no value.
+  | Nothing
+  | Count(i64)
+  /// Text or other bytes.
+  | Data(Array[u8])
+  | Several(Array[Reply])
+  /// The server refused the command, with a word for the reason, such as `WRONGTYPE`.
+  | Refused { code: String, message: String }
+  deriving (Eq, Debug)
+// Traits: Eq, Debug, FromReply
+
+/// The reply to each command, and how long the commands waited for a connection.
+pub type Answers = { replies: Array[Reply], waited: Duration }
+
+/// What comes to somebody who listens.
+pub type TopicEvent =
+  /// It begins, or it begins again after the connection was lost: what was published before is
+  /// missing, so this is the time to look up how things are.
+  | Listening
+  | Message { topic: String, content: Array[u8] }
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// A server of Redis or Valkey. The functions of `std/database/redis` and the modules below it perform
+/// its operations, and `redis.connect` and `redis.in_memory` handle them. While an operation waits,
+/// other tasks run.
+pub effect Redis {
+  /// Sends commands one right after the other over one connection, and gives the reply to each.
+  /// `wait` is how long the server may take because a command asks it to wait.
+  fn send_commands(commands: Array[RedisCommand], wait: Duration) -> Answers does Fail[RedisError]
+  /// Begins to listen to what is published to the topics.
+  fn subscribe(topics: Array[Topic]) -> Subscription does Fail[RedisError]
+  /// Waits for the next messages.
+  fn next_messages(subscription: Subscription) -> Array[TopicEvent] does Fail[RedisError]
+  /// Ends the use of a subscription.
+  fn unsubscribe(subscription: Subscription) -> Unit
+}
+
+/// What to listen to.
+pub type Topic =
+  /// What is published under this name.
+  | Named(String)
+  /// What is published under every name that fits a pattern such as `orders:*`.
+  | Like(String)
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+```
+
+```ml
+/// The tag of a command, such as `cmd"set ${key} ${value} ex ${60}"`. Its words are the parts, and
+/// each `${}` is one part, or a piece of one, whatever is in it. An array is as many parts as it has
+/// elements.
+fn cmd(text: Array[String], values: Array[CommandParts]) -> RedisCommand
+
+/// Makes the parts of what stands in a `${}` of `cmd`.
+fn embed[T: ToParts](value: T) -> CommandParts
+
+/// Sends a command and reads its reply, as in `let count: i64 = redis.ask(cmd"strlen ${key}")?`. For a
+/// command that lets the server wait, such as `blpop`, `wait` says for how long, and it gets a
+/// connection beside the others. A command that changes the connection, such as `select`, is a
+/// `BadValue`.
+fn ask[T: FromReply](
+  command: RedisCommand,
+  wait: Duration = no_wait,
+) -> T does Redis, Fail[RedisError]
+
+/// Sends several commands at once, which takes about the time of one, and gives the reply to each.
+/// What others send can come in between. If one is refused, the others are done all the same, and this
+/// fails with `Partly`.
+///
+/// Also known as `pipeline`.
+fn ask_all(commands: Array[RedisCommand]) -> Array[Reply] does Redis, Fail[RedisError]
+
+/// Runs a script in Lua, which does everything it does with nothing in between. It finds `keys` in
+/// `KEYS` and `values` in `ARGV`. What it changed before a failure stays.
+///
+/// ```ml
+/// import std/database/redis with Redis, RedisError
+///
+/// /// Takes one from the stock if there is one.
+/// fn take_one(item: String) -> Bool does Redis, Fail[RedisError] {
+///   let text = "if tonumber(redis.call('get', KEYS[1]) or 0) < 1 then return 0 end; redis.call('decr', KEYS[1]); return 1"
+///   redis.script(text, ["stock:${item}"], [])?
+/// }
+/// ```
+///
+/// Also known as `eval`, `lua`.
+fn script[T: FromReply](
+  text: String,
+  keys: Array[String],
+  values: Array[String],
+) -> T does Redis, Fail[RedisError]
+
+/// Runs several commands with nothing in between, and gives the reply to each. If one of them is no
+/// command, or the server cannot do any now, none runs. One that is refused for what is stored, such as
+/// `incr` of a text, is left out, the others are done, and this fails with `Partly`: Redis takes
+/// nothing back. What depends on a value that is there needs `redis.script`.
+///
+/// Also known as `multi`, `exec`, `atomic`.
+fn transaction(
+  commands: Array[RedisCommand],
+) -> Array[Reply] does Redis, Fail[RedisError]
+```
+
+### Seeing what happens.
+
+```ml
+/// Runs `body`, and writes a warning into the log for everything that fails, and for what takes longer
+/// than `longest`, with how long it ran and how long it waited for a connection. It also shows
+/// what `redis.cached` says to nobody, such as that Redis is away.
+///
+/// ```ml
+/// import std/database/redis
+/// import std/env with Env
+/// import std/observe/log
+///
+/// fn main() {
+///   with log.to_standard_error
+///   with redis.connect(Env.var("REDIS_URL")?)?
+///   with redis.logged
+///   redis.set("greeting", "Good evening")?
+/// }
+/// ```
+fn logged[T, E](
+  longest: Duration = duration"100ms",
+  body: fn() -> T does (Redis, E),
+) -> T does Redis, Log, Clock, E
+
+/// Runs `body`, and measures its commands, for a page as `Metrics.text()` makes it:
+///
+/// | Measurement | What it is |
+/// |---|---|
+/// | `redis_command_duration_seconds` | How long commands ran, by `command`: its first word, or `several` |
+/// | `redis_wait_duration_seconds` | How long they waited until a connection was free |
+/// | `redis_failures_total` | What failed, by `command` and `failure`, such as `NotConnected` or `OOM` |
+fn measured[T, E](body: fn() -> T does (Redis, E)) -> T does Redis, Metrics, Clock, E
+
+/// Runs `body` with a span for everything that is sent together, such as `redis get`, a part of the
+/// span around this block. In a service, it stands in `route.around_all` after `observed.traced(request)`
+/// of `std/net/http/observed`: in `main`, where no request is around it, each question would begin a trace
+/// of its own. The field `db.query.text` has the commands, and never a value. A span has failed if
+/// the server refused one of its commands.
+fn traced[T, E](body: fn() -> T does (Redis, E)) -> T does Redis, Trace, E
+
+/// Handles `SessionStore` of `std/session` with Redis, so that every machine of a service knows who is
+/// signed in. A session is gone by itself when it ends.
+///
+/// ```ml
+/// import std/database/redis with Redis, RedisError
+/// import std/http with Request, Response
+/// import std/session with SessionStore
+///
+/// fn answered(
+///   request: Request,
+///   service: fn(Request) -> Response does SessionStore,
+/// ) -> Response does Redis, Fail[RedisError] {
+///   with redis.session_store?
+///   service(request)
+/// }
+/// ```
+fn session_store[T, E](
+  body: fn() -> T does (SessionStore, E),
+) -> T does Redis, Fail[RedisError], E
+```
+
+### Functions of `RedisCommand`
+
+```ml
+/// The command as text for a log, with `$1` where a value is.
+fn text(command: local RedisCommand) -> String
+```
+
+## `std/database/redis/lists`
+Lists of Redis: a line of values that programs share. A list that has nothing in it is not there, so
+the first value makes it.
+
+A value that was taken is gone from the list, also if the program that took it stops before it is
+done with it. Work that must not be lost belongs into a stream of `std/database/redis/streams`.
+
+```ml
+import std/database/redis with Redis, RedisError
+import std/database/redis/lists
+
+/// The last 20 searches of somebody.
+fn note_search(person: String, text: String) -> Unit does Redis, Fail[RedisError] {
+  let _count = lists.push("searches:${person}", text)?
+  lists.keep_last("searches:${person}", 20)?
+}
+```
+
+Works only in native programs.
+
+```ml
+/// Adds a value at the end, and gives how many there are then.
+fn push[T: Encode](list: String, value: T) -> usize does Redis, Fail[RedisError]
+
+/// Adds several values at the end, in order.
+fn push_all[T: Encode](list: String, values: Array[T]) -> usize does Redis, Fail[RedisError]
+
+/// Adds a value at the beginning.
+fn push_first[T: Encode](list: String, value: T) -> usize does Redis, Fail[RedisError]
+
+/// Takes the first value away. Only one of those who ask at the same time gets it.
+fn take_first[T: Decode](list: String) -> Option[T] does Redis, Fail[RedisError]
+
+/// Takes the last value away.
+fn take_last[T: Decode](list: String) -> Option[T] does Redis, Fail[RedisError]
+
+/// Takes the first value away, or waits for one for at most `wait`. Those who wait get one in the
+/// order in which they came. While it waits, it has a connection beside the others.
+///
+/// Also known as `blpop`, `pop_wait`.
+fn wait_for_first[T: Decode](
+  list: String,
+  wait: Duration,
+) -> Option[T] does Redis, Fail[RedisError]
+
+/// The values from one position to another, which is included. The first one has the position 0, and
+/// the last one -1.
+fn items[T: Decode](
+  list: String,
+  from: i64 = 0,
+  to: i64 = -1,
+) -> Array[T] does Redis, Fail[RedisError]
+
+/// Keeps only the last `count` values, as for a log that must not grow.
+fn keep_last(list: String, count: usize) -> Unit does Redis, Fail[RedisError]
+
+/// How many values there are.
+fn len(list: String) -> usize does Redis, Fail[RedisError]
+```
+
+## `std/database/redis/locks`
+A lock that programs on several machines share. It has an end, so that a program that crashed does
+not keep it.
+
+```ml
+import std/async with Async
+import std/time with Clock
+import std/database/redis with Redis, RedisError
+import std/database/redis/locks with LockError
+
+fn nightly(report: fn() -> Unit) -> Unit
+  does Redis, Async, Clock, Fail[LockError], Fail[RedisError] {
+  with _number = locks.alone("nightly-report")?
+  report()
+}
+```
+
+Works only in native programs.
+
+```ml
+/// Why code did not run under a lock, or not to its end.
+pub type LockError =
+  /// Somebody else had it for all of the time that this program wanted to wait. Nothing ran.
+  | NotFree(String)
+  /// Somebody else can have had it before the code was done: the server was not reached in time, or it
+  /// forgot the lock.
+  | Lost(String)
+  deriving (Eq, Debug)
+// Traits: Eq, Display, Debug, CanRetry
+```
+
+```ml
+/// Runs `body` while no other program runs code under the lock `name`, and waits up to `wait` until
+/// it is free. The lock ends by itself `lives` after this program stopped without giving it back.
+/// Meanwhile it is kept, however long `body` takes. If that does not work, `body` is cancelled where
+/// it waits, before the lock can end, and this fails with `Lost`.
+///
+/// No lock with an end is safe alone: a program that stood still can go on for a moment after the
+/// end, and a server that takes the place of another may not know the lock. So `body` gets a number
+/// that is larger for everybody who has the lock later. What it writes to can keep the largest number
+/// that it saw, and refuse a smaller one, as with `update .. set lock = ${number} where lock <= ${number}`.
+///
+/// Also known as `mutex`, `redlock`, `fencing_token`.
+fn alone[T, E](
+  name: String,
+  lives: Duration = duration"30s",
+  wait: Duration = duration"10s",
+  body: fn(i64) -> T does (Async, E),
+) -> T does Redis, Async, Clock, Fail[LockError], Fail[RedisError], E
+```
+
+## `std/database/redis/sets`
+Sets of Redis: different values without an order.
+
+```ml
+import std/database/redis with Redis, RedisError
+import std/database/redis/sets
+
+fn visitors(day: String, person: String) -> usize does Redis, Fail[RedisError] {
+  let _is_new = sets.add("visitors:${day}", person)?
+  sets.len("visitors:${day}")?
+}
+```
+
+Works only in native programs.
+
+```ml
+/// Adds a value, and says whether it was not there before.
+fn add[T: Encode](set: String, value: T) -> Bool does Redis, Fail[RedisError]
+
+/// Removes a value, and says whether it was there.
+fn remove[T: Encode](set: String, value: T) -> Bool does Redis, Fail[RedisError]
+
+/// Whether a value is there.
+///
+/// Also known as `sismember`, `has`.
+fn contains[T: Encode](set: String, value: T) -> Bool does Redis, Fail[RedisError]
+
+/// Takes any one of the values away.
+fn take[T: Decode](set: String) -> Option[T] does Redis, Fail[RedisError]
+
+/// All values, in no order. A large set is read at once, which holds the server up for others.
+fn items[T: Decode](set: String) -> Array[T] does Redis, Fail[RedisError]
+
+/// The values that are in every one of the sets.
+fn in_all[T: Decode](keys: Array[String]) -> Array[T] does Redis, Fail[RedisError]
+
+/// The values that are in at least one of the sets.
+fn in_any[T: Decode](keys: Array[String]) -> Array[T] does Redis, Fail[RedisError]
+
+/// How many values there are.
+fn len(set: String) -> usize does Redis, Fail[RedisError]
+```
+
+## `std/database/redis/sorted_sets`
+Sorted sets of Redis: different values, each with a number that orders them, its score, such as the
+points of players or the time at which something is due. A score is a `f64`, so whole numbers above
+9007199254740992 are rounded.
+
+```ml
+import std/database/redis with Redis, RedisError
+import std/database/redis/sorted_sets
+
+fn best(player: String, points: f64) -> Array[(String, f64)] does Redis, Fail[RedisError] {
+  let _sum = sorted_sets.increment("points", player, points)?
+  sorted_sets.top("points", 10)?
+}
+```
+
+Works only in native programs.
+
+```ml
+/// Gives a value a score, and says whether the value is new.
+fn set[T: Encode](set: String, value: T, score: f64) -> Bool does Redis, Fail[RedisError]
+
+/// Adds to the score of a value, which is 0 if it is new, and gives the sum.
+///
+/// Also known as `zincrby`, `increase`.
+fn increment[T: Encode](set: String, value: T, by: f64) -> f64 does Redis, Fail[RedisError]
+
+/// The score of a value, or `None` if it is not there.
+fn get[T: Encode](set: String, value: T) -> Option[f64] does Redis, Fail[RedisError]
+
+/// How many values have a higher score, so 0 for the best one. Of values with the same score, the
+/// one whose text is later comes first.
+fn rank[T: Encode](set: String, value: T) -> Option[usize] does Redis, Fail[RedisError]
+
+/// The values with the highest scores, the highest first.
+fn top[T: Decode](set: String, count: usize) -> Array[(T, f64)] does Redis, Fail[RedisError]
+
+/// The values with a score from `low` to `high`, both included, the lowest first.
+fn between[T: Decode](
+  set: String,
+  low: f64,
+  high: f64,
+  most: usize = 1000,
+) -> Array[(T, f64)] does Redis, Fail[RedisError]
+
+/// Removes a value, and says whether it was there.
+fn remove[T: Encode](set: String, value: T) -> Bool does Redis, Fail[RedisError]
+
+/// Removes the values with a score from `low` to `high`, both included, and gives their number.
+fn remove_between(set: String, low: f64, high: f64) -> usize does Redis, Fail[RedisError]
+
+/// How many values there are.
+fn len(set: String) -> usize does Redis, Fail[RedisError]
+```
+
+## `std/database/redis/streams`
+Streams of Redis: a log of entries that groups of programs work on, each entry one of the group,
+and again until it is done.
+
+```ml
+import std/async with Async
+import std/time with Clock
+import std/database/redis with Redis, RedisError
+import std/database/redis/streams
+
+type Letter = { to: String, text: String } deriving (Codec)
+
+fn post(letter: Letter) -> Unit does Redis, Fail[RedisError] {
+  let _id = streams.add("letters", letter)?
+}
+
+fn send_all() -> Unit does Redis, Async, Clock, Console, Fail[RedisError] {
+  with entry = streams.consume("letters", "mail", set_aside: Some("letters-failed"))?
+  let letter: Letter = streams.decode(entry)?
+  print_line("to ${letter.to}: ${letter.text}")
+}
+```
+
+Works only in native programs.
+
+```ml
+/// An entry of a stream, with the name that the server gave it, such as `1798104600250-0`: the
+/// milliseconds since 1970, and a number. `add` writes the field `value`, and other programs may
+/// write others.
+pub type StreamEntry = { id: String, fields: Map[String, Array[u8]] } deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// Where a group begins that is not there yet.
+pub type GroupStart =
+  /// With the first entry that is in the stream.
+  | Oldest
+  /// With what is added after the group was made.
+  | Newest
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+```
+
+```ml
+/// Adds a value at the end, and gives the name of its entry. With `most`, the oldest entries go when
+/// there are about that many, also those that a group has not worked on yet. Without it, the stream
+/// grows for ever.
+///
+/// Also known as `xadd`, `append`, `produce`.
+fn add[T: Encode](
+  stream: String,
+  value: T,
+  most: Option[usize] = None,
+) -> String does Redis, Fail[RedisError]
+
+/// Reads the value that `add` wrote.
+fn decode[T: Decode](entry: local StreamEntry) -> T does Fail[RedisError]
+
+/// The entries after the one with the name `after`, or from the first one, the oldest first.
+///
+/// Also known as `xrange`.
+fn entries(
+  stream: String,
+  after: Option[String] = None,
+  most: usize = 100,
+) -> Array[StreamEntry] does Redis, Fail[RedisError]
+
+/// The entries after the one with the name `after`, and then every one that is added, as it comes.
+/// Without `after`, only those that are added from now on. Each program that follows a stream gets all
+/// of them. If the connection is lost, it goes on where it was, for as long as that takes. It fails if
+/// the first question does.
+///
+/// Also known as `tail`, `xread`.
+fn follow(
+  stream: String,
+  after: Option[String] = None,
+) -> Stream[StreamEntry, (Redis, Async, Fail[RedisError])]
+
+/// How many entries there are.
+fn len(stream: String) -> usize does Redis, Fail[RedisError]
+
+/// Calls `each` with every entry of the stream that comes to this program, `at_once` of them at the
+/// same time, until the task is cancelled. All programs that name the same `group` share the entries. An
+/// entry is done when `each` has ended for it, and never before. So none is lost, and one can come
+/// twice: `each` has to be safe to repeat.
+///
+/// If `each` fails and its failure `is_temporary`, or takes longer than `within`, it is tried again,
+/// with longer and longer pauses, for `retry_for`. After that, or at once if the failure is for good,
+/// the entry goes to the stream `set_aside`, with the fields `failed-stream`, `failed-id`, and
+/// `failed-problem`. Without `set_aside`, `consume` ends with `Unhandled`, and the entry comes again
+/// after the next start. It ends as well if ten entries were set aside and none went well in between.
+///
+/// An entry is kept for this program for as long as `each` works on it. If the program stops in the
+/// middle, another one gets its entries, after half a minute if it had no time to give them back. An
+/// entry that was begun five times and never came to an end is set aside as well.
+///
+/// Also known as `xreadgroup`, `subscribe`, `worker`, `consumer_group`.
+fn consume[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E](
+  stream: String,
+  group: String,
+  start: GroupStart = Oldest,
+  at_once: usize = 10,
+  within: Duration = duration"1m",
+  retry_for: Duration = duration"15m",
+  set_aside: Option[String] = None,
+  each: kept fn(StreamEntry) -> Unit does (Async, Fail[X], Fail[Y], Fail[Z], E),
+) -> Unit does Redis, Async, Clock, Fail[RedisError], E
 ```
 
 ## `std/database/sqlite`
@@ -5176,8 +5988,7 @@ fn decode[T: Decode](
 ///
 /// fn main() {
 ///   let mut seconds = 0
-///   for visit in csv.decode_stream(Files.parts("visits.csv"))? {
-///     let visit: Visit = visit
+///   for visit: Visit in csv.decode_stream(Files.parts("visits.csv"))? {
 ///     seconds += visit.seconds
 ///   }
 ///   print_line("${seconds}")
@@ -5373,8 +6184,7 @@ fn encode[T: Encode](value: T, indent: usize = 0) -> String
 ///
 /// fn main() {
 ///   let mut seconds = 0
-///   for visit in json.decode_stream(Files.parts("visits.jsonl"))? {
-///     let visit: Visit = visit
+///   for visit: Visit in json.decode_stream(Files.parts("visits.jsonl"))? {
 ///     seconds += visit.seconds
 ///   }
 ///   print_line("${seconds}")
@@ -11684,7 +12494,7 @@ pub type Command = {
   /// How long `run` lets the program run, or `None` for no limit.
   within: Option[Duration],
 } deriving (Eq)
-// Traits: Eq, Debug, ToParts
+// Traits: Eq
 
 /// The environment variables of a program: names and values.
 pub type Variables =
@@ -12061,7 +12871,7 @@ pub type Duration = {
   /// The fields that the program does not know.
   unknown: proto.Unknown,
 } deriving (Eq, Debug)
-// Traits: Eq, Ord, Add, Sub, Zero, Display, Debug, Arguments, FromColumn, ToSql, FromRow, Encode, Decode, Shaped, Arbitrary, ToParts, ToHtml
+// Traits: Eq, Ord, Add, Sub, Zero, Display, Debug, Arguments, FromColumn, ToSql, FromRow, ToParts, Encode, Decode, Shaped, Arbitrary, ToHtml
 
 /// A message without anything in it.
 pub type Empty = {
@@ -12421,673 +13231,6 @@ fn checked_text(length: usize, characters: local String) -> Option[String] does 
 ///
 /// Also known as `with_seed`.
 fn seeded[T, E](seed: u64, body: fn() -> T does (Random, E)) -> T does E
-```
-
-## `std/redis`
-Redis and Valkey as an effect: values that every program can reach, with an end if they need one.
-The modules below this one have lists, sets, hashes, scores, streams, locks, and a server in
-memory for tests.
-
-Works only in native programs.
-
-- `Command`, an opaque type. A command as a list of parts, which go to the server apart from each other. `cmd` makes one. Traits: `Eq`, `Debug`, `ToParts`.
-- `Parts`, an opaque type. What a `${}` of `cmd` stands for: one part, or several.
-- `Listener`, an opaque type. A connection that listens. `Redis.leave` ends its use.
-
-```ml
-/// Why Redis did not do what was asked.
-pub type RedisError =
-  /// No connection could be opened, with the reason.
-  | NotConnected(String)
-
-  /// The connection was lost. Whether the last commands had an effect is not known.
-  | ConnectionLost(String)
-
-  /// A time limit of `Options` ran out. Whether the last commands had an effect is not known.
-  | TimedOut(String)
-
-  /// The server refused a command, with its word for the reason, such as `WRONGTYPE`.
-  | Rejected { code: String, message: String }
-
-  /// A value or a reply cannot be read as the type that was asked for.
-  | Unreadable(String)
-  deriving (Eq, Debug)
-// Traits: Eq, Display, Debug, CanRetry
-
-/// Types whose values can stand in a `${}` of `cmd`.
-pub trait ToParts {
-  /// The parts that `self` stands for.
-  fn to_parts(self) -> Array[Array[u8]]
-
-  /// The parts that an array of the type stands for.
-  fn array_to_parts(items: Array[Self]) -> Array[Array[u8]]
-}
-
-/// What to listen to.
-pub type Topic =
-  /// The messages that are published under this name.
-  | Named(String)
-  /// Those of every name that fits a pattern such as `orders:*`.
-  | Like(String)
-  deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// What comes to somebody who listens.
-pub type Heard =
-  /// It begins, or it begins again after the connection was lost: messages from before are missing,
-  /// so this is the time to look up how things are.
-  | Listening
-  | Message { topic: String, content: Array[u8] }
-  deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// A server of Redis. Its operations wait, so other tasks can run meanwhile. Programs use the
-/// functions of this module and of those below it, which perform them.
-pub effect Redis {
-  /// Sends commands one right after the other over one connection, and gives the reply to each.
-  /// `wait` is how long the server may take because a command asks it to wait.
-  fn send(commands: Array[Command], wait: Duration) -> Array[Reply] does Fail[RedisError]
-  /// Opens a connection that hears everything that is published to the topics from then on.
-  fn listen(topics: Array[Topic]) -> Listener does Fail[RedisError]
-  /// Waits for the next messages.
-  fn hear(listener: local Listener) -> Array[Heard] does Fail[RedisError]
-  /// Closes the connection of a listener.
-  fn leave(listener: Listener) -> Unit
-}
-
-/// When a value is gone by itself.
-pub type Ends =
-  | Never
-  /// After this time from now.
-  | After(Duration)
-  /// At this time.
-  | At(Time)
-  /// When the value that it replaces would be.
-  | AsBefore
-  deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// How to reach a server, and how much of it to use.
-pub type Options = {
-  /// The address, such as `rediss://user:password@host:6379/0`. With `rediss`, the connection is
-  /// encrypted and the certificate of the server checked; with `redis`, it is neither.
-  url: String,
-
-  /// The largest number of connections that are open at the same time. One that listens is one more.
-  connections: usize,
-
-  /// How long to wait for a connection.
-  wait: Duration,
-
-  /// How long commands that are sent together can take.
-  limit: Duration,
-
-  /// The most bytes that the replies to them can have.
-  most: usize,
-}
-// Traits: Eq
-```
-
-```ml
-/// Makes a command of a template such as `cmd"set ${key} ${value} ex ${60}"`. Its words are the
-/// parts, and each `${}` is one part, or a piece of one, whatever is in it. An array is as many
-/// parts as it has elements.
-fn cmd(text: Array[String], values: Array[Parts]) -> Command
-
-/// Makes the parts of what stands in a `${}` of `cmd`.
-fn embed[T: ToParts](value: T) -> Parts
-
-/// The parts of a command, for an own handler of `Redis`.
-fn parts(command: local Command) -> Array[Array[u8]]
-
-/// Reads the bytes of a value that `set` stored, or another program: text as it is, a number as its
-/// digits, and everything else as JSON.
-fn read[T: Decode](bytes: Array[u8]) -> T does Fail[RedisError]
-
-/// Makes a listener from a number, so an own handler of `Redis` can return one.
-fn listener(number: i32) -> Listener
-
-/// The number of a listener, which the handler of `Redis` gave it.
-fn number(listener: local Listener) -> i32
-
-/// Sends a command and reads its reply, as in `let count: i64 = redis.ask(cmd"strlen ${key}")`.
-fn ask[T: FromReply](command: Command) -> T does Redis, Fail[RedisError]
-
-/// Sends several commands at once, which takes the time of one, and gives the reply to each. Other
-/// programs can come in between, and a refusal is a reply like the others.
-fn ask_all(commands: Array[Command]) -> Array[Reply] does Redis, Fail[RedisError]
-
-/// Runs several commands with nothing in between, and gives the reply to each. If one of them is no
-/// command, none runs, and this fails. One that is refused for what is stored leaves the changes of
-/// the others: its refusal is a reply.
-fn transaction(commands: Array[Command]) -> Array[Reply] does Redis, Fail[RedisError]
-
-/// Runs a script in Lua, which does everything it does with nothing in between. It finds `keys` in
-/// `KEYS` and `values` in `ARGV`.
-fn script[T: FromReply](
-  text: String,
-  keys: Array[String],
-  values: Array[String],
-) -> T does Redis, Fail[RedisError]
-
-/// The value of a key, or `None` if there is none.
-fn get[T: Decode](key: String) -> Option[T] does Redis, Fail[RedisError]
-
-/// The values of several keys, in the same order.
-fn get_all[T: Decode](keys: Array[String]) -> Array[Option[T]] does Redis, Fail[RedisError]
-
-/// Gives a key a value, in place of the one before, whatever that was.
-fn set[T: Encode](
-  key: String,
-  value: T,
-  ends: Ends = Never,
-) -> Unit does Redis, Fail[RedisError]
-
-/// Gives a key a value if it has none, and says whether it did.
-fn set_if_absent[T: Encode](
-  key: String,
-  value: T,
-  ends: Ends = Never,
-) -> Bool does Redis, Fail[RedisError]
-
-/// The value of a key, which is gone then: only one of those who ask at the same time gets it.
-fn take[T: Decode](key: String) -> Option[T] does Redis, Fail[RedisError]
-
-/// Adds to the number of a key, which is 0 if there is none, and gives the sum.
-///
-/// Also known as `incr`, `increment`.
-fn increase(key: String, by: i64 = 1) -> i64 does Redis, Fail[RedisError]
-
-/// Removes a key with everything in it, and says whether it was there.
-///
-/// Also known as `del`, `delete`.
-fn remove(key: String) -> Bool does Redis, Fail[RedisError]
-
-/// Removes several keys, and gives the number of those that were there.
-fn remove_all(keys: Array[String]) -> usize does Redis, Fail[RedisError]
-
-/// Whether a key is there.
-fn has(key: String) -> Bool does Redis, Fail[RedisError]
-
-/// Says when a key is gone, and gives whether it is there now.
-///
-/// Also known as `expire`.
-fn set_end(key: String, ends: Ends) -> Bool does Redis, Fail[RedisError]
-
-/// How long a key is still there, or `None` if it has no end or is not there.
-fn time_left(key: String) -> Option[Duration] does Redis, Fail[RedisError]
-
-/// Calls `each` with every key that fits a pattern such as `user:*`, a few at a time, so that the
-/// server goes on with other work. A key that comes or goes meanwhile may be left out, and one can
-/// come twice.
-fn each_key[E](
-  pattern: String,
-  each: fn(String) -> Unit does E,
-) -> Unit does Redis, Fail[RedisError], E
-
-/// The value of a key, or else what `make` gives, which is kept under the key for the next ones.
-/// Several who ask at the same time may each make it.
-fn cached[T: Encode + Decode, E](
-  key: String,
-  ends: Ends,
-  make: fn() -> T does E,
-) -> T does Redis, Fail[RedisError], E
-
-/// Sends a message to everybody who listens to a topic now, and gives how many heard it. Nobody
-/// keeps it.
-fn publish[T: Encode](topic: String, message: T) -> usize does Redis, Fail[RedisError]
-
-/// Calls `each` with `Listening` and then with every message to the topics, until the task is
-/// cancelled or `each` fails. If the connection is lost, it connects again, for as long as that
-/// takes, and `Listening` comes once more.
-fn listen[E](
-  topics: Array[Topic],
-  each: fn(Heard) -> Unit does E,
-) -> Unit does Redis, Async, Fail[RedisError], E
-
-/// The options for an address: at most 10 connections, 5 seconds to wait for one, 5 seconds for
-/// commands, and 64 MiB for their replies.
-fn options(url: String) -> Options
-
-/// Connects to the server at `url`, runs `body` with it, and closes the connections however `body`
-/// ends.
-fn connect[T, E](
-  url: String,
-  body: fn() -> T does (Redis, E),
-) -> T does Net, Async, Clock, Fail[RedisError], E
-
-/// `connect` with options.
-fn connect_with[T, E](
-  options: Options,
-  body: fn() -> T does (Redis, E),
-) -> T does Net, Async, Clock, Fail[RedisError], E
-```
-
-## `std/redis/hashes`
-Hashes of Redis: values with names of their own under one key, which can be read and changed one
-by one.
-
-Works only in native programs.
-
-```ml
-/// Gives a field a value.
-fn set[T: Encode](key: String, field: String, value: T) -> Unit does Redis, Fail[RedisError]
-
-/// Gives several fields their values at once.
-fn set_all[T: Encode](
-  key: String,
-  fields: Map[String, T],
-) -> Unit does Redis, Fail[RedisError]
-
-/// The value of a field, or `None` if there is none.
-fn get[T: Decode](key: String, field: String) -> Option[T] does Redis, Fail[RedisError]
-
-/// All fields with their values.
-fn all[T: Decode](key: String) -> Map[String, T] does Redis, Fail[RedisError]
-
-/// Adds to the number in a field, which is 0 if there is none, and gives the sum.
-fn increase(key: String, field: String, by: i64 = 1) -> i64 does Redis, Fail[RedisError]
-
-/// Removes a field, and says whether it was there.
-fn remove(key: String, field: String) -> Bool does Redis, Fail[RedisError]
-
-/// Whether a field is there.
-fn has(key: String, field: String) -> Bool does Redis, Fail[RedisError]
-
-/// How many fields there are.
-fn len(key: String) -> usize does Redis, Fail[RedisError]
-```
-
-## `std/redis/lists`
-Lists of Redis: a line of values that programs share, such as work that is waiting. A list that
-has nothing in it is not there, so the first value makes it.
-
-Works only in native programs.
-
-```ml
-/// Adds a value at the end, and gives how many there are then.
-fn push[T: Encode](list: String, value: T) -> usize does Redis, Fail[RedisError]
-
-/// Adds several values at the end, in order.
-fn push_all[T: Encode](list: String, values: Array[T]) -> usize does Redis, Fail[RedisError]
-
-/// Adds a value at the beginning.
-fn push_first[T: Encode](list: String, value: T) -> usize does Redis, Fail[RedisError]
-
-/// Takes the first value away. Only one of those who ask at the same time gets it.
-fn take_first[T: Decode](list: String) -> Option[T] does Redis, Fail[RedisError]
-
-/// Takes the last value away.
-fn take_last[T: Decode](list: String) -> Option[T] does Redis, Fail[RedisError]
-
-/// Takes the first value away, or waits for one for at most `wait`. Those who wait get one in the
-/// order in which they came. It uses a connection while it waits.
-fn wait_for_first[T: Decode](
-  list: String,
-  wait: Duration,
-) -> Option[T] does Redis, Fail[RedisError]
-
-/// The values from one position to another, which is included. The first one has the position 0, and
-/// the last one -1.
-fn items[T: Decode](
-  list: String,
-  from: i64 = 0,
-  to: i64 = -1,
-) -> Array[T] does Redis, Fail[RedisError]
-
-/// Keeps only the last `count` values, as for a log that must not grow.
-fn keep_last(list: String, count: usize) -> Unit does Redis, Fail[RedisError]
-
-/// How many values there are.
-fn len(list: String) -> usize does Redis, Fail[RedisError]
-```
-
-## `std/redis/locks`
-A lock that programs on several machines share, with an end, so that a program that crashed does
-not keep it.
-
-Works only in native programs.
-
-```ml
-/// Why code did not run under a lock, or not to its end.
-pub type LockError =
-  /// Somebody else had it for all of the time that this program wanted to wait.
-  | NotFree(String)
-  /// It could not be kept: the server was not reached in time, or it forgot the lock.
-  | Lost(String)
-  deriving (Eq, Debug)
-// Traits: Eq, Display, Debug, CanRetry
-```
-
-```ml
-/// Runs `body` while no other program runs code under the lock `name`, and waits up to `wait` until
-/// it is free. The lock ends by itself after `ends` if this program stops without giving it back.
-/// Meanwhile it is kept, however long `body` takes. If that does not work, `body` is cancelled
-/// before the lock can end, and this fails with `Lost`.
-///
-/// No lock with an end is safe alone: a program that stood still can go on for a moment after the
-/// end, and a server that takes the place of another may not know the lock. So `body` gets a number
-/// that is larger for everybody who has the lock later. What it writes to can refuse a number that
-/// is smaller than the last one that it saw.
-fn alone[T, E](
-  name: String,
-  ends: Duration,
-  wait: Duration,
-  body: fn(i64) -> T does (Async, E),
-) -> T does Redis, Async, Clock, Fail[LockError], Fail[RedisError], E
-```
-
-## `std/redis/memory`
-A server of Redis in memory, for tests: `with memory.keep` handles `Redis` of `std/redis` without
-a server. It knows the commands of `std/redis` and of the modules below it, and a few more.
-
-Works only in native programs.
-
-```ml
-/// Runs `body` with a server that is empty at the beginning. Values end by `Clock`, so in
-/// `async.simulate` they end with the time that the code sleeps. A command that it does not
-/// know, and a script, is refused as Redis refuses an unknown command.
-fn keep[T, E](body: fn() -> T does (Redis, E)) -> T does Async, Clock, E
-```
-
-## `std/redis/scores`
-Scores of Redis, which it calls sorted sets: different values, each with a number that orders
-them, such as the points of players or the time at which something is due.
-
-Works only in native programs.
-
-```ml
-/// Gives a value a score, and says whether the value is new.
-fn set[T: Encode](scores: String, value: T, score: f64) -> Bool does Redis, Fail[RedisError]
-
-/// Adds to the score of a value, which is 0 if it is new, and gives the sum.
-fn increase[T: Encode](scores: String, value: T, by: f64) -> f64 does Redis, Fail[RedisError]
-
-/// The score of a value, or `None` if it is not there.
-fn get[T: Encode](scores: String, value: T) -> Option[f64] does Redis, Fail[RedisError]
-
-/// How many values have a higher score, so 0 for the best one. Of values with the same score, the
-/// one whose text is later comes first.
-fn rank[T: Encode](scores: String, value: T) -> Option[usize] does Redis, Fail[RedisError]
-
-/// The values with the highest scores, the highest first.
-fn top[T: Decode](
-  scores: String,
-  count: usize,
-) -> Array[(T, f64)] does Redis, Fail[RedisError]
-
-/// The values with a score from `low` to `high`, both included, the lowest first.
-fn between[T: Decode](
-  scores: String,
-  low: f64,
-  high: f64,
-  most: usize = 1000,
-) -> Array[(T, f64)] does Redis, Fail[RedisError]
-
-/// Removes a value, and says whether it was there.
-fn remove[T: Encode](scores: String, value: T) -> Bool does Redis, Fail[RedisError]
-
-/// Removes the values with a score from `low` to `high`, both included, and gives their number.
-fn remove_between(scores: String, low: f64, high: f64) -> usize does Redis, Fail[RedisError]
-
-/// How many values there are.
-fn len(scores: String) -> usize does Redis, Fail[RedisError]
-```
-
-## `std/redis/sessions`
-The sessions of `std/session` in Redis, so that every machine of a service knows who is signed
-in. A session is gone by itself when it ends.
-
-```ml
-import std/http with Request, Response
-import std/redis with Redis
-import std/redis/sessions
-import std/session with SessionStore
-
-fn answered(
-  request: Request,
-  service: fn(Request) -> Response does SessionStore,
-) -> Response does Redis, Fail[redis.RedisError] {
-  with sessions.keep?
-  service(request)
-}
-```
-
-Works only in native programs.
-
-```ml
-/// Handles `SessionStore` for `body` with Redis.
-fn keep[T, E](body: fn() -> T does (SessionStore, E)) -> T does Redis, Fail[RedisError], E
-```
-
-## `std/redis/sets`
-Sets of Redis: different values without an order.
-
-Works only in native programs.
-
-```ml
-/// Adds a value, and says whether it was not there before.
-fn add[T: Encode](set: String, value: T) -> Bool does Redis, Fail[RedisError]
-
-/// Removes a value, and says whether it was there.
-fn remove[T: Encode](set: String, value: T) -> Bool does Redis, Fail[RedisError]
-
-/// Whether a value is there.
-fn has[T: Encode](set: String, value: T) -> Bool does Redis, Fail[RedisError]
-
-/// Takes any one of the values away.
-fn take[T: Decode](set: String) -> Option[T] does Redis, Fail[RedisError]
-
-/// All values, in no order.
-fn items[T: Decode](set: String) -> Array[T] does Redis, Fail[RedisError]
-
-/// The values that are in every one of the sets.
-fn in_all[T: Decode](sets: Array[String]) -> Array[T] does Redis, Fail[RedisError]
-
-/// The values that are in at least one of the sets.
-fn in_any[T: Decode](sets: Array[String]) -> Array[T] does Redis, Fail[RedisError]
-
-/// How many values there are.
-fn len(set: String) -> usize does Redis, Fail[RedisError]
-```
-
-## `std/redis/stock`
-What a server of Redis in memory does with each command, for `std/redis/memory`.
-
-Works only in native programs.
-
-```ml
-/// What is under a key.
-pub type Stored =
-  | Bytes(Array[u8])
-  | Line(Array[Array[u8]])
-  | Different(Set[String])
-  | Fields(Map[String, Array[u8]])
-  | Scores(Map[String, f64])
-  | Stream(Log)
-
-/// What is under a key, and until when.
-pub type Kept = { value: Stored, ends: Option[Time] }
-// Traits: Eq, Debug, Encode, Decode
-
-/// What the server has.
-pub effect Stock {
-  fn now() -> Time
-  fn find(key: String) -> Option[Kept]
-  fn keys() -> Array[String]
-  fn put(key: String, value: Kept) -> Unit
-  fn remove(key: String) -> Bool
-  /// Gives how many hear it.
-  fn publish(topic: String, content: Array[u8]) -> usize
-}
-```
-
-```ml
-/// The reply to a command.
-fn answer(parts: Array[Array[u8]]) -> Reply does Stock
-
-/// Whether text fits a pattern with `*` for any text, `?` for one character, and `[abc]` for one of
-/// some.
-fn fits(pattern: String, text: String) -> Bool
-```
-
-## `std/redis/stock_streams`
-What a server of Redis in memory does with the commands for streams, for `std/redis/memory`.
-
-Works only in native programs.
-
-- `Log`, an opaque type. A stream. Traits: `Eq`, `Debug`.
-
-```ml
-/// A stream without entries.
-fn empty() -> Log
-
-/// The stream after a command, and the reply to the command.
-fn answer(
-  log: Log,
-  name: String,
-  words: Array[String],
-  given: Array[Array[u8]],
-  now: Time,
-) -> (Log, Reply) does Fail[Reply]
-```
-
-## `std/redis/streams`
-Streams of Redis: a log of values that groups of programs read, each value one of the group, and
-again until somebody is done with it.
-
-Works only in native programs.
-
-```ml
-/// A value in a stream, with the name that the server gave it, such as `1798104600250-0`.
-pub type Entry = { id: String, content: Array[u8] } deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// Where a group that is new begins.
-pub type Start =
-  | Oldest
-  /// With what is added after the group was made.
-  | Newest
-  deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// A member of a group.
-pub type Group = {
-  stream: String,
-  name: String,
-  /// The name of this program in the group, which no other member has at the same time. After a
-  /// restart with the same name, it begins with what it was not done with.
-  member: String,
-  start: Start,
-  /// How many values it takes at once. The others wait in the program.
-  at_once: usize,
-  /// After this time without a sign of being done, a value goes to another member.
-  again: Duration,
-}
-// Traits: Eq, Debug
-```
-
-```ml
-/// Reads the value of an entry.
-fn decode[T: Decode](entry: local Entry) -> T does Fail[RedisError]
-
-/// Adds a value at the end, and gives its name. With `most`, the oldest values go when there are
-/// about that many.
-fn add[T: Encode](
-  stream: String,
-  value: T,
-  most: usize = 0,
-) -> String does Redis, Fail[RedisError]
-
-/// How many values there are.
-fn len(stream: String) -> usize does Redis, Fail[RedisError]
-
-/// The values after the one with the name `after`, or from the first one, the oldest first.
-fn entries(
-  stream: String,
-  after: String = "",
-  most: usize = 100,
-) -> Array[Entry] does Redis, Fail[RedisError]
-
-/// A member of the group `name`, which begins with the oldest value, takes 10 at once, and gets what
-/// another member was not done with for a minute.
-fn group(stream: String, name: String, member: String) -> Group
-
-/// Calls `handle` with each value that comes to this member, one after the other, until the task is
-/// cancelled or something fails. A value is done when `handle` returned for it. One that is not
-/// done comes again, to this member or to another one, so none is lost and one can come twice.
-fn consume[E](
-  group: Group,
-  handle_entry: fn(Entry) -> Unit does E,
-) -> Unit does Redis, Fail[RedisError], E
-```
-
-## `std/redis/values`
-How replies and values of Redis become values of the program, and back.
-
-Works only in native programs.
-
-```ml
-/// Types that a reply can be read as.
-pub trait FromReply {
-  /// Reads a reply that is no refusal.
-  fn from_reply(reply: Reply) -> Self does Fail[String]
-
-  /// Reads an array of the type.
-  fn array_from_reply(reply: Reply) -> Array[Self] does Fail[String]
-}
-```
-
-```ml
-/// Fails because a reply is not what was asked for.
-fn unfit(reply: local Reply, wanted: local String) -> Never does Fail[String]
-
-/// The bytes that stand for a value in Redis: text as it is, a number as its digits, and everything
-/// else as JSON.
-fn stored[T: Encode](value: T) -> Array[u8]
-
-/// Reads the bytes that `stored` made, or another program.
-fn value_of[T: Decode](bytes: Array[u8]) -> T does Fail[String]
-```
-
-## `std/redis/wire`
-The protocol of Redis: how commands are written, and how replies are read (RESP 2).
-
-Works only in native programs.
-
-```ml
-/// What the server replies to a command.
-pub type Reply =
-  /// There is no value.
-  | Nothing
-  | Count(i64)
-  /// Text or other bytes.
-  | Data(Array[u8])
-  | Several(Array[Reply])
-  /// The server refused the command, with a word for the reason, such as `WRONGTYPE`.
-  | Refused { code: String, message: String }
-  deriving (Eq, Debug)
-// Traits: Eq, Debug, FromReply
-
-/// Why bytes are no reply, as text such as `a wrong length`.
-pub type Broken = | Broken(String) deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// The bytes that come from a server.
-pub effect Incoming {
-  /// The next line without its end.
-  fn line() -> Array[u8]
-  /// The next `count` bytes, and after them the end of a line, which is left out.
-  fn exactly(count: usize) -> Array[u8]
-}
-```
-
-```ml
-/// The bytes of commands, each a list of parts.
-fn written(commands: local Array[Array[Array[u8]]]) -> Array[u8]
-
-/// Reads one reply.
-fn reply() -> Reply does Incoming, Fail[Broken]
 ```
 
 ## `std/remote`
@@ -14457,9 +14600,9 @@ fn all() -> Array[Zone]
 ### More
 
 - `Date`, an opaque type. A day in the Gregorian calendar, such as a birthday or the day of an invoice. It is no moment: it starts at another one in each zone. `..` makes a range of days, which a `for` goes through and `to_array` makes a list of. ```ml import std/time with date let days = date"2027-01-30"..=date"2027-02-02" assert(days.map(fn(day) day.day()).to_array() == [30, 31, 1, 2]) ``` Also known as `LocalDate`, `PlainDate`, `Day`. Traits: `Eq`, `Ord`, `Step`, `Display`, `Debug`, `Arguments`, `FromColumn`, `ToSql`, `FromRow`, `Encode`, `Decode`, `Shaped`, `Arbitrary`, `ToHtml`.
-- `Duration`, an opaque type. A length of time, in microseconds and never negative. The longest one has 292,277 years. Two of them are added with `+` and subtracted with `-`, which is a panic if the second one is longer. ```ml import std/time with duration let lesson = duration"45m" assert("${lesson.times(3) + duration"30s"}" == "2h 15m 30s") ``` Also known as `TimeDelta`, `TimeSpan`, `Interval`. Traits: `Eq`, `Ord`, `Add`, `Sub`, `Zero`, `Display`, `Debug`, `Arguments`, `FromColumn`, `ToSql`, `FromRow`, `Encode`, `Decode`, `Shaped`, `Arbitrary`, `ToParts`, `ToHtml`.
+- `Duration`, an opaque type. A length of time, in microseconds and never negative. The longest one has 292,277 years. Two of them are added with `+` and subtracted with `-`, which is a panic if the second one is longer. ```ml import std/time with duration let lesson = duration"45m" assert("${lesson.times(3) + duration"30s"}" == "2h 15m 30s") ``` Also known as `TimeDelta`, `TimeSpan`, `Interval`. Traits: `Eq`, `Ord`, `Add`, `Sub`, `Zero`, `Display`, `Debug`, `Arguments`, `FromColumn`, `ToSql`, `FromRow`, `ToParts`, `Encode`, `Decode`, `Shaped`, `Arbitrary`, `ToHtml`.
 - `Pattern`, an opaque type. How the text of a date or a time looks, for people and for programs that want a form of their own. The tag `pattern` makes one: its parts are variants of `DatePart`, so the compiler finds one that does not exist, and everything between them stays as it is. ```ml import std/time with Time, Zone, pattern let start = Time.parse("2027-01-31T08:30:00Z")? let shown = pattern"${WeekdayName}, ${DayNumber} ${MonthName} ${Year}, ${Hour}:${Minute}" assert(start.format(shown, Zone.parse("Europe/Stockholm")?) == "Sunday, 31 January 2027, 09:30") ``` Names are in English. What people of other countries write with numbers is a pattern as well, such as `pattern"${Day}.${Month}.${Year}"` or `pattern"${Month}/${Day}/${Year}"`. The library has no names of months in other languages: a program that needs them has an array of twelve, and takes the one at `day.month() - 1`. Also known as `DateFormat`, `DateTimeFormatter`, `strftime`. Traits: `Eq`, `Debug`.
-- `Time`, an opaque type. A moment, counted in microseconds from the start of 1970 in UTC, up to 292,277 years before and after it. It has no hour and no date: these depend on the zone, as in `time.to_local(zone).time`. ```ml import std/time with Time, duration let start = Time.parse("2027-01-31T09:30:00+01:00")? assert("${start.plus(duration"90m")}" == "2027-01-31T10:00:00.000000Z") ``` Also known as `Instant`, `Timestamp`, `DateTime`. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Arguments`, `FromColumn`, `ToSql`, `FromRow`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `Shaped`, `Arbitrary`, `ToParts`, `ToHtml`.
+- `Time`, an opaque type. A moment, counted in microseconds from the start of 1970 in UTC, up to 292,277 years before and after it. It has no hour and no date: these depend on the zone, as in `time.to_local(zone).time`. ```ml import std/time with Time, duration let start = Time.parse("2027-01-31T09:30:00+01:00")? assert("${start.plus(duration"90m")}" == "2027-01-31T10:00:00.000000Z") ``` Also known as `Instant`, `Timestamp`, `DateTime`. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Arguments`, `FromColumn`, `ToSql`, `FromRow`, `ToParts`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `Shaped`, `Arbitrary`, `ToHtml`.
 - `TimeOfDay`, an opaque type. What a clock shows, from `00:00:00` to `23:59:59.999999`: the hours at which a shop opens, or the time in a calendar. It is no moment and no length of time. ```ml import std/time with TimeOfDay let opens = TimeOfDay.new(9, 30)? assert(TimeOfDay.parse("08:15")? < opens && "${opens}" == "09:30:00") ``` Also known as `LocalTime`, `PlainTime`, `WallTime`. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Arguments`, `FromColumn`, `ToSql`, `FromRow`, `Encode`, `Decode`, `Shaped`, `ToHtml`.
 - `Zone`, an opaque type. A time zone of the database of the IANA. A native program brings the database along, so it needs no files of the system, and a page has that of the browser. A file or a table that keeps a time in the future keeps the date, the time, and the name of the zone, because a country can change its clocks until then. ```ml import std/time with Time, Zone let stockholm = Zone.parse("Europe/Stockholm")? let moment = Time.parse("2027-07-01T08:30:00Z")? assert("${moment.to_local(stockholm)}" == "2027-07-01T10:30:00") ``` Also known as `TimeZone`, `Timezone`, `ZoneId`, `Tz`. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Arguments`, `FromColumn`, `ToSql`, `FromRow`, `Encode`, `Decode`, `Shaped`.
 
