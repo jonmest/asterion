@@ -1,6 +1,7 @@
-//! Locks, which let one task at a time run code under them (EFF-47).
+//! Locks, which let one task at a time run code under them, or as many as they have places (EFF-47).
 
 use std::collections::VecDeque;
+use std::sync::Arc;
 
 use asterion_runtime_fibers::fibers::Results;
 use asterion_runtime_objects::pair::Pair;
@@ -11,12 +12,30 @@ use super::super::scopes::{self, Cancel, Reason, State};
 use super::super::{Id, Running, World, answer, cancelled, channels, registry};
 
 /// A lock.
-#[derive(Default)]
 pub(crate) struct Lock {
-    /// The task that runs code under it; 0 for `main` outside of any task.
-    holder: Option<Id>,
+    /// How many tasks run code under it at the same time.
+    places: usize,
+    /// The tasks that do; 0 for `main` outside of any task.
+    holders: Vec<Id>,
     /// The tasks that wait for it, in the order in which they came.
     waiters: VecDeque<Id>,
+}
+
+impl Lock {
+    pub(crate) fn new(places: usize) -> Lock {
+        Lock {
+            places,
+            holders: Vec::new(),
+            waiters: VecDeque::new(),
+        }
+    }
+}
+
+/// What a task does if a lock has no place for it.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Without {
+    Waits,
+    GoesOn,
 }
 
 /// Whether a task got a lock.
@@ -24,23 +43,26 @@ pub(crate) enum Acquired {
     Now,
     /// It waits for its turn.
     Later,
+    /// There is no place, and the task does not wait for one.
+    Full,
     /// It was cancelled.
     Stopped(Pair),
     /// It panics with this message, once the table is no longer locked.
     Panics(&'static str),
 }
 
-/// Takes the lock for the task, or notes that it waits for it.
+/// Takes a place of the lock for the task, or notes that it waits for one.
 pub(crate) fn acquire(
     world: &mut World,
     lock: Id,
     running: Option<&Running>,
     holder: Id,
+    without: Without,
 ) -> Acquired {
     let Some(found) = world.locks.get(&lock) else {
         failure::panic("a lock that no longer exists")
     };
-    if found.holder == Some(holder) {
+    if !found.holders.is_empty() && has_place(found, running, holder) {
         return Acquired::Panics("this task already holds the lock");
     }
     if let Some(running) = running
@@ -51,9 +73,12 @@ pub(crate) fn acquire(
     let Some(found) = world.locks.get_mut(&lock) else {
         return Acquired::Now;
     };
-    if found.holder.is_none() {
-        found.holder = Some(holder);
+    if found.holders.len() < found.places {
+        found.holders.push(holder);
         return Acquired::Now;
+    }
+    if without == Without::GoesOn {
+        return Acquired::Full;
     }
     let Some(running) = running else {
         return Acquired::Panics(channels::STUCK);
@@ -63,15 +88,35 @@ pub(crate) fn acquire(
     Acquired::Later
 }
 
-/// Frees the lock if the task holds it, and gives it to the first task that waits for it.
+/// Whether the task has a place already. The body of `async.scope` and `async.timeout` belongs to the
+/// task that called it, and would wait for that one forever.
+fn has_place(lock: &Lock, running: Option<&Running>, holder: Id) -> bool {
+    let mut holder = holder;
+    let mut cell = running.map(|running| Arc::clone(&running.cell));
+    while !lock.holders.contains(&holder) {
+        let Some(body) = cell else {
+            return false;
+        };
+        holder = match &body.scope {
+            Some(scope) if scope.body == body.id => scope.parent,
+            Some(_) => return false,
+            // The first task of `main` belongs to the code of `main` outside of any task.
+            None => 0,
+        };
+        cell = registry::task(holder);
+    }
+    true
+}
+
+/// Frees the place that the task has, and gives it to the first task that waits for one.
 pub(crate) fn release(world: &mut World, lock: Id, holder: Id) {
     let Some(found) = world.locks.get_mut(&lock) else {
         return;
     };
-    if found.holder != Some(holder) {
+    let Some(place) = found.holders.iter().position(|held| *held == holder) else {
         return;
-    }
-    found.holder = None;
+    };
+    found.holders.swap_remove(place);
     while let Some(waiter) = world
         .locks
         .get_mut(&lock)
@@ -98,7 +143,7 @@ pub(crate) fn release(world: &mut World, lock: Id, holder: Id) {
             continue;
         }
         if let Some(found) = world.locks.get_mut(&lock) {
-            found.holder = Some(waiter);
+            found.holders.push(waiter);
         }
         scopes::wake(world, waiter, answer(0), Results::Numbers, Place::Back);
         return;
@@ -110,7 +155,7 @@ pub(crate) fn release_all(world: &mut World, holder: Id) {
     let held: Vec<Id> = world
         .locks
         .iter()
-        .filter(|(_, lock)| lock.holder == Some(holder))
+        .filter(|(_, lock)| lock.holders.contains(&holder))
         .map(|(id, _)| *id)
         .collect();
     for lock in held {
@@ -121,6 +166,9 @@ pub(crate) fn release_all(world: &mut World, holder: Id) {
 /// Takes a task that is cancelled out of the line of a lock.
 pub(crate) fn unhook(world: &mut World, lock: Id, task: Id) {
     if let Some(found) = world.locks.get_mut(&lock) {
-        found.waiters.retain(|waiter| *waiter != task);
+        // Those who are cancelled together stand at the front, one after the other.
+        if let Some(place) = found.waiters.iter().position(|waiter| *waiter == task) {
+            found.waiters.remove(place);
+        }
     }
 }

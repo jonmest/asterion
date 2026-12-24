@@ -17,7 +17,7 @@ Usage: cargo run -p xtask --features rename -- rename --table <file> --old <fold
   --table <file>    the old and the new names, one line each, as in `stdlib/moved.txt`
   --old <folder>    the library that the programs are written for: `stdlib/src` of an earlier commit
   --new <folder>    the library that they get, which says what a function is written with
-  --only <modules>  only the names of these old modules, as in `std/cache,std/uuid`
+  --only <modules>  only the names of these old modules, as in `std/secret,std/uuid`
   --library         only the library in `stdlib/src`, which has the content of the old one
   --moved           also adds the lines to `stdlib/moved.txt`, for the messages of the compiler
   --dry             only says what would change

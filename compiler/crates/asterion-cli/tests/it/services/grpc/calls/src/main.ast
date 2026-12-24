@@ -1,7 +1,7 @@
 // A server and its callers in one program. The Rust test beside it compares what it prints.
 
 import letters with Count, Letter, Post
-import std/async with Async, Channel
+import std/async with Async, CanRetry, Channel
 import std/time with Duration
 import std/env with Env
 import std/grpc with Caller, Grpc, Settings, Status, Target
@@ -186,7 +186,7 @@ fn served[E](
   // The server ends when the body did.
   let _: Result[Unit, Unit] = attempt {
     with scope = async.scope
-    scope.start(fn() grpc.answer_calls(server, settings, services)?)
+    scope.spawn(fn() grpc.answer_calls(server, settings, services)?)
     body(grpc.address(server).split(":").last().unwrap_or(""))?
     Fail.raise(())
   }?
@@ -203,6 +203,16 @@ fn main() -> Unit does Grpc, Async, Console, Env, Fail[Status] {
       Async.sleep(Duration.millis(100))
       for line in Seen.all().sort() { print_line(line) }
     })?
+    // What a call says about making it again, for servers at these ports that do not answer.
+    ["again", ..] => for port in Env.args().skip(1) {
+      with letters.post_at(grpc.target("http://127.0.0.1:${port}"))
+      match Post.echo(letter("pay")) {
+        Ok(_) => print_line("it worked")
+        Err(status) =>
+          print_line("${status.code} ${status.can_retry()} ${status.is_temporary()}")
+      }
+    }
+
     folder => {
       let file = fn(name: String) "${folder.first().unwrap_or(".")}/${name}"
       let keys = TlsKeys { certificate: file("localhost.pem"), key: file("key.pem") }

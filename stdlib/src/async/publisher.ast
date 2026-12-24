@@ -1,0 +1,39 @@
+/// One value for every task that wants it.
+
+import std/async/channel with Channel
+import std/async/scope with Async, Scope
+
+/// Values that go to every task that subscribed, each through a channel of its own, made for a
+/// scope.
+/// also: EventEmitter, Broadcast, Subject
+pub(pkg) opaque type Publisher[T] = fn() -> T
+
+extern "intrinsic" {
+  fn async_publisher[T, E](scope: local Scope[E]) -> Publisher[T] does Async
+  fn async_subscribe[T](publisher: Publisher[T], capacity: usize) -> Channel[T] does Async
+  fn async_publish[T](publisher: Publisher[T], value: T) -> Unit does Async
+  fn async_subscribers[T](publisher: Publisher[T]) -> usize does Async
+}
+
+/// Makes a publisher in `scope`. When the scope ends, the channels of its subscribers are closed.
+pub(pkg) fn publisher[T, E](scope: local Scope[E]) -> Publisher[T] does Async {
+  async_publisher(scope)
+}
+
+/// A channel in which up to `capacity` of the values that `publisher` publishes from now on wait.
+/// Closing it ends the subscription.
+pub fn subscribe[T](publisher: Publisher[T], capacity: usize) -> Channel[T] does Async {
+  async_subscribe(publisher, capacity)
+}
+
+/// Puts `value` into the channel of every subscriber, and never waits. A subscriber whose channel
+/// is full is dropped: its channel is closed, so it gets the values in it and then `None`.
+/// also: emit, broadcast
+pub fn publish[T](publisher: Publisher[T], value: T) -> Unit does Async {
+  async_publish(publisher, value)
+}
+
+/// The number of subscribers whose channels are open.
+pub fn subscribers[T](publisher: Publisher[T]) -> usize does Async {
+  async_subscribers(publisher)
+}

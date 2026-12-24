@@ -49,7 +49,7 @@ fn api() -> Api { Api { path: "/api/notes", version: "1" } }
 fn serving[T, E](titles: Channel[String], body: fn() -> T does (Notes, E)) -> T does Async, E {
   handle body() {
     Notes.add(title) => {
-      let _ = titles.try_send(title)
+      let _ = titles.send_now(title)
       resume(())
     }
     Notes.changes(_) => resume(Feed.new(titles.stream()))

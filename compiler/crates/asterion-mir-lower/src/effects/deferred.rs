@@ -5,6 +5,8 @@
 //! signal that would leave it is a panic (EXP-36), as on JavaScript. Deferred code that has effects
 //! tells the runtime library when it runs, so that a task is not cancelled in it (EFF-36).
 
+use std::mem;
+
 use asterion_abi::RuntimeFunction;
 use asterion_core::{Body, Expr, ExprId, Stopped};
 
@@ -43,16 +45,16 @@ impl Lowering<'_, '_> {
         }
     }
 
-    /// Lowers deferred code at one of the places where it runs.
+    /// Lowers deferred code at one of the places where it runs. Its loops get labels of their own at each
+    /// of them, and nothing in it leaves a loop around it (EXP-36).
     pub(super) fn deferred_code(&mut self, code: ExprId, stopped: Stopped) -> Lowered<()> {
-        // This code is lowered for each way out of its block, and each time its loops are new ones.
-        let loops = self.loops();
-        let result = self.deferred_once(code, stopped);
-        self.forget_loops_after(loops);
-        result
+        let around = mem::take(&mut self.loops);
+        let lowered = self.deferred_here(code, stopped);
+        self.loops = around;
+        lowered
     }
 
-    fn deferred_once(&mut self, code: ExprId, stopped: Stopped) -> Lowered<()> {
+    fn deferred_here(&mut self, code: ExprId, stopped: Stopped) -> Lowered<()> {
         match stopped {
             Stopped::Panic | Stopped::GoesOn => self.expression(code).map(|_| ()),
             Stopped::Ends => {

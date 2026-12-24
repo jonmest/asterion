@@ -171,7 +171,7 @@ pub(crate) struct Found {
 pub(crate) struct Passed {
     /// The arguments for parameters that may keep them.
     pub(crate) kept: UnorderedSet<ExprId>,
-    /// The task arguments passed to `async.spawn` or `async.start` (EFF-31).
+    /// The task arguments passed to `scope.spawn` (EFF-31).
     pub(crate) tasks: UnorderedSet<ExprId>,
     /// The values in a text with a function before it that go into the array as they are.
     pub(crate) stored: UnorderedSet<ExprId>,

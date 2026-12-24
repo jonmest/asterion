@@ -36,7 +36,12 @@ pub opaque type Link = { number: i32, held: Held }
 /// What comes on a call.
 type Came =
   | Part { bytes: Array[u8], is_small: Bool }
-  | End { code: u32, message: String, trailers: Array[Header] }
+  | End {
+    code: u32,
+    message: String,
+    trailers: Array[Header],
+    repeatable: Bool,
+  }
 
 /// From how many bytes on a message is made smaller.
 fn worth_it() -> usize { 1024 }
@@ -79,7 +84,8 @@ fn received[T: Message](link: local Link, most: usize) -> Option[T] does Async, 
   match came(link) {
     Part { bytes, is_small } => Some(read(bytes, is_small, most)?)
     End { code: 0, .. } => None
-    End { code, message, trailers } => Fail.raise(statuses.received(code, message, trailers))
+    End { code, message, trailers, repeatable } =>
+      Fail.raise({ statuses.received(code, message, trailers) with repeatable })
   }
 }
 
@@ -111,13 +117,16 @@ pub type Replied[A] = {
 pub fn replied[A: Message](link: local Link, most: usize) -> Replied[A] does Async, Fail[Status] {
   let first: Option[A] = received(link, most)?
   let headers = head(link)
+
   let Some(answer) = first else {
     Fail.raise(status(Internal, "the server ended the call without an answer"))
   }
+
   match came(link) {
     Part { .. } => Fail.raise(status(Internal, "the server sent more than one answer"))
     End { code: 0, trailers, .. } => Replied { answer, headers, trailers }
-    End { code, message, trailers } => Fail.raise(statuses.received(code, message, trailers))
+    End { code, message, trailers, repeatable } =>
+      Fail.raise({ statuses.received(code, message, trailers) with repeatable })
   }
 }
 

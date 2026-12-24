@@ -54,3 +54,9 @@ pub opaque type Email = String
 //! file: main
 import email with Email
 fn f(a: Email, b: Email) -> Bool { a == b }
+----
+trait Known { fn known(self) -> Bool { false } }
+type Point = { x: i32 }
+fn one[T: Known](x: T) -> Bool { x.known() }
+fn two(x: Point) -> Bool { one(x) }
+fn three() -> Bool { one(1) }

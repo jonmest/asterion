@@ -58,7 +58,7 @@ pub fn run(app: Routes) -> Unit does Runs, Async {
   async.scope(fn(scope) {
     let inbox: Channel[Input[Session, Event]] = scope.channel(64)
     let handles: Channel[Channel[Unit]] = scope.channel(1)
-    scope.start { forward(inbox) }
+    scope.spawn { forward(inbox) }
 
     let mut state = Loop {
       app,
@@ -177,7 +177,7 @@ fn told(before: Loop, current: Session) -> Option[String] does Browser {
 /// Applies a step of a flow, unless a newer load of the same place stopped it, and gives the flow
 /// the session before the step.
 fn stepped(state: Loop, step: Step[Session]) -> Loop does Async {
-  let _ = step.before.try_send(state.current)
+  let _ = step.before.send_now(state.current)
   let is_replaced = step.key.is_some() && !state.running.any(fn(flow) flow.id == step.id)
   if is_replaced {
     state
@@ -229,7 +229,7 @@ fn started(
 
   for stream in session.paused(next.current) {
     if !waiting.contains(stream) {
-      scope.start {
+      scope.spawn {
         Async.sleep(Duration.millis(pause_ms().to_i64()))
         Browser.post(Event.ListenAgain(stream))
       }
@@ -253,7 +253,7 @@ fn begin(
   let id = state.count + 1
   let key = keyed.map(fn(keyed) keyed.0)
 
-  scope.start {
+  scope.spawn {
     flow.story(inbox, handles, flow.Running { id, key, body }, browser.exchanged)
   }
 

@@ -1,0 +1,104 @@
+// `inbox.ask` sends a question and waits for the answer.
+
+import std/async with Async, Channel
+import std/time with Clock, Duration
+
+type Question =
+  | Double { number: i32, answer: Channel[i32] }
+  | Name(Channel[String])
+  | Nothing(Channel[Unit])
+
+fn answers(inbox: Channel[Question]) -> Unit does Async {
+  for question in inbox {
+    match question {
+      Double { number, answer } => {
+        Async.sleep(Duration.millis(5))
+        let _ = answer.send_now(number * 2)
+      }
+      Name(answer) => { let _ = answer.send_now("Ada") }
+      Nothing(_) => ()
+    }
+  }
+}
+
+fn asking[T](body: fn(Channel[Question]) -> T does (Async, Clock)) -> T {
+  async.simulate {
+    with tasks = async.scope
+    let inbox: Channel[Question] = tasks.channel(8)
+    let reading = tasks.spawn { answers(inbox) }
+    let value = body(inbox)
+    inbox.close()
+    reading.wait()
+    value
+  }
+}
+
+test "each question gets its own answer" {
+  let found = asking(fn(inbox) {
+    let double = fn(number: i32) inbox.ask(fn(answer) Double { number, answer })
+    let numbers = async.map([1, 2, 3], at_once: 3, change: double)
+    (numbers, inbox.ask(Name))
+  })
+  assert(found == ([Some(2), Some(4), Some(6)], Some("Ada")))
+}
+
+test "a closed inbox gives nothing" {
+  let found = asking(fn(inbox) {
+    inbox.close()
+    inbox.ask(Name)
+  })
+  assert(found == None)
+}
+
+test "a limit ends the wait for a task that does not answer, and a late answer does nothing" {
+  let found = asking(fn(inbox) {
+    let limit = Duration.millis(2)
+    let forgotten = async.timeout(limit) { inbox.ask(Nothing) }
+    let late = async.timeout(limit) { inbox.ask(fn(answer) Double { number: 4, answer }) }
+    (forgotten, late, inbox.ask(Name))
+  })
+  assert(found == (None, None, Some("Ada")))
+}
+
+test "nobody waits for an answer after the scope of the inbox" {
+  let found = async.simulate {
+    with outside = async.scope
+    let inboxes: Channel[Channel[Question]] = outside.channel(1)
+
+    let gone = outside.spawn {
+      with tasks = async.scope
+      let inbox: Channel[Question] = tasks.channel(1)
+      let _ = inboxes.send(inbox)
+      Async.sleep(Duration.seconds(1))
+    }
+
+    let inbox = inboxes.receive().expect("the inbox")
+
+    // The first question waits in the inbox, and the others wait for room in it.
+    let asked = async.map([1, 2, 3], at_once: 3, change: fn(_) inbox.ask(Name))
+    gone.wait()
+    (asked, inbox.ask(Name), Clock.elapsed())
+  }
+
+  assert(found == ([None, None, None], None, Duration.seconds(1)))
+}
+
+test "an answer that came before the end of the scope counts" {
+  let found = async.simulate {
+    with outside = async.scope
+    let inboxes: Channel[Channel[Question]] = outside.channel(1)
+
+    outside.spawn {
+      with tasks = async.scope
+      let inbox: Channel[Question] = tasks.channel(1)
+      let _ = inboxes.send(inbox)
+      if let Some(Name(answer)) = inbox.receive() {
+        let _ = answer.send_now("Bob")
+      }
+    }
+
+    inboxes.receive().expect("the inbox").ask(Name)
+  }
+
+  assert(found == Some("Bob"))
+}

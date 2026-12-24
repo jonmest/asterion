@@ -2,10 +2,9 @@
 
 use std::mem;
 
-use asterion_core::{Body, ExprId, Place, Ty, VariableId};
+use asterion_core::{Body, ExprId, LoopId, Place, Ty, VariableId};
 use asterion_span::{ItemId, UnorderedMap};
 
-use crate::code::loops::ContinueBlock;
 use crate::code::names::Bound;
 use crate::code::rounds::Rounds;
 use crate::context::Context;
@@ -56,9 +55,9 @@ pub(crate) struct Lowering<'context, 'core> {
     /// The place that a variable stands for, which has no local (`places.rs`).
     pub(crate) places: UnorderedMap<VariableId, ExprId>,
     /// The label of each Core loop.
-    pub(super) loops: UnorderedMap<usize, LabelId>,
+    pub(crate) loops: UnorderedMap<usize, LabelId>,
     /// Blocks whose end is where a `continue` of a loop goes, instead of its header.
-    pub(super) continue_blocks: Vec<ContinueBlock>,
+    continue_blocks: Vec<(LoopId, LabelId)>,
     /// How many labels there are.
     labels: u32,
     /// The type parameters of the function.
@@ -274,6 +273,41 @@ impl<'context, 'core> Lowering<'context, 'core> {
     pub(crate) fn label(&mut self) -> LabelId {
         self.labels += 1;
         LabelId(self.labels)
+    }
+
+    /// The label of a Core loop, which is new the first time.
+    /// Whether a loop of this function has a label: whether it is in this function.
+    pub(crate) fn has_loop(&self, id: LoopId) -> bool {
+        self.loops.get(&id.0).is_some()
+    }
+
+    pub(crate) fn loop_label(&mut self, id: LoopId) -> LabelId {
+        if let Some(label) = self.loops.get(&id.0) {
+            return *label;
+        }
+        let label = self.label();
+        self.loops.insert(id.0, label);
+        label
+    }
+
+    /// Where a `continue` of the loop `id` goes, if a block stands at its end instead of the
+    /// loop's header.
+    pub(crate) fn continue_block(&self, id: LoopId) -> Option<LabelId> {
+        self.continue_blocks
+            .iter()
+            .rev()
+            .find(|(other, _)| *other == id)
+            .map(|(_, label)| *label)
+    }
+
+    /// Makes `label` the block that a `continue` of the loop `id` leaves.
+    pub(crate) fn push_continue_block(&mut self, id: LoopId, label: LabelId) {
+        self.continue_blocks.push((id, label));
+    }
+
+    /// Ends the innermost block that a `continue` leaves.
+    pub(crate) fn pop_continue_block(&mut self) {
+        self.continue_blocks.pop();
     }
 
     /// Remembers the local of a Core variable.

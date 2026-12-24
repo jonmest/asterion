@@ -115,7 +115,7 @@ every call. Each scenario also prints what happened in plain lines.
    asked for the accounts of the known traders so pages get `AccountUpdated` events too.
 
 The clearing ledger is saved with `Files.save_text` (a new file renamed over the old one) after
-each change, under one `async.alone` lock. The engine snapshot is saved twice for a submitted
+each change, under one `Lock` of `std/async`. The engine snapshot is saved twice for a submitted
 order: once before settlement and once after, so the file never claims more settlement than the
 clearing house has done.
 

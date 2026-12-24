@@ -239,7 +239,10 @@ test "a call without a good answer has failed, and so has an answer from status 
   for (given, has_failed) in [
     (Ok(200), false),
     (Ok(404), true),
-    (Err(HttpError { url: "", problem: Refused("no") }), true),
+    (
+      Err(HttpError { url: "", problem: Refused("no"), repeatable: false }),
+      true,
+    ),
   ] {
     let (((answer, _), spans), _) = log.collected {
       trace.collected { against(fn(_) given) { service(http.request(Get, "/")) } }
@@ -290,7 +293,7 @@ test "calls are measured by server and status" {
   let text = timed {
     with metrics.in_memory
     let answer = fn(request: Request) match request.url.ends_with("no") {
-      true => Err(HttpError { url: "", problem: Refused("no") })
+      true => Err(HttpError { url: "", problem: Refused("no"), repeatable: false })
       false => Ok(200)
     }
 

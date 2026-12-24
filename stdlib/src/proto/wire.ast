@@ -1,12 +1,17 @@
 /// The bytes of Protocol Buffers: fields with numbers, before anything says what they mean. Programs
 /// use `std/proto` instead.
 
+import std/async with CanRetry
+
 /// Why bytes or JSON are not the message that the program reads.
 pub type ProtoError = {
   /// Where in the JSON the problem is, such as `items[3].price`, or nothing.
   place: String,
   problem: String,
 } deriving (Eq, Debug)
+
+/// The same bytes are wrong at every try.
+impl CanRetry for ProtoError {}
 
 impl Display for ProtoError {
   fn display(self) -> String {

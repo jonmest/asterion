@@ -35,7 +35,7 @@ test "with a capacity of 1, a sender waits once one value waits" {
   let (_, events) = record(fn() {
     async.scope(fn(s) {
       let numbers: Channel[i32] = s.channel(1)
-      s.start(fn() produce(numbers, 1, 5))
+      s.spawn(fn() produce(numbers, 1, 5))
       consume(numbers)
     })
   })
@@ -60,7 +60,7 @@ test "with a capacity of 8, a sender goes on until eight values wait" {
   let (_, events) = record(fn() {
     async.scope(fn(s) {
       let numbers: Channel[i32] = s.channel(8)
-      s.start(fn() produce(numbers, 1, 12))
+      s.spawn(fn() produce(numbers, 1, 12))
       consume(numbers)
     })
   })
@@ -76,7 +76,7 @@ test "values come out in the order in which they went in" {
   let received = async.simulate(fn() {
     async.scope(fn(s) {
       let words: Channel[String] = s.channel(3)
-      s.start(fn() {
+      s.spawn(fn() {
         defer words.close()
         let _ = attempt {
           words.send("a")?
@@ -156,12 +156,12 @@ test "senders that wait get their turn in the order in which they came" {
       let numbers: Channel[i32] = s.channel(1)
       let _ = numbers.send(0)
 
-      s.start(fn() {
+      s.spawn(fn() {
         let _ = numbers.send(1)
         Log.write("first sent")
       })
 
-      s.start(fn() {
+      s.spawn(fn() {
         let _ = numbers.send(2)
         Log.write("second sent")
       })
@@ -192,7 +192,7 @@ test "several producers share one channel, and a task closes it when all are don
         for word in ["b1", "b2", "b3"] { let _ = words.send(word) }
       })
 
-      s.start(fn() {
+      s.spawn(fn() {
         first.wait()
         second.wait()
         words.close()
@@ -210,9 +210,9 @@ test "a pipeline of three stages" {
     async.scope(fn(s) {
       let numbers: Channel[i32] = s.channel(2)
       let squares: Channel[i32] = s.channel(2)
-      s.start(fn() produce(numbers, 1, 5))
+      s.spawn(fn() produce(numbers, 1, 5))
 
-      s.start(fn() {
+      s.spawn(fn() {
         defer squares.close()
         while let Some(n) = numbers.receive() {
           let _ = squares.send(n * n)
@@ -238,7 +238,7 @@ test "a time limit on receive" {
   let result = async.simulate(fn() {
     async.scope(fn(s) {
       let numbers: Channel[i32] = s.channel(1)
-      s.start(fn() {
+      s.spawn(fn() {
         Async.sleep(Duration.millis(20))
         let _ = numbers.send(7)
       })
@@ -269,15 +269,17 @@ test "a value given to a receiver that is cancelled before it runs goes back" {
     async.scope(fn(outer) {
       let numbers: Channel[i32] = outer.channel(4)
       let stopped: Result[Unit, String] = async.scope(fn(s) {
-        s.start(fn() {
+        s.spawn(fn() {
           let _ = numbers.receive()
           panic("the receiver ran")
         })
-        s.start(fn() {
+        s.spawn(fn() {
           // The receiver waits, so 5 goes to it, and then this task fails at once.
           let _ = numbers.send(5)
           Fail.raise("stop")
         })
+
+        ()
       })
 
       let _ = numbers.send(6)
@@ -292,15 +294,18 @@ test "a task that waits on a channel is cancelled when its scope fails" {
   let (result, events) = record(fn() {
     let outcome: Result[Unit, String] = async.scope(fn(s) {
       let numbers: Channel[i32] = s.channel(1)
-      s.start(fn() {
+      s.spawn(fn() {
         defer Log.write("receiver cleaned up")
         let _ = numbers.receive()
         Log.write("receiver got a value")
       })
-      s.start(fn() {
+
+      s.spawn(fn() {
         Async.sleep(Duration.millis(5))
         Fail.raise("broken")
       })
+
+      ()
     })
 
     outcome
@@ -342,12 +347,12 @@ test "a pool of workers gives results in the order in which they are done" {
       }
 
       let all = workers
-      s.start(fn() {
+      s.spawn(fn() {
         for worker in all { worker.wait() }
         results.close()
       })
 
-      s.start(fn() {
+      s.spawn(fn() {
         defer jobs.close()
         for index in 0..durations.len() {
           let _ = jobs.send((index, durations[index]))
@@ -395,8 +400,8 @@ test "a channel works the same in every run" {
     record(fn() {
       async.scope(fn(s) {
         let numbers: Channel[i32] = s.channel(2)
-        s.start(fn() produce(numbers, 1, 3))
-        s.start(fn() produce(numbers, 10, 12))
+        s.spawn(fn() produce(numbers, 1, 3))
+        s.spawn(fn() produce(numbers, 10, 12))
         consume(numbers)
       })
     })
@@ -408,9 +413,9 @@ test "a channel works the same in every run" {
 }
 
 // panics: a channel needs room for at least one value
-// |   effects/EFF_23_channels.ast:417 in a function in test "a capacity of 0 is a panic"
-// |   effects/EFF_23_channels.ast:415 in a function in test "a capacity of 0 is a panic"
-// |   effects/EFF_23_channels.ast:414 in test "a capacity of 0 is a panic"
+// |   effects/EFF_23_channels.ast:422 in a function in test "a capacity of 0 is a panic"
+// |   effects/EFF_23_channels.ast:420 in a function in test "a capacity of 0 is a panic"
+// |   effects/EFF_23_channels.ast:419 in test "a capacity of 0 is a panic"
 test "a capacity of 0 is a panic" {
   async.simulate(fn() {
     async.scope(fn(s) {
@@ -423,7 +428,7 @@ test "a capacity of 0 is a panic" {
 fn total(count: i32) -> i32 does Async {
   async.scope(fn(s) {
     let numbers: Channel[i32] = s.channel(8)
-    s.start(fn() {
+    s.spawn(fn() {
       defer numbers.close()
       let _ = attempt { for n in 1..=count { numbers.send(n)? } }
     })

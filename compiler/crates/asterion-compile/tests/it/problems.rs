@@ -450,7 +450,7 @@ fn tasks_cannot_use_outer_mut_or_local_values() {
             "import std/async with Async\n\
              fn run() -> Unit does Async {\n  \
                let mut total = 0\n  \
-               async.scope(fn(s) { s.start(fn() { total = total + 1 }) })\n\
+               async.scope(fn(s) { s.spawn(fn() { total = total + 1 }) })\n\
              }\n",
             "EFF-31",
             "total",
@@ -468,7 +468,7 @@ fn tasks_cannot_use_outer_mut_or_local_values() {
             "import std/async with Async\n\
              fn run() -> i32 does Async {\n  \
                let mut total = 0\n  \
-               async.scope(fn(s) { async.spawn(s, fn() total).wait() })\n\
+               async.scope(fn(s) { s.spawn(fn() total).wait() })\n\
              }\n",
             "EFF-31",
             "total",
@@ -477,7 +477,7 @@ fn tasks_cannot_use_outer_mut_or_local_values() {
             "import std/async with Async\n\
              type Tx = { id: i32 }\n\
              fn run(tx: local Tx) -> Unit does Async {\n  \
-               async.scope(fn(s) { s.start(fn() { let _ = tx.id }) })\n\
+               async.scope(fn(s) { s.spawn(fn() { let _ = tx.id }) })\n\
              }\n",
             "EFF-31",
             "tx",
@@ -485,7 +485,7 @@ fn tasks_cannot_use_outer_mut_or_local_values() {
         (
             "import std/async with Async\n\
              fn run(work: fn() -> Unit does Async) -> Unit does Async {\n  \
-               async.scope(fn(s) { s.start(work) })\n\
+               async.scope(fn(s) { s.spawn(work) })\n\
              }\n",
             "EFF-31",
             "work",
@@ -493,7 +493,7 @@ fn tasks_cannot_use_outer_mut_or_local_values() {
         (
             "import std/async with Async\n\
              fn run() -> Unit does Async {\n  \
-               async.scope(fn(s) { s.start(fn() { s.start(fn() ()) }) })\n\
+               async.scope(fn(s) { s.spawn(fn() { s.spawn(fn() ()) }) })\n\
              }\n",
             "EFF-31",
             "s",
@@ -559,7 +559,7 @@ fn scopes_cannot_escape_or_use_inner_only_effects() {
            async.scope(fn(s) {\n    \
              handle {\n      \
                Inner.ping()\n      \
-               s.start(fn() Inner.ping())\n    \
+               s.spawn(fn() Inner.ping())\n    \
              } { Inner.ping() => resume(()) }\n  \
            })\n\
          }\n",
@@ -583,10 +583,10 @@ fn scope_and_type_row_arguments_are_checked() {
         "import std/async with Async, Scope\n\
          effect Log { fn write(msg: String) -> Unit }\n\
          fn helper[E](s: local Scope[(Log, E)]) -> Unit does Async {\n  \
-           s.start(fn() Log.write(\"ok\"))\n\
+           s.spawn(fn() Log.write(\"ok\"))\n\
          }\n\
          fn only_scope[E](s: local Scope[E]) -> Unit does Async {\n  \
-           s.start(fn() ())\n\
+           s.spawn(fn() ())\n\
          }\n\
          fn run() -> Unit does Async, Log {\n  \
            async.scope(fn(s) {\n    \
@@ -1259,7 +1259,11 @@ fn an_effect_in_a_test_names_what_the_library_has_for_it() {
             "let _ = random.float()",
             "`with random.seeded(7)`",
         ),
-        ("std/async", "async.check()", "`with async.simulate`"),
+        (
+            "std/async with Async",
+            "Async.check()",
+            "`with async.simulate`",
+        ),
     ] {
         let source = format!("import {import}\n\ntest \"it works\" {{ {code} }}\n");
         let problems = problems_with_advice(&source);

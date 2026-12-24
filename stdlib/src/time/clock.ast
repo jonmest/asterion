@@ -50,7 +50,7 @@ pub fn today(zone: local Zone) -> Date does Clock {
   Clock.now().to_local(zone).date
 }
 
-/// Runs `body` while the clock stands still at `time`, for a test. `async.simulate_at` is for code that
+/// Runs `body` while the clock stands still at `time`, for a test. `async.simulate` is for code that
 /// waits: there, the clock goes on with everything that sleeps.
 ///
 /// ```ml

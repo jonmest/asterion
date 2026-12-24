@@ -5,6 +5,9 @@ use std::io;
 use std::net::SocketAddr;
 
 use asterion_runtime_io::{addresses, results};
+use asterion_runtime_values::{text, values};
+
+use crate::shapes::Request;
 
 /// A variant of `HttpProblem`, in the order of its declaration.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -17,6 +20,35 @@ pub(super) enum HttpProblem {
     NoAnswer(String),
     InUse,
     NotAllowed,
+}
+
+/// What a problem is about: an address, and whether sending the request again does no more than
+/// sending it once.
+#[derive(Debug, Clone)]
+pub(super) struct About {
+    pub(super) url: String,
+    pub(super) repeatable: bool,
+}
+
+impl About {
+    /// A request of the client. It can be sent again if its method says so (RFC 9110, 9.2.2), or if it
+    /// has a key by which the server knows it again.
+    pub(super) fn request(request: &Request) -> About {
+        let mut names = request.headers.iter().map(|header| header.name.as_str());
+        About {
+            url: request.url.clone(),
+            repeatable: !matches!(request.method, "POST" | "PATCH")
+                || names.any(|name| name.eq_ignore_ascii_case("idempotency-key")),
+        }
+    }
+
+    /// An address of a server or of its client, which no request goes to.
+    pub(super) fn server(address: &str) -> About {
+        About {
+            url: address.to_owned(),
+            repeatable: false,
+        }
+    }
 }
 
 impl HttpProblem {
@@ -47,9 +79,19 @@ impl HttpProblem {
         }
     }
 
-    /// `Err(HttpError { url, problem })`.
-    pub(super) fn failure(&self, url: &str) -> u64 {
-        results::err(results::error(url, self.object()))
+    /// `Err(HttpError { url, problem, repeatable })` of a request that the program sent.
+    pub(super) fn failure(&self, about: &About) -> u64 {
+        let fields = [
+            text::new(&about.url),
+            self.object(),
+            u64::from(about.repeatable),
+        ];
+        results::err(values::fields(0, &fields, 0b11))
+    }
+
+    /// The same of a server at `address`, or of a client that asked it from there.
+    pub(super) fn failure_at(&self, address: &str) -> u64 {
+        self.failure(&About::server(address))
     }
 
     /// The problem of a client that went away while its request was answered.

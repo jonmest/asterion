@@ -127,6 +127,24 @@ std/trace.span !> std/observe/trace.span   # `fields:`
 std/trace.request -> std/net/http/observed.traced
 std/trace.passed_on -> std/net/http/observed.calls_traced
 std/trace.sent_to -> std/net/http/observed.traces_sent
+std/async.{Async Scope Task Lock Channel Publisher Closed scope map first timeout} -> std/async.*
+std/async.{spawn wait cancel check channel send receive close stream publisher subscribe publish subscribers} -> std/async.*
+std/async.lock -> std/async.new
+std/async.alone -> std/async.run
+std/async.try_send -> std/async.send_now
+std/async.start -> std/async.spawn
+std/async.simulate -> std/async.simulate
+std/async.simulate_at -> std/async.simulate
+std/cache.{Lookup Cache in_memory forget forget_all get_or_compute} !> std/async/cache.Cache   # a value: `Cache.new(..)`, `cache.get(key) { .. }`
+std/oauth/shared.* -> -   # `std/async/cache`
+std/grpc/status.is_transient -> std/async.can_retry
+std/resilience.retry !> std/async.retry   # settings are parameters, and the failure says whether it helps
+std/resilience.{Retry retry_policy Decision RetryEvent for_http} !> std/async.retry   # `async.retry { .. }` asks the failure itself
+std/resilience.retry_after !> std/async.CanRetry   # `HttpError.retry_after()`
+std/resilience.at_most !> std/async.Lock   # `Lock.new(at_once: 5)`, and `lock.run { .. }`
+std/resilience.{Rate rate rate_policy Busy} !> std/async/rate.Rate   # a value: `Rate.new(..)`, `rate.take(key)?`
+std/resilience.{Breaker breaker_policy BreakerEvent breaker} -> -   # design/later/breaker.md
+std/resilience.{Shared shared Full LimitEvent Outcome BreakerDecision RateDecision SlotTicket BreakerEnd} -> -   # inside
 std/f32.{parse pi smallest largest sqrt pow abs floor ceil trunc round is_nan is_finite sin cos tan exp ln to_bits from_bits to_f64 try_to_i8 try_to_i16 try_to_i32 try_to_i64 try_to_u8 try_to_u16 try_to_u32 try_to_u64 try_to_usize max min clamp} -> std/core.*
 std/f32.with_places -> std/core.to_fixed
 std/f32.checked_clamp -> std/core.try_clamp

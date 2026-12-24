@@ -50,7 +50,7 @@ test "an own handler lets the clock go back, and the other one goes on" {
 
 test "in a simulation, both clocks go on with what sleeps" {
   let start = moment("2027-01-31T12:00:00Z")
-  with async.simulate_at(start)
+  with async.simulate(start)
   // Two pauses that are shorter than a millisecond.
   for _ in 0..2 { async.Async.sleep(duration"600us") }
   assert(Clock.elapsed() == duration"1.2ms" && Clock.now().since(start) == duration"1.2ms")

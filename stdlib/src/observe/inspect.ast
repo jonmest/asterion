@@ -17,6 +17,7 @@
 /// its own that only this machine can reach, such as `127.0.0.1:6060`, or asks for a key. A program
 /// that hangs says what its tasks do without any of this, when it gets the signal `SIGQUIT`.
 
+import std/async/retry with CanRetry
 import std/observe/metrics with Gauge, Metrics
 import std/time with Duration
 
@@ -45,6 +46,11 @@ pub type InspectError =
   /// The system does not give the timers for it.
   | NoTimer
   deriving (Eq, Debug)
+
+/// The other profile is over after a while.
+impl CanRetry for InspectError {
+  fn can_retry(self) -> Bool { self == Busy }
+}
 
 impl Display for InspectError {
   fn display(self) -> String {

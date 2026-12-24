@@ -68,7 +68,7 @@ test "tasks measure together" {
     with metrics.in_memory
     async.scope(fn(scope) {
       for _ in 0..20 {
-        scope.start { orders.count(labels: ["tea", "yes"]) }
+        scope.spawn { orders.count(labels: ["tea", "yes"]) }
       }
     })
     Metrics.text()

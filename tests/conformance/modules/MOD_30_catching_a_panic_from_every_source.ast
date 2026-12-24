@@ -58,7 +58,7 @@ test "a panic of another task is not caught by a task that waits inside of a cat
   let message = assert_panics {
     async.simulate(fn() {
       async.scope(fn(s) {
-        s.start(fn() {
+        s.spawn(fn() {
           let inner = assert_panics {
             Async.sleep(Duration.millis(50))
             panic("late")
@@ -66,7 +66,7 @@ test "a panic of another task is not caught by a task that waits inside of a cat
           assert(inner.starts_with("late"))
         })
 
-        s.start(fn() {
+        s.spawn(fn() {
           Async.sleep(Duration.millis(5))
           panic("early")
         })

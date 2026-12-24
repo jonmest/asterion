@@ -152,10 +152,7 @@ fn is_below(address: String, url: String) -> Bool {
 
 fn opened(service: Service, request: Request) -> Stream does Http, OAuth, Clock, Fail[HttpError] {
   let failed = fn(error: OAuthError) {
-    HttpError {
-      url: request.url,
-      problem: NoAnswer("there is no token for it: ${error}"),
-    }
+    http.failed(request, NoAnswer("there is no token for it: ${error}"))
   }
 
   let send = fn(answer: Answer) {

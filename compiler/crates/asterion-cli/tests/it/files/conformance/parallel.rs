@@ -133,6 +133,12 @@ fn arrays_that_tasks_share_change_in_place_and_copies_of_them_stay() {
     same_in_every_run("changes");
 }
 
+// [PRG-153], [PRG-154], [EFF-47]
+#[test]
+fn caches_rates_and_locks_with_places_lose_no_change_of_tasks_on_all_cores() {
+    same_in_every_run("shared");
+}
+
 // [EFF-33]
 #[test]
 fn only_a_handle_whose_code_can_run_tasks_has_a_turn() {

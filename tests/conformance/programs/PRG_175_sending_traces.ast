@@ -173,7 +173,7 @@ test "a part of the traces is kept, and the others say so" {
 }
 
 fn away() -> Result[u16, HttpError] {
-  Err(HttpError { url, problem: Refused("no") })
+  Err(HttpError { url, problem: Refused("no"), repeatable: false })
 }
 
 test "spans wait for a collector that is away, and the log says it once" {

@@ -1,15 +1,15 @@
-// `try_send` puts a value into a channel when there is room or a receiver waits, and never waits.
+// `send_now` puts a value into a channel when there is room or a receiver waits, and never waits.
 
-import std/async with Channel
+import std/async with Async, Channel
 import std/time with Duration
 
-test "try_send puts the value in while there is room, and gives false when the channel is full" {
+test "send_now puts the value in while there is room, and gives false when the channel is full" {
   let sent = async.simulate {
     async.scope(fn(s) {
       let numbers: Channel[i32] = s.channel(2)
-      let first = numbers.try_send(1)
-      let second = numbers.try_send(2)
-      let third = numbers.try_send(3)
+      let first = numbers.send_now(1)
+      let second = numbers.send_now(2)
+      let third = numbers.send_now(3)
       numbers.close()
       let mut got: Array[i32] = []
       while let Some(n) = numbers.receive() { got = got.push(n) }
@@ -20,14 +20,14 @@ test "try_send puts the value in while there is room, and gives false when the c
   assert(sent == ([true, true, false], [1, 2]))
 }
 
-test "try_send gives the value to a receiver that waits, also when the channel is full" {
+test "send_now gives the value to a receiver that waits, also when the channel is full" {
   let got = async.simulate {
     async.scope(fn(s) {
       let numbers: Channel[i32] = s.channel(1)
       let waiting = s.spawn { numbers.receive() }
-      async.check()
-      let given = numbers.try_send(7)
-      let stored = numbers.try_send(8)
+      Async.check()
+      let given = numbers.send_now(7)
+      let stored = numbers.send_now(8)
       (given, stored, waiting.wait(), numbers.receive())
     })
   }
@@ -35,23 +35,23 @@ test "try_send gives the value to a receiver that waits, also when the channel i
   assert(got == (true, true, Some(7), Some(8)))
 }
 
-test "try_send to a closed channel gives false and sends nothing" {
+test "send_now to a closed channel gives false and sends nothing" {
   let got = async.simulate {
     async.scope(fn(s) {
       let numbers: Channel[i32] = s.channel(4)
       numbers.close()
-      (numbers.try_send(1), numbers.receive())
+      (numbers.send_now(1), numbers.receive())
     })
   }
   assert(got == (false, None))
 }
 
-test "a full channel makes try_send give false without waiting for the receiver" {
+test "a full channel makes send_now give false without waiting for the receiver" {
   let elapsed = async.simulate {
     async.scope(fn(s) {
       let numbers: Channel[i32] = s.channel(1)
-      let _ = numbers.try_send(1)
-      let given = async.timeout(Duration.millis(10)) { numbers.try_send(2) }
+      let _ = numbers.send_now(1)
+      let given = async.timeout(Duration.millis(10)) { numbers.send_now(2) }
       assert(given == Some(false))
       numbers.receive()
     })

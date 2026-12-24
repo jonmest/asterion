@@ -97,7 +97,7 @@ fn alone[T, E](
   visit: Visit,
   body: fn() -> T does (async.Async, Clock, random.Random, E),
 ) -> (T, Visit) does E {
-  let (result, time) = async.simulate_at(visit.time) {
+  let (result, time) = async.simulate(visit.time) {
     let result = random.seeded(visit.seed, body)
     (result, Clock.now())
   }

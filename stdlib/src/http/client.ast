@@ -71,11 +71,11 @@ pub fn prepared(client: Client, request: Request) -> Request does Fail[HttpError
   } else if request.url == client.address || request.url.starts_with(start) {
     request.url
   } else {
-    return Fail.raise(HttpError { url: request.url, problem: BadUrl })
+    return Fail.raise(http.failed(request, BadUrl))
   }
 
   if url.leads_up(address.strip_prefix(client.address).unwrap_or(address)) {
-    Fail.raise(HttpError { url: address, problem: BadUrl })
+    Fail.raise(http.failed({ request with url: address }, BadUrl))
   }
 
   let more = client.headers.filter(fn(header) http.header(request, header.name) == None)
@@ -97,10 +97,7 @@ pub fn send(client: Client, request: Request) -> Response does Http, Async, Fail
 }
 
 fn ran_out(client: Client, request: Request) -> HttpError {
-  HttpError {
-    url: request.url,
-    problem: TimedOut("no answer within ${client.within}"),
-  }
+  http.failed(request, TimedOut("no answer within ${client.within}"))
 }
 
 /// Sends a request, and gives the value of its answer in JSON. A status that is not from 200 to 299
@@ -113,7 +110,7 @@ pub fn ask[T: Decode](client: Client, request: Request) -> T does Http, Async, F
   } else {
     response
   }
-  http.decode_of(client.prepared(request)?.url, response)?
+  http.decode_of(client.prepared(request)?, response)?
 }
 
 /// The value at `path`: `let book: Book = shop.get("/books/7")`. A text from outside belongs into a
@@ -154,7 +151,7 @@ pub fn delete(client: Client, path: String) -> Unit does Http, Async, Fail[HttpE
   let request = http.request(Delete, path)
   let response = client.send(request)?
   if !response.is_ok() {
-    Fail.raise(HttpError { url: client.prepared(request)?.url, problem: Unexpected(response) })
+    Fail.raise(http.failed(client.prepared(request)?, Unexpected(response)))
   }
 }
 

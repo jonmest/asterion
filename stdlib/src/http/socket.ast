@@ -2,7 +2,7 @@
 /// server and in a client. In a page, `std/remote` gives values over
 /// time, which most pages need.
 
-import std/async with Async
+import std/async with Async, CanRetry
 import std/crypto with digest
 import std/encoding/base64
 import std/http with
@@ -47,6 +47,31 @@ pub type SocketError =
   /// The other side sent a message that is larger than the settings allow.
   | TooLarge { most: usize }
   deriving (Eq, Debug)
+
+/// What was sent through a web socket before it broke may have been done, so another try is safe only if
+/// it did not open.
+impl CanRetry for SocketError {
+  fn can_retry(self) -> Bool {
+    match self {
+      Broke(error) => { error with repeatable: false }.can_retry()
+      Wrong(_) | TooLarge { .. } => false
+    }
+  }
+
+  fn is_temporary(self) -> Bool {
+    match self {
+      Broke(error) => error.is_temporary()
+      Wrong(_) | TooLarge { .. } => false
+    }
+  }
+
+  fn retry_after(self) -> Option[Duration] {
+    match self {
+      Broke(error) => error.retry_after()
+      Wrong(_) | TooLarge { .. } => None
+    }
+  }
+}
 
 impl Display for SocketError {
   fn display(self) -> String {
@@ -173,7 +198,7 @@ pub fn connect_with[T, E](
   let url = match address.split_once("://") {
     Some(("wss", rest)) => "https://${rest}"
     Some(("ws", rest)) => "http://${rest}"
-    _ => return Fail.raise(Broke(HttpError { url: address, problem: BadUrl }))
+    _ => return Fail.raise(Broke(HttpError { url: address, problem: BadUrl, repeatable: false }))
   }
 
   let key = base64.encode(Random.bytes(16))
@@ -190,12 +215,16 @@ pub fn connect_with[T, E](
 
   let input = match async.timeout(settings.quiet, fn() HttpParts.reply(output)) {
     Some(input) => input.map_err(Broke)?
-    None => return Fail.raise(Broke(HttpError { url: address, problem: TimedOut("no answer") }))
+    None => return Fail.raise(Broke(HttpError {
+      url: address,
+      problem: TimedOut("no answer"),
+      repeatable: false,
+    }))
   }
 
   let answer = Response { status: input.status(), headers: input.headers(), body: [] }
   if answer.status != 101 || answer.header("sec-websocket-accept") != Some(accepted(key)) {
-    Fail.raise(Broke(HttpError { url: address, problem: Unexpected(answer) }))
+    Fail.raise(Broke(HttpError { url: address, problem: Unexpected(answer), repeatable: false }))
   }
 
   let socket = Socket { input, output, settings, secret: Some(Random.bytes(16)) }
@@ -436,7 +465,7 @@ fn more(socket: Socket) -> Option[Array[u8]] does HttpParts, Async, Fail[SocketE
 
       None if has_asked => {
         let problem = HttpProblem.TimedOut("nothing came for twice ${socket.settings.quiet}")
-        return Fail.raise(Broke(HttpError { url: "", problem }))
+        return Fail.raise(Broke(HttpError { url: "", problem, repeatable: false }))
       }
 
       None => {
@@ -490,10 +519,12 @@ pub fn tried[E](
       resume(Ok(()))
     }
 
-    HttpParts.answer(_, _, _) => resume(Err(HttpError { url: "", problem: NotAllowed }))
-    HttpParts.send(request) => resume(Err(HttpError { url: request.url, problem: NotAllowed }))
+    HttpParts.answer(_, _, _) =>
+      resume(Err(HttpError { url: "", problem: NotAllowed, repeatable: false }))
+    HttpParts.send(request) =>
+      resume(Err(HttpError { url: request.url, problem: NotAllowed, repeatable: false }))
     HttpParts.end(_) => resume(Ok(()))
-    HttpParts.reply(_) => resume(Err(HttpError { url: "", problem: NotAllowed }))
+    HttpParts.reply(_) => resume(Err(HttpError { url: "", problem: NotAllowed, repeatable: false }))
     HttpParts.stop(_) => resume(())
   }
 

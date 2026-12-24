@@ -1,7 +1,7 @@
 /// DynamoDB as an effect: items as records, conditions whose names and values never become a part
 /// of their text, answers page by page, and transactions.
 
-import std/async with Async
+import std/async with Async, CanRetry
 import std/aws with AwsError, AwsKeys, Source
 import std/core/decimal with Decimal
 import std/encoding with DecodeError, Number, Value
@@ -795,6 +795,24 @@ pub type DynamoError =
   | BadAttribute { place: String, problem: String }
   deriving (Eq, Debug)
 
+/// Another try helps where DynamoDB did nothing. After `NoAnswer`, nobody knows whether it did.
+impl CanRetry for DynamoError {
+  fn can_retry(self) -> Bool {
+    match self {
+      Throttled(_) | Conflict(_) => true
+      _ => false
+    }
+  }
+
+  /// Also a login that does not work, and a table that is not there yet.
+  fn is_temporary(self) -> Bool {
+    match self {
+      Throttled(_) | Conflict(_) | NoAnswer(_) | NoTable(_) | NotAllowed(_) | NotSetUp(_) => true
+      ConditionFailed { .. } | Rejected { .. } | BadAttribute { .. } => false
+    }
+  }
+}
+
 impl Display for DynamoError {
   fn display(self) -> String {
     match self {
@@ -1394,6 +1412,9 @@ type Problem = { error: DynamoError, again: Again }
 
 /// Sends a request and gives its answer. It is sent again after a failure that can pass, but if
 /// `is_repeatable` is `false`, only after one that says that nothing was done.
+///
+/// The failure at the end is `NoAnswer` from the first try on that may have been done, whatever the
+/// later ones said: a program that sends a transaction again gives it another token.
 fn call(
   options: Options,
   action: String,
@@ -1407,6 +1428,7 @@ fn call(
   let answer = async.timeout(options.limit, fn() {
     let mut round = 0
     let mut answer: Option[Value] = None
+    let mut may_be_done = false
 
     while answer.is_none() {
       match send(options, action, body) {
@@ -1416,11 +1438,18 @@ fn call(
           if again == Never || again == IfRepeatable && !is_repeatable {
             Fail.raise(error)
           }
-          problem = error
+
+          may_be_done = may_be_done || again == IfRepeatable
+          problem = match error {
+            NoAnswer(_) => error
+            _ => if may_be_done { NoAnswer("${error}") } else { error }
+          }
+
           pause(round)
           round += 1
+
           // If the time runs out from here on, this request may have been done.
-          if !is_repeatable { problem = unknown }
+          problem = unknown
         }
       }
     }
@@ -1532,8 +1561,11 @@ fn problem_of(status: u16, answer: Value) -> Problem {
       Problem { error: ConditionFailed { write: 0 }, again: Never }
     "ProvisionedThroughputExceededException" | "ThrottlingException" | "RequestLimitExceeded" | "LimitExceededException" =>
       Problem { error: Throttled(said), again: Always }
-    "TransactionConflictException" | "TransactionInProgressException" | "ReplicatedWriteConflictException" =>
+    "TransactionConflictException" | "ReplicatedWriteConflictException" =>
       Problem { error: Conflict(said), again: Always }
+
+    // An earlier try with the same token is not over.
+    "TransactionInProgressException" => Problem { error: NoAnswer(said), again: IfRepeatable }
     "TransactionCanceledException" => canceled(elements(answer.field("CancellationReasons")), said)
     "ResourceNotFoundException" => Problem { error: NoTable(said), again: Never }
     "ExpiredTokenException" => Problem { error: NotAllowed(ended()), again: Never }

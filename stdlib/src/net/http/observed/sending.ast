@@ -50,7 +50,7 @@ pub(pkg) fn traces_sent[T, E](
   with scope = async.scope
 
   let is_over: Channel[Unit] = scope.channel(1)
-  scope.start(fn() send_often(Collector { url, service, headers }, is_over))
+  scope.spawn(fn() send_often(Collector { url, service, headers }, is_over))
   defer is_over.close()
 
   handle body() {

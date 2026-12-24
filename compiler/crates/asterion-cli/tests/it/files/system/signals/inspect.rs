@@ -15,21 +15,21 @@ const WAITING: &str = r#"import std/async with Async, Channel, Lock
 import std/time with Duration
 
 fn hold(lock: Lock) -> Unit does Async {
-  lock.alone { Async.sleep(Duration.seconds(1000)) }
+  lock.run { Async.sleep(Duration.seconds(1000)) }
 }
 
 fn main() -> Unit does Async, Console {
   let _ = async.timeout(Duration.seconds(1000), fn() {
     async.scope(fn(scope) {
-      let lock = async.lock()
+      let lock = Lock.new()
       let channel: Channel[i32] = scope.channel(1)
       let first = scope.spawn(fn() hold(lock))
       Async.sleep(Duration.millis(50))
-      for _ in 0..5 { scope.start(fn() hold(lock)) }
-      scope.start(fn() {
+      for _ in 0..5 { scope.spawn(fn() hold(lock)) }
+      scope.spawn(fn() {
         let _ = channel.receive()
       })
-      scope.start(fn() first.wait())
+      scope.spawn(fn() first.wait())
       Async.sleep(Duration.millis(50))
       print_line("ready")
       let _ = channel.receive()
@@ -149,7 +149,7 @@ import std/observe/inspect with Inspect
 fn main() -> Unit does Async, Clock, Console, Inspect {
   let before = Inspect.tasks()
   let text = async.scope(fn(scope) {
-    scope.start(fn() {
+    scope.spawn(fn() {
       Async.sleep(Duration.millis(20))
       let start = Clock.now()
       while Clock.now().since(start) < Duration.millis(400) {
@@ -212,7 +212,7 @@ fn step(round: i32) -> usize does Clock, Random {
 
 fn main() -> Unit does Async, Clock, Console, Inspect, Random {
   async.scope(fn(scope) {
-    scope.start(fn() {
+    scope.spawn(fn() {
       Async.sleep(Duration.millis(20))
       let start = Clock.now()
       while Clock.now().since(start) < Duration.millis(800) {
@@ -281,7 +281,7 @@ fn main() -> Unit does Async, Console, Files, Inspect, Fail[InspectError], Fail[
     let mut sum: i64 = 0
     for round in 0..60 {
       sum = sum + spin(round)
-      async.check()
+      Async.check()
     }
     print_line("${sum > 0} ${all.len()}")
     files.save_bytes("processor.pb.gz", profile.wait())?
@@ -371,11 +371,11 @@ fn work(count: i32) -> usize {
 
 fn main() -> Unit does Async, Inspect, Console, Fail[InspectError] {
   async.scope(fn(scope) {
-    scope.start {
+    scope.spawn {
       let _ = async.timeout(Duration.millis(1300)) {
         while true {
           let _ = work(1000)
-          async.check()
+          Async.check()
         }
       }
     }

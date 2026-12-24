@@ -1,6 +1,6 @@
 /// What every service of AWS asks for: keys, and requests that are signed with them.
 
-import std/async with Async
+import std/async with Async, CanRetry, Lock
 import std/crypto with digest, hmac
 import std/encoding with Value
 import std/encoding/hex
@@ -46,6 +46,19 @@ pub type AwsError =
   /// The address in the container or the virtual machine gave no keys.
   | NoKeys(String)
   deriving (Eq, Debug)
+
+/// Asking for keys changes nothing, and they can be there a moment later.
+impl CanRetry for AwsError {
+  fn can_retry(self) -> Bool {
+    match self {
+      NoKeys(_) => true
+      NotSet(_) => false
+    }
+  }
+
+  /// Also a variable that is missing: the work is not wrong.
+  fn is_temporary(self) -> Bool { true }
+}
 
 impl Display for AwsError {
   fn display(self) -> String {
@@ -179,7 +192,7 @@ pub fn with_keys[T, E](
   // How often no keys came, and why the last time.
   let mut failures = 0
   let mut failure = NoKeys("there are none")
-  let loading = async.lock()
+  let loading = Lock.new()
 
   handle body() {
     AwsKeys.current() => match source {
@@ -202,7 +215,7 @@ pub fn with_keys[T, E](
           held.or(before)
         } else {
           let seen = failures
-          async.alone(loading, fn() {
+          loading.run(fn() {
             // Another task can have loaded them meanwhile, or found out that there are none.
             if lasts(held, now, Duration.seconds(0)) || failures != seen {
               return ()

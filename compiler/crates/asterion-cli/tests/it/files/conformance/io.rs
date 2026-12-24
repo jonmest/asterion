@@ -36,7 +36,7 @@ fn main() -> Unit does Console, Files, Fail[FileError] {
 
 /// A server and a client in one program, the ways in which connecting and listening fail, and a
 /// wait for a connection that a time limit cancels.
-const NET: &str = r#"import std/async with Async
+const NET: &str = r#"import std/async with Async, Scope, Task
 import std/time with Duration
 import std/net with Net, NetError
 
@@ -59,13 +59,13 @@ fn main() -> Unit does Net, Async, Console, Fail[NetError] {
   async.scope(fn(scope) {
     let listener = Net.listen("127.0.0.1:0")?
     defer Net.stop(listener)
-    let server = async.spawn(scope, fn() echo_lines(listener)?)
+    let server = scope.spawn(fn() echo_lines(listener)?)
     net.connected(net.address(listener), fn(connection) {
       net.write_text(connection, "one\ntwo\n")?
       print_line(net.read_line(connection)?.debug())
       print_line(net.read_line(connection)?.debug())
     })?
-    async.wait(server)
+    server.wait()
   })?
   print_line(problem(Net.connect("127.0.0.1:1")))
   print_line(problem(Net.connect("no port")))
@@ -91,7 +91,7 @@ fn main() -> Unit does StandardError, Clock, Async {
   with log.to_standard_error
   with scope = async.scope
   for task in 0..8 {
-    scope.start {
+    scope.spawn {
       with log.fields([Field.new("task", task)])
       for step in 0..20 {
         log.info("100%s of ${step}", fields: [Field.new("text", "ab".repeat(4000))])

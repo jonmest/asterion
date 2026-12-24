@@ -1,5 +1,6 @@
 /// UUIDs: 128 bits that name something, such as the row of a table.
 
+import std/async with CanRetry
 import std/random with Random
 
 /// A UUID, such as `0192f3c1-7c4e-7b0a-9d53-0c6a2b1e4f88`.
@@ -21,6 +22,9 @@ impl Debug for Uuid {
 
 /// Text that is not a UUID.
 pub type UuidError = { text: String } deriving (Eq, Debug)
+
+/// The same text is wrong at every try.
+impl CanRetry for UuidError {}
 
 impl Display for UuidError {
   fn display(self) -> String {

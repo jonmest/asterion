@@ -17,7 +17,7 @@ fn counting() -> Unit does Flow[i32] {
 
 /// Runs `body` with a clock and random numbers for a test.
 fn timed[T, E](body: fn() -> T does (Async, Clock, Random, E)) -> T does E {
-  async.simulate_at(Time.from_unix_millis(0)) { random.seeded(1, body) }
+  async.simulate(Time.from_unix_millis(0)) { random.seeded(1, body) }
 }
 
 fn ok() -> Result[Response, HttpError] { Ok(http.response(200, "")) }
@@ -50,7 +50,7 @@ test "a flow that the runner stops ends at its wait, and its defers run" {
       let inbox: Channel[Input[i32, Unit]] = scope.channel(8)
       let handles: Channel[Channel[Unit]] = scope.channel(1)
       let started = flow.Running { id: 7, key: Some("count"), body: counting }
-      scope.start { flow.story(inbox, handles, started, slow) }
+      scope.spawn { flow.story(inbox, handles, started, slow) }
 
       let stop = handles.receive().unwrap_or(scope.channel(1))
 
@@ -61,7 +61,7 @@ test "a flow that the runner stops ends at its wait, and its defers run" {
       for input in inbox {
         match input {
           Stepped(step) => {
-            let _ = step.before.try_send(count)
+            let _ = step.before.send_now(count)
             count = (step.change)(count)
             seen = seen.push("${count}")
             stop.close()

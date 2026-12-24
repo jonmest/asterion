@@ -1,0 +1,191 @@
+// `Cache` keeps values by key, and makes each of them once for all who ask at the same time.
+
+import std/async with Async
+import std/async/cache with Cache
+import std/property with forall
+import std/testing with assert_panics
+import std/time with Clock, Duration
+
+effect Shop {
+  fn price(name: String) -> i32 does Fail[String]
+}
+
+type Prices = Cache[String, i32, String]
+
+/// Runs `body` with a shop that needs 100 milliseconds for an answer, which is how often it was asked,
+/// and fails for `"none"`. Gives the names that it was asked for as well.
+fn with_shop[T](body: fn() -> T does (Async, Clock, Shop)) -> (T, Array[String]) {
+  async.simulate {
+    let mut asked: Array[String] = []
+    handle body() {
+      Shop.price(name) => {
+        asked = asked.push(name)
+        let answer = asked.len().try_to_i32().unwrap_or(0)
+        Async.sleep(Duration.millis(100))
+        resume(if name == "none" { Err("no ${answer}") } else { Ok(answer) })
+      }
+      return value => (value, asked)
+    }
+  }
+}
+
+fn price(prices: Prices, name: String) -> i32 does Shop, Async, Clock, Fail[String] {
+  prices.get(name) { Shop.price(name)? }?
+}
+
+test "once for all who ask at the same time, and again when its time is over" {
+  let (found, asked) = with_shop {
+    let prices: Prices = Cache.new(most: 10, lives: Duration.seconds(1))
+    let first =
+      async.map(["tea", "tea", "milk", "tea"], at_once: 4, change: fn(name) price(prices, name))
+    Async.sleep(Duration.millis(999))
+    let before = price(prices, "tea")
+    Async.sleep(Duration.millis(1))
+    let after = price(prices, "tea")
+    (first, before, after)
+  }
+
+  assert(found == ([Ok(1), Ok(1), Ok(2), Ok(1)], Ok(1), Ok(3)))
+  assert(asked == ["tea", "milk", "tea"])
+}
+
+test "all who wait get the same failure, and it is not kept" {
+  let (found, asked) = with_shop {
+    let prices: Prices = Cache.new(most: 10, lives: Duration.seconds(1))
+    let first =
+      async.map(["none", "none", "none"], at_once: 3, change: fn(name) price(prices, name))
+    (first, price(prices, "none"))
+  }
+  assert(found == ([Err("no 1"), Err("no 1"), Err("no 1")], Err("no 2")))
+  assert(asked == ["none", "none"])
+}
+
+test "a failure that is a value is kept" {
+  let (found, asked) = with_shop {
+    let prices: Cache[String, Result[i32, String], Never] =
+      Cache.new(most: 10, lives: Duration.seconds(1))
+    let get = fn() prices.get("none") { Shop.price("none") }
+    (get(), get())
+  }
+  assert(found == (Err("no 1"), Err("no 1")) && asked == ["none"])
+}
+
+test "if the task that makes the value is cancelled, the next one makes it" {
+  let (found, asked) = with_shop {
+    let prices: Prices = Cache.new(most: 10, lives: Duration.seconds(1))
+    let limited = fn() {
+      let late: Option[Result[i32, String]] =
+        async.timeout(Duration.millis(50)) { price(prices, "tea") }
+      late
+    }
+
+    let waiting = fn() {
+      Async.sleep(Duration.millis(10))
+      (price(prices, "tea"), Clock.elapsed().to_millis())
+    }
+
+    async.both(limited, waiting)
+  }
+
+  assert(found == (None, (Ok(2), 150)) && asked == ["tea", "tea"])
+}
+
+test "a value that is made while its key is removed is not kept" {
+  let (found, asked) = with_shop {
+    let prices: Prices = Cache.new(most: 10, lives: Duration.minutes(1))
+    let (before, after) = async.both(
+      fn() async.map([0, 40], at_once: 2, change: fn(millis) {
+        Async.sleep(Duration.millis(millis))
+        price(prices, "tea")
+      }),
+      fn() {
+        Async.sleep(Duration.millis(50))
+        prices.remove("tea")
+        price(prices, "tea")
+      },
+    )
+
+    let kept = price(prices, "tea")
+    prices.clear()
+    (before, after, kept, price(prices, "tea"))
+  }
+
+  assert(found == ([Ok(1), Ok(1)], Ok(2), Ok(2), Ok(3)))
+  assert(asked == ["tea", "tea", "tea"])
+}
+
+test "a full cache takes new values, and keeps those that are used" {
+  let (_, asked) = with_shop {
+    let prices: Prices = Cache.new(most: 3, lives: Duration.hours(1))
+    let ask = fn(name: String) { let _ = price(prices, name) }
+    for name in ["a", "b", "c", "a", "a", "d", "a", "e", "a", "f", "a"] {
+      ask(name)
+    }
+  }
+  assert(asked == ["a", "b", "c", "d", "e", "f"])
+}
+
+test "asking for a key while its value is made is a panic, and not a wait without end" {
+  let message = assert_panics {
+    async.simulate {
+      let numbers: Cache[String, i32, Never] = Cache.new(most: 3, lives: Duration.hours(1))
+      numbers.get("a") { numbers.get("b") { numbers.get("a") { 1 } } }
+    }
+  }
+  assert(message.contains("this task already holds the lock"))
+
+  let none = assert_panics {
+    async.simulate { let _: Prices = Cache.new(most: 0, lives: Duration.hours(1)) }
+  }
+
+  assert(none.contains("room for at least one value"))
+}
+
+test "without a time to live, only those who ask at the same time share a value" {
+  let (found, asked) = with_shop {
+    let prices: Prices = Cache.new(most: 3, lives: Duration.millis(0))
+    let both = async.map(["tea", "tea"], at_once: 2, change: fn(name) price(prices, name))
+    (both, price(prices, "tea"))
+  }
+  assert(found == ([Ok(1), Ok(1)], Ok(2)) && asked == ["tea", "tea"])
+}
+
+type Step = Get(u8) | Remove(u8) | Clear | Pass(u8) deriving (Eq, Debug, Arbitrary)
+
+test "a value is never older than its time, nor than the last removal" {
+  forall(fn(given: (Array[Step], u8)) {
+    let (steps, most) = given
+    async.simulate {
+      let most = 1 + most.to_u64().try_to_usize().unwrap_or(0) % 4
+      let times: Cache[u8, i64, Never] = Cache.new(most:, lives: Duration.millis(50))
+      let now = fn() Clock.elapsed().to_millis()
+      let mut removed: Map[u8, i64] = Map.new()
+      let mut cleared: i64 = 0
+
+      for step in steps {
+        match step {
+          Get(key) => {
+            let key = key % 6
+            let made = times.get(key) {
+              Async.sleep(Duration.millis(1))
+              now()
+            }
+            assert(now() - made < 50 && made >= cleared && made >= removed.get_or(key, 0))
+          }
+
+          Remove(key) => {
+            times.remove(key % 6)
+            removed = removed.insert(key % 6, now())
+          }
+
+          Clear => {
+            times.clear()
+            cleared = now()
+          }
+
+          Pass(millis) => Async.sleep(Duration.millis(millis.to_i64() % 30))
+        }
+      }
+    }
+  })
+}

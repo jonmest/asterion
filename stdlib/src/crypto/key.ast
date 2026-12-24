@@ -1,6 +1,7 @@
 /// The type `Key` of `std/crypto`. Its functions are called with the type or a value before the dot,
 /// as `Key.new()` and `key.seal(..)`, without another import.
 
+import std/async/retry with CanRetry
 import std/core/stream with Stream
 import std/crypto/sealing
 import std/encoding with Decode, DecodeError, Shape, Shaped, Value
@@ -41,6 +42,8 @@ pub(pkg) type KeyError =
   /// Which of these it is cannot be known.
   | WrongKey
   deriving (Eq, Debug)
+
+impl CanRetry for KeyError {}
 
 impl Display for KeyError {
   fn display(self) -> String {

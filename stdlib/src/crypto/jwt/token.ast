@@ -1,5 +1,6 @@
 /// Making and checking tokens, for `std/crypto/jwt`.
 
+import std/async/retry with CanRetry
 import std/crypto/jwt/claims as content with Claims
 import std/crypto/jwt/key with TokenKey
 import std/encoding with Value
@@ -60,6 +61,8 @@ pub(pkg) type TokenError =
   /// It is genuine, but a claim does not have the form that RFC 7519 says.
   | Unreadable
   deriving (Eq, Debug)
+
+impl CanRetry for TokenError {}
 
 impl Display for TokenError {
   fn display(self) -> String {

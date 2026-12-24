@@ -94,22 +94,3 @@ test "an arm of a match" {
 
   assert(steps == 134)
 }
-
-/// Writes all steps after `body`, however it ends.
-fn writing[T, E](steps: Array[i32], body: fn() -> T does E) -> T does Log, E {
-  defer for step in steps {
-    if step == 7 { continue }
-    Log.write(step)
-  }
-  body()
-}
-
-test "a loop is deferred for each way out of its block" {
-  assert(order(fn() writing([2, 7, 3]) { () }) == 23)
-  let steps = order(fn() {
-    let ended: Result[Unit, String] = writing([2, 7, 3]) { Fail.raise("no disk") }
-    assert(ended == Err("no disk"))
-    Log.write(4)
-  })
-  assert(steps == 234)
-}

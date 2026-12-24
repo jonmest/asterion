@@ -1,0 +1,94 @@
+/// Values that tasks send each other.
+
+import std/async/scope with Async, Scope
+import std/core/stream as streams with Stream
+
+/// A line of values of type `T` that tasks send each other, made for a scope.
+/// `for value in channel { .. }` goes through it and closes it.
+/// also: Queue, Mailbox
+pub(pkg) opaque type Channel[T] = fn() -> T
+
+/// What `send` raises when the channel is closed.
+pub(pkg) type Closed = | Closed deriving (Eq, Debug)
+
+impl Display for Closed {
+  fn display(self) -> String { "the channel is closed" }
+}
+
+extern "intrinsic" {
+  fn async_channel[T, E](scope: local Scope[E], capacity: usize) -> Channel[T] does Async
+  fn async_answer[M, T](inbox: Channel[M]) -> Channel[T] does Async
+  fn async_send[T](channel: Channel[T], value: T) -> Bool does Async
+  fn async_try_send[T](channel: Channel[T], value: T) -> Bool does Async
+  fn async_receive[T](channel: Channel[T]) -> Option[T] does Async
+  fn async_close[T](channel: Channel[T]) -> Unit does Async
+}
+
+/// Makes a channel in `scope` in which up to `capacity` values can wait. The channel is closed
+/// when the scope ends. Panics if `capacity` is zero.
+pub(pkg) fn channel[T, E](scope: local Scope[E], capacity: usize) -> Channel[T] does Async {
+  async_channel(scope, capacity)
+}
+
+/// Puts `value` into `channel`, and first waits while the channel is full. Raises `Closed` if the
+/// channel is closed.
+pub fn send[T](channel: Channel[T], value: T) -> Unit does (Async, Fail[Closed]) {
+  if !async_send(channel, value) { Fail.raise(Closed) }
+}
+
+/// Puts `value` into `channel` if a task waits for it or there is room, and never waits. Gives
+/// whether the value went in: `false` if the channel is full or closed.
+/// also: try_send, offer
+pub fn send_now[T](channel: Channel[T], value: T) -> Bool does Async {
+  async_try_send(channel, value)
+}
+
+/// Takes the oldest value out of `channel`, and first waits while the channel is empty. Gives
+/// `None` once the channel is closed and empty.
+pub fn receive[T](channel: Channel[T]) -> Option[T] does Async {
+  async_receive(channel)
+}
+
+/// Closes `channel`: no value can be sent any more, and the values in it can still be received.
+/// also: finish
+pub fn close[T](channel: Channel[T]) -> Unit does Async {
+  async_close(channel)
+}
+
+/// The values of `channel`, until it is closed and empty. Closing the stream closes the channel, so
+/// the tasks that send learn that nobody wants more.
+pub fn stream[T, E](channel: Channel[T]) -> Stream[T, (Async, E)] {
+  let next = fn(_) channel.receive().map(fn(value) (value, ()))
+  Stream.unfold((), next, fn(_) channel.close())
+}
+
+/// Sends a question to the task that reads `inbox`, and waits for its answer. `question` gets the
+/// channel for the answer. `None` if the inbox is closed, or if its scope ends before the answer came.
+/// While that scope goes on, the other task has to answer every question: `async.timeout` around `ask`
+/// is for one that may not.
+/// also: call, request, actor
+///
+/// ```ml
+/// import std/async with Channel
+///
+/// type Question = | Double { number: i32, answer: Channel[i32] }
+///
+/// let found = async.simulate {
+///   with tasks = async.scope
+///   let inbox: Channel[Question] = tasks.channel(8)
+///   defer inbox.close()
+///   tasks.spawn {
+///     for Double { number, answer } in inbox { let _ = answer.send_now(number * 2) }
+///   }
+///   inbox.ask(fn(answer) Double { number: 21, answer })
+/// }
+/// assert(found == Some(42))
+/// ```
+pub fn ask[M, T](inbox: Channel[M], question: fn(Channel[T]) -> M) -> Option[T] does Async {
+  let answer: Channel[T] = async_answer(inbox)
+  defer answer.close()
+  match inbox.send(question(answer)) {
+    Ok(_) => answer.receive()
+    Err(Closed) => None
+  }
+}

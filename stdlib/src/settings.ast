@@ -25,6 +25,7 @@
 /// setting that is missing, a value that does not fit, and a name that no field has.
 
 import std/args
+import std/async with CanRetry
 import std/encoding with Decode, DecodeError, Encode, Mistake, Shape, Value
 import std/encoding/error with text_of
 import std/encoding/inner/near with nearest
@@ -51,6 +52,11 @@ impl Display for Problem {
 /// Everything that is wrong with the settings. Its text has a line for each problem, and no value of
 /// a setting.
 pub type SettingsError = { problems: Array[Problem] } deriving (Eq, Debug)
+
+/// The program was not set up right, which has nothing to do with what it works on.
+impl CanRetry for SettingsError {
+  fn is_temporary(self) -> Bool { true }
+}
 
 impl Display for SettingsError {
   fn display(self) -> String {
