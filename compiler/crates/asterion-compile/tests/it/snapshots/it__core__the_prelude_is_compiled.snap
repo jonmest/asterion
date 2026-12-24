@@ -26230,7 +26230,7 @@ fn impl CanRetry for KafkaError.can_retry(#0 self: KafkaError) match #0 {
 fn impl CanRetry for KafkaError.is_temporary(#0 self: KafkaError) match #0 {
   (NotConnected{_0: _} | TimedOut{_0: _} | NoTopic{_0: _}) => true
   (TooLarge{} | Damaged{}) => false
-  Rejected{code: #1 code: String} => not(contains[String] by {impl Eq for String}(Array[String].of("", "INVALID_RECORD"), #1))
+  Rejected{code: #1 code: String} => not(contains[String] by {impl Eq for String}(Array[String].of("", "INVALID_RECORD", "INVALID_TIMESTAMP", "RECORD_LIST_TOO_LARGE"), #1))
 }
 fn impl Display for KafkaError.display(#0 self: KafkaError) match #0 {
   NotConnected{_0: #1 message: String} => join("no connection to Kafka: ", #1)
@@ -29316,21 +29316,34 @@ fn complete(#0 plan: SignIn, #1 back: Back, #2 attempt: Attempt) does (OAuth, Fa
     Ok{_0: #14 value: Answer} => #14
     Err{_0: #15 error: OAuthError} => perform Fail[OAuthError].raise(#15)
   }, #0.scopes)
-  let #20 person: Person = match (#3.provider.person, #16.id) {
-    (FromGitHub{}, _) => person_of(#3, #16)
-    (_, None{}) => return perform Fail[OAuthError].raise(OAuthError.Unreadable { _0: "it sent no ID token" })
-    (#17 source: PersonSource, Some{_0: #18 id: String}) => {
-      let #19 person: Person = check(#3, #18, Option[String].Some { _0: secret_of(#0, "nonce", #2) })
-      match match impl Eq for PersonSource.eq(#17, PersonSource.FromUserInfo { }) {
-        true => is_some[String](#6.user)
-        false => false
-      } {
-        true => with_more(#19, person_of(#3, #16))
-        false => with_name(#19, #1.user)
-      }
-    }
+  let #20 person: Person = match try #17 handler: Fail[OAuthError] person_with(#0, #6, #16, #2, #1.user) with #17 {
+    Ok{_0: #18 value: Person} => #18
+    Err{_0: #19 error: OAuthError} => perform Fail[OAuthError].raise(after_the_code(#19))
   }
   SignedIn { person: #20, tokens: #16, to: #2.to }
+}
+fn person_with(#0 plan: SignIn, #1 addresses: Addresses, #2 tokens: Tokens, #3 attempt: Attempt, #4 user: Option[String]) does (OAuth, Fail[OAuthError], Clock) {
+  let #5 app: App = #0.app
+  match impl Eq for PersonSource.eq(#5.provider.person, PersonSource.FromGitHub { }) {
+    true => return person_of(#5, #2)
+    false => ()
+  }
+  let #7 id: String = match #2.id {
+    Some{_0: #6 value: String} => #6
+    None{} => perform Fail[OAuthError].raise(OAuthError.Unreadable { _0: "it sent no ID token" })
+  }
+  let #8 person: Person = check(#5, #7, Option[String].Some { _0: secret_of(#0, "nonce", #3) })
+  match match impl Eq for PersonSource.eq(#5.provider.person, PersonSource.FromUserInfo { }) {
+    true => is_some[String](#1.user)
+    false => false
+  } {
+    true => with_more(#8, person_of(#5, #2))
+    false => with_name(#8, #4)
+  }
+}
+fn after_the_code(#0 error: OAuthError) match #0 {
+  NoAnswer{_0: #1 error: HttpError} if impl CanRetry for HttpError.can_retry(#1) => OAuthError.NoAnswer { _0: HttpError { problem: HttpProblem.NoAnswer { _0: join(impl Display for HttpError.display(#1)) }, repeatable: false, url: #1.url } }
+  _ => #0
 }
 fn check(#0 app: App, #1 id: String, #2 nonce: Option[String]) does (OAuth, Clock, Fail[OAuthError]) {
   let #4 rules: Rules = {
@@ -30877,33 +30890,14 @@ fn call(#0 options: Options, #1 request: Request, #2 most: usize, #3 expected: A
               }
               let (#14 code: String, #15 message: String) = unwrap_or[(String, String)](#13, ("", ""))
               #5 = failure(#11.status, #14, #15)
-              let #16 is_busy: Bool = match match match match match u16.greater_or_equal(#11.status, 500u16) {
-                true => u16.not_equal(#11.status, 501u16)
-                false => false
-              } {
-                true => true
-                false => u16.equal(#11.status, 429u16)
-              } {
-                true => true
-                false => u16.equal(#11.status, 408u16)
-              } {
-                true => true
-                false => String.equal(#14, "InternalError")
-              } {
-                true => true
-                false => String.equal(#14, "SlowDown")
+              let #16 can_pass: Bool = match #5 {
+                NoAnswer{_0: _} => true
+                _ => match String.equal(#14, "ExpiredToken") {
+                  true => perform AwsKeys.refused(#12)
+                  false => false
+                }
               }
-              match match not(#16) {
-                true => String.not_equal(#14, "ExpiredToken")
-                false => false
-              } {
-                true => perform Fail[ObjectError].raise(#5)
-                false => ()
-              }
-              match match String.equal(#14, "ExpiredToken") {
-                true => not(perform AwsKeys.refused(#12))
-                false => false
-              } {
+              match not(#16) {
                 true => perform Fail[ObjectError].raise(#5)
                 false => ()
               }
@@ -30977,6 +30971,8 @@ fn failure(#0 status: u16, #1 code: String, #2 message: String) {
   }
   match #1 {
     "NoSuchBucket" => ObjectError.NotAllowed { _0: "the bucket does not exist" }
+    "ExpiredToken" => ObjectError.NotAllowed { _0: #3 }
+    ("InternalError" | "SlowDown" | "RequestTimeout") => ObjectError.NoAnswer { _0: #3 }
     _ if match u16.equal(#0, 401u16) {
       true => true
       false => u16.equal(#0, 403u16)
@@ -30986,7 +30982,10 @@ fn failure(#0 status: u16, #1 code: String, #2 message: String) {
       false => u16.equal(#0, 429u16)
     } {
       true => true
-      false => u16.greater_or_equal(#0, 500u16)
+      false => match u16.greater_or_equal(#0, 500u16) {
+        true => u16.not_equal(#0, 501u16)
+        false => false
+      }
     } => ObjectError.NoAnswer { _0: #3 }
     _ => ObjectError.Rejected { code: match is_empty(#1) {
       true => join(u16.text(#0))
