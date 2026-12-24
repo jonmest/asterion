@@ -6,7 +6,7 @@ import std/encoding/proto/coding/fields as given
 import std/encoding/proto/coding/file with Types
 import std/encoding/proto/coding/kinds with signed_low
 import std/encoding/proto/coding/reading with joined
-import std/encoding/proto/error with EncodeError, refuse, within
+import std/encoding/proto/error with EncodeError, refuse, within, within_position
 import std/encoding/proto/inner/plain
 import std/encoding/proto/inner/shapes with FieldShape, Holds, Shape
 import std/encoding/proto/inner/special
@@ -78,7 +78,7 @@ fn field_json(
   if field.is_repeated {
     let all = values.flat_map(fn(value) unpacked(field.holds, value))
     let items = all.enumerate().map(fn(item) {
-      within("${item.0}") { value_json(types, field.holds, item.1, depth)? }?
+      within_position(item.0) { value_json(types, field.holds, item.1, depth)? }?
     })?
     return List(items)
   }

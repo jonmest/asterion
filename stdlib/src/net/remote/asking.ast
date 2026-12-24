@@ -165,11 +165,14 @@ pub(pkg) fn send[C: Encode + Call](
     return Values(feeds.of_body(events_of(body)))
   }
 
-  let whole = rest(body)
-  let response =
-    whole.map(fn(bytes) Response { status: body.status(), headers: body.headers(), body: bytes })
-  Http.close(body)
-  read(api, response)?
+  read(api, whole(body))?
+}
+
+/// The response with all of its body.
+fn whole(body: http.Stream) -> Response does Http, Fail[HttpError] {
+  defer Http.close(body)
+  let bytes = rest(body)?
+  Response { status: body.status(), headers: body.headers(), body: bytes }
 }
 
 /// How long a call that `at` sends waits for its answer, unless `send_within` is given another

@@ -35,3 +35,11 @@ pub(pkg) fn within[T](
 ) -> T does Fail[EncodeError] {
   body().map_err(fn(error) { error with path: [step].concat(error.path) })?
 }
+
+/// Runs `body`, as `within` does, for the element at a position of a list.
+pub(pkg) fn within_position[T](
+  position: usize,
+  body: fn() -> T does Fail[EncodeError],
+) -> T does Fail[EncodeError] {
+  body().map_err(fn(error) { error with path: ["${position}"].concat(error.path) })?
+}

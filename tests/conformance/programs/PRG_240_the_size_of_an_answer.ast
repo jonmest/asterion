@@ -1,8 +1,9 @@
 // A caller of an API reads at most 16 MiB of an answer, so that a service cannot fill its memory.
 
-import std/async
+import std/async with Async
 import std/http with Http
 import std/net/remote with Api, CallProblem
+import std/time with duration
 
 effect Notes {
   fn text() -> String
@@ -46,4 +47,28 @@ test "an answer without an end is given up" {
   assert("${problem}".contains("the answer has more than 16777216 bytes"))
   assert(is_closed)
   assert(read <= 16777216 + 65536)
+}
+
+test "an answer that stops in its middle is closed when the time is up" {
+  let mut is_closed = false
+  let result: Result[String, CallProblem] = async.simulate {
+    handle {
+      with Notes.at("http://notes")?
+      Notes.text()
+    } {
+      Http.open(_) => resume(Ok(http.stream(1, 200, [])))
+      Http.read(_, _) => {
+        Async.sleep(duration"5m")
+        resume(Ok([]))
+      }
+      Http.close(_) => {
+        is_closed = true
+        resume(())
+      }
+    }
+  }
+
+  let Err(problem) = result else { panic("the answer was read") }
+  assert("${problem}".contains("no answer within 30s"))
+  assert(is_closed)
 }

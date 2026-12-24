@@ -28,7 +28,7 @@ fn slow(text: String, millis: i64) -> Letter {
 }
 
 fn wait_for(letter: Letter) -> Unit does Async {
-  Async.sleep(Duration.millis(letter.pause_millis))
+  if letter.pause_millis > 0 { Async.sleep(Duration.millis(letter.pause_millis)) }
 }
 
 /// The answer to a letter, which some letters ask something of.

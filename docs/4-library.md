@@ -4477,7 +4477,7 @@ fn main() {
 - `timestamp_file: coding.File`, a value. What `google/protobuf/timestamp.proto` says, for JSON and for tools.
 
 ```ml
-/// Any message, with the name of its type. `known.any` makes one, and `unpacked` reads it.
+/// Any message, with the name of its type. `message.to_any()` makes one, and `any.from_any()` reads it.
 pub type Any = {
   /// The name of the type after the last `/`, such as `type.googleapis.com/shop.v1.Order`.
   type_url: String,
@@ -4488,7 +4488,7 @@ pub type Any = {
 } deriving (Eq, Debug)
 // Traits: Eq, Debug
 
-/// A length of time, also one below zero. `span` makes a `Duration` of `std/time` from it, and `known.duration` goes back.
+/// A length of time, also one below zero. `to_duration` makes one of `std/time` of it, and `well_known.from_duration` goes back.
 pub type Duration = {
   seconds: i64,
   /// The billionths of a second, with the same sign as the seconds.
@@ -4538,7 +4538,7 @@ pub type Struct = {
 } deriving (Eq, Debug)
 // Traits: Eq, Debug
 
-/// A moment. `time` makes a `Time` of `std/time` from it, and `known.timestamp` goes back.
+/// A moment. `to_time` makes a `Time` of `std/time` of it, and `Timestamp.from_time` goes back.
 pub type Timestamp = {
   /// The seconds since the start of 1970 in UTC.
   seconds: i64,

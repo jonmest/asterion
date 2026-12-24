@@ -1,8 +1,8 @@
 //! What the library has for Protocol Buffers, for the harness of the suites. The modules of the
 //! messages are made by `asterion proto`.
 
+import std/encoding with DecodeError
 import std/encoding/proto with ProtoMessage
-import std/json with DecodeError
 
 import cases
 import google/protobuf/test_messages_proto2 with TestAllTypesProto2
