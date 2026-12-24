@@ -2461,11 +2461,13 @@ fn pack_parts[T, E](#0 out: fn(Array[u8]) -> Unit does (E, Fail[ZipError]), #1 c
       true => perform Fail[ZipError].raise(ZipError.BadName { _0: #9 })
       false => ()
     }
-    match contains[String] by {impl Ord for String}(#5, #9) {
+    match contains[String] by {impl Ord for String}(array_share(#5), #9) {
       true => perform Fail[ZipError].raise(ZipError.Twice { _0: #9 })
       false => ()
     }
-    #5 = insert[String] by {impl Ord for String}(#5, #9)
+    let #40 item: String = #9
+    let #41 place: usize = map_find(#5, #40, compare[String] by {impl Ord for String})
+    #5 = map_put_owned(#5, #41, #40, ())
     let #11 start: u64 = #4
     let mut #12 size: u64 = 0u64
     let mut #13 crc: u32 = 0u32
@@ -14700,7 +14702,8 @@ fn get_part(#0 options: Options, #1 table: String, #2 keys: Array[Attribute], #3
     let #13 input: Array[(String, Value)] = Array[(String, Value)].of(("RequestItems", Value.Object { _0: Array[(String, Value)].of((#1, #12)) }))
     let #14 answer: Value = call(#0, "BatchGetItem", #13, true)
     let #16 found: Option[Value] = and_then[Value, Value, ()](field(#14, "Responses"), fn(#15 tables: Value) field(#15, #1))
-    #10 = concat[Attribute](#10, impl Iter for Array[T].map[Value, Attribute, ()](elements(#16), item_from))
+    let #23 others: Array[Attribute] = impl Iter for Array[T].map[Value, Attribute, ()](elements(#16), item_from)
+    #10 = array_concat_owned(#10, #23)
     let #18 left: Option[Value] = and_then[Value, Value, ()](field(#14, "UnprocessedKeys"), fn(#17 tables: Value) field(#17, #1))
     elements(and_then[Value, Value, ()](#18, fn(#19 left: Value) field(#19, "Keys")))
   })
@@ -24904,12 +24907,12 @@ fn answered[T, X, E](#0 answer: fn(Request) -> Response does (Fail[X], E, HttpSt
     #2 = array_push_owned(#2, #45)
     #3
   }
-  let #10 find: fn(i32) -> Open = fn(#7 number: i32) match impl Iter for Array[T].find[Open, ()](array_share(#2), fn(#8 entry: Open) i32.equal(#8.number, #7)) {
+  let #10 find: fn(i32) -> Open = fn(#7 number: i32) match impl Iter for Array[T].find[Open, ()](#2, fn(#8 entry: Open) i32.equal(#8.number, #7)) {
     Some{_0: #9 entry: Open} => #9
     None{} => panic("this was closed")
   }
   let #14 change: fn(i32, List[Array[u8]]) -> Unit = fn(#11 number: i32, #12 body: List[Array[u8]]) {
-    #2 = impl Iter for Array[T].map[Open, Open, ()](array_share(#2), fn(#13 entry: Open) match i32.equal(#13.number, #11) {
+    #2 = impl Iter for Array[T].map[Open, Open, ()](#2, fn(#13 entry: Open) match i32.equal(#13.number, #11) {
       true => Open { body: #12, number: #13.number, call: #13.call }
       false => #13
     })
@@ -24917,7 +24920,7 @@ fn answered[T, X, E](#0 answer: fn(Request) -> Response does (Fail[X], E, HttpSt
   }
   let #17 forget: fn(i32) -> Unit = fn(#15 number: i32) {
     #10(#15)
-    #2 = impl Iter for Array[T].filter[Open, ()](array_share(#2), fn(#16 entry: Open) i32.not_equal(#16.number, #15))
+    #2 = impl Iter for Array[T].filter[Open, ()](#2, fn(#16 entry: Open) i32.not_equal(#16.number, #15))
     ()
   }
   let #28 ask: fn(HttpCall) -> Result[HttpOpen, HttpError] does E = fn(#18 call: HttpCall) does E {
@@ -28029,11 +28032,13 @@ fn list[E](#0 routes: Array[Route[E]]) {
     Some{_0: #3 steps: Steps} => {
       let #5 method: String = unwrap_or[String](map[Method, String, ()](#2.method, fn(#4 method: Method) join(impl Display for Method.display(#4))), "any")
       let #6 shape: String = join(#5, " ", text_of(#3, false))
-      match contains[String] by {impl Ord for String}(#1, #6) {
+      match contains[String] by {impl Ord for String}(array_share(#1), #6) {
         true => panic(join("two routes answer `", #6, "`"))
         false => ()
       }
-      #1 = insert[String] by {impl Ord for String}(#1, #6)
+      let #7 item: String = #6
+      let #8 place: usize = map_find(#1, #7, compare[String] by {impl Ord for String})
+      #1 = map_put_owned(#1, #8, #7, ())
       Option[String].Some { _0: join(#5, " ", text_of(#3, true)) }
     }
     _ => return Option[String].None { }
@@ -31908,7 +31913,7 @@ fn in_memory[T, E](#0 tasks: Scope[(E, Async)], #1 ends: Cell[Ends], #2 treat: f
         loop0 match impl Iter for Array[T].next[End](#52, #53) {
           Some{_0: (#55 end: End, #54 next: usize)} => {
             #53 = #54
-            match contains(array_share(#4), #55.number) {
+            match contains(#4, #55.number) {
               true => shut(#55)
               false => ()
             }
@@ -33462,12 +33467,17 @@ fn connect[T, E](#0 there: Pretend, #1 body: fn() -> T does (E, Http, OAuth)) do
   let #9 answer: fn(Request) -> Response does (Clock, Random) = fn(#3 request: Request) does (Clock, Random) handle answer_to(#0, #3) with #6 {
     #6 handler: Desk
       keep(#4 ticket: String, #5 grant: Grant) => {
-        #2 = insert[String, Grant] by {impl Ord for String}(#2, #4, #5)
+        let #11 key: String = #4
+        let #12 value: Grant = #5
+        let #13 place: usize = map_find(#2, #11, compare[String] by {impl Ord for String})
+        #2 = map_put_owned(#2, #13, #11, #12)
         resume(())
       }
       find(#7 ticket: String) => resume(get[String, Grant] by {impl Ord for String}(#2, #7))
       drop(#8 ticket: String) => {
-        #2 = remove[String, Grant] by {impl Ord for String}(#2, #8)
+        let #14 key: String = #8
+        let #15 place: usize = map_find(#2, #14, compare[String] by {impl Ord for String})
+        #2 = map_without_owned(#2, #15)
         resume(())
       }
   }
@@ -35373,7 +35383,10 @@ fn keep[T, E](#0 body: fn() -> T does (E, Objects)) does E {
       true => Option[String].Some { _0: #8 }
       false => Option[String].None { }
     } }
-    #1 = insert[String, Stored] by {impl Ord for String}(#1, #4, Stored { info: #10, bytes: #5 })
+    let #75 key: String = #4
+    let #76 value: Stored = Stored { info: #10, bytes: #5 }
+    let #77 place: usize = map_find(#1, #75, compare[String] by {impl Ord for String})
+    #1 = map_put_owned(#1, #77, #75, #76)
     ()
   }
   handle #0() with #17 {
@@ -35395,11 +35408,13 @@ fn keep[T, E](#0 body: fn() -> T does (E, Objects)) does E {
       })
       info(#25 key: String) => resume(ok_or[Info, ObjectError](map[Stored, Info, ()](get[String, Stored] by {impl Ord for String}(#1, #25), fn(#26 found: Stored) #26.info), missing(#25)))
       delete(#27 key: String) => {
-        #1 = remove[String, Stored] by {impl Ord for String}(#1, #27)
+        let #78 key: String = #27
+        let #79 place: usize = map_find(#1, #78, compare[String] by {impl Ord for String})
+        #1 = map_without_owned(#1, #79)
         resume(map[String, Unit, ObjectError, ()](try #28 handler: Fail[ObjectError] checked(#27) with #28, fn(#29 value: String) ()))
       }
       list(#30 search: Search) => {
-        let #36 items: Array[Item] = impl Iter for Array[T].map[Stored, Item, ()](values[String, Stored](#1), fn(#31 found: Stored) {
+        let #36 items: Array[Item] = impl Iter for Array[T].map[Stored, Item, ()](values[String, Stored](array_share(#1)), fn(#31 found: Stored) {
           let {key: #32 key: String, size: #33 size: u64, changed: #34 changed: Time, version: #35 version: String} = #31.info
           Item { key: #32, size: #33, changed: #34, version: #35 }
         })
@@ -35421,10 +35436,10 @@ fn keep[T, E](#0 body: fn() -> T does (E, Objects)) does E {
         None{} => {
           let #50 upload: Upload = Upload { key: #47, id: join(i64.text(#3)) }
           #3 = i64.add(#3, 1i64)
-          let #75 key: String = #50.id
-          let #76 value: Begun = Begun { upload: #50, about: #48, parts: new[usize, (Part, Array[u8])]() }
-          let #77 place: usize = map_find(#2, #75, compare[String] by {impl Ord for String})
-          #2 = map_put_owned(#2, #77, #75, #76)
+          let #80 key: String = #50.id
+          let #81 value: Begun = Begun { upload: #50, about: #48, parts: new[usize, (Part, Array[u8])]() }
+          let #82 place: usize = map_find(#2, #80, compare[String] by {impl Ord for String})
+          #2 = map_put_owned(#2, #82, #80, #81)
           Result[Upload, ObjectError].Ok { _0: #50 }
         }
       })
@@ -35434,10 +35449,10 @@ fn keep[T, E](#0 body: fn() -> T does (E, Objects)) does E {
           let #55 version: String = take(encode(digest(Hash.Sha256 { }, #53)), 32usize)
           let #56 part: Part = Part { number: #52, version: #55, size: convert_usize_to_u64(len[u8](#53)) }
           let #57 parts: Map[usize, (Part, Array[u8])] = insert[(Part, Array[u8])](#54.parts, #52, (#56, #53))
-          let #78 key: String = #51.id
-          let #79 value: Begun = Begun { parts: #57, upload: #54.upload, about: #54.about }
-          let #80 place: usize = map_find(#2, #78, compare[String] by {impl Ord for String})
-          #2 = map_put_owned(#2, #80, #78, #79)
+          let #83 key: String = #51.id
+          let #84 value: Begun = Begun { parts: #57, upload: #54.upload, about: #54.about }
+          let #85 place: usize = map_find(#2, #83, compare[String] by {impl Ord for String})
+          #2 = map_put_owned(#2, #85, #83, #84)
           Result[Part, ObjectError].Ok { _0: #56 }
         }
       })
@@ -35461,18 +35476,18 @@ fn keep[T, E](#0 body: fn() -> T does (E, Objects)) does E {
             true => not(is_empty[Part](#62))
             false => false
           } => {
-            let #81 key: String = #61.id
-            let #82 place: usize = map_find(#2, #81, compare[String] by {impl Ord for String})
-            #2 = map_without_owned(#2, #82)
+            let #86 key: String = #61.id
+            let #87 place: usize = map_find(#2, #86, compare[String] by {impl Ord for String})
+            #2 = map_without_owned(#2, #87)
             Result[Unit, ObjectError].Ok { _0: #11(#61.key, flatten[u8](#69), #71.about, false) }
           }
           _ => Result[Unit, ObjectError].Err { _0: ObjectError.Invalid { _0: join("a part of the object `", #61.key, "` was not written") } }
         })
       }
       cancel(#72 upload: Upload) => {
-        let #83 key: String = #72.id
-        let #84 place: usize = map_find(#2, #83, compare[String] by {impl Ord for String})
-        #2 = map_without_owned(#2, #84)
+        let #88 key: String = #72.id
+        let #89 place: usize = map_find(#2, #88, compare[String] by {impl Ord for String})
+        #2 = map_without_owned(#2, #89)
         resume(map[String, Unit, ObjectError, ()](try #73 handler: Fail[ObjectError] checked(#72.key) with #73, fn(#74 value: String) ()))
       }
   }
@@ -41365,7 +41380,7 @@ fn in_memory[T, E](#0 most: usize, #1 body: fn() -> T does (E, SessionStore)) do
   let mut #2 all: Map[String, Kept] = new[String, Kept]()
   let #6 change: fn(String, fn(Kept) -> Kept) -> Unit = fn(#3 id: String, #4 next: fn(Kept) -> Kept) match get[String, Kept] by {impl Ord for String}(#2, #3) {
     Some{_0: #5 record: Kept} => {
-      #2 = insert[String, Kept] by {impl Ord for String}(#2, #3, #4(#5))
+      #2 = insert[String, Kept] by {impl Ord for String}(array_share(#2), #3, #4(#5))
       ()
     }
     _ => ()
@@ -41374,15 +41389,17 @@ fn in_memory[T, E](#0 most: usize, #1 body: fn() -> T does (E, SessionStore)) do
     #8 handler: SessionStore
       find(#7 id: String) => resume(get[String, Kept] by {impl Ord for String}(#2, #7))
       add(#9 id: String, #10 record: Kept) => {
-        match usize.greater_or_equal(len[String, Kept](#2), #0) {
+        match usize.greater_or_equal(len[String, Kept](array_share(#2)), #0) {
           true => {
-            let #13 first: Option[(String, Kept)] = min_by[(String, Kept), Time, ()] by {impl Ord for Time}(impl Iter for Map[K,V].to_array[String, Kept](#2), fn(#11 value: (String, Kept)) {
+            let #13 first: Option[(String, Kept)] = min_by[(String, Kept), Time, ()] by {impl Ord for Time}(impl Iter for Map[K,V].to_array[String, Kept](array_share(#2)), fn(#11 value: (String, Kept)) {
               let (_, #12 record: Kept) = #11
               #12.ends
             })
             match #13 {
               Some{_0: (#14 id: String, _)} => {
-                #2 = remove[String, Kept] by {impl Ord for String}(#2, #14)
+                let #26 key: String = #14
+                let #27 place: usize = map_find(#2, #26, compare[String] by {impl Ord for String})
+                #2 = map_without_owned(#2, #27)
                 ()
               }
               _ => ()
@@ -41390,7 +41407,10 @@ fn in_memory[T, E](#0 most: usize, #1 body: fn() -> T does (E, SessionStore)) do
           }
           false => ()
         }
-        #2 = insert[String, Kept] by {impl Ord for String}(#2, #9, #10)
+        let #28 key: String = #9
+        let #29 value: Kept = #10
+        let #30 place: usize = map_find(#2, #28, compare[String] by {impl Ord for String})
+        #2 = map_put_owned(#2, #30, #28, #29)
         resume(())
       }
       change(#15 id: String, #16 value: String) => {
@@ -41402,11 +41422,13 @@ fn in_memory[T, E](#0 most: usize, #1 body: fn() -> T does (E, SessionStore)) do
         resume(())
       }
       delete(#22 id: String) => {
-        #2 = remove[String, Kept] by {impl Ord for String}(#2, #22)
+        let #31 key: String = #22
+        let #32 place: usize = map_find(#2, #31, compare[String] by {impl Ord for String})
+        #2 = map_without_owned(#2, #32)
         resume(())
       }
       delete_all(#23 person: String) => {
-        #2 = filter[String, Kept, ()](#2, fn(#24 value: (String, Kept)) {
+        #2 = filter[String, Kept, ()](array_share(#2), fn(#24 value: (String, Kept)) {
           let (_, #25 record: Kept) = #24
           String.not_equal(#25.person, #23)
         })
@@ -46424,10 +46446,7 @@ fn went_on[E](#0 page: Pretended, #1 beside: Beside, #2 end: Option[Time], #3 co
     } {
       true => {
         #5 = {
-          let #15 record: Pretended = {
-            array_share(#5.beside)
-            #5
-          }
+          let #15 record: Pretended = #5
           Pretended { now: drawn(#5.now), time: #15.time, seed: #15.seed, beside: #15.beside, files: #15.files }
         }
         ()
@@ -46491,10 +46510,7 @@ fn went_on[E](#0 page: Pretended, #1 beside: Beside, #2 end: Option[Time], #3 co
               match #5.now.is_changed {
                 true => {
                   #5 = {
-                    let #26 record: Pretended = {
-                      array_share(#5.beside)
-                      #5
-                    }
+                    let #26 record: Pretended = #5
                     Pretended { now: drawn(#5.now), time: #26.time, seed: #26.seed, beside: #26.beside, files: #26.files }
                   }
                   ()

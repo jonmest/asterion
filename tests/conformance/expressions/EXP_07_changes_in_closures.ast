@@ -1,0 +1,116 @@
+// A step in a closure changes arrays, maps, and texts in place where nothing that it calls can run a closure
+// that changes the same variable. Where something can, each value is still what the code says.
+
+type State = { items: Array[i32], seen: Map[i32, i32], text: String } deriving (Eq, Debug)
+
+fn empty() -> State { State { items: [], seen: Map.new(), text: "" } }
+
+fn twice(change: fn(i32) -> i32, number: i32) -> i32 {
+  change(change(number))
+}
+
+test "a closure changes all fields of a record, and older values stay" {
+  let mut state = empty()
+  let add = fn(number: i32) {
+    state = { state with
+      items: state.items.push(number),
+      seen: state.seen.update(number % 3, fn(old) old.unwrap_or(0) + number),
+      text: "${state.text}${number}",
+    }
+  }
+  add(1)
+
+  let one = state
+  add(2)
+  add(4)
+  assert(one == State { items: [1], seen: Map.from_array([(1, 1)]), text: "1" })
+
+  let all = Map.from_array([(1, 5), (2, 2)])
+  assert(state == State { items: [1, 2, 4], seen: all, text: "124" })
+}
+
+test "a change whose arguments change the same variable" {
+  let mut map = Map.from_array([(1, 10)])
+  let grow = fn(old: Option[i32]) {
+    map = map.insert(map.len().to_i32() + 1, 0)
+    old.unwrap_or(0) + 1
+  }
+
+  let step = fn() { map = map.update(1, grow) }
+  step()
+  assert(map == Map.from_array([(1, 11)]))
+
+  let again = fn() {
+    map = map.insert_with(1, 5, fn(one, two) {
+      map = Map.new()
+      one + two
+    })
+  }
+
+  again()
+  assert(map == Map.from_array([(1, 16)]))
+
+  let direct = fn() {
+    map = map.insert(
+      {
+        map = map.insert(7, 7)
+        8
+      },
+      8,
+    )
+  }
+
+  direct()
+  assert(map == Map.from_array([(1, 16), (8, 8)]))
+}
+
+test "a closure that is given on, and another name for it" {
+  let mut items = [1]
+  let push = fn(number: i32) {
+    items = items.push(number)
+    number + 1
+  }
+
+  let given = fn() { items = items.push(twice(push, 5)) }
+  given()
+  assert(items == [1, 7])
+
+  let other = push
+  let named = fn() { items = items.insert(0, [9].map(fn(number) other(number))[0]) }
+  named()
+  assert(items == [10, 1, 7])
+
+  let choose = fn(is_other: Bool) {
+    let run = if is_other { push } else { fn(number: i32) number }
+    items = items.push(run(3))
+  }
+
+  choose(true)
+  choose(false)
+  assert(items == [10, 1, 7, 4, 3])
+}
+
+test "an order that changes the array while it is sorted" {
+  let mut items = [3, 1, 2]
+  let sort = fn() {
+    items = items.sort_with(fn(a, b) {
+      items = items.push(0)
+      a.compare(b)
+    }).push(9)
+  }
+
+  sort()
+  assert(items == [1, 2, 3, 9])
+
+  let mut rows = Map.from_array([(1, [2])])
+  let fill = fn() {
+    rows = rows.update(1, fn(old) {
+      rows = rows.remove(1)
+      old.unwrap_or([]).push(3)
+    })
+  }
+
+  fill()
+  fill()
+  assert(rows == Map.from_array([(1, [2, 3, 3])]))
+}

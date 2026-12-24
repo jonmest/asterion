@@ -335,12 +335,19 @@ pub fn name(around: Around[i32]) -> String { around.name }
     assert_each_changes_in_place(types, &functions);
 }
 
-/// Checks for functions, each with its parameter `start`, a step that changes `value` in a loop, and the
-/// built-in function that makes the change in place, that this one is in its code.
+/// Checks for functions, each with its parameter `start`, a step that changes `value`, and the built-in
+/// function that makes the change in place, that this one is in its code, in a loop and in a closure.
 fn assert_each_changes_in_place(types: &str, functions: &[(String, String, &str)]) {
+    assert_each_changes(types, functions, ["for _ in 0..9 {", "}"]);
+    assert_each_changes(types, functions, ["let change = fn() {", "}\n  change()"]);
+}
+
+/// The same for steps between two texts.
+fn assert_each_changes(types: &str, functions: &[(String, String, &str)], around: [&str; 2]) {
+    let [before, after] = around;
     let written = functions.iter().enumerate().map(|(position, (signature, step, _))| {
         format!(
-            "fn f{position}{signature} {{\n  let mut value = start\n  for _ in 0..9 {{ {step} }}\n  value\n}}\n"
+            "fn f{position}{signature} {{\n  let mut value = start\n  {before} {step} {after}\n  value\n}}\n"
         )
     });
     let program: Vec<String> = iter::once(types.to_owned()).chain(written).collect();
@@ -352,7 +359,7 @@ fn assert_each_changes_in_place(types: &str, functions: &[(String, String, &str)
         let has_copy = text.contains("map_put(") || text.contains("map_without(");
         assert!(
             text.contains(&format!("{owned}(")) && !has_copy,
-            "{step}: {text}"
+            "{before} {step}: {text}"
         );
     }
 }
