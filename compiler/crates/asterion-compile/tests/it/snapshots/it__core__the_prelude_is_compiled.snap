@@ -6625,7 +6625,7 @@ fn shared(#0 secret: Array[u8], #1 issuer: String, #2 id: Option[String], #3 has
     true => panic("tokens are not signed with SHA-1")
     false => ()
   }
-  TokenKey { name: join("HS", usize.text(usize.multiply(#4, 8usize))), content: Content.Shared { _0: #3, _1: crypto_hide(#0) }, issuer: Option[String].Some { _0: #1 }, id: #2 }
+  TokenKey { name: join("HS", usize.text(usize.multiply(#4, 8usize))), content: Content.Shared { _0: #3, _1: hidden(#0) }, issuer: Option[String].Some { _0: #1 }, id: #2 }
 }
 fn signing(#0 key: PrivateKey, #1 issuer: String, #2 id: Option[String], #3 scheme: Option[Scheme]) {
   let (#4 name: String, #5 scheme: Scheme) = algorithm(kind(#0), #3)
@@ -7116,8 +7116,8 @@ fn read_items(#0 bytes: Array[u8]) does Fail[Unit] {
         true => perform Fail[Unit].raise(())
         false => ()
       }
-      let #14 content: Array[u8] = crypto_hide(part_of(#0, #13, #8))
-      let #15 item: Item = Item { tag: #3, content: #14, whole: crypto_hide(slice[u8](#0, #2, usize.add(#13, #8))) }
+      let #14 content: Array[u8] = hidden(part_of(#0, #13, #8))
+      let #15 item: Item = Item { tag: #3, content: #14, whole: hidden(slice[u8](#0, #2, usize.add(#13, #8))) }
       #1 = array_push_owned(#1, #15)
       #2 = usize.add(#13, #8)
       ()
@@ -7155,7 +7155,7 @@ fn item(#0 tag: u8, #1 content: Array[u8]) {
     2usize => Array[u8].of(#0, 130u8, #4(usize.divide(#2, 256usize)), #4(#2))
     _ => Array[u8].of(#0, 131u8, #4(usize.divide(#2, 65536usize)), #4(usize.divide(#2, 256usize)), #4(#2))
   }
-  crypto_hide(concat[u8](#5, #1))
+  hidden(concat[u8](#5, #1))
 }
 fn number(#0 bytes: Array[u8]) {
   let #2 zeros: usize = unwrap_or[usize](position[u8, ()](#0, fn(#1 byte: u8) u8.not_equal(#1, 0u8)), len[u8](#0))
@@ -7314,7 +7314,7 @@ fn read(#0 text: String, #1 label: String) does Fail[KeyError] {
               }
             }
             false => match String.equal(#9, join("-----END ", #2, "-----")) {
-              true => return crypto_hide(match ok_or[Array[u8], KeyError](decode(join(array_share(#3), "")), damaged()) {
+              true => return hidden(match ok_or[Array[u8], KeyError](decode(join(array_share(#3), "")), damaged()) {
                 Ok{_0: #14 value: Array[u8]} => #14
                 Err{_0: #15 error: KeyError} => perform Fail[KeyError].raise(#15)
               })
@@ -7469,7 +7469,7 @@ fn to_der(#0 key: PrivateKey) {
       let #3 private: Array[u8] = concat[u8](number(Array[u8].of(1u8)), item(bytes_tag, #0.bytes))
       item(list_tag, concat[u8](#3, item(public_tag, #2)))
     }
-    Rsa{} => crypto_hide(#0.bytes)
+    Rsa{} => hidden(#0.bytes)
   }
   let #5 start: Array[u8] = concat[u8](number(Array[u8].of(0u8)), identifier(#1))
   item(list_tag, concat[u8](#5, item(bytes_tag, #4)))
@@ -7477,9 +7477,9 @@ fn to_der(#0 key: PrivateKey) {
 fn from_bytes(#0 kind: KeyKind, #1 bytes: Array[u8]) {
   let #2 public: Option[Array[u8]] = crypto_public_key(name(#0), #1)
   let #4 public: Option[PublicKey] = and_then[Array[u8], PublicKey, ()](#2, fn(#3 public: Array[u8]) from_bytes(#0, #3))
-  map[PublicKey, PrivateKey, ()](#4, fn(#5 public: PublicKey) PrivateKey { bytes: crypto_hide(#1), public: #5 })
+  map[PublicKey, PrivateKey, ()](#4, fn(#5 public: PublicKey) PrivateKey { bytes: hidden(#1), public: #5 })
 }
-fn to_bytes(#0 key: PrivateKey) crypto_hide(#0.bytes)
+fn to_bytes(#0 key: PrivateKey) hidden(#0.bytes)
 fn impl Eq for PublicKey.eq(#0 self: PublicKey, #1 other: PublicKey) match impl Eq for KeyKind.eq(#0.kind, #1.kind) {
   true => impl Eq for Array[T].eq(#0.bytes, #1.bytes)
   false => false
