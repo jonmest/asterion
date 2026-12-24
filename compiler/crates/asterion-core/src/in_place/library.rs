@@ -3,7 +3,6 @@
 use asterion_span::{ItemId, UnorderedMap, UnorderedSet};
 
 use crate::built_in::{BuiltIn, CollectionOperation};
-use crate::copies;
 use crate::in_place::tree::Tree;
 use crate::pattern::Pattern;
 use crate::traits::Used;
@@ -118,8 +117,8 @@ impl Library {
     /// without effects claims to run nothing of the program (FFI-03).
     pub(super) fn given(&self, used: &Used, arguments: &[ExprId]) -> Option<Vec<ExprId>> {
         let positions = self.given.get(&used.function)?;
-        // What a type parameter stands for can be a function as well.
-        if !used.types.iter().all(copies::is_whole) || used.types.iter().any(has_function) {
+        // The code around knows the types of its own closures, so none of its type parameters hides one.
+        if used.types.iter().any(has_function) {
             return None;
         }
         let given = positions.iter().map(|at| arguments.get(*at).copied());

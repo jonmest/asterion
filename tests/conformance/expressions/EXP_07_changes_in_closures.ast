@@ -114,3 +114,41 @@ test "an order that changes the array while it is sorted" {
   fill()
   assert(rows == Map.from_array([(1, [2, 3, 3])]))
 }
+
+/// Runs `change` in a closure that also changes what `change` can see.
+fn through[T: Ord, U](start: Array[T], change: fn(T) -> U, look: fn(U) -> T) -> Array[T] {
+  let mut items = start
+  let mut seen: Set[T] = Set.new()
+  let step = fn(item: T) {
+    items = items.push(look(change(item)))
+    seen = seen.insert(item)
+  }
+  for item in start { step(item) }
+  items.concat(seen.to_array())
+}
+
+fn run[T](value: local T, use: fn(local T) -> i32) -> i32 {
+  use(value)
+}
+
+test "a type that stands for a function, and a closure of the caller" {
+  let mut items = [2, 1]
+  let push = fn(number: i32) {
+    items = items.push(number)
+    number * 10
+  }
+
+  let hidden = fn() { items = items.push(run(push, fn(change) change(5))) }
+  hidden()
+  assert(items == [2, 1, 50])
+
+  let all = fn() {
+    items = through(items, push, fn(number) {
+      items = [number]
+      number + 1
+    })
+  }
+
+  all()
+  assert(items == [2, 1, 50, 21, 11, 501, 1, 2, 50])
+}
