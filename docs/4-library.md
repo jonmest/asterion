@@ -1299,7 +1299,8 @@ fn new[K: Ord, V, X](most: usize, lives: Duration) -> Cache[K, V, X] does Async
 
 /// The value under `key`. If there is none, `make` makes it, once for all tasks that ask at the same
 /// time: the others wait, and get the same value or the same failure. A failure is not kept, so
-/// whoever asks later tries again.
+/// whoever asks later tries again. A `make` that asks for the same key would wait for itself, and is a
+/// panic.
 ///
 /// Also known as `get_or_compute`, `get_or_insert_with`, `fetch`, `memoize`.
 fn get[K: Ord, V, X, E](
@@ -1544,8 +1545,9 @@ pub effect Async {
 ```
 
 ```ml
-/// Makes a channel in `scope` in which up to `capacity` values can wait. The channel is closed
-/// when the scope ends. Panics if `capacity` is zero.
+/// Makes a channel in `scope` in which up to `capacity` values can wait. The channel is closed when
+/// the scope ends, and a scope that goes on, such as that of a service, keeps it until somebody closes
+/// it. Panics if `capacity` is zero.
 fn channel[T, E](scope: local Scope[E], capacity: usize) -> Channel[T] does Async
 
 /// Makes a publisher in `scope`. When the scope ends, the channels of its subscribers are closed.

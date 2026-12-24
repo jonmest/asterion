@@ -20,7 +20,7 @@ pub extern "C" fn ast_defer_enter() {
 pub extern "C" fn ast_defer_leave(value: u64, signal: u64) -> Pair {
     defers(-1);
     let stop = match running::innermost(&|_| true) {
-        Some(running) => running.cell.stop_if_cancelled(),
+        Some(running) => running.cell.stop_after_defers(),
         None => stopping::stop_main_here(),
     };
     let Some(stop) = stop else {

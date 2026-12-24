@@ -151,6 +151,23 @@ test "a request is sent again when it got no answer, or the server has too much 
   assert(answer == Err(Rejected { code: "Odd", message: "it & that" }))
 }
 
+test "a failure says that the server is away also if its status says something else" {
+  let remove = fn() objects.delete("a")?
+  let always = fn(status: u16, code: String) {
+    let same = failure(status, code)
+    let (answer, asked) = against([same, same, same, same], remove, options())
+    (answer, asked.len())
+  }
+
+  assert(always(400, "RequestTimeout") == (Err(NoAnswer("it & that")), 4))
+  assert(always(200, "InternalError") == (Err(NoAnswer("it & that")), 4))
+  assert(always(400, "ExpiredToken") == (Err(NotAllowed("it & that")), 1))
+
+  // Another try does not teach a server what it cannot do.
+  let unknown = ObjectError.Rejected { code: "NotImplemented", message: "it & that" }
+  assert(always(501, "NotImplemented") == (Err(unknown), 1))
+}
+
 test "a write with a condition whose answer was lost is not somebody else's" {
   let write = fn() objects.put("a", "tea".to_bytes(), about("text/plain"), only: IfAbsent)?
   let missing = Says(404, [], "")
