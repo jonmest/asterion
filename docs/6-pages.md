@@ -86,7 +86,7 @@ the first page of each in a service, and `std/web/page/visit` uses them in a tes
 ### What a page and its code can do
 
 - `Detail`, an opaque type. Something of an element besides its name and what is in it.
-- `Held`, an opaque type. What the page has for a state.
+- `Remembered`, an opaque type. What the page has for a state.
 - `Slot`, an opaque type. What the page knows of a load.
 - `Wish`, an opaque type. Something of a page that is no element.
 
@@ -94,7 +94,7 @@ the first page of each in a service, and `std/web/page/visit` uses them in a tes
 /// What only the code of an event can do.
 pub effect Acting {
   /// Makes the state at `place` what `next` gives for its value now, where `None` is its first one.
-  fn change(place: String, next: kept fn(Option[Held]) -> Option[Value]) -> Unit
+  fn change(place: String, next: kept fn(Option[Remembered]) -> Option[Value]) -> Unit
 
   /// The same for a state that the address or the browser keeps as texts.
   fn change_outside(place: String, next: kept fn(Array[String]) -> Array[String]) -> Unit
@@ -193,7 +193,7 @@ pub type Handler[T] = kept fn(T) -> Unit does Action
 /// What a draw and the code of an event can both read.
 pub effect Reading {
   /// The value of the state at `place`, or `None` while it has its first value.
-  fn cell(place: String) -> Option[Held]
+  fn cell(place: String) -> Option[Remembered]
 
   /// The texts that the address or the browser has for the state at `place`.
   fn outside(place: String) -> Array[String]

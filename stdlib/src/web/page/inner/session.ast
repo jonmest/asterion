@@ -11,7 +11,7 @@ import std/set with Set
 import std/web/page/inner/cell with Cell
 import std/web/page/inner/draw with Around, Drawn
 import std/web/page/inner/effects with
-  Got, Held, LinkTarget, Listened, LoadState, Question, Reading, Updates, key_of, slot
+  Got, LinkTarget, Listened, LoadState, Question, Reading, Remembered, Updates, key_of, slot
 import std/web/page/inner/loading
 import std/web/page/inner/paths
 import std/web/page/routes with PageRoute
@@ -27,7 +27,7 @@ pub(pkg) type Session = {
   stored: Map[String, String],
 
   /// The states that were changed, by place. A state that is not here has its first value.
-  cells: Map[String, Held],
+  cells: Map[String, Remembered],
 
   /// The stamp of the value that was put into a state last. All sessions that came of one another
   /// have the same cell, so that also in a test, which goes on from one page in two ways, no two values
@@ -64,7 +64,7 @@ pub(pkg) type Session = {
 pub(pkg) type Stamp = { number: u64 }
 
 /// What a page had when people left it, so that it is the same when they come back.
-pub(pkg) type Left = { cells: Map[String, Held], loads: Map[String, LoadState] }
+pub(pkg) type Left = { cells: Map[String, Remembered], loads: Map[String, LoadState] }
 
 /// Something that the browser does besides showing elements.
 pub(pkg) type Order =
@@ -224,14 +224,14 @@ pub(pkg) fn without_orders(session: Session) -> Session {
 pub(pkg) fn with_cell(
   session: Session,
   place: String,
-  next: fn(Option[Held]) -> Option[Value],
+  next: fn(Option[Remembered]) -> Option[Value],
 ) -> Session {
   if !session.drawn.places.contains(place) { return session }
   let cells = match next(session.cells.get(place)) {
     Some(json) => {
       let stamp = session.stamps.now().number + 1
       let _ = session.stamps.swap(Stamp { number: stamp })
-      session.cells.insert(place, effects.held(json, stamp))
+      session.cells.insert(place, effects.remembered(json, stamp))
     }
     None => session.cells.remove(place)
   }

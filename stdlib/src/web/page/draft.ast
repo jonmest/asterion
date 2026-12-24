@@ -4,7 +4,7 @@ import std/encoding with Decode, Encode, Mistake, Shape
 import std/http/fields
 import std/remote with Problem
 import std/web/page/controls
-import std/web/page/inner/effects with Acting, Action, Drawing, Held, Reading, View, wish
+import std/web/page/inner/effects with Acting, Action, Drawing, Reading, Remembered, View, wish
 import std/web/page/state with State
 
 /// What people typed into the fields of a form for a record `T`. `draft` makes it.
@@ -14,7 +14,7 @@ pub(pkg) opaque type Draft[T] = {
 
   /// The texts that the fields begin with.
   first: Array[(String, String)],
-  reader: fn(Held) -> Entered,
+  reader: fn(Remembered) -> Entered,
 }
 
 /// The texts of the fields by name, and what is wrong with them.
@@ -97,7 +97,7 @@ fn entered[T](draft: Draft[T]) -> Entered does Reading {
   read_entered(draft, Reading.cell(draft.place))
 }
 
-fn read_entered[T](draft: Draft[T], held: Option[Held]) -> Entered {
+fn read_entered[T](draft: Draft[T], held: Option[Remembered]) -> Entered {
   held.map(draft.reader).unwrap_or_else(fn() start(draft))
 }
 
