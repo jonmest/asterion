@@ -272,6 +272,12 @@ impl Cell {
         self.hot().stop()
     }
 
+    /// The task got its stop signal at a place where its code cannot stop: it does so at its next
+    /// operation of `Async`.
+    pub(super) fn stops_later(&self) {
+        self.hot().cancel = Cancel::Asked;
+    }
+
     /// Stops the task where its deferred code ends if it was cancelled in there: gives back its signal.
     /// One that was cancelled before stops at its next operation, as it does without deferred code.
     pub(super) fn stop_after_defers(&self) -> Option<Pair> {

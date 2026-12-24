@@ -1,0 +1,39 @@
+// Tasks that wait for the turn of a handler, and are cancelled by one on another core just after they
+// got it. A clause does not stop there, and the task does at its next operation.
+
+import std/async with Async, Task
+import std/time with duration
+
+effect Counter {
+  fn add() -> Unit
+}
+
+fn count_and_wait() -> Unit does Async, Counter {
+  for _ in 0..4 { Counter.add() }
+  Async.sleep(duration"1h")
+}
+
+fn rounds() -> i32 does Async {
+  let mut count = 0
+  handle {
+    for round in 0..200 {
+      with tasks = async.scope
+      let started: Array[Task[Unit]] = (0..6).to_array().map(fn(_) tasks.spawn(count_and_wait))
+      for _ in 0..round % 5 { Counter.add() }
+      for task in started { task.cancel() }
+    }
+  } {
+    Counter.add() => {
+      count += 1
+      resume(())
+    }
+    return _ => count
+  }
+}
+
+fn main() {
+  let ended = async.timeout(duration"20s") {
+    async.map([1, 2, 3, 4, 5, 6, 7, 8], at_once: 8, change: fn(_) rounds())
+  }
+  print_line(if ended.is_some() { "stopped" } else { "a task goes on" })
+}
