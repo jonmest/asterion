@@ -1,7 +1,7 @@
 //! Sends four messages, and reads them in a group that wants the newest ones, until the last one.
 
-import std/system/env with Env
 import std/net/kafka
+import std/system/env with Env
 
 fn main() {
   with kafka.connect(Env.var("KAFKA_SERVERS")?)?

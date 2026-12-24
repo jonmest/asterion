@@ -9,13 +9,13 @@ import std/database/sqlite
 import std/encoding with DecodeError
 import std/encoding/hex
 import std/encoding/json
-import std/system/env with Env
-import std/system/files with File, FileError, Files
 import std/http with Refusal, Request, Response, Route
 import std/http/route
 import std/log with Entry
 import std/metrics with Metrics
 import std/net/kafka with Kafka, KafkaError
+import std/system/env with Env
+import std/system/files with File, FileError, Files
 import std/time with Clock, Time, duration
 
 type Order = { id: i64, customer: String, sum: i64 } deriving (Eq, Debug, Codec)

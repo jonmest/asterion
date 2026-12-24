@@ -3,8 +3,8 @@
 import std/async with Async
 import std/database with Database, DatabaseError, Migration, sql
 import std/database/sqlite with Sqlite
-import std/env with Env
-import std/files with FileError, Files
+import std/system/env with Env
+import std/system/files with FileError, Files
 import std/time with Clock, Duration
 
 fn migrations() -> Array[Migration] {
@@ -138,7 +138,7 @@ fn main() -> Unit
   print_line(Files.list(folder)?.sort().debug())
   show(sqlite.connect("${folder}/copy.db", count))
 
-  files.save_text(
+  Files.write_text(
     "${folder}/letter.txt",
     "Dear Ada, this is a letter and no database, so it is not one.",
   )?

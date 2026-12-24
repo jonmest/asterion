@@ -6,12 +6,12 @@ import std/core/stream with Stream
 import std/database with Database, DatabaseError, sql
 import std/database/observed
 import std/database/postgres with Postgres
-import std/env with Env
 import std/http with Refusal, Request, Response
 import std/http/route
 import std/inspect with Inspect
 import std/log
 import std/metrics with Metrics
+import std/system/env with Env
 import std/time with Clock, duration
 import std/trace
 

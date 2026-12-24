@@ -1,9 +1,6 @@
 // A server and its callers in one program. The Rust test beside it compares what it prints.
 
-import letters with Count, Letter, Post
 import std/async with Async, CanRetry, Channel
-import std/system/env with Env
-import std/time with Duration
 import std/grpc with Caller, Grpc, Settings, Status, Target
 import std/grpc/details with RetryInfo
 import std/grpc/health with Health, HealthCheckRequest
@@ -11,6 +8,10 @@ import std/grpc/reflection
 import std/http with Header, Tls, TlsKeys
 import std/proto
 import std/proto/known
+import std/system/env with Env
+import std/time with Duration
+
+import letters with Count, Letter, Post
 
 /// What the server saw, which the program prints at the end.
 effect Seen {
@@ -18,7 +19,9 @@ effect Seen {
   fn all() -> Array[String]
 }
 
-fn letter(text: String) -> Letter { { Letter.empty() with text: text } }
+fn letter(text: String) -> Letter {
+  { Letter.empty() with text: text }
+}
 
 fn slow(text: String, millis: i64) -> Letter {
   { Letter.empty() with text: text, pause_millis: millis }
@@ -30,13 +33,18 @@ fn wait_for(letter: Letter) -> Unit does Async {
 
 /// The answer to a letter, which some letters ask something of.
 fn echoed(request: Letter) -> Letter does Seen, Caller, Async, Fail[Status] {
-  if let Some(name) = grpc.header("x-Name") { Caller.add_trailers([header("x-seen", name)]) }
+  if let Some(name) = grpc.header("x-Name") {
+    Caller.add_trailers([header("x-seen", name)])
+  }
+
   match request.text {
     "no" => {
       let detail = { RetryInfo.empty() with retry_delay: Some(known.duration(Duration.seconds(7))) }
       Fail.raise(grpc.status(FailedPrecondition, "no letters today: ☃").with_detail(detail))
     }
+
     "who" => letter(Caller.name().unwrap_or("nobody"))
+
     _ => {
       let mut is_done = false
       defer { if !is_done { Seen.saw("the caller of `${request.text}` left") } }
@@ -51,40 +59,41 @@ fn carrying[T, E](body: fn() -> T does (Post, E)) -> T does Seen, Caller, Async,
   with scope = async.scope
   handle body() {
     Post.echo(request) => resume(echoed(request))
-    Post.repeat(request) => resume(
-      Ok(
-        grpc.stream(scope, fn(out) {
-          let mut count = 0
-          defer Seen.saw("`${request.text}` ended")
-          while request.pause_millis != 0 || count < 3 {
-            out.send(letter("${request.text} ${count}"))?
-            wait_for(request)
-            count = count + 1
-          }
-        }),
-      ),
-    )
+
+    Post.repeat(request) => resume(Ok(grpc.stream(scope, fn(out) {
+      let mut count = 0
+      defer Seen.saw("`${request.text}` ended")
+      while request.pause_millis != 0 || count < 3 {
+        out.send(letter("${request.text} ${count}"))?
+        wait_for(request)
+        count = count + 1
+      }
+    })))
+
     Post.collect(requests) => resume(
       attempt {
         let mut count = 0
         while let Some(request) = requests.next()? {
-          if request.text == "stop" { Fail.raise(grpc.status(Aborted, "enough")) }
+          if request.text == "stop" {
+            Fail.raise(grpc.status(Aborted, "enough"))
+          }
           count = count + 1
         }
         { Count.empty() with letters: count }
       },
     )
-    Post.talk(requests) => resume(
-      Ok(
-        grpc.stream(scope, fn(out) {
-          while let Some(request) = requests.next()? { out.send(letter("re: ${request.text}"))? }
-        }),
-      ),
-    )
+
+    Post.talk(requests) => resume(Ok(grpc.stream(scope, fn(out) {
+      while let Some(request) = requests.next()? {
+        out.send(letter("re: ${request.text}"))?
+      }
+    })))
   }
 }
 
-fn header(name: String, value: String) -> Header { Header { name, value } }
+fn header(name: String, value: String) -> Header {
+  Header { name, value }
+}
 
 fn shown[T](result: Result[T, Status]) -> String {
   match result {
@@ -97,29 +106,34 @@ fn calls(target: Target) -> Unit does Grpc, Async, Console, Fail[Status] {
   with letters.post_at(target)
   print_line(Post.echo(letter("hello"))?.text)
   print_line("${Post.echo(letter("x".repeat(100000)))?.text.byte_len()}")
+
   let failed: Result[Letter, Status] = Post.echo(letter("no"))
   print_line(shown(failed))
+
   let retry: Option[RetryInfo] = failed.err().and_then(fn(status) status.detail())
   print_line("${retry.and_then(fn(retry) retry.retry_delay).and_then(fn(delay) delay.span())
     == Some(Duration.seconds(7))}")
   print_line(Post.repeat(letter("again"))?.all()?.map(fn(one) one.text).join(", "))
+
   with scope = async.scope
   let many = ["a", "b", "c"].map(letter)
   print_line("${Post.collect(grpc.stream_of(scope, many))?.letters}")
+
   // The answer comes before the messages end.
-  let stopped = Post.collect(
-    grpc.stream(scope, fn(out) {
-      out.send(letter("stop"))?
-      while true { out.send(letter("more"))? }
-    }),
-  )
+  let stopped = Post.collect(grpc.stream(scope, fn(out) {
+    out.send(letter("stop"))?
+    while true { out.send(letter("more"))? }
+  }))
   print_line(shown(stopped))
+
   let turns: Channel[Letter] = scope.channel(1)
   let answers = Post.talk(grpc.from_channel(turns))?
+
   for text in ["one", "two"] {
     let _: Result[Unit, async.Closed] = turns.send(letter(text))
     print_line(answers.next()?.map(fn(answer) answer.text).unwrap_or("nothing"))
   }
+
   turns.close()
   print_line("${answers.next()?.is_none()}")
 }
@@ -129,6 +143,7 @@ fn limits(target: Target) -> Unit does Grpc, Async, Console, Fail[Status] {
     with letters.post_at({ target with limit: Some(Duration.millis(100)) })
     print_line(shown(Post.echo(slow("the limit of the target", 60000))))
   }
+
   {
     with letters.post_at(target)
     print_line(shown(grpc.within(Duration.millis(100)) { Post.echo(slow("within", 60000))? }))
@@ -137,16 +152,20 @@ fn limits(target: Target) -> Unit does Grpc, Async, Console, Fail[Status] {
     answers.close()
     print_line(shown(answers.next()))
   }
+
   {
     with letters.post_at({ target with most: 100 })
     print_line(shown(Post.echo(letter("x".repeat(200)))))
   }
+
   {
     with letters.post_at({ target with compresses: true })
     print_line("${Post.echo(letter("x".repeat(100000)))?.text.byte_len()}")
   }
+
   print_line(shown(unknown(target, "/letters.v1.Post/Burn")))
   print_line(shown(unknown(target, "/letters.v1.Bank/Echo")))
+
   with grpc.with_headers([header("x-name", "Ada")])
   let reply: grpc.Replied[Letter] =
     grpc.ask_with_headers(target, "/letters.v1.Post/Echo", letter("named"))?
@@ -203,13 +222,13 @@ fn main() -> Unit does Grpc, Async, Console, Env, Fail[Status] {
       Async.sleep(Duration.millis(100))
       for line in Seen.all().sort() { print_line(line) }
     })?
+
     // What a call says about making it again, for servers at these ports that do not answer.
     ["again", ..] => for port in Env.args().skip(1) {
       with letters.post_at(grpc.target("http://127.0.0.1:${port}"))
       match Post.echo(letter("pay")) {
         Ok(_) => print_line("it worked")
-        Err(status) =>
-          print_line("${status.code} ${status.can_retry()} ${status.is_temporary()}")
+        Err(status) => print_line("${status.code} ${status.can_retry()} ${status.is_temporary()}")
       }
     }
 
@@ -217,6 +236,7 @@ fn main() -> Unit does Grpc, Async, Console, Env, Fail[Status] {
       let file = fn(name: String) "${folder.first().unwrap_or(".")}/${name}"
       let keys = TlsKeys { certificate: file("localhost.pem"), key: file("key.pem") }
       let tls = Tls { keys, clients: Optional(file("clients.pem")) }
+
       served(
         { grpc.settings() with tls: Some(tls) },
         fn(port) {

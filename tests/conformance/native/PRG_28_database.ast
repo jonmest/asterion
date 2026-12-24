@@ -1,8 +1,8 @@
 import std/core/decimal with Decimal
 import std/database with ColumnCell, Database, DatabaseError, FromColumn, Query, ToSql, sql
 import std/database/driver with ColumnValue, Rows, rows
+import std/system/uuid
 import std/time with Time, Zone, date
-import std/uuid
 
 opaque type OrderId = i64 deriving (Eq, Debug, ToSql)
 
