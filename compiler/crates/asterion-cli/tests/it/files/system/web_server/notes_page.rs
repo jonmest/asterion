@@ -64,7 +64,7 @@ fn build(folder: &Path) {
     );
 }
 
-// [PRG-21], [PRG-23], [PRG-24]
+// [PRG-21], [PRG-23], [PRG-24], [PRG-207], [PRG-211], [PRG-212]
 #[test]
 fn the_notes_page_works_in_a_browser() {
     let Some(chrome) = chrome() else {

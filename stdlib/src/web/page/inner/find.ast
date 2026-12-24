@@ -1,0 +1,245 @@
+/// Where things are on a page, as a person finds them: a field by its label, and a button by its
+/// text. Tests use this, and the runtime for JavaScript finds a field in the same way.
+
+import std/web/page/inner/effects with ChosenFile, Event
+import std/web/page/inner/tree with Html, attributes, children, value_of
+
+/// An element of a page, and where it is.
+pub(pkg) type Spot = {
+  node: Html,
+
+  /// The elements around it, the outermost first, and it itself as the last one.
+  within: Array[Html],
+
+  /// Which child leads to it from each of the elements around it.
+  path: Array[usize],
+}
+
+/// What a person can do with an element.
+pub(pkg) type Use =
+  /// Type text into it.
+  | Typed
+
+  /// Tick it, or take the tick away.
+  | Ticked
+
+  /// Choose one of its options.
+  | Chosen
+
+  /// Choose files.
+  | Filled
+
+  /// Press it.
+  | Pressed
+
+  /// Follow it to another address.
+  | Followed
+  deriving (Eq, Debug)
+
+/// Every element that a person can reach, in the order of the page. While a dialog is there, only
+/// what is in it can be reached.
+pub(pkg) fn all(nodes: Array[Html]) -> Array[Spot] {
+  let page = Html.Element { name: "div", key: None, row: None, attributes: [], children: nodes }
+  let spots = below(page, [], [])
+  match spots.filter(fn(spot) name_of(spot.node) == "dialog").last() {
+    Some(dialog) => spots.filter(fn(spot) spot.path.take(dialog.path.len()) == dialog.path)
+    None => spots
+  }
+}
+
+fn below(node: Html, around: Array[Html], path: Array[usize]) -> Array[Spot] {
+  if name_of(node).is_empty() { return [] }
+  let within = around.push(node)
+  let inside = children(node).enumerate().flat_map(fn(child) {
+    below(child.1, within, path.push(child.0))
+  })
+  [Spot { node, within, path }].concat(inside)
+}
+
+/// The name of an element, or an empty text for text.
+fn name_of(node: Html) -> String {
+  match node {
+    Element { name, .. } => name
+    Text(_) => ""
+  }
+}
+
+/// How many elements are around both `one` and `other`.
+pub(pkg) fn shared(one: Spot, other: Spot) -> usize {
+  one.path.zip(other.path).take_while(fn(pair) pair.0 == pair.1).len() + 1
+}
+
+/// Whether a person cannot use it now, because it is turned off or its code still runs.
+pub(pkg) fn is_off(node: Html) -> Bool {
+  value_of(node, "disabled").is_some() || value_of(node, "aria-disabled") == Some("true")
+}
+
+/// What a person can do with the element, or `None` if it is only there to be read.
+pub(pkg) fn use_of(node: Html) -> Option[Use] {
+  match (name_of(node), value_of(node, "type").unwrap_or("text")) {
+    ("textarea", _) => Some(Typed)
+    ("select", _) => Some(Chosen)
+    ("input", "hidden") => None
+    ("input", "file") => Some(Filled)
+    ("input", "checkbox" | "radio") => Some(Ticked)
+    ("input", "submit" | "button" | "reset") | ("button", _) => Some(Pressed)
+    ("input", _) => Some(Typed)
+    ("a", _) => Some(Followed)
+    _ => click_of(node).map(fn(_) Pressed)
+  }
+}
+
+/// The elements that people can use in one of the ways `uses`.
+pub(pkg) fn usable(spots: Array[Spot], uses: Array[Use]) -> Array[Spot] {
+  spots.filter(fn(spot) use_of(spot.node).map(fn(found) uses.contains(found)).unwrap_or(false))
+}
+
+/// What people call the element, the best name first: the text of the `label` around it or for it,
+/// or its own text if it is a button or a link, then `aria-label`, `placeholder`, and `name`.
+fn names(spots: Array[Spot], spot: Spot) -> Array[Option[String]] {
+  let own = match use_of(spot.node) {
+    Some(Pressed) | Some(Followed) => Some(said(spot.node))
+    _ => label_of(spots, spot).map(words)
+  }
+  let given = ["aria-label", "placeholder", "name"].map(fn(name) value_of(spot.node, name))
+  [own].concat(given).map(fn(name) name.map(String.trim).filter(fn(name) !name.is_empty()))
+}
+
+/// The text of a button or a link as it is read aloud, with what the pictures in it are.
+fn said(node: Html) -> String {
+  match node {
+    Text(content) => content
+    Element { name: "img", .. } => value_of(node, "alt").unwrap_or("")
+    Element { children, .. } => children.map(said).join("")
+  }
+}
+
+/// The `label` around a field, or the one that names its `id`.
+fn label_of(spots: Array[Spot], spot: Spot) -> Option[Html] {
+  if let Some(around) = spot.within.find(fn(node) name_of(node) == "label") {
+    return Some(around)
+  }
+  let Some(id) = value_of(spot.node, "id") else { return None }
+  let found = spots.find(fn(other) {
+    name_of(other.node) == "label" && value_of(other.node, "for") == Some(id)
+  })
+  found.map(fn(other) other.node)
+}
+
+/// The text of a label, without what is in the fields inside of it.
+fn words(node: Html) -> String {
+  match node {
+    Text(content) => content
+    Element { name: "select" | "textarea" | "button", .. } => ""
+    Element { children, .. } => children.map(words).join("")
+  }
+}
+
+/// The elements among `some` that are called `name`, those with a better kind of name first.
+/// `spots` is the whole page, which has their labels.
+pub(pkg) fn called(spots: Array[Spot], some: Array[Spot], name: String) -> Array[Spot] {
+  let kinds = some.filter_map(fn(spot) {
+    let kind = names(spots, spot).position(fn(own) own == Some(name))
+    kind.map(fn(kind) (kind, spot))
+  })
+  let best = kinds.map(fn(entry) entry.0).min()
+  kinds.filter(fn(entry) Some(entry.0) == best).map(fn(entry) entry.1)
+}
+
+/// The best name of an element, for a message.
+pub(pkg) fn best_name(spots: Array[Spot], spot: Spot) -> String {
+  names(spots, spot).find_map(fn(name) name).unwrap_or("(without a label)")
+}
+
+/// The key of the innermost item of a list around `spot`, such as that of a note.
+pub(pkg) fn row_of(spot: Spot) -> Option[String] {
+  spot.within.reverse().find_map(key_of)
+}
+
+/// The key of the item of a list that the element shows.
+pub(pkg) fn key_of(node: Html) -> Option[String] {
+  match node {
+    Element { row, .. } => row
+    Text(_) => None
+  }
+}
+
+/// The place of the state that a field shows.
+pub(pkg) fn place_of(node: Html) -> Option[String] {
+  attributes(node).find_map(fn(attribute) {
+    if let FieldOf(place) = attribute { Some(place) } else { None }
+  })
+}
+
+/// The event of a click on the element itself.
+pub(pkg) fn click_of(node: Html) -> Option[Event] {
+  attributes(node).find_map(fn(attribute) {
+    if let OnClick(event) = attribute { Some(event) } else { None }
+  })
+}
+
+/// The event of the form around `spot`.
+fn sent(spot: Spot) -> Option[Event] {
+  spot.within
+    .reverse()
+    .flat_map(attributes)
+    .find_map(fn(attribute) {
+      if let OnSubmit(event) = attribute { Some(event) } else { None }
+    })
+}
+
+/// The events of a click on a button, a box to tick, or an element that hears one.
+pub(pkg) fn click_events(spot: Spot) -> Array[Event] {
+  let is_ticked = value_of(spot.node, "checked").is_some()
+  let ticks = attributes(spot.node).filter_map(fn(attribute) {
+    if let OnCheck(event) = attribute {
+      Some(event(!is_ticked))
+    } else {
+      None
+    }
+  })
+
+  let sent = match (name_of(spot.node), value_of(spot.node, "type").unwrap_or("submit")) {
+    ("button", "submit") => sent(spot)
+    _ => None
+  }
+
+  ticks.concat([click_of(spot.node), sent].filter_map(fn(event) event))
+}
+
+/// The events of a field that gets the text `content`.
+pub(pkg) fn input_events(spot: Spot, content: String) -> Array[Event] {
+  attributes(spot.node).filter_map(fn(attribute) {
+    if let OnInput(event) = attribute {
+      Some(event(content))
+    } else {
+      None
+    }
+  })
+}
+
+/// The events of a field that gets files.
+pub(pkg) fn file_events(spot: Spot, files: Array[ChosenFile]) -> Array[Event] {
+  attributes(spot.node).filter_map(fn(attribute) {
+    if let OnFiles(event) = attribute { Some(event(files)) } else { None }
+  })
+}
+
+/// What Enter does in a field for one line: a press on the first button that sends the form around
+/// it, as in a browser, or without one, only the event of the form.
+pub(pkg) fn sent_by_enter(spot: Spot) -> Array[Event] {
+  if name_of(spot.node) != "input" { return [] }
+
+  let Some(form) = spot.within.reverse().find(fn(node) name_of(node) == "form") else { return [] }
+  let senders = usable(below(form, [], []), [Pressed]).filter(fn(spot) {
+    value_of(spot.node, "type").unwrap_or("submit") == "submit"
+  })
+
+  match senders.first() {
+    Some(sender) if is_off(sender.node) => {
+      panic("the form cannot be sent now: its button `${tree.text_of([sender.node])}` is off")
+    }
+    Some(sender) => [click_of(sender.node), sent(spot)].filter_map(fn(event) event)
+    None => [sent(spot)].filter_map(fn(event) event)
+  }
+}

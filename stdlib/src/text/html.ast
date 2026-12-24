@@ -10,7 +10,7 @@
 /// assert("${page}" == "<ul class=\"guests\"><li>Ada</li><li>&lt;script&gt;</li></ul>")
 /// ```
 ///
-/// A page that does something in the browser is made with `std/page`.
+/// A page that does something in the browser is made with `std/web/page`.
 
 import std/core/decimal with Decimal
 import std/time with Date, Duration, LocalDateTime, Time, TimeOfDay
@@ -105,7 +105,7 @@ fn text_of(part: HtmlPart) -> String {
 }
 
 /// `text` without the characters that mean something in HTML.
-fn escaped(text: String) -> String {
+pub(pkg) fn escaped(text: String) -> String {
   text
     .replace("&", "&amp;")
     .replace("<", "&lt;")

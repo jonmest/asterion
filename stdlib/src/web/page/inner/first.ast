@@ -1,0 +1,33 @@
+/// The first page: what a service writes, and what the script of the page starts from.
+///
+/// Both draw the page and answer its loads until none is left: the service by its own code, and the
+/// page from the answers that the service wrote into it. So both end with the same page.
+
+import std/http with Request, Response
+import std/web/page/inner/session with Session
+
+/// How many loads are answered at most, so that a page whose loads never end does not keep its first
+/// page from being written. The page does the others.
+fn most_loads() -> usize { 32 }
+
+/// The session after its first draws and the loads that `answer` answers.
+pub(pkg) fn settled[E](
+  start: Session,
+  answer: fn(Request) -> Option[Response] does E,
+) -> Session does E {
+  let mut now = session.drawn(start)
+  let mut unanswered: Array[String] = []
+
+  for _ in 0..most_loads() {
+    let left = session.pending(now).filter(fn(pending) !unanswered.contains(pending.asked))
+    let Some(next) = left.first() else { return now }
+    match answer(next.load.request) {
+      Some(response) => {
+        now = session.drawn(session.answered(now, next, (next.load.read)(Ok(response))))
+      }
+      None => unanswered = unanswered.push(next.asked)
+    }
+  }
+
+  now
+}

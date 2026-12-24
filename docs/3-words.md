@@ -173,13 +173,13 @@ Every technical word we use, sorted by where you meet it.
 | **Values over time**, **feed**, **event** | The result of an operation that gives one value after another as they happen, such as the changes of a list, as a `Feed[T]` of `std/remote`. On the way, each value is an *event*: a line `data:` with its JSON, in a body of the type `text/event-stream` that stays open |
 | **Heartbeat** | A line without a value that a service sends on a quiet stream, so that nothing on the way closes the connection, and so that it finds out when the other side is gone |
 | **Subscription** | A stream that a page keeps open while a component wants the data that follows it, or a channel that a `Publisher` gives each reader |
-| **Flow** | The code of one event of a page, from the click to its last change, as one piece of code that waits for its calls. The code of a button of `std/page/components` runs as one |
-| **Component** | A part of a page that keeps its own state, loads its own data, and says what happens when people use it, as a function with the effect `View` of `std/page/components`. `examples/notes_components` is a page of them |
-| **State** (of a component) | A value that a component keeps from one draw to the next, as a `Cell` that `state` gives: read with `now`, changed with `set`, `change`, or `send` |
+| **Flow** | The code of one event of a page, from the click to its last change, as one piece of code that waits for its calls. The code of a button of `std/web/page` runs as one |
+| **Component** | A part of a page that keeps its own state, loads its own data, and says what happens when people use it, as a function with the effect `View` of `std/web/page`. `examples/notes_components` is a page of them |
+| **State** (of a component) | A value that a component keeps from one draw to the next, as a `State` that `state` gives: read with `get`, changed with `set` or `update` |
 | **Draw** | One run of the components of a page, which says what is on it. A draw only reads; it changes nothing |
 | **App** | A workspace whose `asterion.toml` has `[app]`: a page and the service that it talks to, which `asterion dev` and `asterion build` put together |
-| **Session** | Everything that the components of a page keep, as one value, with the *log* of the changes that made it. Each change is a value that a pure function applies |
-| **Load**, **live data** | Data that a component asks a service for while it is drawn, as `load` and `live` of `std/page/data`, loaded again when its request changes. Live data also follows a stream of changes |
+| **Session** | Everything that the components of a page keep, as one value: their states, the data that came, and the history. All code of the page shares it |
+| **Load**, **live data** | Data that a component asks a service for while it is drawn, as `load` and `live` of `std/web/page`, loaded again when its request changes. Live data also follows a stream of changes |
 | **Route** (of a server) | Which requests a function answers, as a value: `route.get("/orders/:id", find)`. An array of routes is a server |
 | **Around** (of routes) | What a server does for several routes in the same way, such as writing a log or finding out who asks. Called middleware elsewhere |
 | **Refusal** | An answer that says why a request does not get what it asked for, with a status such as 404, as a failure of the function of a route |
@@ -195,9 +195,9 @@ Every technical word we use, sorted by where you meet it.
 | **Element**, **attribute** | A part of a page, such as `p`, with what it holds inside; an attribute is a name and a value in its start tag, such as `class="note"` |
 | **Focus** | The one field or button of a page that gets what people type |
 | **Key** (of a list) | A text that says which item an element of a list shows, so that the page keeps the right element when the list changes |
-| **First page**, **take over** | The page as a server sends it, with the HTML of its view and its data already in it, so that people see it before its script runs. The script then *takes over* the elements that are there instead of making them again, as `render.first_page` and `screen.run` of `std/page` do. Elsewhere called server-side rendering and hydration |
+| **First page**, **take over** | The page as a server sends it, with the HTML of its view and its data already in it, so that people see it before its script runs. The script then *takes over* the elements that are there instead of making them again, as `std/web/page/server` and `browser.run` do. Elsewhere called server-side rendering and hydration |
 | **Cache** | A copy that is kept to give it again without asking: values in the memory of a program (`std/async/cache`), or an answer that a browser or a server on the way keeps. `cache-control: no-store` says to keep none |
-| **Design** | A handler of `Intent` of `std/page/intent`, such as `plain.design`: it decides what the words of intent, such as a section or a field, look like on the page |
+| **Draft** | What people typed into a form for a record, with the reasons why its fields are refused, as `draft` of `std/web/page` keeps it |
 | **Renderer** | In React, the part that turns components into something: the page, HTML text, or a value for a test |
 | **Immediate mode** | A way to build a user interface in which the program calls one function per element each time it draws, and keeps no tree of its own |
 | **Tagless final** | A program written against an interface, which runs with several implementations of it |

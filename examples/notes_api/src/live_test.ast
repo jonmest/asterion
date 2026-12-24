@@ -3,12 +3,11 @@
 /// process without a network.
 
 import std/async with Async, Channel, Publisher
-import std/page/visit with Visit
-import std/remote with Heard, Versioned
+import std/remote with Versioned
 import std/time with Time
+import std/web/page/visit with Visit
 
 import notes_components/app
-import notes_components/draft with Draft
 import notes_shared with Change, NoteInput, NoteView, Notes, Stats, api
 import routes with Changes, Requests
 import storage with Store
@@ -27,9 +26,9 @@ fn live_service[T](
 
 /// The input of a page with fields that fit.
 fn input(title: String, text: String) -> NoteInput {
-  match draft.checked(Draft { title, text }) {
-    Ok(input) => input
-    Err(errors) => panic(errors.debug())
+  NoteInput {
+    title: notes_shared.title(title).expect("a title"),
+    text: notes_shared.note_text(text).expect("a text"),
   }
 }
 
@@ -79,54 +78,30 @@ test "every change of the notes is published, with the stats after it" {
   ])
 }
 
-type Done = | Done
-
 /// The titles of the notes that `page` shows, in their order.
 fn titles(page: Visit) -> Array[String] {
   page
-    .written()
-    .split("<li ")
-    .filter_map(fn(row: String) -> Option[String] {
-      match row.split_once("<h2>") {
-        Some((_, after)) if row.contains("</li>") => after.split("</h2>").first()
-        _ => None
-      }
-    })
+    .html()
+    .split("<li><h2>")
+    .skip(1)
+    .map(fn(row) row.split("</h2>")[0])
 }
 
 test "a note added on one page appears on another that listens, and goes when it is deleted" {
-  let left = live_service(fn(changes) {
+  live_service(fn(_) {
     with remote.api_service(api(), fn(call) routes.serving { Notes.serve(call) })
-    let _ = async.scope(fn(scope) {
-      let heard: Channel[Heard[Versioned[Change]]] = scope.channel(16)
-      let mut seen = visit.open(app.app(), "/")
-      let listening = app.changes()
+    let published = Changes.subscribe()
+    let next = fn() published.receive().expect("a change").value
+    let seen = visit.open(app.app())
+    assert(titles(seen).is_empty() && seen.shows("0 notes"))
 
-      scope.spawn {
-        remote.follow(listening.request, fn(event) {
-          let _ = heard.send_now((listening.heard)(event))
-        })
-      }
+    let other = visit.open(app.app()).type_into("Title", "Cake").type_into("Text", "lemon")
+    let added = other.click("Add")
+    let more = seen.hears(app.news(), next())
+    assert(titles(more) == ["Cake"] && more.shows("1 note,"))
 
-      let next_heard = fn() heard.receive().expect("something heard on the stream")
-      seen = seen.hear(listening, next_heard())
-      assert(titles(seen).is_empty() && seen.shows("0 notes"))
-      assert(changes.subscribers() == 1)
-
-      let other = visit.open(app.app(), "/").type_into("Title", "Cake").type_into("Text", "lemon")
-      let added = other.click("Add")
-      seen = seen.hear(listening, next_heard())
-      assert(titles(seen) == ["Cake"] && seen.shows("1 note,"))
-
-      let _ = added.click_in("1", "Delete").click_in("1", "Yes, delete")
-      seen = seen.hear(listening, next_heard())
-      assert(titles(seen).is_empty() && seen.shows("0 notes"))
-      Fail.raise(Done)
-    })
-
-    // The page went away: its stream was closed, and so was its subscription.
-    changes.subscribers()
+    let _ = added.click("Delete").click("Yes, delete")
+    let less = more.hears(app.news(), next())
+    assert(titles(less).is_empty() && less.shows("0 notes"))
   })
-
-  assert(left == 0)
 }

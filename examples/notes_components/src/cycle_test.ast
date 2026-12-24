@@ -1,146 +1,91 @@
 /// Tests of the whole app against a pretend service: a person opens a page, types, presses, and
 /// follows links, and each call goes through `Http` to the service side of the API in this process.
 
-import std/page/visit
+import std/web/page/visit
 
 import app
-import draft
 import pretend_test with pretend_api, saved, service_down, titles
 
 test "the page loads the notes newest first, and the stats" {
-  let page = pretend_api(saved()) { visit.open(app.app(), "/") }
-  assert(titles(page) == ["Holiday", "Shopping"])
+  let page = pretend_api(saved()) { visit.open(app.app()) }
+  assert(titles(page) == ["Holiday", "Shopping"] && page.title() == "Notes")
   assert(page.shows("2 notes, 2 requests since the service started"))
 }
 
-test "a note is added, found, changed, and deleted, and the session lists its changes" {
+test "a note is added, found, changed, and deleted" {
   let page = pretend_api(saved()) {
-    let added = visit.open(app.app(), "/")
+    let added = visit.open(app.app())
       .type_into("Title", "Cake")
       .type_into("Text", "lemon")
       .click("Add")
-    assert(titles(added) == ["Cake", "Holiday", "Shopping"])
 
-    let form: Option[draft.Form] = added.state_in("/")
-    assert(form == Some(draft.filled("", "")))
+    assert(titles(added) == ["Cake", "Holiday", "Shopping"])
+    assert(added.html().contains("name=\"title\" value>") && added.focused() == Some("Title"))
 
     let found = added.type_into("Search", "lemon")
     assert(titles(found) == ["Cake"])
 
     let changed = found
-      .click_in("3", "Edit")
-      .type_in("3", "Text", "lemon and poppy")
-      .click_in("3", "Save")
+      .click("Edit")
+      .type_into("Text", "lemon and poppy", in_row: "3")
+      .click("Save")
     assert(changed.shows("lemon and poppy") && !changed.shows("Cancel"))
 
     changed
       .type_into("Search", "")
-      .click_in("2", "Delete")
-      .click_in("2", "Yes, delete")
+      .click("Delete", in_row: "2")
+      .click("Yes, delete")
   }
 
-  assert(titles(page) == ["Cake", "Shopping"])
-  assert(page.shows("2 notes, 10 requests"))
-}
-
-test "the changes of a session are values, listed in their order" {
-  let page = pretend_api(saved()) {
-    visit.open(app.app(), "/")
-      .type_into("Title", "Cake")
-      .type_into("Text", "lemon")
-      .click("Add")
-  }
-
-  let holiday = "{\"id\":2,\"title\":\"Holiday\",\"text\":\"book the train\",\"created_ms\":2000.0}"
-  let shopping = "{\"id\":1,\"title\":\"Shopping\",\"text\":\"tea, milk\",\"created_ms\":1000.0}"
-  let cake = "{\"id\":3,\"title\":\"Cake\",\"text\":\"lemon\",\"created_ms\":1000.0}"
-
-  assert(page.changes() == [
-    "loaded /#1: [${holiday},${shopping}]",
-    "loaded /#2: {\"notes\":2,\"requests\":2}",
-    "send /#3 {\"type\":\"Title\",\"values\":[\"Cake\"]}",
-    "send /#3 {\"type\":\"Text\",\"values\":[\"lemon\"]}",
-    "start /form",
-    "send /#3 {\"type\":\"Sending\"}",
-    "send /#3 {\"type\":\"Cleared\"}",
-    "focus Title",
-    "reload /#1",
-    "reload /#2",
-    "end /form",
-    "loaded /#1: [${cake},${holiday},${shopping}]",
-    "loaded /#2: {\"notes\":3,\"requests\":4}",
-  ])
+  assert(titles(page) == ["Cake", "Shopping"] && page.shows("2 notes, 10 requests"))
 }
 
 test "a wrong field stays on the page with its reason, and nothing is sent" {
   let page = pretend_api(saved()) {
-    visit.open(app.app(), "/")
+    visit.open(app.app())
       .type_into("Title", "  ")
       .type_into("Text", "no title")
       .click("Add")
   }
   assert(page.shows("a note needs a title"))
-  assert(page.written().contains("<textarea name=\"text\" value=\"no title\">"))
-  assert(titles(page) == ["Holiday", "Shopping"])
-  assert(page.shows("2 notes, 2 requests"))
+  assert(page.html().contains("<textarea name=\"text\">no title</textarea>"))
+  assert(titles(page) == ["Holiday", "Shopping"] && page.shows("2 notes, 2 requests"))
 }
 
 test "a service that is down gives the reason, and Try again loads the list once it is up" {
-  let down = service_down { visit.open(app.app(), "/").type_into("Title", "Lost").click("Add") }
-  assert(
-    down.shows("The notes service cannot be reached (`/api/notes/list?query=%22%22`: connection refused)."),
-  )
-  assert(down.shows("The notes service cannot be reached (`/api/notes/add`: connection refused)."))
+  let down = service_down { visit.open(app.app()).type_into("Title", "Lost").click("Add") }
+  assert(down.shows("The service cannot be reached: `/api/notes/list?query=%22%22`"))
+  assert(down.shows("The service cannot be reached: `/api/notes/add`: connection refused."))
   let up = pretend_api(saved()) { down.click("Try again") }
   assert(titles(up) == ["Holiday", "Shopping"])
 }
 
-test "a link opens the page of one note at its address, and back shows the list fresh" {
-  let list = pretend_api(saved()) { visit.open(app.app(), "/").type_into("Search", "train") }
-  assert(titles(list) == ["Holiday"])
+test "a link opens the page of one note at its address, and back shows the list as it was" {
+  pretend_api(saved()) {
+    let list = visit.open(app.app()).type_into("Search", "train")
+    assert(titles(list) == ["Holiday"])
 
-  let one = pretend_api(saved()) { list.follow("Open") }
-  assert(one.current.address == "/notes/2")
-  assert(titles(one) == ["Holiday"] && one.shows("Note 2"))
+    let one = list.click("Open")
+    assert(one.address() == "/notes/2" && one.title() == "Holiday")
+    assert(titles(one) == ["Holiday"] && one.shows("Note 2"))
 
-  let back = pretend_api(saved()) { one.back_to("/") }
+    // The search is still there, and a link shows the page fresh.
+    assert(titles(one.back()) == ["Holiday"])
+    assert(titles(one.click("All notes")) == ["Holiday", "Shopping"])
 
-  // The search box belonged to the page that was left, so the list is whole again.
-  assert(titles(back) == ["Holiday", "Shopping"])
-
-  let missing = pretend_api(saved()) { visit.open(app.app(), "/notes/9") }
-  assert(missing.shows("There is no note 9."))
-
-  let nowhere = pretend_api(saved()) { visit.open(app.app(), "/notes/nine") }
-  assert(nowhere.shows("There is no page at /notes/nine."))
+    for address in ["/notes/9", "/notes/nine"] {
+      let missing = visit.open(app.app(), address: address)
+      assert(missing.is_missing() && missing.shows("There is no page at ${address}."))
+    }
+  }
 }
 
 test "a note is changed on its own page, and the page shows the change" {
   let page = pretend_api(saved()) {
-    visit.open(app.app(), "/notes/1")
+    visit.open(app.app(), address: "/notes/1")
       .click("Edit")
       .type_into("Title", "Groceries")
       .click("Save")
   }
-  assert(titles(page) == ["Groceries"])
-  assert(page.shows("tea, milk"))
-}
-
-test "the same components are written as lines of text for a terminal" {
-  let page = pretend_api(saved()) { visit.open(app.app(), "/").click_in("1", "Delete") }
-  assert(page.lines() == [
-    "# Notes",
-    "  2 notes, 2 requests since the service started",
-    "  ## New note",
-    "    Title: []",
-    "    Text: []",
-    "    [*Add]",
-    "  - Holiday",
-    "    book the train",
-    "    [Edit] [!Delete] Open",
-    "  - Shopping",
-    "    tea, milk",
-    "    Delete this note?",
-    "    [!Yes, delete] [Keep it]",
-  ])
+  assert(titles(page) == ["Groceries"] && page.shows("tea, milk"))
 }

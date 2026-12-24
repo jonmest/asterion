@@ -1,123 +1,71 @@
-/// Tests of the live list: the stream of changes that the page listens to, and what each change
-/// does to the list and the stats. The pretend service answers the loads; what the page hears on
-/// the stream is made by hand.
+/// Tests of the live list: what each change does to the list and the stats, and what the page says
+/// while it does not hear the changes. The pretend service answers the loads.
 
-import std/encoding with Encode
-import std/encoding/json
-import std/http with HttpError
-import std/page/data
-import std/page/visit with Visit
-import std/remote with Heard, Versioned
+import std/remote with CallProblem
+import std/time with Duration
+import std/web/page/visit with Visit
 
 import app
-import notes_shared with Change, NoteView, NotesCall, Stats
-import pretend_test with call_of, pretend_api, titles
+import notes_shared with Change, NoteView, Stats
+import pretend_test with pretend_api, titles
 
 fn note(id: i32, title: String) -> NoteView {
   NoteView { id, title, text: "", created_ms: 1000.0 }
 }
 
-fn at(version: u64, change: Change) -> Heard[Versioned[Change]] {
-  Next(Versioned { version, value: change })
+/// The list page with `notes`.
+fn opened(notes: Array[NoteView], search: String) -> Visit {
+  pretend_api(notes) { visit.open(app.app()).type_into("Search", search) }
 }
 
-/// The list page with `notes`, which the pretend service lists at version 0.
-fn opened(notes: Array[NoteView], query: String) -> Visit {
-  pretend_api(notes) {
-    let page = visit.open(app.app(), "/")
-    if query.is_empty() { page } else { page.type_into("Search", query) }
-  }
-}
-
-/// `page` after it heard `heard`, with the pretend service still holding `notes`.
-fn hearing(page: Visit, notes: Array[NoteView], heard: Heard[Versioned[Change]]) -> Visit {
-  pretend_api(notes) { page.hear(app.changes(), heard) }
-}
-
-test "the page listens to the changes, and loads the list and the stats when the stream opens" {
-  let page = opened([note(1, "A")], "")
-  assert(page.listening().map(fn(request) call_of(Some(request))) == [NotesCall.Changes])
-  let reopened = hearing(page, [note(2, "B"), note(1, "A")], Opened)
-  assert(titles(reopened) == ["B", "A"])
-  assert(reopened.shows("2 notes"))
+/// `page` after it heard `change`, with a pretend service that has `notes`.
+fn hearing(page: Visit, notes: Array[NoteView], change: Change) -> Visit {
+  pretend_api(notes) { page.hears(app.news(), change) }
 }
 
 test "without a search, a new note goes to the top and a changed one stays in its place" {
-  let page = opened([note(2, "B"), note(1, "A")], "")
   let stats = Stats { notes: 3, requests: 9 }
-  let added = hearing(page, [], at(1, Put { note: note(3, "C"), stats }))
+  let page = opened([note(2, "B"), note(1, "A")], "")
+  let added = hearing(page, [], Put { note: note(3, "C"), stats })
   assert(titles(added) == ["C", "B", "A"])
   assert(added.shows("3 notes, 9 requests since the service started"))
-  let changed = hearing(added, [], at(2, Put { note: note(2, "B2"), stats }))
+  let changed = hearing(added, [], Put { note: note(2, "B2"), stats })
   assert(titles(changed) == ["C", "B2", "A"])
-  // A change that the list has already is not applied again.
-  let again = hearing(changed, [], at(1, Put { note: note(3, "C"), stats }))
-  assert(titles(again) == ["C", "B2", "A"])
 }
 
 test "a note that is gone leaves the list, also during a search" {
   let stats = Stats { notes: 1, requests: 9 }
-  let all = hearing(
-    opened([note(2, "B"), note(1, "A")], ""),
-    [],
-    at(1, Gone { id: 2, stats }),
-  )
+  let all = opened([note(2, "B"), note(1, "A")], "") |> hearing([], Gone { id: 2, stats })
   assert(titles(all) == ["A"] && all.shows("1 note, 9 requests"))
-  let found = hearing(opened([note(2, "B")], "B"), [], at(1, Gone { id: 2, stats }))
+  let found = opened([note(2, "B")], "B") |> hearing([], Gone { id: 2, stats })
   assert(found.shows("No note contains \"B\"."))
 }
 
 test "during a search, a new or changed note loads the list for the search again" {
-  let page = opened([note(1, "Tea")], "Tea")
   let stats = Stats { notes: 2, requests: 9 }
+  let page = opened([note(1, "Tea")], "Tea")
   let both = [note(2, "Tea cake"), note(1, "Tea")]
-  let searched = hearing(page, both, at(1, Put { note: note(2, "Tea cake"), stats }))
-  assert(titles(searched) == ["Tea cake", "Tea"])
-
   assert(
-    searched
-      .changes()
-      .last()
-      .unwrap_or("")
-      .starts_with("loaded /#1: [{\"id\":2"),
+    titles(hearing(page, both, Put { note: note(2, "Tea cake"), stats })) == ["Tea cake", "Tea"],
   )
 }
 
-test "a stream that breaks pauses the updates, says why, and listens again later" {
-  let page = opened([], "")
-  let broken = hearing(page, [], Lost(Unreachable("`/api/notes/changes`: refused")))
-  assert(
-    broken.shows("The notes service cannot be reached (`/api/notes/changes`: refused). Live updates start again in a moment."),
-  )
-  assert(broken.listening().is_empty())
-  let listening = pretend_api([]) { broken.listen_again(app.changes()) }
-  assert(listening.listening().len() == 1 && !listening.shows("Live updates"))
-  let ended = hearing(page, [], Ended)
-  assert(ended.shows("The notes service ended the live updates. Live updates start again"))
+test "a stream that ends pauses the updates, and later the page loads what it missed" {
+  pretend_api([note(1, "A")]) {
+    let page = visit.open(app.app())
+    for lost in [
+      page.hears_end(app.news()),
+      page.hears_end(app.news(), problem: Some(Unreachable("refused"))),
+    ] {
+      assert(lost.shows("Live updates start again in a moment.") && titles(lost) == ["A"])
+      let again = lost.wait(Duration.minutes(1))
+      assert(!again.shows("Live updates") && titles(again) == ["A"])
+    }
+  }
 }
 
 test "a page of an older version stops listening" {
-  let older: Heard[Versioned[Change]] = Lost(OtherVersion { caller: "2", service: "3" })
-  let stopped = hearing(opened([], ""), [], older)
-  assert(stopped.shows("The notes service was updated. Load the page again to use it."))
-  assert(stopped.listening().is_empty() && stopped.current.streams.len() == 1)
-}
-
-test "what the stream sends is read as the changes of the API" {
-  let stream = data.stream(app.changes())
-  let gone = Change.Gone { id: 2, stats: Stats { notes: 0, requests: 1 } }
-  let change = Versioned { version: 4, value: gone }
-  let heard = (stream.heard)(Data(json.encode(change)))
-  assert(heard == Next(Versioned { version: 4, value: change.value.encode() }))
-
-  let down = HttpError {
-    url: "/api/notes/changes",
-    problem: NoAnswer("refused"),
-    repeatable: false,
-  }
-
-  assert(match (stream.heard)(Broken(down)) {
-    Lost(Unreachable(_)) => true
-    _ => false
-  })
+  let older = Some(CallProblem.OtherVersion { caller: "2", service: "3" })
+  let stopped = pretend_api([]) { visit.open(app.app()).hears_end(app.news(), problem: older) }
+  assert(stopped.shows("The service was updated. Load the page again."))
 }

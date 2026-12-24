@@ -208,7 +208,7 @@ impl<'program> Context<'program> {
         self.effect_item(names::HTTP)
     }
 
-    /// The standard effect `Browser` from `std/page/browser`, if loaded (PRG-90).
+    /// The standard effect `Browser` from `std/web/page/browser`, if loaded (PRG-200).
     #[must_use]
     pub fn browser_effect(&self) -> Option<ItemId> {
         self.effect_item(names::BROWSER)

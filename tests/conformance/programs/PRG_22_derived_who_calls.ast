@@ -75,5 +75,5 @@ test "a denied call is answered 403 with the reason, and its operation does not 
   let response = in_memory { route(remote.request(api(), "", Add { title: "tea" })) }
   assert(response.status == 403)
   assert(String.from_bytes(response.body) == Some("{\"problem\":\"sign in to add notes\"}"))
-  assert("${CallProblem.Denied("sign in")}" == "the service refused the call: sign in")
+  assert("${CallProblem.Denied("sign in")}" == "sign in")
 }

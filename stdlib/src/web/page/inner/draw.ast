@@ -1,0 +1,362 @@
+/// One draw of a page: the elements that its functions say, and what else they ask for.
+
+import std/web/page/inner/effects with
+  Action, Attribute, Drawing, LinkTarget, Question, attribute_of, wanted_of
+import std/web/page/inner/tree with Html
+
+/// What a draw gave.
+pub(pkg) type Drawn = {
+  nodes: Array[Html],
+  title: Option[String],
+
+  /// Whether the page said that there is no such page.
+  is_missing: Bool,
+  loads: Array[Question],
+
+  /// Code that runs once its part is there.
+  appears: Array[Appears],
+
+  /// The places of the states and loads.
+  places: Set[String],
+
+  /// The texts of the first value of each state that is kept outside of the page, by place.
+  named: Map[String, Array[String]],
+
+  /// The keys of the code whose failure is on the page.
+  failed: Array[String],
+}
+
+pub(pkg) type Appears = { place: String, run: fn() -> Unit does Action }
+
+/// What a draw needs to know of the page.
+pub(pkg) type Around = {
+  /// The path of the address, where every place begins.
+  path: String,
+
+  /// The parts of the address that the pattern of its route names.
+  parts: Array[(String, String)],
+  target: fn(String) -> LinkTarget,
+
+  /// The keys of the events whose code runs.
+  running: Array[String],
+
+  /// Why the code with a key failed when it ran last.
+  failures: Map[String, String],
+}
+
+/// An element that is open.
+type Open = {
+  name: String,
+  key: Option[String],
+  row: Option[String],
+  attributes: Array[Attribute],
+  children: Array[Html],
+}
+
+/// The page, or the item of a list that is drawn. The elements at the top of an item get its key.
+type Part = {
+  place: String,
+
+  /// The key of the item, or `None` for the page.
+  key: Option[String],
+
+  /// How many elements are around it, and how many it has at its top so far.
+  depth: usize,
+  count: i32,
+
+  /// Where in the code its states, lists, and buttons are written, and how often each was drawn.
+  drawn: Array[(String, i32)],
+}
+
+/// A draft that was drawn. `is_told` means that the page says what is wrong with the whole of it.
+type DraftSeen = {
+  place: String,
+  reasons: Array[(String, String)],
+  other: Option[String],
+  is_told: Bool,
+}
+
+fn opened(name: String, class: String, id: String) -> Open {
+  let class = if class.is_empty() {
+    []
+  } else {
+    [Attribute.Property { name: "class", value: class }]
+  }
+
+  let attributes = if id.is_empty() {
+    class
+  } else {
+    class.push(Attribute.Property { name: "id", value: id })
+  }
+
+  Open { name, key: None, row: None, attributes, children: [] }
+}
+
+fn closed(open: Open) -> Html {
+  let { name, key, row, attributes, children } = open
+  Element { name, key, row, attributes, children }
+}
+
+/// Whether an element can have only one of the two.
+fn is_same(one: Attribute, other: Attribute) -> Bool {
+  match (one, other) {
+    (Property { name, .. }, Property { name: second, .. }) => name == second
+    (OnKey { key, .. }, OnKey { key: second, .. }) => key == second
+    (OnClick(_), OnClick(_)) | (OnInput(_), OnInput(_)) | (OnCheck(_), OnCheck(_)) | (
+      OnFiles(_),
+      OnFiles(_),
+    ) | (OnSubmit(_), OnSubmit(_)) | (OnLeave(_), OnLeave(_)) | (OnClose(_), OnClose(_)) => true
+    _ => false
+  }
+}
+
+fn named(attribute: Attribute) -> String {
+  match attribute {
+    Property { name, .. } => "the attribute `${name}`"
+    OnKey { key, .. } => "`on_key(\"${key}\")`"
+    OnClick(_) => "`on_click`"
+    OnInput(_) => "`on_input`"
+    OnCheck(_) => "`on_check`"
+    _ => "one event"
+  }
+}
+
+/// The attributes of the element `name` with `attribute`. Classes add up, and everything else is
+/// there once.
+fn with_attribute(
+  name: String,
+  attributes: Array[Attribute],
+  attribute: Attribute,
+) -> Array[Attribute] {
+  match (attributes.position(fn(other) is_same(other, attribute)), attribute) {
+    (None, _) => attributes.push(attribute)
+    (Some(at), Property { name: "class", value }) => match attributes[at] {
+      Property { value: before, .. } => {
+        attributes.set(at, Attribute.Property { name: "class", value: "${before} ${value}" })
+      }
+      _ => attributes
+    }
+    (Some(_), _) => panic("`${name}` has ${named(attribute)} twice")
+  }
+}
+
+/// How often the code at `at` was drawn in `part` before, and the part after once more.
+fn again(part: Part, at: String) -> (i32, Part) {
+  match part.drawn.position(fn(one) one.0 == at) {
+    Some(position) => {
+      let count = part.drawn[position].1
+      (
+        count,
+        { part with drawn: part.drawn.set(position, (at, count + 1)) },
+      )
+    }
+    None => (0, { part with drawn: part.drawn.push((at, 1)) })
+  }
+}
+
+/// Runs `body`, the functions of a page, as one draw.
+pub(pkg) fn drawn[E](around: Around, body: fn() -> Unit does (Drawing, E)) -> Drawn does E {
+  let mut stack: Array[Open] = []
+  let mut open = opened("", "", "")
+  let mut parts: Array[Part] = []
+  let mut part = Part { place: around.path, key: None, depth: 0, count: 0, drawn: [] }
+  let mut places: Set[String] = Set.new()
+  let mut drafts: Array[DraftSeen] = []
+  let mut fields: Array[(String, String)] = []
+  let mut names = 0
+  let mut failed: Array[String] = []
+  let mut title: Option[String] = None
+  let mut loads: Array[Question] = []
+  let mut appears: Array[Appears] = []
+  let mut first: Map[String, Array[String]] = Map.new()
+
+  let is_missing = handle {
+    body()
+    false
+  } {
+    Drawing.open(name, class, id) => {
+      let is_item = part.key.is_some() && part.depth == stack.len()
+      stack = stack.push(open)
+      open = opened(name, class, id)
+
+      if is_item {
+        let key = if part.count == 0 {
+          part.place
+        } else {
+          "${part.place}#${part.count}"
+        }
+        open = { open with key: Some(key), row: part.key }
+        part = { part with count: part.count + 1 }
+      }
+
+      resume(())
+    }
+
+    Drawing.close() => {
+      let done = closed(open)
+      if tree.is_void(open.name) && !open.children.is_empty() {
+        panic("`${open.name}` cannot have anything in it")
+      }
+      let last = stack.len() - 1
+      open = stack[last]
+      stack = stack.take(last)
+      open = { open with children: open.children.push(done) }
+      resume(())
+    }
+
+    Drawing.write(content) => {
+      // A server writes two texts in a row as one, so the page has one as well.
+      if !content.is_empty() {
+        open = { open with children: with_text(open.children, content) }
+      }
+      resume(())
+    }
+
+    Drawing.add(detail) => {
+      if stack.is_empty() {
+        panic("${named(attribute_of(detail))} is not inside of an element")
+      }
+      let attribute = attribute_of(detail)
+      open = { open with attributes: with_attribute(open.name, open.attributes, attribute) }
+      resume(())
+    }
+
+    Drawing.list(at, keys) => {
+      if keys.len() > 1 && Set.from_array(keys).len() < keys.len() {
+        let twice = keys.enumerate().find(fn(entry) keys.take(entry.0).contains(entry.1))
+        panic("two items of the list at ${at} have the key `${twice.map(fn(entry) entry.1).unwrap_or("")}`: each item needs one of its own")
+      }
+
+      let (count, after) = again(part, at)
+      part = after
+
+      resume(if count == 0 {
+        "${part.place}@${at}"
+      } else {
+        "${part.place}@${at}#${count}"
+      })
+    }
+
+    Drawing.enter(place, key) => {
+      parts = parts.push(part)
+      // A key can have any text, so its length says where it ends.
+      part = Part {
+        place: "${place}/${key.byte_len()}:${key}",
+        key: Some(key),
+        depth: stack.len(),
+        count: 0,
+        drawn: [],
+      }
+      resume(())
+    }
+
+    Drawing.leave() => {
+      let last = parts.len() - 1
+      part = parts[last]
+      parts = parts.take(last)
+      resume(())
+    }
+
+    Drawing.place(at) => {
+      let (count, after) = again(part, at)
+      if count > 0 {
+        panic("the code at ${at} made two states or loads in one place: draw the items of a list with `each`, and what a function draws twice inside of `keyed`, so that each has its own")
+      }
+      part = after
+      let place = "${part.place}@${at}"
+      places = places.insert(place)
+      resume(place)
+    }
+
+    Drawing.code(at) => {
+      // A function with a button can be called several times in one part.
+      let (count, after) = again(part, at)
+      part = after
+      let place = "${part.place}@${at}"
+      let key = if count == 0 { place } else { "${place}#${count}" }
+      let problem = around.failures.get(key)
+      if problem.is_some() { failed = failed.push(key) }
+      resume((key, around.running.contains(key), problem))
+    }
+
+    Drawing.name_element() => {
+      names += 1
+      resume("a${names}")
+    }
+
+    Drawing.part_of_address(name) => {
+      resume(around.parts.find(fn(part) part.0 == name).map(fn(part) part.1))
+    }
+
+    Drawing.target(address) => resume((around.target)(address))
+
+    Drawing.tell(wish) => {
+      match wanted_of(wish) {
+        Asks(question) => loads = loads.push(question)
+        Appear { place, run } => appears = appears.push(Appears { place, run })
+        Title(content) => title = Some(content)
+
+        Named { place, first: texts } => {
+          if first.get(place).unwrap_or(texts) != texts {
+            panic("the state `${place}` has two first values on this page: give it one, or two names")
+          }
+          first = first.insert(place, texts)
+        }
+
+        Drafted { place, reasons, other } => {
+          drafts = drafts.push(DraftSeen { place, reasons, other, is_told: false })
+        }
+
+        DraftField { place, name } => fields = fields.push((place, name))
+
+        DraftProblem(place) => {
+          drafts = drafts.map(fn(draft) if draft.place == place {
+            { draft with is_told: true }
+          } else {
+            draft
+          })
+        }
+      }
+
+      resume(())
+    }
+
+    Drawing.count_draft_fields() => resume(fields.len())
+
+    Drawing.unsaid(from) => {
+      let drawn = fields.skip(from)
+      let here = drafts.filter(fn(draft) drawn.any(fn(field) field.0 == draft.place))
+      resume(here.flat_map(fn(draft) unsaid(draft, fields)))
+    }
+
+    Drawing.no_page() => true
+  }
+
+  Drawn {
+    nodes: open.children,
+    title,
+    is_missing,
+    loads,
+    appears,
+    places,
+    named: first,
+    failed,
+  }
+}
+
+fn with_text(children: Array[Html], content: String) -> Array[Html] {
+  match children.last() {
+    Some(Text(before)) => children.take(children.len() - 1).push(Html.Text("${before}${content}"))
+    _ => children.push(Html.Text(content))
+  }
+}
+
+/// What a person has to know about a draft and none of `fields` shows.
+fn unsaid(draft: DraftSeen, fields: Array[(String, String)]) -> Array[String] {
+  let hidden = draft.reasons.filter(fn(reason) !fields.contains((draft.place, reason.0)))
+  let reasons = hidden.map(fn(reason) "${reason.0}: ${reason.1}")
+  match draft.other {
+    Some(reason) if !draft.is_told => reasons.push(reason)
+    _ => reasons
+  }
+}

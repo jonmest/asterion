@@ -8,7 +8,7 @@ use crate::files::folder;
 use crate::files::packages::dev::{board, helpers};
 use crate::files::system::web_server::notes_page;
 
-// [PRG-91], [PRG-92], [PRG-94], [PKG-22]
+// [PRG-94], [PRG-204], [PRG-205], [PRG-208], [PRG-209], [PRG-210], [PRG-212], [PKG-22]
 #[test]
 fn a_page_is_used_with_a_keyboard_in_a_browser() {
     let Some(chrome) = notes_page::chrome() else {

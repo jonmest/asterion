@@ -5,6 +5,8 @@ use asterion_core::{
 };
 use asterion_span::{ItemId, UnorderedMap, UnorderedSet};
 
+use crate::keys;
+
 /// What a function needs to know about one of its type parameters.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum Need {
@@ -20,6 +22,22 @@ pub(crate) struct Hidden {
     /// The position of the type parameter.
     pub(crate) position: usize,
     pub(crate) need: Need,
+}
+
+impl Hidden {
+    /// The name of the parameter, if the type parameters of the function have these names.
+    pub(crate) fn parameter(self, names: &[String]) -> Option<String> {
+        let name = names.get(self.position)?;
+        Some(match self.need {
+            Need::Text => keys::parameter(name),
+            Need::Mark => mark(name),
+        })
+    }
+}
+
+/// The variable with the mark of a type parameter.
+pub(crate) fn mark(name: &str) -> String {
+    format!("${name}$mark")
 }
 
 /// An operation of an effect.

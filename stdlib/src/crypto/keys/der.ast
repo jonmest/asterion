@@ -1,10 +1,7 @@
 /// DER, in which the files of keys are written: pieces that have a tag, a length, and a content.
 
 import std/crypto/keys/kind with KeyKind
-
-extern "intrinsic" {
-  fn crypto_hide(bytes: local Array[u8]) -> Array[u8] does ()
-}
+import std/crypto/sealing
 
 /// The tags of the pieces that keys consist of.
 pub(pkg) let number_tag: u8 = 2
@@ -60,8 +57,13 @@ fn read_items(bytes: local Array[u8]) -> Array[Item] does Fail[Unit] {
     if more != length_after(length) { Fail.raise(()) }
 
     // A piece can be a private key.
-    let content = crypto_hide(part_of(bytes, start, length)?)
-    items = items.push(Item { tag, content, whole: crypto_hide(bytes.slice(at, start + length)) })
+    let content = sealing.hidden(part_of(bytes, start, length)?)
+    items = items.push(Item {
+      tag,
+      content,
+      whole: sealing.hidden(bytes.slice(at, start + length)),
+    })
+
     at = start + length
   }
 
@@ -97,7 +99,7 @@ pub(pkg) fn item(tag: u8, content: local Array[u8]) -> Array[u8] {
     2 => [tag, 130, low(length / 256), low(length)]
     _ => [tag, 131, low(length / 65536), low(length / 256), low(length)]
   }
-  crypto_hide(start.concat(content))
+  sealing.hidden(start.concat(content))
 }
 
 /// A number that is not negative, from its bytes, the first one first.
