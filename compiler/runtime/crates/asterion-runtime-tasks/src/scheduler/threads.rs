@@ -107,10 +107,10 @@ pub(crate) fn after(action: After) {
         After::Timer {
             scheduler,
             key,
-            millis,
+            micros,
         } => {
             tokio().spawn(async move {
-                time::sleep(Duration::from_millis(millis)).await;
+                time::sleep(Duration::from_micros(micros)).await;
                 with(|world| {
                     let now = time(world, scheduler).max(key.due);
                     fire(world, scheduler, now);

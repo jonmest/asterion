@@ -180,7 +180,13 @@ pub fn around_all[X: Display, Y: Display, Z: Display, E, F](
 /// The route for what no other one answers.
 pub(pkg) fn for_the_rest[E]() -> Route[E] {
   let answer = fn(request: Request) on_its_own(request)
-  Route { method: None, steps: None, most_bytes: None, is_streamed: true, answer }
+  Route {
+    method: None,
+    steps: None,
+    most_bytes: None,
+    is_streamed: true,
+    answer,
+  }
 }
 
 /// The function of a route: `answer`, whose refusals are answers and whose other failures are texts.
@@ -237,11 +243,12 @@ pub(pkg) fn chosen[E](routes: Array[Route[E]], request: Request) -> Chosen[E] {
 
     let is_better = match best {
       None => true
-      Some((other, before, _)) => steps.says_more(before)
-        || !before.says_more(steps)
+      Some((other, before, _)) => steps.says_more(before) ||
+        !before.says_more(steps)
           && route.method == Some(request.method)
           && other.method != Some(request.method)
     }
+
     if is_better { best = Some((route, steps, params)) }
   }
 
@@ -269,6 +276,7 @@ fn on_its_own(request: Request) -> Response {
   let refused = fn(status: u16, message: String) {
     answer_of(Refusal { status, message, mistakes: [], headers: [] })
   }
+
   match request.params {
     [("allow", allow)] => {
       let header = Header { name: "allow", value: allow }
@@ -279,6 +287,7 @@ fn on_its_own(request: Request) -> Response {
           .with_header("allow", allow)
       }
     }
+
     // A question about the whole server.
     _ if request.method == Options && request.url == "*" =>
       Response { status: 204, headers: [], body: [], url: "" }
@@ -287,15 +296,16 @@ fn on_its_own(request: Request) -> Response {
 }
 
 /// How many bytes of a body the route takes, if it says so.
-pub(pkg) fn limit[E](route: Route[E]) -> Option[usize] { route.most_bytes }
+pub(pkg) fn limit[E](route: Route[E]) -> Option[usize] {
+  route.most_bytes
+}
 
-pub(pkg) fn reads_itself[E](route: Route[E]) -> Bool { route.is_streamed }
+pub(pkg) fn reads_itself[E](route: Route[E]) -> Bool {
+  route.is_streamed
+}
 
 /// Runs the function of the route.
-pub(pkg) fn answered_by[E](
-  route: Route[E],
-  request: Request,
-) -> Response does Fail[RouteError], E {
+pub(pkg) fn answered_by[E](route: Route[E], request: Request) -> Response does Fail[RouteError], E {
   let Route { answer, .. } = route
   answer(request)?
 }

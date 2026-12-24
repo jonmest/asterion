@@ -94,7 +94,10 @@ impl Project<'_> {
                 Err(problems) => found.extend(problems),
             },
             SignatureKind::Impl(_) => match traits::implementation(self, id, signature, context) {
-                Ok(implementation) => program.implementations.push(implementation),
+                Ok(implementation) => {
+                    program.declared.choices.extend(implementation.choice());
+                    program.implementations.push(implementation);
+                }
                 Err(problems) => found.push(problems),
             },
             SignatureKind::Function(_)

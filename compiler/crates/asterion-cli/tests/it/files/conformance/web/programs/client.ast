@@ -1,7 +1,7 @@
 //! The client against servers of this machine: kept connections, a proxy, certificates, and trying again.
 
 import std/async with Async, Channel
-import std/clock with Clock, Duration
+import std/time with Clock, Duration
 import std/net/http with Client, Http, HttpError, HttpServer, Request, Route, Tls
 import std/net/tcp with Connection, Tcp, TcpError
 import std/random with Random

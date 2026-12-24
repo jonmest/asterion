@@ -1,7 +1,7 @@
 //! A service that is tested without a network: its routes, and a client against them.
 
 import std/async with Async
-import std/clock with Duration
+import std/time with Duration
 import std/net/http with Client, Http, HttpError, HttpStream, Request, Response, Route, RouteError
 import std/net/tcp with Connection, Tcp, TcpError
 

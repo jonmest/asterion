@@ -7,6 +7,7 @@ use crate::files::conformance::same;
 
 /// A server, and a client in the same program that prints what it gets.
 const PROGRAM: &str = r#"import std/async with Async
+import std/time with Duration
 import std/files with Files
 import std/net/http with
   Client, Cookie, Http, HttpServer, HttpStream, Refusal, Request, Response, Route
@@ -129,6 +130,7 @@ fn routes_answer_requests_over_a_network() {
 /// A server whose answers are packed, and a client that says what came. The last route breaks off.
 const PACKED: &str = r#"import std/async with Async
 import std/core/stream with Stream
+import std/time with Duration
 import std/files with Files
 import std/net/http with Header, Http, HttpServer, HttpStream, Method, Request, Route
 import std/net/http/around

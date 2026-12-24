@@ -181,7 +181,7 @@ fn gdb_goes_into_functions_that_libraries_call() {
             "42\t    short\n",
             "44\t  let known = ",
             "orders.biggest (items=[\"b\", \"c\", \"a\"],",
-            "orders.biggest (items=[3, 9, 4], start=0)",
+            "orders.biggest (items=[3, 9, 4],",
             "items = [3, 9, 4]\nstart = 0\n",
         ],
     );
@@ -272,7 +272,7 @@ fn ctrl_c_shows_where_the_program_waits_in_gdb() {
     }
     let path = only("debugger_gdb_ctrl_c", &["gdb"]);
     let place = folder::empty("debugger_waits");
-    let source = "import std/async with Async\nimport std/clock with Duration\n\n\
+    let source = "import std/async with Async\nimport std/time with Duration\n\n\
                   fn main() -> Unit does Async {\n  let time = 100\n  \
                   Async.sleep(Duration.seconds(time))\n}\n";
     folder::write(&place.join("src/main.ast"), source);

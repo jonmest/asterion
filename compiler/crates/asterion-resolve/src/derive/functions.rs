@@ -3,7 +3,7 @@
 use asterion_diag::ErrorReported;
 use asterion_span::{ItemId, NodeId};
 use asterion_spec::library::paths::{
-    ARGS, CSV, DATABASE, DATABASE_TYPES, DEBUG, DYNAMO, JSON, PROPERTY,
+    ARGS, DATABASE, DATABASE_TYPES, DEBUG, DYNAMO, ENCODING, PROPERTY,
 };
 
 use super::signature::{self, Derivable};
@@ -37,10 +37,10 @@ impl Lowering<'_> {
                 let ordering = signature::in_prelude(&self.names, "Ordering");
                 (target, self.derived_type(ordering, stated, node))
             }
-            Derivable::Encode => (target, self.library_type(JSON, "Json", place)),
+            Derivable::Encode => (target, self.library_type(ENCODING, "Value", place)),
             Derivable::Decode => {
-                effects = self.failing_as(JSON, "DecodeError", place);
-                (self.library_type(JSON, "Json", place), target)
+                effects = self.failing_as(ENCODING, "DecodeError", place);
+                (self.library_type(ENCODING, "Value", place), target)
             }
             Derivable::FromRow => {
                 effects = self.failing_as(DATABASE, "DatabaseError", place);
@@ -51,14 +51,7 @@ impl Lowering<'_> {
                 (self.library_type(DATABASE_TYPES, "Cell", place), target)
             }
             Derivable::ToPart => (target, self.library_type(DATABASE, "Part", place)),
-            Derivable::FromField => {
-                effects = self.failing_with(text, node);
-                (text, target)
-            }
-            Derivable::FromCsv => {
-                effects = self.failing_as(CSV, "CsvError", place);
-                (self.library_type(CSV, "Row", place), target)
-            }
+            Derivable::Shaped => (target, self.library_type(ENCODING, "Shape", place)),
             Derivable::Arguments => (target, self.reader(place)),
             Derivable::Arbitrary => {
                 effects = self.choosing(node);
@@ -66,7 +59,7 @@ impl Lowering<'_> {
             }
             Derivable::ToAttribute => (target, self.library_type(DYNAMO, "Attribute", place)),
             Derivable::FromAttribute => {
-                effects = self.failing_as(JSON, "DecodeError", place);
+                effects = self.failing_as(ENCODING, "DecodeError", place);
                 (self.library_type(DYNAMO, "Attribute", place), target)
             }
         };
@@ -81,26 +74,6 @@ impl Lowering<'_> {
                 .collect(),
             result,
             effects,
-            finds_effects: false,
-        }
-    }
-
-    /// The signature of `shape` of `Decode`.
-    pub(super) fn shape_function(&mut self, place: Place) -> FunctionSignature {
-        FunctionSignature {
-            parameters: Vec::new(),
-            result: self.library_type(JSON, "Shape", place),
-            effects: Row::default(),
-            finds_effects: false,
-        }
-    }
-
-    /// The signature of `is_text` of `Encode`.
-    pub(super) fn is_text_function(&mut self, place: Place) -> FunctionSignature {
-        FunctionSignature {
-            parameters: Vec::new(),
-            result: self.add_type(TypeRef::Primitive(Primitive::Bool), place.node),
-            effects: Row::default(),
             finds_effects: false,
         }
     }

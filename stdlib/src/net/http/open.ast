@@ -27,6 +27,8 @@ pub(pkg) fn number(open: local HttpOpen) -> i32 { open.number }
 
 pub(pkg) fn status(open: local HttpOpen) -> u16 { open.status }
 
-pub(pkg) fn headers(open: local HttpOpen) -> Array[Header] { open.headers }
+pub(pkg) fn headers(open: local HttpOpen) -> Array[Header] {
+  open.headers
+}
 
 pub(pkg) fn address(open: local HttpOpen) -> String { open.address }

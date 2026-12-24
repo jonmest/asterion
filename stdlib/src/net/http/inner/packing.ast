@@ -1,6 +1,6 @@
 /// Answers in fewer bytes.
 
-import std/compress with Format
+import std/encoding/compress with Format
 import std/net/http/arrival with Arrival, HttpStream
 import std/net/http/headers with Header, kind_of, length_of
 import std/net/http/open with made
@@ -62,7 +62,10 @@ pub(pkg) fn packed[E](
   if response.status == 304 {
     return { response with headers: weakened(response.headers) }
   }
-  if can_shrink(response) && fits(response.body.len()) { return shrunk(response, format) }
+
+  if can_shrink(response) && fits(response.body.len()) {
+    return shrunk(response, format)
+  }
 
   // The head of a file says how long the file is, and not how long its smaller form is.
   let is_head_of_file = request.method == Head && can_shrink(response) && response.body.is_empty()
@@ -93,6 +96,7 @@ fn wanted(request: Request) -> Option[Format] {
 
   let mut best: Option[Format] = None
   let mut most = 0.0
+
   for (format, name) in [(Format.Brotli, "br"), (Format.Zstd, "zstd"), (Format.Gzip, "gzip")] {
     let weight = weights.find(fn(one) one.0 == name).map(fn(one) one.1).unwrap_or(0.0)
     if weight > most {
@@ -100,6 +104,7 @@ fn wanted(request: Request) -> Option[Format] {
       most = weight
     }
   }
+
   best
 }
 
@@ -122,6 +127,7 @@ fn can_shrink(answer: Response) -> Bool {
     "application/x-ndjson",
     "application/wasm",
   ]
+
   let is_text = kind.starts_with("text/") && kind != "text/event-stream" ||
     kind.ends_with("+json") ||
     kind.ends_with("+xml") ||

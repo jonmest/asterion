@@ -34,7 +34,7 @@ pub fn checked_between(low: i32, high: i32) -> Option[i32] does Random {
 /// also: next_float, random
 pub fn float() -> f64 does Random {
   // 53 of the 56 bits, which is what an `f64` holds exactly.
-  (number() / 8).round_to_f64() / 9007199254740992.0
+  (number() / 8).to_f64() / 9007199254740992.0
 }
 
 /// One of the elements, each with the same chance. `None` for an empty array.
@@ -122,6 +122,6 @@ fn mixed(state: u64) -> Array[u8] {
   number = number.bit_xor(number.shift_right(27)).wrapping_mul(10723151780598845931)
   number = number.bit_xor(number.shift_right(31))
   [0, 8, 16, 24, 32, 40, 48, 56].map(fn(place: usize) {
-    number.shift_right(place).bit_and(255).try_to_u8().unwrap_or(0)
+    number.shift_right(place).bit_and(255).to_u8()
   })
 }

@@ -4,9 +4,9 @@
 // answered by the service.
 
 import std/async with Async
-import std/clock with Duration
 import std/net/http with Request, Response
 import std/remote with Api, CallProblem, Caller
+import std/time with Duration
 
 type StockProblem = | TooFew { left: i32 } deriving (Eq, Debug, Codec)
 

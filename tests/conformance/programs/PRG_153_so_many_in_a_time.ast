@@ -2,11 +2,11 @@
 
 import std/async with Async
 import std/async/rate with Rate, TooMany
-import std/clock with Clock, Duration, Time
 import std/property with forall
 import std/testing with assert_panics
+import std/time with Clock, Duration, Time
 
-fn millis() -> i64 does Clock { Clock.elapsed_nanos() / 1000000 }
+fn millis() -> i64 does Clock { Clock.elapsed().to_millis() }
 
 /// Runs `body` where the clock of the system goes back by a day at each look, and the one for
 /// measuring goes on.
@@ -18,7 +18,8 @@ fn set_back[T](body: fn() -> T does (Async, Clock)) -> T {
         day += 1
         resume(Time.from_unix_millis(1767225600000 - day * 86400000))
       }
-      Clock.elapsed_nanos() => resume(Clock.elapsed_nanos())
+      Clock.elapsed() => resume(Clock.elapsed())
+      Clock.zone() => resume(Clock.zone())
     }
   }
 }

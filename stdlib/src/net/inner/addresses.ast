@@ -63,7 +63,9 @@ fn four_numbers(text: String) -> Option[(u16, u16)] {
     let is_number = part.byte_len() <= 3
       && !part.is_empty()
       && part.to_bytes().all(fn(byte) byte >= 48 && byte <= 57)
-    if !is_number || part.byte_len() > 1 && part.starts_with("0") { return None }
+    if !is_number || part.byte_len() > 1 && part.starts_with("0") {
+      return None
+    }
     let Ok(number) = u16.parse(part) else { return None }
     if number > 255 { return None }
     numbers = numbers.push(number)

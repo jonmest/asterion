@@ -217,8 +217,7 @@ fn a_new_import_of_an_index_comes_before_what_it_passes_on() {
     let changed = chosen(&world, "Clock");
     let index = changed.module("data", "yaml/lib");
     assert!(
-        index
-            .starts_with("import std/clock with Clock\n\n/// Reading\npub import yaml/parser with"),
+        index.starts_with("import std/time with Clock\n\n/// Reading\npub import yaml/parser with"),
         "{index}"
     );
     // The names that an index can pass on are offered as for every import.

@@ -1,13 +1,14 @@
 /// An object storage in memory, for tests: `with memory.keep` handles `Objects` of `std/objects`
 /// without a server.
 
-import std/clock with Duration, Time
-import std/crypto/digest with hex, sha256
+import std/crypto/digest with sha256
+import std/encoding/hex
 import std/net/http with Header
 import std/net/urls
 import std/objects with
   About, Condition, Info, Item, Link, Object, ObjectError, Objects, Page, Part, Purpose, Search,
   Upload
+import std/time with Duration, Time
 
 type Stored = { info: Info, bytes: Array[u8] }
 
@@ -23,7 +24,7 @@ pub fn keep[T, E](body: fn() -> T does (Objects, E)) -> T does E {
   let mut count: i64 = 0
 
   let store = fn(key: String, bytes: Array[u8], about: About, has_digest: Bool) {
-    let digest = hex(sha256(bytes))
+    let digest = hex.encode(sha256(bytes))
     let changed = Time.from_unix_millis(1767225600000 + count * 1000)
     count += 1
 
@@ -100,7 +101,7 @@ pub fn keep[T, E](body: fn() -> T does (Objects, E)) -> T does E {
     Objects.add(upload, number, bytes) => resume(match begun.get(upload.id) {
       None => Err(unknown(upload))
       Some(found) => {
-        let version = hex(sha256(bytes)).take(32)
+        let version = hex.encode(sha256(bytes)).take(32)
         let part = Part { number, version, size: bytes.len().to_u64() }
         let parts = found.parts.insert(number, (part, bytes))
         begun = begun.insert(upload.id, { found with parts: parts })
@@ -169,7 +170,7 @@ fn refused(stored: local Map[String, Stored], key: String, only: Condition) -> O
 fn link(purpose: Purpose, lasting: Duration) -> Link {
   let url = fn(key: String, query: Array[(String, String)]) {
     let path = key.split("/").map(fn(segment) urls.encode(segment)).join("/")
-    let query = urls.encode_query(query.push(("lasting", "${lasting.to_millis() / 1000}")))
+    let query = urls.encode_query(query.push(("lasting", "${lasting.to_seconds()}")))
     "https://objects.example/${path}?${query}"
   }
 

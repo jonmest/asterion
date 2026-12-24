@@ -9,6 +9,7 @@ pub(pkg) fn encoded(text: local String, stays: fn(u8) -> Bool) -> String {
 
   let digits = "0123456789ABCDEF".to_bytes()
   let mut out: Array[u8] = []
+
   for byte in bytes {
     if stays(byte) {
       out = out.push(byte)
@@ -18,6 +19,7 @@ pub(pkg) fn encoded(text: local String, stays: fn(u8) -> Bool) -> String {
       out = out.push(digits[(byte % 16).to_usize()])
     }
   }
+
   String.from_bytes(out).unwrap_or("")
 }
 
@@ -34,9 +36,11 @@ pub(pkg) fn decoded(text: local String, plus: u8) -> String {
 pub(pkg) fn decoded_bytes(bytes: Array[u8], plus: u8) -> Array[u8] {
   let mut out: Array[u8] = []
   let mut at = 0
+
   while at < bytes.len() {
     let byte = bytes[at]
     at += 1
+
     if byte == 43 {
       out = out.push(plus)
     } else if byte == 37 && at + 1 < bytes.len() {
@@ -51,6 +55,7 @@ pub(pkg) fn decoded_bytes(bytes: Array[u8], plus: u8) -> Array[u8] {
       out = out.push(byte)
     }
   }
+
   out
 }
 

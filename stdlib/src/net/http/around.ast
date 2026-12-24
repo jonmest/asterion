@@ -2,8 +2,7 @@
 ///
 /// ```ml
 /// import std/async with Async
-/// import std/clock with Clock
-/// import std/duration
+/// import std/time with Clock
 /// import std/log with Log
 /// import std/net/http with HttpStream, Route
 /// import std/net/http/around
@@ -25,16 +24,15 @@
 
 import std/async with Async
 import std/async/rate with Rate, TooMany
-import std/clock with Clock, Duration
-import std/crypto
 import std/crypto/digest
-import std/duration as lengths with duration
+import std/encoding/base64
 import std/net/http with Header, HttpStream, Method, Refusal, Request, Response
 import std/net/http/inner/conditions with is_known, of_no_body
-import std/net/http/inner/packing
 import std/net/http/inner/origins with is_from_another_site
+import std/net/http/inner/packing
 import std/net/http/refusals with answer_of
 import std/net/http/streaming with adding_headers
+import std/time with Clock, Duration, duration
 
 /// Lets the pages of other sites read the answers, and answers the question that browsers ask before a request
 /// (CORS). A request from elsewhere goes on without this, so its browser keeps the answer from the page. It
@@ -60,6 +58,7 @@ pub fn cors[E](
   }
 
   let origin = request.header("origin").unwrap_or("")
+
   // Caches must not give the answer for one site to another one.
   let vary = Header { name: "vary", value: "origin" }
   if origin.is_empty() || !is_every && !origins.contains(origin) {
@@ -68,23 +67,35 @@ pub fn cors[E](
 
   let allow = fn(name: String, value: String) Header { name: "access-control-${name}", value }
   let mut always = [vary, allow("allow-origin", if is_every { "*" } else { origin })]
-  if cookies { always = always.push(allow("allow-credentials", "true")) }
+
+  if cookies {
+    always = always.push(allow("allow-credentials", "true"))
+  }
 
   if request.method == Options && request.header("access-control-request-method").is_some() {
     let every: Array[Method] = [Get, Head, Post, Put, Patch, Delete]
     let methods = if methods.is_empty() { every } else { methods }
-    let headers = if headers.is_empty() { ["content-type", "authorization"] } else { headers }
+
+    let headers = if headers.is_empty() {
+      ["content-type", "authorization"]
+    } else {
+      headers
+    }
+
     let answer = http.empty()
     return { answer with
       headers: always.concat([
         allow("allow-methods", methods.map(fn(method) "${method}").join(", ")),
         allow("allow-headers", headers.join(", ")),
-        allow("max-age", "${lives.to_millis() / 1000}"),
+        allow("max-age", "${lives.to_seconds()}"),
       ]),
     }
   }
 
-  if !shown.is_empty() { always = always.push(allow("expose-headers", shown.join(", "))) }
+  if !shown.is_empty() {
+    always = always.push(allow("expose-headers", shown.join(", ")))
+  }
+
   adding_headers(always, body)
 }
 
@@ -156,21 +167,32 @@ pub fn cached[E](
   let is_whole = !response.body.is_empty() && response.header("cache-control") == None
   if !is_read || !is_whole || response.status != 200 { return response }
 
-  let is_personal =
-    request.header("cookie") != None ||
-      request.header("authorization") != None ||
-      response.header("set-cookie") != None
+  let is_personal = request.header("cookie") != None ||
+    request.header("authorization") != None ||
+    response.header("set-cookie") != None
+
   let whose = if is_personal { "private" } else { "public" }
-  let seconds = lives.to_millis() / 1000
-  let rule = if seconds == 0 { "${whose}, no-cache" } else { "${whose}, max-age=${seconds}" }
+  let seconds = lives.to_seconds()
+
+  let rule = if seconds == 0 {
+    "${whose}, no-cache"
+  } else {
+    "${whose}, max-age=${seconds}"
+  }
+
   let tag = response.header("etag").unwrap_or_else(fn() {
     let short = digest.sha256(response.body).take(16)
-    "\"${crypto.base64(short).replace("=", "")}\""
+    "\"${base64.encode(short).replace("=", "")}\""
   })
 
   let response = response.with_header("cache-control", rule).with_header("etag", tag)
   if !is_known(request, tag, None) { return response }
-  { response with status: 304, headers: of_no_body(response.headers), body: [] }
+
+  { response with
+    status: 304,
+    headers: of_no_body(response.headers),
+    body: [],
+  }
 }
 
 /// Refuses more requests for `key` than `rate` allows, with status 429 and the header `retry-after`. The key says who
@@ -200,7 +222,7 @@ pub fn basic_auth[E](
   let given = request.header("authorization").and_then(fn(text) text.split_once(" "))
   let both = given
     .filter(fn(parts) parts.0.to_lower() == "basic")
-    .and_then(fn(parts) crypto.from_base64(parts.1.trim()))
+    .and_then(fn(parts) base64.decode(parts.1.trim()))
     .and_then(String.from_bytes)
     .and_then(fn(text) text.split_once(":"))
 
@@ -208,9 +230,14 @@ pub fn basic_auth[E](
     Some((name, password)) => check(name, password)
     None => false
   }
+
   if !is_right {
     let refusal = http.refusal(401, "a name and a password are needed")
-    Fail.raise(refusal.with_header("www-authenticate", "Basic realm=\"sign in\", charset=\"UTF-8\""))
+    Fail.raise(refusal.with_header(
+      "www-authenticate",
+      "Basic realm=\"sign in\", charset=\"UTF-8\"",
+    ))
   }
+
   body()?
 }

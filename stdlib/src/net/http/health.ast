@@ -25,7 +25,9 @@ pub fn routes[X, E](check: kept fn() -> Unit does (Fail[X], E)) -> Array[Route[E
     Route.get("/health/live", fn(_) no_store("alive")),
     Route.get("/health/ready", fn(_) {
       let checked: Result[Unit, X] = check()
-      if checked.is_ok() { no_store("ready") } else {
+      if checked.is_ok() {
+        no_store("ready")
+      } else {
         let refusal = http.refusal(503, "the service is not ready")
         Fail.raise(refusal.with_header("cache-control", "no-store"))
       }

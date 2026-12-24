@@ -1,5 +1,5 @@
 import std/async with Async
-import std/clock with Duration
+import std/time with Duration
 
 // A task that gives nothing needs no `let _ =`, and its failure is that of the scope.
 

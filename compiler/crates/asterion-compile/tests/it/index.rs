@@ -104,7 +104,7 @@ fn names_have_types_and_declarations() {
         compilation.diagnostics
     );
     let at = |needle, offset| at(&compilation, "main.ast", needle, offset);
-    assert_eq!(at("let total", 5), "total: Option[f64] @ main.ast:5");
+    assert_eq!(at("let total", 5), "total: f64 @ main.ast:5");
     assert_eq!(
         at("map(area)", 5),
         "fn(Shape) -> f64 => pub fn area(shape: Shape) -> f64 (The area of a shape.) @ shapes.ast:7"

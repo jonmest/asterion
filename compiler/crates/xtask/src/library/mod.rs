@@ -28,7 +28,7 @@ const HEADER: &str = "\
 
 /// The folders of the library in their order. A module only needs those that come before its own.
 const FOLDERS: [&str; 13] = [
-    "core", "time", "text", "encoding", "async", "system", "crypto", "observe", "net", "database",
+    "core", "time", "text", "async", "encoding", "system", "crypto", "observe", "net", "database",
     "web", "cloud", "testing",
 ];
 

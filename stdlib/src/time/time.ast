@@ -1,0 +1,234 @@
+/// The type `Time` of `std/time`.
+
+import std/time/calendar with floor_div
+import std/time/duration with Duration
+import std/time/error with TimeError, TimeProblem
+import std/time/http_date
+import std/time/pattern with Pattern, Shown
+import std/time/pattern_reading
+import std/time/reading
+import std/time/zone with AtChange, Zone, later
+
+/// A moment, counted in microseconds from the start of 1970 in UTC, up to 292,277 years before and
+/// after it. It has no hour and no date: these depend on the zone, as in `time.to_local(zone).time`.
+/// also: Instant, Timestamp, DateTime
+///
+/// ```ml
+/// import std/time with Time, duration
+///
+/// let start = Time.parse("2027-01-31T09:30:00+01:00")?
+/// assert("${start.plus(duration"90m")}" == "2027-01-31T10:00:00.000000Z")
+/// ```
+pub(pkg) opaque type Time = i64 deriving (Eq, Ord)
+
+/// The moment in a text of the program, such as `time"2027-01-31T08:30:00Z"`. The compiler checks it, so
+/// it cannot fail. `Time.parse` reads a moment from outside.
+///
+/// ```ml
+/// import std/time with Time
+///
+/// /// The import of the module brings the tag, because both have the same name.
+/// fn is_open(now: Time, end: Time = time"2027-02-01T00:00:00+01:00") -> Bool { now < end }
+///
+/// assert(is_open(time"2027-01-31T22:59:59Z") && !is_open(time"2027-01-31T23:00:00Z"))
+/// ```
+pub(pkg) fn time(text: Array[String], _values: Array[Never]) -> Time {
+  parse(text.join("")).expect("the text is a time")
+}
+
+/// The microseconds from the start of 1970 in UTC to a moment.
+/// also: epoch_micros
+pub fn to_unix_micros(time: local Time) -> i64 {
+  let Time(micros) = time
+  micros
+}
+
+/// The moment this many microseconds after the start of 1970 in UTC.
+pub fn from_unix_micros(micros: i64) -> Time { Time(micros) }
+
+/// The whole milliseconds from the start of 1970 in UTC to a moment, rounded down.
+/// also: epoch_millis, get_time
+pub fn to_unix_millis(time: local Time) -> i64 {
+  floor_div(time.to_unix_micros(), 1000)
+}
+
+/// The moment this many milliseconds after the start of 1970 in UTC. Panics if it is more than
+/// 292,277 years away; `try_from_unix_millis` is for a number from outside.
+pub fn from_unix_millis(millis: i64) -> Time {
+  try_from_unix_millis(millis).expect("the moment is out of range")
+}
+
+/// `from_unix_millis`, or `None` if the moment is out of range.
+pub fn try_from_unix_millis(millis: i64) -> Option[Time] {
+  millis.try_mul(1000).map(Time)
+}
+
+/// The whole seconds from the start of 1970 in UTC to a moment, rounded down.
+/// also: epoch_seconds, timestamp
+pub fn to_unix_seconds(time: local Time) -> i64 {
+  floor_div(time.to_unix_micros(), 1000000)
+}
+
+/// The moment this many seconds after the start of 1970 in UTC, as in the `exp` of a token. Panics if
+/// it is more than 292,277 years away; `try_from_unix_seconds` is for a number from outside.
+pub fn from_unix_seconds(seconds: i64) -> Time {
+  try_from_unix_seconds(seconds).expect("the moment is out of range")
+}
+
+/// `from_unix_seconds`, or `None` if the moment is out of range.
+pub fn try_from_unix_seconds(seconds: i64) -> Option[Time] {
+  seconds.try_mul(1000000).map(Time)
+}
+
+/// The moment that is `duration` later. Panics if it is out of range; `try_plus` gives `None` instead.
+/// also: add
+pub fn plus(time: local Time, duration: local Duration) -> Time {
+  time.try_plus(duration).expect("the moment is out of range")
+}
+
+/// `plus`, or `None` if the moment is out of range.
+pub fn try_plus(time: local Time, duration: local Duration) -> Option[Time] {
+  time.to_unix_micros().try_add(duration.to_micros()).map(Time)
+}
+
+/// The moment that is `duration` earlier. Panics if it is out of range; `try_minus` gives `None`
+/// instead.
+/// also: subtract, sub
+pub fn minus(time: local Time, duration: local Duration) -> Time {
+  time.try_minus(duration).expect("the moment is out of range")
+}
+
+/// `minus`, or `None` if the moment is out of range.
+pub fn try_minus(time: local Time, duration: local Duration) -> Option[Time] {
+  time.to_unix_micros().try_sub(duration.to_micros()).map(Time)
+}
+
+/// The length of time from `earlier` to `later`, and 0 if `earlier` is the later one.
+///
+/// This is for moments that mean something outside of the program, such as when an order came. How long
+/// some code takes is `Clock.elapsed() - start`, because somebody can set the clock of the machine
+/// meanwhile.
+/// also: duration_since, sub
+pub fn since(later: local Time, earlier: local Time) -> Duration {
+  if earlier >= later { return Duration.zero() }
+  // Two moments at opposite ends are further apart than the longest `Duration`.
+  let micros = later.to_unix_micros().saturating_sub(earlier.to_unix_micros())
+  Duration.micros(micros)
+}
+
+/// The text of a moment in the form of a pattern, as the calendars and clocks of a zone show it.
+/// also: strftime, to_string
+pub fn format(time: local Time, pattern: local Pattern, zone: local Zone) -> String {
+  let offset = zone.offset_seconds(time)
+  let shown = zone.shown_at(time.to_unix_micros())
+  let (days, micros) = (floor_div(shown, 86400000000), shown.modulo(86400000000))
+  pattern.text_of(Shown { days, micros: Some(micros), offset: Some(offset) })
+}
+
+/// Reads a moment in the form of a pattern. If the pattern has `Offset`, the text says itself how far it
+/// is from UTC. Otherwise it is what the clocks of `zone` show, and `at_change` is for an hour that they
+/// show twice or not at all, as in `shown.to_time(zone)`. Panics if the pattern has no year, month, or
+/// day. Parts of the time of day that are not in it are 0.
+/// also: strptime
+///
+/// ```ml
+/// import std/time with Time, Zone, pattern
+///
+/// let form = pattern"${Day}/${Month}/${Year} ${Hour}:${Minute}"
+/// let sent = Time.parse_as("31/01/2027 09:30", form, Zone.parse("Europe/London")?)?
+/// assert("${sent}" == "2027-01-31T09:30:00.000000Z")
+/// ```
+pub fn parse_as(
+  text: String,
+  pattern: local Pattern,
+  zone: local Zone,
+  at_change: AtChange = Usual,
+) -> Time does Fail[TimeError] {
+  let { days, micros, offset } = pattern_reading.read(text, pattern)?
+  let shown = calendar.nearest_moment(days, micros.unwrap_or(0))
+  Time(match offset {
+    Some(seconds) => later(shown, -seconds)
+    None => zone.moment_of(shown, at_change)
+  })
+}
+
+/// The seconds that the clocks of a zone are ahead of UTC at a moment: 3600 in Stockholm in winter, and
+/// -18000 in New York.
+pub(pkg) fn offset_seconds(zone: local Zone, time: local Time) -> i64 {
+  zone.offset_at(time.to_unix_micros())
+}
+
+/// RFC 3339 in UTC with six digits after the seconds, such as `2027-01-31T08:30:00.000000Z`, so the
+/// order of such texts is that of the moments. `Time.parse` reads it.
+impl Display for Time {
+  fn display(self) -> String {
+    let micros = self.to_unix_micros()
+    let day = calendar.date_text(floor_div(micros, 86400000000))
+    let of_day = micros.modulo(86400000000)
+    let fraction = "${of_day % 1000000}".pad_start(6, '0')
+    "${day}T${calendar.clock_text(of_day)}.${fraction}Z"
+  }
+}
+
+/// The same text: the value, and not the name of its type and its number.
+impl Debug for Time {
+  fn debug(self) -> String { "${self}" }
+}
+
+/// Reads a moment in the form of RFC 3339, such as `2027-01-31T08:30:00.25Z` or
+/// `2027-01-31T09:30:00+01:00`. Digits after the microseconds are dropped, and the second 60 is the
+/// first one of the next minute.
+///
+/// ```ml
+/// import std/time with Time
+///
+/// assert(Time.parse("2027-01-31T09:30:00+01:00") == Time.parse("2027-01-31T08:30:00Z"))
+/// assert(Time.parse("2027-01-31T08:30:00").is_err())
+/// ```
+pub fn parse(text: String) -> Time does Fail[TimeError] {
+  match (attempt { moment(text.chars())? }) {
+    Ok(time) => time
+    Err(problem) => {
+      Fail.raise(TimeError { text, form: "a time such as `2027-01-31T08:30:00Z`", problem })
+    }
+  }
+}
+
+/// The form of dates in the headers of HTTP, such as `Sun, 31 Jan 2027 08:30:00 GMT`, which has no parts
+/// of a second.
+pub fn to_http_date(time: local Time) -> String {
+  http_date.text(time.to_unix_micros())
+}
+
+/// Reads a date of HTTP in each of the three forms that RFC 9110 asks for: `Sun, 06 Nov 1994 08:49:37
+/// GMT`, and from old programs `Sunday, 06-Nov-94 08:49:37 GMT` and `Sun Nov  6 08:49:37 1994`. The year
+/// of two digits is the one in which the day of the week is right.
+pub fn parse_http_date(text: String) -> Time does Fail[TimeError] {
+  match http_date.read(text.chars()) {
+    Ok(micros) => Time(micros)
+    Err(problem) => {
+      Fail.raise(TimeError {
+        text,
+        form: "a date such as `Sun, 06 Nov 1994 08:49:37 GMT`",
+        problem,
+      })
+    }
+  }
+}
+
+fn moment(characters: local Array[Char]) -> Time does Fail[TimeProblem] {
+  let (days, at) = reading.date(characters, 0)?
+  let at = reading.one_of(characters, at, "Tt")?
+  let (of_day, at) = reading.clock(characters, at, 60)?
+
+  let (offset, end) = if characters.get(at) == Some('z') {
+    (0, at + 1)
+  } else {
+    reading.offset(characters, at)?
+  }
+
+  // An offset with seconds is not in this form.
+  if end != characters.len() || end > at + 6 { Fail.raise(NotRead) }
+
+  Time(calendar.moment(days, of_day - offset * 1000000).ok_or(OutOfRange)?)
+}

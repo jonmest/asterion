@@ -1,6 +1,7 @@
 /// How replies and values of Redis become values of the program, and back.
 
-import std/json with Decode, Encode, Json
+import std/encoding with Decode, Encode, Value
+import std/encoding/json
 import std/redis/wire with Reply
 
 /// Types that a reply can be read as.
@@ -72,7 +73,7 @@ impl FromReply for usize {
 impl FromReply for f64 {
   fn from_reply(reply: Reply) -> Self does Fail[String] {
     match reply {
-      Count(number) => number.round_to_f64()
+      Count(number) => number.to_f64()
       Data(digits) => match f64.parse(String.from_bytes(digits).unwrap_or("")) {
         Ok(number) => number
         Err(_) => unfit(reply, "a number")
@@ -131,13 +132,14 @@ impl[T: FromReply] FromReply for Array[T] {
 /// else as JSON.
 pub fn stored[T: Encode](value: T) -> Array[u8] {
   match value.encode() {
-    Text(text) if T.is_text() || is_plain(text) => text.to_bytes()
-    json => json.to_text().to_bytes()
+    Text(text) if T.shape().is_a_name() || is_plain(text) => text.to_bytes()
+    Moment(text) => text.to_bytes()
+    other => json.encode(other).to_bytes()
   }
 }
 
 /// Whether text that is a value of another type than `String` is read back as that text.
-fn is_plain(text: local String) -> Bool {
+fn is_plain(text: String) -> Bool {
   match json.parse(text) {
     Ok(Number(_)) => true
     Ok(_) => false
@@ -148,18 +150,12 @@ fn is_plain(text: local String) -> Bool {
 /// Reads the bytes that `stored` made, or another program.
 pub fn value_of[T: Decode](bytes: Array[u8]) -> T does Fail[String] {
   let text = String.from_bytes(bytes).ok_or("the value is no text in UTF-8")?
-  let read = if T.shape().is_any_text() {
-    T.decode(Json.Text(text))
-  } else {
-    match json.parse(text) {
-      // Large whole numbers are exact only as text.
-      Ok(Number(number)) => match T.decode(Json.Text(text)) {
-        Ok(value) => Ok(value)
-        Err(_) => T.decode(Json.Number(number))
-      }
-      Ok(json) => T.decode(json)
-      Err(_) => T.decode(Json.Text(text))
-    }
+  let read = match (T.shape(), json.parse(text)) {
+    (AnyText, _) | (_, Err(_)) => T.decode(Value.Text(text))
+    // The digits can also be a text, such as those of a `Decimal`.
+    (_, Ok(Number(number))) =>
+      T.decode(Value.Number(number)).or_else(fn(_) T.decode(Value.Text(text)))
+    (_, Ok(value)) => T.decode(value)
   }
 
   match read {

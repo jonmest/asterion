@@ -1,6 +1,6 @@
 /// Adds up what was spent. Each line of the file is a purchase, such as `tea, 4.50`.
 
-import std/decimal with Decimal
+import std/core/decimal with Decimal
 import std/env with Env
 import std/files with Files
 
@@ -22,9 +22,9 @@ fn total(purchases: Array[Purchase]) -> Decimal {
 fn main() {
   let file = Env.args().first().ok_or("name a file, as in `asterion run spending week.txt`")?
   let purchases = Files.read_text(file)?.lines().map(purchase)?
-  print_line("${purchases.len()} purchases, ${total(purchases).with_places(2)} together")
+  print_line("${purchases.len()} purchases, ${total(purchases).to_fixed(2)} together")
   for (what, group) in purchases.group_by(fn(purchase) purchase.what) {
-    print_line("${what}: ${total(group).with_places(2)}")
+    print_line("${what}: ${total(group).to_fixed(2)}")
   }
 }
 

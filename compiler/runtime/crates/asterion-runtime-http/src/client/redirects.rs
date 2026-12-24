@@ -176,7 +176,7 @@ pub(super) fn after_answer(
     };
     match answered {
         Err(HttpProblem::NotConnected(message)) => Err(elsewhere(message)),
-        Ok(response) if matches!(response.status().as_u16(), 408 | 425 | 429 | 503) => {
+        Ok(response) if matches!(response.status().as_u16(), 408 | 425 | 429) => {
             Err(elsewhere(format!("status {}", response.status().as_u16())))
         }
         answered => answered,

@@ -34,6 +34,8 @@ pub(crate) enum Danger {
     High,
     /// A count of bits: it can be the width of the type or more.
     Width,
+    /// A number: another type may not have it.
+    Fit,
 }
 
 /// What a function does with values from outside.
@@ -70,30 +72,9 @@ const fn row(modules: &'static [&'static str], name: &'static str, does: Does) -
     }
 }
 
-const INTEGERS: &[&str] = &[
-    paths::I8,
-    paths::I16,
-    paths::I32,
-    paths::I64,
-    paths::U8,
-    paths::U16,
-    paths::U32,
-    paths::U64,
-    paths::USIZE,
-];
-const NUMBERS: &[&str] = &[
-    paths::I8,
-    paths::I16,
-    paths::I32,
-    paths::I64,
-    paths::U8,
-    paths::U16,
-    paths::U32,
-    paths::U64,
-    paths::USIZE,
-    paths::F32,
-    paths::F64,
-];
+const NUMERIC: &[&str] = &[paths::NUMERIC];
+const INTEGER: &[&str] = &[paths::INTEGER];
+const FLOAT: &[&str] = &[paths::FLOAT];
 const COMPARE: &[&str] = &[paths::COMPARE];
 const ENV: &[&str] = &[paths::ENV];
 const CONSOLE: &[&str] = &[paths::CONSOLE];
@@ -106,7 +87,7 @@ const SENDING: &[&str] = &[paths::HTTP_SENDING];
 const CLIENT: &[&str] = &[paths::HTTP_CLIENT];
 const ROUTE: &[&str] = &[paths::HTTP_ROUTE];
 const URLS: &[&str] = &[paths::URLS];
-const JSON: &[&str] = &[paths::JSON];
+const JSON: &[&str] = &[paths::JSON_READ];
 const REMOTE: &[&str] = &[paths::REMOTE];
 const STRING: &[&str] = &[paths::STRING];
 const ARRAY: &[&str] = &[paths::ARRAY];
@@ -165,26 +146,39 @@ const ROWS: &[Row] = &[
     row(RESPONSE, "header_values", Does::Takes(0)),
     row(URLS, "decode", Does::Takes(0)),
     row(URLS, "decode_query", Does::Takes(0)),
-    row(JSON, "decode_text", Does::Takes(0)),
+    row(JSON, "decode", Does::Takes(0)),
     row(JSON, "parse", Does::Takes(0)),
     row(REMOTE, "call_of", Does::Takes(1)),
-    row(NUMBERS, "parse", Does::Keeps(0)),
-    row(INTEGERS, "to_i16", Does::Keeps(0)),
-    row(INTEGERS, "to_i32", Does::Keeps(0)),
-    row(INTEGERS, "to_i64", Does::Keeps(0)),
-    row(INTEGERS, "to_u16", Does::Keeps(0)),
-    row(INTEGERS, "to_u32", Does::Keeps(0)),
-    row(INTEGERS, "to_u64", Does::Keeps(0)),
-    row(INTEGERS, "to_usize", Does::Keeps(0)),
-    row(INTEGERS, "try_to_i8", Does::Keeps(0)),
-    row(INTEGERS, "try_to_i16", Does::Keeps(0)),
-    row(INTEGERS, "try_to_i32", Does::Keeps(0)),
-    row(INTEGERS, "try_to_i64", Does::Keeps(0)),
-    row(INTEGERS, "try_to_u8", Does::Keeps(0)),
-    row(INTEGERS, "try_to_u16", Does::Keeps(0)),
-    row(INTEGERS, "try_to_u32", Does::Keeps(0)),
-    row(INTEGERS, "try_to_u64", Does::Keeps(0)),
-    row(INTEGERS, "try_to_usize", Does::Keeps(0)),
+    row(INTEGER, "Integer.parse", Does::Keeps(0)),
+    row(INTEGER, "Integer.parse_base", Does::Keeps(0)),
+    row(FLOAT, "Float.parse", Does::Keeps(0)),
+    row(NUMERIC, "Numeric.to_i8", Does::Keeps(0)),
+    row(NUMERIC, "Numeric.to_i8", Does::Stops(0, Danger::Fit)),
+    row(NUMERIC, "Numeric.try_to_i8", Does::Keeps(0)),
+    row(NUMERIC, "Numeric.to_i16", Does::Keeps(0)),
+    row(NUMERIC, "Numeric.to_i16", Does::Stops(0, Danger::Fit)),
+    row(NUMERIC, "Numeric.try_to_i16", Does::Keeps(0)),
+    row(NUMERIC, "Numeric.to_i32", Does::Keeps(0)),
+    row(NUMERIC, "Numeric.to_i32", Does::Stops(0, Danger::Fit)),
+    row(NUMERIC, "Numeric.try_to_i32", Does::Keeps(0)),
+    row(NUMERIC, "Numeric.to_i64", Does::Keeps(0)),
+    row(NUMERIC, "Numeric.to_i64", Does::Stops(0, Danger::Fit)),
+    row(NUMERIC, "Numeric.try_to_i64", Does::Keeps(0)),
+    row(NUMERIC, "Numeric.to_u8", Does::Keeps(0)),
+    row(NUMERIC, "Numeric.to_u8", Does::Stops(0, Danger::Fit)),
+    row(NUMERIC, "Numeric.try_to_u8", Does::Keeps(0)),
+    row(NUMERIC, "Numeric.to_u16", Does::Keeps(0)),
+    row(NUMERIC, "Numeric.to_u16", Does::Stops(0, Danger::Fit)),
+    row(NUMERIC, "Numeric.try_to_u16", Does::Keeps(0)),
+    row(NUMERIC, "Numeric.to_u32", Does::Keeps(0)),
+    row(NUMERIC, "Numeric.to_u32", Does::Stops(0, Danger::Fit)),
+    row(NUMERIC, "Numeric.try_to_u32", Does::Keeps(0)),
+    row(NUMERIC, "Numeric.to_u64", Does::Keeps(0)),
+    row(NUMERIC, "Numeric.to_u64", Does::Stops(0, Danger::Fit)),
+    row(NUMERIC, "Numeric.try_to_u64", Does::Keeps(0)),
+    row(NUMERIC, "Numeric.to_usize", Does::Keeps(0)),
+    row(NUMERIC, "Numeric.to_usize", Does::Stops(0, Danger::Fit)),
+    row(NUMERIC, "Numeric.try_to_usize", Does::Keeps(0)),
     row(WRAPPERS, "unwrap_or", Does::Keeps(0)),
     row(WRAPPERS, "unwrap_or", Does::Keeps(1)),
     row(WRAPPERS, "unwrap_or_else", Does::Keeps(0)),
@@ -224,8 +218,12 @@ const ROWS: &[Row] = &[
     row(RANDOM, "between", Does::Stops(0, Danger::Low)),
     row(RANDOM, "between", Does::Stops(1, Danger::High)),
     row(RANDOM, "text", Does::Stops(1, Danger::Empty)),
-    row(INTEGERS, "shift_left", Does::Stops(1, Danger::Width)),
-    row(INTEGERS, "shift_right", Does::Stops(1, Danger::Width)),
+    row(INTEGER, "Integer.shift_left", Does::Stops(1, Danger::Width)),
+    row(
+        INTEGER,
+        "Integer.shift_right",
+        Does::Stops(1, Danger::Width),
+    ),
 ];
 
 /// A function of the standard library, or an operation of an effect.

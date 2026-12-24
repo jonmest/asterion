@@ -20,12 +20,12 @@
 /// runs the deterministic scenarios without any network.
 
 import std/async with Async, Publisher
-import std/clock with Clock
 import std/console with Console
 import std/env with Env
 import std/files with Files
 import std/net/http with Http, HttpError, HttpServer, HttpStream, Request, Response, Route
 import std/remote with Versioned
+import std/time with Clock
 
 import clearing_api with Clearing
 import clearing_client

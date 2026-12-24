@@ -1,12 +1,12 @@
 /// How a call of gRPC fails. Programs use `std/grpc`, which has these types too.
 
 import std/async with CanRetry
-import std/clock with Duration
-import std/crypto/encoding
+import std/encoding/base64
 import std/grpc/details with RetryInfo
 import std/net/http with Header
 import std/proto with Message, ProtoError
 import std/proto/known with Any
+import std/time with Duration
 
 /// Why a call failed, as all programs with gRPC say it.
 pub type Code =
@@ -103,7 +103,7 @@ let codes: Array[Code] = [
 /// The number of a code. A call that worked has the number 0, which is no code.
 pub fn number(code: Code) -> u32 {
   let place = codes.position(fn(known) known == code).unwrap_or(1)
-  place.try_to_u32().unwrap_or(1) + 1
+  place.to_u32() + 1
 }
 
 /// The code with a number. One that is not known is `Unknown`.
@@ -186,7 +186,7 @@ impl CanRetry for Status {
   /// The `RetryInfo` among the details.
   fn retry_after(self) -> Option[Duration] {
     let info: Option[RetryInfo] = self.detail()
-    info.and_then(fn(info) info.retry_delay).map(known.span)
+    info.and_then(fn(info) info.retry_delay).and_then(known.span)
   }
 }
 
@@ -214,17 +214,17 @@ pub fn received(number: u32, message: String, trailers: Array[Header]) -> Status
 
 /// The bytes in the value of a header whose name ends in `-bin`.
 pub fn binary(value: String) -> Option[Array[u8]] {
-  encoding.from_base64(value.split(",").first().unwrap_or("").trim())
+  base64.decode(value.split(",").first().unwrap_or("").trim())
 }
 
 /// The headers at the end of a call that failed.
 pub fn sent(status: Status) -> Array[Header] {
   if status.details.is_empty() { return status.trailers }
   let whole = { details.Status.empty() with
-    code: number(status.code).try_to_i32().unwrap_or(2),
+    code: number(status.code).to_i32(),
     message: status.message,
     details: status.details,
   }
   let bytes = proto.encode(whole)
-  status.trailers.push(Header { name: details_header(), value: encoding.base64(bytes) })
+  status.trailers.push(Header { name: details_header(), value: base64.encode(bytes) })
 }

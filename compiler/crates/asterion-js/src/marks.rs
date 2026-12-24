@@ -212,6 +212,7 @@ mod tests {
                 function: "main".to_owned(),
                 file: "src/main.ast".to_owned(),
                 line,
+                inside: None,
             }))
         };
         // The columns of `add`, of `(` after `]`, and of `$f` in the next line.

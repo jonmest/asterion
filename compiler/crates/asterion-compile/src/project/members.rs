@@ -393,7 +393,8 @@ fn all_implemented(asked: &Asked<'_>, owner: Owner) -> Vec<ItemId> {
     traits
 }
 
-/// The functions of a trait: those that take `self` for a value, or all of them for a type.
+/// The functions of a trait, and those beside it: those that take `self` for a value, or all of them
+/// for a type.
 fn trait_functions(asked: &Asked<'_>, of: ItemId, form: Form) -> Vec<Candidate> {
     let Some(SignatureKind::Trait(declared)) = asked.signature(of).map(|it| &it.kind) else {
         return Vec::new();
@@ -405,7 +406,9 @@ fn trait_functions(asked: &Asked<'_>, of: ItemId, form: Form) -> Vec<Candidate> 
         };
         let first = function.parameters.first();
         let takes_self = first.is_some_and(|first| asked.text_of(first.name) == "self");
-        form == Form::Type || takes_self
+        // One whose name begins with `_` is only for the module of the trait.
+        let is_for_others = !asked.text_of(member.name).starts_with('_');
+        (form == Form::Type || takes_self) && (is_for_others || of.file == asked.from)
     });
     let candidates = members.filter_map(|member| {
         let mut candidate = asked.candidate(member.item, None, CandidateKind::Function)?;
@@ -413,5 +416,34 @@ fn trait_functions(asked: &Asked<'_>, of: ItemId, form: Form) -> Vec<Candidate> 
         candidate.label = asked.text_of(member.name);
         Some(candidate)
     });
-    candidates.collect()
+    candidates.chain(beside(asked, of)).collect()
+}
+
+/// The functions beside a trait, whose first parameter is a value of any type with it (TYP-83).
+fn beside(asked: &Asked<'_>, of: ItemId) -> Vec<Candidate> {
+    let functions = asked.given_by(of.file).into_iter().filter(|item| {
+        let signature = asked.signature(item.id);
+        signature.is_some_and(|signature| is_beside(signature, of))
+    });
+    let candidates = functions.map(|item| asked.candidate(item.id, None, CandidateKind::Function));
+    candidates.flatten().collect()
+}
+
+fn is_beside(signature: &Signature, of: ItemId) -> bool {
+    let SignatureKind::Function(function) = &signature.kind else {
+        return false;
+    };
+    let Some(first) = function.parameters.first() else {
+        return false;
+    };
+    let mut ty = first.ty;
+    while let TypeRef::WithModes(_, inner) = signature.types[ty].content {
+        ty = inner;
+    }
+    let TypeRef::Param(parameter) = signature.types[ty].content else {
+        return false;
+    };
+    let generic = signature.generics.get(parameter.position());
+    let mut bounds = generic.iter().flat_map(|generic| &generic.bounds);
+    bounds.any(|bound| bound.of == Ok(of))
 }

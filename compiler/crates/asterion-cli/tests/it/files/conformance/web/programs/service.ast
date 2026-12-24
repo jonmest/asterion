@@ -1,7 +1,7 @@
 //! A service on this machine and what clients send it: limits, slow parts, streams, and proxies.
 
 import std/async with Async
-import std/clock with Clock, Duration
+import std/time with Clock, Duration
 import std/files with FileError, Files
 import std/net/http with Client, Http, HttpError, HttpServer, HttpStream, Refusal, Request, Response, Route
 import std/net/http/around

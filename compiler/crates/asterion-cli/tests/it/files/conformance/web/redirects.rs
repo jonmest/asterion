@@ -7,7 +7,7 @@ use crate::files::conformance::same;
 /// `std/aws`, and `std/dynamo` to it.
 const SOURCE: &str = r#"import std/async with Async
 import std/aws with AwsKeys, Source
-import std/clock with Clock, Duration
+import std/time with Clock, Duration
 import std/dynamo
 import std/net/http with Client, Http, HttpError, HttpServer, Request, Route
 import std/net/tcp
@@ -95,7 +95,7 @@ fn a_request_for_one_address_is_not_sent_to_another() {
 
 /// Answers with the status in the path, and points to `to` if there is one.
 const POINTING: &str = r#"import std/async with Async
-import std/clock with Duration
+import std/time with Duration
 import std/net/http with HttpServer, Request, Response, Route
 import std/net/tcp
 

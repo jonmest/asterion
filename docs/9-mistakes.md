@@ -40,9 +40,8 @@ fn age(text: String) -> i32 {
 A function says after `does` what it does outside of itself, and how it can fail. Only `main` may leave it out. Whoever calls `age` then has to pass that on with a `?` and say the same, or look at the `Result`.
 
 ```ml
-import std/number with ParseError
 
-fn age(text: String) -> i32 does Console, Fail[ParseError] {
+fn age(text: String) -> i32 does Console, Fail[NumberError] {
   print_line("reading ${text}")
   i32.parse(text)?
 }
@@ -162,7 +161,7 @@ Numbers are never converted on their own, because one may not fit the other type
 
 ```ml
 fn average(sum: i32, prices: Array[i32]) -> Option[i32] {
-  prices.len().try_to_i32().and_then(fn(count) sum.checked_div(count))
+  prices.len().try_to_i32().and_then(fn(count) sum.try_div(count))
 }
 ```
 
@@ -216,18 +215,18 @@ Wrong:
 
 <!-- wrong: MOD-24 -->
 ```ml
-fn is_late(limit: i32) -> Bool does Clock {
-  Clock.now().hour() > limit
+fn is_late(end: Time) -> Bool does Clock {
+  Clock.now() > end
 }
 ```
 
 A name is misspelled, or it comes from a module that the file does not import. The message says which line to add. Only the most common names need no import, such as `Option`, `Console`, and `print_line`:
 
 ```ml
-import std/clock with Clock
+import std/time with Clock, Time
 
-fn is_late(limit: i32) -> Bool does Clock {
-  Clock.now().hour() > limit
+fn is_late(end: Time) -> Bool does Clock {
+  Clock.now() > end
 }
 ```
 
@@ -238,20 +237,18 @@ Wrong:
 
 <!-- wrong: MOD-08 -->
 ```ml
-import std/clock
-import std/clock with Clock
+import std/time
+import std/time with Clock
 
-fn hour() -> i32 does Clock { Clock.now().hour() }
+fn later() -> time.Time does Clock { Clock.now().plus(time.Duration.hours(1)) }
 ```
 
 A module is imported once. The line with names brings the module as well, so it is enough:
 
 ```ml
-import std/clock with Clock, Duration
+import std/time with Clock
 
-fn hour() -> i32 does Clock {
-  Clock.now().minus(Duration.hours(1)).hour()
-}
+fn later() -> time.Time does Clock { Clock.now().plus(time.Duration.hours(1)) }
 ```
 
 If the message says that there is no such module, look at its first part: `std`, a package under `[dependencies]`, or a folder or file in `src/`.

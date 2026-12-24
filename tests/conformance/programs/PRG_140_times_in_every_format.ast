@@ -1,0 +1,125 @@
+//! The types of `std/time` in every format: the same text, the same mistakes, and their places.
+
+import std/encoding with DecodeError
+import std/encoding/csv
+import std/encoding/json
+import std/encoding/toml
+import std/encoding/yaml
+import std/time with Date, Duration, LocalDateTime, Time, TimeOfDay, Zone, date, duration
+
+type Visit = {
+  at: Time,
+  took: Duration,
+  day: Date,
+  opens: TimeOfDay,
+  shown: LocalDateTime,
+  zone: Zone,
+} deriving (Eq, Debug, Codec)
+
+type Visits = { visits: Array[Visit], next: Option[Date] } deriving (Eq, Debug, Codec)
+
+fn visit() -> Visit {
+  let opens = TimeOfDay.new(9, 30).expect("a time of day")
+  Visit {
+    at: time"2027-01-31T08:30:00.000250Z",
+    took: duration"1h 0.25s",
+    day: date"2027-01-31",
+    opens,
+    shown: date"2027-01-31".at(opens),
+    zone: Zone.parse("Europe/Stockholm").expect("a zone"),
+  }
+}
+
+fn visits() -> Visits {
+  Visits { visits: [visit(), visit()], next: Some(date"2028-02-29") }
+}
+
+test "times come back from every format" {
+  assert(json.decode(json.encode(visits()))? == visits())
+  assert(yaml.decode(yaml.encode(visits()))? == visits())
+  assert(toml.decode(toml.encode(visits())?)? == visits())
+  assert(csv.decode(csv.encode([visit(), visit()]))? == [visit(), visit()])
+}
+
+let table: String = """
+  at = 2027-01-31T08:30:00.000250Z
+  took = "1h 0.25s"
+  day = 2027-01-31
+  opens = 09:30:00
+  shown = 2027-01-31T09:30:00
+  zone = "Europe/Stockholm"
+
+  """
+
+test "TOML has dates of its own, and the others have texts" {
+  assert(toml.encode(visit())? == table)
+  assert(
+    json.encode(visit())
+      == "{\"at\":\"2027-01-31T08:30:00.000250Z\",\"took\":\"1h 0.25s\",\"day\":\"2027-01-31\",\"opens\":\"09:30:00\",\"shown\":\"2027-01-31T09:30:00\",\"zone\":\"Europe/Stockholm\"}",
+  )
+  let quoted = table.replace("day = 2027-01-31", "day = \"2027-01-31\"")
+  assert(toml.decode(quoted)? == visit())
+}
+
+/// What is said of a text that is no `Visit`.
+fn said(read: Result[Visit, DecodeError]) -> Array[String] {
+  match read {
+    Ok(_) => []
+    Err(error) => "${error}".split("\n")
+  }
+}
+
+test "each mistake has its place, in every format" {
+  let wrong = [
+    (
+      "at",
+      "\"soon\"",
+      "`soon` is not a time such as `2027-01-31T08:30:00Z`",
+    ),
+    (
+      "took",
+      "\"long\"",
+      "`long` is not a length of time such as `1h 30m` or `1.5s`",
+    ),
+    ("day", "\"2027-02-30\"", "a part of `2027-02-30` is out of range"),
+    ("opens", "\"24:00:00\"", "a part of `24:00:00` is out of range"),
+    ("shown", "5", "expected a date and a time, found a number"),
+    (
+      "zone",
+      "\"Mars\"",
+      "`Mars` is not a time zone such as `Europe/Stockholm`",
+    ),
+  ]
+
+  // The value stands behind the name, and behind this many characters more.
+  let mistakes = fn(more: usize) {
+    wrong.enumerate().map(fn((index, (name, _, problem))) {
+      "line ${index + 1}, column ${name.byte_len() + more}: ${name}: ${problem}"
+    })
+  }
+
+  let of_json = wrong.map(fn((name, text, _)) "\"${name}\":${text}").join(",\n ")
+  assert(said(json.decode("{${of_json}}")) == mistakes(5))
+
+  let of_yaml = wrong.map(fn((name, text, _)) "${name}: ${text}").join("\n")
+  assert(said(yaml.decode(of_yaml)) == mistakes(3))
+
+  let of_toml = wrong.map(fn((name, text, _)) "${name} = ${text}").join("\n")
+  assert(said(toml.decode(of_toml)) == mistakes(4))
+}
+
+test "a date that does not exist is a mistake in the form of TOML" {
+  assert(
+    said(toml.decode("day = 2027-02-30")) == ["line 1, column 7: this date or time does not exist"],
+  )
+}
+
+test "a column of CSV" {
+  let line = "soon,5s,2027-01-31,09:30,2027-01-31T09:30,UTC"
+  let read: Result[Array[Visit], DecodeError] =
+    csv.decode("at,took,day,opens,shown,zone\n${line}\n")
+  assert(
+    read.map_err(fn(error) "${error}")
+      == Err("line 2, column 1: [0].at: `soon` is not a time such as `2027-01-31T08:30:00Z`"),
+  )
+}

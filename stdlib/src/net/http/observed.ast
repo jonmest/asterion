@@ -2,7 +2,7 @@
 /// `std/net/http/around` has:
 ///
 /// ```ml
-/// import std/clock with Clock
+/// import std/time with Clock
 /// import std/log with Log
 /// import std/metrics with Metrics
 /// import std/net/http with Response, Route
@@ -23,7 +23,6 @@
 /// ```
 
 import std/async with Async
-import std/clock with Clock
 import std/log with Field, Log
 import std/metrics with Gauge, Histogram, Metrics
 import std/net/http with Http, Refusal, Request, Response
@@ -33,6 +32,7 @@ import std/net/http/refusals with or_refused
 import std/net/http/sending with changing_calls, with_call_header
 import std/net/http/serving with failed_answer
 import std/random with Random
+import std/time with Clock, Duration
 import std/trace with Place, Span, Trace, at, place_text, read_place
 
 /// Writes one entry `request` with the fields `method`, `path`, `status`, and `millis`, the time that `body` took. Its
@@ -47,7 +47,7 @@ pub fn logged[X: Display, E](
   body: fn() -> Response does (Fail[Refusal], Fail[X], Log, E),
 ) -> Response does Log, Clock, E {
   let id = request_id(request.headers).map(fn(id) log.field("request_id", id))
-  let start = Clock.elapsed_nanos()
+  let start = Clock.elapsed()
   with log.with_fields(id.to_array())
   let mut ending: Option[Ending] = None
   defer write_request(request, start, ending)
@@ -68,13 +68,18 @@ pub fn logged[X: Display, E](
 /// How the work for a request ended.
 type Ending = { status: u16, failure: Option[String] }
 
-/// Writes the entry about a request, which was stopped if it has no ending. `start` is in nanoseconds.
-fn write_request(request: Request, start: i64, ending: Option[Ending]) -> Unit does Log, Clock {
-  let millis = ((Clock.elapsed_nanos() - start) / 1000).round_to_f64() / 1000.0
+/// Writes the entry about a request, which was stopped if it has no ending.
+fn write_request(
+  request: Request,
+  start: Duration,
+  ending: Option[Ending],
+) -> Unit does Log, Clock {
+  let millis = (Clock.elapsed() - start).to_micros().to_f64() / 1000.0
   let asked = [
     log.field("method", "${request.method}"),
     log.field("path", request.path()),
   ]
+
   let Some({ status, failure }) = ending else {
     return log.info("request stopped", asked.push(log.field("millis", millis)))
   }
@@ -84,7 +89,12 @@ fn write_request(request: Request, start: i64, ending: Option[Ending]) -> Unit d
     .push(log.field("status", status))
     .push(log.field("millis", millis))
     .concat(more)
-  if status >= 500 { log.error("request", fields) } else { log.info("request", fields) }
+
+  if status >= 500 {
+    log.error("request", fields)
+  } else {
+    log.info("request", fields)
+  }
 }
 
 /// Measures the answers: the histogram `http_request_duration_seconds` with the labels `method` and `status`, whose
@@ -94,9 +104,9 @@ pub fn measured[X, E](
   request: Request,
   body: fn() -> Response does (Fail[Refusal], Fail[X], Metrics, E),
 ) -> Response does Metrics, Clock, Fail[X], E {
-  let start = Clock.elapsed_nanos()
+  let start = Clock.elapsed()
   let finished = fn(status: u16) {
-    let seconds = (Clock.elapsed_nanos() - start).round_to_f64() / 1000000000.0
+    let seconds = (Clock.elapsed() - start).to_seconds_f64()
     request_seconds().observe(["${request.method}", "${status}"], seconds)
   }
 
@@ -133,8 +143,8 @@ pub fn traced[E](
   body: fn() -> Response does (Trace, Log, E),
 ) -> Response does Trace, Log, E {
   let parent = request.header("traceparent").and_then(read_place)
-  let (place, start) = match (Trace.begin(parent), parent) {
-    (Some(begun), _) => begun
+  let (place, start, begun) = match (Trace.begin(parent), parent) {
+    (Some(all), _) => all
     (None, Some(parent)) => return in_trace(parent, body)
     (None, None) => return body()
   }
@@ -144,6 +154,7 @@ pub fn traced[E](
     log.field("http.request.method", "${request.method}"),
     log.field("url.path", path),
   ]
+
   let mut has_failed = true
   defer Trace.end(Span {
     name: "${request.method} ${path}",
@@ -152,6 +163,7 @@ pub fn traced[E](
     parent: parent.map(fn(parent) parent.span),
     fields,
     start,
+    begun,
     has_failed,
   })
 

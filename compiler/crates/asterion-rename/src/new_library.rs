@@ -46,6 +46,11 @@ impl NewLibrary {
         library
     }
 
+    /// Whether programs can import a module.
+    pub(crate) fn has(&self, module: &str) -> bool {
+        self.modules.contains_key(module)
+    }
+
     pub(crate) fn written(&self, module: &str, name: &str) -> Written {
         let module = if is_everywhere(module) {
             PRELUDE

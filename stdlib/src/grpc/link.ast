@@ -1,7 +1,7 @@
 /// The messages of a call of gRPC that is open. Programs use `std/grpc` instead.
 
 import std/async with Async
-import std/compress
+import std/encoding/compress
 import std/grpc/status as statuses with Status, status
 import std/grpc/stream with Stream, pulled
 import std/net/http with Header
@@ -59,9 +59,9 @@ pub fn sent[T: Message](link: local Link, message: T, is_small: Bool) -> Bool do
 /// The message in the bytes that came.
 fn read[T: Message](bytes: Array[u8], is_small: Bool, most: usize) -> T does Fail[Status] {
   let whole = if is_small {
-    match compress.unpack(Gzip, bytes, most: most) {
+    match compress.unpack(Gzip, bytes, most_bytes: most) {
       Ok(bytes) => bytes
-      Err(TooLarge { most }) =>
+      Err(TooLarge { .. }) =>
         Fail.raise(status(ResourceExhausted, "a message has more than ${most} bytes"))
       Err(error) => Fail.raise(status(Internal, "a message cannot be read: ${error}"))
     }

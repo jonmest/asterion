@@ -139,7 +139,7 @@ fn check_echo_server(command: &mut Command) {
 }
 
 const ECHO_SERVER: &str = r#"import std/async with Async
-import std/clock with Duration
+import std/time with Duration
 import std/console with Console
 import std/net/tcp with Tcp, TcpError
 
@@ -171,7 +171,7 @@ fn a_client_that_ended_its_sending_still_gets_the_answer() {
     let place = write_program(
         "system_net_half",
         r#"import std/async with Async
-import std/clock with Duration
+import std/time with Duration
 import std/console with Console
 import std/net/tcp
 
@@ -245,7 +245,7 @@ fn main() {
 #[test]
 fn a_server_and_a_client_run_in_two_tasks_of_one_program() {
     let source = r#"import std/async with Async
-import std/clock with Duration
+import std/time with Duration
 import std/console with Console
 import std/net/tcp
 
@@ -456,19 +456,19 @@ fn main() {
 #[test]
 fn a_timeout_around_accept_gives_none_and_the_program_ends() {
     let source = r#"import std/async
-import std/clock with Clock, Duration
+import std/time with Clock, Duration
 import std/console with Console
 import std/net/tcp with Tcp
 
 fn main() {
   let listener = Tcp.listen("127.0.0.1:0")?
-  let start = Clock.now().unix_millis()
+  let start = Clock.now().to_unix_millis()
   let result = async.timeout(Duration.millis(50), fn() Tcp.accept_next(listener))
   let missed = match result {
     None => true
     Some(_) => false
   }
-  let elapsed = Clock.now().unix_millis() - start
+  let elapsed = Clock.now().to_unix_millis() - start
   Console.print_line("${missed} ${elapsed < 30000}")
   Tcp.stop(listener)
 }

@@ -1,8 +1,8 @@
 /// `async.map` runs a function for many items with a limit, and `async.first` takes the first result.
 
 import std/async with Async
-import std/clock with Duration
 import std/testing with assert_panics
+import std/time with Duration
 
 effect Work {
   fn begin(item: i64) -> Unit

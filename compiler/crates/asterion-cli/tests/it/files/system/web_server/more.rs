@@ -143,7 +143,7 @@ fn main() {
 #[test]
 fn a_timeout_around_serve_ends_the_program_and_frees_the_port() {
     let source = r#"import std/async
-import std/clock with Duration
+import std/time with Duration
 import std/console with Console
 import std/net/http with HttpServer, Request, Response, Route
 import std/net/tcp
@@ -177,7 +177,7 @@ fn main() {
 #[test]
 fn a_server_and_a_client_of_it_itself_run_in_two_tasks() {
     let source = r#"import std/async with Async
-import std/clock with Duration
+import std/time with Duration
 import std/console with Console
 import std/net/http with Http, HttpError, HttpServer, Request, Response, Route
 import std/net/tcp

@@ -1,8 +1,8 @@
 //! What the lowering of every function can look up in the whole program, and what it adds to it.
 
 use asterion_core::{
-    BuiltIn, Definition, EffectDeclaration, Expr, FunctionType, Implementation, Listed, Place,
-    Trait, Ty, TypeDeclaration,
+    BuiltIn, Choice, Definition, EffectDeclaration, Expr, FunctionType, Implementation, Listed,
+    Place, Trait, Ty, TypeDeclaration,
 };
 use asterion_core::{Function as CoreFunction, Program as CoreProgram};
 use asterion_span::{FileId, ItemId, UnorderedMap, UnorderedSet};
@@ -216,13 +216,15 @@ impl<'core> Context<'core> {
             function,
             file,
             line,
+            inside,
         } = place;
+        let inside = inside.map(|call| self.site(call.place, call.listed));
         let site = Site {
             function,
             file,
             line,
             is_listed: listed == Listed::Yes,
-            inside: None,
+            inside: inside.transpose()?,
         };
         self.sites.add(site).ok_or_else(too_large)
     }
@@ -297,7 +299,7 @@ impl<'core> Context<'core> {
             fields,
             parameters: &declaration.type_parameters,
             arguments: arguments.clone(),
-            implementations: &self.core.implementations,
+            choices: &self.core.declared.choices,
         })
     }
 }
@@ -408,8 +410,8 @@ pub(crate) struct Layout<'core> {
     pub(crate) parameters: &'core [String],
     /// What they stand for.
     pub(crate) arguments: Box<[Ty]>,
-    /// The implementations, which say what the chosen types in the fields are.
-    pub(crate) implementations: &'core [Implementation],
+    /// What the chosen types in the fields are.
+    pub(crate) choices: &'core [Choice],
 }
 
 impl Layout<'_> {
@@ -422,7 +424,7 @@ impl Layout<'_> {
             .get(position)
             .ok_or(Problem::Broken("no field"))?;
         let given = (self.parameters, &self.arguments[..]);
-        let ty = declared(self.implementations, &field.ty, given)?;
+        let ty = declared(self.choices, &field.ty, given)?;
         Ok((u32::try_from(position).map_err(|_| too_large())?, ty))
     }
 }

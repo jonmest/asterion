@@ -4,11 +4,11 @@
 /// `http://127.0.0.1:8081/hello?name=Ada` or `http://127.0.0.1:8081/files/index.html`.
 
 import std/async with Async
-import std/clock with Duration
 import std/core/stream with Stream
 import std/net/http with HttpServer, HttpStream, Request, Response, Route, RouteError
 import std/net/http/events with Event
 import std/net/http/static
+import std/time with Duration
 
 /// A number that the server remembers between requests.
 pub effect Counter {

@@ -111,7 +111,7 @@ pub fn done(member: u64, place: u64) -> Pair {
     results::unit()
 }
 
-/// `Kafka.again(member, received, wait)`, with milliseconds.
+/// `Kafka.again(member, received, wait)`, with microseconds.
 #[must_use]
 pub fn again(member: u64, received: u64, wait: u64) -> Pair {
     let Some(member) = MEMBERS.find(member) else {
@@ -120,7 +120,7 @@ pub fn again(member: u64, received: u64, wait: u64) -> Pair {
     let wait = u64::try_from(wait.cast_signed()).unwrap_or_default();
     let task = tasks::running_task().unwrap_or(0);
     let received = Received::from_object(received);
-    member.again(received, Duration::from_millis(wait), task);
+    member.again(received, Duration::from_micros(wait), task);
     results::unit()
 }
 

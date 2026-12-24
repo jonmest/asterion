@@ -20,11 +20,36 @@ functions `print` and `print_line` of `std/console`.
 /// assert(sorted == [("Al", 30), ("Bo", 30), ("Cy", 25)])
 /// ```
 fn then(order: Ordering, next: Ordering) -> Ordering
+
+/// The other order: `Greater` for `Less`, and `Less` for `Greater`.
+fn reverse(order: Ordering) -> Ordering
 ```
 
 ### Functions of `Range`
 
 ```ml
+/// How many numbers there are. Panics if they are more than a `usize` can say.
+///
+/// ```ml
+/// assert((0..10).step_by(4).len() == 3)
+/// ```
+///
+/// Also known as `length`, `size`, `count`.
+fn len[T: Step](range: local Range[T]) -> usize
+
+/// Whether there is no number, as in `5..5` and `5..1`.
+fn is_empty[T](range: local Range[T]) -> Bool
+
+/// The number that a loop begins with, or `None` if there is none.
+fn first[T](range: local Range[T]) -> Option[T]
+
+/// The number that a loop ends with, or `None` if there is none.
+///
+/// ```ml
+/// assert((0..10).last() == Some(9) && (0..10).step_by(4).last() == Some(8))
+/// ```
+fn last[T](range: local Range[T]) -> Option[T]
+
 /// The same numbers from the last one to the first.
 ///
 /// ```ml
@@ -55,7 +80,7 @@ fn contains[T: Step](range: local Range[T], number: T) -> Bool
 
 ### More
 
-- `Range[T]`, an opaque type. Whole numbers at equal distances. `a..b` is from `a` up to, but not including, `b`, and `a..=b` is with `b`. If `last` is smaller than `first`, the numbers go down. Also known as `Interval`. Traits: `Iter`.
+- `Range[T]`, an opaque type. The values from one to another, or every so many of them. `a..b` is from `a` up to, but not including, `b`, and `a..=b` is with `b`. If `last` is smaller than `first`, they go down. Also known as `Interval`. Traits: `Eq`, `Iter`, `Debug`.
 - `ExitCode`, an opaque type. The code a program ends with, from 0 to 255. `main` may return it. Traits: `Eq`.
 
 ```ml
@@ -84,7 +109,7 @@ pub trait Ord: Eq {
   fn min(self, other: Self) -> Self
 
   /// The value itself if it is between `low` and `high`, and otherwise the one that it is beyond.
-  /// Panics if `low` is larger than `high`; `checked_clamp` gives `None` instead.
+  /// Panics if `low` is larger than `high`; `try_clamp` gives `None` instead.
   /// also: limit, coerce_in
   ///
   /// ```ml
@@ -93,7 +118,7 @@ pub trait Ord: Eq {
   fn clamp(self, low: Self, high: Self) -> Self
 
   /// `clamp`, or `None` if `low` is larger than `high`.
-  fn checked_clamp(self, low: Self, high: Self) -> Option[Self]
+  fn try_clamp(self, low: Self, high: Self) -> Option[Self]
 }
 
 /// How two values compare.
@@ -104,65 +129,170 @@ pub type Ordering =
   deriving (Eq, Ord, Debug)
 // Traits: Eq, Ord, Debug
 
+/// Types for numbers with fractions. Angles are in radians: `degrees * F.pi() / 180.0`.
+///
+/// Also known as `FloatingPoint`, `Double`, `Real`.
+pub trait Float: Numeric + Neg {
+  /// The type for whole numbers with as many bits.
+  type Bits
+
+  /// The nearest number to `number`. A `0.5` in generic code calls it.
+  fn from_f64(number: f64) -> Self
+
+  /// The number above all others. A result that is too large is infinite.
+  /// also: INFINITY, inf
+  fn infinity() -> Self
+
+  /// Not a number: the result of what has none, such as the square root of `-1.0`.
+  /// also: NAN
+  fn nan() -> Self
+
+  /// The circumference of a circle divided by its diameter, 3.141592653589793.
+  /// also: PI
+  fn pi() -> Self
+
+  /// Whether it is `NaN`.
+  fn is_nan(self) -> Bool
+
+  /// Whether it is finite, which is neither infinite nor `NaN`.
+  fn is_finite(self) -> Bool
+
+  /// The bits as IEEE 754 has them: the sign, the exponent, and the fraction.
+  fn to_bits(self) -> Self.Bits
+
+  /// The number with these bits.
+  fn from_bits(bits: Self.Bits) -> Self
+
+  /// The number without its sign.
+  fn abs(self) -> Self
+
+  /// The largest whole number that is not above it.
+  fn floor(self) -> Self
+
+  /// The smallest whole number that is not below it.
+  /// also: ceiling
+  fn ceil(self) -> Self
+
+  /// The number without its fraction.
+  /// also: truncate
+  fn trunc(self) -> Self
+
+  /// The number as text with exactly `places` digits after the `.`. It rounds the digits that
+  /// `"${number}"` shows, and in the middle between two, it takes the one that is further from 0:
+  /// `1.005` with two places is `1.01`. `NaN` and the infinite numbers have no digits and stay as
+  /// they are.
+  /// also: toFixed, format
+  ///
+  /// ```ml
+  /// assert(2.5.to_fixed(2) == "2.50")
+  /// assert((2.0 / 3.0).to_fixed(1) == "0.7")
+  /// ```
+  fn to_fixed(self, places: usize) -> String
+
+  /// The square root. A number below 0 gives `NaN`.
+  /// also: square_root
+  fn sqrt(self) -> Self
+
+  /// The number raised to `exponent`.
+  fn pow(self, exponent: Self) -> Self
+
+  /// `e` raised to the number.
+  fn exp(self) -> Self
+
+  /// The natural logarithm.
+  /// also: log
+  fn ln(self) -> Self
+
+  /// The logarithm to the base 2.
+  fn log2(self) -> Self
+
+  /// The logarithm to the base 10.
+  fn log10(self) -> Self
+
+  /// The length of the longest side of a triangle with a right angle, whose other sides are the two
+  /// numbers. No step on the way is too large.
+  fn hypot(self, other: Self) -> Self
+
+  /// The sine.
+  fn sin(self) -> Self
+
+  /// The cosine.
+  fn cos(self) -> Self
+
+  /// The tangent.
+  fn tan(self) -> Self
+
+  /// The angle with this sine, from `-pi / 2` to `pi / 2`.
+  /// also: arcsin
+  fn asin(self) -> Self
+
+  /// The angle with this cosine, from 0 to `pi`.
+  /// also: arccos
+  fn acos(self) -> Self
+
+  /// The angle with this tangent, from `-pi / 2` to `pi / 2`.
+  /// also: arctan
+  fn atan(self) -> Self
+
+  /// The direction of the point `(x, y)`, called on `y`: the angle from the x axis, from `-pi` to
+  /// `pi`.
+  fn atan2(self, x: Self) -> Self
+
+  /// Reads a number such as `12`, `-1.5`, or `2.5e-3`. Nothing else can be in the text, not even
+  /// spaces. The result is the nearest number of the type.
+  /// also: from_string, from_str, value_of
+  ///
+  /// ```ml
+  /// assert(f64.parse("2.5e-3") == Ok(0.0025))
+  /// assert(f64.parse("1e999") == Err(OutOfRange) && f64.parse("1,5") == Err(NotANumber))
+  /// ```
+  fn parse(text: local String) -> Self does Fail[NumberError]
+}
+
 /// Types for whole numbers.
 ///
-/// ```ml
-/// fn sum[N: Integer](numbers: Array[N]) -> Option[N] {
-///   let mut sum = N.zero()
-///   for number in numbers {
-///     match sum.checked_add(number) {
-///       Some(more) => sum = more
-///       None => return None
-///     }
-///   }
-///   Some(sum)
-/// }
-///
-/// assert(sum([1, 2, 3]) == Some(6))
-/// assert(sum([4294967295u32, 1]) == None)
-/// ```
-///
-/// Also known as `Num`, `Int`, `BinaryInteger`.
-pub trait Integer: Ord + Add + Sub + Mul + Div + Rem {
-  fn zero() -> Self
-  fn one() -> Self
+/// Also known as `Int`, `BinaryInteger`.
+pub trait Integer: Numeric + Step {
+  /// The number without its sign. Panics for the smallest number of a type with a sign, because the
+  /// type has no such number above 0.
+  /// also: absolute, magnitude
+  fn abs(self) -> Self
 
-  /// The smallest value of the type, such as -2147483648 for `i32` and 0 for `u32`.
-  /// also: MIN, MIN_VALUE, min_value
-  fn smallest() -> Self
+  /// 1 for a number above 0, 0 for 0, and `-1` for one below 0.
+  /// also: sign, sgn
+  fn signum(self) -> Self
 
-  /// The largest value of the type, such as 2147483647 for `i32`.
-  /// also: MAX, MAX_VALUE, max_value
-  fn largest() -> Self
-
-  /// The sum without the bits that do not fit the type.
-  fn wrapping_add(self, other: Self) -> Self
-
-  /// The difference without the bits that do not fit the type.
-  fn wrapping_sub(self, other: Self) -> Self
-
-  /// The product without the bits that do not fit the type.
-  fn wrapping_mul(self, other: Self) -> Self
-
-  fn bit_and(self, other: Self) -> Self
-  fn bit_or(self, other: Self) -> Self
-  fn bit_xor(self, other: Self) -> Self
-  fn bit_not(self) -> Self
+  /// The number raised to `exponent`. Panics if a result does not fit; `try_pow` gives `None`
+  /// instead.
+  ///
+  /// ```ml
+  /// assert(2.pow(10) == 1024)
+  /// ```
+  fn pow(self, exponent: u32) -> Self
 
   /// The sum, or `None` if it does not fit.
-  fn checked_add(self, other: Self) -> Option[Self]
+  /// also: checked_add
+  fn try_add(self, other: Self) -> Option[Self]
 
   /// The difference, or `None` if it does not fit.
-  fn checked_sub(self, other: Self) -> Option[Self]
+  /// also: checked_sub
+  fn try_sub(self, other: Self) -> Option[Self]
 
   /// The product, or `None` if it does not fit.
-  fn checked_mul(self, other: Self) -> Option[Self]
+  /// also: checked_mul
+  fn try_mul(self, other: Self) -> Option[Self]
 
-  /// The quotient, or `None` if `other` is zero, or if the result does not fit.
-  fn checked_div(self, other: Self) -> Option[Self]
+  /// The quotient, or `None` if `other` is 0, or if the result does not fit.
+  /// also: checked_div
+  fn try_div(self, other: Self) -> Option[Self]
 
-  /// The remainder, or `None` if `other` is zero.
-  fn checked_rem(self, other: Self) -> Option[Self]
+  /// The remainder, or `None` if `other` is 0.
+  /// also: checked_rem
+  fn try_rem(self, other: Self) -> Option[Self]
+
+  /// The number raised to `exponent`, or `None` if a result does not fit.
+  /// also: checked_pow
+  fn try_pow(self, exponent: u32) -> Option[Self]
 
   /// The sum, or the end of the type that it is beyond.
   fn saturating_add(self, other: Self) -> Self
@@ -173,16 +303,81 @@ pub trait Integer: Ord + Add + Sub + Mul + Div + Rem {
   /// The product, or the end of the type that it is beyond.
   fn saturating_mul(self, other: Self) -> Self
 
-  /// The number raised to `exponent`, by squaring. Panics if a result does not fit; `checked_pow`
-  /// gives `None` instead.
+  /// The sum without the bits that do not fit the type.
+  fn wrapping_add(self, other: Self) -> Self
+
+  /// The difference without the bits that do not fit the type.
+  fn wrapping_sub(self, other: Self) -> Self
+
+  /// The product without the bits that do not fit the type.
+  fn wrapping_mul(self, other: Self) -> Self
+
+  /// The bits that both numbers have.
+  fn bit_and(self, other: Self) -> Self
+
+  /// The bits that at least one of the numbers has.
+  fn bit_or(self, other: Self) -> Self
+
+  /// The bits that only one of the numbers has.
+  fn bit_xor(self, other: Self) -> Self
+
+  /// The bits that the number does not have.
+  fn bit_not(self) -> Self
+
+  /// The bits moved `count` places to the left. Those that leave the type are lost. Panics if `count`
+  /// is the width of the type or more, such as 32 for `i32`; `try_shift_left` gives `None` instead.
+  /// also: shl
+  fn shift_left(self, count: usize) -> Self
+
+  /// The bits moved `count` places to the right. The sign stays. Panics if `count` is the width of the
+  /// type or more, such as 32 for `i32`; `try_shift_right` gives `None` instead.
+  /// also: shr
+  fn shift_right(self, count: usize) -> Self
+
+  /// `shift_left`, or `None` if `count` is the width of the type or more.
+  fn try_shift_left(self, count: usize) -> Option[Self]
+
+  /// `shift_right`, or `None` if `count` is the width of the type or more.
+  fn try_shift_right(self, count: usize) -> Option[Self]
+
+  /// How many bits are 1. A number below 0 has those of two's complement.
+  /// also: popcount, bit_count
+  fn count_ones(self) -> usize
+
+  /// How many bits are 0 before the first 1. All of them are for 0: 32 for `i32`, 53 for `usize`.
+  /// also: clz
+  fn leading_zeros(self) -> usize
+
+  /// How many bits are 0 after the last 1.
+  /// also: ctz
+  fn trailing_zeros(self) -> usize
+
+  /// The number in the digits of another base, from 2 to 36, with small letters: 255 is `ff` with
+  /// the base 16, and -255 is `-ff`. Panics for another base.
+  /// also: to_hex, to_string_radix, to_binary
   ///
   /// ```ml
-  /// assert(2.pow(10) == 1024)
+  /// assert(255.to_base(16) == "ff" && (-255).to_base(16) == "-ff")
   /// ```
-  fn pow(self, exponent: u32) -> Self
+  fn to_base(self, base: u32) -> String
 
-  /// The number raised to `exponent`, or `None` if a result does not fit.
-  fn checked_pow(self, exponent: u32) -> Option[Self]
+  /// Reads a whole number such as `12` or `-12`. Nothing else can be in the text, not even spaces.
+  /// also: from_string, from_str, value_of
+  ///
+  /// ```ml
+  /// assert(["1", "-2"].map(i32.parse) == Ok([1, -2]))
+  /// assert(u8.parse("256") == Err(OutOfRange) && u8.parse("1 ") == Err(NotANumber))
+  /// ```
+  fn parse(text: local String) -> Self does Fail[NumberError]
+
+  /// Reads a whole number in another base, from 2 to 36, whose digits after 9 are small or capital
+  /// letters. Nothing else can be in the text but a `-` before them. Panics for another base.
+  /// also: from_str_radix, parse_hex, from_hex
+  ///
+  /// ```ml
+  /// assert(i32.parse_base("-FF", 16) == Ok(-255))
+  /// ```
+  fn parse_base(text: local String, base: u32) -> Self does Fail[NumberError]
 }
 
 /// Types that `for` can go through. Only `start` and `next` have to be written for a type. All other
@@ -277,15 +472,167 @@ pub trait Iter {
   fn count[E](local self, condition: fn(Self.Item) -> Bool does E) -> usize does E
 }
 
-/// Whole numbers, which ranges can count.
+/// Why a text could not be read as a number.
+///
+/// Also known as `ParseError`, `ParseIntError`, `NumberFormatException`.
+pub type NumberError =
+  /// The text is not a number.
+  | NotANumber
+  /// The type of the number is too small for it.
+  | OutOfRange
+  deriving (Eq, Debug)
+// Traits: Eq, Display, Debug, CanRetry
+
+/// Types of numbers: those of `Integer` and of `Float`, and no others.
+///
+/// Also known as `Num`, `Number`.
+pub trait Numeric: Ord + Zero + One + Sub + Mul + Div + Rem + Display + Debug {
+  /// The smallest number of the type, such as -2147483648 for `i32` and 0 for `u32`. That of `f64` is
+  /// the finite number that is furthest below 0, -1.7976931348623157e308.
+  /// also: MIN, MIN_VALUE, min_value
+  fn smallest() -> Self
+
+  /// The largest number of the type, such as 2147483647 for `i32`. That of `f64` is the finite one,
+  /// 1.7976931348623157e308.
+  /// also: MAX, MAX_VALUE, max_value
+  fn largest() -> Self
+
+  /// The remainder of a division, with the sign of `divisor`, for what goes around in a circle. That
+  /// of `%` has the sign of the number itself. Panics as `%` does.
+  /// also: mod, floorMod, rem_euclid, positiveModulo
+  ///
+  /// ```ml
+  /// assert((-1).modulo(7) == 6 && -1 % 7 == -1)
+  /// assert((-90.0).modulo(360.0) == 270.0)
+  /// ```
+  fn modulo(self, divisor: Self) -> Self
+
+  /// The number of the type that is equal to `number`, or the nearest one of a type with fractions.
+  /// Panics if it does not fit. A `2` in generic code calls it.
+  fn from_u64(number: u64) -> Self
+
+  /// The same number as an `i8`, without its fraction. Panics if it does not fit; `try_to_i8` gives
+  /// `None` instead.
+  fn to_i8(self) -> i8
+
+  /// The same number as an `i8`, without its fraction, or `None` if it does not fit.
+  fn try_to_i8(self) -> Option[i8]
+
+  /// The same number as an `i16`, without its fraction. Panics if it does not fit; `try_to_i16` gives
+  /// `None` instead.
+  fn to_i16(self) -> i16
+
+  /// The same number as an `i16`, without its fraction, or `None` if it does not fit.
+  fn try_to_i16(self) -> Option[i16]
+
+  /// The same number as an `i32`, without its fraction. Panics if it does not fit; `try_to_i32` gives
+  /// `None` instead.
+  fn to_i32(self) -> i32
+
+  /// The same number as an `i32`, without its fraction, or `None` if it does not fit.
+  fn try_to_i32(self) -> Option[i32]
+
+  /// The same number as an `i64`, without its fraction. Panics if it does not fit; `try_to_i64` gives
+  /// `None` instead.
+  fn to_i64(self) -> i64
+
+  /// The same number as an `i64`, without its fraction, or `None` if it does not fit.
+  fn try_to_i64(self) -> Option[i64]
+
+  /// The same number as a `u8`, without its fraction. Panics if it does not fit; `try_to_u8` gives
+  /// `None` instead.
+  fn to_u8(self) -> u8
+
+  /// The same number as a `u8`, without its fraction, or `None` if it does not fit.
+  fn try_to_u8(self) -> Option[u8]
+
+  /// The same number as a `u16`, without its fraction. Panics if it does not fit; `try_to_u16` gives
+  /// `None` instead.
+  fn to_u16(self) -> u16
+
+  /// The same number as a `u16`, without its fraction, or `None` if it does not fit.
+  fn try_to_u16(self) -> Option[u16]
+
+  /// The same number as a `u32`, without its fraction. Panics if it does not fit; `try_to_u32` gives
+  /// `None` instead.
+  fn to_u32(self) -> u32
+
+  /// The same number as a `u32`, without its fraction, or `None` if it does not fit.
+  fn try_to_u32(self) -> Option[u32]
+
+  /// The same number as a `u64`, without its fraction. Panics if it does not fit; `try_to_u64` gives
+  /// `None` instead.
+  fn to_u64(self) -> u64
+
+  /// The same number as a `u64`, without its fraction, or `None` if it does not fit.
+  fn try_to_u64(self) -> Option[u64]
+
+  /// The same number as a `usize`, without its fraction. Panics if it does not fit; `try_to_usize` gives
+  /// `None` instead.
+  fn to_usize(self) -> usize
+
+  /// The same number as a `usize`, without its fraction, or `None` if it does not fit.
+  fn try_to_usize(self) -> Option[usize]
+
+  /// The nearest `f32`. A number beyond the largest one becomes infinity.
+  fn to_f32(self) -> f32
+
+  /// The nearest `f64`. Each whole number up to 2^53 has an equal one.
+  /// also: to_float, to_double
+  fn to_f64(self) -> f64
+}
+
+/// Types whose values can be added. `+` calls it.
+pub trait Add {
+  fn add(self, other: Self) -> Self
+}
+
+/// Types whose values can be divided. `/` calls it.
+pub trait Div {
+  fn div(self, other: Self) -> Self
+}
+
+/// Types whose values can be multiplied. `*` calls it.
+pub trait Mul {
+  fn mul(self, other: Self) -> Self
+}
+
+/// Types whose values can be negated. `-` in front of a value calls it.
+pub trait Neg {
+  fn neg(self) -> Self
+}
+
+/// Types with a value that changes nothing when it is multiplied: 1 for numbers. It is the `product`
+/// of no elements.
+pub trait One: Mul {
+  fn one() -> Self
+}
+
+/// Types whose values can be divided with a remainder. `%` calls it, and returns the remainder.
+pub trait Rem {
+  fn rem(self, other: Self) -> Self
+}
+
+/// Types whose values can be subtracted. `-` calls it.
+pub trait Sub {
+  fn sub(self, other: Self) -> Self
+}
+
+/// Types with a value that changes nothing when it is added: 0 for numbers. It is the `sum` of no
+/// elements.
+pub trait Zero: Add {
+  fn zero() -> Self
+}
+
+/// Types whose values come one after the other, as whole numbers do, so that a range can go through
+/// them. `Integer` requires it.
+///
+/// Also known as `Enum`, `Strideable`.
 pub trait Step: Ord {
-  /// The number after this one.
-  fn number_after(self) -> Self
-  /// The number before this one.
-  fn number_before(self) -> Self
-  /// How many numbers of the type are smaller.
+  /// How many values of the type are smaller.
   fn place_of_number(self) -> u64
-  /// The number that this many numbers of the type are smaller than.
+
+  /// The value that this many values of the type are smaller than.
   fn number_at(place: u64) -> Self
 }
 
@@ -298,7 +645,7 @@ pub type Option[T] =
   /// also: Nothing, Null, Nil
   | None
   deriving (Eq)
-// Traits: Eq, Ord, Debug, Arguments, FromField, ToPart, FromColumn, ToAttribute, FromAttribute, ToHtml, Encode, Decode, Arbitrary, FromReply
+// Traits: Eq, Ord, Debug, Arguments, ToPart, FromColumn, ToAttribute, FromAttribute, Encode, Decode, Shaped, ToHtml, Arbitrary, FromReply
 
 /// The result of something that can fail.
 ///
@@ -310,36 +657,6 @@ pub type Result[T, E] =
   | Err(E)
   deriving (Eq, Debug)
 // Traits: Eq, Debug, Arbitrary
-
-/// Types whose values can be added. `+` calls it.
-pub trait Add {
-  fn add(self, other: Self) -> Self
-}
-
-/// Types whose values can be subtracted. `-` calls it.
-pub trait Sub {
-  fn sub(self, other: Self) -> Self
-}
-
-/// Types whose values can be multiplied. `*` calls it.
-pub trait Mul {
-  fn mul(self, other: Self) -> Self
-}
-
-/// Types whose values can be divided. `/` calls it.
-pub trait Div {
-  fn div(self, other: Self) -> Self
-}
-
-/// Types whose values can be divided with a remainder. `%` calls it, and returns the remainder.
-pub trait Rem {
-  fn rem(self, other: Self) -> Self
-}
-
-/// Types whose values can be negated. `-` in front of a value calls it.
-pub trait Neg {
-  fn neg(self) -> Self
-}
 
 /// Types whose values can be written as text for people. `"${value}"` calls it.
 ///
@@ -366,12 +683,6 @@ pub effect Fail[E] {
 
 /// In `[E: NoFail]`, the effects that `E` stands for cannot fail.
 pub trait NoFail {}
-
-/// Whole numbers whose values can be added with a check for overflow.
-pub trait CheckedAdd {
-  /// The sum of two values, or `None` if it does not fit.
-  fn try_add(self, other: Self) -> Option[Self]
-}
 ```
 
 ```ml
@@ -494,8 +805,8 @@ Arrays, whose elements can be read by their position.
 
 Traits give `Array` more functions, which need no import either:
 - `Debug`: `debug_parts`
-- `Ord`: `max`, `min`, `clamp`, `checked_clamp`
-- `Iter`: `to_array`, `map`, `filter`, `filter_map`, `flat_map`, `fold`, `find`, `find_map`, `any`, `all`, `count`
+- `Ord`: `max`, `min`, `clamp`, `try_clamp`
+- `Iter`: `to_array`, `map`, `filter`, `filter_map`, `flat_map`, `fold`, `find`, `find_map`, `any`, `all`, `count`, `sum`, `product`, `min`, `max`
 
 ```ml
 /// The number of elements.
@@ -545,14 +856,6 @@ fn position[T, E](
 ///
 /// Also known as `includes`, `has`.
 fn contains[T: Eq](items: local Array[T], item: local T) -> Bool
-
-/// The smallest element, or `None` if the array is empty. If several are equal, it gives the first
-/// one.
-fn min[T: Ord](items: local Array[T]) -> Option[T]
-
-/// The largest element, or `None` if the array is empty. If several are equal, it gives the first
-/// one.
-fn max[T: Ord](items: local Array[T]) -> Option[T]
 
 /// An array with `item` as each of its `count` elements. `(0..count).map(make)` is one whose
 /// elements differ.
@@ -771,21 +1074,6 @@ fn min_by[T](items: local Array[T], compare: fn(T, T) -> Ordering) -> Option[T]
 /// empty. If several are equal, it gives the first one.
 fn max_by[T](items: local Array[T], compare: fn(T, T) -> Ordering) -> Option[T]
 
-/// The total of all elements with `+`, or `None` if there are no elements. Panics if an addition
-/// does not fit; `checked_sum` gives `None` instead.
-///
-/// ```ml
-/// assert([1, 2, 3].sum() == Some(6))
-/// let none: Array[i32] = []
-/// assert(none.sum() == None)
-/// ```
-///
-/// Also known as `total`.
-fn sum[T: Add](items: local Array[T]) -> Option[T]
-
-/// `sum`, or `None` if an addition does not fit.
-fn checked_sum[T: CheckedAdd](items: local Array[T]) -> Option[T]
-
 /// The elements joined with `separator` between them.
 ///
 /// ```ml
@@ -802,7 +1090,7 @@ Values in memory by key, so that a program does not ask for the same thing again
 ```ml
 import std/async with Async
 import std/async/cache with Cache
-import std/duration
+import std/time with duration
 
 async.simulate {
   let prices: Cache[String, i32, Never] = Cache.new(most: 1000, lives: duration"1m")
@@ -860,7 +1148,7 @@ something happens, and `std/async/cache` keeps values in memory.
 
 ```ml
 import std/async with Async
-import std/duration
+import std/time with duration
 
 fn price(name: String) -> usize does Async {
   Async.sleep(duration"200ms")
@@ -869,7 +1157,7 @@ fn price(name: String) -> usize does Async {
 
 fn main() {
   let prices = async.map(["tea", "bread", "milk"], at_once: 2, change: price)
-  print_line("${prices.sum().unwrap_or(0)}")
+  print_line("${prices.sum()}")
 }
 ```
 
@@ -1115,7 +1403,7 @@ fn scope[T, E](body: fn(local Scope[E]) -> T does (Async, E)) -> T does (Async, 
 ///
 /// ```ml
 /// import std/async with Async
-/// import std/duration
+/// import std/time with duration
 ///
 /// let answer = async.simulate {
 ///   async.timeout(duration"5s") {
@@ -1134,13 +1422,12 @@ fn timeout[T, E](
 
 /// Runs `body` in a test, where waiting takes no time: the clock jumps to the next moment at which
 /// something happens, so a day is over at once. Tasks take turns in a fixed order, so two runs do the
-/// same. `Clock.now()` is `start` at first. If every task waits and nothing can wake one, it panics
+/// same. `Clock.now()` is `start` at first, and the zone is UTC. If every task waits and nothing can wake one, it panics
 /// and says where each of them waits.
 ///
 /// ```ml
 /// import std/async with Async
-/// import std/clock with Clock
-/// import std/duration
+/// import std/time with Clock, duration
 ///
 /// let slept = async.simulate {
 ///   let start = Clock.now()
@@ -1184,7 +1471,7 @@ fn first[T, E](bodies: Array[fn() -> T does (Async, E)]) -> T does (Async, E)
 ///
 /// ```ml
 /// import std/async with Async
-/// import std/duration
+/// import std/time with duration
 ///
 /// let lengths = async.simulate {
 ///   with word = async.map(["tea", "bread"], at_once: 8)
@@ -1208,7 +1495,7 @@ So many in a time, for each key: tries to sign in for each name, requests for ea
 ```ml
 import std/async
 import std/async/rate with Rate
-import std/duration
+import std/time with duration
 
 let tries = async.simulate {
   let logins = Rate.new(most: 2, each: duration"15m")
@@ -1341,7 +1628,7 @@ Functions for `Char`.
 
 Traits give `Char` more functions, which need no import either:
 - `Debug`: `debug_parts`
-- `Ord`: `max`, `min`, `clamp`, `checked_clamp`
+- `Ord`: `max`, `min`, `clamp`, `try_clamp`
 
 ```ml
 /// The number of the character in Unicode: `'a'.code()` is 97.
@@ -1390,261 +1677,6 @@ fn is_ascii_letter(character: Char) -> Bool
 fn to_digit(character: Char) -> Option[u32]
 ```
 
-## `std/clock`
-The time of the system, and moments as text and as dates in UTC.
-
-- `Time`, an opaque type. A moment: the milliseconds since the start of 1970 in UTC. Also known as `Instant`, `Timestamp`. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Arguments`, `FromField`, `ToPart`, `FromColumn`, `ToAttribute`, `FromAttribute`, `ToHtml`, `Encode`, `Decode`, `Arbitrary`, `ToParts`.
-- `Duration`, an opaque type. A length of time, in milliseconds. It is never negative. Traits: `Eq`, `Ord`, `Add`, `Sub`, `Display`, `Debug`, `Arguments`, `FromField`, `ToHtml`, `Encode`, `Decode`, `Arbitrary`, `ToParts`.
-
-```ml
-/// The current time.
-pub effect Clock {
-  /// The moment of the call. The clock of the system can be set, so a later call can give an
-  /// earlier time.
-  /// also: utc_now
-  fn now() -> Time
-  /// The nanoseconds since some moment of this run, for measuring: it never goes back, and only the
-  /// difference of two calls means something.
-  fn elapsed_nanos() -> i64
-}
-
-/// A day of the week. The week starts with Monday, as in ISO 8601.
-pub type Weekday =
-  | Monday
-  | Tuesday
-  | Wednesday
-  | Thursday
-  | Friday
-  | Saturday
-  | Sunday
-  deriving (Eq, Ord, Debug)
-// Traits: Eq, Ord, Display, Debug
-
-/// Why text could not be read as a `Time`.
-pub type TimeError = { text: String, problem: TimeProblem } deriving (Eq, Debug)
-// Traits: Eq, Display, Debug
-
-/// The kind of problem with text that cannot be read as a `Time`.
-pub type TimeProblem =
-  /// The text is not a time of RFC 3339, such as `2026-12-18T19:31:52.004Z`.
-  | NotATime
-  /// A part is too large, such as the month 13, or the moment is too far away for a `Time`.
-  | OutOfRange
-  deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// A length of time in units, each as large as it can be: 90 minutes are 1 hour and 30 minutes.
-pub type DurationParts = {
-  days: i64,
-  hours: i64,
-  minutes: i64,
-  seconds: i64,
-  millis: i64,
-} deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// Text that is not a length of time.
-pub type DurationError = { text: String } deriving (Eq, Debug)
-// Traits: Eq, Display, Debug
-```
-
-```ml
-/// Runs `body` while the clock stands still at `time`, for a test. The clock of
-/// `async.simulate` goes on with everything that sleeps.
-fn at[T, E](time: Time, body: fn() -> T does (Clock, E)) -> T does E
-
-/// The milliseconds from the start of 1970 in UTC to a moment.
-///
-/// Also known as `to_unix_millis`, `epoch_millis`, `timestamp`.
-fn unix_millis(time: local Time) -> i64
-
-/// The moment that is this many milliseconds after the start of 1970 in UTC.
-fn from_unix_millis(millis: i64) -> Time
-
-/// A length of time of this many milliseconds. Panics if the number is negative, as `seconds`,
-/// `minutes`, `hours`, and `days` do: `time.minus(duration)` goes back in time.
-fn millis(count: i64) -> Duration
-
-/// A length of time of this many seconds. Panics if the number is negative or the milliseconds do
-/// not fit an `i64`; `checked_seconds` gives `None` instead.
-fn seconds(count: i64) -> Duration
-
-/// `seconds`, or `None` if the number is negative or the milliseconds do not fit an `i64`.
-fn checked_seconds(count: i64) -> Option[Duration]
-
-/// A length of time of this many minutes.
-fn minutes(count: i64) -> Duration
-
-/// A length of time of this many hours, of 60 minutes each.
-fn hours(count: i64) -> Duration
-
-/// A length of time of this many days, of 24 hours each. A day in a time zone can be shorter or
-/// longer: `Date.plus_days` of `std/date` counts those.
-fn days(count: i64) -> Duration
-
-/// The units of a length of time.
-fn parts(duration: local Duration) -> DurationParts
-
-/// The length of time in milliseconds.
-///
-/// Also known as `as_millis`, `total_millis`.
-fn to_millis(duration: local Duration) -> i64
-
-/// The length of time in whole seconds. What is left of the last one is dropped.
-///
-/// Also known as `as_seconds`, `total_seconds`.
-fn to_seconds(duration: local Duration) -> i64
-
-/// `Duration + Duration`, or `None` if the result does not fit an `i64`.
-fn checked_add(duration: local Duration, other: local Duration) -> Option[Duration]
-
-/// `Duration - Duration`, or `None` if `other` is longer.
-fn checked_sub(duration: local Duration, other: local Duration) -> Option[Duration]
-
-/// The duration this many times. Panics if the number is negative or the result does not fit an
-/// `i64`.
-fn times(duration: local Duration, count: i64) -> Duration
-
-/// The moment that is `duration` later. Panics if the result is not a `Time`; `checked_plus` gives
-/// `None` instead.
-///
-/// Also known as `add`.
-fn plus(time: local Time, duration: local Duration) -> Time
-
-/// `plus`, or `None` if the result is not a `Time`.
-fn checked_plus(time: local Time, duration: local Duration) -> Option[Time]
-
-/// The moment that is `duration` earlier. Panics if the result is not a `Time`; `checked_minus`
-/// gives `None` instead.
-///
-/// Also known as `subtract`, `sub`.
-fn minus(time: local Time, duration: local Duration) -> Time
-
-/// `minus`, or `None` if the result is not a `Time`.
-fn checked_minus(time: local Time, duration: local Duration) -> Option[Time]
-
-/// The length of time from `earlier` to `later`, which is zero if `earlier` is the later one.
-///
-/// Also known as `elapsed`, `duration_since`.
-fn since(later: local Time, earlier: local Time) -> Duration
-
-/// The start of a day in UTC, or `None` if there is no such day, as for the 30th of February, or if
-/// it is too far away for a `Time`.
-fn start_of(year: i32, month: i32, day: i32) -> Option[Time]
-
-/// The year in UTC. The year before 1 is 0.
-fn year(time: local Time) -> i32
-
-/// The month in UTC, from 1 to 12.
-fn month(time: local Time) -> i32
-
-/// The day of the month in UTC, from 1 to 31.
-fn day(time: local Time) -> i32
-
-/// The hour in UTC, from 0 to 23.
-fn hour(time: local Time) -> i32
-
-/// The minute, from 0 to 59.
-fn minute(time: local Time) -> i32
-
-/// The second, from 0 to 59.
-fn second(time: local Time) -> i32
-
-/// The day of the week in UTC.
-fn weekday(time: local Time) -> Weekday
-
-/// Reads a time of RFC 3339, such as `2026-12-18T19:31:52.004Z` or `2026-12-18T21:31:52+02:00`.
-/// Digits after the milliseconds are dropped, and the second 60 is the first second of the next
-/// minute.
-fn parse(text: String) -> Time does Fail[TimeError]
-```
-
-## `std/compress`
-Making bytes smaller and back: gzip, zlib, deflate, zstd, and brotli, at once or in parts.
-`std/compress/zip` has files with many files in them.
-
-Works only in native programs.
-
-```ml
-/// A form of smaller bytes.
-pub type Format =
-  /// The one that every tool and every browser reads, with a check of the bytes (RFC 1952).
-  | Gzip
-
-  /// The same inside another envelope, which HTTP calls `deflate` (RFC 1950).
-  | Zlib
-
-  /// The inside of both, without an envelope (RFC 1951).
-  | Deflate
-
-  /// Fast, for files and between services (RFC 8878). Packing has one level, whatever `level` says.
-  | Zstd
-
-  /// The smallest for text, for browsers (RFC 7932).
-  | Brotli
-  deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// How much work packing is. More work makes fewer bytes.
-pub type Level =
-  | Fast
-  | Usual
-  /// For bytes that are packed once and read often. It can take a hundred times as long as `Fast`.
-  | Small
-  deriving (Eq, Debug)
-// Traits: Eq, Ord, Display, Debug
-
-/// Why bytes could not be unpacked.
-pub type CompressError =
-  /// They are not whole bytes of this form, with the reason.
-  | Broken { format: Format, reason: String }
-  /// They would become more bytes than the limit.
-  | TooLarge { most: usize }
-  deriving (Eq, Debug)
-// Traits: Eq, Display, Debug
-```
-
-```ml
-/// The name of a form, such as `gzip`.
-fn name(format: Format) -> String
-
-/// The bytes in a smaller form.
-fn pack(format: Format, bytes: local Array[u8], level: Level = Usual) -> Array[u8]
-
-/// The bytes that `pack` or another program made smaller. Fails with `TooLarge` if they become more
-/// than `most`, so that a few bytes from somebody else cannot fill the memory.
-fn unpack(
-  format: Format,
-  bytes: local Array[u8],
-  most: usize = 16777216,
-) -> Array[u8] does Fail[CompressError]
-
-/// Packs bytes that come in parts. `body` gets a function that takes the next part, and `out` gets
-/// the smaller bytes as they are made. It keeps at most about 1 MiB of them in memory:
-/// `with write = compress.pack_parts(Gzip, fn(part) http.write(out, part))`
-fn pack_parts[T, E](
-  format: Format,
-  out: fn(Array[u8]) -> Unit does E,
-  level: Level = Usual,
-  body: fn(fn(Array[u8]) -> Unit does E) -> T does E,
-) -> T does E
-
-/// Unpacks bytes that come in parts, as `pack_parts` packs them. `out` gets at most 64 KiB at once.
-/// Fails with `TooLarge` before `out` gets more than `most` bytes, and with `Broken` when it finds
-/// that the bytes are, which can be after `out` got some of them.
-fn unpack_parts[T, E](
-  format: Format,
-  out: fn(Array[u8]) -> Unit does (Fail[CompressError], E),
-  most: usize = 1073741824,
-  body: fn(fn(Array[u8]) -> Unit does (Fail[CompressError], E)) -> T does (Fail[CompressError], E),
-) -> T does Fail[CompressError], E
-
-/// The CRC-32 of `bytes`, which finds bytes that were changed by accident. It finds nothing that
-/// somebody changed on purpose: `std/crypto/digest` does. For bytes in parts, `before` is the CRC-32
-/// of those that came first.
-fn crc32(bytes: local Array[u8], before: u32 = 0) -> u32
-```
-
 ## `std/compress/zip`
 Zip files: what is in them, reading and writing one file of them after the other, and unpacking
 them into a folder. A name that leads out of that folder is refused.
@@ -1689,7 +1721,7 @@ pub type ZipError =
   /// The files have more bytes than the limit.
   | TooLarge { most: usize }
   deriving (Eq, Debug)
-// Traits: Eq, Display, Debug
+// Traits: Eq, Display, Debug, CanRetry
 ```
 
 ```ml
@@ -1713,7 +1745,7 @@ fn entries[E](archive: local Archive[E]) -> Array[Entry]
 
 /// The bytes of the file `name`. Fails with `TooLarge` if it has more than `most`.
 fn read[E](
-  archive: local Archive[E],
+  archive: Archive[E],
   name: String,
   most: usize = 16777216,
 ) -> Array[u8] does Fail[ZipError], E
@@ -1721,7 +1753,7 @@ fn read[E](
 /// Gives `out` the bytes of the file `name`, at most 64 KiB at once. `out` can do what reading the zip
 /// file needs. `Damaged` can come after `out` got everything.
 fn read_parts[E](
-  archive: local Archive[E],
+  archive: Archive[E],
   name: String,
   out: fn(Array[u8]) -> Unit does (Fail[ZipError], E),
   most: usize = 1073741824,
@@ -1814,6 +1846,109 @@ fn collected[T, E](
   input: String = "",
   body: fn() -> T does (Console, StandardError, E),
 ) -> (T, Written) does E
+```
+
+## `std/core/decimal`
+Exact numbers with decimal places, for money and for everything else where 0.1 + 0.2 has to be 0.3.
+
+```ml
+import std/core/decimal with Decimal
+
+let prices = [decimal"19.99", decimal"5", decimal"0.01"]
+assert(prices.sum() == decimal"25")
+assert((prices.sum() * decimal"0.19").to_fixed(2) == "4.75")
+assert(decimal"10".divide(decimal"3", 2) == Some(decimal"3.33"))
+assert(Decimal.parse("1,5") == Err(NotANumber))
+```
+
+### Functions of `Decimal`
+
+```ml
+/// A whole number.
+///
+/// ```ml
+/// import std/core/decimal with Decimal
+///
+/// assert("${Decimal.new(-3)}" == "-3")
+/// ```
+///
+/// Also known as `from`, `of`, `from_int`.
+fn new[N: Integer](number: N) -> Decimal
+
+/// The number that `"${number}"` shows: `0.1` is exactly 0.1. `None` for `NaN` and the infinite
+/// numbers.
+fn from_f64(number: f64) -> Option[Decimal]
+
+/// Reads a number such as `12`, `-12`, or `12.50`. Nothing else can be in the text, not even
+/// spaces, and there are digits on both sides of a `.`. There is no limit for their count, and the
+/// time of `*` and `divide` grows with its square: refuse long texts from strangers before.
+///
+/// Also known as `from_string`, `from_str`.
+fn parse(text: local String) -> Decimal does Fail[NumberError]
+
+/// The nearest `f64`. A number beyond the largest `f64` becomes infinity.
+///
+/// Also known as `to_float`, `to_double`.
+fn to_f64(value: local Decimal) -> f64
+
+/// The same number as an `i64`, or `None` if it has a fraction or does not fit.
+/// `value.round().try_to_i64()` leaves the fraction out.
+///
+/// ```ml
+/// import std/core/decimal
+///
+/// assert((decimal"12.34" * decimal"100").try_to_i64() == Some(1234))
+/// assert(decimal"12.34".try_to_i64() == None)
+/// ```
+///
+/// Also known as `to_int`, `to_integer`.
+fn try_to_i64(value: local Decimal) -> Option[i64]
+
+/// How many digits the number has after the `.`. Zeros at the end do not count: `1.50` has one.
+///
+/// Also known as `scale`.
+fn places(value: local Decimal) -> usize
+
+/// The number as text with exactly `places` digits after the `.`, such as `1.50`. It is rounded as
+/// `round` does if it has more.
+///
+/// Also known as `format`.
+fn to_fixed(value: local Decimal, places: usize) -> String
+
+/// The number without its sign.
+fn abs(value: local Decimal) -> Decimal
+
+/// The nearest whole number, or the nearest number with at most `places` digits after the `.`. In
+/// the middle between two, it is the one that is further from 0: `2.345` with two places is `2.35`.
+///
+/// ```ml
+/// import std/core/decimal
+///
+/// assert(decimal"2.345".round(places: 2) == decimal"2.35" && decimal"2.5".round() == decimal"3")
+/// ```
+fn round(value: local Decimal, places: usize = 0) -> Decimal
+
+/// `value / divisor`, rounded to `places` digits after the `.` as `round` does. `None` if
+/// `divisor` is 0.
+///
+/// ```ml
+/// import std/core/decimal
+///
+/// assert(decimal"100".divide(decimal"7", 3) == Some(decimal"14.286"))
+/// ```
+///
+/// Also known as `div`, `quotient`.
+fn divide(value: local Decimal, divisor: local Decimal, places: usize) -> Option[Decimal]
+```
+
+### More
+
+- `Decimal`, an opaque type. A number with decimal places that is exact: `0.1 + 0.2 == 0.3`. It has no largest value. `parts` are the digits without the point, seven in each, the last ones first. The last digit after the point is not 0, no part at the end is 0, and zero is not negative, so each number has one form. Also known as `BigDecimal`, `Money`, `Numeric`. Traits: `Eq`, `Ord`, `Add`, `Mul`, `Neg`, `One`, `Sub`, `Zero`, `Display`, `Debug`, `Arguments`, `ToPart`, `FromColumn`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `Shaped`, `ToHtml`, `Arbitrary`.
+
+```ml
+/// The number in a text of the program. The compiler checks it, so it cannot fail. `Decimal.parse`
+/// reads a number from outside.
+fn decimal(text: Array[String], _values: Array[Never]) -> Decimal
 ```
 
 ## `std/core/stream`
@@ -1954,13 +2089,13 @@ fn write_text[E](out: Writer[E], text: String) -> Unit does E
 - `Writer[E]`, an opaque type. Where bytes are written in parts, such as a file, the answer to a request, or an archive. A function that makes one passes it to a block, and what was written is complete when the block ends. `E` are the effects of writing. Also known as `Sink`, `OutputStream`.
 
 ## `std/crypto`
-Cryptography where nothing is left to choose: hiding bytes, signing them, keys, digests, and
-bytes as text. The modules below it, such as `std/crypto/aead`, leave every choice to the program,
+Cryptography where nothing is left to choose: hiding bytes, signing them, keys, and digests.
+The modules below it, such as `std/crypto/aead`, leave every choice to the program,
 for formats that others have set.
 
 Works only in native programs.
 
-- `Key`, an opaque type. A secret key of 32 bytes, for `seal`, `open`, and `derive`. Traits: `Debug`, `Decode`.
+- `Key`, an opaque type. A secret key of 32 bytes, for `seal`, `open`, and `derive`. Traits: `Debug`, `Decode`, `Shaped`.
 - `SigningKey`, an opaque type. The secret half of a pair of keys for signatures (Ed25519). Traits: `Debug`.
 - `VerifyingKey`, an opaque type. The half that everyone can have, to check signatures with. Traits: `Eq`, `Debug`.
 
@@ -2053,27 +2188,6 @@ fn hmac_sha256(key: local Array[u8], bytes: local Array[u8]) -> Array[u8]
 /// Whether two arrays have the same bytes. The time it takes says nothing about where they differ,
 /// so it is the way to compare what someone sent with a secret.
 fn is_same(bytes: local Array[u8], others: local Array[u8]) -> Bool
-
-/// Bytes as hexadecimal digits in small letters, two for each.
-fn hex(bytes: local Array[u8]) -> String
-
-/// The bytes that the hexadecimal digits of `written` stand for, in small or capital letters, or
-/// `None` if it is not that.
-fn from_hex(written: local String) -> Option[Array[u8]]
-
-/// Bytes as base64: four characters for each three bytes, with `=` at the end where bytes are
-/// missing.
-fn base64(bytes: local Array[u8]) -> String
-
-/// The same with `-` and `_` instead of `+` and `/`, and without `=`, for URLs and names of files.
-fn base64_url(bytes: local Array[u8]) -> String
-
-/// The bytes that `written` in base64 stands for, or `None` if it is not that. The `=` at the end can
-/// be missing.
-fn from_base64(written: local String) -> Option[Array[u8]]
-
-/// The bytes that text of `base64_url` stands for, or `None` if it is not that.
-fn from_base64_url(written: local String) -> Option[Array[u8]]
 ```
 
 ## `std/crypto/aead`
@@ -2082,7 +2196,7 @@ the nonce, for formats that others have set. `std/crypto` has `seal` and `open`,
 
 Works only in native programs.
 
-- `Key`, an opaque type. A secret key together with its algorithm. Traits: `Debug`, `Decode`.
+- `Key`, an opaque type. A secret key together with its algorithm. Traits: `Debug`, `Decode`, `Shaped`.
 
 ```ml
 /// An algorithm. Each has a nonce of 12 bytes, and adds 16 bytes to what it hides.
@@ -2168,6 +2282,24 @@ fn agreed_key(
 ) -> Option[Array[u8]]
 ```
 
+## `std/crypto/comparing`
+Comparing bytes with a secret. This part of `std/crypto` works in a page as well.
+
+```ml
+import std/crypto/comparing
+
+assert(comparing.is_same([1, 2], [1, 2]))
+assert(!comparing.is_same([1, 2], [1, 3]))
+```
+
+```ml
+/// Whether two arrays have the same bytes. The time it takes says nothing about where they differ,
+/// so it is the way to compare what someone sent with a secret.
+///
+/// Also known as `constant_time_eq`, `timing_safe_equal`.
+fn is_same(bytes: local Array[u8], others: local Array[u8]) -> Bool
+```
+
 ## `std/crypto/digest`
 Digests of bytes with an algorithm that the program chooses, and the same with a secret key
 (HMAC), at once or in parts.
@@ -2230,48 +2362,7 @@ fn hmac_sha256(key: local Array[u8], bytes: local Array[u8]) -> Array[u8]
 fn is_same(digest: local Array[u8], other: local Array[u8]) -> Bool
 
 /// Bytes as hexadecimal digits in small letters, two for each.
-fn hex(bytes: local Array[u8]) -> String
-```
-
-## `std/crypto/encoding`
-Bytes as text, in hexadecimal digits and in base64, and comparing them. This part of
-`std/crypto` works in a page as well.
-
-```ml
-/// Whether two arrays have the same bytes. The time it takes says nothing about where they differ,
-/// so it is the way to compare what someone sent with a secret.
-///
-/// Also known as `constant_time_eq`, `timing_safe_equal`.
-fn is_same(bytes: local Array[u8], others: local Array[u8]) -> Bool
-
-/// Bytes as hexadecimal digits in small letters, two for each.
-///
-/// Also known as `to_hex`, `encode_hex`.
-fn hex(bytes: local Array[u8]) -> String
-
-/// The bytes that the hexadecimal digits of `text` stand for, in small or capital letters, or
-/// `None` if it is not that.
-///
-/// Also known as `decode_hex`.
-fn from_hex(text: local String) -> Option[Array[u8]]
-
-/// Bytes as base64: four characters for each three bytes, with `=` at the end where bytes are
-/// missing.
-///
-/// Also known as `to_base64`, `encode_base64`.
-fn base64(bytes: local Array[u8]) -> String
-
-/// The same with `-` and `_` instead of `+` and `/`, and without `=`, for URLs and names of files.
-fn base64_url(bytes: local Array[u8]) -> String
-
-/// The bytes that `text` in base64 stands for, or `None` if it is not that. The `=` at the end can
-/// be missing.
-///
-/// Also known as `decode_base64`.
-fn from_base64(text: local String) -> Option[Array[u8]]
-
-/// The bytes that text of `base64_url` stands for, or `None` if it is not that.
-fn from_base64_url(text: local String) -> Option[Array[u8]]
+fn encode(bytes: local Array[u8]) -> String
 ```
 
 ## `std/crypto/key_set`
@@ -2287,12 +2378,12 @@ Works only in native programs.
 /// What the set has besides these is left out: keys that are not for signatures, those of a kind that
 /// `std/crypto/token` does not know, and all after the first hundred. A key that says itself which
 /// issuer it is for, as those of Microsoft do, checks only the tokens of that one.
-fn read(set: Json, issuer: Option[String]) -> Array[CheckingKey]
+fn read(set: Value, issuer: Option[String]) -> Array[CheckingKey]
 
 /// A set of these keys, each with its name (`kid`), for others who check the tokens that this program
 /// signs. The algorithm is the one that `token.signing_key` has for the kind. Keys that cannot sign
 /// are left out.
-fn write(all: Array[(String, PublicKey)]) -> Json
+fn write(all: Array[(String, PublicKey)]) -> Value
 ```
 
 ## `std/crypto/keys`
@@ -2546,7 +2637,7 @@ pub type Claims = {
   /// Everything else, in its order. A number is an `f64`, so a token with one from 2^53 on, which
   /// could stand for another one, is `Unreadable`: long numbers are text. `sign` leaves out what has
   /// a field of its own above, and a name that was there before.
-  more: Array[(String, Json)],
+  more: Array[(String, Value)],
 } deriving (Eq, Debug)
 // Traits: Eq, Debug
 
@@ -2663,112 +2754,7 @@ fn check(
 
 /// What a token says, without any check: anyone can have written it. It is for finding out which
 /// key to check with, or for looking at a token. `None` if it is not a token.
-fn read_without_checking(token: local String) -> Option[(Json, Claims)]
-```
-
-## `std/csv`
-Comma-separated values: rows from text, records from rows, and writing with quotes where they are
-needed. `std/csv/table` reads them from a file.
-
-- `Row`, an opaque type. One row of CSV, with the line on which it starts, the names of the columns, and its fields. Traits: `Eq`, `Debug`.
-- `Parser`, an opaque type. A parser of CSV that one text part after another can be fed into.
-
-```ml
-/// How to read or write CSV. A separator is one character; `header` says that the first row has
-/// the names of the columns; `guard_formulas` puts `'` before a value that a spreadsheet could
-/// take for a formula.
-pub type Options = {
-  separator: Char,
-  header: Bool,
-  guard_formulas: Bool,
-} deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// Why CSV could not be read or did not fit a record. For a value or a missing column, `column` is
-/// its name; for a field without a column, its number; and for a mistake in the text, the position in
-/// the line. Both are counted from one.
-pub type CsvError = { line: usize, column: String, problem: String } deriving (Eq, Debug)
-// Traits: Eq, Display, Debug
-
-/// Types that a field of CSV can be read as. `deriving (FromField)` writes it for a sum type whose
-/// variants all hold nothing, which is read from the name of the variant.
-pub trait FromField {
-  /// Reads a value of this type from the text of a field.
-  fn from_field(text: String) -> Self does Fail[String]
-}
-
-/// Types that a row of CSV can be read as. `deriving (FromCsv)` writes it for a record: each field
-/// is read from the column with its name.
-pub trait FromCsv {
-  /// Reads a value of this type from a row.
-  fn from_csv(row: Row) -> Self does Fail[CsvError]
-}
-```
-
-```ml
-/// The usual options: a comma, names in the first row, and no change to formulas.
-fn options() -> Options
-
-/// The line on which `row` starts, counted from one.
-fn line(row: local Row) -> usize
-
-/// The fields of `row`, in order.
-fn values(row: local Row) -> Array[String]
-
-/// The first value of the column `name` of `row`, or `None` if there is no such column or the row
-/// is shorter.
-fn field(row: local Row, name: local String) -> Option[String]
-
-/// Reads the column `name` of a row as `T`. Fails if the column is missing, is there twice, or its
-/// value does not fit.
-fn column[T: FromField](row: local Row, name: local String) -> T does Fail[CsvError]
-
-/// A parser with no text yet.
-fn parser(options: Options) -> Parser
-
-/// Feeds text to the parser and gives back the parser and the rows that ended in this text.
-fn feed(parser: local Parser, text: local String) -> (Parser, Array[Row]) does Fail[CsvError]
-
-/// Ends the text. Gives the last row, if the text did not end with a line end.
-fn finish(parser: local Parser) -> Array[Row] does Fail[CsvError]
-
-/// Parses a whole text.
-fn parse(text: String, options: Options) -> Array[Row] does Fail[CsvError]
-
-/// Reads records of `T` from rows.
-fn records[T: FromCsv](rows: Array[Row]) -> Array[T] does Fail[CsvError]
-
-/// Reads records of `T` from a text.
-///
-/// Also known as `read_records`, `decode`.
-fn parse_records[T: FromCsv](text: String, options: Options) -> Array[T] does Fail[CsvError]
-
-/// One row as CSV text, without a line end.
-fn write_row(values: Array[String], options: Options) -> String
-
-/// Rows as CSV text, each on a line with `\r\n` at its end.
-///
-/// Also known as `stringify`, `to_text`.
-fn write(rows: Array[Array[String]], options: Options) -> String
-```
-
-## `std/csv/table`
-Comma-separated values from a file, which is read in parts.
-
-Works only in native programs.
-
-```ml
-/// Reads a file in parts and gives its rows.
-fn read(
-  path: String,
-  options: Options,
-) -> Array[Row] does Files, Fail[FileError], Fail[CsvError]
-
-/// Reads records of `T` from a file read in parts.
-fn read_records[T: FromCsv](
-  path: String,
-  options: Options,
-) -> Array[T] does Files, Fail[FileError], Fail[CsvError]
+fn read_without_checking(token: local String) -> Option[(Value, Claims)]
 ```
 
 ## `std/database`
@@ -3072,7 +3058,7 @@ pub type Value =
   /// `timestamp`, which has no time zone, or `text` such as `2026-12-24 09:30:00.250`.
   | Shown { date: Date, time: TimeOfDay }
   deriving (Eq, Debug)
-// Traits: Eq, Debug, ToPart
+// Traits: Eq, Debug, ToPart, Encode, Decode, Shaped
 
 /// A value in a row, and the name of its type in the database: such as `int4` or `text[]` in
 /// Postgres, and in SQLite `INTEGER`, `REAL`, `TEXT`, or `BLOB`, or `ANY` for a column with several.
@@ -3097,133 +3083,11 @@ pub trait FromColumn {
 fn unfit(cell: local Cell, wanted: local String) -> Never does Fail[String]
 ```
 
-## `std/date`
-Dates, times of day, and the two together, without a time zone.
-
-A `Date` is a day in a calendar, such as a birthday or the day of an invoice, and not a moment:
-it starts at another moment in each time zone. `std/zone` goes from one to the other.
-
-- `Date`, an opaque type. A day in the Gregorian calendar: the days since the start of 1970. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Arguments`, `FromField`, `ToPart`, `FromColumn`, `ToHtml`, `Encode`, `Decode`, `Arbitrary`.
-- `TimeOfDay`, an opaque type. A time of day with milliseconds, from `00:00:00` to `23:59:59.999`: the milliseconds since midnight on the clocks. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Arguments`, `FromField`, `ToPart`, `FromColumn`, `ToHtml`, `Encode`, `Decode`.
-
-```ml
-/// A date and a time of day, as a calendar and a clock on a wall show them. Which moment that is
-/// depends on the time zone.
-pub type DateTime = { date: Date, time: TimeOfDay } deriving (Eq, Ord)
-// Traits: Eq, Ord, Display, Debug, Arguments, FromField, ToPart, FromColumn, ToHtml, Encode, Decode
-
-/// A week of ISO 8601. The first week of a year is the one with the first Thursday, so the first
-/// days of January can be in the last week of the year before.
-pub type Week = { year: i32, number: i32 } deriving (Eq, Ord, Debug)
-// Traits: Eq, Ord, Display, Debug
-
-/// Why text or numbers are not a date or a time.
-pub type DateError =
-  /// The text has another form than the one that was asked for, such as "a date such as
-  /// `2026-12-22`".
-  | NotRead { text: String, form: String }
-  /// A part is too large or too small, as in the 30th of February, or does not fit the others.
-  | OutOfRange { text: String }
-  deriving (Eq, Debug)
-// Traits: Eq, Display, Debug
-```
-
-```ml
-/// The date with these numbers. The month is from 1 to 12.
-///
-/// Also known as `from_parts`.
-fn of(year: i32, month: i32, day: i32) -> Date does Fail[DateError]
-
-/// The date in a text of the program, such as `date"2026-12-22"`. The compiler checks it, so it
-/// cannot fail. `Date.parse` reads a date from outside, and `Date.of` makes one from numbers.
-fn date(text: Array[String], _values: Array[Never]) -> Date
-
-/// Reads a date such as `2026-12-22`.
-fn parse(text: String) -> Date does Fail[DateError]
-
-/// The year. The year before 1 is 0.
-fn year(date: local Date) -> i32
-
-/// The month, from 1 to 12.
-fn month(date: local Date) -> i32
-
-/// The day of the month, from 1 to 31.
-fn day(date: local Date) -> i32
-
-/// The day of the week.
-///
-/// Also known as `day_of_week`.
-fn weekday(date: local Date) -> Weekday
-
-/// The week of ISO 8601.
-fn week(date: local Date) -> Week
-
-/// The date this many days later, or earlier if the number is negative. Panics if the result is not
-/// a `Date`, whose years go to about 292 million.
-///
-/// Also known as `add_days`.
-fn plus_days(date: local Date, count: i64) -> Date
-
-/// The same day this many months later, or earlier if the number is negative. If that month has no
-/// such day, it is the last one of the month: one month after the 31st of January is the 28th or
-/// 29th of February. Panics if the result is not a `Date`.
-///
-/// Also known as `add_months`.
-fn plus_months(date: local Date, count: i32) -> Date
-
-/// The same day this many years later, or earlier if the number is negative. The 29th of February
-/// becomes the 28th in a year without one. Panics if the result is not a `Date`.
-///
-/// Also known as `add_years`.
-fn plus_years(date: local Date, count: i32) -> Date
-
-/// The number of days from `earlier` to `later`, which is negative if `earlier` is the later one.
-///
-/// Also known as `days_between`, `days_until`.
-fn days_since(later: local Date, earlier: local Date) -> i64
-
-/// The start of a day on the clocks, `00:00:00`.
-fn midnight() -> TimeOfDay
-
-/// The time of day this long after midnight, or `None` if that is a day or more.
-fn after_midnight(duration: local Duration) -> Option[TimeOfDay]
-
-/// The length of time from midnight, on a day without a change of the clocks.
-fn since_midnight(time: local TimeOfDay) -> Duration
-
-/// The hour, from 0 to 23.
-fn hour(time: local TimeOfDay) -> i32
-
-/// The minute, from 0 to 59.
-fn minute(time: local TimeOfDay) -> i32
-
-/// The second, from 0 to 59.
-fn second(time: local TimeOfDay) -> i32
-
-/// The milliseconds of the second, from 0 to 999.
-fn millis(time: local TimeOfDay) -> i32
-
-/// The date and the time of day of a moment in UTC.
-fn in_utc(time: local Time) -> DateTime
-
-/// The moment of a date and a time of day in UTC.
-fn as_utc(local_time: local DateTime) -> Time
-```
-
-## `std/date_time`
-Reading a date and a time of day from text. The type and its other functions are in `std/date`.
-
-```ml
-/// Reads a date and a time of day such as `2026-12-22T09:30:00`, also without the seconds, as a
-/// form in a page writes it, and with digits after a point.
-fn parse(text: String) -> DateTime does Fail[DateError]
-```
-
 ## `std/debug`
 The value that `Debug` shows as data, of which `std/log` makes the JSON of a log.
 
-The type has the variants of `Json`, and is not `Json` itself, because every program has the
-prelude, and would have all of `std/json` with it.
+The type has the variants of `Value`, and is not `Value` itself, because every program has the
+prelude, and would have all of `std/encoding` with it.
 
 ```ml
 /// A value in the parts that `debug_parts` of `Debug` gives. `deriving (Debug)` writes that function.
@@ -3239,89 +3103,6 @@ pub type DebugParts =
   | Object(Array[(String, DebugParts)])
   deriving (Eq)
 // Traits: Eq
-```
-
-## `std/decimal`
-Exact numbers with decimal places.
-
-- `Decimal`, an opaque type. A number with decimal places that is exact: `0.1 + 0.2 == 0.3`. It has no largest value. The digits start with the last one. There are no zeros at either end of them, and zero is not negative, so each number has one form. Also known as `BigDecimal`, `Money`, `Numeric`. Traits: `Eq`, `Ord`, `Add`, `Sub`, `Mul`, `Neg`, `Display`, `Debug`, `Arguments`, `FromField`, `ToPart`, `FromColumn`, `ToAttribute`, `FromAttribute`, `ToHtml`, `Encode`, `Decode`, `Arbitrary`.
-
-```ml
-/// 0
-fn zero() -> Decimal
-
-/// The number in a text of the program. The compiler checks it, so it cannot fail. `Decimal.parse`
-/// reads a number from outside.
-///
-/// ```ml
-/// import std/decimal
-///
-/// let price = decimal"2.35"
-/// assert((price + price).with_places(2) == "4.70")
-/// ```
-fn decimal(text: Array[String], _values: Array[Never]) -> Decimal
-
-/// A whole number.
-fn from(number: i64) -> Decimal
-
-/// The number that `"${number}"` shows: `0.1` is exactly 0.1. `None` for `NaN` and the infinite
-/// numbers.
-fn from_f64(number: f64) -> Option[Decimal]
-
-/// The nearest `f64`. A number beyond the largest `f64` becomes infinity.
-///
-/// Also known as `to_f64`, `to_float`, `to_double`.
-fn round_to_f64(value: local Decimal) -> f64
-
-/// Reads a number such as `12`, `-12`, or `12.50`. Nothing else can be in the text, not even
-/// spaces, and there are digits on both sides of a `.`.
-///
-/// Also known as `from_string`, `from_str`.
-fn parse(text: local String) -> Decimal does Fail[ParseError]
-
-/// How many digits the number has after the `.`. Zeros at the end do not count: `1.50` has one.
-fn decimal_places(value: local Decimal) -> usize
-
-/// The number as text with exactly `places` digits after the `.`, such as `1.50`. It is rounded as
-/// `rounded` does if it has more.
-///
-/// Also known as `to_fixed`, `round_to`, `format`.
-fn with_places(value: local Decimal, places: usize) -> String
-
-/// `value` without its sign.
-fn abs(value: local Decimal) -> Decimal
-
-/// The nearest number with at most `places` digits after the `.`. In the middle between two, it is
-/// the one that is further from 0: `2.345` with two places is `2.35`.
-///
-/// Also known as `round`.
-fn rounded(value: local Decimal, places: usize) -> Decimal
-
-/// `value / divisor`, rounded to `places` digits after the `.` as `rounded` does. `None` if
-/// `divisor` is 0.
-///
-/// Also known as `div`, `divide`.
-fn divided(value: local Decimal, divisor: local Decimal, places: usize) -> Option[Decimal]
-```
-
-## `std/duration`
-Reading a length of time from text. The type and its other functions are in `std/clock`.
-
-```ml
-/// The length of time in a text of the program, such as `duration"5s"` or `duration"1h 30m"`. The
-/// compiler checks it, so it cannot fail. `Duration.parse` reads one from outside.
-///
-/// ```ml
-/// import std/duration
-///
-/// assert(duration"1h 30m" == duration"90m")
-/// ```
-fn duration(text: Array[String], _values: Array[Never]) -> Duration
-
-/// Reads a length of time such as `1h30m`, `2d 4h`, `1.5s`, or `250ms`: whole numbers with the
-/// units `d`, `h`, `m`, `s`, and `ms`, the largest first and each at most once, with or without a
-/// space between them. Only seconds can have up to three digits after a point.
-fn parse(text: String) -> Duration does Fail[DurationError]
 ```
 
 ## `std/dynamo`
@@ -3535,7 +3316,7 @@ pub type Options = {
   /// How long one try of a request can take.
   request_limit: Duration,
 }
-// Traits: Eq, Debug
+// Traits: Eq
 ```
 
 ```ml
@@ -3711,6 +3492,806 @@ fn connect[T, E](
 ) -> T does Http, Async, Clock, Random, E
 ```
 
+## `std/encoding/base64`
+Bytes as text in base64 (RFC 4648): four characters for each three bytes.
+
+```ml
+import std/encoding/base64
+
+assert(base64.encode([104, 105]) == "aGk=")
+assert(base64.encode_url([255, 254]) == "__4")
+assert(base64.decode("aGk") == Some([104, 105]))
+assert(base64.decode("not!") == None)
+```
+
+```ml
+/// The bytes with `+` and `/`, and with `=` at the end, so that the text is a multiple of four long.
+///
+/// Also known as `to_base64`, `b64encode`, `btoa`.
+fn encode(bytes: local Array[u8]) -> String
+
+/// The bytes for addresses, names of files, and tokens: with `-` and `_`, and without `=`.
+///
+/// Also known as `urlsafe_b64encode`, `base64url`.
+fn encode_url(bytes: local Array[u8]) -> String
+
+/// The bytes of a text in either alphabet, with or without `=` at its end. `None` for every other
+/// text: one with a space, with letters of both alphabets, or with bits at its end that no byte has.
+///
+/// Also known as `from_base64`, `b64decode`, `atob`.
+fn decode(text: local String) -> Option[Array[u8]]
+```
+
+## `std/encoding/compress`
+Making bytes smaller and back: gzip, zlib, deflate, zstd, and brotli, at once or in parts.
+
+```ml
+import std/encoding/compress
+
+fn main() {
+  let text = "the same words again and again and again and again"
+  let small = compress.pack(Zstd, text.to_bytes())
+  let whole = compress.unpack(Zstd, small)?
+  print_line("${small.len() < whole.len()}")   // true
+}
+```
+
+Works only in native programs.
+
+```ml
+/// A form of smaller bytes.
+pub type Format =
+  /// The one that every tool and every browser reads, with a check of the bytes (RFC 1952).
+  | Gzip
+
+  /// The same inside another envelope, which HTTP calls `deflate` (RFC 1950).
+  | Zlib
+
+  /// The inside of both, without an envelope (RFC 1951).
+  | Deflate
+
+  /// Fast, for files and between services (RFC 8878). Packing has one level, whatever `level` says.
+  | Zstd
+
+  /// The smallest for text, for browsers (RFC 7932).
+  | Brotli
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// How much work packing is. More work makes fewer bytes.
+pub type CompressLevel =
+  | Fast
+  | Usual
+  /// For bytes that are packed once and read often. It can take a hundred times as long as `Fast`.
+  | Small
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// Why bytes could not be unpacked.
+pub type CompressError =
+  /// They are not whole bytes of this form, with the reason.
+  | Broken { format: Format, reason: String }
+  /// They would become more bytes than the limit.
+  | TooLarge { most_bytes: usize }
+  deriving (Eq, Debug)
+// Traits: Eq, Display, Debug, CanRetry
+```
+
+```ml
+/// The bytes in a smaller form.
+fn pack(format: Format, bytes: local Array[u8], level: CompressLevel = Usual) -> Array[u8]
+
+/// The bytes that `pack` or another program made smaller. Fails with `TooLarge` if they become more
+/// than `most_bytes`, so that a few bytes from somebody else cannot fill the memory.
+fn unpack(
+  format: Format,
+  bytes: local Array[u8],
+  most_bytes: usize = 16777216,
+) -> Array[u8] does Fail[CompressError]
+
+/// Packs what `body` writes, and passes it on to `out` as it is made, with about 1 MiB in memory:
+///
+/// ```ml
+/// import std/core/stream with Writer
+/// import std/encoding/compress
+///
+/// fn log_file[E](out: Writer[E], lines: Array[String]) -> Unit does E {
+///   with packed = compress.writer(Gzip, out)
+///   for line in lines { packed.write_text("${line}\n") }
+/// }
+/// ```
+///
+/// Also known as `GzipWriter`, `GZIPOutputStream`, `createGzip`.
+fn writer[T, E](
+  format: Format,
+  out: Writer[E],
+  level: CompressLevel = Usual,
+  body: fn(Writer[E]) -> T does E,
+) -> T does E
+
+/// Unpacks bytes that come one part after the other, such as those of a file, at most 64 KiB at
+/// once. It ends with `TooLarge` before there are more than `most_bytes`, and with `Broken` where it
+/// finds that the bytes are, which can be after it gave some of them.
+///
+/// ```ml
+/// import std/encoding/compress
+/// import std/files with Files
+///
+/// fn main() {
+///   let mut size: usize = 0
+///   for part in compress.unpack_stream(Gzip, Files.parts("log.gz"))? { size += part.len() }
+///   print_line("${size}")
+/// }
+/// ```
+///
+/// Also known as `GzipReader`, `GZIPInputStream`, `createGunzip`.
+fn unpack_stream[E](
+  format: Format,
+  bytes: Stream[Array[u8], E],
+  most_bytes: usize = 1073741824,
+) -> Stream[Array[u8], (Fail[CompressError], E)]
+
+/// The CRC-32 of `bytes`, which finds bytes that were changed by accident. It finds nothing that
+/// somebody changed on purpose: `std/crypto/digest` does. For bytes in parts, `before` is the CRC-32
+/// of those that came first.
+fn crc32(bytes: local Array[u8], before: u32 = 0) -> u32
+```
+
+## `std/encoding/csv`
+Comma-separated values (RFC 4180), as spreadsheets and databases write them.
+
+```ml
+import std/core/decimal with Decimal
+import std/encoding/csv
+
+type Sale = { item: String, price: Decimal, note: Option[String] } deriving (Debug, Codec)
+
+fn main() {
+  let sales: Array[Sale] = csv.decode("item,price,note\ntea,4.50,\n\"cake, big\",12,\n")?
+  print_line(sales[1].item)   // cake, big
+  print_line(csv.encode(sales))
+}
+```
+
+Fields are found by the names in the first line, so columns can be in any order, and others are
+left out. With `header: false` there is no such line, and the fields have the order of the type.
+
+CSV has one text for each field. An empty one is `None` for an `Option`, so an empty text is
+read back as `None` too. A list or a record inside of a row is JSON in its field. A row has as
+many fields as the header: another number is a mistake, because it moves values to other columns.
+
+### Rows as types of the program
+
+```ml
+/// Reads the rows of a text. All mistakes in all rows are told at once, each with its line. With
+/// `strict`, a column that the type does not have is a mistake too.
+///
+/// Also known as `read_records`, `DictReader`, `from_csv`.
+fn decode[T: Decode](
+  text: local String,
+  separator: Char = ',',
+  header: Bool = true,
+  strict: Bool = false,
+) -> Array[T] does Fail[DecodeError]
+
+/// Reads the rows of a text that comes in parts, one by one, so a file of any size needs little
+/// memory. The stream ends with the first row that has a mistake. A row of more than `most_bytes` is
+/// one.
+///
+/// ```ml
+/// import std/encoding/csv
+/// import std/files with Files
+///
+/// type Visit = { page: String, seconds: i32 } deriving (Codec)
+///
+/// fn main() {
+///   let mut seconds = 0
+///   for visit in csv.decode_stream(Files.parts("visits.csv"))? {
+///     let visit: Visit = visit
+///     seconds += visit.seconds
+///   }
+///   print_line("${seconds}")
+/// }
+/// ```
+fn decode_stream[T: Decode, E](
+  bytes: Stream[Array[u8], E],
+  separator: Char = ',',
+  header: Bool = true,
+  strict: Bool = false,
+  most_bytes: usize = 16777216,
+) -> Stream[T, (Fail[DecodeError], E)]
+
+/// The rows of some records, each line with `\r\n` at its end, as the standard asks. With
+/// `guard_formulas`, a text that a spreadsheet would run as a formula gets a `'` before it, for
+/// values that come from others.
+///
+/// Also known as `write`, `stringify`, `DictWriter`, `to_csv`.
+fn encode[T: Encode](
+  records: Array[T],
+  separator: Char = ',',
+  header: Bool = true,
+  guard_formulas: Bool = false,
+) -> String
+
+/// The bytes of the rows of records that come one after the other, for a file or an answer of any
+/// size. For records without a type, the first one says which columns there are, and a later one with
+/// another name is a panic.
+///
+/// Also known as `to_csv_stream`.
+fn encode_stream[T: Encode, E](
+  records: Stream[T, E],
+  separator: Char = ',',
+  header: Bool = true,
+  guard_formulas: Bool = false,
+) -> Stream[Array[u8], E]
+```
+
+### Rows whose columns are known only while the program runs
+
+- `CsvRow`, an opaque type. One row, with the names of the columns if the text has them. Also known as `Record`, `StringRecord`. Traits: `Eq`, `Debug`.
+
+```ml
+/// The rows of a text, whose fields are read by name: `row.get("price")`. To read them into a type
+/// of the program, use `decode`.
+///
+/// ```ml
+/// import std/encoding/csv
+///
+/// let rows = csv.parse("item;price\ntea;4,50\n", separator: ';')?
+/// assert(rows[0].get("price") == Some("4,50"))
+/// ```
+///
+/// Also known as `reader`, `DictReader`.
+fn parse(
+  text: local String,
+  separator: Char = ',',
+  header: Bool = true,
+) -> Array[CsvRow] does Fail[DecodeError]
+
+/// The rows of a text that comes in parts and need not fit into the memory, such as that of
+/// `Files.parts`. A row of more than `most_bytes` is a mistake.
+///
+/// Also known as `iter`, `reader`.
+fn parse_stream[E](
+  bytes: Stream[Array[u8], E],
+  separator: Char = ',',
+  header: Bool = true,
+  most_bytes: usize = 16777216,
+) -> Stream[CsvRow, (Fail[DecodeError], E)]
+```
+
+### Functions of `CsvRow`
+
+```ml
+/// The line of the text on which the row begins, counted from 1.
+fn line(row: local CsvRow) -> usize
+
+/// The fields in their order.
+///
+/// Also known as `fields`, `columns`.
+fn values(row: local CsvRow) -> Array[String]
+
+/// The field of the column with a name: the first one if there are several, and `None` if there is
+/// none.
+///
+/// Also known as `field`.
+fn get(row: local CsvRow, column: local String) -> Option[String]
+```
+
+## `std/encoding/hex`
+Bytes as hexadecimal digits, two for each.
+
+```ml
+import std/encoding/hex
+
+assert(hex.encode([1, 254]) == "01fe")
+assert(hex.decode("01FE") == Some([1, 254]))
+assert(hex.decode("1fe") == None)
+```
+
+```ml
+/// The bytes in small letters.
+///
+/// Also known as `to_hex`, `hexlify`.
+fn encode(bytes: local Array[u8]) -> String
+
+/// The bytes that the digits stand for, in small or capital letters. `None` for every other text.
+///
+/// Also known as `from_hex`, `unhexlify`.
+fn decode(text: local String) -> Option[Array[u8]]
+```
+
+## `std/encoding/json`
+JSON (RFC 8259): the format of most services.
+
+```ml
+import std/encoding/json
+
+type Item = { name: String, price: f64 } deriving (Eq, Debug, Codec)
+
+fn main() {
+  let items: Array[Item] = json.decode("[{\"name\": \"tea\", \"price\": 4.5}]")?
+  print_line(items.map(fn(item) item.name).join(", "))   // tea
+  print_line(json.encode(items, indent: 2))
+
+  let value = json.parse("{\"shop\": {\"open\": true}}")?
+  let is_open: Bool = value.read(["shop", "open"])?
+  print_line("${is_open}")   // true
+}
+```
+
+A field that is there twice is a mistake, because two programs that take different ones can be
+tricked. JSON has no comments, no `NaN`, and no infinite numbers: the three are written as the
+texts `"NaN"`, `"Infinity"`, and `"-Infinity"`, which an `f64` is read from.
+
+### Reading
+
+```ml
+/// The value of a text, for JSON whose form is not known.
+///
+/// Also known as `loads`.
+fn parse(text: local String) -> Value does Fail[DecodeError]
+
+/// Reads a value of the program. With `strict`, a name that the type does not have is a mistake too.
+///
+/// Also known as `deserialize`, `unmarshal`, `from_text`, `from_json`.
+fn decode[T: Decode](
+  text: local String,
+  strict: Bool = false,
+) -> T does Fail[DecodeError]
+
+/// Reads a value from the bytes of a text in UTF-8, such as the body of a request.
+///
+/// Also known as `from_bytes`.
+fn decode_bytes[T: Decode](
+  bytes: Array[u8],
+  strict: Bool = false,
+) -> T does Fail[DecodeError]
+```
+
+### Writing
+
+```ml
+/// The text of a value: on one line and without spaces, or for people with an `indent`, where each
+/// element and field has its own line with that many spaces for each list or object around it.
+///
+/// ```ml
+/// import std/encoding/json
+///
+/// assert(json.encode([1, 2]) == "[1,2]")
+/// ```
+///
+/// Also known as `stringify`, `dumps`, `serialize`, `marshal`, `to_json`, `to_string`.
+fn encode[T: Encode](value: T, indent: usize = 0) -> String
+```
+
+### Values one after the other
+
+```ml
+/// Reads many values from a file or an answer that need not fit into the memory: lines of JSON, or
+/// any values with space between them. With `in_list`, the text is one list, and its elements come
+/// one by one. The stream ends with the first mistake, whose line is that in the whole text.
+///
+/// A value of more than `most_bytes` is a mistake, so that a text from outside cannot fill the
+/// memory.
+///
+/// ```ml
+/// import std/encoding/json
+/// import std/files with Files
+///
+/// type Visit = { page: String, seconds: i32 } deriving (Codec)
+///
+/// fn main() {
+///   let mut seconds = 0
+///   for visit in json.decode_stream(Files.parts("visits.jsonl"))? {
+///     let visit: Visit = visit
+///     seconds += visit.seconds
+///   }
+///   print_line("${seconds}")
+/// }
+/// ```
+///
+/// Also known as `json_lines`, `ndjson`, `iterparse`.
+fn decode_stream[T: Decode, E](
+  bytes: Stream[Array[u8], E],
+  in_list: Bool = false,
+  strict: Bool = false,
+  most_bytes: usize = 16777216,
+) -> Stream[T, (Fail[DecodeError], E)]
+
+/// Lines of JSON: each value on its own line, for logs and exports, which others read line by line.
+///
+/// ```ml
+/// import std/core/stream with Stream
+/// import std/encoding/json
+///
+/// let bytes = json.encode_stream(Stream.from_items([1, 2])).to_array()
+/// assert(bytes == Some(["1\n".to_bytes(), "2\n".to_bytes()]))
+/// ```
+///
+/// Also known as `to_json_lines`, `ndjson`.
+fn encode_stream[T: Encode, E](values: Stream[T, E]) -> Stream[Array[u8], E]
+```
+
+## `std/encoding`
+What all formats share: the value into which each is read, the traits that a type of the program
+derives, and what is said of a mistake.
+
+```ml
+import std/encoding with DecodeError
+import std/encoding/json
+import std/encoding/yaml
+
+type Service = { name: String, port: u16, tags: Array[String] } deriving (Debug, Codec)
+
+fn main() {
+  let service: Service = yaml.decode("name: shop\nport: 8080\ntags: [a, b]")?
+  print_line(json.encode(service))   // {"name":"shop","port":8080,"tags":["a","b"]}
+
+  let wrong: Result[Service, DecodeError] = json.decode("{\"name\": \"shop\", \"port\": \"80\"}")
+  if let Err(error) = wrong { print_line(error) }
+  // line 1, column 25: port: expected a whole number, found a string
+  // line 1, column 1: tags: the field is missing
+}
+```
+
+Every format has the same words: `parse` reads into a `Value`, `decode` into a type of the
+program, and `encode` writes. All that read fail with a `DecodeError`.
+
+### Values, and types of the program
+
+- `Number`, an opaque type. A number of a file or of another program. It keeps what was written: `19.90`, `1e400`, and `9007199254740993` come out as they went in, and `1.0` is not `1`. Two numbers are equal if they are written the same way, so compare amounts after `to_decimal` or `to_f64`. Also known as `BigDecimal`, `BigInt`. Traits: `Eq`, `Display`, `Debug`, `Encode`, `Decode`, `Shaped`.
+
+```ml
+/// A value of a file, of a request, or of another program, whatever its format is. The fields of an
+/// object keep their order.
+///
+/// Also known as `Json`, `JsonValue`, `JsonNode`.
+pub type Value =
+  /// also: nil, none
+  | Null
+
+  /// also: Bool, true, false
+  | Boolean(Bool)
+  | Number(Number)
+
+  /// also: string, String
+  | Text(String)
+
+  /// JSON, TOML, YAML, and CSV write bytes as a text in base64, so reading gives a `Text`.
+  /// also: Blob
+  | Bytes(Array[u8])
+
+  /// A date or a time in the form of RFC 3339. TOML writes it without quotes, and the others as a
+  /// text, so only TOML gives one when it reads.
+  /// also: Date, Time, DateTime, Timestamp
+  | Moment(String)
+
+  /// also: array
+  | List(Array[Value])
+
+  /// also: object, dict, table
+  | Object(Array[(String, Value)])
+  deriving (Eq)
+// Traits: Eq, Debug, ToPart, Encode, Decode, Shaped
+
+/// Types whose values can be written in every format (TYP-26).
+///
+/// Also known as `Serialize`, `Serializable`, `ToJson`.
+pub trait Encode: Shaped {
+  fn encode(self) -> Value
+
+  /// An array of values of this type. Only bytes have a form of their own.
+  fn encode_many(items: Array[Self]) -> Value
+}
+
+/// Types whose values can be read from every format (TYP-26).
+///
+/// Also known as `Deserialize`, `Deserializable`, `FromJson`.
+pub trait Decode: Shaped {
+  /// Fails if the value is none of this type. `expected` words the failure.
+  fn decode(value: Value) -> Self does Fail[DecodeError]
+
+  /// An array of values of this type. Only bytes have a form of their own.
+  fn decode_many(value: Value) -> Array[Self] does Fail[DecodeError]
+}
+
+/// Types that say what their values look like outside of the program, which `deriving` writes with
+/// `Encode` and with `Decode`. So whoever reads a setting, a column of CSV, or a file knows what fits
+/// before it reads.
+pub trait Shaped {
+  fn shape() -> Shape
+
+  /// The shape of an array of values of this type. Only bytes have one of their own.
+  fn shape_of_many() -> Shape
+}
+
+/// What the values of a type look like outside of the program. The parts are in a function,
+/// because a type can have a part of its own type.
+///
+/// Also known as `Schema`.
+pub type Shape =
+  /// Any text: a `String`, or an opaque type around it. A `Map` with such keys is an object.
+  | AnyText
+
+  /// Text with a form of its own, such as a `Date`.
+  | FormedText
+
+  /// `true` or `false`.
+  | Flag
+  | Numeric
+
+  /// An `Array[u8]`.
+  | Binary
+
+  /// A list, with the shape of its elements.
+  | Elements(fn() -> Shape)
+
+  /// A list of values that are all different: a `Set`.
+  | Distinct(fn() -> Shape)
+
+  /// A list with one value of each of these shapes: a tuple.
+  | Together(fn() -> Array[Shape])
+
+  /// An object with any names, and the shape of its values.
+  | Entries(fn() -> Shape)
+
+  /// `Null`, or a value with this shape.
+  | Nullable(fn() -> Shape)
+
+  /// A record, with the names of its fields.
+  | Fields(fn() -> Array[(String, Shape)])
+
+  /// A sum type, with the names of its variants and the fields of each, and whether it takes every
+  /// other name too, as with `Other as _`.
+  | Variants(fn() -> Array[(String, Array[(String, Shape)])], Bool)
+
+  /// Nothing more is known.
+  | AnyValue
+// Traits: Eq, Debug
+```
+
+```ml
+/// Fails because the value is not what a type needs, for a `Decode` that is written by hand:
+/// `expected("a color", found)` is the failure `expected a color, found a number`.
+fn expected(what: local String, found: local Value) -> Never does Fail[DecodeError]
+```
+
+### Mistakes
+
+```ml
+/// Why a text could not be read, or does not fit a type. It has all mistakes that were found, in
+/// their order, and at most 50. As text, each is on a line of its own.
+///
+/// Also known as `ParseError`, `SyntaxError`, `ValidationError`.
+pub type DecodeError = { mistakes: Array[Mistake] } deriving (Eq, Debug)
+// Traits: Eq, Display, Debug, CanRetry
+
+/// One thing that is wrong, and where. As text, it is such as
+/// `line 12, column 9: services[0].port: expected a number, found a string`.
+pub type Mistake = {
+  /// The names of the fields and the positions in lists, from the outside in, such as
+  /// `["services", "0", "port"]`. Empty for a mistake in the form of the text.
+  path: Array[String],
+
+  /// Where the value or its name is in the text, both beginning with 1. `None` if the value does not come
+  /// from a text.
+  line: Option[usize],
+  column: Option[usize],
+  problem: String,
+
+  /// Whether the value has the form of the type, and the function that checks the values of an
+  /// opaque type refused it (MOD-21). So the value is wrong, and not its form.
+  by_check: Bool,
+} deriving (Eq, Debug)
+// Traits: Eq, Display, Debug
+```
+
+### Functions of `Value`
+
+```ml
+/// The value inside of objects and lists, by the names of the fields and the positions in lists, as
+/// a `Mistake` has them. `None` if there is none.
+///
+/// ```ml
+/// import std/encoding/json
+///
+/// let order = json.parse("{\"items\": [{\"price\": 19.90}]}")?
+/// assert(order.at(["items", "0", "price"]).debug() == "Some(Number(19.90))")
+/// ```
+///
+/// Also known as `get`, `get_in`, `pointer`.
+fn at(value: Value, path: local Array[String]) -> Option[Value]
+
+/// The value at a place inside of another one, as a type of the program:
+///
+/// ```ml
+/// import std/core/decimal with Decimal
+/// import std/encoding/json
+///
+/// let order = json.parse("{\"items\": [{\"price\": 19.99}]}")?
+/// let price: Decimal = order.read(["items", "0", "price"])?
+/// assert(price == decimal"19.99")
+/// ```
+///
+/// What is not there is read as `Null`, so an `Option` is `None` then.
+fn read[T: Decode](value: Value, path: Array[String]) -> T does Fail[DecodeError]
+```
+
+### Functions of `Number`
+
+```ml
+/// A whole number, as in `Number.new(8080)`.
+fn new(value: i64) -> Number
+
+/// A whole number that an `i64` may not have.
+fn from_u64(value: u64) -> Number
+
+/// A number with a point, also for `1.0`. `NaN` and the infinite numbers are kept as well.
+fn from_f64(value: f64) -> Number
+
+/// All digits of a `Decimal`.
+fn from_decimal(value: local Decimal) -> Number
+
+/// The nearest `f64`. It is infinite if the number is larger than each of them.
+///
+/// Also known as `as_number`, `as_f64`, `float`.
+fn to_f64(number: local Number) -> f64
+
+/// The number if it is whole and fits, however it is written: `5`, `5.0`, and `5e0` are 5.
+fn try_to_i64(number: local Number) -> Option[i64]
+
+/// The number if it is whole and fits, as `try_to_i64` does.
+fn try_to_u64(number: local Number) -> Option[u64]
+
+/// The number with all of its digits. `None` for `NaN`, for an infinite number, and for one with
+/// more than a hundred zeros that are not written, such as `1e999`. A list of those would need a
+/// thousand times the memory of its text.
+fn try_to_decimal(number: local Number) -> Option[Decimal]
+```
+
+### Functions of `Mistake`
+
+```ml
+/// The path as people write it, such as `services[0].port`. A name that is no plain word is
+/// `["the name"]`, so that it cannot be taken for several. One of digits looks like a position.
+fn place(mistake: local Mistake) -> String
+```
+
+## `std/encoding/toml`
+TOML 1.0, for settings that people write.
+
+```ml
+import std/encoding/toml
+
+type Database = { url: String, connections: u32 } deriving (Debug, Codec)
+type Config = { name: String, database: Database } deriving (Debug, Codec)
+
+fn main() {
+  let config: Config = toml.decode("""
+    name = "shop"
+
+    [database]
+    url = "postgres://localhost/shop"
+    connections = 20
+    """, strict: true)?
+  print_line(toml.encode(config)?)
+}
+```
+
+Whole numbers and those with a point are two types, and dates and times are values of their own:
+`Value` keeps all of them, so a text that is read and written again says the same. TOML has no
+`null`. A field that is `None` is left out and read back as `None`, and in a list it is a failure.
+
+### Reading
+
+```ml
+/// The value of a text, which is an object.
+///
+/// Also known as `loads`.
+fn parse(text: local String) -> Value does Fail[DecodeError]
+
+/// Reads a value of the program. With `strict`, a name that the type does not have is a mistake too,
+/// as for a file that a person writes.
+///
+/// Also known as `from_toml`, `unmarshal`.
+fn decode[T: Decode](
+  text: local String,
+  strict: Bool = false,
+) -> T does Fail[DecodeError]
+```
+
+### Writing
+
+```ml
+/// Why a value cannot be written as TOML.
+pub type EncodeError = {
+  /// Where the value is, as in a `Mistake`.
+  path: Array[String],
+  problem: String,
+} deriving (Eq, Debug)
+// Traits: Eq, Display, Debug, CanRetry
+```
+
+```ml
+/// The text of a record or a map. A field that is `None` is left out. Fails for a `None` in a list,
+/// which TOML has no text for, and if the value has no names at the top.
+///
+/// ```ml
+/// import std/encoding/toml
+///
+/// let ports = Map.from_array([("http", Some(80)), ("https", None)])
+/// assert(toml.encode(ports)? == "http = 80\n")
+/// ```
+///
+/// Also known as `dumps`, `stringify`, `to_toml`, `marshal`.
+fn encode[T: Encode](value: T) -> String does Fail[EncodeError]
+```
+
+## `std/encoding/yaml`
+YAML 1.2, for files that people write and for those of other programs, such as Kubernetes and CI.
+
+```ml
+import std/encoding/yaml
+
+type Config = { name: String, port: u16, hosts: Array[String] } deriving (Debug, Codec)
+
+fn main() {
+  let config: Config = yaml.decode("""
+    name: shop   # a comment
+    port: 8080
+    hosts: [a.example.com, b.example.com]
+    """)?
+  print_line(yaml.encode(config))
+}
+```
+
+It has all of the syntax of the specification: lists and maps by indent and in brackets, texts
+over several lines, anchors, several documents, and the tags `!!str`, `!!int`, and the others of
+the core schema. The merge key `<<` is that of YAML 1.1. `no` and `on` are texts, as YAML 1.2 says.
+
+A name that is there twice, a list or a map as a name, and a tag of another program are mistakes.
+A text from outside is safe to read: it is at most 128 lists and maps deep, anchors stand for at
+most 10000 values, and the time is in proportion to the text.
+
+### Reading
+
+```ml
+/// The value of a text with one document. A text without any is `Null`.
+///
+/// Also known as `load`, `safe_load`.
+fn parse(text: local String) -> Value does Fail[DecodeError]
+
+/// The values of all documents of a text, which `---` stands between, as in a file for Kubernetes.
+///
+/// Also known as `load_all`, `safe_load_all`.
+fn parse_all(text: local String) -> Array[Value] does Fail[DecodeError]
+
+/// Reads a value of the program. With `strict`, a name that the type does not have is a mistake too,
+/// as for a file that a person writes.
+///
+/// Also known as `from_yaml`, `unmarshal`.
+fn decode[T: Decode](
+  text: local String,
+  strict: Bool = false,
+) -> T does Fail[DecodeError]
+```
+
+### Writing
+
+```ml
+/// The text of a value, which ends with a line end.
+///
+/// ```ml
+/// import std/encoding/yaml
+///
+/// assert(yaml.encode([Some("web"), Some("no"), None]) == "- web\n- \"no\"\n- null\n")
+/// ```
+///
+/// Also known as `dump`, `safe_dump`, `to_yaml`, `marshal`.
+fn encode[T: Encode](value: T) -> String
+```
+
 ## `std/env`
 What a program is started with.
 
@@ -3731,231 +4312,7 @@ pub effect Env {
   /// The value of an environment variable.
   /// also: get, getenv, get_env, variable
   fn var(name: String) -> String does Fail[EnvError]
-  /// The time zone of the machine, to show times as the clock of its user does: the one that the
-  /// variable `TZ` names, or else the one that the system is set to, or UTC if there is none. Fails if
-  /// that is no name of a zone, such as `CET-1CEST`.
-  fn zone() -> Zone does Fail[ZoneError]
 }
-```
-
-## `std/f32`
-Functions for `f32`.
-
-Traits give `f32` more functions, which need no import either:
-- `Debug`: `debug_parts`
-- `Ord`: `max`, `min`, `clamp`, `checked_clamp`
-
-```ml
-/// Reads a number such as `12`, `-1.5`, or `2.5e-3`. Nothing else can be in the text, not even
-/// spaces. The result is the nearest number of the type.
-///
-/// Also known as `from_string`, `from_str`, `parse_int`, `value_of`.
-fn parse(text: local String) -> f32 does Fail[ParseError]
-
-/// The number as text with exactly `places` digits after the `.`. It rounds the digits that
-/// `"${value}"` shows, and in the middle between two, it takes the one that is further from 0:
-/// `1.005` with two places is `1.01`. `NaN` and the infinite numbers have no digits and stay as they
-/// are.
-fn with_places(value: f32, places: usize) -> String
-
-/// The circumference of a circle divided by its diameter, 3.1415927.
-fn pi() -> f32
-
-/// The smallest finite value of the type, -3.4028235e38.
-///
-/// Also known as `MIN`, `MIN_VALUE`, `min_value`.
-fn smallest() -> f32
-
-/// The largest finite value of the type, 3.4028235e38.
-///
-/// Also known as `MAX`, `MAX_VALUE`, `max_value`.
-fn largest() -> f32
-
-/// The square root. A negative number gives `NaN`.
-fn sqrt(value: f32) -> f32
-
-/// `value` raised to `power`.
-fn pow(value: f32, power: f32) -> f32
-
-/// `value` without its sign.
-fn abs(value: f32) -> f32
-
-/// The largest whole number that is not above `value`.
-fn floor(value: f32) -> f32
-
-/// The smallest whole number that is not below `value`.
-fn ceil(value: f32) -> f32
-
-/// `value` without its fraction.
-fn trunc(value: f32) -> f32
-
-/// The nearest whole number to `value`. A half goes away from zero.
-fn round(value: f32) -> f32
-
-/// Whether `value` is `NaN`.
-fn is_nan(value: f32) -> Bool
-
-/// Whether `value` is finite, which is neither infinite nor `NaN`.
-fn is_finite(value: f32) -> Bool
-
-/// The sine of `value`, in radians.
-fn sin(value: f32) -> f32
-
-/// The cosine of `value`, in radians.
-fn cos(value: f32) -> f32
-
-/// The tangent of `value`, in radians.
-fn tan(value: f32) -> f32
-
-/// `e` raised to `value`.
-fn exp(value: f32) -> f32
-
-/// The natural logarithm of `value`.
-fn ln(value: f32) -> f32
-
-/// The bits of `value` as IEEE 754 has them: the sign, the exponent, and the fraction.
-fn to_bits(value: f32) -> u32
-
-/// The number with these bits.
-fn from_bits(bits: u32) -> f32
-
-fn to_f64(value: f32) -> f64
-
-fn try_to_i8(value: f32) -> Option[i8]
-
-fn try_to_i16(value: f32) -> Option[i16]
-
-fn try_to_i32(value: f32) -> Option[i32]
-
-fn try_to_i64(value: f32) -> Option[i64]
-
-fn try_to_u8(value: f32) -> Option[u8]
-
-fn try_to_u16(value: f32) -> Option[u16]
-
-fn try_to_u32(value: f32) -> Option[u32]
-
-fn try_to_u64(value: f32) -> Option[u64]
-
-fn try_to_usize(value: f32) -> Option[usize]
-```
-
-## `std/f64`
-Functions for `f64`.
-
-Traits give `f64` more functions, which need no import either:
-- `Debug`: `debug_parts`
-- `Ord`: `max`, `min`, `clamp`, `checked_clamp`
-
-```ml
-/// Reads a number such as `12`, `-1.5`, or `2.5e-3`. Nothing else can be in the text, not even
-/// spaces. The result is the nearest number of the type.
-///
-/// Also known as `from_string`, `from_str`, `parse_int`, `value_of`.
-fn parse(text: local String) -> f64 does Fail[ParseError]
-
-/// The number as text with exactly `places` digits after the `.`. It rounds the digits that
-/// `"${value}"` shows, and in the middle between two, it takes the one that is further from 0:
-/// `1.005` with two places is `1.01`. `NaN` and the infinite numbers have no digits and stay as they
-/// are.
-///
-/// ```ml
-/// assert(2.5.with_places(2) == "2.50")
-/// assert((2.0 / 3.0).with_places(1) == "0.7")
-/// ```
-fn with_places(value: f64, places: usize) -> String
-
-/// The circumference of a circle divided by its diameter, 3.141592653589793.
-///
-/// Also known as `PI`.
-fn pi() -> f64
-
-/// The smallest finite value of the type, -1.7976931348623157e308.
-///
-/// Also known as `MIN`, `MIN_VALUE`, `min_value`.
-fn smallest() -> f64
-
-/// The largest finite value of the type, 1.7976931348623157e308.
-///
-/// Also known as `MAX`, `MAX_VALUE`, `max_value`.
-fn largest() -> f64
-
-/// The square root. A negative number gives `NaN`.
-///
-/// Also known as `square_root`.
-fn sqrt(value: f64) -> f64
-
-/// `value` raised to `power`.
-fn pow(value: f64, power: f64) -> f64
-
-/// `value` without its sign.
-fn abs(value: f64) -> f64
-
-/// The largest whole number that is not above `value`.
-fn floor(value: f64) -> f64
-
-/// The smallest whole number that is not below `value`.
-///
-/// Also known as `ceiling`.
-fn ceil(value: f64) -> f64
-
-/// `value` without its fraction.
-///
-/// Also known as `truncate`.
-fn trunc(value: f64) -> f64
-
-/// The nearest whole number to `value`. A half goes away from zero.
-fn round(value: f64) -> f64
-
-/// Whether `value` is `NaN`.
-fn is_nan(value: f64) -> Bool
-
-/// Whether `value` is finite, which is neither infinite nor `NaN`.
-fn is_finite(value: f64) -> Bool
-
-/// The sine of `value`, in radians.
-fn sin(value: f64) -> f64
-
-/// The cosine of `value`, in radians.
-fn cos(value: f64) -> f64
-
-/// The tangent of `value`, in radians.
-fn tan(value: f64) -> f64
-
-/// `e` raised to `value`.
-fn exp(value: f64) -> f64
-
-/// The natural logarithm of `value`.
-///
-/// Also known as `log`.
-fn ln(value: f64) -> f64
-
-/// The bits of `value` as IEEE 754 has them: the sign, the exponent, and the fraction.
-fn to_bits(value: f64) -> u64
-
-/// The number with these bits.
-fn from_bits(bits: u64) -> f64
-
-/// The nearest `f32`. A number beyond the largest `f32` becomes infinity, and `NaN` stays `NaN`.
-fn round_to_f32(value: f64) -> f32
-
-fn try_to_i8(value: f64) -> Option[i8]
-
-fn try_to_i16(value: f64) -> Option[i16]
-
-fn try_to_i32(value: f64) -> Option[i32]
-
-fn try_to_i64(value: f64) -> Option[i64]
-
-fn try_to_u8(value: f64) -> Option[u8]
-
-fn try_to_u16(value: f64) -> Option[u16]
-
-fn try_to_u32(value: f64) -> Option[u32]
-
-fn try_to_u64(value: f64) -> Option[u64]
-
-fn try_to_usize(value: f64) -> Option[usize]
 ```
 
 ## `std/files`
@@ -4956,108 +5313,6 @@ Works only in the browser.
 pub effect IO {}
 ```
 
-## `std/format`
-Patterns for the text of dates and times, which write it and read it.
-
-A pattern is a text with parts: `pattern"${Day} ${MonthName} ${Year}"` writes `05 July 2026`.
-The parts are variants of `DatePart`, so the compiler finds one that does not exist.
-
-- `Pattern`, an opaque type. How the text of a date or a time looks. `pattern` makes one. Traits: `Eq`, `Debug`, `ToRegex`.
-
-```ml
-/// A piece of a date or a time in a pattern.
-pub type DatePart =
-  /// Four digits, such as `2026`, or a sign and at least six.
-  | Year
-
-  /// `07`
-  | Month
-
-  /// `7`
-  | MonthNumber
-
-  /// `July`
-  | MonthName
-
-  /// `Jul`
-  | MonthShort
-
-  /// `05`
-  | Day
-
-  /// `5`
-  | DayNumber
-
-  /// `Sunday`
-  | WeekdayName
-
-  /// `Sun`
-  | WeekdayShort
-
-  /// The week of ISO 8601, `27`.
-  | Week
-
-  /// The year that the week belongs to, `2026`.
-  | WeekYear
-
-  /// From `00` to `23`.
-  | Hour
-
-  /// From `0` to `23`.
-  | HourNumber
-
-  /// From `1` to `12`, which needs `AmPm` as well.
-  | Hour12
-
-  /// `AM` or `PM`
-  | AmPm
-  | Minute
-  | Second
-
-  /// Three digits.
-  | Millis
-
-  /// How far the clocks are ahead of UTC, such as `+01:00`, or `Z` if they are not.
-  | Offset
-  deriving (Eq, Debug)
-// Traits: Eq, Debug
-```
-
-```ml
-/// Makes a pattern, as in `pattern"${Year}-${Month}-${Day}"`.
-fn pattern(fragments: Array[String], parts: Array[DatePart]) -> Pattern
-
-/// RFC 3339 with seconds, such as `2026-12-22T09:30:00+01:00`. `Time.parse` reads it as well, also
-/// with digits after the seconds.
-fn rfc3339() -> Pattern
-
-/// The form of dates in the headers of HTTP, such as `Tue, 22 Dec 2026 08:30:00 GMT`. It is for the
-/// zone `zone.utc()`, whose time is GMT.
-fn http() -> Pattern
-
-/// The text of a moment, as the calendars and clocks of a zone show it.
-fn format(pattern: local Pattern, time: local Time, zone: local Zone) -> String
-
-/// The text of a date. Panics if the pattern has a part for the time of day or the offset, which a
-/// date does not have.
-fn format_date(pattern: local Pattern, date: Date) -> String
-
-/// The text of a date and a time of day. Panics if the pattern has the offset, which they do not
-/// have without a zone.
-fn format_date_time(pattern: local Pattern, shown: local DateTime) -> String
-
-/// Reads the text of a moment. Without `Offset` in the pattern, the text is about the clocks of
-/// `zone`, as for `zone.time`. Parts of the time of day that the pattern does not have are 0.
-/// Panics if the pattern has no year, month, or day, as the functions below do.
-fn parse(pattern: local Pattern, text: String, zone: local Zone) -> Time does Fail[DateError]
-
-/// Reads the text of a date. Parts of the time of day are read and left out.
-fn parse_date(pattern: local Pattern, text: String) -> Date does Fail[DateError]
-
-/// Reads the text of a date and a time of day. The offset is read and left out.
-fn parse_date_time(pattern: local Pattern, text: String) -> DateTime does Fail[DateError]
-```
-
 ## `std/grpc`
 Calls of gRPC, which programs in all languages speak: a service is an effect that `asterion proto`
 makes from a `.proto` file, the caller performs it, and a server handles it.
@@ -5967,458 +6222,6 @@ fn embed[T: ToHtml](value: T) -> Part
 fn html(fragments: Array[String], values: Array[Part]) -> Html
 ```
 
-## `std/i16`
-Functions for `i16`.
-
-Traits give `i16` more functions, which need no import either:
-- `Debug`: `debug_parts`
-- `Ord`: `max`, `min`, `clamp`, `checked_clamp`
-
-```ml
-/// Reads a whole number such as `12` or `-12`. Nothing else can be in the text, not even spaces.
-///
-/// Also known as `from_string`, `from_str`, `parse_int`, `value_of`.
-fn parse(text: local String) -> i16 does Fail[ParseError]
-
-/// The smallest value of the type, -32768.
-///
-/// Also known as `MIN`, `MIN_VALUE`, `min_value`.
-fn smallest() -> i16
-
-/// The largest value of the type, 32767.
-///
-/// Also known as `MAX`, `MAX_VALUE`, `max_value`.
-fn largest() -> i16
-
-/// The number in hexadecimal digits, with small letters: 255 is `ff`, and -255 is `-ff`.
-///
-/// Also known as `hex`.
-fn to_hex(value: i16) -> String
-
-/// Reads hexadecimal digits in small or capital letters, such as `ff` or `-ff`. Nothing else can be
-/// in the text, not even `0x`.
-///
-/// Also known as `from_hex`, `from_str_radix`.
-fn parse_hex(text: local String) -> i16 does Fail[ParseError]
-
-fn to_i32(value: i16) -> i32
-
-fn to_i64(value: i16) -> i64
-
-fn to_f64(value: i16) -> f64
-
-fn to_f32(value: i16) -> f32
-
-fn try_to_i8(value: i16) -> Option[i8]
-
-fn try_to_u8(value: i16) -> Option[u8]
-
-fn try_to_u16(value: i16) -> Option[u16]
-
-fn try_to_u32(value: i16) -> Option[u32]
-
-fn try_to_u64(value: i16) -> Option[u64]
-
-fn try_to_usize(value: i16) -> Option[usize]
-
-fn checked_add(value: i16, other: i16) -> Option[i16]
-
-fn checked_sub(value: i16, other: i16) -> Option[i16]
-
-fn checked_mul(value: i16, other: i16) -> Option[i16]
-
-fn checked_neg(value: i16) -> Option[i16]
-
-/// `None` if `other` is zero, or if the result does not fit.
-fn checked_div(value: i16, other: i16) -> Option[i16]
-
-/// `None` if `other` is zero.
-fn checked_rem(value: i16, other: i16) -> Option[i16]
-
-fn saturating_add(value: i16, other: i16) -> i16
-
-fn saturating_sub(value: i16, other: i16) -> i16
-
-fn saturating_mul(value: i16, other: i16) -> i16
-
-fn saturating_neg(value: i16) -> i16
-
-fn wrapping_add(value: i16, other: i16) -> i16
-
-fn wrapping_sub(value: i16, other: i16) -> i16
-
-fn wrapping_mul(value: i16, other: i16) -> i16
-
-fn wrapping_neg(value: i16) -> i16
-
-fn bit_and(value: i16, other: i16) -> i16
-
-fn bit_or(value: i16, other: i16) -> i16
-
-fn bit_xor(value: i16, other: i16) -> i16
-
-fn bit_not(value: i16) -> i16
-
-/// `value` moved `count` bits to the left, and the bits that leave the type are lost. Panics if
-/// `count` is 16 or more, the width of `i16`; `checked_shift_left` gives `None` instead.
-fn shift_left(value: i16, count: usize) -> i16
-
-/// `value` moved `count` bits to the right. Panics if `count` is 16 or more, the width of `i16`;
-/// `checked_shift_right` gives `None` instead.
-fn shift_right(value: i16, count: usize) -> i16
-
-/// `shift_left`, or `None` if `count` is 16 or more, the width of `i16`.
-fn checked_shift_left(value: i16, count: usize) -> Option[i16]
-
-/// `shift_right`, or `None` if `count` is 16 or more, the width of `i16`.
-fn checked_shift_right(value: i16, count: usize) -> Option[i16]
-
-/// `value` without its sign. Panics when the smallest value has no positive counterpart;
-/// `checked_abs` gives `None` instead.
-fn abs(value: i16) -> i16
-
-/// `value` without its sign, or `None` when the smallest value has no positive counterpart.
-fn checked_abs(value: i16) -> Option[i16]
-
-/// `-1` for a negative value, `1` for a positive value, and `0` for zero.
-fn signum(value: i16) -> i16
-
-/// `value` raised to `exponent`, by squaring. Panics if a result does not fit; `checked_pow` gives
-/// `None` instead.
-fn pow(value: i16, exponent: u32) -> i16
-
-/// `value` raised to `exponent`, or `None` if a result does not fit.
-fn checked_pow(value: i16, exponent: u32) -> Option[i16]
-```
-
-## `std/i32`
-Functions for `i32`.
-
-Traits give `i32` more functions, which need no import either:
-- `Debug`: `debug_parts`
-- `Ord`: `max`, `min`, `clamp`, `checked_clamp`
-- `Integer`: `checked_add`, `checked_sub`, `checked_mul`, `checked_div`, `checked_rem`, `saturating_add`, `saturating_sub`, `saturating_mul`, `pow`, `checked_pow`
-
-```ml
-/// Reads a whole number such as `12` or `-12`. Nothing else can be in the text, not even spaces.
-///
-/// Also known as `from_string`, `from_str`, `parse_int`, `value_of`.
-fn parse(text: local String) -> i32 does Fail[ParseError]
-
-/// The number in hexadecimal digits, with small letters: 255 is `ff`, and -255 is `-ff`.
-///
-/// ```ml
-/// assert(255.to_hex() == "ff")
-/// ```
-///
-/// Also known as `hex`.
-fn to_hex(value: i32) -> String
-
-/// Reads hexadecimal digits in small or capital letters, such as `ff` or `-ff`. Nothing else can be
-/// in the text, not even `0x`.
-///
-/// Also known as `from_hex`, `from_str_radix`.
-fn parse_hex(text: local String) -> i32 does Fail[ParseError]
-
-fn to_i64(value: i32) -> i64
-
-fn to_f64(value: i32) -> f64
-
-fn round_to_f32(value: i32) -> f32
-
-fn try_to_i8(value: i32) -> Option[i8]
-
-fn try_to_i16(value: i32) -> Option[i16]
-
-fn try_to_u8(value: i32) -> Option[u8]
-
-fn try_to_u16(value: i32) -> Option[u16]
-
-fn try_to_u32(value: i32) -> Option[u32]
-
-fn try_to_u64(value: i32) -> Option[u64]
-
-fn try_to_usize(value: i32) -> Option[usize]
-
-fn checked_neg(value: i32) -> Option[i32]
-
-fn saturating_neg(value: i32) -> i32
-
-fn wrapping_neg(value: i32) -> i32
-
-/// `value` moved `count` bits to the left, and the bits that leave the type are lost. Panics if
-/// `count` is 32 or more, the width of `i32`; `checked_shift_left` gives `None` instead.
-fn shift_left(value: i32, count: usize) -> i32
-
-/// `value` moved `count` bits to the right. Panics if `count` is 32 or more, the width of `i32`;
-/// `checked_shift_right` gives `None` instead.
-fn shift_right(value: i32, count: usize) -> i32
-
-/// `shift_left`, or `None` if `count` is 32 or more, the width of `i32`.
-fn checked_shift_left(value: i32, count: usize) -> Option[i32]
-
-/// `shift_right`, or `None` if `count` is 32 or more, the width of `i32`.
-fn checked_shift_right(value: i32, count: usize) -> Option[i32]
-
-/// `value` without its sign. Panics when the smallest value has no positive counterpart;
-/// `checked_abs` gives `None` instead.
-fn abs(value: i32) -> i32
-
-/// `value` without its sign, or `None` when the smallest value has no positive counterpart.
-fn checked_abs(value: i32) -> Option[i32]
-
-/// `-1` for a negative value, `1` for a positive value, and `0` for zero.
-fn signum(value: i32) -> i32
-```
-
-## `std/i64`
-Functions for `i64`.
-
-Traits give `i64` more functions, which need no import either:
-- `Debug`: `debug_parts`
-- `Ord`: `max`, `min`, `clamp`, `checked_clamp`
-
-```ml
-/// Reads a whole number such as `12` or `-12`. Nothing else can be in the text, not even spaces.
-///
-/// Also known as `from_string`, `from_str`, `parse_int`, `value_of`.
-fn parse(text: local String) -> i64 does Fail[ParseError]
-
-/// The smallest value of the type, -9223372036854775808.
-///
-/// Also known as `MIN`, `MIN_VALUE`, `min_value`.
-fn smallest() -> i64
-
-/// The largest value of the type, 9223372036854775807.
-///
-/// Also known as `MAX`, `MAX_VALUE`, `max_value`.
-fn largest() -> i64
-
-/// The number in hexadecimal digits, with small letters: 255 is `ff`, and -255 is `-ff`.
-///
-/// Also known as `hex`.
-fn to_hex(value: i64) -> String
-
-/// Reads hexadecimal digits in small or capital letters, such as `ff` or `-ff`. Nothing else can be
-/// in the text, not even `0x`.
-///
-/// Also known as `from_hex`, `from_str_radix`.
-fn parse_hex(text: local String) -> i64 does Fail[ParseError]
-
-fn round_to_f64(value: i64) -> f64
-
-fn round_to_f32(value: i64) -> f32
-
-fn try_to_i8(value: i64) -> Option[i8]
-
-fn try_to_i16(value: i64) -> Option[i16]
-
-fn try_to_i32(value: i64) -> Option[i32]
-
-fn try_to_u8(value: i64) -> Option[u8]
-
-fn try_to_u16(value: i64) -> Option[u16]
-
-fn try_to_u32(value: i64) -> Option[u32]
-
-fn try_to_u64(value: i64) -> Option[u64]
-
-fn try_to_usize(value: i64) -> Option[usize]
-
-fn checked_add(value: i64, other: i64) -> Option[i64]
-
-fn checked_sub(value: i64, other: i64) -> Option[i64]
-
-fn checked_mul(value: i64, other: i64) -> Option[i64]
-
-fn checked_neg(value: i64) -> Option[i64]
-
-/// `None` if `other` is zero, or if the result does not fit.
-fn checked_div(value: i64, other: i64) -> Option[i64]
-
-/// `None` if `other` is zero.
-fn checked_rem(value: i64, other: i64) -> Option[i64]
-
-fn saturating_add(value: i64, other: i64) -> i64
-
-fn saturating_sub(value: i64, other: i64) -> i64
-
-fn saturating_mul(value: i64, other: i64) -> i64
-
-fn saturating_neg(value: i64) -> i64
-
-fn wrapping_add(value: i64, other: i64) -> i64
-
-fn wrapping_sub(value: i64, other: i64) -> i64
-
-fn wrapping_mul(value: i64, other: i64) -> i64
-
-fn wrapping_neg(value: i64) -> i64
-
-fn bit_and(value: i64, other: i64) -> i64
-
-fn bit_or(value: i64, other: i64) -> i64
-
-fn bit_xor(value: i64, other: i64) -> i64
-
-fn bit_not(value: i64) -> i64
-
-/// `value` moved `count` bits to the left, and the bits that leave the type are lost. Panics if
-/// `count` is 64 or more, the width of `i64`; `checked_shift_left` gives `None` instead.
-fn shift_left(value: i64, count: usize) -> i64
-
-/// `value` moved `count` bits to the right. Panics if `count` is 64 or more, the width of `i64`;
-/// `checked_shift_right` gives `None` instead.
-fn shift_right(value: i64, count: usize) -> i64
-
-/// `shift_left`, or `None` if `count` is 64 or more, the width of `i64`.
-fn checked_shift_left(value: i64, count: usize) -> Option[i64]
-
-/// `shift_right`, or `None` if `count` is 64 or more, the width of `i64`.
-fn checked_shift_right(value: i64, count: usize) -> Option[i64]
-
-/// `value` without its sign. Panics when the smallest value has no positive counterpart;
-/// `checked_abs` gives `None` instead.
-fn abs(value: i64) -> i64
-
-/// `value` without its sign, or `None` when the smallest value has no positive counterpart.
-fn checked_abs(value: i64) -> Option[i64]
-
-/// `-1` for a negative value, `1` for a positive value, and `0` for zero.
-fn signum(value: i64) -> i64
-
-/// `value` raised to `exponent`, by squaring. Panics if a result does not fit; `checked_pow` gives
-/// `None` instead.
-fn pow(value: i64, exponent: u32) -> i64
-
-/// `value` raised to `exponent`, or `None` if a result does not fit.
-fn checked_pow(value: i64, exponent: u32) -> Option[i64]
-```
-
-## `std/i8`
-Functions for `i8`.
-
-Traits give `i8` more functions, which need no import either:
-- `Debug`: `debug_parts`
-- `Ord`: `max`, `min`, `clamp`, `checked_clamp`
-
-```ml
-/// Reads a whole number such as `12` or `-12`. Nothing else can be in the text, not even spaces.
-///
-/// Also known as `from_string`, `from_str`, `parse_int`, `value_of`.
-fn parse(text: local String) -> i8 does Fail[ParseError]
-
-/// The smallest value of the type, -128.
-///
-/// Also known as `MIN`, `MIN_VALUE`, `min_value`.
-fn smallest() -> i8
-
-/// The largest value of the type, 127.
-///
-/// Also known as `MAX`, `MAX_VALUE`, `max_value`.
-fn largest() -> i8
-
-/// The number in hexadecimal digits, with small letters: 255 is `ff`, and -255 is `-ff`.
-///
-/// Also known as `hex`.
-fn to_hex(value: i8) -> String
-
-/// Reads hexadecimal digits in small or capital letters, such as `ff` or `-ff`. Nothing else can be
-/// in the text, not even `0x`.
-///
-/// Also known as `from_hex`, `from_str_radix`.
-fn parse_hex(text: local String) -> i8 does Fail[ParseError]
-
-fn to_i16(value: i8) -> i16
-
-fn to_i32(value: i8) -> i32
-
-fn to_i64(value: i8) -> i64
-
-fn to_f64(value: i8) -> f64
-
-fn to_f32(value: i8) -> f32
-
-fn try_to_u8(value: i8) -> Option[u8]
-
-fn try_to_u16(value: i8) -> Option[u16]
-
-fn try_to_u32(value: i8) -> Option[u32]
-
-fn try_to_u64(value: i8) -> Option[u64]
-
-fn try_to_usize(value: i8) -> Option[usize]
-
-fn checked_add(value: i8, other: i8) -> Option[i8]
-
-fn checked_sub(value: i8, other: i8) -> Option[i8]
-
-fn checked_mul(value: i8, other: i8) -> Option[i8]
-
-fn checked_neg(value: i8) -> Option[i8]
-
-/// `None` if `other` is zero, or if the result does not fit.
-fn checked_div(value: i8, other: i8) -> Option[i8]
-
-/// `None` if `other` is zero.
-fn checked_rem(value: i8, other: i8) -> Option[i8]
-
-fn saturating_add(value: i8, other: i8) -> i8
-
-fn saturating_sub(value: i8, other: i8) -> i8
-
-fn saturating_mul(value: i8, other: i8) -> i8
-
-fn saturating_neg(value: i8) -> i8
-
-fn wrapping_add(value: i8, other: i8) -> i8
-
-fn wrapping_sub(value: i8, other: i8) -> i8
-
-fn wrapping_mul(value: i8, other: i8) -> i8
-
-fn wrapping_neg(value: i8) -> i8
-
-fn bit_and(value: i8, other: i8) -> i8
-
-fn bit_or(value: i8, other: i8) -> i8
-
-fn bit_xor(value: i8, other: i8) -> i8
-
-fn bit_not(value: i8) -> i8
-
-/// `value` moved `count` bits to the left, and the bits that leave the type are lost. Panics if
-/// `count` is 8 or more, the width of `i8`; `checked_shift_left` gives `None` instead.
-fn shift_left(value: i8, count: usize) -> i8
-
-/// `value` moved `count` bits to the right. Panics if `count` is 8 or more, the width of `i8`;
-/// `checked_shift_right` gives `None` instead.
-fn shift_right(value: i8, count: usize) -> i8
-
-/// `shift_left`, or `None` if `count` is 8 or more, the width of `i8`.
-fn checked_shift_left(value: i8, count: usize) -> Option[i8]
-
-/// `shift_right`, or `None` if `count` is 8 or more, the width of `i8`.
-fn checked_shift_right(value: i8, count: usize) -> Option[i8]
-
-/// `value` without its sign. Panics when the smallest value has no positive counterpart;
-/// `checked_abs` gives `None` instead.
-fn abs(value: i8) -> i8
-
-/// `value` without its sign, or `None` when the smallest value has no positive counterpart.
-fn checked_abs(value: i8) -> Option[i8]
-
-/// `-1` for a negative value, `1` for a positive value, and `0` for zero.
-fn signum(value: i8) -> i8
-
-/// `value` raised to `exponent`, by squaring. Panics if a result does not fit; `checked_pow` gives
-/// `None` instead.
-fn pow(value: i8, exponent: u32) -> i8
-
-/// `value` raised to `exponent`, or `None` if a result does not fit.
-fn checked_pow(value: i8, exponent: u32) -> Option[i8]
-```
-
 ## `std/inspect`
 Looking into a program while it runs: what every task does, where the time of the processor goes,
 and which objects fill the memory.
@@ -6455,7 +6258,7 @@ pub type InspectError =
   /// The system does not give the timers for it.
   | NoTimer
   deriving (Eq, Debug)
-// Traits: Eq, Display, Debug
+// Traits: Eq, Display, Debug, CanRetry
 
 /// How much of the machine a program uses.
 pub type Numbers = {
@@ -6499,198 +6302,6 @@ pub type DatabaseNumbers = {
 /// Sets gauges whose names start with `asterion_` to the numbers of now. Called right before
 /// `metrics.page()`, it puts them on the page.
 fn measure() -> Unit does Inspect, Metrics
-```
-
-## `std/json`
-JSON values, how they are read from text and written as text, and how values of other types
-become JSON and back.
-
-```ml
-/// A JSON value. The fields of an object keep their order.
-///
-/// Also known as `JsonValue`.
-pub type Json =
-  | Null
-
-  /// also: boolean, Bool
-  | Boolean(Bool)
-
-  /// also: number
-  | Number(f64)
-
-  /// also: string, String
-  | Text(String)
-
-  /// also: array
-  | List(Array[Json])
-
-  /// also: object, dict
-  | Object(Array[(String, Json)])
-  deriving (Eq)
-// Traits: Eq, Debug, ToPart, FromColumn, Encode, Decode
-
-/// Why JSON could not be read, or does not fit a type. It is the first mistake, and has the others
-/// that were found with it: `mistakes` gives all of them.
-pub type DecodeError = {
-  /// Where in the input the problem is, for people, such as `items[3].price` or `character 17`.
-  place: String,
-
-  /// The same place for programs: the names of the fields and the positions of the elements, from
-  /// the outside in, a position as its digits, such as `["items", "3", "price"]`. Empty for a
-  /// place that is not inside a value, such as `character 17`.
-  at: Array[String],
-  problem: String,
-
-  /// Whether the JSON has the form of the type, and the function that checks the values of an
-  /// opaque type refused it (MOD-21), so that the value is wrong rather than its form.
-  by_check: Bool,
-
-  /// The other mistakes in the same value, in their order. Text that is not JSON has only one.
-  others: Array[DecodeError],
-} deriving (Eq, Debug)
-// Traits: Eq, Display, Debug, CanRetry
-
-/// Types whose values can be written as JSON (TYP-26).
-///
-/// Also known as `Serialize`, `Serializable`, `ToJson`.
-pub trait Encode {
-  /// Returns the JSON value of `self`.
-  fn encode(self) -> Json
-
-  /// Whether the type is `String`, an opaque type around it, or a sum type whose variants all hold
-  /// nothing, so that a value can be the name of a field. A `Map` with such keys becomes an object.
-  fn is_text() -> Bool
-
-  /// Whether `null` is the JSON of a value of the type. An `Option` of such a type cannot use
-  /// `null` for `None` alone, so it writes `Some(x)` as `{"some": x}`.
-  fn can_be_null() -> Bool
-}
-
-/// Types whose values can be read from JSON (TYP-26).
-///
-/// Also known as `Deserialize`, `Deserializable`, `FromJson`.
-pub trait Decode {
-  /// Reads a value of this type from `json`. Fails with `DecodeError` if `json` is not a value of
-  /// this type.
-  fn decode(json: Json) -> Self does Fail[DecodeError]
-
-  /// What a value is read from, which `deriving` writes. Without it nothing is known, so that
-  /// `std/settings` cannot find the fields of the type or tell a text from a number.
-  fn shape() -> Shape
-}
-
-/// What the values of a type are read from. The parts are in a function, because a type can have a
-/// part of its own type.
-pub type Shape =
-  /// Any text: a `String`, or an opaque type around it. A `Map` with such keys is an object.
-  | AnyText
-
-  /// Text with a form of its own, such as a `Date` or the digits of an `i64`.
-  | FormedText
-  | Flag
-  | Numeric
-
-  /// A list, with the shape of its elements.
-  | Elements(fn() -> Shape)
-
-  /// An object with any names, and the shape of its values.
-  | Entries(fn() -> Shape)
-
-  /// `null`, or a value with this shape.
-  | Nullable(fn() -> Shape)
-
-  /// A record, with the names of its fields.
-  | Fields(fn() -> Array[(String, Shape)])
-
-  /// A sum type, with the names of its variants and the fields of each, and whether it takes every
-  /// other name too, as with `Other as _`.
-  | Variants(fn() -> Array[(String, Array[(String, Shape)])], Bool)
-
-  /// Nothing more is known than that it is JSON.
-  | AnyValue
-// Traits: Eq, Debug
-```
-
-```ml
-/// All mistakes that were found in a value, as for a form that shows each beside its field.
-fn mistakes(error: DecodeError) -> Array[DecodeError]
-
-/// Reads a JSON value from text.
-///
-/// Also known as `loads`.
-fn parse(text: local String) -> Json does Fail[DecodeError]
-
-/// The value as text: the fields of an object in their order, the escapes `\"`, `\\`, `\n`, `\r`,
-/// `\t`, and `\u00` with two small hex digits for another character before the space in a string,
-/// and a number as `null` if JSON does not have it, a whole number below 10^15 without `.`, and
-/// another one as its text. It has no spaces and is on one line, unless `indent` is above 0: then
-/// each element and field has its own line, with that many spaces for each list or object around
-/// it.
-///
-/// Also known as `dumps`, `stringify`.
-fn to_text(json: local Json, indent: usize = 0) -> String
-
-/// The value of the field `name` of an object.
-fn field(json: local Json, name: local String) -> Option[Json]
-
-/// The value inside of objects and lists, by the names of the fields and the positions in lists:
-/// `json.at(["items", "0", "price"])`. `None` if there is none.
-///
-/// Also known as `get_in`, `pointer`.
-fn at(json: Json, path: local Array[String]) -> Option[Json]
-
-/// The text, if the value is one.
-///
-/// Also known as `as_string`, `as_str`.
-fn as_text(json: local Json) -> Option[String]
-
-/// The number, if the value is one.
-fn as_number(json: local Json) -> Option[f64]
-
-/// The `Bool`, if the value is one.
-fn as_bool(json: local Json) -> Option[Bool]
-
-/// The elements, if the value is a list.
-fn as_list(json: local Json) -> Option[Array[Json]]
-
-/// Writes a value as JSON text, on one line, or with an `indent` for people as `to_text` does.
-///
-/// Also known as `serialize`, `marshal`.
-fn encode_text[T: Encode](value: T, indent: usize = 0) -> String
-
-/// Reads a value from JSON text.
-///
-/// Also known as `deserialize`, `unmarshal`.
-fn decode_text[T: Decode](text: local String) -> T does Fail[DecodeError]
-
-/// Writes a value as the bytes of JSON text in UTF-8.
-fn encode_bytes[T: Encode](value: T) -> Array[u8]
-
-/// Reads a value from the bytes of JSON text in UTF-8.
-///
-/// Also known as `from_bytes`.
-fn decode_bytes[T: Decode](bytes: local Array[u8]) -> T does Fail[DecodeError]
-
-/// Fails because the JSON is not what a type needs.
-fn expected(what: local String, found: local Json) -> Never does Fail[DecodeError]
-
-/// Runs `decode`. If it fails, the place of the failure is inside of the field `name`. A name that
-/// is not a plain word is shown as `["the name"]`, so that it cannot be taken for something else.
-fn inside[T](
-  name: local String,
-  decode: fn() -> T does Fail[DecodeError],
-) -> T does Fail[DecodeError]
-
-/// Runs `decode`. If it fails, the place of the failure is inside of the element at `position` of
-/// a list: `[3]`.
-fn inside_element[T](
-  position: usize,
-  decode: fn() -> T does Fail[DecodeError],
-) -> T does Fail[DecodeError]
-
-/// Reads the field `name` of an object. A field that is not there is read as `null`, which only
-/// fits a type that has `null` (TYP-39).
-fn decode_field[T: Decode](json: Json, name: local String) -> T does Fail[DecodeError]
 ```
 
 ## `std/kafka`
@@ -6820,7 +6431,7 @@ pub type Options = {
   /// How long connecting can take, and how long a message can take until it is kept.
   limit: Duration,
 }
-// Traits: Eq, Debug
+// Traits: Eq
 
 /// The client of Kafka, which only the native target has. `connect` performs its operations.
 pub effect Kafka {
@@ -6941,10 +6552,10 @@ Linked lists.
 
 Traits give `List` more functions, which need no import either:
 - `Debug`: `debug_parts`
-- `Ord`: `max`, `min`, `clamp`, `checked_clamp`
-- `Iter`: `to_array`, `map`, `filter`, `filter_map`, `flat_map`, `fold`, `find`, `find_map`, `any`, `all`, `count`
+- `Ord`: `max`, `min`, `clamp`, `try_clamp`
+- `Iter`: `to_array`, `map`, `filter`, `filter_map`, `flat_map`, `fold`, `find`, `find_map`, `any`, `all`, `count`, `sum`, `product`, `min`, `max`
 
-- `List[T]`, an opaque type. A linked list. `[first, ..rest]` creates one and takes it apart. The compiler knows the names of its variants. Traits: `Eq`, `Ord`, `Iter`, `Debug`, `Encode`, `Decode`, `Arbitrary`.
+- `List[T]`, an opaque type. A linked list. `[first, ..rest]` creates one and takes it apart. The compiler knows the names of its variants. Traits: `Eq`, `Ord`, `Iter`, `Debug`, `Encode`, `Decode`, `Shaped`, `Arbitrary`.
 
 ```ml
 /// The number of elements.
@@ -6994,14 +6605,6 @@ fn count[T, E](items: local List[T], condition: fn(T) -> Bool does E) -> usize d
 ///
 /// Also known as `includes`, `has`.
 fn contains[T: Eq](items: local List[T], item: local T) -> Bool
-
-/// The smallest element, or `None` if the list is empty. If several are equal, it gives the first
-/// one.
-fn min[T: Ord](items: local List[T]) -> Option[T]
-
-/// The largest element, or `None` if the list is empty. If several are equal, it gives the first
-/// one.
-fn max[T: Ord](items: local List[T]) -> Option[T]
 
 /// Changes each element.
 fn map[A, B, E](items: local List[A], change: fn(A) -> B does E) -> List[B] does E
@@ -7146,15 +6749,6 @@ fn min_by[T](items: local List[T], compare: fn(T, T) -> Ordering) -> Option[T]
 /// empty. If several are equal, it gives the first one.
 fn max_by[T](items: local List[T], compare: fn(T, T) -> Ordering) -> Option[T]
 
-/// The total of all elements with `+`, or `None` if there are no elements. Panics if an addition
-/// does not fit; `checked_sum` gives `None` instead.
-///
-/// Also known as `total`.
-fn sum[T: Add](items: local List[T]) -> Option[T]
-
-/// `sum`, or `None` if an addition does not fit.
-fn checked_sum[T: CheckedAdd](items: local List[T]) -> Option[T]
-
 /// The elements joined with `separator` between them.
 ///
 /// Also known as `implode`, `intercalate`.
@@ -7192,7 +6786,7 @@ pub effect Log {
 
 /// How `to_standard_error` writes an entry.
 pub type Shape =
-  /// For a person: `2026-12-18T19:31:52.004Z INFO order placed order=7 customer="Ada B"`.
+  /// For a person: `2026-12-18T19:31:52.004000Z INFO order placed order=7 customer="Ada B"`.
   | Readable
   /// For a program: a JSON object with `time`, `level`, `message`, and `fields`.
   | JsonLines
@@ -7211,7 +6805,7 @@ fn field[T: Debug](name: String, value: T) -> Field
 fn name(field: local Field) -> String
 
 /// The value of a field as JSON.
-fn value(field: local Field) -> Json
+fn value(field: local Field) -> Value
 
 /// Writes an entry with the level `Debug`. It is not named `debug`, which is the function of the trait
 /// `Debug` for an entry.
@@ -7255,9 +6849,9 @@ logarithmic time. Going through a map visits its entries in the order of the key
 
 Traits give `Map` more functions, which need no import either:
 - `Debug`: `debug_parts`
-- `Iter`: `to_array`, `map`, `filter`, `filter_map`, `flat_map`, `fold`, `find`, `find_map`, `any`, `all`, `count`
+- `Iter`: `to_array`, `map`, `filter`, `filter_map`, `flat_map`, `fold`, `find`, `find_map`, `any`, `all`, `count`, `sum`, `product`, `min`, `max`
 
-- `Map[K, V]`, an opaque type. A map from keys to values. Also known as `HashMap`, `Dict`, `Dictionary`, `TreeMap`. Traits: `Eq`, `Iter`, `Debug`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `Arbitrary`.
+- `Map[K, V]`, an opaque type. A map from keys to values. Also known as `HashMap`, `Dict`, `Dictionary`, `TreeMap`. Traits: `Eq`, `Iter`, `Debug`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `Shaped`, `Arbitrary`.
 
 ```ml
 /// An empty map.
@@ -7486,8 +7080,7 @@ What goes around routes, one `with` for each, in the order in which a request me
 
 ```ml
 import std/async with Async
-import std/clock with Clock
-import std/duration
+import std/time with Clock
 import std/log with Log
 import std/net/http with HttpStream, Route
 import std/net/http/around
@@ -7768,22 +7361,30 @@ pub type HttpError = {
 pub type HttpProblem =
   /// There was no connection to the server, so it got nothing. The text says why.
   | NotConnected(String)
+
   /// The connection was lost before the answer was whole.
   | ConnectionLost(String)
+
   /// The answer was not whole in time.
   | TimedOut
+
   /// The status is 400 or higher. It has the whole answer.
   | Status(Response)
+
   /// The URL cannot be read, starts with neither `http` nor `https`, or leads out of the address of a
   /// `Client`.
   | BadUrl
   | TooLarge { most_bytes: usize }
+
   /// The body is not text in UTF-8.
   | NotText
+
   /// The body is not JSON of the type that was asked for.
   | Unreadable(DecodeError)
+
   /// The program may not do this here, such as listen at this address.
   | NotAllowed
+
   /// Another server listens at the address.
   | InUse
   | Other(String)
@@ -7827,7 +7428,7 @@ pub type Refusal = {
   /// What is wrong, for the person who sent the request.
   message: String,
   /// What is wrong with each value of the request.
-  mistakes: Array[DecodeError],
+  mistakes: Array[Mistake],
   headers: Array[Header],
 } deriving (Eq, Debug)
 // Traits: Eq, Display, Debug, CanRetry
@@ -7838,12 +7439,16 @@ pub effect HttpStream {
   /// The next bytes of the body of a request, at most `count`, and none at its end. After an answer with
   /// the status 101, they come from the connection itself.
   fn next_part(arrival: local Arrival, count: usize) -> Array[u8] does Fail[HttpError]
+
   /// Sends the status and the headers of the answer. Each request is answered once.
   fn begin(arrival: Arrival, status: u16, headers: Array[Header]) -> HttpOpen does Fail[HttpError]
+
   /// Sends the next bytes, and returns when the connection can take more.
   fn send_part(out: local HttpOpen, bytes: Array[u8]) -> Unit does Fail[HttpError]
+
   /// Ends the body, so that the client sees it whole.
   fn finish(out: local HttpOpen) -> Unit does Fail[HttpError]
+
   /// Ends the use of `out`. A body that was not finished is broken off.
   fn leave(out: HttpOpen) -> Unit
 }
@@ -8026,16 +7631,22 @@ fn served[T, E](
 pub effect Http {
   /// Sends a request with its whole body, and waits for the status and the headers of the answer.
   fn ask(call: HttpCall) -> HttpOpen does Fail[HttpError]
+
   /// Sends a request without its body, which follows in parts.
   fn begin_call(call: HttpCall) -> HttpOpen does Fail[HttpError]
+
   /// Sends the next bytes of the body, and returns when the connection can take more.
   fn upload(upload: local HttpOpen, bytes: Array[u8]) -> Unit does Fail[HttpError]
+
   /// Ends the body, and waits for the status and the headers of the answer.
   fn reply(upload: local HttpOpen) -> HttpOpen does Fail[HttpError]
+
   /// Ends the use of `upload`. A body that did not end is broken off.
   fn drop_call(upload: HttpOpen) -> Unit
+
   /// The next bytes of the body of an answer, at most `count`, and none at its end.
   fn download(incoming: local HttpOpen, count: usize) -> Array[u8] does Fail[HttpError]
+
   /// Ends the use of an answer, and stops the transfer if its body has not ended.
   fn drop_answer(incoming: HttpOpen) -> Unit
 }
@@ -8497,7 +8108,7 @@ What requests leave behind: entries of a log, measurements, and traces. Each goe
 `std/net/http/around` has:
 
 ```ml
-import std/clock with Clock
+import std/time with Clock
 import std/log with Log
 import std/metrics with Metrics
 import std/net/http with Response, Route
@@ -8795,12 +8406,7 @@ fn parts(
 fn text(name: String, content: String) -> (FormPart, Array[u8])
 
 /// A field with a file, for `with_files`.
-fn file(
-  name: String,
-  file: String,
-  kind: String,
-  content: Array[u8],
-) -> (FormPart, Array[u8])
+fn file(name: String, file: String, kind: String, content: Array[u8]) -> (FormPart, Array[u8])
 
 /// The request with a form with files as its body, as a page would send it. All of it is in memory.
 fn with_files(request: Request, parts: Array[(FormPart, Array[u8])]) -> Request does Random
@@ -8810,8 +8416,7 @@ fn with_files(request: Request, parts: Array[(FormPart, Array[u8])]) -> Request 
 Records from names and texts, as in a query, a form, headers, or the parts of a path, and back.
 A type needs only `deriving (Decode)`, the same as for JSON.
 
-A text says nothing of its type, so each value is read as what the type asks for: as text, as a
-number, as true or false, as the name of a variant without values, and as a list.
+A text says nothing of its type, so the shape of the type says what each one stands for.
 
 ```ml
 /// Reads a record from names and texts. A name that comes several times is a list, and a list that
@@ -8860,20 +8465,28 @@ pub type TcpError = { address: String, problem: TcpProblem } deriving (Eq, Debug
 pub type TcpProblem =
   /// The address cannot be read, or its name was not found.
   | BadAddress
+
   /// The port is used by another program.
   | InUse
+
   /// Nobody listens at the address.
   | Refused
+
   /// The program may not use this address or the network.
   | NotAllowed
+
   /// The connection was not made in time.
   | TimedOut
+
   /// The connection was lost.
   | Closed
+
   /// A line has more bytes than it may have.
   | TooLong
+
   /// A line is not UTF-8.
   | NotText
+
   /// Another problem, with the message of the system.
   | Other(String)
   deriving (Eq, Debug)
@@ -8885,14 +8498,19 @@ pub type TcpProblem =
 pub effect Tcp {
   /// Starts to take connections at `address`. Port 0 lets the system choose.
   fn listen(address: String) -> Listener does Fail[TcpError]
+
   /// Waits for the next connection.
   fn accept_next(listener: local Listener) -> Open does Fail[TcpError]
+
   /// Opens a connection, for at most `millis`.
   fn open_plain(address: String, millis: u64) -> Open does Fail[TcpError]
+
   /// The same with TLS: the certificate of the server has to be for the host in the address.
   fn open_tls(address: String, millis: u64) -> Open does Fail[TcpError]
+
   /// The next bytes, at most `count`, and none if the other side has ended.
   fn read_some(open: local Open, count: usize) -> Array[u8] does Fail[TcpError]
+
   /// Writes all bytes, and returns when the system has taken them.
   fn write_all(open: local Open, bytes: Array[u8]) -> Unit does Fail[TcpError]
   fn close_open(open: Open) -> Unit
@@ -9014,24 +8632,30 @@ fn main() {
 }
 ```
 
-- `Url`, an opaque type. The address of something on a server. Its text is `"${url}"`. It is read as browsers read it, so `url.host()` is the server that they go to, and two texts for the same address are equal. Traits: `Eq`, `Display`, `Debug`, `Encode`, `Decode`.
+- `Url`, an opaque type. The address of something on a server. Its text is `"${url}"`. It is read as browsers read it, so `url.host()` is the server that they go to, and two texts for the same address are equal. Traits: `Eq`, `Display`, `Debug`, `Encode`, `Decode`, `Shaped`.
 
 ```ml
 /// Why a text is not a URL, or cannot be put into one.
 pub type UrlError =
   /// It does not start with a scheme and `://`, as in `https://`.
   | NoScheme
+
   /// It names no server, or a file.
   | NoHost
+
   /// What it names is no server: a name has a character that no name has, or an address is wrong. A
   /// name with letters outside of English has to be in its form for the network, as `xn--bcher-kva.de`.
   | BadHost
+
   /// Its port is not a number from 0 to 65535.
   | BadPort
+
   /// It has a user or a password before the server. Logs and messages would show them.
   | HasPassword
+
   /// It has a space, or a character that changes a line.
   | BadCharacter
+
   /// A step of a path is empty, `.`, or `..`, and would lead to another place.
   | BadStep
   deriving (Eq, Debug)
@@ -9112,20 +8736,6 @@ fn decode_query(text: String) -> Array[(String, String)]
 
 /// The fields of a record as a query: `None` is left out, and an array is its name several times.
 fn pairs[T: Encode](value: T) -> Array[(String, String)]
-```
-
-## `std/number`
-What the types for numbers have in common.
-
-```ml
-/// Why text could not be read as a number.
-pub type ParseError =
-  /// The text is not a number.
-  | NotANumber
-  /// The type of the number is too small for it.
-  | OutOfRange
-  deriving (Eq, Debug)
-// Traits: Eq, Display, Debug, CanRetry
 ```
 
 ## `std/oauth`
@@ -9336,7 +8946,7 @@ pub effect OAuth {
   ) -> Answer does Fail[OAuthError]
 
   /// The JSON at `address` for the one who has `token`.
-  fn read(address: String, token: String) -> Json does Fail[OAuthError]
+  fn read(address: String, token: String) -> Value does Fail[OAuthError]
 }
 
 /// How long an answer is given again for the same question.
@@ -9346,13 +8956,20 @@ pub type Keep =
   /// Until a little before the end of the token that it has: a fifth of its life, and at most a
   /// minute.
   | UntilEnd
-  /// The same, but an answer from after this moment, because an API did not take the token.
-  | After(Time)
+  /// The same, but an answer that was asked for after this one, as its `asked_at` says, because an API
+  /// did not take its token.
+  | After(Duration)
   deriving (Eq, Debug)
 // Traits: Eq, Debug
 
-/// What a provider answered, and when.
-pub type Answer = { json: Json, at: Time } deriving (Eq)
+/// What a provider answered.
+pub type Answer = {
+  json: Value,
+  /// When it was asked, from which on the times in the answer are counted.
+  at: Time,
+  /// The same as `Clock.elapsed` counts, to measure how old the answer is.
+  asked_at: Duration,
+} deriving (Eq)
 // Traits: Eq, Debug
 ```
 
@@ -9386,7 +9003,7 @@ in, and for a program that has no browser.
 
 ```ml
 import std/async with Async
-import std/clock with Clock
+import std/time with Clock
 import std/net/http with Http, HttpError
 import std/http/client
 import std/oauth with App, OAuth
@@ -9486,7 +9103,7 @@ Taking tokens as an API: a function around routes that checks the token of each 
 answers those without a good one as RFC 6750 says.
 
 ```ml
-import std/clock with Clock
+import std/time with Clock
 import std/net/http with Route
 import std/http/route
 import std/oauth with OAuth
@@ -9546,7 +9163,7 @@ pub type Access = {
   /// What the token is good for.
   scopes: Array[String],
   /// Everything else that the token says, by the names of the claims.
-  more: Array[(String, Json)],
+  more: Array[(String, Value)],
 } deriving (Eq, Debug)
 // Traits: Eq, Debug
 
@@ -9597,7 +9214,7 @@ says, and checks what a real one checks. It takes the place of any provider of
 `std/oauth/providers`, at the same addresses.
 
 ```ml
-import std/clock with Duration
+import std/time with Duration
 import std/oauth
 import std/oauth/pretend
 import std/oauth/providers
@@ -9712,7 +9329,7 @@ Signing people in with their account at a provider (OpenID Connect, and OAuth 2 
 the code flow, PKCE, `state`, and `nonce`, as RFC 9700 asks for.
 
 ```ml
-import std/clock with Clock
+import std/time with Clock
 import std/crypto with Key
 import std/net/http with Route
 import std/oauth with OAuth
@@ -9781,7 +9398,7 @@ pub type Person = {
   picture: Option[String],
 
   /// Everything that the provider says, by the names of its claims.
-  more: Array[(String, Json)],
+  more: Array[(String, Value)],
 } deriving (Eq, Debug, Codec)
 // Traits: Eq, Debug, Encode, Decode
 
@@ -9809,7 +9426,7 @@ fn with_renewing(plan: SignIn) -> SignIn
 fn key(person: Person) -> String
 
 /// What the provider says under this name, such as `hd` of Google.
-fn claim(person: Person, name: String) -> Option[Json]
+fn claim(person: Person, name: String) -> Option[Value]
 
 /// The two routes of a sign-in. `Get` at `path` starts it: a link to `/sign-in/google?to=/orders`
 /// leads to the provider, and after it to `body`, with the person or why there is none, and with
@@ -10267,7 +9884,7 @@ pub type Options = {
   /// How long one try can take.
   request_limit: Duration,
 } deriving (Eq)
-// Traits: Eq, Debug
+// Traits: Eq
 
 /// The effects of the client.
 pub effect Client = AwsKeys, Http, Async, Clock, Random
@@ -10348,7 +9965,7 @@ Functions of `Option`. `value.is_some()` finds them without an import.
 
 Traits give `Option` more functions, which need no import either:
 - `Debug`: `debug_parts`
-- `Ord`: `max`, `min`, `clamp`, `checked_clamp`
+- `Ord`: `max`, `min`, `clamp`, `try_clamp`
 
 ```ml
 /// Whether the value is `Some`.
@@ -10601,7 +10218,7 @@ pub type Options = {
   /// How long one statement can take.
   limit: Duration,
 }
-// Traits: Eq, Debug
+// Traits: Eq
 
 /// The client of Postgres, which only the native target has. `connect` performs its operations.
 pub effect Postgres {
@@ -10897,7 +10514,7 @@ Protocol Buffers: messages as records, and as the bytes that programs in other l
 ```ml
 /// Why bytes or JSON are not the message that the program reads.
 pub type ProtoError = wire.ProtoError
-// Traits: Eq, Display, Debug
+// Traits: Eq, Display, Debug, CanRetry
 
 /// A field of a message in its bytes.
 pub type Field = wire.Field
@@ -11018,17 +10635,17 @@ languages read. It comes from what the `.proto` file says, so every message has 
 ```ml
 /// The message as JSON. Its fields have the names of the `.proto` file with a capital letter where
 /// a `_` was, and fields that are empty are left out.
-fn to_json[T: Message](message: T) -> Json
+fn to_json[T: Message](message: T) -> Value
 
 /// The message as the text of JSON.
 fn to_text[T: Message](message: T) -> String
 
 /// The message in JSON. Fails with the place of a field that the message does not have, or whose
 /// value does not fit.
-fn from_json[T: Message](json: Json) -> T does Fail[ProtoError]
+fn from_json[T: Message](json: Value) -> T does Fail[ProtoError]
 
 /// The message in the text of JSON.
-fn from_text[T: Message](text: local String) -> T does Fail[ProtoError]
+fn from_text[T: Message](text: String) -> T does Fail[ProtoError]
 ```
 
 ## `std/proto/known`
@@ -11057,7 +10674,7 @@ pub type Any = {
 } deriving (Eq, Debug)
 // Traits: Eq, Debug
 
-/// A length of time, also one below zero. `span` makes a `Duration` of `std/clock` from it, and `known.duration` goes back.
+/// A length of time, also one below zero. `span` makes a `Duration` of `std/time` from it, and `known.duration` goes back.
 pub type Duration = {
   seconds: i64,
   /// The billionths of a second, with the same sign as the seconds.
@@ -11065,7 +10682,7 @@ pub type Duration = {
   /// The fields that the program does not know.
   unknown: proto.Unknown,
 } deriving (Eq, Debug)
-// Traits: Eq, Ord, Add, Sub, Display, Debug, Arguments, FromField, ToHtml, Encode, Decode, Arbitrary, ToParts
+// Traits: Eq, Ord, Add, Sub, Zero, Display, Debug, Arguments, Encode, Decode, Shaped, ToHtml, Arbitrary, ToParts
 
 /// A message without anything in it.
 pub type Empty = {
@@ -11097,7 +10714,7 @@ pub type Value = {
   /// The fields that the program does not know.
   unknown: proto.Unknown,
 } deriving (Eq, Debug)
-// Traits: Eq, Debug, ToPart
+// Traits: Eq, Debug, ToPart, Encode, Decode, Shaped
 
 /// What `kind` of `Value` can be.
 pub type ValueKind =
@@ -11126,7 +10743,7 @@ pub type NullValue =
   deriving (Eq, Debug)
 // Traits: Eq, Debug
 
-/// A moment. `time` makes a `Time` of `std/clock` from it, and `known.timestamp` goes back.
+/// A moment. `time` makes a `Time` of `std/time` from it, and `known.timestamp` goes back.
 pub type Timestamp = {
   /// The seconds since the start of 1970 in UTC.
   seconds: i64,
@@ -11211,18 +10828,18 @@ pub type BytesValue = {
 ```
 
 ```ml
-/// The moment as a `Time`, which has no less than thousandths of a second.
+/// The moment as a `Time`, which has microseconds and no less.
 fn time(timestamp: local Timestamp) -> Time
 
 /// A `Time` as a message.
 fn timestamp(time: local Time) -> Timestamp
 
-/// The length of time as a `Duration` of `std/clock`, which has thousandths of a second and nothing
-/// below zero.
-fn span(duration: local Duration) -> clock.Duration
+/// The length of time as a `Duration` of `std/time`, which has microseconds, or `None` for one below
+/// zero, which that type does not have.
+fn span(duration: local Duration) -> Option[clocks.Duration]
 
-/// A `Duration` of `std/clock` as a message.
-fn duration(span: local clock.Duration) -> Duration
+/// A `Duration` of `std/time` as a message.
+fn duration(span: local clocks.Duration) -> Duration
 
 /// A message with the name of its type.
 fn any[T: proto.Message](message: T) -> Any
@@ -11315,16 +10932,16 @@ plain types, and the messages of `google/protobuf` that have a JSON of their own
 fn is_special(name: local String) -> Bool
 
 /// The JSON of a value of a plain type.
-fn plain_written(kind: String, value: Wire) -> Json
+fn plain_written(kind: String, value: Wire) -> Value
 
 /// The value of a plain type in JSON.
-fn plain_read(kind: String, json: Json) -> Wire does Fail[ProtoError]
+fn plain_read(kind: String, json: Value) -> Wire does Fail[ProtoError]
 
 /// The JSON of a message that is a text or a plain value there.
-fn written(name: String, fields: Array[Field]) -> Option[Json]
+fn message_written(name: String, fields: Array[Field]) -> Option[Value]
 
 /// The fields of a message whose JSON is a text or a plain value.
-fn read(name: String, json: Json) -> Option[Array[Field]] does Fail[ProtoError]
+fn read(name: String, json: Value) -> Option[Array[Field]] does Fail[ProtoError]
 ```
 
 ## `std/proto/wire`
@@ -11338,7 +10955,7 @@ pub type ProtoError = {
   place: String,
   problem: String,
 } deriving (Eq, Debug)
-// Traits: Eq, Display, Debug
+// Traits: Eq, Display, Debug, CanRetry
 
 /// The value of a field in the form that it has in the bytes.
 pub type Wire =
@@ -11529,7 +11146,7 @@ pub type Options = {
   /// The most bytes that the replies to them can have.
   most: usize,
 }
-// Traits: Eq, Debug
+// Traits: Eq
 ```
 
 ```ml
@@ -12209,9 +11826,9 @@ pub type Api = {
 /// What the code of the service gave for one call: the result of the operation, the failure that
 /// its type declares (EFF-44), or the values of an operation that gives a `Feed` (PRG-24).
 pub type Answer =
-  | Value(Json)
-  | Refusal(Json)
-  | Values(Feed[Json])
+  | Value(Value)
+  | Refusal(Value)
+  | Values(Feed[Value])
   deriving (Debug)
 // Traits: Eq, Debug
 
@@ -12653,7 +12270,7 @@ fn or_else[T, E, F, X](
 ## `std/secret`
 A value that must not be seen by accident, such as a password or a key.
 
-- `Secret[T]`, an opaque type. A value that is only seen where the program asks for it with `reveal`. Its `Debug` is `***`, and so a log has `***` in its place, also inside of a record. It has no `Encode` and no `Display`, so a program that puts it into JSON or into a text does not compile, and neither does `deriving (Encode)` for a record that holds one: with `***` in its place, a file or another service would get that as the password. Traits: `Debug`, `Decode`.
+- `Secret[T]`, an opaque type. A value that is only seen where the program asks for it with `reveal`. Its `Debug` is `***`, and so a log has `***` in its place, also inside of a record. It has no `Encode` and no `Display`, so a program that puts it into JSON or into a text does not compile, and neither does `deriving (Encode)` for a record that holds one: with `***` in its place, a file or another service would get that as the password. Traits: `Debug`, `Decode`, `Shaped`.
 
 ```ml
 /// Hides a value.
@@ -12668,7 +12285,7 @@ Who is signed in: a session for each browser, in a cookie that nobody can read o
 store of the program.
 
 ```ml
-import std/clock with Clock
+import std/time with Clock
 import std/crypto with Key
 import std/net/http with Request, Response, Route
 import std/http/route
@@ -12836,9 +12453,9 @@ visited in order.
 
 Traits give `Set` more functions, which need no import either:
 - `Debug`: `debug_parts`
-- `Iter`: `to_array`, `map`, `filter`, `filter_map`, `flat_map`, `fold`, `find`, `find_map`, `any`, `all`, `count`
+- `Iter`: `to_array`, `map`, `filter`, `filter_map`, `flat_map`, `fold`, `find`, `find_map`, `any`, `all`, `count`, `sum`, `product`, `min`, `max`
 
-- `Set[T]`, an opaque type. A collection of different values, with no order of adding. Also known as `HashSet`, `TreeSet`. Traits: `Eq`, `Iter`, `Debug`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `Arbitrary`.
+- `Set[T]`, an opaque type. A collection of different values, with no order of adding. Also known as `HashSet`, `TreeSet`. Traits: `Eq`, `Iter`, `Debug`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `Shaped`, `Arbitrary`.
 
 ```ml
 /// An empty set.
@@ -13022,7 +12639,7 @@ pub type Options = {
   /// How long one statement can take.
   limit: Duration,
 }
-// Traits: Eq, Debug
+// Traits: Eq
 
 /// Files with a database, which only the native target has. `connect` performs its operations.
 pub effect Sqlite {
@@ -13083,7 +12700,7 @@ Functions for text. `text.byte_len()` finds them without an import.
 
 Traits give `String` more functions, which need no import either:
 - `Debug`: `debug_parts`
-- `Ord`: `max`, `min`, `clamp`, `checked_clamp`
+- `Ord`: `max`, `min`, `clamp`, `try_clamp`
 
 ```ml
 /// How many bytes the text needs in UTF-8. That is not the number of its characters.
@@ -13323,44 +12940,815 @@ What only tests can do.
 fn assert_panics[T, E](body: fn() -> T does E) -> String does E
 ```
 
-## `std/time_of_day`
-Making a time of day from numbers and from text. The type and its other functions are in
-`std/date`.
+## `std/time`
+Moments, dates, times of day, time zones, and lengths of time.
+
+```ml
+import std/time with Clock, TimeOfDay, Zone, duration, pattern
+
+/// When to remind somebody of an invoice: at 9 in the morning of the last day of the next month.
+fn reminder(zone: Zone) -> String does Clock {
+  let day = Clock.today(zone).plus_months(1).last_of_month()
+  let moment = day.at(TimeOfDay.new(9, 0).expect("a time of day")).to_time(zone)
+  let hours = moment.since(Clock.now()).round(duration"1h")
+  "${day.format(pattern"${DayNumber} ${MonthName}")}, in ${hours}"
+}
+```
+
+| Type | What it is | How to get to the others |
+|---|---|---|
+| `Time` | A moment, the same everywhere on earth | `time.to_local(zone)`, `later.since(earlier)` |
+| `Duration` | A length of time | `time.plus(duration)`, `duration.times(3)` |
+| `Date` | A day in a calendar | `date.at(time_of_day)`, `date.start_of_day(zone)` |
+| `TimeOfDay` | What a clock shows | `time_of_day.to_duration()` |
+| `LocalDateTime` | Both together, as they are shown somewhere | `shown.date`, `shown.time`, `shown.to_time(zone)` |
+| `Zone` | What the clocks of a region show at each moment | `zone.offset_seconds(time)` |
+
+### Functions of `Clock`
+
+```ml
+/// The date of today in a zone. It is not the same day everywhere.
+///
+/// ```ml
+/// import std/time with Clock, Date, Zone
+///
+/// fn due(zone: Zone) -> Date does Clock {
+///   Clock.today(zone).plus_months(1).last_of_month()
+/// }
+/// ```
+fn today(zone: local Zone) -> Date does Clock
+```
+
+### Functions of `Date`
+
+```ml
+/// The date with these numbers, the month from 1 to 12.
+///
+/// ```ml
+/// import std/time with Date
+///
+/// assert("${Date.new(2028, 2, 29)?}" == "2028-02-29")
+/// assert(Date.new(2027, 2, 29).is_err())
+/// ```
+fn new(year: i32, month: i32, day: i32) -> Date does Fail[TimeError]
+
+/// The date in a week of ISO 8601.
+///
+/// ```ml
+/// import std/time with Date, Week, date
+///
+/// assert(Date.from_week(Week { year: 2027, number: 5 }, day: Friday)? == date"2027-02-05")
+/// ```
+fn from_week(week: Week, day: Weekday = Monday) -> Date does Fail[TimeError]
+
+/// Reads a date such as `2027-01-31`.
+fn parse(text: String) -> Date does Fail[TimeError]
+
+/// Reads a date in the form of a pattern. Panics if the pattern has no year, month, or day. Parts of the
+/// time of day are read and left out.
+///
+/// ```ml
+/// import std/time with Date, date, pattern
+///
+/// let form = pattern"${DayNumber}.${MonthNumber}.${Year}"
+/// assert(Date.parse_as("31.1.2027", form)? == date"2027-01-31")
+/// ```
+fn parse_as(text: String, pattern: local Pattern) -> Date does Fail[TimeError]
+
+/// The text in the form of a pattern. Panics if the pattern has a part of the time of day or the offset,
+/// which a date does not have.
+fn format(date: local Date, pattern: local Pattern) -> String
+
+/// The year. The year before 1 is 0.
+fn year(date: local Date) -> i32
+
+/// The month, from 1 to 12.
+fn month(date: local Date) -> i32
+
+/// The day of the month, from 1 to 31.
+fn day(date: local Date) -> i32
+
+/// The quarter of the year, from 1 to 4.
+fn quarter(date: local Date) -> i32
+
+/// The day of the week.
+///
+/// Also known as `day_of_week`.
+fn weekday(date: local Date) -> Weekday
+
+/// The week of ISO 8601.
+///
+/// ```ml
+/// import std/time with date
+///
+/// assert("${date"2027-01-01".week()}" == "2026-W53")
+/// ```
+///
+/// Also known as `iso_week`, `week_of_year`.
+fn week(date: local Date) -> Week
+
+/// The date this many days later, or earlier if the number is negative. Panics if it is more than
+/// 292,277 years from 1970.
+///
+/// Also known as `add_days`, `add`.
+fn plus_days(date: local Date, count: i64) -> Date
+
+/// The same day this many months later, or earlier if the number is negative. A month without that day
+/// gives its last one: one month after the 31st of January is the 28th or 29th of February. So count
+/// from the first date each time: `start.plus_months(2)` keeps the 31st, and going one month twice does
+/// not. Panics if the date is out of range, as `plus_days` does.
+///
+/// ```ml
+/// import std/time with date
+///
+/// let start = date"2027-01-31"
+/// let due = (1..=3).map(fn(count) start.plus_months(count)).to_array()
+/// assert(due == [date"2027-02-28", date"2027-03-31", date"2027-04-30"])
+/// ```
+///
+/// Also known as `add_months`.
+fn plus_months(date: local Date, count: i32) -> Date
+
+/// The same day this many years later, or earlier if the number is negative. The 29th of February
+/// becomes the 28th in a year without one. Panics if the date is out of range, as `plus_days` does.
+///
+/// Also known as `add_years`.
+fn plus_years(date: local Date, count: i32) -> Date
+
+/// The Monday of the same week.
+///
+/// Also known as `start_of_week`.
+fn first_of_week(date: local Date) -> Date
+
+/// The first day of the same month.
+///
+/// Also known as `start_of_month`.
+fn first_of_month(date: local Date) -> Date
+
+/// The last day of the same month, from the 28th to the 31st.
+///
+/// Also known as `end_of_month`.
+fn last_of_month(date: local Date) -> Date
+
+/// The first day of the same quarter.
+///
+/// Also known as `start_of_quarter`.
+fn first_of_quarter(date: local Date) -> Date
+
+/// The date itself if it is this day of the week, or the next one that is.
+///
+/// ```ml
+/// import std/time with date
+///
+/// // The first Monday of a month, and the Monday after today.
+/// assert(date"2027-05-20".first_of_month().on_or_after(Monday) == date"2027-05-03")
+/// assert(date"2027-05-03".plus_days(1).on_or_after(Monday) == date"2027-05-10")
+/// ```
+///
+/// Also known as `next`, `next_weekday`.
+fn on_or_after(date: local Date, day: Weekday) -> Date
+
+/// The date itself if it is this day of the week, or the last one before it that is.
+///
+/// ```ml
+/// import std/time with date
+///
+/// // The last Friday of a month.
+/// assert(date"2027-05-20".last_of_month().on_or_before(Friday) == date"2027-05-28")
+/// ```
+///
+/// Also known as `previous`, `last_weekday`.
+fn on_or_before(date: local Date, day: Weekday) -> Date
+
+/// The number of days from `earlier` to `later`, which is negative if `earlier` is the later one.
+///
+/// Also known as `days_between`, `days_until`, `sub`.
+fn days_since(later: local Date, earlier: local Date) -> i64
+
+/// The number of whole years from `earlier` to `later`, such as the age of a person, which is negative
+/// if `earlier` is the later one. Who was born on the 29th of February is one year older on the 1st of
+/// March of a year without it.
+///
+/// ```ml
+/// import std/time with date
+///
+/// let born = date"2000-05-20"
+/// assert(date"2027-05-19".years_since(born) == 26 && date"2027-05-20".years_since(born) == 27)
+/// ```
+///
+/// Also known as `age`, `years_between`.
+fn years_since(later: local Date, earlier: local Date) -> i32
+```
+
+### Functions of `Duration`
+
+```ml
+/// This many microseconds. Panics if the number is negative, or so large that the result does not fit,
+/// as the functions for the other units do. `duration"1s".try_times(count)` is for a number from
+/// outside.
+fn micros(count: i64) -> Duration
+
+/// This many milliseconds.
+fn millis(count: i64) -> Duration
+
+/// This many seconds.
+fn seconds(count: i64) -> Duration
+
+/// This many minutes.
+fn minutes(count: i64) -> Duration
+
+/// This many hours of 60 minutes.
+fn hours(count: i64) -> Duration
+
+/// This many days of 24 hours. The day after some date is `date.plus_days(1)`, because a day can have
+/// 23 or 25 hours where the clocks change.
+fn days(count: i64) -> Duration
+
+/// The length of time in microseconds.
+///
+/// Also known as `as_micros`.
+fn to_micros(duration: local Duration) -> i64
+
+/// The length of time in milliseconds, without the rest of the last one.
+///
+/// Also known as `as_millis`, `total_millis`.
+fn to_millis(duration: local Duration) -> i64
+
+/// The length of time in seconds, without the rest of the last one.
+///
+/// Also known as `as_seconds`, `total_seconds`.
+fn to_seconds(duration: local Duration) -> i64
+
+/// The length of time in seconds with their fraction, as metrics want it.
+///
+/// Also known as `as_secs_f64`.
+fn to_seconds_f64(duration: local Duration) -> f64
+
+/// The units of a length of time.
+///
+/// ```ml
+/// import std/time with duration
+///
+/// let left = duration"26h 5m".parts()
+/// assert((left.days, left.hours, left.minutes) == (1, 2, 5))
+/// ```
+fn parts(duration: local Duration) -> DurationParts
+
+/// `+`, or `None` if the sum does not fit.
+fn try_add(duration: local Duration, other: local Duration) -> Option[Duration]
+
+/// `-`, or `None` if the second one is longer.
+///
+/// ```ml
+/// import std/time with Duration, duration
+///
+/// let (limit, took) = (duration"5s", duration"8s")
+/// assert(limit.try_sub(took).unwrap_or(Duration.zero()) == duration"0s")
+/// ```
+fn try_sub(duration: local Duration, other: local Duration) -> Option[Duration]
+
+/// The length of time this many times. Panics if the number is negative or the result does not fit;
+/// `try_times` gives `None` instead.
+///
+/// Also known as `mul`.
+fn times(duration: local Duration, count: i64) -> Duration
+
+/// `times`, or `None` if the number is negative or the result does not fit.
+///
+/// ```ml
+/// import std/time with duration
+///
+/// // A number that somebody else sent.
+/// let seconds: i64 = 9223372036854775807
+/// assert(duration"1s".try_times(seconds) == None)
+/// ```
+fn try_times(duration: local Duration, count: i64) -> Option[Duration]
+
+/// One of `count` equal parts, without the rest of the last microsecond. Panics if `count` is not
+/// positive.
+///
+/// ```ml
+/// import std/time with duration
+///
+/// assert(duration"1h".divided_by(8) == duration"7m 30s")
+/// ```
+///
+/// Also known as `div`, `split`.
+fn divided_by(duration: local Duration, count: i64) -> Duration
+
+/// The nearest multiple of `to`, and the larger one of two that are equally near. Panics if `to` is
+/// 0. So a person does not see the microseconds of what was measured.
+///
+/// ```ml
+/// import std/time with duration
+///
+/// assert(duration"2m 31.468203s".round(duration"1s") == duration"2m 31s")
+/// assert(duration"2m 31.468203s".round(duration"1m") == duration"3m")
+/// ```
+fn round(duration: local Duration, to: local Duration) -> Duration
+
+/// The form of ISO 8601 with hours, minutes, and seconds, such as `PT1H30M`, for other programs. There
+/// are no days in it, because a day of a calendar is not always 24 hours long.
+///
+/// ```ml
+/// import std/time with duration
+///
+/// assert(duration"1d 90m".to_iso() == "PT25H30M")
+/// ```
+///
+/// Also known as `to_iso8601`.
+fn to_iso(duration: local Duration) -> String
+
+/// Reads a length of time such as `1h30m`, `2d 4h`, `1.5s`, or `250ms`: whole numbers with the units
+/// `d`, `h`, `m`, `s`, `ms`, and `us`, the largest first and each at most once, with or without a space
+/// between them. Seconds and milliseconds can have digits after a point, and those after the
+/// microseconds are dropped.
+///
+/// It also reads the form of ISO 8601, such as `PT1H30M` or `P2W`, but not with years and months, which
+/// have no fixed length: `date.plus_months(1)` counts those.
+///
+/// ```ml
+/// import std/time with Duration, duration
+///
+/// assert(Duration.parse("PT1H30M")? == duration"1h 30m")
+/// assert("${Duration.parse("90m")?}" == "1h 30m")
+/// ```
+fn parse(text: String) -> Duration does Fail[TimeError]
+```
+
+### Functions of `LocalDateTime`
+
+```ml
+/// Reads a date and a time of day such as `2027-01-31T09:30:00`, also without the seconds, as a form in a
+/// page sends it, and with digits after a point.
+fn parse(text: String) -> LocalDateTime does Fail[TimeError]
+
+/// Reads a date and a time of day in the form of a pattern. Panics if the pattern has no year, month, or
+/// day. Parts of the time of day that are not in it are 0, and the offset is read and left out.
+fn parse_as(text: String, pattern: local Pattern) -> LocalDateTime does Fail[TimeError]
+
+/// The text in the form of a pattern. Panics if the pattern has the offset, which there is none of
+/// without a zone.
+fn format(shown: local LocalDateTime, pattern: local Pattern) -> String
+
+/// The moment at which the calendars and clocks of a zone show this. Almost always there is one. If the
+/// clocks show it twice, as in an hour in autumn, or jump over it, as in one in spring, `at_change`
+/// says which moment it is. `to_times` is for a program that wants to ask.
+///
+/// ```ml
+/// import std/time with LocalDateTime, Zone
+///
+/// let stockholm = Zone.parse("Europe/Stockholm")?
+/// let twice = LocalDateTime.parse("2027-10-31T02:30:00")?
+/// assert("${twice.to_time(stockholm)}" == "2027-10-31T00:30:00.000000Z")
+/// assert("${twice.to_time(stockholm, at_change: Later)}" == "2027-10-31T01:30:00.000000Z")
+/// ```
+fn to_time(shown: local LocalDateTime, zone: local Zone, at_change: AtChange = Usual) -> Time
+
+/// The moments at which the calendars and clocks of a zone show this, the earliest first. Almost always
+/// there is one. There is none in the hour that the clocks jump over in spring, and there are two in the
+/// hour that they show twice in autumn.
+///
+/// ```ml
+/// import std/time with LocalDateTime, Zone
+///
+/// let missing = LocalDateTime.parse("2027-03-28T02:30:00")?
+/// assert(missing.to_times(Zone.parse("Europe/Stockholm")?) == [])
+/// ```
+fn to_times(shown: local LocalDateTime, zone: local Zone) -> Array[Time]
+```
+
+### Functions of `Pattern`
+
+```ml
+/// RFC 3339 without a fraction and with the offset of the zone, such as `2027-01-31T09:30:00+01:00`.
+/// `Time.parse` reads it.
+fn rfc3339() -> Pattern
+```
+
+### Functions of `Time`
+
+```ml
+/// The microseconds from the start of 1970 in UTC to a moment.
+///
+/// Also known as `epoch_micros`.
+fn to_unix_micros(time: local Time) -> i64
+
+/// The moment this many microseconds after the start of 1970 in UTC.
+fn from_unix_micros(micros: i64) -> Time
+
+/// The whole milliseconds from the start of 1970 in UTC to a moment, rounded down.
+///
+/// Also known as `epoch_millis`, `get_time`.
+fn to_unix_millis(time: local Time) -> i64
+
+/// The moment this many milliseconds after the start of 1970 in UTC. Panics if it is more than
+/// 292,277 years away; `try_from_unix_millis` is for a number from outside.
+fn from_unix_millis(millis: i64) -> Time
+
+/// `from_unix_millis`, or `None` if the moment is out of range.
+fn try_from_unix_millis(millis: i64) -> Option[Time]
+
+/// The whole seconds from the start of 1970 in UTC to a moment, rounded down.
+///
+/// Also known as `epoch_seconds`, `timestamp`.
+fn to_unix_seconds(time: local Time) -> i64
+
+/// The moment this many seconds after the start of 1970 in UTC, as in the `exp` of a token. Panics if
+/// it is more than 292,277 years away; `try_from_unix_seconds` is for a number from outside.
+fn from_unix_seconds(seconds: i64) -> Time
+
+/// `from_unix_seconds`, or `None` if the moment is out of range.
+fn try_from_unix_seconds(seconds: i64) -> Option[Time]
+
+/// The moment that is `duration` later. Panics if it is out of range; `try_plus` gives `None` instead.
+///
+/// Also known as `add`.
+fn plus(time: local Time, duration: local Duration) -> Time
+
+/// `plus`, or `None` if the moment is out of range.
+fn try_plus(time: local Time, duration: local Duration) -> Option[Time]
+
+/// The moment that is `duration` earlier. Panics if it is out of range; `try_minus` gives `None`
+/// instead.
+///
+/// Also known as `subtract`, `sub`.
+fn minus(time: local Time, duration: local Duration) -> Time
+
+/// `minus`, or `None` if the moment is out of range.
+fn try_minus(time: local Time, duration: local Duration) -> Option[Time]
+
+/// The length of time from `earlier` to `later`, and 0 if `earlier` is the later one.
+///
+/// This is for moments that mean something outside of the program, such as when an order came. How long
+/// some code takes is `Clock.elapsed() - start`, because somebody can set the clock of the machine
+/// meanwhile.
+///
+/// Also known as `duration_since`, `sub`.
+fn since(later: local Time, earlier: local Time) -> Duration
+
+/// The text of a moment in the form of a pattern, as the calendars and clocks of a zone show it.
+///
+/// Also known as `strftime`, `to_string`.
+fn format(time: local Time, pattern: local Pattern, zone: local Zone) -> String
+
+/// Reads a moment in the form of a pattern. If the pattern has `Offset`, the text says itself how far it
+/// is from UTC. Otherwise it is what the clocks of `zone` show, and `at_change` is for an hour that they
+/// show twice or not at all, as in `shown.to_time(zone)`. Panics if the pattern has no year, month, or
+/// day. Parts of the time of day that are not in it are 0.
+///
+/// ```ml
+/// import std/time with Time, Zone, pattern
+///
+/// let form = pattern"${Day}/${Month}/${Year} ${Hour}:${Minute}"
+/// let sent = Time.parse_as("31/01/2027 09:30", form, Zone.parse("Europe/London")?)?
+/// assert("${sent}" == "2027-01-31T09:30:00.000000Z")
+/// ```
+///
+/// Also known as `strptime`.
+fn parse_as(
+  text: String,
+  pattern: local Pattern,
+  zone: local Zone,
+  at_change: AtChange = Usual,
+) -> Time does Fail[TimeError]
+
+/// Reads a moment in the form of RFC 3339, such as `2027-01-31T08:30:00.25Z` or
+/// `2027-01-31T09:30:00+01:00`. Digits after the microseconds are dropped, and the second 60 is the
+/// first one of the next minute.
+///
+/// ```ml
+/// import std/time with Time
+///
+/// assert(Time.parse("2027-01-31T09:30:00+01:00") == Time.parse("2027-01-31T08:30:00Z"))
+/// assert(Time.parse("2027-01-31T08:30:00").is_err())
+/// ```
+fn parse(text: String) -> Time does Fail[TimeError]
+
+/// The form of dates in the headers of HTTP, such as `Sun, 31 Jan 2027 08:30:00 GMT`, which has no parts
+/// of a second.
+fn to_http_date(time: local Time) -> String
+
+/// Reads a date of HTTP in each of the three forms that RFC 9110 asks for: `Sun, 06 Nov 1994 08:49:37
+/// GMT`, and from old programs `Sunday, 06-Nov-94 08:49:37 GMT` and `Sun Nov  6 08:49:37 1994`. The year
+/// of two digits is the one in which the day of the week is right.
+fn parse_http_date(text: String) -> Time does Fail[TimeError]
+```
+
+### Functions of `TimeOfDay`
 
 ```ml
 /// The time of day with these numbers.
-fn of(hour: i32, minute: i32, second: i32) -> TimeOfDay does Fail[DateError]
+fn new(hour: i32, minute: i32, second: i32 = 0) -> TimeOfDay does Fail[TimeError]
 
-/// Reads a time of day such as `09:30`, `09:30:00`, or `09:30:00.250`. Digits after the
-/// milliseconds are dropped.
-fn parse(text: String) -> TimeOfDay does Fail[DateError]
+/// Reads a time of day such as `09:30`, `09:30:00`, or `09:30:00.25`. Digits after the microseconds
+/// are dropped, and the second 60 of a leap second is out of range.
+fn parse(text: String) -> TimeOfDay does Fail[TimeError]
+
+/// The start of a day on the clocks, `00:00:00`.
+fn midnight() -> TimeOfDay
+
+/// The hour, from 0 to 23.
+fn hour(time: local TimeOfDay) -> i32
+
+/// The minute, from 0 to 59.
+fn minute(time: local TimeOfDay) -> i32
+
+/// The second, from 0 to 59.
+fn second(time: local TimeOfDay) -> i32
+
+/// The microseconds of the second, from 0 to 999999.
+fn micros(time: local TimeOfDay) -> i32
+
+/// The length of time from midnight, on a day without a change of the clocks.
+fn to_duration(time: local TimeOfDay) -> Duration
+
+/// The time of day this long after midnight, or `None` if that is a day or more.
+///
+/// ```ml
+/// import std/time with TimeOfDay, duration
+///
+/// assert("${TimeOfDay.from_duration(duration"570m").expect("less than a day")}" == "09:30:00")
+/// ```
+fn from_duration(duration: local Duration) -> Option[TimeOfDay]
 ```
 
-## `std/toml`
-TOML 1.0: reading text into `Json` or values through `Decode`, and writing `Json` as TOML.
+### Functions of `Zone`
 
 ```ml
-/// Reads TOML text into a `Json` value. A table becomes an object, an array of tables a list, and
-/// an integer that does not fit an `f64` exactly a text of its digits. A failure names the line
-/// and column.
+/// The zone with a name such as `Europe/Stockholm`, written as the database writes it.
 ///
-/// Also known as `loads`.
-fn parse(text: local String) -> Json does Fail[DecodeError]
+/// Also known as `named`, `of`, `get`.
+fn parse(name: String) -> Zone does Fail[TimeError]
 
-/// Reads a value of a type from TOML text through `Decode`.
-///
-/// Also known as `deserialize`, `unmarshal`.
-fn decode_text[T: Decode](text: local String) -> T does Fail[DecodeError]
+/// The zone of UTC, whose clocks never change.
+fn utc() -> Zone
 
-/// Writes a JSON value as TOML text. The value at the top has to be an object.
+/// UTC and the zones of all places, in the order of their names, for a list to choose from. Some places
+/// have an older name as well. A page has the zones that the browser lists.
 ///
-/// Also known as `dumps`, `stringify`.
-fn to_text(json: local Json) -> String
+/// Also known as `available`, `supported`, `list`.
+fn all() -> Array[Zone]
+```
 
-/// Writes a value of a type as TOML text through `Encode`.
+### More
+
+- `Date`, an opaque type. A day in the Gregorian calendar, such as a birthday or the day of an invoice. It is no moment: it starts at another one in each zone. `..` makes a range of days, which a `for` goes through and `to_array` makes a list of. ```ml import std/time with date let days = date"2027-01-30"..=date"2027-02-02" assert(days.map(fn(day) day.day()).to_array() == [30, 31, 1, 2]) ``` Also known as `LocalDate`, `PlainDate`, `Day`. Traits: `Eq`, `Ord`, `Step`, `Display`, `Debug`, `Arguments`, `ToPart`, `FromColumn`, `Encode`, `Decode`, `Shaped`, `ToHtml`, `Arbitrary`.
+- `Duration`, an opaque type. A length of time, in microseconds and never negative. The longest one has 292,277 years. Two of them are added with `+` and subtracted with `-`, which is a panic if the second one is longer. ```ml import std/time with duration let lesson = duration"45m" assert("${lesson.times(3) + duration"30s"}" == "2h 15m 30s") ``` Also known as `TimeDelta`, `TimeSpan`, `Interval`. Traits: `Eq`, `Ord`, `Add`, `Sub`, `Zero`, `Display`, `Debug`, `Arguments`, `Encode`, `Decode`, `Shaped`, `ToHtml`, `Arbitrary`, `ToParts`.
+- `Pattern`, an opaque type. How the text of a date or a time looks, for people and for programs that want a form of their own. The tag `pattern` makes one: its parts are variants of `DatePart`, so the compiler finds one that does not exist, and everything between them stays as it is. ```ml import std/time with Time, Zone, pattern let start = Time.parse("2027-01-31T08:30:00Z")? let shown = pattern"${WeekdayName}, ${DayNumber} ${MonthName} ${Year}, ${Hour}:${Minute}" assert(start.format(shown, Zone.parse("Europe/Stockholm")?) == "Sunday, 31 January 2027, 09:30") ``` Names are in English. What people of other countries write with numbers is a pattern as well, such as `pattern"${Day}.${Month}.${Year}"` or `pattern"${Month}/${Day}/${Year}"`. The library has no names of months in other languages: a program that needs them has an array of twelve, and takes the one at `day.month() - 1`. Also known as `DateFormat`, `DateTimeFormatter`, `strftime`. Traits: `Eq`, `Debug`, `ToRegex`.
+- `Time`, an opaque type. A moment, counted in microseconds from the start of 1970 in UTC, up to 292,277 years before and after it. It has no hour and no date: these depend on the zone, as in `time.to_local(zone).time`. ```ml import std/time with Time, duration let start = Time.parse("2027-01-31T09:30:00+01:00")? assert("${start.plus(duration"90m")}" == "2027-01-31T10:00:00.000000Z") ``` Also known as `Instant`, `Timestamp`, `DateTime`. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Arguments`, `ToPart`, `FromColumn`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `Shaped`, `ToHtml`, `Arbitrary`, `ToParts`.
+- `TimeOfDay`, an opaque type. What a clock shows, from `00:00:00` to `23:59:59.999999`: the hours at which a shop opens, or the time in a calendar. It is no moment and no length of time. ```ml import std/time with TimeOfDay let opens = TimeOfDay.new(9, 30)? assert(TimeOfDay.parse("08:15")? < opens && "${opens}" == "09:30:00") ``` Also known as `LocalTime`, `PlainTime`, `WallTime`. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Arguments`, `ToPart`, `FromColumn`, `Encode`, `Decode`, `Shaped`, `ToHtml`.
+- `Zone`, an opaque type. A time zone of the database of the IANA. A native program brings the database along, so it needs no files of the system, and a page has that of the browser. A file or a table that keeps a time in the future keeps the date, the time, and the name of the zone, because a country can change its clocks until then. ```ml import std/time with Time, Zone let stockholm = Zone.parse("Europe/Stockholm")? let moment = Time.parse("2027-07-01T08:30:00Z")? assert("${moment.to_local(stockholm)}" == "2027-07-01T10:30:00") ``` Also known as `TimeZone`, `Timezone`, `ZoneId`, `Tz`. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Arguments`, `ToPart`, `FromColumn`, `Encode`, `Decode`, `Shaped`.
+
+```ml
+/// The clocks of the machine.
 ///
-/// Also known as `serialize`, `marshal`.
-fn encode_text[T: Encode](value: T) -> String
+/// ```ml
+/// import std/time with Clock, Duration
+///
+/// /// How long some work takes.
+/// fn measured(work: fn() -> Unit) -> Duration does Clock {
+///   let start = Clock.elapsed()
+///   work()
+///   Clock.elapsed() - start
+/// }
+/// ```
+pub effect Clock {
+  /// The moment of the call. Somebody can set the clock of the machine, so a later call can give an
+  /// earlier moment: `Clock.elapsed` measures how long something takes. In a page it is as exact as the
+  /// browser allows.
+  /// also: utc_now
+  fn now() -> Time
+
+  /// The time since the program started, for measuring: it never goes back, and it goes on while the
+  /// machine sleeps.
+  /// also: monotonic, steady, performance, instant
+  fn elapsed() -> Duration
+
+  /// The zone of the machine, or of the browser, to show times as the clock of its user does: the one
+  /// that the variable `TZ` names, or else the one that the system is set to, or UTC if there is none.
+  /// Fails if that is no name of a zone, such as `CET-1CEST`, or if the browser does not know it.
+  /// also: local_zone, system_default
+  fn zone() -> Zone does Fail[TimeError]
+}
+
+/// A length of time in units, each as large as it can be: 90 minutes are 1 hour and 30 minutes.
+pub type DurationParts = {
+  days: i64,
+  hours: i64,
+  minutes: i64,
+  seconds: i64,
+  millis: i64,
+  micros: i64,
+} deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// Why a text or numbers are not what a function of `std/time` reads.
+///
+/// ```ml
+/// import std/time with Date
+///
+/// assert(Date.parse("2027-02-30").map_err(fn(error) error.problem) == Err(OutOfRange))
+/// ```
+pub type TimeError = {
+  text: String,
+  /// What was asked for, with an example, such as "a date such as `2027-01-31`".
+  form: String,
+  problem: TimeProblem,
+} deriving (Eq, Debug)
+// Traits: Eq, Display, Debug, CanRetry
+
+/// The kind of a `TimeError`.
+pub type TimeProblem =
+  /// The text has another form.
+  | NotRead
+  /// The form is right, but there is no such time, as with the 30th of February, the parts do not
+  /// fit each other, as with a wrong day of the week, or it is too far away.
+  | OutOfRange
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// What a calendar and a clock on the wall show together, such as the start of a meeting. Which moment it
+/// is depends on the zone: `shown.to_time(zone)`.
+///
+/// ```ml
+/// import std/time with TimeOfDay, Zone, date
+///
+/// let meeting = date"2027-07-01".at(TimeOfDay.new(9, 30)?)
+/// let moment = meeting.to_time(Zone.parse("Europe/Stockholm")?)
+/// assert("${meeting}" == "2027-07-01T09:30:00" && "${moment}" == "2027-07-01T07:30:00.000000Z")
+/// ```
+///
+/// Also known as `PlainDateTime`, `NaiveDateTime`, `DateTime`.
+pub type LocalDateTime = { date: Date, time: TimeOfDay } deriving (Eq, Ord)
+// Traits: Eq, Ord, Display, Debug, Arguments, ToPart, FromColumn, Encode, Decode, Shaped, ToHtml
+
+/// A piece of a date or a time in a pattern.
+pub type DatePart =
+  /// Four digits, such as `2027`, or a sign and at least six.
+  | Year
+
+  /// `07`
+  | Month
+
+  /// `7`
+  | MonthNumber
+
+  /// `July`
+  | MonthName
+
+  /// `Jul`
+  | MonthShort
+
+  /// `05`
+  | Day
+
+  /// `5`
+  | DayNumber
+
+  /// `Sunday`
+  | WeekdayName
+
+  /// `Sun`
+  | WeekdayShort
+
+  /// The week of ISO 8601, `27`.
+  | WeekOfYear
+
+  /// The year that the week belongs to, `2027`.
+  | WeekYear
+
+  /// From `00` to `23`.
+  | Hour
+
+  /// From `0` to `23`.
+  | HourNumber
+
+  /// From `1` to `12`, which needs `AmPm` as well.
+  | Hour12
+
+  /// `AM` or `PM`
+  | AmPm
+  | Minute
+  | Second
+
+  /// The three digits after the second.
+  | Millis
+
+  /// The six digits after the second.
+  | Micros
+
+  /// How far the clocks are ahead of UTC, such as `+01:00`, or `Z` if they are not.
+  | Offset
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// A week of ISO 8601. The first week of a year is the one with the first Thursday, so the first days
+/// of January can be in the last week of the year before.
+pub type Week = { year: i32, number: i32 } deriving (Eq, Ord, Debug)
+// Traits: Eq, Ord, Display, Debug
+
+/// A day of the week. The week starts with Monday, as in ISO 8601.
+///
+/// Also known as `DayOfWeek`.
+pub type Weekday =
+  | Monday
+  | Tuesday
+  | Wednesday
+  | Thursday
+  | Friday
+  | Saturday
+  | Sunday
+  deriving (Eq, Ord, Debug)
+// Traits: Eq, Ord, Display, Debug
+
+/// Which moment is meant where the clocks of a zone change.
+pub type AtChange =
+  /// The first of the two moments that show the same, and for a time that the clocks jump over, as much
+  /// later as they jump: 02:30 becomes 03:30. Calendars do it like this.
+  | Usual
+  /// The first of the two moments, and as much earlier: 02:30 becomes 01:30.
+  | Earlier
+  /// The second of the two moments, and as much later.
+  | Later
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+```
+
+```ml
+/// Runs `body` while the clock stands still at `time`, for a test. `async.simulate` is for code that
+/// waits: there, the clock goes on with everything that sleeps.
+///
+/// ```ml
+/// import std/time with Clock, Time, Zone
+///
+/// let start = Time.parse("2027-01-31T23:30:00Z")?
+/// let zone = Zone.parse("Asia/Tokyo")?
+/// assert("${time.clock_at(start) { Clock.today(zone) }}" == "2027-02-01")
+/// ```
+fn clock_at[T, E](
+  time: Time,
+  zone: Option[Zone] = None,
+  body: fn() -> T does (Clock, E),
+) -> T does E
+
+/// The date in a text of the program, such as `date"2027-01-31"`. The compiler checks it, so it cannot
+/// fail. `Date.parse` reads a date from outside, and `Date.new` makes one from numbers.
+fn date(text: Array[String], _values: Array[Never]) -> Date
+
+/// The length of time in a text of the program, such as `duration"5s"` or `duration"1h 30m"`. The
+/// compiler checks it, so it cannot fail. `Duration.parse` reads one from outside.
+///
+/// ```ml
+/// import std/time with duration
+///
+/// assert(duration"1h 30m" == duration"90m")
+/// ```
+fn duration(text: Array[String], _values: Array[Never]) -> Duration
+
+/// The date with a time of day.
+///
+/// Also known as `at_time`, `combine`.
+fn at(date: Date, time: TimeOfDay) -> LocalDateTime
+
+/// The first moment of a date in a zone. That is midnight, or the end of the jump where the clocks jump
+/// over midnight. The day ends at `date.plus_days(1).start_of_day(zone)`, which can be 23 or 25 hours
+/// later.
+///
+/// Also known as `at_start_of_day`.
+fn start_of_day(date: local Date, zone: local Zone) -> Time
+
+/// What the calendars and clocks of a zone show at a moment.
+///
+/// ```ml
+/// import std/time with Time, Zone
+///
+/// let shown = Time.parse("2027-01-31T23:30:00Z")?.to_local(Zone.parse("Asia/Tokyo")?)
+/// assert("${shown.date}" == "2027-02-01" && shown.time.hour() == 8)
+/// ```
+///
+/// Also known as `in_zone`, `at_zone`, `to_zone`.
+fn to_local(time: local Time, zone: local Zone) -> LocalDateTime
+
+/// Makes a pattern, as in `pattern"${Year}-${Month}-${Day}"`.
+fn pattern(text: Array[String], parts: Array[DatePart]) -> Pattern
+
+/// The seconds that the clocks of a zone are ahead of UTC at a moment: 3600 in Stockholm in winter, and
+/// -18000 in New York.
+fn offset_seconds(zone: local Zone, time: local Time) -> i64
+
+/// The moment in a text of the program, such as `time"2027-01-31T08:30:00Z"`. The compiler checks it, so
+/// it cannot fail. `Time.parse` reads a moment from outside.
+///
+/// ```ml
+/// import std/time with Time
+///
+/// /// The import of the module brings the tag, because both have the same name.
+/// fn is_open(now: Time, end: Time = time"2027-02-01T00:00:00+01:00") -> Bool { now < end }
+///
+/// assert(is_open(time"2027-01-31T22:59:59Z") && !is_open(time"2027-01-31T23:00:00Z"))
+/// ```
+fn time(text: Array[String], _values: Array[Never]) -> Time
 ```
 
 ## `std/trace`
@@ -13386,10 +13774,15 @@ pub type Span = {
   name: String,
   kind: SpanKind,
   place: Place,
+
   /// The ID of the span that it is a part of.
   parent: Option[String],
   fields: Array[Field],
   start: Time,
+
+  /// What `Clock.elapsed()` was at its start, from which its length is measured.
+  begun: Duration,
+
   /// Whether it was left by a failure or stopped, or its answer has a status from 500 on.
   has_failed: Bool,
 } deriving (Eq, Debug)
@@ -13399,8 +13792,9 @@ pub type Span = {
 pub effect Trace {
   /// The place in the trace that the code runs in.
   fn current() -> Option[Place]
-  /// Starts a span below `parent`, or a new trace. `None` if nobody keeps it.
-  fn begin(parent: Option[Place]) -> Option[(Place, Time)]
+  /// Starts a span below `parent`, or a new trace, and says when that was on both clocks. `None` if
+  /// nobody keeps it.
+  fn begin(parent: Option[Place]) -> Option[(Place, Time, Duration)]
   /// Gives a span that ended now to the handler.
   fn end(span: Span) -> Unit
 }
@@ -13424,507 +13818,15 @@ fn ignored[T, E](body: fn() -> T does (Trace, E)) -> T does E
 fn collected[T, E](body: fn() -> T does (Trace, E)) -> (T, Array[Span]) does E
 ```
 
-## `std/u16`
-Functions for `u16`.
-
-Traits give `u16` more functions, which need no import either:
-- `Debug`: `debug_parts`
-- `Ord`: `max`, `min`, `clamp`, `checked_clamp`
-
-```ml
-/// Reads a whole number such as `12`. Nothing else can be in the text, not even spaces.
-///
-/// Also known as `from_string`, `from_str`, `parse_int`, `value_of`.
-fn parse(text: local String) -> u16 does Fail[ParseError]
-
-/// The smallest value of the type, 0.
-///
-/// Also known as `MIN`, `MIN_VALUE`, `min_value`.
-fn smallest() -> u16
-
-/// The largest value of the type, 65535.
-///
-/// Also known as `MAX`, `MAX_VALUE`, `max_value`.
-fn largest() -> u16
-
-/// The number in hexadecimal digits, with small letters: 255 is `ff`.
-///
-/// Also known as `hex`.
-fn to_hex(value: u16) -> String
-
-/// Reads hexadecimal digits in small or capital letters, such as `ff`. Nothing else can be in the
-/// text, not even `0x`.
-///
-/// Also known as `from_hex`, `from_str_radix`.
-fn parse_hex(text: local String) -> u16 does Fail[ParseError]
-
-fn to_i32(value: u16) -> i32
-
-fn to_i64(value: u16) -> i64
-
-fn to_u32(value: u16) -> u32
-
-fn to_u64(value: u16) -> u64
-
-fn to_usize(value: u16) -> usize
-
-fn to_f64(value: u16) -> f64
-
-fn to_f32(value: u16) -> f32
-
-fn try_to_i8(value: u16) -> Option[i8]
-
-fn try_to_i16(value: u16) -> Option[i16]
-
-fn try_to_u8(value: u16) -> Option[u8]
-
-fn checked_add(value: u16, other: u16) -> Option[u16]
-
-fn checked_sub(value: u16, other: u16) -> Option[u16]
-
-fn checked_mul(value: u16, other: u16) -> Option[u16]
-
-/// `None` if `other` is zero.
-fn checked_div(value: u16, other: u16) -> Option[u16]
-
-/// `None` if `other` is zero.
-fn checked_rem(value: u16, other: u16) -> Option[u16]
-
-fn saturating_add(value: u16, other: u16) -> u16
-
-fn saturating_sub(value: u16, other: u16) -> u16
-
-fn saturating_mul(value: u16, other: u16) -> u16
-
-fn wrapping_add(value: u16, other: u16) -> u16
-
-fn wrapping_sub(value: u16, other: u16) -> u16
-
-fn wrapping_mul(value: u16, other: u16) -> u16
-
-fn bit_and(value: u16, other: u16) -> u16
-
-fn bit_or(value: u16, other: u16) -> u16
-
-fn bit_xor(value: u16, other: u16) -> u16
-
-fn bit_not(value: u16) -> u16
-
-/// `value` moved `count` bits to the left, and the bits that leave the type are lost. Panics if
-/// `count` is 16 or more, the width of `u16`; `checked_shift_left` gives `None` instead.
-fn shift_left(value: u16, count: usize) -> u16
-
-/// `value` moved `count` bits to the right. Panics if `count` is 16 or more, the width of `u16`;
-/// `checked_shift_right` gives `None` instead.
-fn shift_right(value: u16, count: usize) -> u16
-
-/// `shift_left`, or `None` if `count` is 16 or more, the width of `u16`.
-fn checked_shift_left(value: u16, count: usize) -> Option[u16]
-
-/// `shift_right`, or `None` if `count` is 16 or more, the width of `u16`.
-fn checked_shift_right(value: u16, count: usize) -> Option[u16]
-
-/// `value` raised to `exponent`, by squaring. Panics if a result does not fit; `checked_pow` gives
-/// `None` instead.
-fn pow(value: u16, exponent: u32) -> u16
-
-/// `value` raised to `exponent`, or `None` if a result does not fit.
-fn checked_pow(value: u16, exponent: u32) -> Option[u16]
-```
-
-## `std/u32`
-Functions for `u32`.
-
-Traits give `u32` more functions, which need no import either:
-- `Debug`: `debug_parts`
-- `Ord`: `max`, `min`, `clamp`, `checked_clamp`
-- `Integer`: `checked_add`, `checked_sub`, `checked_mul`, `checked_div`, `checked_rem`, `saturating_add`, `saturating_sub`, `saturating_mul`, `pow`, `checked_pow`
-
-```ml
-/// Reads a whole number such as `12`. Nothing else can be in the text, not even spaces.
-///
-/// Also known as `from_string`, `from_str`, `parse_int`, `value_of`.
-fn parse(text: local String) -> u32 does Fail[ParseError]
-
-/// The number in hexadecimal digits, with small letters: 255 is `ff`.
-///
-/// Also known as `hex`.
-fn to_hex(value: u32) -> String
-
-/// Reads hexadecimal digits in small or capital letters, such as `ff`. Nothing else can be in the
-/// text, not even `0x`.
-///
-/// Also known as `from_hex`, `from_str_radix`.
-fn parse_hex(text: local String) -> u32 does Fail[ParseError]
-
-fn to_i64(value: u32) -> i64
-
-fn to_u64(value: u32) -> u64
-
-fn to_usize(value: u32) -> usize
-
-fn to_f64(value: u32) -> f64
-
-fn round_to_f32(value: u32) -> f32
-
-fn try_to_i8(value: u32) -> Option[i8]
-
-fn try_to_i16(value: u32) -> Option[i16]
-
-fn try_to_i32(value: u32) -> Option[i32]
-
-fn try_to_u8(value: u32) -> Option[u8]
-
-fn try_to_u16(value: u32) -> Option[u16]
-
-/// `value` moved `count` bits to the left, and the bits that leave the type are lost. Panics if
-/// `count` is 32 or more, the width of `u32`; `checked_shift_left` gives `None` instead.
-fn shift_left(value: u32, count: usize) -> u32
-
-/// `value` moved `count` bits to the right. Panics if `count` is 32 or more, the width of `u32`;
-/// `checked_shift_right` gives `None` instead.
-fn shift_right(value: u32, count: usize) -> u32
-
-/// `shift_left`, or `None` if `count` is 32 or more, the width of `u32`.
-fn checked_shift_left(value: u32, count: usize) -> Option[u32]
-
-/// `shift_right`, or `None` if `count` is 32 or more, the width of `u32`.
-fn checked_shift_right(value: u32, count: usize) -> Option[u32]
-```
-
-## `std/u64`
-Functions for `u64`.
-
-Traits give `u64` more functions, which need no import either:
-- `Debug`: `debug_parts`
-- `Ord`: `max`, `min`, `clamp`, `checked_clamp`
-
-```ml
-/// Reads a whole number such as `12`. Nothing else can be in the text, not even spaces.
-///
-/// Also known as `from_string`, `from_str`, `parse_int`, `value_of`.
-fn parse(text: local String) -> u64 does Fail[ParseError]
-
-/// The smallest value of the type, 0.
-///
-/// Also known as `MIN`, `MIN_VALUE`, `min_value`.
-fn smallest() -> u64
-
-/// The largest value of the type, 18446744073709551615.
-///
-/// Also known as `MAX`, `MAX_VALUE`, `max_value`.
-fn largest() -> u64
-
-/// The number in hexadecimal digits, with small letters: 255 is `ff`.
-///
-/// Also known as `hex`.
-fn to_hex(value: u64) -> String
-
-/// Reads hexadecimal digits in small or capital letters, such as `ff`. Nothing else can be in the
-/// text, not even `0x`.
-///
-/// Also known as `from_hex`, `from_str_radix`.
-fn parse_hex(text: local String) -> u64 does Fail[ParseError]
-
-fn round_to_f64(value: u64) -> f64
-
-fn round_to_f32(value: u64) -> f32
-
-fn try_to_i8(value: u64) -> Option[i8]
-
-fn try_to_i16(value: u64) -> Option[i16]
-
-fn try_to_i32(value: u64) -> Option[i32]
-
-fn try_to_i64(value: u64) -> Option[i64]
-
-fn try_to_u8(value: u64) -> Option[u8]
-
-fn try_to_u16(value: u64) -> Option[u16]
-
-fn try_to_u32(value: u64) -> Option[u32]
-
-fn try_to_usize(value: u64) -> Option[usize]
-
-fn checked_add(value: u64, other: u64) -> Option[u64]
-
-fn checked_sub(value: u64, other: u64) -> Option[u64]
-
-fn checked_mul(value: u64, other: u64) -> Option[u64]
-
-/// `None` if `other` is zero.
-fn checked_div(value: u64, other: u64) -> Option[u64]
-
-/// `None` if `other` is zero.
-fn checked_rem(value: u64, other: u64) -> Option[u64]
-
-fn saturating_add(value: u64, other: u64) -> u64
-
-fn saturating_sub(value: u64, other: u64) -> u64
-
-fn saturating_mul(value: u64, other: u64) -> u64
-
-fn wrapping_add(value: u64, other: u64) -> u64
-
-fn wrapping_sub(value: u64, other: u64) -> u64
-
-fn wrapping_mul(value: u64, other: u64) -> u64
-
-fn bit_and(value: u64, other: u64) -> u64
-
-fn bit_or(value: u64, other: u64) -> u64
-
-fn bit_xor(value: u64, other: u64) -> u64
-
-fn bit_not(value: u64) -> u64
-
-/// `value` moved `count` bits to the left, and the bits that leave the type are lost. Panics if
-/// `count` is 64 or more, the width of `u64`; `checked_shift_left` gives `None` instead.
-fn shift_left(value: u64, count: usize) -> u64
-
-/// `value` moved `count` bits to the right. Panics if `count` is 64 or more, the width of `u64`;
-/// `checked_shift_right` gives `None` instead.
-fn shift_right(value: u64, count: usize) -> u64
-
-/// `shift_left`, or `None` if `count` is 64 or more, the width of `u64`.
-fn checked_shift_left(value: u64, count: usize) -> Option[u64]
-
-/// `shift_right`, or `None` if `count` is 64 or more, the width of `u64`.
-fn checked_shift_right(value: u64, count: usize) -> Option[u64]
-
-/// `value` raised to `exponent`, by squaring. Panics if a result does not fit; `checked_pow` gives
-/// `None` instead.
-fn pow(value: u64, exponent: u32) -> u64
-
-/// `value` raised to `exponent`, or `None` if a result does not fit.
-fn checked_pow(value: u64, exponent: u32) -> Option[u64]
-```
-
-## `std/u8`
-Functions for `u8`.
-
-Traits give `u8` more functions, which need no import either:
-- `Debug`: `debug_parts`
-- `Ord`: `max`, `min`, `clamp`, `checked_clamp`
-
-```ml
-/// Reads a whole number such as `12`. Nothing else can be in the text, not even spaces.
-///
-/// Also known as `from_string`, `from_str`, `parse_int`, `value_of`.
-fn parse(text: local String) -> u8 does Fail[ParseError]
-
-/// The smallest value of the type, 0.
-///
-/// Also known as `MIN`, `MIN_VALUE`, `min_value`.
-fn smallest() -> u8
-
-/// The largest value of the type, 255.
-///
-/// Also known as `MAX`, `MAX_VALUE`, `max_value`.
-fn largest() -> u8
-
-/// The number in hexadecimal digits, with small letters: 255 is `ff`.
-///
-/// Also known as `hex`.
-fn to_hex(value: u8) -> String
-
-/// Reads hexadecimal digits in small or capital letters, such as `ff`. Nothing else can be in the
-/// text, not even `0x`.
-///
-/// Also known as `from_hex`, `from_str_radix`.
-fn parse_hex(text: local String) -> u8 does Fail[ParseError]
-
-fn to_i16(value: u8) -> i16
-
-fn to_i32(value: u8) -> i32
-
-fn to_i64(value: u8) -> i64
-
-fn to_u16(value: u8) -> u16
-
-fn to_u32(value: u8) -> u32
-
-fn to_u64(value: u8) -> u64
-
-fn to_usize(value: u8) -> usize
-
-fn to_f64(value: u8) -> f64
-
-fn to_f32(value: u8) -> f32
-
-fn try_to_i8(value: u8) -> Option[i8]
-
-fn checked_add(value: u8, other: u8) -> Option[u8]
-
-fn checked_sub(value: u8, other: u8) -> Option[u8]
-
-fn checked_mul(value: u8, other: u8) -> Option[u8]
-
-/// `None` if `other` is zero.
-fn checked_div(value: u8, other: u8) -> Option[u8]
-
-/// `None` if `other` is zero.
-fn checked_rem(value: u8, other: u8) -> Option[u8]
-
-fn saturating_add(value: u8, other: u8) -> u8
-
-fn saturating_sub(value: u8, other: u8) -> u8
-
-fn saturating_mul(value: u8, other: u8) -> u8
-
-fn wrapping_add(value: u8, other: u8) -> u8
-
-fn wrapping_sub(value: u8, other: u8) -> u8
-
-fn wrapping_mul(value: u8, other: u8) -> u8
-
-fn bit_and(value: u8, other: u8) -> u8
-
-fn bit_or(value: u8, other: u8) -> u8
-
-fn bit_xor(value: u8, other: u8) -> u8
-
-fn bit_not(value: u8) -> u8
-
-/// `value` moved `count` bits to the left, and the bits that leave the type are lost. Panics if
-/// `count` is 8 or more, the width of `u8`; `checked_shift_left` gives `None` instead.
-fn shift_left(value: u8, count: usize) -> u8
-
-/// `value` moved `count` bits to the right. Panics if `count` is 8 or more, the width of `u8`;
-/// `checked_shift_right` gives `None` instead.
-fn shift_right(value: u8, count: usize) -> u8
-
-/// `shift_left`, or `None` if `count` is 8 or more, the width of `u8`.
-fn checked_shift_left(value: u8, count: usize) -> Option[u8]
-
-/// `shift_right`, or `None` if `count` is 8 or more, the width of `u8`.
-fn checked_shift_right(value: u8, count: usize) -> Option[u8]
-
-/// `value` raised to `exponent`, by squaring. Panics if a result does not fit; `checked_pow` gives
-/// `None` instead.
-fn pow(value: u8, exponent: u32) -> u8
-
-/// `value` raised to `exponent`, or `None` if a result does not fit.
-fn checked_pow(value: u8, exponent: u32) -> Option[u8]
-```
-
-## `std/usize`
-Functions for `usize`.
-
-Traits give `usize` more functions, which need no import either:
-- `Debug`: `debug_parts`
-- `Ord`: `max`, `min`, `clamp`, `checked_clamp`
-
-```ml
-/// Reads a whole number such as `12`. Nothing else can be in the text, not even spaces.
-///
-/// Also known as `from_string`, `from_str`, `parse_int`, `value_of`.
-fn parse(text: local String) -> usize does Fail[ParseError]
-
-/// The smallest value of the type, 0.
-///
-/// Also known as `MIN`, `MIN_VALUE`, `min_value`.
-fn smallest() -> usize
-
-/// The largest value of the type, 9007199254740991.
-///
-/// Also known as `MAX`, `MAX_VALUE`, `max_value`.
-fn largest() -> usize
-
-/// The number in hexadecimal digits, with small letters: 255 is `ff`.
-///
-/// Also known as `hex`.
-fn to_hex(value: usize) -> String
-
-/// Reads hexadecimal digits in small or capital letters, such as `ff`. Nothing else can be in the
-/// text, not even `0x`.
-///
-/// Also known as `from_hex`, `from_str_radix`.
-fn parse_hex(text: local String) -> usize does Fail[ParseError]
-
-fn to_i64(value: usize) -> i64
-
-fn to_u64(value: usize) -> u64
-
-fn to_f64(value: usize) -> f64
-
-fn round_to_f32(value: usize) -> f32
-
-fn try_to_i8(value: usize) -> Option[i8]
-
-fn try_to_i16(value: usize) -> Option[i16]
-
-fn try_to_i32(value: usize) -> Option[i32]
-
-fn try_to_u8(value: usize) -> Option[u8]
-
-fn try_to_u16(value: usize) -> Option[u16]
-
-fn try_to_u32(value: usize) -> Option[u32]
-
-fn checked_add(value: usize, other: usize) -> Option[usize]
-
-fn checked_sub(value: usize, other: usize) -> Option[usize]
-
-fn checked_mul(value: usize, other: usize) -> Option[usize]
-
-/// `None` if `other` is zero.
-fn checked_div(value: usize, other: usize) -> Option[usize]
-
-/// `None` if `other` is zero.
-fn checked_rem(value: usize, other: usize) -> Option[usize]
-
-fn saturating_add(value: usize, other: usize) -> usize
-
-fn saturating_sub(value: usize, other: usize) -> usize
-
-fn saturating_mul(value: usize, other: usize) -> usize
-
-fn wrapping_add(value: usize, other: usize) -> usize
-
-fn wrapping_sub(value: usize, other: usize) -> usize
-
-fn wrapping_mul(value: usize, other: usize) -> usize
-
-fn bit_and(value: usize, other: usize) -> usize
-
-fn bit_or(value: usize, other: usize) -> usize
-
-fn bit_xor(value: usize, other: usize) -> usize
-
-fn bit_not(value: usize) -> usize
-
-/// `value` moved `count` bits to the left, and the bits that leave the type are lost. Panics if
-/// `count` is 53 or more, the width of `usize`; `checked_shift_left` gives `None` instead.
-fn shift_left(value: usize, count: usize) -> usize
-
-/// `value` moved `count` bits to the right. Panics if `count` is 53 or more, the width of `usize`;
-/// `checked_shift_right` gives `None` instead.
-fn shift_right(value: usize, count: usize) -> usize
-
-/// `shift_left`, or `None` if `count` is 53 or more, the width of `usize`.
-fn checked_shift_left(value: usize, count: usize) -> Option[usize]
-
-/// `shift_right`, or `None` if `count` is 53 or more, the width of `usize`.
-fn checked_shift_right(value: usize, count: usize) -> Option[usize]
-
-/// `value` raised to `exponent`, by squaring. Panics if a result does not fit; `checked_pow` gives
-/// `None` instead.
-fn pow(value: usize, exponent: u32) -> usize
-
-/// `value` raised to `exponent`, or `None` if a result does not fit.
-fn checked_pow(value: usize, exponent: u32) -> Option[usize]
-```
-
 ## `std/uuid`
 UUIDs: 128 bits that name something, such as the row of a table.
 
-- `Uuid`, an opaque type. A UUID, such as `0192f3c1-7c4e-7b0a-9d53-0c6a2b1e4f88`. Also known as `UUID`, `Guid`. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Arguments`, `FromField`, `ToPart`, `FromColumn`, `ToAttribute`, `FromAttribute`, `ToHtml`, `Encode`, `Decode`.
+- `Uuid`, an opaque type. A UUID, such as `0192f3c1-7c4e-7b0a-9d53-0c6a2b1e4f88`. Also known as `UUID`, `Guid`. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Arguments`, `ToPart`, `FromColumn`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `ToHtml`.
 
 ```ml
 /// Text that is not a UUID.
 pub type UuidError = { text: String } deriving (Eq, Debug)
-// Traits: Eq, Display, Debug
+// Traits: Eq, Display, Debug, CanRetry
 ```
 
 ```ml
@@ -13938,85 +13840,4 @@ fn parse(text: String) -> Uuid does Fail[UuidError]
 ///
 /// Also known as `v4`, `new_v4`, `random`, `generate`, `new`.
 fn new_random() -> Uuid does Random
-```
-
-## `std/yaml`
-YAML 1.2 as people use it: maps, lists, scalars over several lines, block texts, anchors with
-a limit, several documents, and merge keys from YAML 1.1. Tags and complex keys are a clear
-failure.
-
-### Reading
-
-```ml
-/// Reads YAML text into a `Json` value. `no`, `yes`, `on`, and `off` are text, as YAML 1.2 says.
-/// A text that holds more than one document is a failure; `parse_all` reads all of them.
-///
-/// Also known as `loads`.
-fn parse(text: local String) -> Json does Fail[DecodeError]
-
-/// Reads all documents of a YAML text, in order. An empty text has none.
-fn parse_all(text: local String) -> Array[Json] does Fail[DecodeError]
-
-/// Reads a value of a type from YAML text through `Decode`.
-///
-/// Also known as `deserialize`, `unmarshal`.
-fn decode_text[T: Decode](text: local String) -> T does Fail[DecodeError]
-```
-
-### Writing
-
-```ml
-/// Writes a JSON value as YAML text. Text is in double quotes, so `no` stays text.
-///
-/// Also known as `dumps`, `stringify`.
-fn to_text(json: local Json) -> String
-
-/// Writes a value of a type as YAML text through `Encode`.
-///
-/// Also known as `serialize`, `marshal`.
-fn encode_text[T: Encode](value: T) -> String
-```
-
-## `std/zone`
-Time zones, by their names in the database of the IANA, such as `Europe/Stockholm`.
-
-A `Time` is a moment and has no zone. The functions here say what the calendars and clocks of a
-zone show at a moment, and at which moment they show something.
-
-- `Zone`, an opaque type. A time zone that the database has. Also known as `TimeZone`, `Timezone`, `ZoneId`. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Arguments`, `FromField`, `ToPart`, `FromColumn`, `Encode`, `Decode`.
-
-```ml
-/// A name that the database of time zones does not have.
-pub type ZoneError = { name: String } deriving (Eq, Debug)
-// Traits: Eq, Display, Debug
-```
-
-```ml
-/// The zone with a name, written as the database writes it.
-fn named(name: String) -> Zone does Fail[ZoneError]
-
-/// The zone of UTC, whose clocks never change.
-fn utc() -> Zone
-
-/// The seconds that the clocks of a zone are ahead of UTC at a moment: 3600 in Stockholm in
-/// winter, and -18000 in New York.
-fn offset(zone: local Zone, time: local Time) -> i64
-
-/// What the calendars and clocks of a zone show at a moment. `zone.at(Clock.now()).date` is the
-/// date of today there.
-fn at(zone: local Zone, time: local Time) -> DateTime
-
-/// The moments at which the calendars and clocks of a zone show this, the earliest first. Almost
-/// always there is one. There is none in the hour that clocks jump over in spring, and there are
-/// two in the hour that they show twice in autumn.
-fn times(zone: local Zone, shown: local DateTime) -> Array[Time]
-
-/// The moment at which the calendars and clocks of a zone show this. If they show it twice, it is
-/// the first time. If they jump over it, it is as much later as they jump: 02:30 becomes 03:30.
-/// A program that wants something else, or wants to ask, uses `times`.
-fn time(zone: local Zone, shown: local DateTime) -> Time
-
-/// The first moment of a date in a zone. That is midnight, or the end of the jump if the clocks
-/// jump over midnight.
-fn start_of_day(zone: local Zone, day: Date) -> Time
 ```

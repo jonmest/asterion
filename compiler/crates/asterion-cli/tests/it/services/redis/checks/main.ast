@@ -2,7 +2,7 @@
 //! print the same.
 
 import std/async with Async
-import std/clock with Clock, Duration, Time
+import std/time with Clock, Duration, Time
 import std/env with Env
 import std/net/tcp with Tcp
 import std/redis with Heard, Redis, RedisError, Topic, cmd

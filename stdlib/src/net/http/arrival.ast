@@ -32,14 +32,20 @@ impl Eq for Arrival {
 }
 
 impl Debug for Arrival {
-  fn debug(self) -> String { "Arrival { address: ${self.address.debug()} }" }
+  fn debug(self) -> String {
+    "Arrival { address: ${self.address.debug()} }"
+  }
 }
 
 pub(pkg) fn address(arrival: Arrival) -> String { arrival.address }
 
-pub(pkg) fn certificate(arrival: Arrival) -> Option[String] { arrival.certificate }
+pub(pkg) fn certificate(arrival: Arrival) -> Option[String] {
+  arrival.certificate
+}
 
-pub(pkg) fn most_bytes(arrival: Arrival) -> Option[usize] { arrival.most_bytes }
+pub(pkg) fn most_bytes(arrival: Arrival) -> Option[usize] {
+  arrival.most_bytes
+}
 
 pub(pkg) fn with_most_bytes(arrival: Arrival, most_bytes: Option[usize]) -> Arrival {
   { arrival with most_bytes }
@@ -49,7 +55,9 @@ pub(pkg) fn from_address(arrival: Arrival, address: String) -> Arrival {
   { arrival with address }
 }
 
-pub(pkg) fn added_headers(arrival: Arrival) -> Array[Header] { arrival.added.now().headers }
+pub(pkg) fn added_headers(arrival: Arrival) -> Array[Header] {
+  arrival.added.now().headers
+}
 
 /// Puts `headers` among those that wait, and gives those that waited before.
 pub(pkg) fn add_headers(arrival: Arrival, headers: Array[Header]) -> Array[Header] {
@@ -68,12 +76,16 @@ pub(pkg) effect HttpStream {
   /// The next bytes of the body of a request, at most `count`, and none at its end. After an answer with
   /// the status 101, they come from the connection itself.
   fn next_part(arrival: local Arrival, count: usize) -> Array[u8] does Fail[HttpError]
+
   /// Sends the status and the headers of the answer. Each request is answered once.
   fn begin(arrival: Arrival, status: u16, headers: Array[Header]) -> HttpOpen does Fail[HttpError]
+
   /// Sends the next bytes, and returns when the connection can take more.
   fn send_part(out: local HttpOpen, bytes: Array[u8]) -> Unit does Fail[HttpError]
+
   /// Ends the body, so that the client sees it whole.
   fn finish(out: local HttpOpen) -> Unit does Fail[HttpError]
+
   /// Ends the use of `out`. A body that was not finished is broken off.
   fn leave(out: HttpOpen) -> Unit
 }

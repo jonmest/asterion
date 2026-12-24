@@ -140,6 +140,22 @@ pub(crate) extern "C" fn ast_text_json_escaped(text: u64) -> u64 {
     text::json_escaped(text)
 }
 
+pub(crate) extern "C" fn ast_text_unit(text: u64, at: u64) -> u64 {
+    text::unit(text, at)
+}
+
+pub(crate) extern "C" fn ast_text_part(text: u64, from: u64, to: u64) -> u64 {
+    text::part(text, from, to)
+}
+
+pub(crate) extern "C" fn ast_text_until(text: u64, at: u64, marks: u64) -> u64 {
+    text::until(text, at, marks)
+}
+
+pub(crate) extern "C" fn ast_text_stands_at(text: u64, at: u64, other: u64) -> u64 {
+    u64::from(text::stands_at(text, at, other))
+}
+
 pub(crate) extern "C" fn ast_text_reverse(text: u64) -> u64 {
     text::reverse(text)
 }

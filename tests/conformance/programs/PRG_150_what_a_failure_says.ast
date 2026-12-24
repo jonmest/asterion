@@ -1,8 +1,7 @@
 // What `CanRetry` says when nobody writes its functions, and what follows from `can_retry`.
 
 import std/async with CanRetry
-import std/clock with Duration
-import std/number with ParseError
+import std/time with Duration
 
 type OrderError = | NoSuchBook
 
@@ -27,7 +26,7 @@ fn says[X: CanRetry](failure: X) -> (Bool, Bool, Option[Duration]) {
 test "a failure without functions cannot be tried again" {
   assert(says(NoSuchBook) == (false, false, None))
   assert(says("no paper") == (false, false, None))
-  let number: Result[i32, ParseError] = i32.parse("x")
+  let number: Result[i32, NumberError] = i32.parse("x")
   assert(number.map_err(says).err() == Some((false, false, None)))
 }
 

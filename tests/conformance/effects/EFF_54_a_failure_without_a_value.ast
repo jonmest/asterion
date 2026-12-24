@@ -2,7 +2,7 @@
 
 import std/async with Async
 import std/async/cache with Cache
-import std/clock with Clock, Duration
+import std/time with Clock, Duration
 
 type Kept[X] = { problem: Option[X] }
 

@@ -1,7 +1,8 @@
+import std/encoding with Decode, DecodeError
+import std/encoding/csv
+import std/encoding/json
 import std/net/http with Request
 import std/net/urls
-import std/csv with CsvError
-import std/json with Decode, DecodeError
 import std/map with Map
 
 type User as "camelCase" = {
@@ -42,48 +43,55 @@ fn money(value: Money) -> Money does Fail[String] {
 }
 
 fn problems[T: Decode](text: String, _like: fn(T) -> Unit) -> Array[String] {
-  let read: Result[T, DecodeError] = json.decode_text(text)
+  let read: Result[T, DecodeError] = json.decode(text)
   match read {
     Ok(_) => []
-    Err(error) => json.mistakes(error).map(fn(mistake) "${mistake}")
+    Err(error) => error.mistakes.map(fn(mistake) "${mistake}")
   }
 }
 
 test "a whole record has names of another form, and one field a name of its own" {
   let user = User { user_id: 7, first_name: "Ada", home_page: None }
   let text = "{\"userId\":7,\"firstName\":\"Ada\",\"homepageURL\":null}"
-  assert(json.encode_text(user) == text)
-  assert(json.decode_text(text)? == user)
+  assert(json.encode(user) == text)
+  assert(json.decode(text)? == user)
   assert(user.debug() == "User { user_id: 7, first_name: \"Ada\", home_page: None }")
 }
 
 test "variants and their fields" {
-  assert(json.encode_text([Open, InProgress, Closed]) == "[\"open\",\"in_progress\",\"done\"]")
-  assert(json.decode_text("{\"in_progress\":3}")? == Map.from_array([(InProgress, 3)]))
+  assert(json.encode([Open, InProgress, Closed]) == "[\"open\",\"in_progress\",\"done\"]")
+  assert(json.decode("{\"in_progress\":3}")? == Map.from_array([(InProgress, 3)]))
   let events = [UserAdded { user_id: 1, kind: "new" }, UserMoved(1, "Oslo"), Ping]
   let text = "[{\"type\":\"userAdded\",\"userId\":1,\"class\":\"new\"},{\"type\":\"userMoved\",\"values\":[1,\"Oslo\"]},{\"type\":\"keep-alive\"}]"
-  assert(json.encode_text(events) == text)
-  assert(json.decode_text(text)? == events)
+  assert(json.encode(events) == text)
+  assert(json.decode(text)? == events)
 }
 
 test "any text can be a name, and a type with parameters and an opaque type have them too" {
   let odd = Odd { reference: "#/a", while_open: true, line: 3 }
   let text = "{\"$ref\":\"#/a\",\"while\":true,\"a \\\"b\\\"\":3}"
-  assert(json.encode_text(odd) == text)
-  assert(json.decode_text(text)? == odd)
+  assert(json.encode(odd) == text)
+  assert(json.decode(text)? == odd)
+
   let page = Page { all_items: [Open], next_page: Some(2) }
-  assert(json.encode_text(page) == "{\"AllItems\":[\"open\"],\"NextPage\":2}")
-  assert(json.decode_text("{\"AllItems\":[\"open\"]}")? == { page with next_page: None })
-  assert(json.encode_text(Money { whole_part: 2 }) == "{\"WHOLE_PART\":2}")
-  assert(problems("{\"WHOLE_PART\":-2}", fn(_: Money) ()) == ["money is not negative"])
+  assert(json.encode(page) == "{\"AllItems\":[\"open\"],\"NextPage\":2}")
+  assert(json.decode("{\"AllItems\":[\"open\"]}")? == { page with next_page: None })
+  assert(json.encode(Money { whole_part: 2 }) == "{\"WHOLE_PART\":2}")
+
+  assert(
+    problems("{\"WHOLE_PART\":-2}", fn(_: Money) ()) == ["line 1, column 1: money is not negative"],
+  )
 }
 
 test "a mistake names what is outside" {
   assert(problems("{\"user_id\":7,\"firstName\":1}", fn(_: User) ()) == [
-    "the field `userId` is missing",
-    "firstName: expected a string, found a number",
+    "line 1, column 1: userId: the field is missing",
+    "line 1, column 26: firstName: expected a string, found a number",
   ])
-  assert(problems("\"InProgress\"", fn(_: Status) ()) == ["there is no variant `InProgress`"])
+  assert(
+    problems("\"InProgress\"", fn(_: Status) ())
+      == ["line 1, column 1: there is no variant `InProgress`. Did you mean `in_progress`?"],
+  )
 }
 
 type Search as "camelCase" = { page_size: u32, sort_by: Option[Status] } deriving (Eq, Debug, Codec)
@@ -94,17 +102,16 @@ test "a query has these names" {
   assert(urls.pairs(search) == [("pageSize", "20"), ("sortBy", "in_progress")])
 }
 
-type Row = { item as "Item name": String, status: Option[Level] } deriving (Eq, Debug, FromCsv)
+type Row = { item as "Item name": String, status: Option[Level] } deriving (Eq, Debug, Decode)
 
-type Level = High | VeryLow as "very low" deriving (Eq, Debug, FromField)
+type Level = High | VeryLow as "very low" deriving (Eq, Debug, Decode)
 
 test "the columns of CSV have these names" {
-  let rows: Array[Row] = csv.parse_records("status,Item name\nvery low,tea\n", csv.options())?
+  let rows: Array[Row] = csv.decode("status,Item name\nvery low,tea\n")?
   assert(rows == [Row { item: "tea", status: Some(VeryLow) }])
-  let wrong: Result[Array[Row], CsvError] =
-    csv.parse_records("status,item\nHigh,tea\n", csv.options())
+  let wrong: Result[Array[Row], DecodeError] = csv.decode("status,item\nHigh,tea\n")
   assert(
     wrong.err().map(fn(error) "${error}")
-      == Some("line 2, column `Item name`: the row has no such column"),
+      == Some("line 1: [\"Item name\"]: the header does not have this name"),
   )
 }

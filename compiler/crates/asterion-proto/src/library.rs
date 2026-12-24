@@ -110,8 +110,9 @@ pub(crate) fn head_of(module: &str) -> String {
 /// The imports that the part of a module of the standard library needs that a person wrote.
 pub(crate) fn imports_of(module: &str) -> String {
     match module {
-        paths::PROTO_KNOWN => format!("import {} with Time\n", paths::CLOCK),
-        paths::GRPC_HEALTH => format!("import {} with Duration\n", paths::CLOCK),
+        // A function there has the name `time`.
+        paths::PROTO_KNOWN => format!("import {} as clocks with Time\n", paths::TIME),
+        paths::GRPC_HEALTH => format!("import {} with Duration\n", paths::TIME),
         paths::GRPC_REFLECTION => format!("import {}\n", paths::PROTO_SCHEMA),
         _ => String::new(),
     }

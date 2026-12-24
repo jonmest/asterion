@@ -1,7 +1,8 @@
 /// Digests of bytes with an algorithm that the program chooses, and the same with a secret key
 /// (HMAC), at once or in parts.
 
-import std/crypto/encoding
+import std/crypto/comparing
+import std/encoding/hex
 
 extern "intrinsic" {
   fn crypto_digest(algorithm: local String, bytes: local Array[u8]) -> Array[u8] does ()
@@ -106,8 +107,8 @@ pub fn hmac_sha256(key: local Array[u8], bytes: local Array[u8]) -> Array[u8] {
 /// Whether two digests are the same. It looks at every byte, so that the time it takes says nothing
 /// about the first ones.
 pub fn is_same(digest: local Array[u8], other: local Array[u8]) -> Bool {
-  encoding.is_same(digest, other)
+  comparing.is_same(digest, other)
 }
 
 /// Bytes as hexadecimal digits in small letters, two for each.
-pub fn hex(bytes: local Array[u8]) -> String { encoding.hex(bytes) }
+pub fn encode(bytes: local Array[u8]) -> String { hex.encode(bytes) }

@@ -2,6 +2,7 @@
 //! function (`[PRG-188]`).
 
 import std/net/http with Header, Http, HttpError, HttpProblem, Request, Response
+import std/time with Duration
 
 /// Sends back what came, and has a few answers that are of no use.
 fn service(request: Request) -> Response {

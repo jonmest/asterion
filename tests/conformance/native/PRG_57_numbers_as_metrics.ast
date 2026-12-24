@@ -1,10 +1,10 @@
 //! `Inspect` with handlers of a program, and the numbers of the runtime library among those of
 //! `std/metrics`.
 
-import std/clock with Duration
 import std/inspect with DatabaseNumbers, Inspect, InspectError, Numbers
 import std/metrics with Metrics
 import std/net/http with Response
+import std/time with Duration
 
 let some: Numbers = Numbers {
   memory: 4096,

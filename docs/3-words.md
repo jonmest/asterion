@@ -42,7 +42,7 @@ Every technical word we use, sorted by where you meet it.
 | **Accepted API** | The description of the APIs of a package in its file `api.lock`: what another program sees of them, as it was when a person last accepted it with `asterion api accept`. `asterion api check` compares the APIs with it |
 | **Older caller**, **newer caller** | A program that was built with an earlier state of an API than the service that it calls, such as a page that stayed open while the service was updated; or with a later one, such as a page that was loaded while a copy of the service was not updated yet |
 | **UTC** | The time of the zero line of longitude, without summer time. Times of the library are in UTC |
-| **ISO 8601**, **RFC 3339** | Standards for writing a time as text, such as `2026-12-18T19:31:52.004Z`. RFC 3339 is the smaller one |
+| **ISO 8601**, **RFC 3339** | Standards for writing a time as text, such as `2026-12-18T19:31:52.004000Z`. RFC 3339 is the smaller one |
 | **Prelude** | What every file can use without an import, such as `Option` |
 | **Pure** | Only calculates. The same input always gives the same output |
 | **In place** | Changed without making a copy, when no other variable or value can see the old one |
@@ -58,7 +58,7 @@ Every technical word we use, sorted by where you meet it.
 | **Generator** | A JavaScript function that can wait in the middle and go on later |
 | **`Fail`** | The effect of functions that can fail. A call of one gives a `Result`, and `?` after it passes the failure on |
 | **Panic** | The program ends because of a bug, or, if a request to its server ran into it, that request |
-| **Checked function** | A function such as `checked_div` or `checked_add` that gives `None` where the plain function would stop the program |
+| **Checked function** | A function such as `try_div` or `try_add` that gives `None` where the plain function would stop the program |
 | **Slice** | A part of an array from one position up to another, without the upper end, as `items.slice(from, to)` gives |
 | **Task** | Code that runs while other code goes on |
 | **Scheduler** | The part of the runtime library that decides which task runs next |
@@ -88,7 +88,7 @@ Every technical word we use, sorted by where you meet it.
 | **Response** | What a server sends back: a status, headers, and a body |
 | **Status** | The number in a response that says how it went: 200 is fine, 404 is "not found", 500 is "the server failed" |
 | **Header** | A name and a value sent with a request or a response: `content-type: text/plain` |
-| **Compressed**, **gzip**, **deflate**, **brotli**, **zstd** | A body that is packed smaller before it is sent, and unpacked after it comes. `gzip`, `deflate`, `brotli`, and `zstd` are formats for this; `deflate` is also the compression inside `gzip`. A server names it in the header `content-encoding`, and a client asks for it with `accept-encoding`. `std/compress` makes and reads all of them |
+| **Compressed**, **gzip**, **deflate**, **brotli**, **zstd** | A body that is packed smaller before it is sent, and unpacked after it comes. `gzip`, `deflate`, `brotli`, and `zstd` are formats for this; `deflate` is also the compression inside `gzip`. A server names it in the header `content-encoding`, and a client asks for it with `accept-encoding`. `std/encoding/compress` makes and reads all of them |
 | **Object storage**, **object**, **bucket** | A server that keeps files, each under a *key* such as `photos/tea.png`, for many programs at once. A file there is an *object*, and a *bucket* is a named collection of them. S3 of AWS was the first one that many people used, and others speak the same protocol. `std/objects` uses them |
 | **CORS** | The rule of browsers that a page can send requests to another server only if that server allows the address of the page |
 | **Zip file** | One file with many files in it, each of them packed smaller, and a list of them at its end. `std/compress/zip` reads and writes them |

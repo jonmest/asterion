@@ -3,8 +3,8 @@
 // that the later changes could happen in place, and then looks at every other name that had it.
 
 import std/async with Async
-import std/clock with Duration
 import std/testing with assert_panics
+import std/time with Duration
 
 type Box = { items: Array[i32] }
 

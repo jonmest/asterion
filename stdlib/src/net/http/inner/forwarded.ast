@@ -5,7 +5,6 @@ import std/net/inner/addresses with Range, address, has, range, without_port
 /// The proxies that are believed.
 pub(pkg) opaque type Proxies = Array[Range]
 
-
 /// Reads addresses and ranges, or fails with the one that is neither.
 pub(pkg) fn proxies_of(texts: Array[String]) -> Proxies does Fail[String] {
   Proxies(texts.map(fn(text) range(text.trim()).ok_or(text)?)?)
@@ -23,9 +22,11 @@ pub(pkg) fn person_at(proxies: Proxies, peer: String, forwarded: Array[String]) 
     .map(fn(address) ranges.any(fn(range) range.has(address)))
     .unwrap_or(false)
 
-  let steps = forwarded.flat_map(fn(value) value.split(","))
+  let steps = forwarded
+    .flat_map(fn(value) value.split(","))
     .map(fn(text) without_port(text.trim()))
     .push(peer)
+
   let mut person = peer
   for step in steps.reverse() {
     // A proxy that does not say from whom it got the request, or somebody who writes no address.
@@ -33,5 +34,6 @@ pub(pkg) fn person_at(proxies: Proxies, peer: String, forwarded: Array[String]) 
     person = step
     if !is_proxy(step) { return person }
   }
+
   person
 }

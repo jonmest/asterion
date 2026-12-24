@@ -1,9 +1,9 @@
 /// A web service that keeps short links in DynamoDB. `README.md` says how to run it.
 
-import std/clock with Clock, Time
 import std/dynamo with Answer, Dynamo, DynamoError, key
-import std/net/urls
 import std/net/http with HttpServer, Refusal, Request, Response, Route, RouteError
+import std/net/urls
+import std/time with Clock, Time
 
 import links with Link, NewLink
 
@@ -77,7 +77,7 @@ fn small_table(request: dynamo.Request) -> Answer does Fail[DynamoError] {
 
 /// What the service answers at the start of 1970.
 fn answered(request: Request) -> Response does Fail[RouteError] {
-  with clock.at(Time.from_unix_millis(0))
+  with time.clock_at(Time.from_unix_millis(0))
   dynamo.answered(small_table, fn() http.answer(routes(), request)?)?
 }
 
@@ -102,6 +102,6 @@ test "a link leads to its URL, and one that is not there to a 404" {
 test "the links of an owner say where the next ones begin" {
   assert(
     answered(Request.new(Get, "/links?owner=ada"))?.read_text()?
-      == "{\"links\":[{\"code\":\"tea\",\"url\":\"https://example.com\",\"owner\":\"ada\",\"visits\":\"1\",\"ends\":\"99\"}],\"after\":\"tea\"}",
+      == "{\"links\":[{\"code\":\"tea\",\"url\":\"https://example.com\",\"owner\":\"ada\",\"visits\":1,\"ends\":99}],\"after\":\"tea\"}",
   )
 }

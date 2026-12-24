@@ -25,7 +25,7 @@ test "what the traits of the prelude give is still there" {
   assert([1, 2].map(fn(number) number + last.at) == [3, 4])
   assert((0..3).to_array() == [0, 1, 2] && Integer.Whole != Broken)
   assert(3.max(4) == 4 && i32.max(3, 4) == 4 && [2, 1].sort() == [1, 2])
-  assert(3.checked_add(4) == Some(7))
+  assert(3.try_add(4) == Some(7))
 }
 
 test "a trait of the module comes before one with the same name" {

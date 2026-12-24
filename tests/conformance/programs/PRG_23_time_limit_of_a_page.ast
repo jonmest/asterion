@@ -2,9 +2,9 @@
 /// does not leave the page waiting.
 
 import std/async with Async
-import std/clock with Duration
 import std/net/http with Http, HttpError, Request, Response
 import std/page/requests
+import std/time with Duration
 
 fn shown(result: Result[Response, HttpError]) -> String {
   match result {

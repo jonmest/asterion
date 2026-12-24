@@ -23,6 +23,7 @@ pub(pkg) fn steps_of(path: String) -> Steps {
   let words = rest.split("/")
   let mut names: Array[String] = []
   let mut steps: Array[Step] = []
+
   for (at, word) in words.enumerate() {
     let step = match (word.strip_prefix(":"), word.strip_prefix("*")) {
       (Some(name), _) => Step.Named(name)
@@ -32,9 +33,11 @@ pub(pkg) fn steps_of(path: String) -> Steps {
 
     match step {
       Word(_) => ()
+
       Rest(_) if at + 1 < words.len() => {
         panic("in the path `${path}` of a route, `${word}` has to be the last step")
       }
+
       Named(name) | Rest(name) => {
         let is_right = fn(one: Char) one.is_ascii_letter() || one.is_digit() || one == '_'
         if name.is_empty() || !name.chars().all(is_right) || names.contains(name) {
@@ -43,8 +46,10 @@ pub(pkg) fn steps_of(path: String) -> Steps {
         names = names.push(name)
       }
     }
+
     steps = steps.push(step)
   }
+
   Steps(steps)
 }
 
@@ -74,9 +79,13 @@ pub(pkg) fn says_more(steps: Steps, other: Steps) -> Bool {
     Named(_) => 1
     Rest(_) => 0
   }
+
   for (left, right) in steps.zip(other) {
-    if weight(left) != weight(right) { return weight(left) > weight(right) }
+    if weight(left) != weight(right) {
+      return weight(left) > weight(right)
+    }
   }
+
   steps.len() > other.len()
 }
 
@@ -103,5 +112,6 @@ pub(pkg) fn fitted(reader: Reader, steps: Steps) -> Option[Array[(String, String
       }
     }
   }
+
   if steps.len() == words.len() { Some(params) } else { None }
 }

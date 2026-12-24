@@ -1,13 +1,12 @@
 /// Options, arguments, and commands of a program, read into a type of its own, and their help.
 
-import std/clock with Duration, Time
 import std/console with Console, StandardError
-import std/date with Date, DateTime, TimeOfDay
-import std/decimal with Decimal
+import std/core/decimal with Decimal
+import std/encoding/inner/near with nearest
 import std/env with Env
 import std/map with Map
+import std/time with Date, Duration, LocalDateTime, Time, TimeOfDay, Zone
 import std/uuid with Uuid
-import std/zone with Zone
 
 /// Types that arguments can be read as. `deriving (Arguments)` writes it for a record, whose fields
 /// are the options, and for a sum type, whose variants are commands or the choices of an option. A
@@ -214,7 +213,7 @@ impl Arguments for u64 { fn reader() -> Reader[Self] { value(u64.parse) } }
 impl Arguments for usize { fn reader() -> Reader[Self] { value(usize.parse) } }
 impl Arguments for f32 { fn reader() -> Reader[Self] { value(f32.parse) } }
 impl Arguments for f64 { fn reader() -> Reader[Self] { value(f64.parse) } }
-impl Arguments for Decimal { fn reader() -> Reader[Self] { value(decimal.parse) } }
+impl Arguments for Decimal { fn reader() -> Reader[Self] { value(Decimal.parse) } }
 
 /// A time in ISO 8601, as `Time.parse` reads it.
 impl Arguments for Time { fn reader() -> Reader[Self] { value(Time.parse) } }
@@ -223,16 +222,16 @@ impl Arguments for Time { fn reader() -> Reader[Self] { value(Time.parse) } }
 impl Arguments for Duration { fn reader() -> Reader[Self] { value(Duration.parse) } }
 
 /// A date such as `2026-12-22`.
-impl Arguments for Date { fn reader() -> Reader[Self] { value(date.parse) } }
+impl Arguments for Date { fn reader() -> Reader[Self] { value(Date.parse) } }
 
 /// A time such as `09:30`.
 impl Arguments for TimeOfDay { fn reader() -> Reader[Self] { value(TimeOfDay.parse) } }
 
 /// A date with a time, such as `2026-12-22T09:30`.
-impl Arguments for DateTime { fn reader() -> Reader[Self] { value(DateTime.parse) } }
+impl Arguments for LocalDateTime { fn reader() -> Reader[Self] { value(LocalDateTime.parse) } }
 
 /// The name of a zone, such as `Europe/Stockholm`.
-impl Arguments for Zone { fn reader() -> Reader[Self] { value(zone.named) } }
+impl Arguments for Zone { fn reader() -> Reader[Self] { value(Zone.parse) } }
 
 impl Arguments for Uuid { fn reader() -> Reader[Self] { value(uuid.parse) } }
 
@@ -915,31 +914,4 @@ pub(pkg) fn listed(words: Array[String]) -> String {
     [first, second] => "${first} or ${second}"
     _ => "${words.take(words.len() - 1).join(", ")}, or ${words.last().unwrap_or("")}"
   }
-}
-
-/// The name that is most like `name`, if one is like it at all.
-pub(pkg) fn nearest(name: String, names: Array[String]) -> Option[String] {
-  let length = name.char_count()
-  // A long text is no mistyped name, and comparing it takes long.
-  if length > 40 { return None }
-  let changes = names.map(fn(other) (distance(name, other), other))
-  let best = changes.min_by(fn(left, right) Ord.compare(left.0, right.0))
-  best.filter(fn(best) best.0 <= (length + 2) / 3).map(fn(best) best.1)
-}
-
-/// How many characters have to be added, removed, or changed to make one text of the other.
-fn distance(left: String, right: String) -> usize {
-  let other = right.chars()
-  let mut row = [0].concat(other.enumerate().map(fn(numbered) numbered.0 + 1))
-
-  for (position, letter) in left.chars().enumerate() {
-    let mut next = [position + 1]
-    for (at, compared) in other.enumerate() {
-      let changed = if letter == compared { row[at] } else { row[at] + 1 }
-      next = next.push(changed.min(row[at + 1] + 1).min(next[at] + 1))
-    }
-    row = next
-  }
-
-  row[other.len()]
 }

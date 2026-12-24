@@ -61,8 +61,9 @@ fn can_be_secret(name: String) -> Bool {
     "token",
     "apikey",
   ]
-  parts.any(fn(part) name.contains(part))
-    || name.split("-").any(fn(word) word == "key" || word == "auth")
+
+  parts.any(fn(part) name.contains(part)) ||
+    name.split("-").any(fn(word) word == "key" || word == "auth")
 }
 
 /// The value of the first header with `name`, without regard to case.
@@ -100,7 +101,9 @@ pub(pkg) fn added(headers: Array[Header], name: String, value: String) -> Array[
 /// The header, if one can be like that. What is wrong is a mistake of the program, or a text from
 /// outside that wants to add a header of its own, so it panics.
 fn checked(name: String, value: String) -> Header {
-  if !is_name(name) { panic("no header can have the name ${name.debug()}") }
+  if !is_name(name) {
+    panic("no header can have the name ${name.debug()}")
+  }
   if !is_value(value) {
     panic("the header `${name}` cannot have a value with a line end or another control character")
   }
@@ -140,8 +143,7 @@ pub(pkg) fn with_missing(headers: Array[Header], more: Array[Header]) -> Array[H
   let there = headers.map(fn(header) header.name.to_lower())
   let missing = more.filter(fn(header) {
     let name = header.name.to_lower()
-    !there.contains(name)
-      || (name == "vary" || name == "set-cookie") && !headers.contains(header)
+    !there.contains(name) || (name == "vary" || name == "set-cookie") && !headers.contains(header)
   })
   headers.concat(missing)
 }

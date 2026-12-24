@@ -148,7 +148,7 @@ fn two() -> Unit { let _ = i32.parse("1")?; let _ = Circle.radius(); let _: Bool
 => main:7 error[EXP-40] `Square.hidden`: `hidden` is private to the module of `Square`
 => main:7 error[EXP-40] `List.size`: there is no function `size` for the type `List` (`size` is called `len` here, as in `value.len()`)
 => main:7 error[EXP-40] `Circle.crcle`: there is no function `crcle` for the type `Circle` (did you mean `circle`?)
-=> main:8 error[EFF-06] `i32.parse("1")`: `parse` can fail with `ParseError`, but the type of `two` does not say so (write `does Fail[ParseError]` after the type of the result to pass it on, or leave out `?`, and look at the `Result` of the call)
+=> main:8 error[EFF-06] `i32.parse("1")`: `Integer.parse` can fail with `NumberError`, but the type of `two` does not say so (write `does Fail[NumberError]` after the type of the result to pass it on, or leave out `?`, and look at the `Result` of the call)
 => main:8 error[EXP-40] `Circle.radius`: there is no function `radius` for the type `Circle`
 => main:8 error[TYP-15] `i32.unit()`: this should be `Bool`, but is `i32` [line 8: because of this type]
 
@@ -178,7 +178,7 @@ fn four(x: String) -> i32 { x.byte_len() }
 => main:1 error[EXP-39] `x.byte_length()`: there is no function `byte_length` for the type `String` (`byte_length` is called `byte_len` here, as in `value.byte_len()`)
 => main:2 error[EXP-39] `x.byte_lne()`: there is no function `byte_lne` for the type `String` (did you mean `byte_len`?)
 => main:3 error[EXP-40] `String.missing`: there is no function `missing` for the type `String`
-=> main:4 error[TYP-17] `x.byte_len()`: this should be `i32`, but is `usize` (numbers are never converted on their own) (the conversion is `try_to_i32()`: not every `usize` fits `i32`, so it gives `None` for a value that does not fit) [line 4: the type of the result]
+=> main:4 error[TYP-17] `x.byte_len()`: this should be `i32`, but is `usize` (numbers are never converted on their own) (the conversion is `to_i32()`, which stops the program if the number does not fit; `try_to_i32()` gives `None` there) [line 4: the type of the result]
 
 pub trait Cmp { fn compare(self, other: Self) -> i32 }
 impl Cmp for i32 { fn compare(self, other: i32) -> i32 { self - other } }

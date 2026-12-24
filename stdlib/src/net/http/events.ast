@@ -13,12 +13,12 @@
 /// ```
 
 import std/async with Async, CanRetry, Channel
-import std/clock with Duration
 import std/core/stream with Stream, Writer
-import std/duration as lengths with duration
-import std/json as values with Encode
+import std/encoding with Encode
+import std/encoding/json as values
 import std/net/http with Client, Download, Header, Http, HttpError, HttpStream, Request, Response
 import std/net/http/inner/event_reading with Reader, next_event, reader
+import std/time with Duration, duration
 
 /// One event. `Event.text` and `Event.json` make one, to change with `with`.
 pub type Event = {
@@ -30,10 +30,14 @@ pub type Event = {
 } deriving (Eq, Debug)
 
 /// An event with a text, which can have several lines.
-pub fn text(data: String) -> Event { Event { name: None, id: None, data } }
+pub fn text(data: String) -> Event {
+  Event { name: None, id: None, data }
+}
 
 /// An event with a value in JSON.
-pub fn json[T: Encode](value: T) -> Event { text(value.encode().to_text()) }
+pub fn json[T: Encode](value: T) -> Event {
+  text(values.encode(value))
+}
 
 /// Why events cannot be read.
 pub type EventError =
@@ -105,14 +109,17 @@ pub fn answer[E](
   let headers = headers.push(Header { name: "cache-control", value: "no-cache" })
   with out = http.stream_answer("text/event-stream", headers:)
   with tasks = async.scope
+
   let sent: Channel[Unit] = tasks.channel(1)
   tasks.spawn { keep_alive(out, sent) }
+
   // The head goes out at once, so that the page knows that it is connected.
   out.write_text(":\n\n")
   for event in stream {
     out.write_text(written(event))
     let _ = sent.send_now(())
   }
+
   sent.close()
 }
 
@@ -135,6 +142,7 @@ pub fn listen(client: Client, path: String) -> Stream[Event, (Http, Fail[EventEr
     let answer: Download = client.open(request).map_err(NoAnswer)?
     reader(answer.body)
   }
+
   let next = fn(reader: Reader) {
     let read = next_event(reader).map_err(NoAnswer)?
     match read {
@@ -144,5 +152,6 @@ pub fn listen(client: Client, path: String) -> Stream[Event, (Http, Fail[EventEr
       Cut => Fail.raise(EventError.Cut)
     }
   }
+
   Stream.new(open, next, fn(reader) reader.close().map_err(NoAnswer)?)
 }

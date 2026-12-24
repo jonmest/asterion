@@ -31,12 +31,12 @@ test "whole numbers to floating-point numbers" {
 
 test "the nearest floating-point number" {
   let large: i64 = 9007199254740993
-  assert(large.round_to_f64() == 9007199254740992.0)
+  assert(large.to_f64() == 9007199254740992.0)
   let number = 16777217
-  assert(number.round_to_f32() == 16777216.0)
+  assert(number.to_f32() == 16777216.0)
   // Rounding to `f64` first would give 1152921504606846976.
   let long: i64 = 1152921573326323713
-  assert(long.round_to_f32() == 1152921642045800448.0)
+  assert(long.to_f32() == 1152921642045800448.0)
 }
 
 test "floating-point numbers to whole numbers" {
@@ -59,18 +59,18 @@ test "between floating-point numbers" {
 
 test "to the nearest smaller floating-point number" {
   let exact = 1.5
-  assert(exact.round_to_f32() == 1.5 && (-2.25).round_to_f32() == -2.25)
+  assert(exact.to_f32() == 1.5 && (-2.25).to_f32() == -2.25)
 
   // 0.1 has no exact `f32`, and the nearest one is 0.100000001490116119384765625.
-  assert(0.1.round_to_f32().to_f64() == 0.100000001490116119384765625)
+  assert(0.1.to_f32().to_f64() == 0.100000001490116119384765625)
 
   // 16777217 lies between two `f32` numbers, and the one with an even last bit wins.
-  assert(16777217.0.round_to_f32() == 16777216.0)
+  assert(16777217.0.to_f32() == 16777216.0)
 
   let large = 1e39
   let infinity: f32 = 1.0 / 0.0
-  assert(large.round_to_f32() == infinity && (-large).round_to_f32() == -infinity)
+  assert(large.to_f32() == infinity && (-large).to_f32() == -infinity)
 
   let zero = 0.0
-  assert((zero / zero).round_to_f32().is_nan())
+  assert((zero / zero).to_f32().is_nan())
 }

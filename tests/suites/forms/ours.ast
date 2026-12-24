@@ -1,6 +1,6 @@
 //! What the library has for forms with files and for cookies, for the harness of the suites.
 
-import std/json with Json
+import std/encoding with Value
 import std/net/http with Cookie, HttpStream, Refusal, Request
 import std/net/http/upload
 
@@ -45,9 +45,9 @@ fn written(request: Request) -> Result[String, String] {
   parts.map(fn(parts) values.written(List(parts))).map_err(fn(refusal) refusal.message)
 }
 
-fn found_in(request: Request) -> Array[Json] does HttpStream, Fail[Refusal] {
-  let or_null = fn(text: Option[String]) text.map(Json.Text).unwrap_or(Null)
-  let mut found: Array[Json] = []
+fn found_in(request: Request) -> Array[Value] does HttpStream, Fail[Refusal] {
+  let or_null = fn(text: Option[String]) text.map(Value.Text).unwrap_or(Null)
+  let mut found: Array[Value] = []
   for ({ name, file, kind }, content) in upload.parts(request)? {
     let bytes = content.to_bytes(most_bytes: 1048576)?.unwrap_or([])
     let text = String.from_bytes(bytes).unwrap_or("bytes")

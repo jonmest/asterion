@@ -1,7 +1,7 @@
 /// Does the same with folders, links, locks, and watches on the disk and in memory, and writes what
 /// differs.
 
-import std/clock with Time
+import std/time with Time
 import std/console with Written
 import std/files with FileChange, FileError, Files, FileInfo, LinkRule
 import std/paths

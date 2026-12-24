@@ -24,15 +24,16 @@
 /// ```
 
 import std/async with Async
-import std/clock with Clock
+import std/encoding with Decode, Encode, Value
+import std/encoding/json
 import std/html
 import std/net/http with HttpError, Request, Response
-import std/json with Decode, Encode, Json
 import std/page with Page
 import std/page/intent with Intent, Kind, Ready
 import std/page/parts with Changes, Event, Parts, State
 import std/random with Random
 import std/remote with Problem
+import std/time with Clock
 
 /// What a component can do while it is drawn: say what is on the page, keep state, and load data.
 pub effect View = Intent[Event], Page[Event], Parts, State
@@ -96,7 +97,7 @@ pub fn change[T: Encode + Decode](cell: Cell[T], next: kept fn(T) -> T) -> Unit 
 /// The value of `cell`, for which the session has `json`. What comes from outside of the page, from
 /// the address or from an earlier visit, may not have the type of the state, which then has its
 /// first value.
-pub fn held[T: Decode](cell: Cell[T], json: Option[Json]) -> T {
+pub fn held[T: Decode](cell: Cell[T], json: Option[Value]) -> T {
   match json {
     None => cell.first
     Some(json) if parts.is_from_outside(cell.place) => from_outside(json).unwrap_or(cell.first)
@@ -106,20 +107,20 @@ pub fn held[T: Decode](cell: Cell[T], json: Option[Json]) -> T {
 
 /// The value for the JSON of a state that comes from outside. The address has only text, whatever
 /// the type is: `5` is a text or a number there, and `Red` a text or a variant without values.
-fn from_outside[T: Decode](json: Json) -> Option[T] {
-  let forms = match json {
+fn from_outside[T: Decode](value: Value) -> Option[T] {
+  let forms = match value {
     Text(text) => {
-      let written = Json.parse(text).ok().map(fn(json) [json]).unwrap_or([])
-      [json, Json.Object([("type", json)])].concat(written)
+      let written = json.parse(text).ok().map(fn(found) [found]).unwrap_or([])
+      [value, Value.Object([("type", value)])].concat(written)
     }
-    _ => [json]
+    _ => [value]
   }
   forms.find_map(fn(form) Decode.decode(form).ok())
 }
 
 /// The value that `json` holds, which `state` wrote, so that it has the type of the state. A place
 /// whose value has another type is a mistake of the library, not of the page.
-pub fn decoded[T: Decode](json: Json, place: String) -> T {
+pub fn decoded[T: Decode](json: Value, place: String) -> T {
   match Decode.decode(json) {
     Ok(value) => value
     Err(problem) => panic("the state at `${place}` does not have its type: ${problem}")
@@ -203,7 +204,7 @@ pub fn focus(label: String) -> Unit does Changes {
 ///
 /// ```ml
 /// import std/async with Async
-/// import std/clock with Duration
+/// import std/time with Duration
 /// import std/page/components with View, button, start, state
 /// import std/page/intent
 ///

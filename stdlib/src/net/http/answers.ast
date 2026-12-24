@@ -1,13 +1,14 @@
 /// The answers of a service.
 
+import std/encoding with Encode
+import std/encoding/json as values
 import std/html as markup with Html
-import std/json as values with Encode
 import std/net/http/response with Response
 import std/net/inner/codes with encoded
 
 /// An answer with `value` in JSON: `http.json(order, status: 201)`.
 pub(pkg) fn json[T: Encode](value: T, status: u16 = 200) -> Response {
-  bytes(values.encode_text(value).to_bytes(), "application/json", status:)
+  bytes(values.encode(value).to_bytes(), "application/json", status:)
 }
 
 /// An answer with a text. Use `refuse` to say why a request is refused.

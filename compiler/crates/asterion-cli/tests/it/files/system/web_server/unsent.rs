@@ -9,9 +9,9 @@ use super::basics::{Client, Server};
 use crate::files::system::deadline::DEADLINE;
 
 const SOURCE: &str = r#"import std/async with Async
-import std/clock with Duration
 import std/net/http with HttpServer, HttpStream, Route
 import std/net/tcp
+import std/time with Duration
 
 fn routes() -> Array[Route[(HttpStream, Async)]] {
   [

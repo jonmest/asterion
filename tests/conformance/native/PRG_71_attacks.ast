@@ -2,18 +2,19 @@
 // their own account into the browser of another one (RFC 9700): each attack is a test.
 
 import std/async with Async
-import std/clock with Clock, Duration, Time
-import std/crypto with Key, base64_url
+import std/crypto with Key
 import std/crypto/digest
 import std/crypto/keys
 import std/crypto/token with Claims
-import std/json with Json
+import std/encoding with Value
+import std/encoding/base64
 import std/net/http with Http, Request, Response
 import std/oauth with App, OAuth, OAuthError
 import std/oauth/pretend with Pretend
 import std/oauth/providers
 import std/oauth/sign_in with SignIn, SignedIn
 import std/random with Random
+import std/time with Clock, Duration, Time, Zone
 
 /// Lets time pass.
 effect Later { fn pass(time: Duration) -> Unit }
@@ -50,7 +51,8 @@ fn world[T](body: fn() -> T does World) -> T {
       body()?
     }) {
       Clock.now() => resume(now)
-      Clock.elapsed_nanos() => resume(0)
+      Clock.elapsed() => resume(Duration.zero())
+      Clock.zone() => resume(Ok(Zone.utc()))
 
       Later.pass(time) => {
         now = now.plus(time)
@@ -92,7 +94,7 @@ fn who(came: Came) -> Result[String, OAuthError] {
 }
 
 /// Runs `body` with another JSON in place of each answer that has tokens.
-fn swapped[T, E](change: fn(Json) -> Json, body: fn() -> T does (OAuth, E)) -> T does OAuth, E {
+fn swapped[T, E](change: fn(Value) -> Value, body: fn() -> T does (OAuth, E)) -> T does OAuth, E {
   handle body() {
     OAuth.addresses(provider) => resume(OAuth.addresses(provider))
     OAuth.keys(provider, id) => resume(OAuth.keys(provider, id))
@@ -105,10 +107,10 @@ fn swapped[T, E](change: fn(Json) -> Json, body: fn() -> T does (OAuth, E)) -> T
 }
 
 /// The JSON with another value in the field `name`, if it has one.
-fn with_field(object: Json, name: String, value: Json) -> Json {
+fn with_field(object: Value, name: String, value: Value) -> Value {
   match object {
     Object(fields) => {
-      Json.Object(fields.map(fn(field) if field.0 == name { (name, value) } else { field }))
+      Value.Object(fields.map(fn(field) if field.0 == name { (name, value) } else { field }))
     }
     other => other
   }
@@ -273,7 +275,7 @@ fn good(start: Response) -> Claims does Clock {
   { token.claims("8", Clock.now().plus(Duration.minutes(5))) with
     issuer: Some("https://id.test"),
     audience: ["board"],
-    more: [("nonce", Json.Text(nonce))],
+    more: [("nonce", Value.Text(nonce))],
   }
 }
 
@@ -284,7 +286,7 @@ fn with_token(
   let start = started(plan())?
   let text = make(good(start))
   let back = pretend.agree(start, "8")
-  with swapped(fn(answer) with_field(answer, "id_token", Json.Text(text)))
+  with swapped(fn(answer) with_field(answer, "id_token", Value.Text(text)))
   who(came(plan(), back))
 }
 
@@ -300,7 +302,7 @@ test "an ID token has to be right in everything" {
       // One of an earlier sign-in, or of somebody else.
       (
         "nonce",
-        fn(claims: Claims) { claims with more: [("nonce", Json.Text("another"))] },
+        fn(claims: Claims) { claims with more: [("nonce", Value.Text("another"))] },
       ),
       ("no nonce", fn(claims: Claims) { claims with more: [] }),
       // One for another app, which its owner could send here.
@@ -311,7 +313,7 @@ test "an ID token has to be right in everything" {
       ),
       (
         "party",
-        fn(claims: Claims) { claims with more: claims.more.push(("azp", Json.Text("evil"))) },
+        fn(claims: Claims) { claims with more: claims.more.push(("azp", Value.Text("evil"))) },
       ),
       (
         "issuer",
@@ -338,7 +340,7 @@ test "an ID token has to be right in everything" {
 
 test "an ID token has to be signed with a key of the provider" {
   world {
-    let part = fn(text: String) base64_url(text.to_bytes())
+    let part = fn(text: String) base64.encode_url(text.to_bytes())
     let unsigned = fn(claims: Claims) {
       let body = signed(claims).split(".")[1]
       "${part("{\"alg\":\"none\"}")}.${body}."
@@ -352,7 +354,7 @@ test "an ID token has to be signed with a key of the provider" {
       let public = keys.public_to_pem(keys.public_key(own.expect("a key"))).to_bytes()
       let text =
         "${part("{\"alg\":\"HS256\",\"kid\":\"pretend\"}")}.${signed(claims).split(".")[1]}"
-      "${text}.${base64_url(digest.hmac_sha256(public, text.to_bytes()))}"
+      "${text}.${base64.encode_url(digest.hmac_sha256(public, text.to_bytes()))}"
     }
     assert(with_token(shared)? == Err(BadToken(NotGenuine)))
 
@@ -367,7 +369,7 @@ test "an ID token has to be signed with a key of the provider" {
 test "what the provider says about somebody else is not taken" {
   world {
     let back = pretend.agree(started(plan())?, "8")
-    with swapped(fn(answer) with_field(answer, "sub", Json.Text("7")))
+    with swapped(fn(answer) with_field(answer, "sub", Value.Text("7")))
     assert(who(came(plan(), back)) == Err(WrongPerson))
   }
 }

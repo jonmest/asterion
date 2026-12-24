@@ -3,15 +3,17 @@
 
 import std/async with Async, CanRetry
 import std/aws with AwsError, AwsKeys, Source
-import std/clock with Clock, Duration, Time
-import std/crypto
-import std/decimal with Decimal
+import std/core/decimal with Decimal
+import std/encoding with DecodeError, Number, Value
+import std/encoding/base64
+import std/encoding/error with problem
+import std/encoding/inner/reading with inside, inside_position
+import std/encoding/json
 import std/env with Env
 import std/net/http with Http, HttpError
 import std/net/http/sending with exchange, only_here
-import std/json with DecodeError, Json, inside, inside_element
-import std/number with ParseError
 import std/random with Random
+import std/time with Clock, Duration, Time
 import std/uuid with Uuid
 
 /// A value of DynamoDB. An item is an `Object`.
@@ -197,7 +199,7 @@ pub trait FromAttribute {
   fn array_from_attribute(attribute: Attribute) -> Array[Self] does Fail[DecodeError] {
     match attribute {
       List(items) => items.enumerate().map(fn(numbered) {
-        inside_element(numbered.0, fn() Self.from_attribute(numbered.1)?)?
+        inside_position(numbered.0, fn() Self.from_attribute(numbered.1)?)?
       })?
       _ => unfit("a list", attribute)
     }
@@ -207,8 +209,8 @@ pub trait FromAttribute {
   fn missing() -> Option[Self] { None }
 }
 
-fn failed(problem: String) -> Never does Fail[DecodeError] {
-  Fail.raise(DecodeError { place: "", at: [], problem, by_check: false, others: [] })
+fn failed(text: String) -> Never does Fail[DecodeError] {
+  Fail.raise(problem(text))
 }
 
 /// Fails because an attribute is not what a type needs.
@@ -273,7 +275,7 @@ pub fn decode_value[T: FromAttribute](
 ) -> T does Fail[DecodeError] {
   match item.field("values") {
     Some(List(values)) if values.len() == count =>
-      inside("values", fn() inside_element(position, fn() T.from_attribute(values[position])?)?)?
+      inside("values", fn() inside_position(position, fn() T.from_attribute(values[position])?)?)?
     _ => failed("the attribute `values` is not a list with ${count} values")
   }
 }
@@ -292,7 +294,7 @@ pub fn checked[A, T, X: Display](
   value: A,
   check: fn(A) -> T does Fail[X],
 ) -> T does Fail[DecodeError] {
-  json.checked(value, check)?
+  reading.checked(value, check)?
 }
 
 /// An expression stands for itself in a `${}` of `expr`. It is no value: `join` makes one
@@ -327,7 +329,7 @@ impl FromAttribute for Bool {
 fn read_number[T](
   attribute: Attribute,
   wanted: local String,
-  parse: fn(String) -> T does Fail[ParseError],
+  parse: fn(String) -> T does Fail[NumberError],
 ) -> T does Fail[DecodeError] {
   match attribute {
     Number(digits) => match parse(plain(digits)) {
@@ -493,7 +495,7 @@ impl FromAttribute for String {
   }
 }
 
-/// The text of the time, such as `2026-12-18T19:31:52.004Z`, so that a key is in the order of time.
+/// The text of the time, such as `2026-12-18T19:31:52.004000Z`, so that a key is in the order of time.
 impl ToAttribute for Time { fn to_attribute(self) -> Attribute { Text("${self}") } }
 
 impl FromAttribute for Time {
@@ -840,7 +842,10 @@ pub effect Dynamo {
 pub fn read[T: FromAttribute](item: Attribute) -> T does Fail[DynamoError] {
   match T.from_attribute(item) {
     Ok(value) => value
-    Err(error) => Fail.raise(BadAttribute { place: error.place, problem: error.problem })
+    Err(error) => {
+      let first = error.mistakes[0]
+      Fail.raise(BadAttribute { place: first.place(), problem: first.problem })
+    }
   }
 }
 
@@ -1022,9 +1027,9 @@ fn run(options: Options, request: Request) -> Answer does Client, Fail[DynamoErr
   match request {
     Get { table, keys: [key], consistent } => {
       let input = [
-        ("TableName", Json.Text(table)),
+        ("TableName", Value.Text(table)),
         ("Key", item_json(key)),
-        ("ConsistentRead", Json.Boolean(consistent)),
+        ("ConsistentRead", Value.Boolean(consistent)),
       ]
       let answer = call(options, "GetItem", input, true)?
       Answer { items: [answer.field("Item").map(item_from)], next: None }
@@ -1035,8 +1040,8 @@ fn run(options: Options, request: Request) -> Answer does Client, Fail[DynamoErr
 
     TransactGet(keys) => {
       let gets = keys.map(fn(key) {
-        let get = Json.Object([("TableName", Text(key.0)), ("Key", item_json(key.1))])
-        Json.Object([("Get", get)])
+        let get = Value.Object([("TableName", Text(key.0)), ("Key", item_json(key.1))])
+        Value.Object([("Get", get)])
       })
       let answer = call(options, "TransactGetItems", [("TransactItems", List(gets))], true)?
       let items = elements(answer.field("Responses"))
@@ -1070,11 +1075,11 @@ fn run(options: Options, request: Request) -> Answer does Client, Fail[DynamoErr
     TransactWrite(writes) => {
       let changes = writes.map(fn(write) {
         let (name, input) = write_json(write)
-        Json.Object([(name, Object(input))])
+        Value.Object([(name, Object(input))])
       })
       // With a token, DynamoDB does a transaction once, however often it is sent.
-      let token = ("ClientRequestToken", Json.Text("${uuid.new_random()}"))
-      let input = [("TransactItems", Json.List(changes)), token]
+      let token = ("ClientRequestToken", Value.Text("${uuid.new_random()}"))
+      let input = [("TransactItems", Value.List(changes)), token]
       let _ = call(options, "TransactWriteItems", input, true)?
       nothing()
     }
@@ -1114,8 +1119,8 @@ fn get_part(
 
   let mut items: Array[Attribute] = []
   until_done(options, different.map(item_json), fn(keys) {
-    let asked = Json.Object([("Keys", List(keys)), ("ConsistentRead", Boolean(consistent))])
-    let input = [("RequestItems", Json.Object([(table, asked)]))]
+    let asked = Value.Object([("Keys", List(keys)), ("ConsistentRead", Boolean(consistent))])
+    let input = [("RequestItems", Value.Object([(table, asked)]))]
     let answer = call(options, "BatchGetItem", input, true)?
     let found = answer.field("Responses").and_then(fn(tables) tables.field(table))
     items = items.concat(elements(found).map(item_from))
@@ -1130,10 +1135,10 @@ fn get_part(
 fn write_part(
   options: Options,
   table: String,
-  writes: Array[Json],
+  writes: Array[Value],
 ) -> Array[Option[Attribute]] does Client, Fail[DynamoError] {
   until_done(options, writes, fn(writes) {
-    let input = [("RequestItems", Json.Object([(table, List(writes))]))]
+    let input = [("RequestItems", Value.Object([(table, List(writes))]))]
     let answer = call(options, "BatchWriteItem", input, true)?
     elements(answer.field("UnprocessedItems").and_then(fn(tables) tables.field(table)))
   })?
@@ -1144,8 +1149,8 @@ fn write_part(
 /// the time limit is over.
 fn until_done[E](
   options: Options,
-  items: Array[Json],
-  send: fn(Array[Json]) -> Array[Json] does (Async, Random, E),
+  items: Array[Value],
+  send: fn(Array[Value]) -> Array[Value] does (Async, Random, E),
 ) -> Unit does Async, Random, Fail[DynamoError], E {
   let mut rest = send(items)
   let done = async.timeout(options.limit, fn() {
@@ -1191,7 +1196,7 @@ fn change(
         "TransactWriteItems",
         [(
           "TransactItems",
-          Json.List([Object([("ConditionCheck", Object(input))])]),
+          Value.List([Object([("ConditionCheck", Object(input))])]),
         )],
         true,
       )?
@@ -1206,19 +1211,19 @@ fn change(
     Update(_) | Check => false
   }
 
-  let returned = ("ReturnValues", Json.Text(if wants_item { wanted } else { "NONE" }))
+  let returned = ("ReturnValues", Value.Text(if wants_item { wanted } else { "NONE" }))
   let answer = call(options, action, input.push(returned), is_repeatable)?
   Answer { items: [answer.field("Attributes").map(item_from)], next: None }
 }
 
 /// The name of a write in a transaction, and what it consists of.
-fn write_json(write: Write) -> (String, Array[(String, Json)]) {
+fn write_json(write: Write) -> (String, Array[(String, Value)]) {
   let mut places = Places { names: [], values: [] }
   let place = fn(name: String, expression: Option[Expression]) match expression {
     Some(expression) => {
       let (text, after) = placed(expression, places)
       places = after
-      [(name, Json.Text(text))]
+      [(name, Value.Text(text))]
     }
     None => []
   }
@@ -1235,7 +1240,7 @@ fn write_json(write: Write) -> (String, Array[(String, Json)]) {
   }
 
   let condition = place("ConditionExpression", write.only_if)
-  let table = [("TableName", Json.Text(write.table))]
+  let table = [("TableName", Value.Text(write.table))]
 
   (
     name,
@@ -1244,11 +1249,11 @@ fn write_json(write: Write) -> (String, Array[(String, Json)]) {
 }
 
 /// What a search consists of.
-fn search_json(search: Search) -> Array[(String, Json)] {
+fn search_json(search: Search) -> Array[(String, Value)] {
   let mut places = Places { names: [], values: [] }
   let mut input = [
-    ("TableName", Json.Text(search.table)),
-    ("ConsistentRead", Json.Boolean(search.consistent)),
+    ("TableName", Value.Text(search.table)),
+    ("ConsistentRead", Value.Boolean(search.consistent)),
   ]
 
   if let Some(index) = search.index {
@@ -1256,7 +1261,7 @@ fn search_json(search: Search) -> Array[(String, Json)] {
   }
 
   if let Some(limit) = search.limit {
-    input = input.push(("Limit", Number(limit.to_f64())))
+    input = input.push(("Limit", limit.encode()))
   }
 
   if let Some(start) = search.start {
@@ -1307,13 +1312,13 @@ fn placed(expression: Expression, places: Places) -> (String, Places) {
   (text, Places { names, values })
 }
 
-fn places_json(places: Places) -> Array[(String, Json)] {
-  let names = places.names.enumerate().map(fn(name) ("#n${name.0}", Json.Text(name.1)))
+fn places_json(places: Places) -> Array[(String, Value)] {
+  let names = places.names.enumerate().map(fn(name) ("#n${name.0}", Value.Text(name.1)))
   let values = places.values.enumerate().map(fn(value) (":v${value.0}", to_json(value.1)))
   [
     ("ExpressionAttributeNames", names),
     ("ExpressionAttributeValues", values),
-  ].filter(fn(part) !part.1.is_empty()).map(fn(part) (part.0, Json.Object(part.1)))
+  ].filter(fn(part) !part.1.is_empty()).map(fn(part) (part.0, Value.Object(part.1)))
 }
 
 /// Makes a table if there is none with its name, and waits until it can be used.
@@ -1331,31 +1336,31 @@ fn create(options: Options, table: Table) -> Answer does Client, Fail[DynamoErro
       NumberKey => "N"
       BinaryKey => "B"
     }
-    Json.Object([("AttributeName", Text(attribute.0)), ("AttributeType", Text(kind))])
+    Value.Object([("AttributeName", Text(attribute.0)), ("AttributeType", Text(kind))])
   })
 
   let shape = fn(key: KeyShape) {
     let sort = key.sort.to_array().map(fn(sort) ("RANGE", sort.0))
     (
       "KeySchema",
-      Json.List([("HASH", key.partition.0)].concat(sort).map(fn(part) {
-        Json.Object([("AttributeName", Text(part.1)), ("KeyType", Text(part.0))])
+      Value.List([("HASH", key.partition.0)].concat(sort).map(fn(part) {
+        Value.Object([("AttributeName", Text(part.1)), ("KeyType", Text(part.0))])
       })),
     )
   }
 
   let indexes = table.indexes.map(fn(index) {
-    let everything = Json.Object([("ProjectionType", Text("ALL"))])
-    Json.Object([
+    let everything = Value.Object([("ProjectionType", Text("ALL"))])
+    Value.Object([
       ("IndexName", Text(index.0)),
       shape(index.1),
       ("Projection", everything),
     ])
   })
 
-  let named = [("TableName", Json.Text(table.name))]
+  let named = [("TableName", Value.Text(table.name))]
   let input = named.concat([
-    ("AttributeDefinitions", Json.List(types)),
+    ("AttributeDefinitions", Value.List(types)),
     shape(table.key),
     ("BillingMode", Text("PAY_PER_REQUEST")),
   ])
@@ -1384,10 +1389,10 @@ fn create(options: Options, table: Table) -> Answer does Client, Fail[DynamoErro
 }
 
 /// Whether the description of a table says that it and its indexes can be used.
-fn is_ready(described: Result[Json, DynamoError]) -> Bool does Fail[DynamoError] {
+fn is_ready(described: Result[Value, DynamoError]) -> Bool does Fail[DynamoError] {
   let table = match described {
-    Ok(answer) => answer.field("Table").unwrap_or(Json.Null)
-    Err(NoTable(_)) => Json.Null
+    Ok(answer) => answer.field("Table").unwrap_or(Value.Null)
+    Err(NoTable(_)) => Value.Null
     Err(error) => Fail.raise(error)
   }
   let indexes = elements(table.field("GlobalSecondaryIndexes"))
@@ -1408,19 +1413,23 @@ type Problem = { error: DynamoError, again: Again }
 
 /// Sends a request and gives its answer. It is sent again after a failure that can pass, but if
 /// `is_repeatable` is `false`, only after one that says that nothing was done.
+///
+/// The failure at the end is `NoAnswer` from the first try on that may have been done, whatever the
+/// later ones said: a program that sends a transaction again gives it another token.
 fn call(
   options: Options,
   action: String,
-  input: Array[(String, Json)],
+  input: Array[(String, Value)],
   is_repeatable: Bool,
-) -> Json does Client, Fail[DynamoError] {
-  let body = Json.Object(input).to_text().to_bytes()
+) -> Value does Client, Fail[DynamoError] {
+  let body = json.encode(Value.Object(input)).to_bytes()
   let unknown = NoAnswer("none came within ${options.limit}")
   let mut problem = unknown
 
   let answer = async.timeout(options.limit, fn() {
     let mut round = 0
-    let mut answer: Option[Json] = None
+    let mut answer: Option[Value] = None
+    let mut may_be_done = false
 
     while answer.is_none() {
       match send(options, action, body) {
@@ -1430,11 +1439,18 @@ fn call(
           if again == Never || again == IfRepeatable && !is_repeatable {
             Fail.raise(error)
           }
-          problem = error
+
+          may_be_done = may_be_done || again == IfRepeatable
+          problem = match error {
+            NoAnswer(_) => error
+            _ => if may_be_done { NoAnswer("${error}") } else { error }
+          }
+
           pause(round)
           round += 1
+
           // If the time runs out from here on, this request may have been done.
-          if !is_repeatable { problem = unknown }
+          problem = unknown
         }
       }
     }
@@ -1451,13 +1467,13 @@ fn pause(round: i32) -> Unit does Async, Random {
   let longest = if round > 5 {
     2000
   } else {
-    50 * 2.pow(round.try_to_u32().unwrap_or(0))
+    50 * 2.pow(round.to_u32())
   }
   Async.sleep(Duration.millis(random.between(0, longest).to_i64()))
 }
 
 /// Signs and sends a request once.
-fn send(options: Options, action: String, body: Array[u8]) -> Json does Client, Fail[Problem] {
+fn send(options: Options, action: String, body: Array[u8]) -> Value does Client, Fail[Problem] {
   let stop = fn(error: DynamoError, again: Again) Fail.raise(Problem { error, again })
   let keys = match AwsKeys.current() {
     Ok(keys) => keys
@@ -1479,11 +1495,13 @@ fn send(options: Options, action: String, body: Array[u8]) -> Json does Client, 
   }
 
   let url = options.endpoint.unwrap_or("https://dynamodb.${region}.${domain}/")
-  let request = http.Request.new(Post, url)
+  let request = http.Request
+    .new(Post, url)
     .with_body(body, "application/x-amz-json-1.0")
     .with_header("x-amz-target", "DynamoDB_20120810.${action}")
 
   let signed = aws.sign(request, keys, region, "dynamodb", Clock.now())
+
   // AWS never points to another address, and whoever is there would get the body and the session token.
   let limit = options.request_limit
   let response = match async.timeout(limit, fn() exchange(signed, only_here(limit, 104857600))) {
@@ -1496,7 +1514,7 @@ fn send(options: Options, action: String, body: Array[u8]) -> Json does Client, 
   let answer = match json.parse(text) {
     Ok(answer) => answer
     Err(_) if response.status < 300 => stop(NoAnswer("it is not JSON"), IfRepeatable)
-    Err(_) => Json.Null
+    Err(_) => Value.Null
   }
   if response.status < 300 { return answer }
 
@@ -1521,7 +1539,7 @@ fn after(error: HttpError) -> Again {
 fn ended() -> String { "the time of the keys is over" }
 
 /// What an answer with a failure means.
-fn problem_of(status: u16, answer: Json) -> Problem {
+fn problem_of(status: u16, answer: Value) -> Problem {
   let text = fn(name: String) match answer.field(name) {
     Some(Text(text)) => text
     _ => ""
@@ -1547,8 +1565,11 @@ fn problem_of(status: u16, answer: Json) -> Problem {
       Problem { error: ConditionFailed { write: 0 }, again: Never }
     "ProvisionedThroughputExceededException" | "ThrottlingException" | "RequestLimitExceeded" | "LimitExceededException" =>
       Problem { error: Throttled(said), again: Always }
-    "TransactionConflictException" | "TransactionInProgressException" | "ReplicatedWriteConflictException" =>
+    "TransactionConflictException" | "ReplicatedWriteConflictException" =>
       Problem { error: Conflict(said), again: Always }
+
+    // An earlier try with the same token is not over.
+    "TransactionInProgressException" => Problem { error: NoAnswer(said), again: IfRepeatable }
     "TransactionCanceledException" => canceled(elements(answer.field("CancellationReasons")), said)
     "ResourceNotFoundException" => Problem { error: NoTable(said), again: Never }
     "ExpiredTokenException" => Problem { error: NotAllowed(ended()), again: Never }
@@ -1561,7 +1582,7 @@ fn problem_of(status: u16, answer: Json) -> Problem {
 
 /// Why a transaction did not happen: the reason of the first write whose problem is not that of
 /// another one.
-fn canceled(reasons: Array[Json], message: String) -> Problem {
+fn canceled(reasons: Array[Value], message: String) -> Problem {
   let codes = reasons.map(fn(reason) match reason.field("Code") {
     Some(Text(code)) => code
     _ => "None"
@@ -1594,7 +1615,7 @@ fn canceled(reasons: Array[Json], message: String) -> Problem {
 }
 
 /// The elements of a list of JSON, or none.
-fn elements(json: Option[Json]) -> Array[Json] {
+fn elements(json: Option[Value]) -> Array[Value] {
   match json {
     Some(List(items)) => items
     _ => []
@@ -1602,20 +1623,20 @@ fn elements(json: Option[Json]) -> Array[Json] {
 }
 
 /// `{"PutRequest": {"Item": {...}}}`
-fn wrapped(outside: String, inside: String, item: Attribute) -> Json {
-  Json.Object([(outside, Object([(inside, item_json(item))]))])
+fn wrapped(outside: String, inside: String, item: Attribute) -> Value {
+  Value.Object([(outside, Object([(inside, item_json(item))]))])
 }
 
 /// An item as DynamoDB writes it: its names with their values.
-fn item_json(item: Attribute) -> Json {
+fn item_json(item: Attribute) -> Value {
   match item {
-    Object(fields) => Json.Object(fields.map(fn(field) (field.0, to_json(field.1))))
+    Object(fields) => Value.Object(fields.map(fn(field) (field.0, to_json(field.1))))
     // DynamoDB refuses it, and says that it is not an item.
     other => to_json(other)
   }
 }
 
-fn item_from(json: Json) -> Attribute {
+fn item_from(json: Value) -> Attribute {
   match json {
     Object(fields) => Attribute.Object(fields.map(fn(field) (field.0, from_json(field.1))))
     _ => Attribute.Object([])
@@ -1623,32 +1644,32 @@ fn item_from(json: Json) -> Attribute {
 }
 
 /// The form of a value in the JSON of DynamoDB: an object whose one name says the type.
-fn to_json(attribute: Attribute) -> Json {
-  let texts = fn(items: Array[String]) Json.List(items.map(fn(item) Json.Text(item)))
+fn to_json(attribute: Attribute) -> Value {
+  let texts = fn(items: Array[String]) Value.List(items.map(fn(item) Value.Text(item)))
   let (kind, value) = match attribute {
-    Null => ("NULL", Json.Boolean(true))
-    Boolean(value) => ("BOOL", Json.Boolean(value))
-    Number(digits) => ("N", Json.Text(digits))
-    Text(text) => ("S", Json.Text(text))
-    Binary(bytes) => ("B", Json.Text(crypto.base64(bytes)))
-    List(items) => ("L", Json.List(items.map(to_json)))
+    Null => ("NULL", Value.Boolean(true))
+    Boolean(value) => ("BOOL", Value.Boolean(value))
+    Number(digits) => ("N", Value.Text(digits))
+    Text(text) => ("S", Value.Text(text))
+    Binary(bytes) => ("B", Value.Text(base64.encode(bytes)))
+    List(items) => ("L", Value.List(items.map(to_json)))
     Object(_) => ("M", item_json(attribute))
     TextSet(items) => ("SS", texts(items))
     NumberSet(items) => ("NS", texts(items))
-    BinarySet(items) => ("BS", texts(items.map(fn(bytes) crypto.base64(bytes))))
+    BinarySet(items) => ("BS", texts(items.map(fn(bytes) base64.encode(bytes))))
   }
 
-  Json.Object([(kind, value)])
+  Value.Object([(kind, value)])
 }
 
 /// The bytes that text in base64 stands for.
-fn bytes_of(text: local String) -> Array[u8] {
-  crypto.from_base64(text).unwrap_or([])
+fn bytes_of(text: String) -> Array[u8] {
+  base64.decode(text).unwrap_or([])
 }
 
 /// Reads what `to_json` writes. DynamoDB sends nothing else, so another form is read as `Null`.
-fn from_json(json: Json) -> Attribute {
-  let texts = fn(items: Array[Json]) items.map(fn(item) match item {
+fn from_json(json: Value) -> Attribute {
+  let texts = fn(items: Array[Value]) items.map(fn(item) match item {
     Text(text) => text
     _ => ""
   })

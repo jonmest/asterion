@@ -1,0 +1,54 @@
+import std/core/decimal with Decimal
+import std/testing with assert_panics
+import std/time with Duration
+
+test "the sum of nothing is zero, and the product one" {
+  let none: Array[i32] = []
+  assert(none.sum() == 0 && none.product() == 1 && none.min() == None && none.max() == None)
+  let prices: Array[Decimal] = []
+  assert(prices.sum() == decimal"0" && prices.product() == decimal"1")
+}
+
+test "arrays, lists, sets, and ranges" {
+  assert([1, 2, 3, 4].product() == 24 && [4, 2, 6].to_list().sum() == 12)
+  assert((1..=10).sum() == 55 && (1..=5).product() == 120 && (5..5).sum() == 0)
+  assert(Set.from_array(["b", "a"]).min() == Some("a") && (3..7).max() == Some(6))
+}
+
+test "every type that can be added" {
+  assert([0.5, 0.25].sum() == 0.75 && [200u8, 55].sum() == 255)
+  assert([decimal"0.1", decimal"0.2"].sum() == decimal"0.3")
+  assert([Duration.seconds(1), Duration.millis(500)].sum() == Duration.millis(1500))
+}
+
+test "the first of equal elements" {
+  let zero = [0.0, -0.0]
+  assert(zero.min().map(f64.to_bits) == Some(0) && zero.max().map(f64.to_bits) == Some(0))
+}
+
+test "ends of what can only be compared" {
+  assert(
+    ["tea", "cake", "jam"].min() == Some("cake") && [(1, 'b'), (1, 'c')].max() == Some((1, 'c')),
+  )
+  assert([2.0, f64.nan(), 1.0].min() == Some(1.0) && [2.0, f64.nan()].max() == Some(f64.nan()))
+}
+
+test "a sum that does not fit" {
+  assert(assert_panics { [200u8, 100].sum() }.contains("the result does not fit `u8`"))
+  assert(assert_panics { (1..=30).product() }.contains("the result does not fit `i32`"))
+}
+
+/// A type of a program.
+type Point = { x: i32, y: i32 } deriving (Eq, Debug)
+
+impl Add for Point {
+  fn add(self, other: Self) -> Self {
+    Point { x: self.x + other.x, y: self.y + other.y }
+  }
+}
+
+impl Zero for Point { fn zero() -> Self { Point { x: 0, y: 0 } } }
+
+test "a type of a program" {
+  assert([Point { x: 1, y: 2 }, Point { x: 3, y: 4 }].sum() == Point { x: 4, y: 6 })
+}

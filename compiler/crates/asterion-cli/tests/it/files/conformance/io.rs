@@ -37,7 +37,7 @@ fn main() -> Unit does Console, Files, Fail[FileError] {
 /// A server and a client in one program, the ways in which connecting and listening fail, and a
 /// wait for a connection that a time limit cancels.
 const NET: &str = r#"import std/async
-import std/clock with Duration
+import std/time with Duration
 import std/net/tcp with Tcp, TcpError
 
 fn problem[T](result: Result[T, TcpError]) -> String {
@@ -73,7 +73,7 @@ fn main() {
 
 /// Tasks that write entries at the same time, each longer than a pipe takes in one piece.
 const LOG: &str = r#"import std/async with Async
-import std/clock with Clock
+import std/time with Clock
 import std/console with StandardError
 import std/log
 

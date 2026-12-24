@@ -2,12 +2,12 @@
 /// plain types, and the messages of `google/protobuf` that have a JSON of their own. Programs use
 /// `std/proto/json` instead.
 
-import std/clock with Time
-import std/crypto/encoding
-import std/json with Json
-import std/number with ParseError
+import std/encoding with Number, Value
+import std/encoding/base64
+import std/encoding/number as numbers with written
 import std/proto with Kind, ProtoError
 import std/proto/wire with Field, Wire
+import std/time with Time
 
 fn failed(problem: String) -> Never does Fail[ProtoError] {
   wire.broken(problem)
@@ -40,14 +40,12 @@ fn value_of[T](fields: Array[Field], number: u32, kind: Kind[T]) -> Option[T] {
 }
 
 /// The JSON of a value of a plain type.
-pub fn plain_written(kind: String, value: Wire) -> Json {
+pub fn plain_written(kind: String, value: Wire) -> Value {
   let fields = [Field { number: 1, value }]
-  let small =
-    fn(kind: Kind[i32]) value_of(fields, 1, kind).map(fn(value) Json.Number(value.to_f64()))
-  let large = fn(kind: Kind[i64]) value_of(fields, 1, kind).map(fn(value) Json.Text("${value}"))
-  let whole =
-    fn(kind: Kind[u32]) value_of(fields, 1, kind).map(fn(value) Json.Number(value.to_f64()))
-  let huge = fn(kind: Kind[u64]) value_of(fields, 1, kind).map(fn(value) Json.Text("${value}"))
+  let small = fn(kind: Kind[i32]) value_of(fields, 1, kind).map(fn(value) value.encode())
+  let large = fn(kind: Kind[i64]) value_of(fields, 1, kind).map(fn(value) Value.Text("${value}"))
+  let whole = fn(kind: Kind[u32]) value_of(fields, 1, kind).map(fn(value) value.encode())
+  let huge = fn(kind: Kind[u64]) value_of(fields, 1, kind).map(fn(value) Value.Text("${value}"))
 
   let found = match kind {
     "int32" => small(proto.int32)
@@ -60,9 +58,9 @@ pub fn plain_written(kind: String, value: Wire) -> Json {
     "fixed32" => whole(proto.fixed32)
     "uint64" => huge(proto.uint64)
     "fixed64" => huge(proto.fixed64)
-    "bool" => value_of(fields, 1, proto.bool).map(fn(value) Json.Boolean(value))
+    "bool" => value_of(fields, 1, proto.bool).map(fn(value) Value.Boolean(value))
     "string" => value_of(fields, 1, proto.string).map(fn(value) Text(value))
-    "bytes" => value_of(fields, 1, proto.bytes).map(fn(value) Text(encoding.base64(value)))
+    "bytes" => value_of(fields, 1, proto.bytes).map(fn(value) Text(base64.encode(value)))
     "double" => value_of(fields, 1, proto.double).map(float_written)
 
     "float" => value_of(fields, 1, proto.float).map(fn(value) {
@@ -76,22 +74,27 @@ pub fn plain_written(kind: String, value: Wire) -> Json {
   found.unwrap_or(Null)
 }
 
-fn float_written(value: f64) -> Json {
-  if value.is_finite() { Json.Number(value) } else { Text("${value}") }
+/// The JSON of a number with a point, without `.0` for a whole one, as the makers of the format write
+/// it. Only `-0.0` keeps it, which would lose its sign.
+fn float_written(value: f64) -> Value {
+  match value.try_to_i64() {
+    Some(whole) if value.trunc() == value && (whole != 0 || 1.0 / value > 0.0) => whole.encode()
+    _ => value.encode()
+  }
 }
 
 /// The value of a plain type in JSON.
-pub fn plain_read(kind: String, json: Json) -> Wire does Fail[ProtoError] {
+pub fn plain_read(kind: String, json: Value) -> Wire does Fail[ProtoError] {
   let one = fn(fields: Array[Field]) match fields.first() {
     Some(field) => field.value
     None => Varint(0)
   }
 
-  let small = fn(json: Json) {
+  let small = fn(json: Value) {
     whole(json)?.try_to_i32().ok_or(ProtoError { place: "", problem: "the number does not fit" })?
   }
 
-  let natural = fn(json: Json) {
+  let natural = fn(json: Value) {
     whole(json)?.try_to_u32().ok_or(ProtoError { place: "", problem: "the number does not fit" })?
   }
 
@@ -124,62 +127,43 @@ pub fn plain_read(kind: String, json: Json) -> Wire does Fail[ProtoError] {
   })
 }
 
-fn bytes_read(json: Json) -> Array[u8] does Fail[ProtoError] {
+fn bytes_read(json: Value) -> Array[u8] does Fail[ProtoError] {
   let Text(text) = json else { failed("expected bytes in base64") }
-  let plain = text.replace("-", "+").replace("_", "/")
-  encoding.from_base64(plain).ok_or(ProtoError { place: "", problem: "expected bytes in base64" })?
+  base64.decode(text).ok_or(ProtoError { place: "", problem: "expected bytes in base64" })?
 }
 
-/// A whole number, which can be a text as well. Above 2^53 it has to be one, because a number in
-/// JSON may have been rounded.
-fn whole(json: Json) -> i64 does Fail[ProtoError] {
-  let number = match json {
-    Text(text) => match i64.parse(text) {
-      Ok(value) => return value
-      Err(_) => float_read(json)?
-    }
-    Number(number) => number
-    _ => failed("expected a whole number")
-  }
-
-  if number != number.trunc() || number.abs() > 9007199254740991.0 {
-    failed("expected a whole number")
-  }
-
-  number.try_to_i64().unwrap_or(0)
+/// A whole number, which can be a text as well, also one such as `1e5`.
+fn whole(json: Value) -> i64 does Fail[ProtoError] {
+  number(json)?.try_to_i64().ok_or(ProtoError { place: "", problem: "expected a whole number" })?
 }
 
-fn huge(json: Json) -> u64 does Fail[ProtoError] {
-  let read: Result[u64, ParseError] = match json {
-    Text(text) => u64.parse(text)
-    _ => Err(NotANumber)
-  }
-
-  match read {
-    Ok(value) => value
-    Err(_) => whole(json)?.try_to_u64().ok_or(ProtoError {
-      place: "",
-      problem: "the number does not fit",
-    })?
-  }
+fn huge(json: Value) -> u64 does Fail[ProtoError] {
+  number(json)?.try_to_u64().ok_or(ProtoError { place: "", problem: "expected a whole number" })?
 }
 
-fn float_read(json: Json) -> f64 does Fail[ProtoError] {
-  match json {
-    Number(number) => number
-    Text("NaN") => f64.from_bits(9221120237041090560)
-    Text("Infinity") => f64.from_bits(9218868437227405312)
-    Text("-Infinity") => f64.from_bits(18442240474082181120)
-    Text(text) => match f64.parse(text) {
-      Ok(number) if number.is_finite() => number
-      _ => failed("expected a number")
-    }
-    _ => failed("expected a number")
+/// The number, or the one that a text is.
+fn number(json: Value) -> Number does Fail[ProtoError] {
+  let found = match json {
+    Number(number) => Some(number)
+    Text(text) => written(text)
+    _ => None
   }
+  found.ok_or(ProtoError { place: "", problem: "expected a number" })?
+}
+
+fn float_read(json: Value) -> f64 does Fail[ProtoError] {
+  let read = match json {
+    Text("NaN") => return f64.from_bits(9221120237041090560)
+    Text("Infinity") => return f64.from_bits(9218868437227405312)
+    Text("-Infinity") => return f64.from_bits(18442240474082181120)
+    _ => number(json)?.to_f64()
+  }
+  if !read.is_finite() { failed("the number does not fit") }
+  read
 }
 
 fn single(value: f64) -> f32 does Fail[ProtoError] {
-  let single = value.round_to_f32()
+  let single = value.to_f32()
   if value.is_finite() && !single.is_finite() {
     failed("the number does not fit")
   }
@@ -187,14 +171,14 @@ fn single(value: f64) -> f32 does Fail[ProtoError] {
 }
 
 /// The JSON of a message that is a text or a plain value there.
-pub fn written(name: String, fields: Array[Field]) -> Option[Json] {
+pub fn message_written(name: String, fields: Array[Field]) -> Option[Value] {
   let short = name.strip_prefix("google.protobuf.").unwrap_or("")
   let seconds = value_of(fields, 1, proto.int64).unwrap_or(0)
   let nanos = value_of(fields, 2, proto.int32).unwrap_or(0)
 
   match short {
     "Timestamp" => {
-      let moment = "${Time.from_unix_millis(seconds.saturating_mul(1000))}"
+      let moment = "${Time.from_unix_micros(seconds.saturating_mul(1000000))}"
       let start = moment.split(".").first().unwrap_or(moment)
       Some(Text("${start}${fraction(nanos)}Z"))
     }
@@ -270,7 +254,7 @@ fn snake(path: String) -> String {
 }
 
 /// The fields of a message whose JSON is a text or a plain value.
-pub fn read(name: String, json: Json) -> Option[Array[Field]] does Fail[ProtoError] {
+pub fn read(name: String, json: Value) -> Option[Array[Field]] does Fail[ProtoError] {
   let short = name.strip_prefix("google.protobuf.").unwrap_or("")
   match short {
     "Timestamp" => {
@@ -279,7 +263,7 @@ pub fn read(name: String, json: Json) -> Option[Array[Field]] does Fail[ProtoErr
       let Ok(time) = Time.parse(rest) else {
         failed("expected a time such as `2026-12-22T09:30:00Z`")
       }
-      Some(seconds_and_nanos(time.unix_millis() / 1000, nanos))
+      Some(seconds_and_nanos(time.to_unix_seconds(), nanos))
     }
 
     "Duration" => {

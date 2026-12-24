@@ -1,4 +1,4 @@
-//! What `std/compress` calls (PRG-73): an encoder or a decoder as a value of the program, which takes
+//! What `std/encoding/compress` calls (PRG-73): an encoder or a decoder as a value of the program, which takes
 //! bytes and gives others. It changes, so the library never lets a program see it.
 
 use std::fmt::{self, Display, Formatter};

@@ -3,7 +3,7 @@
 ///
 /// ```ml
 /// import std/async with Async
-/// import std/clock with Clock
+/// import std/time with Clock
 /// import std/net/http with Http, HttpError
 /// import std/http/client
 /// import std/oauth with App, OAuth
@@ -17,12 +17,11 @@
 /// ```
 
 import std/async with Async
-import std/clock with Clock, Duration, Time
+import std/encoding with Value
 import std/net/http with Http, HttpCall, HttpError, HttpOpen
-import std/net/http/sending with
-  failed, request_of, url_of, with_call_header, without_redirects
-import std/json
+import std/net/http/sending with failed, request_of, url_of, with_call_header, without_redirects
 import std/oauth with Answer, App, OAuth, OAuthError
+import std/time with Clock, Duration, Time
 
 /// What a provider gives for an account.
 pub type Tokens = {
@@ -48,7 +47,7 @@ impl Debug for Tokens {
 /// The tokens in an answer to a request for tokens. `scopes` are those that were asked for, which the
 /// answer names only if it gives others.
 pub fn tokens_of(answer: Answer, scopes: Array[String]) -> Tokens does Fail[OAuthError] {
-  let text = fn(name: String) match json.field(answer.json, name) {
+  let text = fn(name: String) match Value.field(answer.json, name) {
     Some(Text(text)) if !text.is_empty() => Some(text)
     _ => None
   }
@@ -58,8 +57,9 @@ pub fn tokens_of(answer: Answer, scopes: Array[String]) -> Tokens does Fail[OAut
     Fail.raise(Unreadable("its token is not of the type `Bearer`"))
   }
 
-  let ends = match json.field(answer.json, "expires_in") {
-    Some(Number(seconds)) if seconds >= 0.0 && seconds < 3155760000.0 => seconds
+  let ends = match Value.field(answer.json, "expires_in") {
+    Some(Number(seconds)) if seconds.to_f64() >= 0.0 && seconds.to_f64() < 3155760000.0 => seconds
+      .to_f64()
       .floor()
       .try_to_i64()
       .map(fn(whole) answer.at.plus(Duration.seconds(whole)))
@@ -126,7 +126,11 @@ fn asked(service: Service, keep: oauth.Keep) -> Answer does OAuth, Fail[OAuthErr
 /// no answer.
 pub fn to[T, E](service: Service, body: fn() -> T does (Http, E)) -> T does Http, OAuth, Clock, E {
   handle body() {
-    Http.ask(call) => resume(if needs_token(service, call) { opened(service, call) } else { Http.ask(call) })
+    Http.ask(call) => resume(if needs_token(service, call) {
+      opened(service, call)
+    } else {
+      Http.ask(call)
+    })
 
     // A body in parts cannot be sent again with a newer token.
     Http.begin_call(call) => resume(if needs_token(service, call) {
@@ -176,10 +180,10 @@ fn opened(service: Service, call: HttpCall) -> HttpOpen does Http, OAuth, Clock,
   let failed = fn(error: OAuthError) no_token(call, error)
   let first = asked(service, UntilEnd).map_err(failed)?
   let incoming = Http.ask(signed(service, call, first)?)?
-  let is_old = Clock.now().since(first.at) > Duration.seconds(10)
+  let is_old = Clock.elapsed() - first.asked_at > Duration.seconds(10)
   if incoming.status() != 401 || !is_old { return incoming }
   Http.drop_answer(incoming)
-  let second = asked(service, After(first.at)).map_err(failed)?
+  let second = asked(service, After(first.asked_at)).map_err(failed)?
   Http.ask(signed(service, call, second)?)?
 }
 
@@ -247,28 +251,29 @@ pub fn on_device[E](
   let asked = [("client_id", app.id), ("scope", scopes.join(" "))]
   let answer = OAuth.send(app, start, asked, Not)?
 
-  let text = fn(name: String) match json.field(answer.json, name) {
+  let text = fn(name: String) match Value.field(answer.json, name) {
     Some(Text(text)) => Some(text)
     _ => None
   }
 
   let needed = fn(name: String) text(name).ok_or(OAuthError.Unreadable("it has no `${name}`"))?
-  let seconds = fn(name: String, usual: i64, most: i64) match json.field(answer.json, name) {
+  let seconds = fn(name: String, usual: i64, most: i64) match Value.field(answer.json, name) {
     Some(Number(given)) => given
+      .to_f64()
       .max(1.0)
-      .min(most.round_to_f64())
+      .min(most.to_f64())
       .floor()
       .try_to_i64()
       .unwrap_or(usual)
     _ => usual
   }
 
-  let ends = answer.at.plus(Duration.seconds(seconds("expires_in", 600, 3600)))
+  let lasts = Duration.seconds(seconds("expires_in", 600, 3600))
   show(DeviceCode {
     code: oauth.shown(needed("user_code")?),
     address: oauth.shown(needed("verification_uri")?),
     link: text("verification_uri_complete").map(oauth.shown),
-    ends,
+    ends: answer.at.plus(lasts),
   })
 
   let form = [
@@ -278,7 +283,7 @@ pub fn on_device[E](
   ]
 
   let mut wait = seconds("interval", 5, 60)
-  while Clock.now() < ends {
+  while Clock.elapsed() - answer.asked_at < lasts {
     Async.sleep(Duration.seconds(wait))
     match OAuth.send(app, address, form, Not) {
       Ok(answer) => return tokens_of(answer, scopes)?

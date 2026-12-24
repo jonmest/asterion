@@ -26,30 +26,40 @@ const DEBUG: &str = "\
 pub type DebugParts = | Text(String) | List(Array[DebugParts]) | Object(Array[(String, DebugParts)])
 ";
 
-/// What derived code needs of `std/json`.
-const JSON: &str = "
-pub type Json = | Null
+/// What derived code needs of `std/encoding`.
+const ENCODING: &str = "
+pub type Value = | Null
 pub type DecodeError = { place: String }
-pub trait Encode { fn encode(self) -> Json }
-pub trait Decode {
-  fn decode(json: Json) -> Self does Fail[DecodeError]
-  fn shape() -> Shape
-}
+pub trait Shaped { fn shape() -> Shape }
+pub trait Encode { fn encode(self) -> Value }
+pub trait Decode { fn decode(value: Value) -> Self does Fail[DecodeError] }
 pub type Shape =
   | Fields(fn() -> Array[(String, Shape)])
   | Variants(fn() -> Array[(String, Array[(String, Shape)])])
   | AnyValue
+";
+
+/// The functions that derived code calls.
+const DERIVED: &str = "
+import std/encoding with DecodeError, Shape, Value
+
 pub fn shape_of[T](_type: fn(T) -> Unit) -> Shape { AnyValue }
-pub fn decode_field[T](json: Json, name: String) -> T does Fail[DecodeError] { stop() }
-pub fn decode_variant(json: Json) -> String does Fail[DecodeError] { stop() }
-pub fn decode_value[T](json: Json, position: usize, count: usize) -> T does Fail[DecodeError] {
+pub fn decode_field[T](value: Value, name: String, position: usize) -> T does Fail[DecodeError] { stop() }
+pub fn decode_variant(value: Value) -> String does Fail[DecodeError] { stop() }
+pub fn decode_value[T](value: Value, position: usize, count: usize) -> T does Fail[DecodeError] {
   stop()
 }
 pub fn unknown_variant[T](name: String) -> T does Fail[DecodeError] { stop() }
-pub fn checked[A, T, X](value: A, check: fn(A) -> T does Fail[X]) -> T does Fail[DecodeError] {
-  stop()
-}
 fn stop[T]() -> T does Fail[DecodeError] { Fail.raise(DecodeError { place: \"\" }) }
+";
+
+/// The function that derived code gives a value to that an own function checks.
+const READING: &str = "
+import std/encoding with DecodeError
+
+pub fn checked[A, T, X](value: A, check: fn(A) -> T does Fail[X]) -> T does Fail[DecodeError] {
+  Fail.raise(DecodeError { place: \"\" })
+}
 ";
 
 /// What the code that `deriving (Remote)` writes needs of `std/remote` (PRG-20).
@@ -129,8 +139,10 @@ fn example_programs() {
     let order = include_str!("../../../../../design/examples/shop_backend/src/domain/order.ast");
     let decimal = "pub type Decimal = | Zero\npub fn zero() -> Decimal { Zero }";
     let program = format!(
-        "//! file: shop_api\n{api}//! file: domain/order\n{order}//! file: std/decimal\n{decimal}\n\
-         //! file: std/debug\n{DEBUG}//! file: std/json\n{JSON}//! file: std/remote\n{REMOTE}"
+        "//! file: shop_api\n{api}//! file: domain/order\n{order}//! file: std/core/decimal\n{decimal}\n\
+         //! file: std/debug\n{DEBUG}//! file: std/encoding\n{ENCODING}\
+         //! file: std/encoding/inner/derived\n{DERIVED}//! file: std/encoding/inner/reading\n{READING}\
+         //! file: std/remote\n{REMOTE}"
     );
     let problems = Project::new(&program).problems();
     assert!(problems.is_empty(), "{}", problems.join("\n"));

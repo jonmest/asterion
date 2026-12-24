@@ -1,7 +1,7 @@
 //! Connects to servers with certificates that cannot be used. They speak HTTP and not the protocol of
 //! Kafka, but nobody gets that far. `CERTIFICATES` is the folder of the certificates.
 
-import std/clock with Duration
+import std/time with Duration
 import std/env with Env
 import std/kafka with Kafka, KafkaError
 import std/net/http with HttpServer, Tls

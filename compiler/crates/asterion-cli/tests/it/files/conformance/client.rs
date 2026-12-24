@@ -740,8 +740,8 @@ fn the_client_reports_a_body_cut_short_and_large_headers_as_fetch_does() {
 /// several of them one after another, in whole or in parts, and says which `accept-encoding` the
 /// client sent.
 const CODINGS_SERVER: &str = r#"import std/async with Async
-import std/clock with Duration
 import std/net/tcp with Connection, Tcp, TcpError
+import std/time with Duration
 
 fn body_for(path: String) -> Array[u8] {
   if path == "/gzip" {
@@ -1032,8 +1032,8 @@ fn answer(connection: Connection) -> Unit does Tcp, Fail[TcpError] {
 
 /// What the client sends, and how often.
 const AGAIN: &str = r#"import std/async with Async
-import std/clock with Duration
 import std/net/http with Client, Http, HttpError, Method, Request
+import std/time with Duration
 
 fn ask(server: Client, name: String, method: Method, headers: fn(Request) -> Request) -> Unit does Http, Async, Console {
   let mut number = 0

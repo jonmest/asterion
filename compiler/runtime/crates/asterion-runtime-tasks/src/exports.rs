@@ -29,12 +29,12 @@ const OUTSIDE: &str = "code inside `async.simulate` waited on a task or handler 
 /// `Async.sleep(duration)` of a handler of the runtime library (EFF-41). `closure` is
 /// the closure of the clause, which says whose scheduler it is.
 #[must_use]
-pub extern "C" fn ast_async_sleep(closure: u64, millis: u64) -> Pair {
-    let millis = millis.cast_signed();
+pub extern "C" fn ast_async_sleep(closure: u64, micros: u64) -> Pair {
+    let micros = micros.cast_signed();
     let target = closure_target(closure);
     let Some(running) = current(target) else {
         if target == Target::Real {
-            return stopping::sleep(Duration::from_millis(u64::try_from(millis).unwrap_or(0)));
+            return stopping::sleep(Duration::from_micros(u64::try_from(micros).unwrap_or(0)));
         }
         return failure::raised(OUTSIDE);
     };
@@ -43,7 +43,7 @@ pub extern "C" fn ast_async_sleep(closure: u64, millis: u64) -> Pair {
             return Some(stop);
         }
         let timer = Timer::Wake(running.task);
-        let key = scheduler::set_timer(world, running.scheduler, millis, timer);
+        let key = scheduler::set_timer(world, running.scheduler, micros, timer);
         scopes::waits_cell(&running.cell, Reason::Timer(key));
         None
     });
@@ -67,7 +67,7 @@ pub extern "C" fn ast_async_scope(body: u64, handlers: u64, key: u64, objects: u
 /// `async.timeout(limit, body)`, which gives back an `Option` (EFF-46).
 #[must_use]
 pub extern "C" fn ast_async_timeout(
-    millis: u64,
+    micros: u64,
     body: u64,
     handlers: u64,
     key: u64,
@@ -76,7 +76,7 @@ pub extern "C" fn ast_async_timeout(
     let opening = Opening {
         body,
         handlers,
-        limit: Some(millis.cast_signed()),
+        limit: Some(micros.cast_signed()),
         results: results(objects),
         opener: Frame::here(),
     };
@@ -422,7 +422,7 @@ pub extern "C" fn ast_async_subscribers(publisher: u64) -> u64 {
     with(|world| publishers::subscribers(world, publisher))
 }
 
-/// The milliseconds that the simulation around the code has run (EFF-24).
+/// The microseconds that the simulation around the code has run (EFF-24).
 #[must_use]
 pub extern "C" fn ast_async_elapsed() -> u64 {
     let running = innermost(&|running| running.clock == Clock::Simulated);

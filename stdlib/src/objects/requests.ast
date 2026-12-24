@@ -4,13 +4,12 @@
 
 import std/async with Async
 import std/aws with AwsKeys, Keys, Source
-import std/clock with Clock, Duration, Time
 import std/net/http with Http, Request, Response
-import std/net/http/inner/dates with date_of
 import std/net/http/sending with exchange, only_here
 import std/net/urls
 import std/objects with About, Info, ObjectError
 import std/random with Random
+import std/time with Clock, Duration, Time
 
 /// How to reach a bucket on a server. `options` of `std/objects/server` makes them.
 pub type Options = {
@@ -128,8 +127,10 @@ fn sent(
 
   let signed = aws.sign(request, keys, options.region, "s3", Clock.now())
   let limit = options.request_limit
+
   match async.timeout(limit, fn() exchange(signed, only_here(limit, most))) {
     Some(Ok(response)) => (response, keys)
+
     Some(Err(error)) => {
       let can_pass = match error.problem {
         BadUrl | NotAllowed => false
@@ -137,6 +138,7 @@ fn sent(
       }
       Fail.raise(Lost { error: NoAnswer("${error}"), can_pass })
     }
+
     None => {
       let error = ObjectError.NoAnswer("none came within ${limit}")
       Fail.raise(Lost { error, can_pass: true })
@@ -150,7 +152,7 @@ fn pause(round: i32) -> Unit does Async, Random {
   let longest = if round > 5 {
     5000
   } else {
-    100 * 2.pow(round.try_to_u32().unwrap_or(0))
+    100 * 2.pow(round.to_u32())
   }
   Async.sleep(Duration.millis(random.between(0, longest).to_i64()))
 }
@@ -241,10 +243,8 @@ pub fn info_of(key: String, response: Response, size: u64) -> Info {
   Info {
     key,
     size,
-    changed: response
-      .header("last-modified")
-      .and_then(date_of)
-      .unwrap_or(Time.from_unix_millis(0)),
+    changed: Time.parse_http_date(response.header("last-modified").unwrap_or(""))
+      .unwrap_or(Time.from_unix_seconds(0)),
     version: version_of(response.header("etag").unwrap_or("")),
     about: About {
       kind: response.header("content-type").unwrap_or("application/octet-stream"),

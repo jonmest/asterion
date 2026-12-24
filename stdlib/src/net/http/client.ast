@@ -1,16 +1,15 @@
 /// A client for one service: its address, the headers that every request has, and limits.
 
-import std/clock with Duration
 import std/core/stream with Stream, Writer
-import std/crypto/encoding
-import std/duration as lengths with duration
-import std/json with Encode
+import std/encoding with Encode
+import std/encoding/base64
 import std/net/http/headers with Header, found, replaced
 import std/net/http/request with Request
 import std/net/http/response with HttpError, Response
 import std/net/http/sending with
-  Http, Tls, Ways, accepted, body_of, prepared_call, exchange, failed, whole
+  Http, Tls, Ways, accepted, body_of, exchange, failed, prepared_call, whole
 import std/net/urls
+import std/time with Duration, duration
 
 /// A service and how to ask it. Its headers never go to another address, also if an answer points there.
 /// also: Session, Agent
@@ -65,7 +64,7 @@ pub fn with_bearer(client: Client, token: String) -> Client {
 
 /// The client with a name and a password for each request, in the header `authorization`.
 pub fn with_basic(client: Client, name: String, password: String) -> Client {
-  let both = encoding.base64("${name}:${password}".to_bytes())
+  let both = base64.encode("${name}:${password}".to_bytes())
   client.with_header("authorization", "Basic ${both}")
 }
 
@@ -77,7 +76,11 @@ pub fn get(
   query: Array[(String, String)] = [],
 ) -> Response does Http, Fail[HttpError] {
   let mark = if path.contains("?") { "&" } else { "?" }
-  let path = if query.is_empty() { path } else { "${path}${mark}${urls.encode_query(query)}" }
+  let path = if query.is_empty() {
+    path
+  } else {
+    "${path}${mark}${urls.encode_query(query)}"
+  }
   client.send(Request.new(Get, path))?
 }
 
@@ -176,12 +179,15 @@ pub(pkg) fn prepared(client: Client, request: Request) -> Request does Fail[Http
   let path = request.url
   let is_path = path.is_empty() || path.starts_with("/") || path.starts_with("?")
   let url = if is_path { "${client.address}${path}" } else { path }
-  let is_below = url == client.address
-    || ["/", "?"].any(fn(sign) url.starts_with("${client.address}${sign}"))
+  let is_below =
+    url == client.address || ["/", "?"].any(fn(sign) url.starts_with("${client.address}${sign}"))
 
   let request = { request with url }
   let rest = url.strip_prefix(client.address).unwrap_or("")
-  if !is_below || urls.leads_up(rest) { Fail.raise(failed(request, BadUrl)) }
+
+  if !is_below || urls.leads_up(rest) {
+    Fail.raise(failed(request, BadUrl))
+  }
 
   let accept = Header { name: "accept", value: "application/json, */*;q=0.5" }
   let all = if found(client.headers, "accept") == None {
@@ -189,6 +195,7 @@ pub(pkg) fn prepared(client: Client, request: Request) -> Request does Fail[Http
   } else {
     client.headers
   }
+
   let more = all.filter(fn(header) request.header(header.name) == None)
   { request with headers: request.headers.concat(more) }
 }

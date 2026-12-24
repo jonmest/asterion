@@ -1,14 +1,15 @@
 /// Requests: those that a client sends, and those that came to a server.
 
 import std/core/stream with Stream
-import std/json as values with Decode, DecodeError, Encode
+import std/encoding with Decode, DecodeError, Encode
+import std/encoding/json
 import std/net/http/arrival with Arrival, HttpStream, address, certificate, most_bytes
 import std/net/http/cookies with sent
 import std/net/http/headers with Header, Method, added, all, found, kind_of, replaced
 import std/net/http/inner/multipart
 import std/net/http/refusals with Refusal, refusal, refuse, unfit
 import std/net/inner/fields
-import std/net/urls with encode_query, decode_query
+import std/net/urls with decode_query, encode_query
 
 /// A request to a server. `Request.new(Put, "/books/7").with_json(book)` makes one.
 pub(pkg) type Request = {
@@ -30,7 +31,7 @@ pub fn new(method: Method, url: String) -> Request {
 
 /// The request with `value` as its body in JSON.
 pub fn with_json[T: Encode](request: Request, value: T) -> Request {
-  request.with_body(values.encode_text(value).to_bytes(), "application/json")
+  request.with_body(json.encode(value).to_bytes(), "application/json")
 }
 
 /// The request with the fields of the record `value` as its body, as a form of a page sends them.
@@ -46,7 +47,9 @@ pub fn with_body(request: Request, body: Array[u8], kind: String) -> Request {
 }
 
 /// The value of the first header with `name`, without regard to case.
-pub fn header(request: local Request, name: String) -> Option[String] { found(request.headers, name) }
+pub fn header(request: local Request, name: String) -> Option[String] {
+  found(request.headers, name)
+}
 
 /// The values of all headers with `name`, in order.
 pub fn header_values(request: local Request, name: String) -> Array[String] {
@@ -87,7 +90,10 @@ pub fn param[T: Decode](request: Request, name: String) -> T does Fail[Refusal] 
   }
   let read: Result[T, DecodeError] = fields.read_one(text)
   read.map_err(fn(error) {
-    refusal(404, "there is nothing at this address: `${name}` is wrong, ${error.problem}")
+    refusal(
+      404,
+      "there is nothing at this address: `${name}` is wrong, ${error}",
+    )
   })?
 }
 
@@ -102,7 +108,9 @@ fn pairs_of_query(request: local Request) -> Array[(String, String)] {
 }
 
 /// The value of a cookie that the browser sent.
-pub fn cookie(request: local Request, name: String) -> Option[String] { sent(request.headers, name) }
+pub fn cookie(request: local Request, name: String) -> Option[String] {
+  sent(request.headers, name)
+}
 
 /// The query as a record: `type Search = { text: String, page: Option[i32], tags: Array[String] }` with
 /// `Decode` reads `?text=tea&tags=a&tags=b`. A query that does not fit gives 400, with every mistake.
@@ -131,7 +139,9 @@ fn read_pairs[T: Decode](
   message: String,
   pairs: Array[(String, String)],
 ) -> T does Fail[Refusal] {
-  if pairs.len() > most_fields { refuse(413, "there are more than ${most_fields} fields") }
+  if pairs.len() > most_fields {
+    refuse(413, "there are more than ${most_fields} fields")
+  }
   let read: Result[T, DecodeError] = fields.read(pairs)
   read.map_err(fn(error) unfit(status, message, error))?
 }
@@ -143,12 +153,15 @@ fn read_pairs[T: Decode](
 pub fn read_json[T: Decode](request: Request) -> T does Fail[Refusal] {
   let kind = kind_of(request.headers)
   if kind != "application/json" && !kind.ends_with("+json") {
-    refuse(415, "the body has to be JSON, with the header `content-type: application/json`")
+    refuse(
+      415,
+      "the body has to be JSON, with the header `content-type: application/json`",
+    )
   }
 
   let text = request.read_text()?
-  let json = values.parse(text).map_err(fn(error) unfit(400, "the body is not JSON", error))?
-  T.decode(json).map_err(fn(error) unfit(422, "the body does not fit", error))?
+  let value = json.parse(text).map_err(fn(error) unfit(400, "the body is not JSON", error))?
+  T.decode(value).map_err(fn(error) unfit(422, "the body does not fit", error))?
 }
 
 /// The body as text in UTF-8. Another one gives 400.
@@ -167,14 +180,18 @@ pub fn body_stream(request: Request) -> Stream[Array[u8], (HttpStream, Fail[Refu
 
   let most_bytes = arrival.most_bytes()
   let too_large = fn(most: usize) refusal(413, "the body has more than ${most} bytes")
+
   let next = fn(before: usize) {
     let part = HttpStream.next_part(arrival, 65536)
       .map_err(fn(_) refusal(400, "the connection was lost before the body was whole"))?
     if part.is_empty() { return None }
     let size = before + part.len()
-    if let Some(most) = most_bytes { if size > most { Fail.raise(too_large(most)) } }
+    if let Some(most) = most_bytes {
+      if size > most { Fail.raise(too_large(most)) }
+    }
     Some((part, size))
   }
+
   Stream.unfold(0, next, fn(_) ())
 }
 
@@ -191,7 +208,9 @@ pub fn bearer_token(request: Request) -> String does Fail[Refusal] {
 /// The address of the person that sent the request, such as `203.0.113.7`. Behind a proxy it is that of the
 /// proxy, unless `serve` got its address in `proxies`. `None` for a request of a test.
 /// also: remote_addr, ip
-pub fn client_address(request: local Request) -> Option[String] { request.arrival.map(address) }
+pub fn client_address(request: local Request) -> Option[String] {
+  request.arrival.map(address)
+}
 
 /// The name in the certificate that the client presented, if the server asked for one.
 /// also: common_name, peer_certificate

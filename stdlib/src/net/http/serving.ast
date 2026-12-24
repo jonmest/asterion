@@ -1,8 +1,6 @@
 /// Servers: listening, and answering each request with the route for it.
 
 import std/async with Async, Channel
-import std/clock with Duration
-import std/duration as lengths with duration
 import std/net/http/arrival with Arrival, from_address, with_most_bytes
 import std/net/http/headers with Header, is_name, is_value, length_of
 import std/net/http/inner/forwarded with Proxies, person_at, proxies_of
@@ -10,9 +8,9 @@ import std/net/http/open with HttpOpen
 import std/net/http/refusals with answer_of, refusal
 import std/net/http/request with Request
 import std/net/http/response with HttpError, Response
-import std/net/http/route with
-  Route, RouteError, answered_by, chosen, limit, list, reads_itself
+import std/net/http/route with Route, RouteError, answered_by, chosen, limit, list, reads_itself
 import std/net/http/sending with Tls
+import std/time with Duration, duration
 
 extern "intrinsic" {
   /// Runs the function with the request, and gives its answer, or `None` if it went out in parts. A failure or
@@ -90,18 +88,22 @@ pub fn serve[E](
     tls,
     clients,
   }
+
   let proxies = proxies_of(proxies).map_err(fn(wrong) HttpError {
     url: address,
     problem: Other("`${wrong}` is no address and no range of addresses of a proxy"),
     repeatable: false,
   })?
+
   let _ = list(routes)
   let server = HttpServer.listen_at(address, settings)?
   defer HttpServer.stop_server(server)
   serve_on(server, routes, proxies)?
 }
 
-fn millis(time: Duration) -> u64 { time.to_millis().try_to_u64().unwrap_or(0) }
+fn millis(time: Duration) -> u64 {
+  time.to_millis().try_to_u64().unwrap_or(0)
+}
 
 /// For a program that tests a service with a network: runs `body` with the URL of the server that `serve` starts, such
 /// as `http://127.0.0.1:40123`, and stops it then. The server listens at a free port of this machine, whatever
@@ -141,9 +143,12 @@ fn at_a_free_port[E](
     HttpServer.listen_at(_, settings) => {
       let scheme = if settings.tls == None { "http" } else { "https" }
       let server = HttpServer.listen_at("127.0.0.1:0", settings)
-      if let Ok(server) = server { let _ = started.send_now("${scheme}://${server.address()}") }
+      if let Ok(server) = server {
+        let _ = started.send_now("${scheme}://${server.address()}")
+      }
       resume(server)
     }
+
     HttpServer.next_request(server) => resume(HttpServer.next_request(server))
     HttpServer.read_request(arrival, count) => resume(HttpServer.read_request(arrival, count))
     HttpServer.send_answer(arrival, response) => resume(HttpServer.send_answer(arrival, response))
@@ -253,7 +258,9 @@ pub(pkg) fn answer[E](
 
 /// The answer without its body to a request with `Head`, which says how long the body would be.
 fn for_method(request: Request, response: Response) -> Response {
-  if request.method != Head || response.body.is_empty() { return response }
+  if request.method != Head || response.body.is_empty() {
+    return response
+  }
   { response with body: [] }.with_header("content-length", "${response.body.len()}")
 }
 
@@ -276,6 +283,7 @@ fn refused(arrival: Arrival, request: Request, response: Response) -> Response d
       _ => break
     }
   }
+
   for_method(request, response)
 }
 
@@ -288,7 +296,9 @@ fn has_body(request: Request) -> Bool {
 }
 
 /// How many bytes a request says that its body has, or 0.
-fn told_length(request: Request) -> usize { length_of(request.headers).unwrap_or(0) }
+fn told_length(request: Request) -> usize {
+  length_of(request.headers).unwrap_or(0)
+}
 
 /// The body of a request, or `None` if it has more than `most` bytes.
 fn whole_body(
@@ -301,6 +311,7 @@ fn whole_body(
   let mut parts: List[Array[u8]] = []
   let mut left = most
   let mut part = HttpServer.read_request(arrival, 65536)?
+
   while !part.is_empty() {
     if part.len() > left { return None }
     left -= part.len()

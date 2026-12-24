@@ -1,9 +1,8 @@
 /// Requests that ask for an answer only if it is another one than theirs, or for a part of it.
 
-import std/clock with Time
 import std/net/http/headers with Header
-import std/net/http/inner/dates with date_of
 import std/net/http/request with Request
+import std/time with Time
 
 /// Whether the client has the answer with this `etag` already, or one that did not change since `changed`.
 pub(pkg) fn is_known(request: Request, tag: String, changed: Option[Time]) -> Bool {
@@ -16,10 +15,10 @@ pub(pkg) fn is_known(request: Request, tag: String, changed: Option[Time]) -> Bo
     return tags.any(fn(one) one.trim() == "*" || plain(one) == plain(tag))
   }
 
-  let since = request.header("if-modified-since").and_then(date_of)
+  let since = request.header("if-modified-since").and_then(fn(text) Time.parse_http_date(text).ok())
   match since.zip(changed) {
     // A date of HTTP has whole seconds.
-    Some((since, changed)) => changed.unix_millis() / 1000 <= since.unix_millis() / 1000
+    Some((since, changed)) => changed.to_unix_seconds() <= since.to_unix_seconds()
     None => false
   }
 }
@@ -37,22 +36,31 @@ pub(pkg) type Wanted =
 pub(pkg) fn wanted(request: Request, tag: String, size: u64) -> Wanted {
   let is_this = request.header("if-range").map(fn(tag_of_range) tag_of_range.trim() == tag)
   let text = request.header("range").and_then(fn(text) text.trim().strip_prefix("bytes="))
+
   let Some(text) = text.filter(fn(_) request.method == Get && is_this.unwrap_or(true)) else {
     return All
   }
+
   let Some((first, last)) = text.split_once("-") else { return All }
 
   match (number(first), number(last)) {
     // `-500` is the last 500 bytes.
     (None, Some(count)) if first.trim().is_empty() => {
-      if count == 0 || size == 0 { Outside } else { From(size - count.min(size), size - 1) }
+      if count == 0 || size == 0 {
+        Outside
+      } else {
+        From(size - count.min(size), size - 1)
+      }
     }
+
     (Some(first), None) if last.trim().is_empty() => {
       if first < size { From(first, size - 1) } else { Outside }
     }
+
     (Some(first), Some(last)) if first <= last => {
       if first < size { From(first, last.min(size - 1)) } else { Outside }
     }
+
     _ => All
   }
 }
@@ -68,6 +76,11 @@ fn number(text: String) -> Option[u64] {
 pub(pkg) fn of_no_body(headers: Array[Header]) -> Array[Header] {
   headers.filter(fn(header) {
     let name = header.name.to_lower()
-    !["content-length", "content-type", "content-encoding", "content-range"].contains(name)
+    ![
+      "content-length",
+      "content-type",
+      "content-encoding",
+      "content-range",
+    ].contains(name)
   })
 }

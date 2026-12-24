@@ -1,0 +1,85 @@
+//! A mistake says its line, its column, and its path, in the same way in every format.
+
+import std/encoding with Decode, DecodeError, Value
+import std/encoding/csv
+import std/encoding/json
+import std/encoding/toml
+import std/encoding/yaml
+
+type Service = { name: String, port: u16 } deriving (Eq, Debug, Codec)
+
+type Config = { services: Array[Service] } deriving (Eq, Debug, Codec)
+
+fn lines[T](read: Result[T, DecodeError]) -> Array[String] {
+  match read {
+    Ok(_) => []
+    Err(error) => error.mistakes.map(fn(mistake) "${mistake}")
+  }
+}
+
+fn as_config(read: Result[Config, DecodeError]) -> Array[String] {
+  lines(read)
+}
+
+test "every mistake at once, in the order of the text" {
+  assert(
+    as_config(
+      json.decode("{\"services\": [\n  {\"port\": \"x\", \"name\": 1},\n  {\"port\": 70000}\n]}"),
+    )
+      == [
+        "line 2, column 12: services[0].port: expected a whole number, found a string",
+        "line 2, column 25: services[0].name: expected a string, found a number",
+        "line 3, column 3: services[1].name: the field is missing",
+        "line 3, column 12: services[1].port: the number does not fit `u16`",
+      ],
+  )
+
+  assert(as_config(yaml.decode("services:\n  - port: x\n    name: 1\n  - port: 70000\n")) == [
+    "line 2, column 11: services[0].port: expected a whole number, found a string",
+    "line 3, column 11: services[0].name: expected a string, found a number",
+    "line 4, column 5: services[1].name: the field is missing",
+    "line 4, column 11: services[1].port: the number does not fit `u16`",
+  ])
+
+  assert(
+    as_config(toml.decode("[[services]]\nport = \"x\"\nname = 1\n\n[[services]]\nport = 70000\n"))
+      == [
+        "line 2, column 8: services[0].port: expected a whole number, found a string",
+        "line 3, column 8: services[0].name: expected a string, found a number",
+        "line 5, column 1: services[1].name: the field is missing",
+        "line 6, column 8: services[1].port: the number does not fit `u16`",
+      ],
+  )
+}
+
+test "a mistake as data" {
+  let read: Result[Config, DecodeError] =
+    json.decode("{\"services\": [{\"name\": \"a\", \"port\": -1}]}")
+  let error = read.err().expect("a mistake")
+  let mistake = error.mistakes[0]
+  assert(mistake.path == ["services", "0", "port"] && mistake.place() == "services[0].port")
+  assert(mistake.line == Some(1) && mistake.column == Some(37) && !mistake.by_check)
+}
+
+test "a value of the program has no lines" {
+  let value = Value.Object([("name", Text("a")), ("two words", Null)])
+  let read: Result[Service, DecodeError] = Service.decode(value)
+  assert(lines(read) == ["port: the field is missing"])
+  let words: Result[Map[String, i32], DecodeError] = Map.decode(Value.Object([("two words", Null)]))
+  assert(lines(words) == ["[\"two words\"]: expected a whole number, found null"])
+}
+
+test "a mistake in the form of the text is the only one" {
+  assert(
+    lines(json.parse("{\"a\": 1,}")) == ["line 1, column 9: expected the name of a field in `\"`"],
+  )
+  let config: Result[Config, DecodeError] = json.decode("{\"services\": [}")
+  assert(lines(config).len() == 1)
+}
+
+test "at most 50 mistakes" {
+  let many: Result[Array[i32], DecodeError] = json.decode("[${"true,".repeat(500)}true]")
+  assert(lines(many).len() == 50)
+  let rows: Result[Array[Service], DecodeError] = csv.decode("name,port\n${"a,b\n".repeat(500)}")
+  assert(lines(rows).len() == 50)
+}

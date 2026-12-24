@@ -21,17 +21,10 @@ const RANGE: &[(&[&str], &str)] = &[(
     &[
         "chunks",
         "enumerate",
-        "first",
-        "is_empty",
-        "last",
-        "len",
-        "max",
-        "min",
         "position",
         "skip",
         "sort",
         "sort_by",
-        "sum",
         "take",
         "to_list",
         "zip",
@@ -66,8 +59,17 @@ const TEXT: &[(&[&str], &str)] = &[
 
 /// Functions of numbers.
 const NUMBERS: &[(&[&str], &str)] = &[(
-    &["to_fixed", "round_to", "format", "to_precision"],
-    "a text with two decimal places is `value.with_places(2)`, for an `f64` or a `Decimal`",
+    &["with_places", "round_to", "format", "to_precision"],
+    "a text with two decimal places is `value.to_fixed(2)`, for an `f64` or a `Decimal`",
+)];
+
+/// Functions of moments.
+const TIME: &[(&[&str], &str)] = &[(
+    &[
+        "year", "month", "day", "weekday", "hour", "minute", "second", "date", "time",
+    ],
+    "what calendars and clocks show at a moment depends on the zone: `time.to_local(zone)` has a \
+     `date` and a `time`",
 )];
 
 /// What to write instead of a function `name` of the type `owner`, if another language has it.
@@ -78,6 +80,8 @@ pub(super) fn advice(owner: &str, name: &str) -> Option<&'static str> {
         &[ITEMS]
     } else if owner.starts_with("Array") {
         &[ITEMS, NEW_ARRAYS]
+    } else if owner == "Time" {
+        &[TIME]
     } else if owner == "Range" {
         &[RANGE]
     } else if Primitive::named(owner).is_some_and(Primitive::is_number) {

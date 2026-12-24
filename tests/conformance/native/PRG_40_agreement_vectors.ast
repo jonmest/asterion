@@ -1,9 +1,9 @@
 //! Agreeing on a secret, with rows of Project Wycheproof: the kind, the private key, the public key
 //! of the other side, and the secret, or `none`.
 
-import std/crypto with from_hex
 import std/crypto/agreement
 import std/crypto/keys with Kind
+import std/encoding/hex
 
 test "two keys have the secret in common that Project Wycheproof says" {
   for row in rows() {
@@ -31,7 +31,7 @@ fn bytes(field: String) -> Array[u8] {
   if field == "-" {
     []
   } else {
-    from_hex(field).expect("a field is not hexadecimal: ${field}")
+    hex.decode(field).expect("a field is not hexadecimal: ${field}")
   }
 }
 

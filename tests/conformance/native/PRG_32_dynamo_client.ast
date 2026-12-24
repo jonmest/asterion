@@ -2,10 +2,10 @@
 
 import std/async with Async
 import std/aws
-import std/clock with Clock, Duration, Time
 import std/dynamo with Attribute, Dynamo, DynamoError, Options, expr, key
 import std/net/http with HttpError, HttpProblem, Request
 import std/random with Random
+import std/time with Clock, Duration, Time, Zone
 
 /// What the server does with a request.
 type Reply =
@@ -61,7 +61,8 @@ fn against[T](
       resume(Time.from_unix_millis(time))
     }
 
-    Clock.elapsed_nanos() => resume(0)
+    Clock.elapsed() => resume(Duration.zero())
+    Clock.zone() => resume(Ok(Zone.utc()))
     Random.bytes(count) => resume("0".repeat(count).to_bytes())
     return value => (value, asked)
   }
@@ -213,6 +214,20 @@ test "a transaction has a token, and says which condition was not true" {
   assert(asked[0].1.contains("{\"ConditionCheck\":{\"TableName\":\"users\""))
 }
 
+// [PRG-152]
+test "a transaction that may have been done stays so, whatever the later answers say" {
+  let transact = fn() dynamo.transact_write([dynamo.delete("links", key("code", "a"))])?
+  let busy = failure("ThrottlingException")
+  let can_retry = fn(first: Array[Reply], then: Reply) {
+    let (answer, asked) = against(first.concat((0..1000).map(fn(_) then)), transact)
+    assert(asked.len() > 10)
+    answer.map_err(fn(error) (error.can_retry(), error.is_temporary()))
+  }
+  assert(can_retry([], busy) == Err((true, true)))
+  assert(can_retry([Says(500, "{}")], busy) == Err((false, true)))
+  assert(can_retry([busy], failure("TransactionInProgressException")) == Err((false, true)))
+}
+
 test "what a batch did not do is sent again, and the items come in the order of their keys" {
   let left = "{\"Responses\":{\"links\":[{\"code\":{\"N\":\"2\"}}]},\"UnprocessedKeys\":{\"links\":{\"Keys\":[{\"code\":{\"N\":\"1\"}}]}}}"
   let rest = "{\"Responses\":{\"links\":[{\"code\":{\"N\":\"1\"}}]},\"UnprocessedKeys\":{}}"
@@ -235,7 +250,7 @@ test "what a batch did not do is sent again, and the items come in the order of 
   let mut keys: Array[i32] = []
 
   while keys.len() < 30 {
-    keys = keys.push(keys.len().try_to_i32().unwrap_or(0))
+    keys = keys.push(keys.len().to_i32())
   }
 
   let (answer, asked) = against([Says(200, left), Says(200, "{}"), Says(200, "{}")]) {

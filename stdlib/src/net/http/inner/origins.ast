@@ -9,8 +9,12 @@ import std/net/urls with Url
 pub(pkg) fn is_from_another_site(request: Request, origins: Array[String]) -> Bool {
   if let Some(origin) = request.header("origin") {
     let origin = origin.trim().to_lower()
-    if origins.any(fn(allowed) allowed.trim().to_lower() == origin) { return false }
-    if !is_own(origin, request.header("host").unwrap_or("")) { return true }
+    if origins.any(fn(allowed) allowed.trim().to_lower() == origin) {
+      return false
+    }
+    if !is_own(origin, request.header("host").unwrap_or("")) {
+      return true
+    }
   }
 
   match request.header("sec-fetch-site") {

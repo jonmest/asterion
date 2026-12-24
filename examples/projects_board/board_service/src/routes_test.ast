@@ -1,12 +1,12 @@
 /// Tests of the rules of the board, with the calls that a page sends and what is stored in memory.
 
 import std/async with Async
-import std/clock with Clock, from_unix_millis
 import std/crypto with Key
 import std/net/http with Http, HttpError, HttpStream, Request, Response
 import std/random with Random
 import std/remote with Problem
 import std/session
+import std/time with Clock, Duration, Time, Zone
 
 import board_api with Board, Name, Password, Title
 import elsewhere
@@ -31,13 +31,15 @@ fn board[T](
 
       whole {
         handle body()? {
-          Clock.now() => resume(from_unix_millis(1000))
-          Clock.elapsed_nanos() => resume(0)
+          Clock.now() => resume(Time.from_unix_millis(1000))
+          Clock.elapsed() => resume(Duration.zero())
+          Clock.zone() => resume(Ok(Zone.utc()))
+
           Random.bytes(length) => {
             let mut bytes: Array[u8] = []
             while bytes.len() < length {
               count = (count + 1) % 251
-              bytes = bytes.push(count.try_to_u8().unwrap_or(0))
+              bytes = bytes.push(count.to_u8())
             }
             resume(bytes)
           }

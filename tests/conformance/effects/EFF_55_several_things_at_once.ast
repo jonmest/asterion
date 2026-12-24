@@ -1,14 +1,14 @@
 // `async.map`, `async.both`, and `async.first`.
 
 import std/async with Async
-import std/clock with Clock, Duration
+import std/time with Clock, Duration
 
 fn after[T](millis: i64, value: T) -> T does Async {
   Async.sleep(Duration.millis(millis))
   value
 }
 
-fn millis() -> i64 does Clock { Clock.elapsed_nanos() / 1000000 }
+fn millis() -> i64 does Clock { Clock.elapsed().to_millis() }
 
 test "both give results of different types, and take as long as the longer one" {
   let (both, took) = async.simulate {

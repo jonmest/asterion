@@ -17,9 +17,9 @@ const MANIFEST: &str = "[workspace]\npackages = [\"shared\", \"page\", \"service
 
 const SERVICE: &str = r#"import shared
 import std/async with Async
-import std/clock with Duration
 import std/env with Env
 import std/net/http with HttpServer, HttpStream, Request, Response, Route
+import std/time with Duration
 
 fn endless(count: i64) -> i64 { 1 + endless(count + 1) }
 

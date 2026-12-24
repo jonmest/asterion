@@ -5,10 +5,12 @@ use crate::built_in::compress::CompressOperation;
 use crate::built_in::crypto::CryptoOperation;
 use crate::built_in::grpc::GrpcOperation;
 use crate::built_in::http::HttpOperation;
+use crate::built_in::numbers::{CountOperation, NumberOperation};
 use crate::built_in::operations::{
     AsyncOperation, BitOperation, FloatOperation, RegexOperation, TextOperation, WrappingOperation,
 };
 use crate::built_in::sqlite::SqliteOperation;
+use crate::built_in::zones::ZoneOperation;
 use crate::ty::{Float, Integer, Number};
 
 /// A function that every target has itself.
@@ -20,12 +22,10 @@ pub enum BuiltIn {
     QuoteCharacter,
     /// Writes a line to the standard error, for `echo` (PRG-77).
     WriteNote,
-    /// A value of `Json` of `std/json` as text without spaces, written into one buffer (TYP-26).
+    /// A value of `Value` of `std/encoding` as text without spaces, written into one buffer (TYP-26).
     JsonText,
-    /// Whether the database of time zones has a name (PRG-58).
-    ZoneIsKnown,
-    /// The seconds that a time zone is ahead of UTC at a moment, as an `i64` (PRG-58).
-    ZoneOffset,
+    /// A question to the database of time zones.
+    Zone(ZoneOperation),
     /// The seed of the inputs that tests make up, as a `u64` (MOD-25).
     TestSeed,
     /// An operation of a cell of `std/core/cell`.
@@ -68,24 +68,27 @@ pub enum BuiltIn {
     /// Whether text is a number with an optional `-`, digits, and optionally a `.` with more
     /// digits and an exponent (TYP-53).
     IsDecimalNumber,
-    /// The floating-point number that is nearest to the number in such a text.
-    ReadFloat(Float),
     /// Whether the number in such a text fits a type.
     Fits(Integer),
-    /// The number in such a text, which fits the type.
-    Read(Integer),
+    /// Reads a number in a text, whose form the code has checked. For a whole number, that it fits
+    /// as well; one with a fraction is the nearest of its type, or infinite.
+    Read(Number),
     /// Converts a number to another type. If no number of that type is equal, the result is the
     /// nearest one, rounded only once. Not for types that the number may not fit.
     Convert(Number, Number),
-    /// Drops the fraction of a number and converts it to another type, or gives `None` if it does
-    /// not fit.
-    TryConvert(Number, Number),
+    /// Drops the fraction of a number and gives it as another type for whole numbers, which it fits:
+    /// the code before has found that out.
+    Narrow(Number, Integer),
     /// Arithmetic on a whole number that goes around at the ends of its type.
     Wrapping(WrappingOperation, Integer),
     /// An operation on the bits of a whole number.
     Bits(BitOperation, Integer),
+    /// How many bits of a whole number are of some kind, as a `usize`.
+    Count(CountOperation, Integer),
     /// A function of a floating-point number type.
     Float(FloatOperation, Float),
+    /// What a function of a trait for numbers does with `Self`, which only a copy of it knows.
+    OfNumber(NumberOperation),
     /// How many elements an array has, as a `usize`.
     ArrayLength,
     /// The element of an array at a position. Panics if there is none (EXP-42).
@@ -156,7 +159,7 @@ impl BuiltIn {
     /// The conversions from a type to each other type.
     fn conversions(from: Number) -> impl Iterator<Item = Self> {
         let others = Number::ALL.into_iter().filter(move |to| *to != from);
-        others.flat_map(move |to| [Self::Convert(from, to), Self::TryConvert(from, to)])
+        others.map(move |to| Self::Convert(from, to))
     }
 
     /// The wrapping operations for a type.
@@ -184,7 +187,7 @@ impl BuiltIn {
     #[must_use]
     pub fn named(name: &str) -> Option<Self> {
         let of_types = Integer::ALL.into_iter();
-        let of_types = of_types.flat_map(|ty| [Self::Fits(ty), Self::Read(ty)]);
+        let of_types = of_types.flat_map(|ty| [Self::Fits(ty), Self::Read(Number::Integer(ty))]);
         let conversions = Number::ALL.into_iter().flat_map(Self::conversions);
         let wrapping = Integer::ALL.into_iter().flat_map(Self::wrapping);
         let bits = Integer::ALL.into_iter().flat_map(Self::bits);
@@ -194,8 +197,6 @@ impl BuiltIn {
             Self::QuoteCharacter,
             Self::WriteNote,
             Self::JsonText,
-            Self::ZoneIsKnown,
-            Self::ZoneOffset,
             Self::TestSeed,
             Self::CharCode,
             Self::CharFromCode,
@@ -207,8 +208,8 @@ impl BuiltIn {
             Self::FromBytes,
             Self::IsWholeNumber,
             Self::IsDecimalNumber,
-            Self::ReadFloat(Float::F32),
-            Self::ReadFloat(Float::F64),
+            Self::Read(Number::Float(Float::F32)),
+            Self::Read(Number::Float(Float::F64)),
             Self::ArrayLength,
             Self::ArrayElement,
             Self::ArrayWith,
@@ -224,6 +225,7 @@ impl BuiltIn {
             Self::CatchPanic,
         ]
         .into_iter()
+        .chain(ZoneOperation::ALL.into_iter().map(Self::Zone))
         .chain(TextOperation::ALL.into_iter().map(Self::Text))
         .chain(CryptoOperation::ALL.into_iter().map(Self::Crypto))
         .chain(RegexOperation::ALL.into_iter().map(Self::Regex))
@@ -237,7 +239,8 @@ impl BuiltIn {
         .chain(conversions)
         .chain(wrapping)
         .chain(bits)
-        .chain(floats);
+        .chain(floats)
+        .chain(NumberOperation::all().map(Self::OfNumber));
         all.find(|function| function.name() == name)
     }
 
@@ -249,8 +252,7 @@ impl BuiltIn {
             Self::QuoteCharacter => "quote_character".to_owned(),
             Self::WriteNote => "write_note".to_owned(),
             Self::JsonText => "json_text".to_owned(),
-            Self::ZoneIsKnown => "zone_is_known".to_owned(),
-            Self::ZoneOffset => "zone_offset".to_owned(),
+            Self::Zone(operation) => operation.name().to_owned(),
             Self::TestSeed => "test_seed".to_owned(),
             Self::Cell(operation) => operation.name().to_owned(),
             Self::Reached => "reached".to_owned(),
@@ -271,7 +273,6 @@ impl BuiltIn {
             Self::Text(operation) => operation.name().to_owned(),
             Self::IsWholeNumber => "is_whole_number".to_owned(),
             Self::IsDecimalNumber => "is_decimal_number".to_owned(),
-            Self::ReadFloat(ty) => format!("read_{}", ty.name()),
             Self::ArrayLength => "array_length".to_owned(),
             Self::ArrayElement => "array_element".to_owned(),
             Self::ArrayWith => "array_with".to_owned(),
@@ -298,10 +299,12 @@ impl BuiltIn {
             Self::Fits(ty) => format!("fits_{}", ty.name()),
             Self::Read(ty) => format!("read_{}", ty.name()),
             Self::Convert(from, to) => name_of_two("convert", from, to),
-            Self::TryConvert(from, to) => name_of_two("try_convert", from, to),
+            Self::Narrow(from, to) => name_of_two("narrow", from, Number::Integer(to)),
             Self::Wrapping(kind, ty) => format!("wrapping_{}_{}", kind.name(), ty.name()),
-            Self::Bits(operation, ty) => format!("{}_{}", operation.name(), ty.name()),
-            Self::Float(operation, ty) => format!("{}_{}", operation.name(), ty.name()),
+            Self::Bits(kind, ty) => format!("{}_{}", kind.name(), ty.name()),
+            Self::Count(kind, ty) => format!("{}_{}", kind.name(), ty.name()),
+            Self::Float(kind, ty) => format!("{}_{}", kind.name(), ty.name()),
+            Self::OfNumber(operation) => operation.name(),
         }
     }
 

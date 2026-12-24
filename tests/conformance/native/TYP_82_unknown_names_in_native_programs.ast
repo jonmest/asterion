@@ -6,7 +6,6 @@ import std/database/types with Value
 import std/dynamo with DynamoError
 import std/env with Env, EnvError
 import std/settings with SettingsError
-import std/zone
 
 type Status as "snake_case" =
   | Open
@@ -34,7 +33,6 @@ fn config(text: String, variables: Array[(String, String)]) -> Result[Config, St
       resume(found.map(fn(variable) variable.1).ok_or(EnvError.Missing(name)))
     }
     Env.args() => resume([])
-    Env.zone() => resume(Ok(zone.utc()))
   }
 
   read.map_err(fn(error) "${error}")

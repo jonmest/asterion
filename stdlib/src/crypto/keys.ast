@@ -1,7 +1,7 @@
 /// Pairs of keys for `std/crypto/signature`, `std/crypto/agreement`, and `std/crypto/token`: making
 /// them, and reading and writing them as PEM, as DER, or as plain bytes.
 
-import std/crypto with base64, from_base64
+import std/encoding/base64
 import std/random with Random
 
 extern "intrinsic" {
@@ -180,7 +180,7 @@ fn block(text: local String, label: local String) -> Option[Array[u8]] {
         }
       }
     } else if line == "-----END ${inside}-----" {
-      return from_base64(lines.join("")).map(fn(der) crypto_hide(der))
+      return base64.decode(lines.join("")).map(fn(der) crypto_hide(der))
     } else {
       lines = lines.push(line)
     }
@@ -194,7 +194,7 @@ fn pem(label: local String, der: local Array[u8]) -> String {
   let mut lines = ["-----BEGIN ${label}-----"]
   let mut rest = der.skip(0)
   while rest.len() > 0 {
-    lines = lines.push(base64(rest.take(48)))
+    lines = lines.push(base64.encode(rest.take(48)))
     rest = rest.skip(48)
   }
   "${lines.join("\n")}\n-----END ${label}-----\n"
@@ -363,7 +363,7 @@ fn length_after(length: usize) -> usize {
 /// A piece of DER with this tag and content.
 fn item(tag: u8, content: local Array[u8]) -> Array[u8] {
   let length = content.len()
-  let low = fn(value: usize) (value % 256).try_to_u8().unwrap_or(0)
+  let low = fn(value: usize) (value % 256).to_u8()
   let start = match length_after(length) {
     0 => [tag, low(length)]
     1 => [tag, 129, low(length)]

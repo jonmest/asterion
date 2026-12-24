@@ -449,7 +449,7 @@ fn native_types_8_of_8_do_what_javascript_does() {
 /// Changes arrays 200,000 times each in variables that a closure or a clause of a handler shares,
 /// and prints whether that took less than 10 seconds. Copying the array for each change takes
 /// minutes.
-const SHARED: &str = "import std/clock with Clock, Duration
+const SHARED: &str = "import std/time with Clock, Duration
 
 effect Emit {
   fn item(n: usize) -> Unit

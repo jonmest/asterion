@@ -3,8 +3,8 @@
 /// `cargo xtask codegen` makes its first part from the `.proto` files in
 /// `compiler/crates/asterion-proto/protos/`.
 
-import std/clock with Time
 import std/proto
+import std/time as clocks with Time
 
 /// Any message, with the name of its type. `known.any` makes one, and `unpacked` reads it.
 pub type Any = {
@@ -16,7 +16,7 @@ pub type Any = {
   unknown: proto.Unknown,
 } deriving (Eq, Debug)
 
-/// A length of time, also one below zero. `span` makes a `Duration` of `std/clock` from it, and `known.duration` goes back.
+/// A length of time, also one below zero. `span` makes a `Duration` of `std/time` from it, and `known.duration` goes back.
 pub type Duration = {
   seconds: i64,
   /// The billionths of a second, with the same sign as the seconds.
@@ -77,7 +77,7 @@ pub type NullValue =
   | Other(i32)
   deriving (Eq, Debug)
 
-/// A moment. `time` makes a `Time` of `std/clock` from it, and `known.timestamp` goes back.
+/// A moment. `time` makes a `Time` of `std/time` from it, and `known.timestamp` goes back.
 pub type Timestamp = {
   /// The seconds since the start of 1970 in UTC.
   seconds: i64,
@@ -643,36 +643,41 @@ pub let wrappers_file: proto.File = proto.file(
 
 // From here on, a person wrote this module.
 
-/// The moment as a `Time`, which has no less than thousandths of a second.
+/// The moment as a `Time`, which has microseconds and no less.
 pub fn time(timestamp: local Timestamp) -> Time {
-  let nanos = timestamp.nanos / 1000000
-  Time.from_unix_millis(timestamp.seconds.saturating_mul(1000).saturating_add(nanos.to_i64()))
+  let (seconds, micros) = (timestamp.seconds, (timestamp.nanos / 1000).to_i64())
+  // The first moment that a `Time` holds is within a second, so that one is counted from its end.
+  Time.from_unix_micros(if seconds < 0 {
+    (seconds + 1).saturating_mul(1000000).saturating_add(micros - 1000000)
+  } else {
+    seconds.saturating_mul(1000000).saturating_add(micros)
+  })
 }
 
 /// A `Time` as a message.
 pub fn timestamp(time: local Time) -> Timestamp {
-  let millis = time.unix_millis()
-  let rest = millis % 1000
-  let rest = if rest < 0 { rest + 1000 } else { rest }
+  // The start of its second can be before the first moment that a `Time` holds.
+  let of_second = time.to_unix_micros().modulo(1000000)
   { Timestamp.empty() with
-    seconds: (millis - rest) / 1000,
-    nanos: (rest * 1000000).try_to_i32().unwrap_or(0),
+    seconds: time.to_unix_seconds(),
+    nanos: (of_second * 1000).to_i32(),
   }
 }
 
-/// The length of time as a `Duration` of `std/clock`, which has thousandths of a second and nothing
-/// below zero.
-pub fn span(duration: local Duration) -> clock.Duration {
-  let millis = (duration.nanos / 1000000).to_i64()
-  clock.millis(duration.seconds.saturating_mul(1000).saturating_add(millis).max(0))
+/// The length of time as a `Duration` of `std/time`, which has microseconds, or `None` for one below
+/// zero, which that type does not have.
+pub fn span(duration: local Duration) -> Option[clocks.Duration] {
+  if duration.seconds < 0 || duration.nanos < 0 { return None }
+  let micros = (duration.nanos / 1000).to_i64()
+  Some(clocks.Duration.micros(duration.seconds.saturating_mul(1000000).saturating_add(micros)))
 }
 
-/// A `Duration` of `std/clock` as a message.
-pub fn duration(span: local clock.Duration) -> Duration {
-  let millis = span.to_millis()
+/// A `Duration` of `std/time` as a message.
+pub fn duration(span: local clocks.Duration) -> Duration {
+  let micros = span.to_micros()
   { Duration.empty() with
-    seconds: millis / 1000,
-    nanos: (millis % 1000 * 1000000).try_to_i32().unwrap_or(0),
+    seconds: micros / 1000000,
+    nanos: (micros % 1000000 * 1000).to_i32(),
   }
 }
 

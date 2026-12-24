@@ -1,7 +1,7 @@
 /// Notes in a database, and how they are found.
 
-import std/clock with Clock, Time
 import std/database with Database, DatabaseError, Migration, sql
+import std/time with Clock, Time
 
 /// A note.
 pub type Note = {

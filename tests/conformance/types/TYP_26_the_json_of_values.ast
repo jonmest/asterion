@@ -1,9 +1,10 @@
-import std/decimal with Decimal
-import std/json with Decode, Encode
+import std/core/decimal with Decimal
+import std/encoding with Decode, Encode
+import std/encoding/json
 import std/map with Map
 import std/set with Set
 
-fn text[T: Encode](value: T) -> String { json.encode_text(value) }
+fn text[T: Encode](value: T) -> String { json.encode(value) }
 
 fn half() -> Decimal {
   match Decimal.parse("0.5") {
@@ -13,7 +14,7 @@ fn half() -> Decimal {
 }
 
 fn back[T: Decode](text: String) -> Result[T, String] {
-  match json.decode_text(text) {
+  match json.decode(text) {
     Ok(value) => Ok(value)
     Err(error) => Err("${error}")
   }
@@ -21,8 +22,8 @@ fn back[T: Decode](text: String) -> Result[T, String] {
 
 test "numbers" {
   assert(text(12) == "12" && text(-7i8) == "-7" && text(255u8) == "255" && text(9usize) == "9")
-  assert(text(9_007_199_254_740_993i64) == "\"9007199254740993\"" && text(7u64) == "\"7\"")
-  assert(text(1.5) == "1.5" && text(2.0) == "2" && text(0.5f32) == "0.5")
+  assert(text(9_007_199_254_740_993i64) == "9007199254740993" && text(7u64) == "7")
+  assert(text(1.5) == "1.5" && text(2.0) == "2.0" && text(0.5f32) == "0.5")
   assert(text(0.0 / 0.0) == "\"NaN\"" && text(1.0 / 0.0) == "\"Infinity\"")
   assert(text(-1.0 / 0.0) == "\"-Infinity\"")
   assert(back("12") == Ok(12) && back("-7") == Ok(-7i8) && back("\"7\"") == Ok(7u64))
@@ -33,10 +34,10 @@ test "numbers" {
   )
 
   let small: Result[u8, String] = back("256")
-  assert(small == Err("the number does not fit `u8`"))
+  assert(small == Err("line 1, column 1: the number does not fit `u8`"))
 
   let whole: Result[i32, String] = back("1.5")
-  assert(whole == Err("expected a whole number, found a number"))
+  assert(whole == Err("line 1, column 1: expected a whole number, found one with a fraction"))
 
   let plain: Result[i64, String] = back("7")
   assert(plain == Ok(7))
@@ -54,10 +55,12 @@ test "text, truth, and nothing" {
   assert(back("null") == Ok(()))
 
   let character: Result[Char, String] = back("\"xy\"")
-  assert(character == Err("expected a string with one character, found a string"))
+  assert(
+    character == Err("line 1, column 1: expected a string with one character, found one with 2"),
+  )
 
   let decimal: Result[Decimal, String] = back("\"12.50\"")
-  assert(decimal == Ok(Decimal.from(25) * half()) && text(half()) == "\"0.5\"")
+  assert(decimal == Ok(Decimal.new(25) * half()) && text(half()) == "\"0.5\"")
 }
 
 test "collections" {
@@ -78,10 +81,10 @@ test "collections" {
   assert(back("[1, 2, 3]") == Ok(numbers) && back("[1,\"a\"]") == Ok((1, "a")))
 
   let wrong: Result[Array[i32], String] = back("[1, 2, true]")
-  assert(wrong == Err("[2]: expected a whole number, found true or false"))
+  assert(wrong == Err("line 1, column 8: [2]: expected a whole number, found true or false"))
 
   let nested: Result[Array[Array[i32]], String] = back("[[1], [2, null]]")
-  assert(nested == Err("[1][1]: expected a whole number, found null"))
+  assert(nested == Err("line 1, column 11: [1][1]: expected a whole number, found null"))
 }
 
 test "a map is an object if its keys are strings" {
@@ -101,7 +104,7 @@ test "a map is an object if its keys are strings" {
   assert(numbers == Ok(by_number))
 
   let wrong: Result[Map[String, i32], String] = back("{\"a\":1,\"b\":true}")
-  assert(wrong == Err("b: expected a whole number, found true or false"))
+  assert(wrong == Err("line 1, column 12: b: expected a whole number, found true or false"))
 }
 
 test "an optional value" {

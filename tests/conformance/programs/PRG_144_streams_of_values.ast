@@ -1,0 +1,158 @@
+//! Many values, one after the other, from parts that end anywhere.
+
+import std/console
+import std/core/stream with Stream
+import std/encoding with DecodeError, Value
+import std/encoding/csv
+import std/encoding/json
+
+type Visit = { page: String, seconds: Option[i32] } deriving (Eq, Debug, Codec)
+
+fn visits() -> Array[Visit] {
+  [
+    Visit { page: "é😀 \"tea\"", seconds: Some(3) },
+    Visit { page: "a\nb,[{", seconds: None },
+    Visit { page: "", seconds: Some(-1) },
+  ]
+}
+
+fn all[T](values: Stream[T, Fail[DecodeError]]) -> Array[T] does Fail[DecodeError] {
+  values.to_array()?.unwrap_or([])
+}
+
+/// The values, or the mistake after those before it.
+fn read[T](values: Stream[T, Fail[DecodeError]]) -> (usize, String) {
+  let mut count: usize = 0
+  let done: Result[Unit, DecodeError] = attempt { for _ in values? { count += 1 } }
+  (count, done.map_err(fn(error) "${error}").err().unwrap_or("done"))
+}
+
+fn parts(text: String, size: usize) -> Stream[Array[u8], ()] {
+  Stream.from_items(text.to_bytes().chunks(size))
+}
+
+test "values with space between them, a list of them, and rows, in parts of every size" {
+  let one = visits().map(fn(visit) json.encode(visit)).join("\n")
+  let list = " [${visits().map(fn(visit) json.encode(visit, indent: 2)).join(" ,\n")} ] "
+  let rows = "\u{feff}${csv.encode(visits())}"
+  for size in 1..40 {
+    assert(all(json.decode_stream(parts(one, size)))? == visits())
+    assert(all(json.decode_stream(parts(list, size), in_list: true))? == visits())
+    assert(all(csv.decode_stream(parts(rows, size)))? == visits())
+  }
+}
+
+test "what is written can be read, and is the same as at once" {
+  let written = fn(parts: Stream[Array[u8], ()]) {
+    String.from_bytes(parts.to_array().unwrap_or([]).flatten()).expect("text")
+  }
+  let lines = written(json.encode_stream(Stream.from_items(visits())))
+  assert(lines == visits().map(fn(visit) "${json.encode(visit)}\n").join(""))
+  assert(written(csv.encode_stream(Stream.from_items(visits()))) == csv.encode(visits()))
+}
+
+test "a mistake has the line in the whole text, and ends the stream" {
+  let numbers = fn(text: String, size: usize, in_list: Bool) {
+    let values: Stream[i32, Fail[DecodeError]] = json.decode_stream(parts(text, size), in_list:)
+    read(values)
+  }
+
+  for size in 1..12 {
+    assert(numbers("1\n2\n\n x\n4", size, false) == (2, "line 4, column 2: this is not a value"))
+    assert(
+      numbers("1\n2\ntrue\n4", size, false)
+        == (2, "line 3, column 1: expected a whole number, found true or false"),
+    )
+
+    assert(numbers("[1,\n2", size, true).0 <= 2)
+    assert(numbers("[1,\n2", size, true).1.starts_with("line 2, column 2: "))
+    assert(numbers("[1, 2] 3", size, true).0 == 2)
+    assert(numbers("[1, 2] 3", size, true).1.starts_with("line 1, column 8: "))
+    assert(numbers("", size, false) == (0, "done"))
+    assert(numbers(" [ ] ", size, true) == (0, "done"))
+  }
+}
+
+test "bytes that are no text, and a value that is too large" {
+  let bytes: Stream[Array[u8], ()] = Stream.from_items([[49, 10], [255, 10]])
+  let values: Stream[i32, Fail[DecodeError]] = json.decode_stream(bytes)
+  let (count, problem) = read(values)
+  assert(count <= 1 && problem.contains("UTF-8"))
+
+  let large = "1 \"${"a".repeat(5000)}\""
+  let texts: Stream[Value, Fail[DecodeError]] =
+    json.decode_stream(parts(large, 100), most_bytes: 1000)
+  let (count, problem) = read(texts)
+  assert(count == 1 && problem.contains("1000 bytes"))
+}
+
+test "nothing between two values is left out" {
+  let texts = fn(text: String, size: usize, in_list: Bool) {
+    let values: Stream[Value, Fail[DecodeError]] = json.decode_stream(parts(text, size), in_list:)
+    read(values)
+  }
+
+  for size in 1..12 {
+    let space = "expected a new line or a space after a value"
+    assert(texts("1{\"a\": 2}\n3", size, false) == (1, "line 1, column 2: ${space}"))
+    assert(texts("truefalse", size, false) == (1, "line 1, column 5: ${space}"))
+    assert(texts("\"a\"\"b\"", size, false) == (1, "line 1, column 4: ${space}"))
+    assert(texts("[1x, 2]", size, true) == (1, "line 1, column 3: expected `,` or `]`"))
+    assert(texts("[1 2]", size, true) == (1, "line 1, column 4: expected `,` or `]`"))
+    assert(texts("[1,]", size, true) == (1, "line 1, column 4: this is not a value"))
+  }
+}
+
+/// Parts that note when they are asked for.
+fn noted(texts: Array[String]) -> Stream[Array[u8], Console] {
+  Stream.unfold(
+    0,
+    fn(at: usize) {
+      print_line("part ${at}")
+      texts.get(at).map(fn(text) (text.to_bytes(), at + 1))
+    },
+    fn(_) (),
+  )
+}
+
+test "a value comes as soon as its end is there, so a program can answer it" {
+  let (_, told) = console.collected {
+    let texts = ["{\"a long name\":", "1}\n", "[\"\\", "\"]\"", "]", "\n5", "6 "]
+    for value in json.decode_stream(noted(texts))? {
+      let value: Value = value
+      print_line(json.encode(value))
+    }
+  }?
+
+  assert(
+    told.output
+      == """
+        part 0
+        part 1
+        {"a long name":1}
+        part 2
+        part 3
+        part 4
+        ["\"]"]
+        part 5
+        part 6
+        56
+        part 7
+
+        """,
+  )
+
+  let (_, told) = console.collected {
+    for row in csv.parse_stream(noted(["a,b\n1,\"x\"", "\"y\"", "\n2,", "3\n"]))? {
+      print_line("${row.line()} ${row.values().join("|")}")
+    }
+  }?
+
+  assert(told.output == "part 0\npart 1\npart 2\n2 1|x\"y\npart 3\n3 2|3\npart 4\n")
+}
+
+test "empty lines take no memory" {
+  let lines = Stream.from_items((0..5000).to_array()).map(fn(_: i32) "\n".to_bytes())
+  let values: Stream[Value, Fail[DecodeError]] = json.decode_stream(lines, most_bytes: 100)
+  assert(read(values) == (0, "done"))
+}

@@ -22,51 +22,31 @@ mod generated;
 
 pub(crate) const PRELUDE: &str = include_str!("../../../../../stdlib/src/prelude.ast");
 
-/// The modules of the library that the programs of the tests use, beyond those of the folders `core` and
-/// `async`.
-const MODULES: [&str; 33] = [
+/// The folders of the library that every program of a test gets.
+const FOLDERS: [&str; 4] = ["std/core/", "std/async/", "std/encoding", "std/time/"];
+
+/// The modules of the library that the programs of the tests use, beyond those of these `FOLDERS`.
+const MODULES: [&str; 17] = [
     "std/array",
     "std/char",
-    "std/clock",
     "std/console",
-    "std/date",
-    "std/date_time",
     "std/debug",
-    "std/decimal",
-    "std/duration",
-    "std/f32",
-    "std/f64",
     "std/html",
-    "std/i16",
-    "std/i32",
-    "std/i64",
-    "std/i8",
-    "std/json",
     "std/list",
     "std/map",
-    "std/number",
     "std/option",
     "std/random",
     "std/result",
     "std/set",
     "std/string",
     "std/testing",
-    "std/time_of_day",
-    "std/u16",
-    "std/u32",
-    "std/u64",
-    "std/u8",
-    "std/usize",
     "std/uuid",
 ];
 
 /// The files of the library that every program of a test gets.
 fn files() -> impl Iterator<Item = &'static (&'static str, &'static str)> {
     let files = generated::FILES.iter();
-    let is_in_folder = |path: &str| {
-        let folders = ["std/core/", "std/async/"];
-        folders.iter().any(|folder| path.starts_with(folder))
-    };
+    let is_in_folder = |path: &str| FOLDERS.iter().any(|folder| path.starts_with(folder));
     files.filter(move |(path, _)| is_in_folder(path) || MODULES.contains(path))
 }
 

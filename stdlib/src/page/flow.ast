@@ -12,10 +12,10 @@
 /// beginning each time.
 
 import std/async with Async, Channel
-import std/clock with Clock
 import std/net/http with Http, HttpError, Request, Response
 import std/net/http/sending with exchange, usual_ways
 import std/random with Random
+import std/time with Clock
 
 /// What a flow may do: change the state of the page, and send a request and wait for its answer.
 pub effect Flow[S] {

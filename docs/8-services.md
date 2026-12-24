@@ -92,7 +92,7 @@ A failure of your own needs one line, which says that another try does not help,
 
 <!-- with
 import std/async with Async
-import std/clock with Clock
+import std/time with Clock
 import std/http with Refusal, Request, Response
 -->
 ```ml
@@ -112,7 +112,7 @@ The program makes `logins` once where it starts, with `Rate.new(most: 5, each: D
 
 <!-- with
 import std/async with Async
-import std/clock with Clock, Duration
+import std/time with Clock, Duration
 import std/http with Http, HttpError
 import std/http/client with Client
 type Book = { id: u32, title: String } deriving (Codec)
@@ -169,7 +169,7 @@ fn routes() -> Array[Route[Orders]] {
 
 ```json
 {"title":"Unprocessable Content","status":422,"detail":"the body does not fit","mistakes":[
-  {"at":["item"],"problem":"the field `item` is missing"},
+  {"at":["item"],"problem":"the field is missing"},
   {"at":["count"],"problem":"expected a whole number, found a string"}]}
 ```
 
@@ -445,7 +445,7 @@ A failure of PostgreSQL says whether something was kept: nothing after `NotConne
 `std/redis` keeps values in Redis or Valkey, which all machines of a service can ask: who is signed in, what was looked up a moment ago, what is waiting to be done.
 
 ```ml
-import std/clock with Duration
+import std/time with Duration
 import std/env with Env
 import std/redis with Redis, RedisError, cmd
 import std/redis/scores
@@ -459,7 +459,7 @@ fn welcome(session: String, name: String) -> i64 does Redis, Fail[RedisError] {
     Visitor { name, visits },
     ends: After(Duration.minutes(30)),
   )?
-  let _ = scores.set("most_visits", name, visits.round_to_f64())?
+  let _ = scores.set("most_visits", name, visits.to_f64())?
   visits
 }
 
@@ -512,7 +512,7 @@ fn main() {
 A service on several machines keeps the files of its users in an object storage, where each file has a key. `std/objects` works with every server that speaks the protocol of S3:
 
 ```ml
-import std/clock with Duration
+import std/time with Duration
 import std/objects with ObjectError, Objects, about
 import std/objects/server
 
@@ -601,7 +601,7 @@ A text that is not a key says why, as in `SHOP_KEY: this is 24 bytes, and a key 
 `std/session` says who is signed in. A function around the routes gives them the effect `Session[T]`, where `T` is what the program keeps with a session, or `Unit` for nothing more than the person:
 
 ```ml
-import std/clock with Clock
+import std/time with Clock
 import std/crypto with Key
 import std/net/http with Request, Response, Route
 import std/random with Random
@@ -635,7 +635,7 @@ The route of a form begins with `Session.check_form(request)`, and the page has 
 `std/oauth` signs people in with an account at Google, Microsoft, GitHub, Apple, a Keycloak of your own, or another provider of OpenID Connect:
 
 ```ml
-import std/clock with Clock
+import std/time with Clock
 import std/crypto with Key
 import std/net/http with Route
 import std/oauth with OAuth
@@ -668,8 +668,8 @@ A link to `/in?to=/orders` leads to the provider and back to `/orders`. The prov
 An API for other programs puts `api.checked` around its routes. A route says what it needs, and who asks is in `Bearer.access()`:
 
 ```ml
-import std/clock with Clock
 import std/net/http with Refusal, Request, Response, Route
+import std/time with Clock
 import std/oauth with OAuth
 import std/oauth/api with Bearer
 import std/oauth/providers
@@ -697,7 +697,7 @@ The other side gets its tokens with `std/oauth/access`: `with access.to(access.s
 `std/crypto/token` makes and checks signed tokens (JWT) without a provider:
 
 ```ml
-import std/clock with Clock, Duration
+import std/time with Clock, Duration
 import std/crypto/token with CheckingKey, SigningKey, TokenError
 import std/random with Random
 
@@ -730,7 +730,7 @@ fn main() {
 }
 ```
 
-In a terminal, that is `2026-12-22T08:57:16.004Z INFO order placed shop=Lund item=tea count=2`. Anywhere else, it is a line of JSON. The levels are `Log.detail`, `Log.info`, `Log.warning`, and `Log.error`. What changes from entry to entry belongs into a field and not into the message, so that entries can be found. A field takes any value with `Debug`, also a whole record: `log.field("order", order)` is an object in the JSON. A `Secret` in it is written as `***`.
+In a terminal, that is `2026-12-22T08:57:16.004000Z INFO order placed shop=Lund item=tea count=2`. Anywhere else, it is a line of JSON. The levels are `Log.detail`, `Log.info`, `Log.warning`, and `Log.error`. What changes from entry to entry belongs into a field and not into the message, so that entries can be found. A field takes any value with `Debug`, also a whole record: `log.field("order", order)` is an object in the JSON. A `Secret` in it is written as `***`.
 
 `std/metrics` counts and measures for Prometheus, and `Metrics.page()` is the answer to it:
 
@@ -771,7 +771,7 @@ If the request has a `request-id`, all entries of its code have it too.
 `std/inspect` shows what a running program does: a profile of the processor and of the memory, for `go tool pprof` and speedscope, and the list of tasks. These show the insides of the service, so only you may ask for them:
 
 ```ml
-import std/clock with Duration
+import std/time with Duration
 import std/inspect with Inspect, InspectError
 import std/net/http with Request, Response
 
@@ -906,9 +906,9 @@ A body can go in parts, so that a large file is never in memory at once. That is
 
 ```ml
 import std/async with Async
-import std/clock with Duration
 import std/net/http with HttpError, HttpStream, Request, Response
 import std/net/http/events
+import std/time with Duration
 
 fn ticks(_request: Request) -> Response does Async, HttpStream, Fail[HttpError] {
   let mut second = 0
@@ -976,7 +976,7 @@ fn greet(address: String) -> Option[Message] does HttpStream, Async, Random, Fai
 }
 ```
 
-`std/compress` makes bytes smaller (`Gzip`, `Zstd`, and `Brotli`), and `std/compress/zip` reads and writes zip files. [`examples/web_server`](../examples/web_server) sends files and events.
+`std/encoding/compress` makes bytes smaller (`Gzip`, `Zstd`, and `Brotli`), and `std/compress/zip` reads and writes zip files. [`examples/web_server`](../examples/web_server) sends files and events.
 
 ## TLS
 Most services stand behind a proxy that speaks `https` with the browsers. A server can also do it itself, with the PEM files of its certificate and its key. It looks at the files again while it runs, so a new certificate needs no restart:

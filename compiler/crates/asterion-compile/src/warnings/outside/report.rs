@@ -77,6 +77,7 @@ fn can(danger: Danger) -> &'static str {
         Danger::Low => "can be larger than `high`",
         Danger::High => "can be smaller than `low`",
         Danger::Width => "can be as large as the number of bits of the type",
+        Danger::Fit => "can be a number that the other type does not have",
     }
 }
 
@@ -89,6 +90,7 @@ fn noun(danger: Danger) -> &'static str {
         | Danger::Large
         | Danger::Low
         | Danger::High
-        | Danger::Width => "this number",
+        | Danger::Width
+        | Danger::Fit => "this number",
     }
 }

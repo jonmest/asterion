@@ -1,7 +1,7 @@
 //! Connections of this machine, on both sides.
 
 import std/async with Async
-import std/clock with Clock, Duration
+import std/time with Clock, Duration
 import std/net/tcp with Connection, Tcp, TcpError
 
 fn main() {
@@ -129,7 +129,7 @@ fn connection_that_fails_ends_only_itself() -> Unit does Tcp, Async, Clock, Fail
 
 fn server_takes_no_more_connections_than_it_may() -> Unit does Tcp, Async, Clock, Fail[TcpError] {
   // Another program can take the port in between, so a few are tried.
-  let address = "127.0.0.1:${(Clock.now().unix_millis() % 20000) + 20000}"
+  let address = "127.0.0.1:${(Clock.now().to_unix_millis() % 20000) + 20000}"
   let _: Result[Option[Unit], TcpError] = async.timeout(Duration.seconds(2)) {
     with tasks = async.scope
     let _ = tasks.spawn {

@@ -1,8 +1,8 @@
 /// Cookies: what a browser keeps for a server and sends with each request.
 
-import std/clock with Duration
 import std/net/http/headers with Header, all, is_name
 import std/net/urls
+import std/time with Duration
 
 /// Whether a browser sends a cookie with requests that come from pages of other sites.
 pub(pkg) type SameSite =
@@ -28,7 +28,9 @@ pub(pkg) opaque type Cookie = {
 
 /// The value is `***`, because it is what the browser is known by.
 impl Debug for Cookie {
-  fn debug(self) -> String { "Cookie { name: ${self.name.debug()}, value: *** }" }
+  fn debug(self) -> String {
+    "Cookie { name: ${self.name.debug()}, value: *** }"
+  }
 }
 
 /// A cookie for every path of this host until the browser is closed, that only `https` carries, that
@@ -45,26 +47,49 @@ pub fn new(
   https_only: Bool = true,
   hidden_from_scripts: Bool = true,
 ) -> Cookie {
-  if !is_name(name) { panic("no cookie can have the name ${name.debug()}") }
-  let is_wrong = fn(text: String) text.to_bytes().any(fn(byte) byte == 59 || byte < 32 || byte > 126)
+  if !is_name(name) {
+    panic("no cookie can have the name ${name.debug()}")
+  }
+
+  let is_wrong =
+    fn(text: String) text.to_bytes().any(fn(byte) byte == 59 || byte < 32 || byte > 126)
   if is_wrong(path) || domain.map(is_wrong).unwrap_or(false) {
     panic("the path or the domain of the cookie `${name}` has a character that it cannot have")
   }
-  Cookie { name, value, path, domain, lives, same_site, https_only, hidden_from_scripts }
+
+  Cookie {
+    name,
+    value,
+    path,
+    domain,
+    lives,
+    same_site,
+    https_only,
+    hidden_from_scripts,
+  }
 }
 
 /// The value of the header `set-cookie`.
 pub(pkg) fn text_of(cookie: Cookie) -> String {
   let mut parts = ["${cookie.name}=${urls.encode(cookie.value)}", "Path=${cookie.path}"]
-  if let Some(domain) = cookie.domain { parts = parts.push("Domain=${domain}") }
-  if let Some(lives) = cookie.lives { parts = parts.push("Max-Age=${lives.to_millis() / 1000}") }
+  if let Some(domain) = cookie.domain {
+    parts = parts.push("Domain=${domain}")
+  }
+
+  if let Some(lives) = cookie.lives {
+    parts = parts.push("Max-Age=${lives.to_seconds()}")
+  }
 
   parts = parts.push(match cookie.same_site {
     Strict => "SameSite=Strict"
     Lax => "SameSite=Lax"
     Anywhere => "SameSite=None"
   })
-  if cookie.https_only || cookie.same_site == Anywhere { parts = parts.push("Secure") }
+
+  if cookie.https_only || cookie.same_site == Anywhere {
+    parts = parts.push("Secure")
+  }
+
   if cookie.hidden_from_scripts { parts = parts.push("HttpOnly") }
   parts.join("; ")
 }

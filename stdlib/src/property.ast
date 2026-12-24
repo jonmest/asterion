@@ -1,10 +1,9 @@
 /// Tests with many inputs that the computer makes up.
 
-import std/clock with Duration, Time
-import std/date with Date
-import std/decimal with Decimal
+import std/core/decimal with Decimal
 import std/map with Map
 import std/set with Set
+import std/time with Date, Duration, Time
 
 extern "intrinsic" {
   fn catch_panic[T, E](body: fn() -> T does E) -> Option[String] does E
@@ -230,7 +229,7 @@ fn random_choice(seed: u64, number: usize, place: usize, most: u64) -> u64 {
     2 => most - 1
     _ => {
       let bits = other / 16 % 64 + 1
-      let small = random.shift_right((64 - bits).try_to_usize().unwrap_or(0))
+      let small = random.shift_right((64 - bits).to_usize())
       if small <= most { small } else { random % (most + 1) }
     }
   }
@@ -253,7 +252,7 @@ pub fn made[T: Arbitrary]() -> T does Choices { T.arbitrary() }
 
 /// A choice for a range that fits a `usize`.
 fn chosen(most: usize) -> usize does Choices {
-  Choices.choose(most.to_u64()).try_to_usize().unwrap_or(0)
+  Choices.choose(most.to_u64()).to_usize()
 }
 
 /// Whether another element comes: seven of eight times.
@@ -262,7 +261,7 @@ fn goes_on() -> Bool does Choices { Choices.choose(7) > 0 }
 /// A whole number: how far it is from 0, at most `most`, and its sign. The lowest number is one
 /// further away than the highest.
 fn whole(most: i64) -> i64 does Choices {
-  let size = Choices.choose(most.try_to_u64().unwrap_or(0) + 1)
+  let size = Choices.choose(most.to_u64() + 1)
   let is_negative = Choices.choose(1) == 1
   match size.try_to_i64() {
     Some(size) if is_negative => 0 - size
@@ -281,19 +280,19 @@ impl Arbitrary for Bool {
 
 impl Arbitrary for i8 {
   fn arbitrary() -> i8 does Choices {
-    whole(127).try_to_i8().unwrap_or(0)
+    whole(127).to_i8()
   }
 }
 
 impl Arbitrary for i16 {
   fn arbitrary() -> i16 does Choices {
-    whole(32767).try_to_i16().unwrap_or(0)
+    whole(32767).to_i16()
   }
 }
 
 impl Arbitrary for i32 {
   fn arbitrary() -> i32 does Choices {
-    whole(2147483647).try_to_i32().unwrap_or(0)
+    whole(2147483647).to_i32()
   }
 }
 
@@ -303,19 +302,19 @@ impl Arbitrary for i64 {
 
 impl Arbitrary for u8 {
   fn arbitrary() -> u8 does Choices {
-    Choices.choose(255).try_to_u8().unwrap_or(0)
+    Choices.choose(255).to_u8()
   }
 }
 
 impl Arbitrary for u16 {
   fn arbitrary() -> u16 does Choices {
-    Choices.choose(65535).try_to_u16().unwrap_or(0)
+    Choices.choose(65535).to_u16()
   }
 }
 
 impl Arbitrary for u32 {
   fn arbitrary() -> u32 does Choices {
-    Choices.choose(4294967295).try_to_u32().unwrap_or(0)
+    Choices.choose(4294967295).to_u32()
   }
 }
 
@@ -335,10 +334,10 @@ impl Arbitrary for f64 {
   fn arbitrary() -> f64 does Choices {
     match Choices.choose(7) {
       0 | 1 | 2 => i32.arbitrary().to_f64()
-      3 | 4 => i32.arbitrary().to_f64() / 2.0.pow(Choices.choose(31).round_to_f64())
+      3 | 4 => i32.arbitrary().to_f64() / 2.0.pow(Choices.choose(31).to_f64())
 
       5 | 6 => {
-        let size = whole(9007199254740991).round_to_f64()
+        let size = whole(9007199254740991).to_f64()
         size * 10.0.pow(i8.arbitrary().to_f64())
       }
 
@@ -358,7 +357,7 @@ impl Arbitrary for f64 {
 }
 
 impl Arbitrary for f32 {
-  fn arbitrary() -> f32 does Choices { f64.arbitrary().round_to_f32() }
+  fn arbitrary() -> f32 does Choices { f64.arbitrary().to_f32() }
 }
 
 /// Mostly those of ASCII that can be seen, from `a` on, then those that often go wrong, and all
@@ -475,22 +474,22 @@ impl[T: Arbitrary + Ord] Arbitrary for Set[T] {
 
 impl Arbitrary for Duration {
   fn arbitrary() -> Duration does Choices {
-    Duration.millis(Choices.choose(9223372036854775807).try_to_i64().unwrap_or(0))
+    Duration.micros(Choices.choose(9223372036854775807).to_i64())
   }
 }
 
 /// From the year 1 to the year 9999. With only zeros, it is the start of 1970.
 impl Arbitrary for Time {
   fn arbitrary() -> Time does Choices {
-    let millis = days() * 86400000 + chosen(86399999).to_i64()
-    Time.from_unix_millis(millis)
+    let of_day = chosen(86399999).to_i64() * 1000 + chosen(999).to_i64()
+    Time.from_unix_micros(days() * 86400000000 + of_day)
   }
 }
 
 /// From the year 1 to the year 9999. With only zeros, it is the first day of 1970.
 impl Arbitrary for Date {
   fn arbitrary() -> Date does Choices {
-    let Ok(first) = Date.of(1970, 1, 1) else { panic("there is no first day of 1970") }
+    let Ok(first) = Date.new(1970, 1, 1) else { panic("there is no first day of 1970") }
     first.plus_days(days())
   }
 }
@@ -503,9 +502,9 @@ impl Arbitrary for Decimal {
   fn arbitrary() -> Decimal does Choices {
     let digits = whole(9223372036854775807)
     let places = chosen(18)
-    let ten = Decimal.from(10)
-    let mut unit = Decimal.from(1)
+    let ten = Decimal.new(10)
+    let mut unit = Decimal.new(1)
     for _ in 0..places { unit *= ten }
-    Decimal.from(digits).divided(unit, places).unwrap_or(Decimal.zero())
+    Decimal.new(digits).divide(unit, places).unwrap_or(Decimal.zero())
   }
 }

@@ -1,11 +1,11 @@
 /// Answers, and why there is none.
 
 import std/async with CanRetry
-import std/clock with Duration
-import std/json as values with Decode, DecodeError
+import std/encoding with Decode, DecodeError
+import std/encoding/json
 import std/net/http/cookies with Cookie, text_of
 import std/net/http/headers with Header, added, all, found, replaced
-import std/net/http/inner/dates with date_of
+import std/time with Duration, Time
 
 /// An answer with its whole body.
 pub(pkg) type Response = {
@@ -17,7 +17,9 @@ pub(pkg) type Response = {
 } deriving (Eq, Debug)
 
 /// The value of the first header with `name`, without regard to case.
-pub fn header(response: local Response, name: String) -> Option[String] { found(response.headers, name) }
+pub fn header(response: local Response, name: String) -> Option[String] {
+  found(response.headers, name)
+}
 
 /// The values of all headers with `name`, in order.
 pub fn header_values(response: local Response, name: String) -> Array[String] {
@@ -52,7 +54,7 @@ pub fn without_cookie(response: Response, name: String) -> Response {
 /// also: json, decode
 pub fn read_json[T: Decode](response: Response) -> T does Fail[HttpError] {
   let text = if response.body.is_empty() { "null" } else { response.read_text()? }
-  let read: Result[T, DecodeError] = values.decode_text(text)
+  let read: Result[T, DecodeError] = json.decode(text)
   read.map_err(fn(error) response.failed(Unreadable(error)))?
 }
 
@@ -79,22 +81,30 @@ pub(pkg) type HttpError = {
 pub(pkg) type HttpProblem =
   /// There was no connection to the server, so it got nothing. The text says why.
   | NotConnected(String)
+
   /// The connection was lost before the answer was whole.
   | ConnectionLost(String)
+
   /// The answer was not whole in time.
   | TimedOut
+
   /// The status is 400 or higher. It has the whole answer.
   | Status(Response)
+
   /// The URL cannot be read, starts with neither `http` nor `https`, or leads out of the address of a
   /// `Client`.
   | BadUrl
   | TooLarge { most_bytes: usize }
+
   /// The body is not text in UTF-8.
   | NotText
+
   /// The body is not JSON of the type that was asked for.
   | Unreadable(DecodeError)
+
   /// The program may not do this here, such as listen at this address.
   | NotAllowed
+
   /// Another server listens at the address.
   | InUse
   | Other(String)
@@ -118,13 +128,17 @@ impl Display for HttpError {
       NotConnected(reason) => "${url} cannot be reached: ${reason}"
       ConnectionLost(reason) => "the connection to ${url} was lost: ${reason}"
       TimedOut => "${url} did not answer in time"
+
       Status(response) => {
         let body = String.from_bytes(response.body).unwrap_or("").trim().take(shown)
         let start = "${url} answered with status ${response.status}"
         if body.is_empty() { start } else { "${start}: ${body}" }
       }
-      BadUrl if is_of_page(self.url) =>
-        "${url} is not a whole URL: only a page in a browser can leave out `https://` and the server"
+
+      BadUrl if is_of_page(
+        self.url,
+      ) => "${url} is not a whole URL: only a page in a browser can leave out `https://` and the server"
+
       BadUrl => "${url} is not a URL that can be asked"
       TooLarge { most_bytes } => "the answer of ${url} has more than ${most_bytes} bytes"
       NotText => "the answer of ${url} is not text in UTF-8"
@@ -183,13 +197,15 @@ impl CanRetry for HttpError {
 fn asked_pause(response: Response) -> Option[Duration] {
   let longest = Duration.days(36500)
   let text = response.header("retry-after").unwrap_or("").trim()
+
   match i64.parse(text) {
     Ok(seconds) if seconds < 0 => None
-    Ok(seconds) => Some(Duration.checked_seconds(seconds).unwrap_or(longest))
+    Ok(seconds) => Some(Duration.seconds(seconds.min(longest.to_seconds())))
     Err(OutOfRange) => Some(longest)
     Err(_) => {
-      let now = response.header("date").and_then(date_of)
-      date_of(text).zip(now).map(fn(dates) dates.0.since(dates.1))
+      let date = fn(text: String) Time.parse_http_date(text).ok()
+      let now = response.header("date").and_then(date)
+      date(text).zip(now).map(fn(dates) dates.0.since(dates.1))
     }
   }
 }

@@ -68,22 +68,19 @@ pub mod paths {
         ASYNC_SCOPE = "std/async/scope";
         BROWSER = "std/page/browser";
         CHAR = "std/char";
-        CLOCK = "std/clock";
         COMPARE = "std/core/compare";
         CONSOLE = "std/console";
-        CSV = "std/csv";
         DATABASE = "std/database";
         DATABASE_TYPES = "std/database/types";
-        DATE = "std/date";
-        DATE_TIME = "std/date_time";
         DEBUG = "std/debug";
-        DECIMAL = "std/decimal";
-        DURATION = "std/duration";
+        DECIMAL = "std/core/decimal/number";
         DYNAMO = "std/dynamo";
+        ENCODING = "std/encoding";
+        ENCODING_DERIVED = "std/encoding/inner/derived";
+        ENCODING_READING = "std/encoding/inner/reading";
         ENV = "std/env";
-        F32 = "std/f32";
-        F64 = "std/f64";
         FILES = "std/files";
+        FLOAT = "std/core/float";
         FOREIGN = "std/foreign";
         GRPC = "std/grpc";
         GRPC_DETAILS = "std/grpc/details";
@@ -95,16 +92,16 @@ pub mod paths {
         HTTP_ROUTE = "std/net/http/route";
         HTTP_SENDING = "std/net/http/sending";
         HTTP_CLIENT = "std/net/http/client";
-        I16 = "std/i16";
-        I32 = "std/i32";
-        I64 = "std/i64";
-        I8 = "std/i8";
         INSPECT = "std/inspect";
-        JSON = "std/json";
+        INTEGER = "std/core/integer";
+        ITER = "std/core/iter";
+        JSON_READ = "std/encoding/json/read";
         KAFKA = "std/kafka";
         LIST = "std/list";
         MAP = "std/map";
-        NUMBER = "std/number";
+        NUMBER_ERROR = "std/core/number_error";
+        NUMERIC = "std/core/numeric";
+        OPERATORS = "std/core/operators";
         OPTION = "std/option";
         PACKED = "std/packed";
         POSTGRES = "std/postgres";
@@ -125,13 +122,8 @@ pub mod paths {
         STRING = "std/string";
         TESTING = "std/testing";
         TCP = "std/net/tcp";
-        TIME_OF_DAY = "std/time_of_day";
-        U16 = "std/u16";
-        U32 = "std/u32";
-        U64 = "std/u64";
-        U8 = "std/u8";
+        TIME = "std/time";
         URLS = "std/net/urls";
-        USIZE = "std/usize";
         VISIT = "std/page/visit";
     }
 }
@@ -148,17 +140,14 @@ pub mod names {
         ASYNC_SIMULATE = ASYNC "simulate";
         BROWSER = BROWSER "Browser";
         CHANNEL = ASYNC "Channel";
-        CLOCK = CLOCK "Clock";
+        CLOCK = TIME "Clock";
         CONSOLE = CONSOLE "Console";
         CONSOLE_COLLECTED = CONSOLE "collected";
-        DATE_PARSE = DATE "parse";
-        DATE_TAG = DATE "date";
-        DECIMAL_PARSE = DECIMAL "parse";
+        DATE_TAG = TIME "date";
         DECIMAL_TAG = DECIMAL "decimal";
-        DURATION_PARSE = DURATION "parse";
-        DURATION_TAG = DURATION "duration";
-        DECODE = JSON "Decode";
-        ENCODE = JSON "Encode";
+        DURATION_TAG = TIME "duration";
+        DECODE = ENCODING "Decode";
+        ENCODE = ENCODING "Encode";
         ENUMERATE = ARRAY "enumerate";
         ENV = ENV "Env";
         FEED = REMOTE "Feed";
@@ -167,8 +156,6 @@ pub mod names {
         FORALL = PROPERTY "forall";
         FROM_ATTRIBUTE = DYNAMO "FromAttribute";
         FROM_COLUMN = DATABASE_TYPES "FromColumn";
-        FROM_CSV = CSV "FromCsv";
-        FROM_FIELD = CSV "FromField";
         FROM_ROW = DATABASE "FromRow";
         GRPC = GRPC "Grpc";
         HTTP = HTTP "Http";
@@ -196,12 +183,14 @@ pub mod names {
         RESULT_OK_OR = RESULT "ok_or";
         SECRET = SECRET "Secret";
         SET = SET "Set";
+        SHAPED = ENCODING "Shaped";
         SPAWN = ASYNC_SCOPE "spawn";
         SQLITE = SQLITE "Sqlite";
         STANDARD_ERROR = CONSOLE "StandardError";
         STREAM = STREAM "Stream";
         TASK = ASYNC "Task";
         TCP = TCP "Tcp";
+        TIME_TAG = TIME "time";
         TO_ATTRIBUTE = DYNAMO "ToAttribute";
         TO_PART = DATABASE "ToPart";
         VISIT_OPEN = VISIT "open";
@@ -209,35 +198,85 @@ pub mod names {
     }
 }
 
+/// A function of a trait of the prelude.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct OfTrait {
+    /// The trait.
+    pub of: &'static str,
+    /// The function.
+    pub name: &'static str,
+}
+
+/// What `2` calls in generic code, such as `number * 2` with `N: Integer` (TYP-85).
+pub const WHOLE_LITERAL: OfTrait = OfTrait {
+    of: "Numeric",
+    name: "from_u64",
+};
+
+/// What `0.5` calls there.
+pub const FLOAT_LITERAL: OfTrait = OfTrait {
+    of: "Float",
+    name: "from_f64",
+};
+
+/// Both.
+pub const LITERALS: &[OfTrait] = &[WHOLE_LITERAL, FLOAT_LITERAL];
+
+/// The traits of the prelude whose functions compare and calculate with numbers. A function that asks for
+/// one of them is made for each type of number that a program uses it with (TYP-84).
+pub const CALCULATING: &[&str] = &[
+    "Add", "Div", "Eq", "Float", "Integer", "Mul", "Neg", "Numeric", "One", "Ord", "Rem", "Step",
+    "Sub", "Zero",
+];
+
+/// The traits of the prelude that only the types of numbers of the language have (TYP-73).
+pub const OF_NUMBERS: &[&str] = &["Float", "Integer", "Numeric"];
+
 /// The modules that all code can use without an import: those of the types and functions that every
-/// module knows (MOD-19), and `Async`, which `main` can need.
+/// module knows (MOD-19).
 pub const ALWAYS: &[&str] = &[
     paths::ARRAY,
-    paths::ASYNC,
     paths::CHAR,
     paths::COMPARE,
     paths::CONSOLE,
     paths::DEBUG,
-    paths::F32,
-    paths::F64,
-    paths::I16,
-    paths::I32,
-    paths::I64,
-    paths::I8,
+    paths::FLOAT,
+    paths::INTEGER,
+    paths::ITER,
     paths::LIST,
     paths::MAP,
-    paths::NUMBER,
+    paths::NUMBER_ERROR,
+    paths::NUMERIC,
+    paths::OPERATORS,
     paths::OPTION,
     paths::RANGE,
     paths::RESULT,
     paths::SET,
     paths::STRING,
     paths::TESTING,
-    paths::U16,
-    paths::U32,
-    paths::U64,
-    paths::U8,
-    paths::USIZE,
+];
+
+/// A module that only says what two others have to do with each other, such as how a date is
+/// written into JSON. No module imports it: a program gets it if it has both of the others, so none of these two brings
+/// the other one along.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Between {
+    /// Its path.
+    pub module: &'static str,
+    /// The two others.
+    pub of: [&'static str; 2],
+}
+
+/// All modules of this kind.
+pub const BETWEEN: &[Between] = &[
+    Between {
+        module: "std/encoding/retry",
+        of: [paths::ASYNC, paths::ENCODING],
+    },
+    Between {
+        module: "std/encoding/times",
+        of: [paths::ENCODING, paths::TIME],
+    },
 ];
 
 /// What a name after `deriving` needs from the library, also without an import.
@@ -248,13 +287,14 @@ pub const DERIVED: &[Known] = &[
     names::ENCODE,
     names::FROM_ATTRIBUTE,
     names::FROM_COLUMN,
-    names::FROM_CSV,
-    names::FROM_FIELD,
     names::FROM_ROW,
     names::TO_ATTRIBUTE,
     names::TO_PART,
     // The names that stand for several declarations.
-    derived("Codec", paths::JSON),
+    derived("Codec", paths::ENCODING),
+    derived("Codec", paths::ENCODING_DERIVED),
+    derived("Decode", paths::ENCODING_DERIVED),
+    derived("Encode", paths::ENCODING_DERIVED),
     derived("Remote", paths::ASYNC),
     derived("Remote", paths::HTTP),
     derived("Remote", paths::REMOTE),
@@ -288,10 +328,6 @@ pub const WRITTEN: &[Written] = &[
         names: &["Async"],
     },
     Written {
-        module: paths::CSV,
-        names: &["CsvError", "Row", "column", "unknown_variant"],
-    },
-    Written {
         module: paths::DATABASE,
         names: &["DatabaseError", "Part", "Row", "column"],
     },
@@ -318,27 +354,33 @@ pub const WRITTEN: &[Written] = &[
         ],
     },
     Written {
-        module: paths::HTTP,
-        names: &["Http", "HttpError", "HttpStream", "Request", "Response"],
+        module: paths::ENCODING,
+        names: &["DecodeError", "Shape", "Value"],
     },
     Written {
-        module: paths::JSON,
+        module: paths::ENCODING_DERIVED,
         names: &[
-            "DecodeError",
-            "Json",
-            "Shape",
             "as_object",
-            "checked",
             "decode_choice",
             "decode_field",
             "decode_value",
             "decode_variant",
-            "mistake",
+            "mistakes_with",
+            "no_mistakes",
             "shape_of",
             "try_field",
+            "try_value",
             "unknown_variant",
             "without",
         ],
+    },
+    Written {
+        module: paths::ENCODING_READING,
+        names: &["checked"],
+    },
+    Written {
+        module: paths::HTTP,
+        names: &["Http", "HttpError", "HttpStream", "Request", "Response"],
     },
     Written {
         module: paths::PROPERTY,
@@ -402,33 +444,6 @@ pub const NAMED_BY_REMOTE: &[Known] = &[
     derived("async", paths::ASYNC),
 ];
 
-/// A module with the functions of a type that another module declares, and that programs reach by
-/// calls on a value, without an import (MOD-19).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct OwnModule {
-    /// The module that declares the type.
-    pub declared_in: &'static str,
-    /// The module with its functions.
-    pub functions: &'static str,
-}
-
-/// The modules with the functions of a type, for types of modules that code imports. Those of
-/// [`FUNCTIONS_OF`] are always there.
-pub const OWN_MODULES: &[OwnModule] = &[
-    OwnModule {
-        declared_in: paths::CLOCK,
-        functions: paths::DURATION,
-    },
-    OwnModule {
-        declared_in: paths::DATE,
-        functions: paths::DATE_TIME,
-    },
-    OwnModule {
-        declared_in: paths::DATE,
-        functions: paths::TIME_OF_DAY,
-    },
-];
-
 /// The types that every module knows and whose functions are in another module than the one that
 /// declares them, with that module (MOD-19).
 pub const FUNCTIONS_OF: &[Known] = &[
@@ -442,17 +457,6 @@ pub const FUNCTIONS_OF: &[Known] = &[
     functions_of("Result", paths::RESULT),
     functions_of("Set", paths::SET),
     functions_of("String", paths::STRING),
-    functions_of("f32", paths::F32),
-    functions_of("f64", paths::F64),
-    functions_of("i16", paths::I16),
-    functions_of("i32", paths::I32),
-    functions_of("i64", paths::I64),
-    functions_of("i8", paths::I8),
-    functions_of("u16", paths::U16),
-    functions_of("u32", paths::U32),
-    functions_of("u64", paths::U64),
-    functions_of("u8", paths::U8),
-    functions_of("usize", paths::USIZE),
 ];
 
 const fn functions_of(name: &'static str, module: &'static str) -> Known {

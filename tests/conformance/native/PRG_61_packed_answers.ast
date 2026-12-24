@@ -1,7 +1,7 @@
 // `around.compressed` makes answers smaller in the best form that the request takes, and leaves alone
 // what is small, no text, packed already, or could tell a secret.
 
-import std/compress
+import std/encoding/compress
 import std/net/http with HttpStream, Method, Request, Response, Route
 import std/net/http/around
 

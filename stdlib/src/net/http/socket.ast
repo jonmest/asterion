@@ -14,21 +14,20 @@
 /// ```
 
 import std/async with Async, CanRetry, Channel
-import std/clock with Duration
 import std/core/cell with Cell
 import std/core/stream with Stream
-import std/crypto
 import std/crypto/digest
-import std/duration as lengths with duration
+import std/encoding/base64
 import std/net/http with
   Header, Http, HttpError, HttpProblem, HttpStream, Refusal, Request, Response
 import std/net/http/headers with words
 import std/net/http/inner/frames with
   Kind, Mistake, closing, closing_content, frame, mask_of, read_frame
 import std/net/http/inner/origins with is_from_another_site
-import std/net/http/sending with prepared_call, failed, usual_ways
+import std/net/http/sending with failed, prepared_call, usual_ways
 import std/net/http/streaming with go_on
 import std/random with Random
+import std/time with Duration, duration
 
 /// What one side sends to the other.
 pub type SocketMessage =
@@ -112,7 +111,7 @@ type Code = { code: Option[u16] }
 
 /// What the server answers to a client that sent `key`.
 fn accepted(key: String) -> String {
-  crypto.base64(digest.of(Sha1, "${key}258EAFA5-E914-47DA-95CA-C5AB0DC85B11".to_bytes()))
+  base64.encode(digest.of(Sha1, "${key}258EAFA5-E914-47DA-95CA-C5AB0DC85B11".to_bytes()))
 }
 
 /// Answers a request that asks for a web socket, and runs `body` with it. It closes the socket when `body` returns. Another
@@ -131,7 +130,7 @@ pub fn accept[E](
   body: fn(Socket) -> Unit does (HttpStream, Async, Fail[SocketError], E),
 ) -> Response does HttpStream, Async, Fail[Refusal], E {
   let key = request.header("sec-websocket-key").unwrap_or("")
-  let is_key = crypto.from_base64(key).map(fn(bytes) bytes.len() == 16).unwrap_or(false)
+  let is_key = base64.decode(key).map(fn(bytes) bytes.len() == 16).unwrap_or(false)
   let says = fn(name: String, word: String) words(request.headers, name).contains(word)
   let asks = says("upgrade", "websocket") && says("connection", "upgrade")
 
@@ -141,6 +140,7 @@ pub fn accept[E](
       .with_header("sec-websocket-version", "13")
     Fail.raise(refusal)
   }
+
   if is_from_another_site(request, origins) {
     http.refuse(403, "a page of another site cannot connect here")
   }
@@ -150,6 +150,7 @@ pub fn accept[E](
     Header { name: "connection", value: "upgrade" },
     Header { name: "sec-websocket-accept", value: accepted(key) },
   ]
+
   go_on(headers, fn(arrival, out) {
     let link = Link {
       read: fn() HttpStream.next_part(arrival, 65536),
@@ -159,13 +160,16 @@ pub fn accept[E](
       quiet,
       code: Cell { value: Code { code: Some(1000) } },
     }
+
     let mut has_ended = false
     defer if !has_ended {
       let _ = async.timeout(duration"1s", fn() HttpStream.send_part(out, going_away(None)))
     }
+
     // The other side heard why, and nobody else asks.
     let _: Result[Unit, SocketError] = used(link, body)
     has_ended = true
+
     let _ = HttpStream.finish(out)
   })?
 }
@@ -192,18 +196,20 @@ pub fn connect[T, E](
   quiet: Duration = duration"30s",
   body: fn(Socket) -> T does (Http, Async, Fail[SocketError], E),
 ) -> T does Http, Async, Random, Fail[SocketError], E {
-  let key = crypto.base64(Random.bytes(16))
+  let key = base64.encode(Random.bytes(16))
   let asked = [
     Header { name: "upgrade", value: "websocket" },
     Header { name: "connection", value: "upgrade" },
     Header { name: "sec-websocket-key", value: key },
     Header { name: "sec-websocket-version", value: "13" },
   ]
+
   let url = match address.split_once("://") {
     Some(("wss", rest)) => "https://${rest}"
     Some(("ws", rest)) => "http://${rest}"
     _ => address
   }
+
   let request: Request = { Request.new(Get, url) with headers: asked.concat(headers) }
   let no_answer = fn(problem: HttpProblem) SocketError.NoAnswer(failed(request, problem))
   if url == address { Fail.raise(no_answer(BadUrl)) }
@@ -211,6 +217,7 @@ pub fn connect[T, E](
   let call = prepared_call(request, { usual_ways() with within: quiet }, false)
   let upload = Http.begin_call(call).map_err(NoAnswer)?
   defer Http.drop_call(upload)
+
   let incoming = Http.reply(upload).map_err(NoAnswer)?
   defer Http.drop_answer(incoming)
 
@@ -220,15 +227,18 @@ pub fn connect[T, E](
     body: [],
     url: address,
   }
+
   if answer.status != 101 || answer.header("sec-websocket-accept") != Some(accepted(key)) {
     Fail.raise(no_answer(Status(answer)))
   }
 
   let secret = Some(Random.bytes(16))
   let mut has_ended = false
+
   defer if !has_ended {
     let _ = async.timeout(duration"1s", fn() Http.upload(upload, going_away(secret)))
   }
+
   let link = Link {
     read: fn() Http.download(incoming, 65536),
     write: fn(bytes) Http.upload(upload, bytes),
@@ -237,6 +247,7 @@ pub fn connect[T, E](
     quiet,
     code: Cell { value: Code { code: Some(1000) } },
   }
+
   let ended: Result[T, SocketError] = used(link, body)
   has_ended = true
   ended?
@@ -244,7 +255,11 @@ pub fn connect[T, E](
 
 /// What the other side hears if this one is stopped in the middle, as when the program ends.
 fn going_away(secret: Option[Array[u8]]) -> Array[u8] {
-  frame(Close, closing_content(Some(1001)), secret.map(fn(secret) mask_of(secret, 0)))
+  frame(
+    Close,
+    closing_content(Some(1001)),
+    secret.map(fn(secret) mask_of(secret, 0)),
+  )
 }
 
 /// Runs `body` with a socket on `link`, and tells the other side how it ended.
@@ -257,15 +272,19 @@ fn used[T, E](
     let outgoing = tasks.channel(16)
     let socket = Socket { incoming, outgoing }
     tasks.spawn { write_all(link, outgoing) }
+
     let reading = tasks.spawn { read_all(link, socket) }
 
     let ended: Result[T, SocketError] = body(socket)
     reading.cancel()
+
     let _ = outgoing.send(Sent { kind: Close, content: closing_content(link.code.now().code) })
     outgoing.close()
+
     // A failure in here would stop the task that still has to send why.
     ended
   })
+
   ended?
 }
 
@@ -289,6 +308,7 @@ fn write_all[E](link: Link[E], outgoing: Channel[Sent]) -> Unit does Async, E {
 fn read_all[E](link: Link[E], socket: Socket) -> Unit does Async, E {
   let { incoming, outgoing } = socket
   defer incoming.close()
+
   let mut bytes: Array[u8] = []
   let mut parts: List[Array[u8]] = []
   let mut kind: Option[Kind] = None
@@ -300,6 +320,7 @@ fn read_all[E](link: Link[E], socket: Socket) -> Unit does Async, E {
         bytes = bytes.skip(length)
         found
       }
+
       NotWhole => match more(link, outgoing) {
         Some(part) => {
           bytes = bytes.concat(part)
@@ -307,24 +328,29 @@ fn read_all[E](link: Link[E], socket: Socket) -> Unit does Async, E {
         }
         None => return ()
       }
+
       Wrong(mistake) => return stopped(link, incoming, mistake)
     }
 
     match found.kind {
       Ping => { let _ = outgoing.send(Sent { kind: Pong, content: found.content }) }
       Pong => ()
+
       Close => return match closing(found.content) {
         Ok(code) => { let _ = link.code.swap(Code { code }) }
         Err(mistake) => stopped(link, incoming, mistake)
       }
+
       Continued | OfText | OfBytes => {
         if (found.kind == Continued) != kind.is_some() {
           let reason = "the parts of messages are mixed"
           return stopped(link, incoming, Mistake { code: 1002, reason })
         }
+
         let of_message = kind.unwrap_or(found.kind)
         size += found.content.len()
         parts = [found.content, ..parts]
+
         if !found.is_last {
           kind = Some(of_message)
           continue
@@ -334,17 +360,21 @@ fn read_all[E](link: Link[E], socket: Socket) -> Unit does Async, E {
           [only] => only
           _ => parts.reverse().to_array().flatten()
         }
+
         parts = []
         kind = None
         size = 0
+
         let message = if of_message == OfBytes {
           Some(SocketMessage.Bytes(whole))
         } else {
           String.from_bytes(whole).map(SocketMessage.Text)
         }
+
         let Some(message) = message else {
           return stopped(link, incoming, Mistake { code: 1007, reason: "a text is not UTF-8" })
         }
+
         let _ = incoming.send(Ok(message))
       }
     }
@@ -371,6 +401,7 @@ fn stopped[E](
 fn more[E](link: Link[E], outgoing: Channel[Sent]) -> Option[Array[u8]] does Async, E {
   let { read, quiet, .. } = link
   let mut has_asked = false
+
   while true {
     match async.timeout(quiet, read) {
       Some(Ok(part)) if !part.is_empty() => return Some(part)
@@ -381,6 +412,7 @@ fn more[E](link: Link[E], outgoing: Channel[Sent]) -> Option[Array[u8]] does Asy
       Some(_) | None => return None
     }
   }
+
   None
 }
 
@@ -420,6 +452,7 @@ pub fn collected[E](
     Text(text) => frame(OfText, text.to_bytes(), Some([1, 2, 3, 4]))
     Bytes(bytes) => frame(OfBytes, bytes, Some([1, 2, 3, 4]))
   })
+
   let left = Cell { value: Left { bytes: frames.flatten() } }
   let sent: Cell[Messages] = Cell { value: Messages { list: [] } }
 
@@ -443,6 +476,7 @@ pub fn collected[E](
     quiet: duration"30s",
     code: Cell { value: Code { code: Some(1000) } },
   }
+
   used(link, body)?
   sent.now().list
 }

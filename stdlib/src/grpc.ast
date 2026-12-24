@@ -2,12 +2,12 @@
 /// makes from a `.proto` file, the caller performs it, and a server handles it.
 
 import std/async with Async, Channel, Scope
-import std/clock with Duration
 import std/grpc/link as open with Link
 import std/grpc/status as statuses
 import std/grpc/stream as streams
 import std/net/http with ClientCertificates, Header, Tls
 import std/proto with File, Message
+import std/time with Duration
 
 /// Why a call failed, as all programs with gRPC say it.
 pub type Code = statuses.Code

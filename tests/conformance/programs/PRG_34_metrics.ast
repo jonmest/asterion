@@ -1,11 +1,11 @@
 //! Measurements kept in memory, and the page on which Prometheus reads them.
 
 import std/async with Async
-import std/clock with Clock, Duration, Time
 import std/metrics with Counter, Gauge, Histogram, Metrics
 import std/net/http with Request, Response
 import std/net/http/observed
 import std/testing with assert_panics
+import std/time with Clock, Duration, Time, Zone
 
 let orders: Counter = metrics.counter("orders_total", "Orders placed.", ["item", "paid"])
 let stock: Gauge = metrics.gauge("stock", "Items that are left:\nall \\ shelves.", [])
@@ -87,10 +87,11 @@ fn timed[T, E](body: fn() -> T does (Clock, E)) -> T does E {
   let mut looks: i64 = 0
   handle body() {
     Clock.now() => resume(Time.from_unix_millis(0))
-    Clock.elapsed_nanos() => {
+    Clock.elapsed() => {
       looks = looks + 1
-      resume(looks * 250000000)
+      resume(Duration.millis(looks * 250))
     }
+    Clock.zone() => resume(Ok(Zone.utc()))
   }
 }
 

@@ -177,10 +177,10 @@ const $ = (() => {
     if (stop !== undefined) throw stop;
   };
 
-  // A request from a generator to wait for `millis` milliseconds.
+  // A request from a generator to wait for `micros` microseconds.
   class Wait {
-    constructor(millis, scheduler = undefined) {
-      this.millis = millis;
+    constructor(micros, scheduler = undefined) {
+      this.micros = micros;
       this.scheduler = scheduler;
     }
   }
@@ -544,11 +544,34 @@ const $ = (() => {
   // blocking.
   const system = {};
   const systemWaiting = {};
+  // `Date.now` has whole milliseconds, and `performance.now` has parts of them but does not know when
+  // somebody sets the clock. So the second one counts on from the first, and what it gives is always in
+  // the millisecond that `Date.now` says.
+  let clockStart = performance.timeOrigin;
+  const clockNow = () => {
+    const millis = Date.now();
+    const since = performance.now();
+    const at = clockStart + since;
+    if (at < millis || at >= millis + 1) clockStart = millis + (at < millis ? 0 : 0.999) - since;
+    return BigInt(Math.floor((clockStart + since) * 1000));
+  };
   Object.assign(system, {
-    // An `i64` is a BigInt.
+    // A `Time` and a `Duration` are microseconds, and an `i64` is a BigInt.
     Clock: {
-      now: () => BigInt(Date.now()),
-      elapsed_nanos: () => BigInt(Math.round(performance.now() * 1e6)),
+      now: clockNow,
+      elapsed: () => BigInt(Math.floor(performance.now() * 1000)),
+      zone: () => {
+        const name = Intl.DateTimeFormat().resolvedOptions().timeZone ?? "UTC";
+        try {
+          // A browser that does not know its zone calls it `Etc/Unknown`, which it does not take.
+          new Intl.DateTimeFormat("en", { timeZone: name });
+          return ok(name);
+        } catch {
+          // What `Zone.parse` says about it.
+          const form = "a time zone such as `Europe/Stockholm`";
+          return { tag: "Err", _0: { text: name, form, problem: { tag: "NotRead" } } };
+        }
+      },
     },
     Random: { bytes: randomBytes },
     IO: {},
@@ -888,42 +911,94 @@ const $ = (() => {
 
   const fromBigInt = (type, value) => (integers[type].big ? value : Number(value));
 
-  const within = (type, value) => {
-    const { smallest, largest } = integers[type];
-    return value >= smallest && value <= largest;
+  // The number that the last bits of a type are (TYP-43). JavaScript calculates with 32 bits itself.
+  const lastBits = {
+    i8: (value) => (value << 24) >> 24,
+    i16: (value) => (value << 16) >> 16,
+    i32: (value) => value | 0,
+    u8: (value) => value & 0xff,
+    u16: (value) => value & 0xffff,
+    u32: (value) => value >>> 0,
   };
 
-  // Keeps a value within its type by going around at the ends (TYP-43).
-  const wrap = (type, value) => {
-    const { largest, bits } = integers[type];
-    const modulus = 1n << BigInt(bits);
-    let result = value % modulus;
-    if (result < 0n) result += modulus;
-    if (result > largest) result -= modulus;
-    return fromBigInt(type, result);
+  const onesOf = (word) => {
+    let ones = 0;
+    // Each round takes the last 1 away.
+    for (let left = word; left !== 0; left &= left - 1) ones += 1;
+    return ones;
   };
 
-  const wrappingOf = (type) => ({
-    [`wrapping_add_${type}`]: (value, other) => wrap(type, asBigInt(value) + asBigInt(other)),
-    [`wrapping_sub_${type}`]: (value, other) => wrap(type, asBigInt(value) - asBigInt(other)),
-    [`wrapping_mul_${type}`]: (value, other) => wrap(type, asBigInt(value) * asBigInt(other)),
-  });
+  const lastZerosOf = (word) => 31 - Math.clz32(word & -word);
 
-  // The integerOperations on the bits of a whole number (TYP-48).
-  const bitsOf = (type) => {
+  const checkedShift = (type) => {
     const { bits } = integers[type];
     const article = type.startsWith("i") ? "an" : "a";
-    const checked = (count) => {
+    return (count) => {
       if (count >= bits) panic(`cannot shift ${article} \`${type}\` by ${count} bits`);
-      return BigInt(count);
+      return count;
     };
+  };
+
+  // Going around at the ends (TYP-43) and the bits (TYP-48) of a type with up to 32 bits, without a
+  // BigInt.
+  const smallBitsOf = (type) => {
+    const { bits } = integers[type];
+    const own = lastBits[type];
+    const checked = checkedShift(type);
+    const word = (value) => (bits < 32 ? value & (2 ** bits - 1) : value >>> 0);
     return {
-      [`bit_and_${type}`]: (value, other) => fromBigInt(type, asBigInt(value) & asBigInt(other)),
-      [`bit_or_${type}`]: (value, other) => fromBigInt(type, asBigInt(value) | asBigInt(other)),
-      [`bit_xor_${type}`]: (value, other) => fromBigInt(type, asBigInt(value) ^ asBigInt(other)),
-      [`shift_left_${type}`]: (value, count) => wrap(type, asBigInt(value) << checked(count)),
+      [`wrapping_add_${type}`]: (value, other) => own(value + other),
+      [`wrapping_sub_${type}`]: (value, other) => own(value - other),
+      [`wrapping_mul_${type}`]: (value, other) => own(Math.imul(value, other)),
+      [`bit_and_${type}`]: (value, other) => own(value & other),
+      [`bit_or_${type}`]: (value, other) => own(value | other),
+      [`bit_xor_${type}`]: (value, other) => own(value ^ other),
+      [`shift_left_${type}`]: (value, count) => own(value << checked(count)),
       [`shift_right_${type}`]: (value, count) =>
-        fromBigInt(type, asBigInt(value) >> checked(count)),
+        type === "u32" ? value >>> checked(count) : value >> checked(count),
+      [`count_ones_${type}`]: (value) => onesOf(word(value)),
+      [`leading_zeros_${type}`]: (value) => Math.clz32(word(value)) - (32 - bits),
+      [`trailing_zeros_${type}`]: (value) =>
+        value === 0 ? bits : lastZerosOf(word(value)),
+    };
+  };
+
+  // The same for `i64`, `u64`, and `usize`.
+  const largeBitsOf = (type) => {
+    const { bits } = integers[type];
+    const checked = checkedShift(type);
+    const last = type.startsWith("i") ? BigInt.asIntN : BigInt.asUintN;
+    const both = (calculate) => (value, other) =>
+      fromBigInt(type, last(bits, calculate(asBigInt(value), asBigInt(other))));
+    // The first bits, and the last 32.
+    const halves = (value) =>
+      typeof value === "bigint"
+        ? [Number(BigInt.asUintN(64, value) >> 32n), Number(BigInt.asUintN(32, value))]
+        : [Math.floor(value / 2 ** 32), value >>> 0];
+    return {
+      [`wrapping_add_${type}`]: both((value, other) => value + other),
+      [`wrapping_sub_${type}`]: both((value, other) => value - other),
+      [`wrapping_mul_${type}`]: both((value, other) => value * other),
+      [`bit_and_${type}`]: both((value, other) => value & other),
+      [`bit_or_${type}`]: both((value, other) => value | other),
+      [`bit_xor_${type}`]: both((value, other) => value ^ other),
+      [`shift_left_${type}`]: (value, count) =>
+        fromBigInt(type, last(bits, asBigInt(value) << BigInt(checked(count)))),
+      [`shift_right_${type}`]: (value, count) =>
+        fromBigInt(type, asBigInt(value) >> BigInt(checked(count))),
+      [`count_ones_${type}`]: (value) => {
+        const [high, low] = halves(value);
+        return onesOf(high) + onesOf(low);
+      },
+      [`leading_zeros_${type}`]: (value) => {
+        const [high, low] = halves(value);
+        return (high === 0 ? 32 + Math.clz32(low) : Math.clz32(high)) - (64 - bits);
+      },
+      [`trailing_zeros_${type}`]: (value) => {
+        const [high, low] = halves(value);
+        if (low !== 0) return lastZerosOf(low);
+        return high === 0 ? bits : 32 + lastZerosOf(high);
+      },
     };
   };
 
@@ -960,14 +1035,12 @@ const $ = (() => {
     return negative ? -result : result;
   };
 
-  const wholeToWhole = (from, to) => ({
-    [`convert_${from}_to_${to}`]: (value) => fromBigInt(to, asBigInt(value)),
-    [`try_convert_${from}_to_${to}`]: (value) => {
-      const number = asBigInt(value);
-      if (!within(to, number)) return { tag: "None" };
-      return { tag: "Some", _0: fromBigInt(to, number) };
-    },
-  });
+  // The same number in another type, which it fits.
+  const wholeToWhole = (from, to) => {
+    const kept = Boolean(integers[from].big) === Boolean(integers[to].big);
+    const convert = kept ? (value) => value : integers[to].big ? BigInt : Number;
+    return { [`convert_${from}_to_${to}`]: convert, [`narrow_${from}_to_${to}`]: convert };
+  };
 
   const wholeToFloat = (from, to) => ({
     [`convert_${from}_to_${to}`]: (value) => {
@@ -976,13 +1049,10 @@ const $ = (() => {
     },
   });
 
+  // Without its fraction. There is no `-0` among the whole numbers.
   const floatToWhole = (from, to) => ({
-    [`try_convert_${from}_to_${to}`]: (value) => {
-      if (!Number.isFinite(value)) return { tag: "None" };
-      const number = BigInt(Math.trunc(value));
-      if (!within(to, number)) return { tag: "None" };
-      return { tag: "Some", _0: fromBigInt(to, number) };
-    },
+    [`narrow_${from}_to_${to}`]: (value) =>
+      integers[to].big ? BigInt(Math.trunc(value)) : Math.trunc(value) + 0,
   });
 
   const conversions = { convert_f32_to_f64: (value) => value, convert_f64_to_f32: Math.fround };
@@ -1001,7 +1071,9 @@ const $ = (() => {
   // The functions of floating-point numbers (TYP-47).
   const floatOperations = {
     sqrt: Math.sqrt,
-    pow: Math.pow,
+    // JavaScript has `NaN` for 1 raised to `NaN` or to an infinite number, and IEEE 754 has 1.
+    pow: (value, power) =>
+      value === 1 || (value === -1 && Math.abs(power) === Infinity) ? 1 : Math.pow(value, power),
     abs: Math.abs,
     floor: Math.floor,
     ceil: Math.ceil,
@@ -1012,6 +1084,13 @@ const $ = (() => {
     tan: Math.tan,
     exp: Math.exp,
     ln: Math.log,
+    log2: Math.log2,
+    log10: Math.log10,
+    asin: Math.asin,
+    acos: Math.acos,
+    atan: Math.atan,
+    atan2: Math.atan2,
+    hypot: Math.hypot,
   };
 
   // The bits of a floating-point number (TYP-48). An `f64` has them as a `BigInt`, as `u64` is.
@@ -1054,7 +1133,8 @@ const $ = (() => {
 
   const integerOperations = {};
   for (const type of Object.keys(integers)) {
-    Object.assign(integerOperations, wrappingOf(type), bitsOf(type));
+    const operations = type in lastBits ? smallBitsOf(type) : largeBitsOf(type);
+    Object.assign(integerOperations, operations);
   }
 
   const readings = {};
@@ -1085,7 +1165,7 @@ const $ = (() => {
 
   // JavaScript would write all digits of the `f64` with the same value.
   const shortText = (value) => {
-    if (!Number.isFinite(value)) return floatText(value);
+    if (!Number.isFinite(value) || value === 0) return floatText(value);
     let digits = 1;
     while (Math.fround(Number(value.toPrecision(digits))) !== value) digits += 1;
     return floatText(Number(value.toPrecision(digits)));
@@ -1331,20 +1411,29 @@ const $ = (() => {
         if (length >= count) return text;
         return text + fill.repeat(count - length);
       }),
+    // Positions in units of 16 bits, for the readers of `std/encoding` (PRG-140).
+    text_units: (text) => text.length,
+    text_unit: (text, at) => (at < text.length ? text.charCodeAt(at) : 0xffffffff),
+    text_part: (text, from, to) => (from < to ? text.slice(from, to) : ""),
+    text_until: (text, at, marks) => {
+      while (at < text.length && text.charCodeAt(at) >= 32 && !marks.includes(text[at])) at += 1;
+      return Math.min(at, text.length);
+    },
+    text_stands_at: (text, at, other) => text.startsWith(other, at),
     text_without_start: (text, start) => text.slice(start.length),
     text_without_end: (text, end) => text.slice(0, text.length - end.length),
     compareText,
   });
 
   // part: json needs: core, decimals
-  // The escapes of a string of JSON, as `std/json` writes it.
+  // The escapes of a string of JSON, as `std/encoding/json` writes it.
   const jsonEscaped = (text) =>
     text.replace(/["\\\u0000-\u001f]/g, (character) => {
       const named = { '"': '\\"', "\\": "\\\\", "\n": "\\n", "\r": "\\r", "\t": "\\t" }[character];
       return named ?? `\\u00${character.charCodeAt(0).toString(16).padStart(2, "0")}`;
     });
 
-  // A value of `Json` as text without spaces, as `to_text` of `std/json` says.
+  // A `Value` of `std/encoding` as text without spaces.
   const jsonText = (json) => {
     const parts = [];
     const write = (value) => {
@@ -1357,13 +1446,21 @@ const $ = (() => {
           break;
         case "Number": {
           const number = value._0;
-          if (!Number.isFinite(number)) parts.push("null");
-          else if (Object.is(number, -0)) parts.push("-0");
-          else if (Number.isInteger(number) && Math.abs(number) < 1e15) parts.push(String(number));
-          else parts.push(floatText(number));
+          if (number.tag === "Written") parts.push(number._0);
+          else if (number.tag === "Whole") parts.push(String(number._0));
+          else if (Number.isFinite(number._0)) parts.push(floatText(number._0));
+          else parts.push(`"${floatText(number._0)}"`);
+          break;
+        }
+        case "Bytes": {
+          // `btoa` takes characters, and not too many can go into one call of `fromCharCode`.
+          const characters = [];
+          for (const byte of value._0) characters.push(String.fromCharCode(byte));
+          parts.push(`"${btoa(characters.join(""))}"`);
           break;
         }
         case "Text":
+        case "Moment":
           parts.push(`"${jsonEscaped(value._0)}"`);
           break;
         case "List":
@@ -1576,9 +1673,12 @@ const $ = (() => {
   // Time zones, from the database of the browser (PRG-58). A format of it is slow to make, so each
   // zone keeps its own.
   const zoneFormats = new Map();
+  // How the database writes names. A browser takes one in any letters, and only for some of them it says
+  // how they are written, so this finds `us/eastern` and `US/EASTERN`.
+  const ZONE_NAME = /^(?!ETC|.*(?!CHAT)[A-Z]{4})[A-Z][^/]*(?:\/[A-Z][^/]*)*$/;
   const zoneFormat = (name) => {
     const known = zoneFormats.get(name);
-    if (known !== undefined || !/^[A-Za-z]/.test(name)) return known;
+    if (known !== undefined || !ZONE_NAME.test(name)) return known;
     const parts = ["year", "month", "day", "hour", "minute", "second"];
     const options = Object.fromEntries(parts.map((part) => [part, "numeric"]));
     let format;
@@ -1592,19 +1692,20 @@ const $ = (() => {
     } catch {
       return undefined;
     }
-    // A browser takes a name in any letters, but only the one of the database counts.
     const found = format.resolvedOptions().timeZone;
     if (found !== name && found.toLowerCase() === name.toLowerCase()) return undefined;
     zoneFormats.set(name, format);
     return format;
   };
-  // The last second that a `Date` can hold in every zone.
+  // The last second that a `Date` can hold in every zone. Times after it are looked up in an earlier
+  // year of the same form: the calendar, with its days of the week, is the same again after 400 years.
   const LAST_SECOND = 8_640_000_000_000n - 86_400n;
+  const SECONDS_OF_400_YEARS = 146_097n * 86_400n;
   const zoneOffset = (name, seconds) => {
     const format = zoneFormat(name);
     if (format === undefined) return 0n;
-    let at = seconds > LAST_SECOND ? LAST_SECOND : seconds;
-    if (at < -LAST_SECOND) at = -LAST_SECOND;
+    let at = seconds < -LAST_SECOND ? -LAST_SECOND : seconds;
+    if (at > LAST_SECOND) at -= ((at - LAST_SECOND) / SECONDS_OF_400_YEARS + 1n) * SECONDS_OF_400_YEARS;
     const start = Number(at) * 1000;
     const part = {};
     for (const { type, value } of format.formatToParts(start)) part[type] = value;
@@ -1617,6 +1718,8 @@ const $ = (() => {
 
   Object.assign(exported, {
     zone_is_known: (name) => zoneFormat(name) !== undefined,
+    // The list of the browser can leave out UTC.
+    zone_names: () => [...new Set([...Intl.supportedValuesOf("timeZone"), "UTC"])].sort(),
     zone_offset: zoneOffset,
   });
 
@@ -1735,7 +1838,7 @@ const $ = (() => {
   // part: tasks needs: core, generators
   // `setTimeout` takes a signed 32-bit number of milliseconds.
   const MAX_WAIT = 2147483647n;
-  const sleepCancelable = (millis, done) => {
+  const sleepCancelable = (micros, done) => {
     const handle = { timer: undefined, cancelled: false };
     const schedule = (left) => {
       if (handle.cancelled) return;
@@ -1747,7 +1850,8 @@ const $ = (() => {
         handle.timer = globalThis.setTimeout(done, Number(left));
       }
     };
-    schedule(millis);
+    // A part of a millisecond counts as a whole one, because nobody wakes up too early.
+    schedule((micros + 999n) / 1000n);
     return () => {
       handle.cancelled = true;
       globalThis.clearTimeout(handle.timer);
@@ -1882,10 +1986,13 @@ const $ = (() => {
     finishers: null,
   });
 
-  const scheduleTimer = (scheduler, millis, fire) => {
-    const delay = millis < 0n ? 0n : millis;
+  const scheduleTimer = (scheduler, micros, fire) => {
+    const delay = micros < 0n ? 0n : micros;
     if (scheduler.isSim) {
-      const entry = { due: scheduler.now + delay, seq: scheduler.nextSeq, cancelled: false, fire };
+      // The clock stops at the longest `Duration`.
+      const latest = 2n ** 63n - 1n;
+      const due = delay > latest - scheduler.now ? latest : scheduler.now + delay;
+      const entry = { due, seq: scheduler.nextSeq, cancelled: false, fire };
       scheduler.nextSeq += 1;
       heapPush(scheduler.timers, entry);
       return () => {
@@ -2148,7 +2255,7 @@ const $ = (() => {
       if (task.scope !== null) task.scope.suspended = true;
       task.state = "waiting";
       task.waitsFor = "for a timer";
-      task.onCancelWait = scheduleTimer(scheduler, req.millis, () => {
+      task.onCancelWait = scheduleTimer(scheduler, req.micros, () => {
         task.onCancelWait = null;
         enqueueNext(scheduler, task, undefined);
       });
@@ -2294,10 +2401,10 @@ const $ = (() => {
         return bodyTask;
       }
       case OP_TIMEOUT: {
-        const { millis, body, handlers } = req.data;
+        const { micros, body, handlers } = req.data;
         const scope = createScope(scheduler, task, handlers, true);
         // Register the deadline before starting `body` so ties at the same time fire it first.
-        scope.cancelTimer = scheduleTimer(scheduler, millis, () => {
+        scope.cancelTimer = scheduleTimer(scheduler, micros, () => {
           scope.cancelTimer = null;
           if (!scope.closed && !scope.cancelling) {
             scope.timedOut = true;
@@ -2541,10 +2648,10 @@ const $ = (() => {
     const scheduler = handlers?.[asyncKey]?.[schedulerOf];
     return yield new TaskOp(OP_CHECK, scheduler, undefined);
   }
-  function* asyncTimeout(millis, body, handlers, asyncKey) {
+  function* asyncTimeout(micros, body, handlers, asyncKey) {
     const scheduler = handlers?.[asyncKey]?.[schedulerOf];
     try {
-      return yield new TaskOp(OP_TIMEOUT, scheduler, { millis, body, handlers });
+      return yield new TaskOp(OP_TIMEOUT, scheduler, { micros, body, handlers });
     } catch (error) {
       throw passOn(error);
     }
@@ -2591,8 +2698,8 @@ const $ = (() => {
 
   Object.assign(system, {
     Async: {
-      sleep: waiting(function* (millis) {
-        yield new Wait(millis, REAL);
+      sleep: waiting(function* (micros) {
+        yield new Wait(micros, REAL);
       }),
       [schedulerOf]: REAL,
     },
@@ -2648,7 +2755,7 @@ const $ = (() => {
           if (next.done) code = exitCodeOf(next.value);
           if (!next.done) {
             if (next.value instanceof Wait) {
-              cancelWait = sleepCancelable(next.value.millis, () => step());
+              cancelWait = sleepCancelable(next.value.micros, () => step());
               return;
             }
             if (next.value instanceof PromiseWait) {
@@ -2722,8 +2829,8 @@ const $ = (() => {
   const startSimulation = (body, handlers, asyncKey) => {
     const scheduler = createScheduler(true);
     const simAsync = {
-      sleep: waiting(function* (millis) {
-        yield new Wait(millis, scheduler);
+      sleep: waiting(function* (micros) {
+        yield new Wait(micros, scheduler);
       }),
       [schedulerOf]: scheduler,
     };
@@ -3414,6 +3521,9 @@ const $ = (() => {
   });
 
   // part: console needs: core
+  // Reading a line stops everything until one comes. So what was written before has to be out by then:
+  // Node would keep it while the pipe is full, and write it only after the program.
+  globalThis.process?.stdout?._handle?.setBlocking?.(true);
   // The standard input, which only Node has. `bytes` were read, and not used yet.
   const inputBytes = { bytes: new Uint8Array(0), isDone: false };
   const readMore = () => {
@@ -3846,7 +3956,7 @@ const $ = (() => {
       const isUnsent = problem.tag === "NotConnected";
       return httpError(about, isUnsent && isAfterAnswer(about) ? elsewhere(problem._0) : problem);
     }
-    if (isAfterAnswer(about) && [408, 425, 429, 503].includes(response.status)) {
+    if (isAfterAnswer(about) && [408, 425, 429].includes(response.status)) {
       limit.end();
       controller.abort();
       return httpError(about, elsewhere(`status ${response.status}`));

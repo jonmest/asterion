@@ -4,6 +4,7 @@
 
 import std/async
 import std/net/tcp with Connection, Tcp, TcpError
+import std/time with Duration
 
 /// Sends each line of `connection` back, until the other side has ended.
 pub fn echo(connection: Connection) -> Unit does Tcp, Fail[TcpError] {

@@ -17,10 +17,9 @@
 /// ```
 
 import std/async with Async, CanRetry, Channel, Scope
-import std/clock with Duration
 import std/core/cell with Cell
 import std/core/stream/text_lines as lines
-import std/duration as lengths with duration
+import std/time with Duration, duration
 
 extern "intrinsic" {
   fn http_write_failure(text: local String) -> Unit does ()
@@ -49,29 +48,41 @@ pub type TcpError = { address: String, problem: TcpProblem } deriving (Eq, Debug
 pub type TcpProblem =
   /// The address cannot be read, or its name was not found.
   | BadAddress
+
   /// The port is used by another program.
   | InUse
+
   /// Nobody listens at the address.
   | Refused
+
   /// The program may not use this address or the network.
   | NotAllowed
+
   /// The connection was not made in time.
   | TimedOut
+
   /// The connection was lost.
   | Closed
+
   /// A line has more bytes than it may have.
   | TooLong
+
   /// A line is not UTF-8.
   | NotText
+
   /// Another problem, with the message of the system.
   | Other(String)
   deriving (Eq, Debug)
 
 impl CanRetry for TcpError {
-  fn can_retry(self) -> Bool { self.problem == Refused || self.problem == InUse }
+  fn can_retry(self) -> Bool {
+    self.problem == Refused || self.problem == InUse
+  }
 
   /// Also a name that was not found: the service that knows the names can be away.
-  fn is_temporary(self) -> Bool { self.problem != TooLong && self.problem != NotText }
+  fn is_temporary(self) -> Bool {
+    self.problem != TooLong && self.problem != NotText
+  }
 }
 
 impl Display for TcpError {
@@ -96,14 +107,19 @@ impl Display for TcpError {
 pub effect Tcp {
   /// Starts to take connections at `address`. Port 0 lets the system choose.
   fn listen(address: String) -> Listener does Fail[TcpError]
+
   /// Waits for the next connection.
   fn accept_next(listener: local Listener) -> Open does Fail[TcpError]
+
   /// Opens a connection, for at most `millis`.
   fn open_plain(address: String, millis: u64) -> Open does Fail[TcpError]
+
   /// The same with TLS: the certificate of the server has to be for the host in the address.
   fn open_tls(address: String, millis: u64) -> Open does Fail[TcpError]
+
   /// The next bytes, at most `count`, and none if the other side has ended.
   fn read_some(open: local Open, count: usize) -> Array[u8] does Fail[TcpError]
+
   /// Writes all bytes, and returns when the system has taken them.
   fn write_all(open: local Open, bytes: Array[u8]) -> Unit does Fail[TcpError]
   fn close_open(open: Open) -> Unit
@@ -239,22 +255,41 @@ fn in_memory[T, E](
 ) -> T does Async, E {
   let mut own: Array[i32] = []
   let opened = fn(address: String) {
-    let (there, back): (Channel[Array[u8]], Channel[Array[u8]]) = (tasks.channel(64), tasks.channel(64))
+    let (there, back): (Channel[Array[u8]], Channel[Array[u8]]) =
+      (tasks.channel(64), tasks.channel(64))
     let number = ends.change(fn(before) {
       let mine = End { number: before.count, incoming: back, outgoing: there, left: [] }
-      let other = End { number: before.count + 1, incoming: there, outgoing: back, left: [] }
-      (Ends { all: before.all.push(mine).push(other), count: before.count + 2 }, before.count)
+      let other = End {
+        number: before.count + 1,
+        incoming: there,
+        outgoing: back,
+        left: [],
+      }
+
+      (
+        Ends { all: before.all.push(mine).push(other), count: before.count + 2 },
+        before.count,
+      )
     })
     own = own.push(number)
+
     let open = fn(number: i32) Open { number, peer: address, held: Held { number: 0 } }
     let taken = open(number + 1)
-    tasks.spawn { async.scope(fn(tasks) in_memory(tasks, ends, treat, fn() treat(taken))) }
+
+    tasks.spawn {
+      async.scope(fn(tasks) in_memory(tasks, ends, treat, fn() treat(taken)))
+    }
+
     open(number)
   }
 
   let read = fn(open: local Open, count: usize) {
     let end = end_of(ends, open)?
-    let bytes = if end.left.is_empty() { end.incoming.receive().unwrap_or([]) } else { end.left }
+    let bytes = if end.left.is_empty() {
+      end.incoming.receive().unwrap_or([])
+    } else {
+      end.left
+    }
     set_left(ends, end.number, bytes.skip(count))
     bytes.take(count)
   }
@@ -270,20 +305,28 @@ fn in_memory[T, E](
     Tcp.open_tls(address, _) => resume(Ok(opened(address)))
     Tcp.read_some(open, count) => resume(read(open, count))
     Tcp.write_all(open, bytes) => resume(write(open, bytes))
+
     Tcp.close_open(open) => {
       if let Ok(end) = end_of(ends, open) { end.shut() }
       let number = open.number
       let _ = ends.change(fn(before) {
-        ({ before with all: before.all.filter(fn(end) end.number != number) }, ())
+        (
+          { before with all: before.all.filter(fn(end) end.number != number) },
+          (),
+        )
       })
       resume(())
     }
+
     Tcp.listen(address) => resume(Err(nothing(address)))
     Tcp.accept_next(listener) => resume(Err(nothing(listener.address)))
     Tcp.stop(_) => resume(())
+
     // What was not closed ends here, so that the tasks of the other sides do.
     return value => {
-      for end in ends.now().all { if own.contains(end.number) { end.shut() } }
+      for end in ends.now().all {
+        if own.contains(end.number) { end.shut() }
+      }
       value
     }
   }
@@ -318,12 +361,18 @@ pub fn open(
   within: Duration = duration"30s",
 ) -> Connection does Tcp, Fail[TcpError] {
   let millis = within.to_millis().try_to_u64().unwrap_or(0)
-  let open = if tls { Tcp.open_tls(address, millis) } else { Tcp.open_plain(address, millis) }
+  let open = if tls {
+    Tcp.open_tls(address, millis)
+  } else {
+    Tcp.open_plain(address, millis)
+  }
   with_buffer(open?)
 }
 
 /// Closes a connection of `open`. Reading and writing fail from then on.
-pub fn close(connection: Connection) -> Unit does Tcp { Tcp.close_open(connection.open) }
+pub fn close(connection: Connection) -> Unit does Tcp {
+  Tcp.close_open(connection.open)
+}
 
 fn with_buffer(open: Open) -> Connection {
   Connection { open, unread: Cell { value: Unread { part: [], at: 0 } } }
@@ -336,7 +385,9 @@ pub fn read(
   most_bytes: usize = 65536,
 ) -> Array[u8] does Tcp, Fail[TcpError] {
   let Unread { part, at } = taken(connection)
-  if at == part.len() { return Tcp.read_some(connection.open, most_bytes)? }
+  if at == part.len() {
+    return Tcp.read_some(connection.open, most_bytes)?
+  }
   let end = part.len().min(at + most_bytes)
   put_back(connection, part, end)
   part.slice(at, end)
@@ -356,20 +407,31 @@ pub fn read_line(
     } else {
       (Tcp.read_some(connection.open, 16384)?, 0)
     }
+
     if part.is_empty() {
       return if line.is_empty() { None } else { Some(connection.text_of(line)?) }
     }
 
     let end = at + lines.until_end(part, at, part.len() - at)
     line = line.concat(part.slice(at, end))
+
     let is_whole = end < part.len()
-    let line_only = if is_whole && line.last() == Some(13) { line.take(line.len() - 1) } else { line }
-    if line_only.len() > most_bytes { Fail.raise(connection.failed(TooLong)) }
+    let line_only = if is_whole && line.last() == Some(13) {
+      line.take(line.len() - 1)
+    } else {
+      line
+    }
+
+    if line_only.len() > most_bytes {
+      Fail.raise(connection.failed(TooLong))
+    }
+
     if is_whole {
       put_back(connection, part, end + 1)
       return Some(connection.text_of(line_only)?)
     }
   }
+
   None
 }
 
@@ -408,4 +470,6 @@ pub fn write_text(connection: Connection, text: String) -> Unit does Tcp, Fail[T
 pub fn peer(connection: Connection) -> String { connection.open.peer }
 
 /// The address of a listener with the port that the system chose.
-pub fn address(listener: local Listener) -> String { listener.address }
+pub fn address(listener: local Listener) -> String {
+  listener.address
+}

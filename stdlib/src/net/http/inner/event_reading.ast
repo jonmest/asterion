@@ -25,7 +25,9 @@ pub(pkg) fn reader(body: Stream[Array[u8], (Http, Fail[HttpError])]) -> Reader {
   Reader { body, unread: Cell { value: Unread { bytes: [], at: 0 } } }
 }
 
-pub(pkg) fn close(reader: Reader) -> Unit does Http, Fail[HttpError] { reader.body.close()? }
+pub(pkg) fn close(reader: Reader) -> Unit does Http, Fail[HttpError] {
+  reader.body.close()?
+}
 
 /// How many bytes the data of one event may have: 1 MiB. So a server that never ends a line or an event cannot fill the
 /// memory.
@@ -36,6 +38,7 @@ let longest: usize = 1048576
 pub(pkg) fn next_event(reader: Reader) -> Found does Http, Fail[HttpError] {
   let unread = reader.unread.swap(Unread { bytes: [], at: 0 })
   let mut bytes = unread.bytes
+
   // The line that is read starts at `start`, and has no line end before `scanned`.
   let mut start = unread.at
   let mut scanned = start
@@ -58,6 +61,7 @@ pub(pkg) fn next_event(reader: Reader) -> Found does Http, Fail[HttpError] {
         None if data.is_empty() => return AtTheEnd
         None => return One(name, id, data.join("\n"))
       }
+
       continue
     }
 
@@ -78,6 +82,7 @@ pub(pkg) fn next_event(reader: Reader) -> Found does Http, Fail[HttpError] {
 
     let (field, value) = line.split_once(":").unwrap_or((line, ""))
     let value = value.strip_prefix(" ").unwrap_or(value)
+
     match field {
       "data" => {
         size += value.byte_len() + 1

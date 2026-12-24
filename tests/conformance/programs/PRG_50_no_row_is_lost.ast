@@ -1,27 +1,33 @@
 //! No row and no field of CSV is lost without a word.
 
-import std/csv with CsvError, FromCsv
+import std/encoding with DecodeError
+import std/encoding/csv
 
-type Price = { name: String, cents: Option[i32] } deriving (Eq, Debug, FromCsv)
-
-fn plain() -> csv.Options { { csv.options() with header: false } }
+type Price = { name: String, cents: Option[i32] } deriving (Eq, Debug, Decode)
 
 test "a row with one empty field is read back" {
   let rows = [["a"], [""], ["b"], ["", ""], [""]]
-  let text = csv.write(rows, plain())
+  let text = csv.encode(rows, header: false)
   assert(text == "a\r\n\"\"\r\nb\r\n,\r\n\"\"\r\n")
-  assert(csv.parse(text, plain())?.map(fn(row) row.values()) == rows)
+  assert(csv.parse(text, header: false)?.map(fn(row) row.values()) == rows)
 }
 
-test "a row with more fields than the header is a mistake" {
-  for text in ["name,cents\ntea,120\ncake,1,50\n", "name,cents\ntea,120\ncake,1,50"] {
-    let read: Result[Array[Price], CsvError] = csv.parse_records(text, csv.options())
-    assert(read == Err(CsvError {
-      line: 3,
-      column: "3",
-      problem: "the row has 3 fields, and the header has 2",
-    }))
+test "a row with more or fewer fields than the header is a mistake" {
+  for (row, count) in [("cake,1,50", 3), ("cake", 1)] {
+    for end in ["\n", ""] {
+      let read: Result[Array[Price], DecodeError] = csv.decode("name,cents\ntea,120\n${row}${end}")
+      let problem = read.map_err(fn(error) "${error}").err().unwrap_or("")
+      assert(problem.starts_with("line 3, column "))
+      assert(problem.contains("the row has ${count} field") && problem.contains("header has 2"))
+    }
   }
   // Without a header, rows can have any length.
-  assert(csv.parse("a\nb,c\n", plain())?.len() == 2)
+  assert(csv.parse("a\nb,c\n", header: false)?.len() == 2)
+}
+
+test "a mark of the byte order that belongs to the first field stays" {
+  let rows = [["\u{feff}", "a"]]
+  let text = csv.encode(rows, header: false)
+  assert(text == "\"\u{feff}\",a\r\n")
+  assert(csv.decode(text, header: false)? == rows)
 }

@@ -1,8 +1,8 @@
 //! Programs that `process.answered` plays: `[PRG-60]`.
 
-import std/clock with Duration
 import std/process with Command, Exit, Finished, ProcessError, ProcessProblem, Processes
 import std/testing with assert_panics
+import std/time with Duration
 
 /// The branches of a repository, without the mark of the current one.
 fn branches(folder: String) -> Array[String] does Processes, Fail[ProcessError] {

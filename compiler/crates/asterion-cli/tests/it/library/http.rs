@@ -5,7 +5,7 @@ use std::process::Command;
 use crate::files::folder;
 
 /// A server whose answers are packed, and two requests, of which the second wants them as they are.
-const AS_IT_CAME: &str = r#"import std/compress
+const AS_IT_CAME: &str = r#"import std/encoding/compress
 import std/net/http with Header, Http, HttpServer, Request, Response, Route
 
 fn main() {

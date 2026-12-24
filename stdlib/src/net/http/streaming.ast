@@ -2,8 +2,7 @@
 
 import std/core/cell with Cell
 import std/core/stream with Writer
-import std/net/http/arrival with
-  Arrival, HttpStream, add_headers, added_headers, set_headers
+import std/net/http/arrival with Arrival, HttpStream, add_headers, added_headers, set_headers
 import std/net/http/headers with Header, is_name, is_value, replaced, with_missing
 import std/net/http/open with HttpOpen
 import std/net/http/refusals with Refusal, refuse
@@ -40,6 +39,7 @@ pub(pkg) fn stream_answer[E](
 ) -> Response does HttpStream, E {
   let headers = replaced(headers, "content-type", kind)
   let is_right = fn(header: Header) is_name(header.name) && is_value(header.value)
+
   if !headers.all(is_right) || status < 200 || status > 599 {
     panic("an answer cannot have such a status or such headers")
   }
@@ -52,12 +52,15 @@ pub(pkg) fn stream_answer[E](
 
   let headers = with_missing(headers, added_headers(arrival))
   let answer = Response { status, headers, body: [], url: "" }
+
   // The client can be gone before the answer begins. Then the task is cancelled when it waits next.
   let Ok(out) = HttpStream.begin(arrival, status, headers) else { return answer }
   defer HttpStream.leave(out)
+
   if method != Head {
     body(Writer.new(fn(bytes) { let _ = HttpStream.send_part(out, bytes) }))
   }
+
   let _ = HttpStream.finish(out)
   answer
 }
@@ -74,11 +77,16 @@ fn collected[E](
   body: fn(Writer[HttpStream]) -> Unit does (HttpStream, E),
 ) -> Response does HttpStream, E {
   let parts: Cell[Parts] = Cell { value: Parts { list: [], size: 0 } }
-  body(Writer.new(fn(bytes) parts.change(fn(before) {
-    let size = before.size + bytes.len()
-    if size > most_collected { panic("an answer in a test has more than ${most_collected} bytes") }
-    (Parts { list: [bytes, ..before.list], size }, ())
-  })))
+  body(Writer.new(
+    fn(bytes) parts.change(fn(before) {
+      let size = before.size + bytes.len()
+      if size > most_collected {
+        panic("an answer in a test has more than ${most_collected} bytes")
+      }
+      (Parts { list: [bytes, ..before.list], size }, ())
+    }),
+  ))
+
   let whole = parts.now().list.reverse().to_array().flatten()
   Response { status, headers, body: whole, url: "" }
 }

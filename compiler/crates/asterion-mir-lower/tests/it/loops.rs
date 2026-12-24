@@ -519,6 +519,7 @@ fn program(source: Source) -> Program {
             ..Known::default()
         },
         declared: Declared {
+            choices: Vec::new(),
             functions: signatures,
             types: declared_types(&names),
             effects: Vec::new(),

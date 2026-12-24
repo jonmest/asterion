@@ -1,11 +1,11 @@
 /// Tests of code that waits.
 
 import std/async/scope with Async
-import std/clock with Clock, Duration, Time
+import std/time with Clock, Duration, Time, Zone
 
 extern "intrinsic" {
   fn async_simulate[T, E](body: fn() -> T does (Async, E)) -> T does E
-  fn async_elapsed() -> i64 does Async
+  fn async_elapsed() -> Duration does Async
 }
 
 /// The start of 1970 in UTC, at which a simulation begins if nobody says another time.
@@ -13,14 +13,13 @@ pub(pkg) let epoch: Time = Time.from_unix_millis(0)
 
 /// Runs `body` in a test, where waiting takes no time: the clock jumps to the next moment at which
 /// something happens, so a day is over at once. Tasks take turns in a fixed order, so two runs do the
-/// same. `Clock.now()` is `start` at first. If every task waits and nothing can wake one, it panics
+/// same. `Clock.now()` is `start` at first, and the zone is UTC. If every task waits and nothing can wake one, it panics
 /// and says where each of them waits.
 /// also: fake_timers, virtual_time, run_test
 ///
 /// ```ml
 /// import std/async with Async
-/// import std/clock with Clock
-/// import std/duration
+/// import std/time with Clock, duration
 ///
 /// let slept = async.simulate {
 ///   let start = Clock.now()
@@ -35,8 +34,9 @@ pub(pkg) fn simulate[T, E](
 ) -> T does E {
   async_simulate {
     handle body() {
-      Clock.now() => resume(start.plus(Duration.millis(async_elapsed())))
-      Clock.elapsed_nanos() => resume(async_elapsed() * 1000000)
+      Clock.now() => resume(start.plus(async_elapsed()))
+      Clock.elapsed() => resume(async_elapsed())
+      Clock.zone() => resume(Ok(Zone.utc()))
     }
   }
 }

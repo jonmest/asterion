@@ -1,7 +1,6 @@
 /// Tests of signing in at a provider, which runs in the test.
 
 import std/async
-import std/clock with Clock, from_unix_millis
 import std/crypto
 import std/log
 import std/net/http with Http, Request, Response, Route
@@ -11,6 +10,7 @@ import std/oauth/providers
 import std/oauth/sign_in with SignIn
 import std/random with Random
 import std/session with Session
+import std/time with Clock, Duration, Time, Zone
 
 import elsewhere
 import store with Store
@@ -71,8 +71,9 @@ test "somebody from a provider gets an account, and has the same one the next ti
         assert(Store.now().value.accounts.len() == 1)
         assert(visit(fn(started) pretend.decline(started)) == (Some("/"), "nobody"))
       } {
-        Clock.now() => resume(from_unix_millis(1000))
-        Clock.elapsed_nanos() => resume(0)
+        Clock.now() => resume(Time.from_unix_millis(1000))
+        Clock.elapsed() => resume(Duration.zero())
+        Clock.zone() => resume(Ok(Zone.utc()))
         Random.bytes(length) => {
           count = count.wrapping_add(1)
           resume("a".repeat(length).to_bytes().map(fn(byte) byte.wrapping_add(count)))

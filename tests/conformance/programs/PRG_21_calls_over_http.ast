@@ -3,6 +3,7 @@
 // function of the service in the same process, so the requests and the responses are the real
 // ones without a network.
 
+import std/encoding with Encode
 import std/net/http with HttpError, Request, Response
 import std/remote with Answer, Api, CallProblem
 
@@ -46,7 +47,7 @@ fn in_memory[T, E](body: fn() -> T does (Notes, E)) -> T does E {
       resume(Err(NoteProblem { reason: "a note needs a title" }))
     } else {
       total = total + 1
-      resume(Ok(total.try_to_i32().unwrap_or(0)))
+      resume(Ok(total.to_i32()))
     }
     Notes.count() => resume(total)
   }
@@ -131,7 +132,7 @@ test "the answer of the service becomes the result, or the problem on the way" {
   }
 
   assert(match remote.read(api, answer(200, "3")) {
-    Ok(Value(json)) => json == Number(3.0)
+    Ok(Value(json)) => json == 3.encode()
     _ => false
   })
 

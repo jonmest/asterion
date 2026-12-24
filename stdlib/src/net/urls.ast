@@ -12,7 +12,8 @@
 /// }
 /// ```
 
-import std/json with Decode, DecodeError, Encode, Json, Shape
+import std/encoding with Decode, DecodeError, Encode, Shape, Shaped, Value
+import std/encoding/inner/reading with checked
 import std/net/inner/codes with decoded, encoded, is_plain
 import std/net/inner/fields
 import std/net/inner/hosts
@@ -33,17 +34,23 @@ pub opaque type Url = {
 pub type UrlError =
   /// It does not start with a scheme and `://`, as in `https://`.
   | NoScheme
+
   /// It names no server, or a file.
   | NoHost
+
   /// What it names is no server: a name has a character that no name has, or an address is wrong. A
   /// name with letters outside of English has to be in its form for the network, as `xn--bcher-kva.de`.
   | BadHost
+
   /// Its port is not a number from 0 to 65535.
   | BadPort
+
   /// It has a user or a password before the server. Logs and messages would show them.
   | HasPassword
+
   /// It has a space, or a character that changes a line.
   | BadCharacter
+
   /// A step of a path is empty, `.`, or `..`, and would lead to another place.
   | BadStep
   deriving (Eq, Debug)
@@ -75,20 +82,21 @@ impl Debug for Url {
   fn debug(self) -> String { "${self}" }
 }
 
-impl Encode for Url { fn encode(self) -> Json { Text("${self}") } }
+impl Encode for Url { fn encode(self) -> Value { Text("${self}") } }
 
 impl Decode for Url {
-  fn decode(value: Json) -> Self does Fail[DecodeError] {
-    json.checked(String.decode(value)?, fn(text) parse(text)?)?
+  fn decode(value: Value) -> Self does Fail[DecodeError] {
+    checked(String.decode(value)?, fn(text) parse(text)?)?
   }
-
-  fn shape() -> Shape { FormedText }
 }
+
+impl Shaped for Url { fn shape() -> Shape { FormedText } }
 
 /// Reads a whole URL.
 pub fn parse(text: String) -> Url does Fail[UrlError] {
   let Some((scheme, rest)) = with_scheme(text) else { return Fail.raise(problem_without(text)) }
   let is_web = is_web(scheme)
+
   let rest = match rest.strip_prefix("//") {
     // Browsers take a `\` for a `/`, and any number of them before the server.
     Some(rest) if is_web => without_slashes(rest)
@@ -99,13 +107,22 @@ pub fn parse(text: String) -> Url does Fail[UrlError] {
   let (rest, fragment) = cut(rest, "#")
   let (rest, query) = cut(rest, "?")
   let rest = if is_web { rest.replace("\\", "/") } else { rest }
+
   let (server, path) = match rest.split_once("/") {
     Some((server, path)) => (server, "/${path}")
     None => (rest, "/")
   }
   if scheme == "file" { Fail.raise(NoHost) }
+
   let (host, port) = place(server, is_web)?
-  made(Url { scheme, host, port: port.filter(fn(port) usual_port(scheme) != Some(port)), path, query, fragment })?
+  made(Url {
+    scheme,
+    host,
+    port: port.filter(fn(port) usual_port(scheme) != Some(port)),
+    path,
+    query,
+    fragment,
+  })?
 }
 
 /// The URL that a link `to` on the page `url` leads to: a whole URL, a path that starts with `/`, a path
@@ -117,6 +134,7 @@ pub fn join(url: local Url, to: String) -> Url does Fail[UrlError] {
   let (rest, fragment) = cut(to, "#")
   let (rest, query) = cut(rest, "?")
   let rest = if is_web(url.scheme) { rest.replace("\\", "/") } else { rest }
+
   if rest.starts_with("//") {
     let to = if is_web(url.scheme) { to.replace("\\", "/") } else { to }
     return parse("${url.scheme}:${to}")?
@@ -124,6 +142,7 @@ pub fn join(url: local Url, to: String) -> Url does Fail[UrlError] {
 
   let is_here = rest.is_empty()
   let query = if is_here && query.is_none() { url.query } else { query }
+
   let path = if is_here {
     url.path
   } else if rest.starts_with("/") {
@@ -131,6 +150,7 @@ pub fn join(url: local Url, to: String) -> Url does Fail[UrlError] {
   } else {
     "${folder(url.path)}${rest}"
   }
+
   made({ url with path, query, fragment })?
 }
 
@@ -169,13 +189,17 @@ pub fn query(url: local Url) -> Array[(String, String)] {
 
 /// What comes after `#`, without `%` codes. It is never sent to the server.
 /// also: hash, anchor
-pub fn fragment(url: local Url) -> Option[String] { url.fragment.map(decode) }
+pub fn fragment(url: local Url) -> Option[String] {
+  url.fragment.map(decode)
+}
 
 /// The URL with more steps at the end of its path. Each is one step, whatever is in it, so a text from
 /// outside cannot lead elsewhere.
 /// also: push, append
 pub fn below(url: Url, steps: Array[String]) -> Url does Fail[UrlError] {
-  if steps.any(fn(step) step.is_empty() || step == "." || step == "..") { Fail.raise(BadStep) }
+  if steps.any(fn(step) step.is_empty() || step == "." || step == "..") {
+    Fail.raise(BadStep)
+  }
   if steps.is_empty() { return url }
   let start = url.path.strip_suffix("/").unwrap_or(url.path)
   { url with path: "${start}/${steps.map(encode).join("/")}" }
@@ -208,14 +232,19 @@ pub fn encode_query(pairs: Array[(String, String)]) -> String {
 /// The names and values of a query without its `?`, or of a form. A `+` is a space, and a name without a
 /// `=` has an empty value.
 pub fn decode_query(text: String) -> Array[(String, String)] {
-  text.split("&").filter(fn(pair) !pair.is_empty()).map(fn(pair) {
-    let (name, value) = pair.split_once("=").unwrap_or((pair, ""))
-    (decoded(name, 32), decoded(value, 32))
-  })
+  text
+    .split("&")
+    .filter(fn(pair) !pair.is_empty())
+    .map(fn(pair) {
+      let (name, value) = pair.split_once("=").unwrap_or((pair, ""))
+      (decoded(name, 32), decoded(value, 32))
+    })
 }
 
 /// The fields of a record as a query: `None` is left out, and an array is its name several times.
-pub fn pairs[T: Encode](value: T) -> Array[(String, String)] { fields.write(value) }
+pub fn pairs[T: Encode](value: T) -> Array[(String, String)] {
+  fields.write(value)
+}
 
 /// Whether the path has a step that leads to this folder or the one above it for a browser or a server,
 /// also if its dots are `%` codes, it is after a `\`, or a line end is in it, which many leave out.
@@ -268,7 +297,9 @@ fn cut(text: String, sign: String) -> (String, Option[String]) {
 
 fn without_slashes(text: String) -> String {
   let mut text = text
-  while text.starts_with("/") || text.starts_with("\\") { text = text.skip(1) }
+  while text.starts_with("/") || text.starts_with("\\") {
+    text = text.skip(1)
+  }
   text
 }
 
@@ -287,6 +318,7 @@ fn place(server: String, is_web: Bool) -> (String, Option[u16]) does Fail[UrlErr
   }
 
   if name.is_empty() { Fail.raise(NoHost) }
+
   let host = if is_web { hosts.host(name) } else { hosts.other_host(name) }
   let host = host.ok_or(BadHost)?
   if port.is_empty() { return (host, None) }
@@ -307,6 +339,7 @@ fn made(url: local Url) -> Url does Fail[UrlError] {
     let signs = "\"<>${more}".to_bytes()
     fn(byte: u8) byte > 32 && byte < 127 && !signs.contains(byte)
   }
+
   let of_query = stays(if is_web(url.scheme) { "'" } else { "" })
   { url with
     path: encoded(followed(url.path), stays("`{}^")),

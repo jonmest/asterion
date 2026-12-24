@@ -52,12 +52,12 @@ fn an_effect_is_added_to_the_type_of_the_function() {
     let empty = "pub fn hello() -> Unit does () { ^print_line(\"a\") }\n";
     assert!(fixed(empty, title).starts_with("pub fn hello() -> Unit does Console {"));
     // The effect needs an import, and joins the others.
-    let clock = "import std/async with Async\nimport std/clock\n\n\
-                 fn later() -> clock.Time does clock.Clock { clock.Clock.now() }\n\n\
-                 pub fn hello() -> clock.Time does Async {\n  Async.sleep(clock.seconds(1))\n  ^later()\n}\n";
+    let clock = "import std/async with Async\nimport std/time\n\n\
+                 fn later() -> time.Time does time.Clock { time.Clock.now() }\n\n\
+                 pub fn hello() -> time.Time does Async {\n  Async.sleep(time.Duration.seconds(1))\n  ^later()\n}\n";
     let main = fixed(clock, "Add `Clock` to the effects of `hello`");
-    assert!(main.contains("import std/clock with Clock\n"), "{main}");
-    assert!(main.contains("-> clock.Time does Async, Clock {"), "{main}");
+    assert!(main.contains("import std/time with Clock\n"), "{main}");
+    assert!(main.contains("-> time.Time does Async, Clock {"), "{main}");
 }
 
 // [PKG-24], [EFF-19], [EXP-45]
@@ -294,16 +294,16 @@ fn a_private_name_becomes_one_of_the_package() {
 // [PKG-24], [ARC-21]
 #[test]
 fn what_is_not_used_is_removed_or_says_so() {
-    let imports = "import std/clock with ^Clock, Time\nimport std/json\nimport std/list\n\n\
+    let imports = "import std/encoding\nimport std/list\nimport std/time with ^Clock, Time\n\n\
                    pub fn at(time: Time) -> Time { time }\n\npub fn none() -> usize { list.len([1].to_list()) }\n";
     let one = chosen(&World::file(imports), "Remove `Clock` from the imports");
     assert!(
         one.module("shop", "main")
-            .starts_with("import std/clock with Time\nimport std/json\n")
+            .starts_with("import std/encoding\nimport std/list\nimport std/time with Time\n")
     );
     let all = fixed(imports, "Remove all unused imports");
     assert!(
-        all.starts_with("import std/clock with Time\nimport std/list\n\n"),
+        all.starts_with("import std/list\nimport std/time with Time\n\n"),
         "{all}"
     );
     let title = "Say with `_` that it is not used";
@@ -429,11 +429,11 @@ fn an_import_has_a_short_name_in_the_menu() {
     // The person has to choose between two, so neither is the one that an editor makes at once.
     assert_eq!(offered(&world)[0]["isPreferred"], false);
     let world = World::file("pub fn f(a: ^Decimal) -> Unit { let _ = a }\n");
-    assert_eq!(titles(&world), ["Import `Decimal` from `std/decimal`"]);
+    assert_eq!(titles(&world), ["Import `Decimal` from `std/core/decimal`"]);
     assert_eq!(offered(&world)[0]["isPreferred"], true);
     let module = World::file("pub fn f() -> Unit { let _ = ^json.parse(\"1\") }\n");
     assert_eq!(
         titles(&module),
-        ["Import `std/json`", "Import `std/proto/json`"]
+        ["Import `std/encoding/json`", "Import `std/proto/json`"]
     );
 }

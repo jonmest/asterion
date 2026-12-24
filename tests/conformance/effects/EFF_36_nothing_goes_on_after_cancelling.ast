@@ -2,7 +2,7 @@
 // a function that the task called.
 
 import std/async with Async
-import std/clock with Clock, Duration
+import std/time with Clock, Duration
 
 effect Log { fn write(text: String) -> Unit }
 
@@ -79,7 +79,7 @@ test "nothing of a block goes on after its limit" {
       with tasks = async.scope
       for number in 0..2 {
         tasks.spawn {
-          defer Log.write("task ${number} ended at ${Clock.elapsed_nanos() / 1000000}")
+          defer Log.write("task ${number} ended at ${Clock.elapsed().to_millis()}")
           let _ = load("page ${number}")
         }
       }
@@ -87,7 +87,7 @@ test "nothing of a block goes on after its limit" {
       Log.write("never")
     }
 
-    Log.write("${ended.debug()} at ${Clock.elapsed_nanos() / 1000000}")
+    Log.write("${ended.debug()} at ${Clock.elapsed().to_millis()}")
   }
 
   assert(lines == [

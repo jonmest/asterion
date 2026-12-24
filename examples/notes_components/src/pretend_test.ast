@@ -1,7 +1,7 @@
 /// What the tests share: a pretend notes service in this process, a service that is down, and
 /// ways to read the page and the calls that it makes.
 
-import std/json
+import std/encoding/json
 import std/net/http with Http, HttpError, Request, Response
 import std/page/html with Html
 import std/page/parts with Event
@@ -25,7 +25,7 @@ pub fn pretend_notes[T, E](notes: Array[NoteView], body: fn() -> T does (Notes, 
     // The title and the text were checked when the call was read.
     Notes.add(input) => {
       let note = NoteView {
-        id: stored.len().try_to_i32().unwrap_or(0) + 1,
+        id: stored.len().to_i32() + 1,
         title: "${input.title}",
         text: "${input.text}",
         created_ms: 1000.0,
@@ -123,7 +123,7 @@ pub fn json_answer(status: u16, body: String) -> Result[Response, HttpError] {
 
 /// The answer of a service that refused the call for `problem`.
 pub fn refused(problem: NoteProblem) -> Result[Response, HttpError] {
-  json_answer(422, json.encode_text(problem))
+  json_answer(422, json.encode(problem))
 }
 
 /// The answer of a service whose check refused the value at `at`.
@@ -135,7 +135,7 @@ pub fn invalid(at: String, reason: String) -> Result[Response, HttpError] {
 
 /// The answer of a service that took the note.
 pub fn took(note: NoteView) -> Result[Response, HttpError] {
-  json_answer(200, json.encode_text(note))
+  json_answer(200, json.encode(note))
 }
 
 pub fn down(url: String) -> Result[Response, HttpError] {

@@ -18,11 +18,11 @@ fn j() -> Unit { for x in [] { () } }
 => main:2 warning[ARC-21] `x`: `x` is never used; write `_` if that is on purpose
 => main:2 warning[ARC-21] `y`: `y` is never used; write `_` if that is on purpose
 => main:3 warning[ARC-21] `x`: `x` is never used; write `_` if that is on purpose
-=> main:3 error[EXP-19] `0.5..2.5`: ranges are only for whole numbers, and not for `f64`
+=> main:3 error[EXP-19] `0.5..2.5`: ranges are for whole numbers and days, and not for `f64`
 => main:4 error[EXP-19] `x`: this should be `Unit`, but is `i32` (the block of a loop has no value)
 => main:5 warning[ARC-21] `x`: `x` is never used; write `_` if that is on purpose
-=> main:5 error[EXP-19] `"a".."b"`: ranges are only for whole numbers, and not for `String`
-=> main:6 error[TYP-17] `count`: this should be `i32`, but is `usize` (numbers are never converted on their own) (the conversion is `try_to_i32()`: not every `usize` fits `i32`, so it gives `None` for a value that does not fit) [line 6: this is `i32`]
+=> main:5 error[EXP-19] `"a".."b"`: ranges are for whole numbers and days, and not for `String`
+=> main:6 error[TYP-17] `count`: this should be `i32`, but is `usize` (numbers are never converted on their own) (the conversion is `to_i32()`, which stops the program if the number does not fit; `try_to_i32()` gives `None` there) [line 6: this is `i32`]
 => main:7 error[EXP-04] `Some(x)`: this pattern does not fit `None` (give the value a name here, and look at it with `match`, or with `if let ... { } else { }`)
 => main:8 warning[ARC-21] `y`: `y` is never used; write `_` if that is on purpose
 => main:8 error[TYP-15] `x`: this should be `i32`, but is `I.Item` [line 8: because of this type]
@@ -32,4 +32,4 @@ fn j() -> Unit { for x in [] { () } }
 => main:10 error[TYP-41] `[]`: the type of this is not known here (give it a name with its type first, as in `let value: Array[_] = ...` with the right type in place of `_`)
 
 fn never() -> i32 { let _ = (return 6).."not a number"; 0 }
-=> main:1 error[EXP-19] `(return 6).."not a number"`: ranges are only for whole numbers, and not for `String`
+=> main:1 error[EXP-19] `(return 6).."not a number"`: ranges are for whole numbers and days, and not for `String`

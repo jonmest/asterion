@@ -6,7 +6,7 @@ use asterion_spec::library::{self, paths};
 use crate::modules::checks::indexes;
 use crate::modules::elsewhere::Advice;
 use crate::modules::item_tree::Import;
-use crate::modules::names::Program;
+use crate::modules::names::{Primitive, Program};
 
 /// Where a name of an earlier version is now.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -36,6 +36,10 @@ fn lines<'table>(
     table: &'table str,
     path: &str,
 ) -> impl Iterator<Item = (&'table str, &'table str, &'table str)> {
+    let last = path.rsplit('/').next().and_then(Primitive::named);
+    let is_whole = last.is_some_and(|ty| ty.integer_range().is_some());
+    // One line is for all types of whole numbers.
+    let path = if is_whole { "std/INT" } else { path };
     let start = format!("{path}.");
     table.lines().filter_map(move |line| {
         let (line, why) = line.split_once(" #").unwrap_or((line, ""));
@@ -186,7 +190,7 @@ fn sentence(needed: &[Needed<'_>]) -> String {
 }
 
 impl Needed<'_> {
-    /// Where the names are: "`Clock` and `Time` are in `std/clock` now".
+    /// Where the names are: "`Clock` and `Time` are in `std/time` now".
     fn says(&self) -> String {
         let shown = self.names.iter().map(|(old, new)| {
             if old == new {
@@ -226,6 +230,7 @@ mod tests {
         std/clock.checked_seconds -> -   # an `if` before it\n\
         std/clock.year !> std/date.year   # `time.to_local(zone)`\n\
         std/clockwork.Clock -> std/wrong.Clock\n\
+        std/INT.parse -> std/core.parse\n\
         std/named.* -> -   # HTML says it\n";
 
     fn moved(module: &'static str, name: &'static str, why: &'static str) -> Moved<'static> {
@@ -256,6 +261,10 @@ mod tests {
         assert_eq!(
             find(TABLE, "std/named", "row"),
             Some(Moved { to: None, why })
+        );
+        assert_eq!(
+            find(TABLE, "std/u8", "parse"),
+            Some(moved("std/core", "parse", ""))
         );
         assert_eq!(find(TABLE, "std/clock", "elapsed_nanos"), None);
         assert_eq!(find(TABLE, "std/cloc", "Clock"), None);

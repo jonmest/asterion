@@ -3,7 +3,8 @@
 
 import std/async with Async, Channel, Publisher
 import std/core/stream with Stream
-import std/clock with Duration
+import std/time with Duration
+import std/encoding with Encode
 import std/net/http with Http
 import std/remote with Answer, Api, CallProblem, Feed
 
@@ -171,7 +172,7 @@ test "an event that is no value of the operation raises Unreadable" {
 }
 
 test "one value where a stream is expected, and a stream where one value is, cannot be read" {
-  let feed: Result[Feed[i32], CallProblem] = remote.feed(Answer.Value(Number(1.0)))
+  let feed: Result[Feed[i32], CallProblem] = remote.feed(Answer.Value(1.encode()))
   assert(feed.is_err())
 
   let one = async.simulate {

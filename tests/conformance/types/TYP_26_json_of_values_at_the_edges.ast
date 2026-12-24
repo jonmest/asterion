@@ -1,12 +1,13 @@
-import std/decimal with Decimal
-import std/json with Decode, Encode, Json
+import std/core/decimal with Decimal
+import std/encoding with Decode, Encode, Number, Value
+import std/encoding/json
 import std/map with Map
 import std/set with Set
 
-fn text[T: Encode](value: T) -> String { json.encode_text(value) }
+fn text[T: Encode](value: T) -> String { json.encode(value) }
 
 fn back[T: Decode](text: String) -> Result[T, String] {
-  match json.decode_text(text) {
+  match json.decode(text) {
     Ok(value) => Ok(value)
     Err(error) => Err("${error}")
   }
@@ -26,16 +27,16 @@ test "small whole numbers at their limits" {
 
   let below8: Result[i8, String] = back("-129")
   let above8: Result[i8, String] = back("128")
-  assert(below8 == Err("the number does not fit `i8`"))
-  assert(above8 == Err("the number does not fit `i8`"))
+  assert(below8 == Err("line 1, column 1: the number does not fit `i8`"))
+  assert(above8 == Err("line 1, column 1: the number does not fit `i8`"))
 
   let maxByte: u8 = 255
   assert(back("0") == Ok(0u8) && back("255") == Ok(maxByte))
 
   let belowByte: Result[u8, String] = back("-1")
   let aboveByte: Result[u8, String] = back("256")
-  assert(belowByte == Err("the number does not fit `u8`"))
-  assert(aboveByte == Err("the number does not fit `u8`"))
+  assert(belowByte == Err("line 1, column 1: the number does not fit `u8`"))
+  assert(aboveByte == Err("line 1, column 1: the number does not fit `u8`"))
 
   let min32: i32 = -2147483648
   let max32: i32 = 2147483647
@@ -43,8 +44,8 @@ test "small whole numbers at their limits" {
 
   let below32: Result[i32, String] = back("-2147483649")
   let above32: Result[i32, String] = back("2147483648")
-  assert(below32 == Err("the number does not fit `i32`"))
-  assert(above32 == Err("the number does not fit `i32`"))
+  assert(below32 == Err("line 1, column 1: the number does not fit `i32`"))
+  assert(above32 == Err("line 1, column 1: the number does not fit `i32`"))
 }
 
 test "long whole numbers at their limits" {
@@ -55,25 +56,25 @@ test "long whole numbers at their limits" {
 
   let below64: Result[i64, String] = back("\"-9223372036854775809\"")
   let above64: Result[i64, String] = back("\"9223372036854775808\"")
-  assert(below64 == Err("expected a string of digits that fits `i64`, found a string"))
-  assert(above64 == Err("expected a string of digits that fits `i64`, found a string"))
+  assert(below64 == Err("line 1, column 1: the number does not fit `i64`"))
+  assert(above64 == Err("line 1, column 1: the number does not fit `i64`"))
 
   let maxU64: u64 = 18446744073709551615
   assert(back("\"0\"") == Ok(0u64) && back("\"18446744073709551615\"") == Ok(maxU64))
 
   let belowU64: Result[u64, String] = back("\"-1\"")
   let aboveU64: Result[u64, String] = back("\"18446744073709551616\"")
-  assert(belowU64 == Err("expected a string of digits that fits `u64`, found a string"))
-  assert(aboveU64 == Err("expected a string of digits that fits `u64`, found a string"))
+  assert(belowU64 == Err("line 1, column 1: the number does not fit `u64`"))
+  assert(aboveU64 == Err("line 1, column 1: the number does not fit `u64`"))
 }
 
 test "a number with a fraction is not a whole number" {
   let small: Result[i8, String] = back("2.5")
   let negative: Result[i32, String] = back("-1.5")
   let unsigned: Result[u8, String] = back("3.5")
-  assert(small == Err("expected a whole number, found a number"))
-  assert(negative == Err("expected a whole number, found a number"))
-  assert(unsigned == Err("expected a whole number, found a number"))
+  assert(small == Err("line 1, column 1: expected a whole number, found one with a fraction"))
+  assert(negative == Err("line 1, column 1: expected a whole number, found one with a fraction"))
+  assert(unsigned == Err("line 1, column 1: expected a whole number, found one with a fraction"))
   assert(back("2.0") == Ok(2i8) && back("-0.0") == Ok(0i32))
 }
 
@@ -93,7 +94,7 @@ test "floating-point numbers of 32 bits" {
   assert(back("\"-Infinity\"") == Ok(negative_infinity))
 
   let too_large: Result[f32, String] = back("1e40")
-  assert(too_large == Err("the number does not fit `f32`"))
+  assert(too_large == Err("line 1, column 1: the number does not fit `f32`"))
 }
 
 test "a character needs one character of text" {
@@ -101,8 +102,8 @@ test "a character needs one character of text" {
   assert(back("\"\\ud83d\\ude00\"") == Ok('😀'))
   let empty: Result[Char, String] = back("\"\"")
   let two: Result[Char, String] = back("\"ab\"")
-  assert(empty == Err("expected a string with one character, found a string"))
-  assert(two == Err("expected a string with one character, found a string"))
+  assert(empty == Err("line 1, column 1: expected a string with one character, found one with 0"))
+  assert(two == Err("line 1, column 1: expected a string with one character, found one with 2"))
 }
 
 test "an optional optional value goes back" {
@@ -111,7 +112,7 @@ test "an optional optional value goes back" {
 }
 
 test "an optional JSON value goes back" {
-  let value: Option[Json] = Some(Json.Number(5.0))
+  let value: Option[Value] = Some(Value.Number(Number.new(5)))
   assert(back(text(value)) == Ok(value))
 }
 
@@ -123,14 +124,24 @@ test "maps with whole-number keys" {
   let empty: Map[i32, i32] = Map.new()
   assert(text(empty) == "[]" && back("[]") == Ok(empty))
 
-  let wrong_shape: Result[Map[i32, i32], String] = back("{\"1\":2}")
-  assert(wrong_shape == Err("expected a list, found an object"))
+  // Other programs write such a map as an object.
+  assert(back("{\"-1\":10,\"0\":20,\"2\":30}") == Ok(map))
+
+  let wrong_key: Result[Map[i32, i32], String] = back("{\"1\":2,\"x\":3}")
+  assert(wrong_key == Err("line 1, column 12: x: expected a whole number, found a string"))
+
+  let wrong_shape: Result[Map[i32, i32], String] = back("5")
+  assert(
+    wrong_shape == Err("line 1, column 1: expected an object or a list of pairs, found a number"),
+  )
 
   let short_pair: Result[Map[i32, i32], String] = back("[[1], [2,3]]")
-  assert(short_pair == Err("[0]: expected a list with 2 values, found a list"))
+  assert(
+    short_pair == Err("line 1, column 2: [0]: expected a list with 2 values, found one with 1"),
+  )
 
   let wrong_value: Result[Map[i32, i32], String] = back("[[1,\"x\"]]")
-  assert(wrong_value == Err("[0][1]: expected a whole number, found a string"))
+  assert(wrong_value == Err("line 1, column 5: [0][1]: expected a whole number, found a string"))
 }
 
 test "sets of text go back" {
@@ -139,7 +150,7 @@ test "sets of text go back" {
   let back_set: Result[Set[String], String] = back("[\"b\",\"a\",\"b\"]")
   assert(back_set == Ok(set))
   let wrong: Result[Set[String], String] = back("[\"a\", 1]")
-  assert(wrong == Err("[1]: expected a string, found a number"))
+  assert(wrong == Err("line 1, column 7: [1]: expected a string, found a number"))
 }
 
 test "tuples must have the right length" {
@@ -147,10 +158,10 @@ test "tuples must have the right length" {
   let long2: Result[(i32, i32), String] = back("[1, 2, 3]")
   let short3: Result[(i32, i32, i32), String] = back("[1, 2]")
   let long3: Result[(i32, i32, i32), String] = back("[1, 2, 3, 4]")
-  assert(short2 == Err("expected a list with 2 values, found a list"))
-  assert(long2 == Err("expected a list with 2 values, found a list"))
-  assert(short3 == Err("expected a list with 3 values, found a list"))
-  assert(long3 == Err("expected a list with 3 values, found a list"))
+  assert(short2 == Err("line 1, column 1: expected a list with 2 values, found one with 1"))
+  assert(long2 == Err("line 1, column 1: expected a list with 2 values, found one with 3"))
+  assert(short3 == Err("line 1, column 1: expected a list with 3 values, found one with 2"))
+  assert(long3 == Err("line 1, column 1: expected a list with 3 values, found one with 4"))
 }
 
 test "the other whole-number types go back" {
@@ -172,7 +183,10 @@ test "the other whole-number types go back" {
 }
 
 test "other values go back" {
-  let json = Json.Object([("a", Json.List([Json.Number(1.0), Json.Text("x"), Json.Null]))])
+  let json = Value.Object([(
+    "a",
+    Value.List([Value.Number(Number.new(1)), Value.Text("x"), Value.Null]),
+  )])
   assert(back(text(json)) == Ok(json))
 
   let nan: f64 = 0.0 / 0.0
@@ -202,7 +216,7 @@ test "only a map with `String` keys is an object" {
   let names = Map.new().insert("a", 1)
   assert(text(names) == "{\"a\":1}" && back("{\"a\":1}") == Ok(names))
   let wrong: Result[Map[String, i32], String] = back("[[\"a\",1]]")
-  assert(wrong == Err("expected an object, found a list"))
+  assert(wrong == Err("line 1, column 1: expected an object, found a list"))
 }
 
 test "`Some` inside of `Some` goes back" {

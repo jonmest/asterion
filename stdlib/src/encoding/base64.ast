@@ -1,0 +1,132 @@
+/// Bytes as text in base64 (RFC 4648): four characters for each three bytes.
+///
+/// ```ml
+/// import std/encoding/base64
+///
+/// assert(base64.encode([104, 105]) == "aGk=")
+/// assert(base64.encode_url([255, 254]) == "__4")
+/// assert(base64.decode("aGk") == Some([104, 105]))
+/// assert(base64.decode("not!") == None)
+/// ```
+
+import std/encoding/inner/units with Source
+
+let letters: Array[u8] =
+  "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/".to_bytes()
+
+let letters_of_url: Array[u8] =
+  "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_".to_bytes()
+
+/// The bytes with `+` and `/`, and with `=` at the end, so that the text is a multiple of four long.
+/// also: to_base64, b64encode, btoa
+pub fn encode(bytes: local Array[u8]) -> String {
+  let text = written(bytes, letters)
+  match bytes.len() % 3 {
+    1 => "${text}=="
+    2 => "${text}="
+    _ => text
+  }
+}
+
+/// The bytes for addresses, names of files, and tokens: with `-` and `_`, and without `=`.
+/// also: urlsafe_b64encode, base64url
+pub fn encode_url(bytes: local Array[u8]) -> String {
+  written(bytes, letters_of_url)
+}
+
+/// The bytes of a text in either alphabet, with or without `=` at its end. `None` for every other
+/// text: one with a space, with letters of both alphabets, or with bits at its end that no byte has.
+/// also: from_base64, b64decode, atob
+pub fn decode(text: local String) -> Option[Array[u8]] {
+  let is_of_both =
+    (text.contains("+") || text.contains("/")) && (text.contains("-") || text.contains("_"))
+  if is_of_both { return None }
+
+  let source = Source.new("${text}")
+  let Some(last) = without_filling(source) else { return None }
+  let mut bytes: Array[u8] = []
+  let mut at: usize = 0
+
+  while at < last {
+    let first = value_of(source, at, last)
+    let second = value_of(source, at + 1, last)
+    let third = value_of(source, at + 2, last)
+    let fourth = value_of(source, at + 3, last)
+    if first.max(second).max(third).max(fourth) > missing { return None }
+
+    bytes = bytes.push(every_byte[first % 64 * 4 + second % 64 / 16])
+    if third < missing {
+      bytes = bytes.push(every_byte[second % 16 * 16 + third / 4])
+    }
+
+    if fourth < missing {
+      bytes = bytes.push(every_byte[third % 4 * 64 + fourth])
+    }
+
+    // The last letters can be too few, or have bits that no byte has.
+    if second == missing || third == missing && second % 16 != 0 {
+      return None
+    }
+
+    if fourth == missing && third < missing && third % 4 != 0 {
+      return None
+    }
+
+    at += 4
+  }
+
+  Some(bytes)
+}
+
+/// Where the text ends without its `=`, which fill it up to a multiple of four.
+fn without_filling(text: local Source) -> Option[usize] {
+  let last = text.units()
+  if last == 0 || text.unit(last - 1) != 61 { return Some(last) }
+  if last % 4 != 0 { return None }
+  Some(if text.unit(last - 2) == 61 { last - 2 } else { last - 1 })
+}
+
+/// The bytes from 0 to 255, each at its own position.
+let every_byte: Array[u8] = (0..256).to_array().filter_map(fn(number: usize) number.try_to_u8())
+
+/// What `value_of` gives behind the last letter, and what for a character that is no letter.
+let missing: usize = 64
+
+let unknown: usize = 65
+
+/// The six bits that the letter at a position stands for.
+fn value_of(text: local Source, at: usize, last: usize) -> usize {
+  if at >= last { return missing }
+  let code = text.unit(at).to_usize()
+  if code < 128 { values[code] } else { unknown }
+}
+
+/// The bits of each character below 128.
+let values: Array[usize] = (0..128).to_array().map(fn(code: usize) {
+  let is_letter = fn(letter: u8) letter.to_usize() == code
+  letters
+    .position(is_letter)
+    .or(letters_of_url.position(is_letter))
+    .unwrap_or(unknown)
+})
+
+/// The letters for the bytes, without `=`.
+fn written(bytes: local Array[u8], letters: local Array[u8]) -> String {
+  let mut text: Array[u8] = []
+  let mut at: usize = 0
+
+  while at < bytes.len() {
+    let first = bytes[at].to_usize()
+    let second = if at + 1 < bytes.len() { bytes[at + 1].to_usize() } else { 0 }
+    let third = if at + 2 < bytes.len() { bytes[at + 2].to_usize() } else { 0 }
+    text = text.push(letters[first / 4])
+    text = text.push(letters[first % 4 * 16 + second / 16])
+    if at + 1 < bytes.len() {
+      text = text.push(letters[second % 16 * 4 + third / 64])
+    }
+    if at + 2 < bytes.len() { text = text.push(letters[third % 64]) }
+    at += 3
+  }
+
+  String.from_bytes(text).unwrap_or("")
+}

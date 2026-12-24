@@ -1,6 +1,6 @@
 //! What the library has for regular expressions, for the harness of the suites.
 
-import std/json with Json
+import std/encoding with Value
 import std/regex with Match, Pattern
 
 import cases
@@ -19,25 +19,25 @@ fn main() {
 }
 
 /// The matches, the groups of the first one, and what is made of them.
-fn about(pattern: Pattern, text: String) -> Json {
+fn about(pattern: Pattern, text: String) -> Value {
   let groups = pattern.captures(text).map(fn(found) {
     let groups = found.groups.map(fn(group) group.capture.map(place).unwrap_or(Null))
-    Json.List([place(found.whole)].concat(groups))
+    Value.List([place(found.whole)].concat(groups))
   })
 
   Object([
     ("matches", List(pattern.find_all(text).map(place))),
     (
       "texts",
-      List(pattern.find_all(text).map(fn(found) Json.Text(found.text))),
+      List(pattern.find_all(text).map(fn(found) Value.Text(found.text))),
     ),
     ("groups", groups.unwrap_or(Null)),
     ("found", Boolean(pattern.is_match(text))),
     ("replaced", Text(pattern.replace(text, fn(found) "<${found.text}>"))),
-    ("split", List(pattern.split(text).map(Json.Text))),
+    ("split", List(pattern.split(text).map(Value.Text))),
   ])
 }
 
-fn place(found: Match) -> Json {
-  List([Number(found.start.to_f64()), Number(found.end.to_f64())])
+fn place(found: Match) -> Value {
+  List([found.start.encode(), found.end.encode()])
 }

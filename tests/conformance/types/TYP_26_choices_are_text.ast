@@ -1,6 +1,7 @@
+import std/encoding with Decode, DecodeError
+import std/encoding/json
 import std/net/http with Request
 import std/net/urls
-import std/json with Decode, DecodeError
 
 type Status = Open | InProgress | Closed deriving (Eq, Ord, Debug, Codec)
 
@@ -27,57 +28,59 @@ fn problem[T: Decode + Debug](result: Result[T, DecodeError]) -> String {
 }
 
 test "a type whose variants all hold nothing is text" {
-  assert(json.encode_text(Status.Open) == "\"Open\"")
-  assert(json.decode_text("\"InProgress\"")? == Status.InProgress)
+  assert(json.encode(Status.Open) == "\"Open\"")
+  assert(json.decode("\"InProgress\"")? == Status.InProgress)
   let task = Task { title: "Tea", status: InProgress, before: Some(Open) }
   let text = "{\"title\":\"Tea\",\"status\":\"InProgress\",\"before\":\"Open\"}"
-  assert(json.encode_text(task) == text)
-  assert(json.decode_text(text)? == task)
-  assert(json.encode_text([Status.Open, Closed]) == "[\"Open\",\"Closed\"]")
-  assert(json.encode_text(Shown(Open)) == "\"Open\"")
+  assert(json.encode(task) == text)
+  assert(json.decode(text)? == task)
+  assert(json.encode([Status.Open, Closed]) == "[\"Open\",\"Closed\"]")
+  assert(json.encode(Shown(Open)) == "\"Open\"")
 }
 
 test "a map with such keys is an object" {
   let counts = Map.from_array([(Status.Open, 2), (Closed, 5)])
-  assert(json.encode_text(counts) == "{\"Open\":2,\"Closed\":5}")
-  assert(json.decode_text("{\"Open\":2,\"Closed\":5}")? == counts)
-  let wrong: Result[Map[Status, i32], DecodeError] = json.decode_text("{\"Opne\":2}")
-  assert(problem(wrong) == "Opne: there is no variant `Opne`")
+  assert(json.encode(counts) == "{\"Open\":2,\"Closed\":5}")
+  assert(json.decode("{\"Open\":2,\"Closed\":5}")? == counts)
+  let wrong: Result[Map[Status, i32], DecodeError] = json.decode("{\"Opne\":2}")
+  assert(
+    problem(wrong) == "line 1, column 9: Opne: there is no variant `Opne`. Did you mean `Open`?",
+  )
   let shown = Map.from_array([(Shown(Open), true)])
-  assert(json.encode_text(shown) == "{\"Open\":true}")
-  assert(json.decode_text("{\"Open\":true}")? == shown)
+  assert(json.encode(shown) == "{\"Open\":true}")
+  assert(json.decode("{\"Open\":true}")? == shown)
 }
 
 test "a mistake is at the place of the text" {
   let wrong: Result[Task, DecodeError] =
-    json.decode_text("{\"title\":\"Tea\",\"status\":\"Opne\",\"before\":3}")
+    json.decode("{\"title\":\"Tea\",\"status\":\"Opne\",\"before\":3}")
   let error = wrong.err().expect("two mistakes")
-  assert(json.mistakes(error).map(fn(mistake) "${mistake}") == [
-    "status: there is no variant `Opne`",
-    "before: expected a string, found a number",
+  assert(error.mistakes.map(fn(mistake) "${mistake}") == [
+    "line 1, column 25: status: there is no variant `Opne`. Did you mean `Open`?",
+    "line 1, column 41: before: expected a string, found a number",
   ])
-  assert(error.at == ["status"])
+  assert(error.mistakes[0].path == ["status"])
 }
 
 test "what was written before a variant holds something is still read" {
-  assert(json.encode_text(Later.Open) == "{\"type\":\"Open\"}")
-  assert(json.decode_text("\"Open\"")? == Later.Open)
-  assert(json.decode_text("{\"type\":\"Open\"}")? == Status.Open)
-  assert(json.decode_text("\"Open\"")? == Noted.Open { note: None })
-  assert(json.decode_text("{\"type\":\"Open\",\"note\":\"now\"}")? == Status.Open)
+  assert(json.encode(Later.Open) == "{\"type\":\"Open\"}")
+  assert(json.decode("\"Open\"")? == Later.Open)
+  assert(json.decode("{\"type\":\"Open\"}")? == Status.Open)
+  assert(json.decode("\"Open\"")? == Noted.Open { note: None })
+  assert(json.decode("{\"type\":\"Open\",\"note\":\"now\"}")? == Status.Open)
 
-  let before = json.encode_text(Map.from_array([(Status.Open, 2)]))
-  assert(json.decode_text(before)? == Map.from_array([(Later.Open, 2)]))
+  let before = json.encode(Map.from_array([(Status.Open, 2)]))
+  assert(json.decode(before)? == Map.from_array([(Later.Open, 2)]))
 
-  let after = json.encode_text(Map.from_array([(Later.Open, 2)]))
+  let after = json.encode(Map.from_array([(Later.Open, 2)]))
   assert(after == "[[{\"type\":\"Open\"},2]]")
-  assert(json.decode_text(after)? == Map.from_array([(Status.Open, 2)]))
+  assert(json.decode(after)? == Map.from_array([(Status.Open, 2)]))
 
-  let half: Result[Later, DecodeError] = json.decode_text("\"Waiting\"")
-  assert(problem(half) == "the field `on` is missing")
+  let half: Result[Later, DecodeError] = json.decode("\"Waiting\"")
+  assert(problem(half) == "line 1, column 1: on: the field is missing")
 
-  let wrong: Result[Later, DecodeError] = json.decode_text("\"Gone\"")
-  assert(problem(wrong) == "there is no variant `Gone`")
+  let wrong: Result[Later, DecodeError] = json.decode("\"Gone\"")
+  assert(problem(wrong) == "line 1, column 1: there is no variant `Gone`")
 }
 
 test "a query and a form have the same text" {

@@ -1,7 +1,8 @@
 /// A request that gets another answer than the one that was hoped for.
 
 import std/async with CanRetry
-import std/json with DecodeError, Json
+import std/encoding with DecodeError, Mistake, Value
+import std/encoding/json
 import std/net/http/headers with Header, added, replaced
 import std/net/http/response with Response
 
@@ -13,7 +14,7 @@ pub(pkg) type Refusal = {
   /// What is wrong, for the person who sent the request.
   message: String,
   /// What is wrong with each value of the request.
-  mistakes: Array[DecodeError],
+  mistakes: Array[Mistake],
   headers: Array[Header],
 } deriving (Eq, Debug)
 
@@ -54,29 +55,34 @@ pub fn add_header(refusal: Refusal, name: String, value: String) -> Refusal {
 
 /// The refusal of values that do not fit.
 pub(pkg) fn unfit(status: u16, message: String, error: DecodeError) -> Refusal {
-  { refusal(status, message) with mistakes: json.mistakes(error) }
+  { refusal(status, message) with mistakes: error.mistakes }
 }
 
 /// The answer that a refusal is: `{"title", "status", "detail", "mistakes"}`, where each mistake has its
 /// place as `at` and what is wrong as `problem`.
 pub(pkg) fn answer_of(refusal: Refusal) -> Response {
-  let mistakes = refusal.mistakes.map(fn(mistake) Json.Object([
-    ("at", Json.List(mistake.at.map(fn(step) Json.Text(step)))),
-    ("problem", Json.Text(mistake.problem)),
-  ]))
+  let mistakes = refusal.mistakes.map(
+    fn(mistake) Value.Object([
+      ("at", Value.List(mistake.path.map(fn(step) Value.Text(step)))),
+      ("problem", Value.Text(mistake.problem)),
+    ]),
+  )
 
   let mut told = [
-    ("title", Json.Text(title(refusal.status))),
-    ("status", Json.Number(refusal.status.to_f64())),
-    ("detail", Json.Text(refusal.message)),
+    ("title", Value.Text(title(refusal.status))),
+    ("status", refusal.status.encode()),
+    ("detail", Value.Text(refusal.message)),
   ]
-  if !mistakes.is_empty() { told = told.push(("mistakes", Json.List(mistakes))) }
+
+  if !mistakes.is_empty() {
+    told = told.push(("mistakes", Value.List(mistakes)))
+  }
 
   let kind = Header { name: "content-type", value: "application/problem+json" }
   Response {
     status: refusal.status,
     headers: [kind].concat(refusal.headers),
-    body: Json.Object(told).to_text().to_bytes(),
+    body: json.encode(Value.Object(told)).to_bytes(),
     url: "",
   }
 }

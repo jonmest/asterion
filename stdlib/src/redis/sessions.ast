@@ -34,9 +34,9 @@ fn all_of(person: String) -> String { "sessions:${person}" }
 /// session that ends last.
 fn noted(id: String, record: Kept) -> Array[Command] {
   let list = all_of(record.person)
-  let ends = record.ends.unix_millis()
+  let ends = record.ends.to_unix_millis()
   [
-    cmd"zremrangebyscore ${list} -inf ${record.used.unix_millis()}",
+    cmd"zremrangebyscore ${list} -inf ${record.used.to_unix_millis()}",
     cmd"zadd ${list} ${ends} ${id}",
     cmd"pexpireat ${list} ${ends} nx",
     cmd"pexpireat ${list} ${ends} gt",
@@ -58,7 +58,7 @@ pub fn keep[T, E](body: fn() -> T does (SessionStore, E)) -> T does Redis, Fail[
     }
 
     SessionStore.add(id, record) => {
-      let at = record.ends.unix_millis()
+      let at = record.ends.to_unix_millis()
       done(
         [
           cmd"set ${about(id)} ${stored({ record with value: "" })} pxat ${at}",
@@ -77,7 +77,7 @@ pub fn keep[T, E](body: fn() -> T does (SessionStore, E)) -> T does Redis, Fail[
       let found: Option[Kept] = redis.get(about(id))?
       if let Some(old) = found {
         let record = { old with used: used, ends: ends }
-        let at = ends.unix_millis()
+        let at = ends.to_unix_millis()
         done(
           [
             cmd"set ${about(id)} ${stored(record)} xx pxat ${at}",

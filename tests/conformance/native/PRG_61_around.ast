@@ -2,9 +2,9 @@
 // routes perform, such as who is signed in.
 
 import std/async with Async
-import std/clock with Duration
 import std/net/http with HttpStream, Method, Refusal, Request, Response, Route, RouteError
 import std/net/http/around
+import std/time with Duration
 
 effect Session { fn name() -> String }
 

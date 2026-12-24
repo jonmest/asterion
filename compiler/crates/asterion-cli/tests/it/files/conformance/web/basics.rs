@@ -75,7 +75,7 @@ fn a_web_server_answers_the_client_of_its_own_program() {
 /// A client that stops waiting for an answer: the task of the request function is cancelled, so
 /// its `defer` runs and it does not go on.
 const LEFT: &str = r#"import std/async with Async
-import std/clock with Duration
+import std/time with Duration
 import std/net/http with Http, HttpServer, Request, Response, Route
 
 fn slow(request: Request) -> Response does Async, Console {

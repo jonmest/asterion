@@ -1,14 +1,58 @@
-A certificate that cannot be used is refused with the reason of OpenSSL at the end of the text.
+A connection over TLS that fails says why, each time.
 
 librdkafka 2.16.0 has the same text for a certificate that has expired, one for another host, and one that
 nobody trusts: "certificate verify failed", and that `ssl.ca.location` can be wrong. Its callback for
-certificates would say more, but `rdkafka` cannot set one. This changes only the text.
+certificates would say more, but `rdkafka` cannot set one. So the reason of OpenSSL stands at the end of the
+text now.
 
-`with-musl.sh` applies this. It is not needed any more when librdkafka says why. See decision 0077.
+And it began the handshake in one function and went on with it in another, and only the second one says what
+an error means. The first one sends a message and looks for the answer. On a machine that has much to do, the
+answer is there already, so the whole handshake can fail in the first one, without a reason. Now the first one
+only gets the handshake ready, and all of it runs in the second one.
+
+`with-musl.sh` applies this. It is not needed any more when librdkafka does both. See decision 0077.
 
 --- a/rdkafka_ssl.c
 +++ b/rdkafka_ssl.c
-@@ -765,9 +765,11 @@
+@@ -610,8 +610,6 @@
+                                    rd_kafka_transport_t *rktrans,
+                                    char *errstr,
+                                    size_t errstr_size) {
+-        int r;
+-
+         rktrans->rktrans_ssl = SSL_new(rkb->rkb_rk->rk_conf.ssl.ctx);
+         if (!rktrans->rktrans_ssl)
+                 goto fail;
+@@ -625,17 +623,8 @@
+ 
+         rd_kafka_transport_ssl_clear_error(rktrans);
+ 
+-        r = SSL_connect(rktrans->rktrans_ssl);
+-        if (r == 1) {
+-                /* Connected, highly unlikely since this is a
+-                 * non-blocking operation. */
+-                rd_kafka_transport_connect_done(rktrans, NULL);
+-                return 0;
+-        }
+-
+-        if (rd_kafka_transport_ssl_io_update(rktrans, r, errstr, errstr_size) ==
+-            -1)
+-                return -1;
++        SSL_set_connect_state(rktrans->rktrans_ssl);
++        rd_kafka_transport_poll_set(rktrans, POLLOUT);
+ 
+         return 0;
+ 
+@@ -717,6 +706,8 @@
+         char errstr[512];
+         int r;
+ 
++        rd_kafka_transport_ssl_clear_error(rktrans);
++
+         r = SSL_do_handshake(rktrans->rktrans_ssl);
+         if (r == 1) {
+                 /* SSL handshake done. Verify. */
+@@ -765,9 +756,11 @@
                          err = RD_KAFKA_RESP_ERR__TRANSPORT;
                  }
  

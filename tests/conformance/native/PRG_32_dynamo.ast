@@ -1,9 +1,9 @@
 //! Items of DynamoDB as records, expressions, and an own handler of `Dynamo`.
 
-import std/clock with Time
-import std/decimal with Decimal
+import std/core/decimal with Decimal
 import std/dynamo with
   Answer, Attribute, DynamoError, FromAttribute, Request, ToAttribute, Write, expr, key
+import std/time with Time
 
 opaque type Code = String deriving (Eq, Debug, ToAttribute, FromAttribute(code))
 
@@ -77,7 +77,7 @@ test "a record becomes an item without losing a digit, and the same record again
   assert(item.field("tags") == Some(TextSet(["cake", "tea"])))
   assert(item.field("sizes") == Some(NumberSet(["2", "10"])))
   assert(item.field("picture") == Some(Binary([0, 255])))
-  assert(item.field("placed") == Some(Text("2015-08-30T12:36:00.000Z")))
+  assert(item.field("placed") == Some(Text("2015-08-30T12:36:00.000000Z")))
 
   let state = [("type", Text("Paid")), ("values", Attribute.List([Number("0.3")]))]
   assert(item.field("state") == Some(Object(state)))

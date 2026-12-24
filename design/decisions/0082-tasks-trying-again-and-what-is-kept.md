@@ -17,7 +17,7 @@ Scopes, tasks, channels, publishers, and `simulate` were good, and stay with the
 **`HttpError` has a third field, `repeatable`.** After a request without an answer, everything depends on the method, and the failure did not know it. The first design sent a `post` again and said so in a comment. We did not take this: `async.retry` around a payment looks right to everybody who reads it. The field also knows `idempotency-key`, the header that services use for this. It costs one more field in tests that make an `HttpError` by hand.
 
 **A code that sounds safe is not enough.** We went through all failures and asked for each one: can the work be done already? Four that others call safe are not:
-- **503.** Envoy, Varnish, and others also give it when the server behind them breaks off in the middle of a request. With `retry-after`, the server itself asks for another try.
+- **503.** Envoy, Varnish, and others also give it when the server behind them breaks off in the middle of a request. A `retry-after` does not change that: Varnish writes `retry-after: 5` on every such answer of its own.
 - **`Unavailable` of gRPC.** A connection that is lost during a call gives it too, and the documents of gRPC say that trying again is not always safe. So our client notes in `Status.repeatable` whether a server began the call. `ResourceExhausted` is the same: our own client gives it for an answer that is too large, which comes after the work.
 - **What comes after an answer that points elsewhere.** A server that answers a payment with 303 has done it. If the next address then refuses the connection or says 429, that is about the second request. The failure is `NoAnswer` then.
 - **`TimedOut` of Kafka.** The message can be there already. Sending it again is usual, but only right if those who read it know it again, so the program says it with `repeatable: true`.
@@ -64,7 +64,7 @@ A cache whose values cannot fail is a `Cache[String, Html, Never]`, and `get` ga
 ## Costs
 - A `Result` that is declared, `let ended: Result[Unit, String] = async.scope(fn(s) { s.spawn { ... } })`, is an error if the last task gives something other than `Unit`: `start` gave nothing, and `spawn` gives a `Task`. The message says so, and `()` at the end helps.
 - Each type of failure that takes part in `async.retry` has one more line.
-- `std/json` and other modules import `std/async` for the trait. Every program reads `std/async` already, because `main` can need it.
+- Modules whose failures can be tried again import `std/async` for the trait. JSON does not: that a `DecodeError` cannot is said in `std/encoding/retry`, which a program gets if it has both folders, so a program without tasks does not read `std/async`.
 
 ## Reconsider if
 - Programs often need a limit for all tries together that gives the last failure, and not `None`.

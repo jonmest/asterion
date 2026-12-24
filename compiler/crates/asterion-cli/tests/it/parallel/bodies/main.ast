@@ -4,7 +4,7 @@
 // (EFF-21, EFF-35, EFF-46). Each prints what it does on JavaScript.
 
 import std/async with Async
-import std/clock with Duration
+import std/time with Duration
 
 fn ways(me: i32) -> Unit does (Console, Async) {
   let at_once = async.timeout(Duration.millis(1000), fn() me * 2)

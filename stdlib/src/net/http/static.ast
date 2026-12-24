@@ -13,7 +13,6 @@
 import std/files as disk with FileInfo, Files
 import std/net/http with HttpStream, Refusal, Request, Response, Route, media_type
 import std/net/http/inner/conditions with is_known, wanted
-import std/net/http/inner/dates with date_text
 
 /// Answers `Get` below `path` with the files in `folder`. The type of a file comes from its extension, and a path that
 /// ends with `/` is the file `index.html` there. A path that names no file, leaves the folder, has a step that starts
@@ -40,11 +39,18 @@ pub fn files[E](path: String, folder: String) -> Route[(Files, HttpStream, E)] {
 fn below(path: String) -> Option[Array[String]] {
   let steps = path.split("/")
   let last = steps.last().unwrap_or("")
-  let steps = if last.is_empty() { steps.take(steps.len() - 1).push("index.html") } else { steps }
+
+  let steps = if last.is_empty() {
+    steps.take(steps.len() - 1).push("index.html")
+  } else {
+    steps
+  }
+
   let is_right = fn(step: String) !step.is_empty()
     && !step.starts_with(".")
     && !step.contains("\\")
     && !step.contains("\u{0}")
+
   if steps.all(is_right) { Some(steps) } else { None }
 }
 
@@ -74,10 +80,10 @@ fn answer(
   path: String,
   info: FileInfo,
 ) -> Response does Files, HttpStream, Fail[Refusal], Fail[Unsent] {
-  let tag = "\"${info.size}-${info.changed.unix_millis()}\""
+  let tag = "\"${info.size}-${info.changed.to_unix_micros()}\""
   let about = http.empty(status: 304)
     .with_header("etag", tag)
-    .with_header("last-modified", date_text(info.changed))
+    .with_header("last-modified", info.changed.to_http_date())
     .with_header("cache-control", "no-cache")
     .with_header("accept-ranges", "bytes")
   if is_known(request, tag, Some(info.changed)) { return about }
@@ -110,11 +116,14 @@ fn answer(
 
   with out = http.stream_answer(kind, status:, headers: about.headers)
   let mut left = count
+
   while left > 0 {
     let most = left.min(65536).try_to_usize().unwrap_or(65536)
     let part = Files.read(file, most).map_err(fn(error) unsent("${error}"))?
     // The length was told already, so the answer is broken off.
-    if part.is_empty() { Fail.raise(unsent("the file got shorter while it was sent")) }
+    if part.is_empty() {
+      Fail.raise(unsent("the file got shorter while it was sent"))
+    }
     out.write(part)
     left -= part.len().to_u64()
   }

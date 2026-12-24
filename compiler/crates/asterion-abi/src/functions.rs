@@ -226,8 +226,16 @@ macro_rules! with_runtime_functions {
             fn ast_text_reverse(text) -> Word = TextReverse;
             /// The text with the escapes of a string of JSON, or the text itself if it needs none.
             fn ast_text_json_escaped(text) -> Word = TextJsonEscaped;
-            /// A value of `Json` of `std/json` as text without spaces, written into one buffer.
+            /// A value of `Value` of `std/encoding` as text without spaces, written into one buffer.
             fn ast_json_text(json) -> Word = JsonText;
+            /// The byte of the text at a position, or the largest `u32` from the end on.
+            fn ast_text_unit(text, at) -> Word = TextUnit;
+            /// The text between two positions in bytes.
+            fn ast_text_part(text, from, to) -> Word = TextPart;
+            /// The first position from `at` on with one of the marks or a byte below the space.
+            fn ast_text_until(text, at, marks) -> Word = TextUntil;
+            /// One if another text stands at a position, otherwise zero.
+            fn ast_text_stands_at(text, at, other) -> Word = TextStandsAt;
             /// The text in capital letters, by Unicode rules.
             fn ast_text_to_upper(text) -> Word = TextToUpper;
             /// The text in small letters, by Unicode rules.
@@ -303,14 +311,16 @@ macro_rules! with_runtime_functions {
             fn ast_env_args() -> Word = EnvArgs;
             /// A variable of the environment as `Ok`, or `Err` with `Missing` (PRG-12).
             fn ast_env_var(name) -> Word = EnvVar;
-            /// `Env.zone()` as a `Result` (PRG-12).
-            fn ast_env_zone() -> Word = EnvZone;
-            /// The moment of the call in milliseconds since the start of 1970 in UTC (PRG-14).
+            /// The moment of the call in microseconds since the start of 1970 in UTC (PRG-14).
             fn ast_clock_now() -> Word = ClockNow;
-            /// The nanoseconds of a clock that never goes back (PRG-14).
-            fn ast_clock_elapsed_nanos() -> Word = ClockElapsedNanos;
+            /// The microseconds of a clock that never goes back (PRG-135).
+            fn ast_clock_elapsed() -> Word = ClockElapsed;
+            /// `Clock.zone()` as a `Result` (PRG-135).
+            fn ast_clock_zone() -> Word = ClockZone;
             /// One if the database of time zones has the name, otherwise zero (PRG-58).
             fn ast_zone_is_known(name) -> Word = ZoneIsKnown;
+            /// The names of the time zones that the database lists, as an array of texts (PRG-137).
+            fn ast_zone_names() -> Word = ZoneNames;
             /// The seed of the inputs that tests make up (MOD-25).
             fn ast_test_seed() -> Word = TestSeed;
             /// The seconds that a time zone is ahead of UTC at a moment, which is given in seconds
@@ -398,8 +408,6 @@ macro_rules! with_runtime_functions {
             fn ast_read_integer(text, number) -> Word = ReadInteger;
             /// The floating-point number of the type `number` nearest to the text (TYP-53).
             fn ast_read_float(text, number) -> Word = ReadFloat;
-            /// The converted number as an `Option`, given the types `from` and `to` (TYP-46).
-            fn ast_try_convert(value, from, to) -> Word = TryConvert;
             /// The bits of a floating-point number as a whole number, or back: the same word, which
             /// only its type tells apart.
             fn ast_float_bits(word) -> Word = FloatBits;
@@ -417,6 +425,26 @@ macro_rules! with_runtime_functions {
             fn ast_float_exp(value, number) -> Word = FloatExp;
             /// The natural logarithm of the number (TYP-47).
             fn ast_float_ln(value, number) -> Word = FloatLn;
+            /// The logarithm of the number to the base 2 (TYP-47).
+            fn ast_float_log2(value, number) -> Word = FloatLog2;
+            /// The logarithm of the number to the base 10 (TYP-47).
+            fn ast_float_log10(value, number) -> Word = FloatLog10;
+            /// The angle in radians with this sine (TYP-47).
+            fn ast_float_asin(value, number) -> Word = FloatAsin;
+            /// The angle in radians with this cosine (TYP-47).
+            fn ast_float_acos(value, number) -> Word = FloatAcos;
+            /// The angle in radians with this tangent (TYP-47).
+            fn ast_float_atan(value, number) -> Word = FloatAtan;
+            /// The angle in radians of the point `(x, y)` (TYP-47).
+            fn ast_float_atan2(y, x, number) -> Word = FloatAtan2;
+            /// The length of the longest side of a triangle with a right angle (TYP-47).
+            fn ast_float_hypot(value, other, number) -> Word = FloatHypot;
+            /// How many bits of a whole number are 1 (TYP-48).
+            fn ast_count_ones(value, number) -> Word = CountOnes;
+            /// How many bits of a whole number are 0 before the first 1 (TYP-48).
+            fn ast_leading_zeros(value, number) -> Word = LeadingZeros;
+            /// How many bits of a whole number are 0 after the last 1 (TYP-48).
+            fn ast_trailing_zeros(value, number) -> Word = TrailingZeros;
             /// A panic because a shift is by the width of its type or more (TYP-48).
             fn ast_shift_too_wide(count, number) -> Panic = ShiftTooWide;
             /// `ast_text_replace`, but `None` when the text cannot be that long (TYP-62).

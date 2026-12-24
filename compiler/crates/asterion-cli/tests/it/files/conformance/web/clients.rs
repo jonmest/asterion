@@ -7,7 +7,7 @@ use super::serving::programs::{by_node, serving};
 
 /// A server that asks for certificates as `CLIENTS` says, and answers with the name of the client.
 const SERVER: &str = r#"import std/async with Async
-import std/clock with Duration
+import std/time with Duration
 import std/net/http with HttpError, HttpServer, Request, Response, Route, Tls
 
 fn answer(request: Request) -> Response {

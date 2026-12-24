@@ -11,7 +11,7 @@ use super::serving::programs::{by_node, serving};
 const SOON: Duration = Duration::from_secs(4);
 
 /// A server that answers with the path of the request and its body.
-const ECHO: &str = r#"import std/clock with Duration
+const ECHO: &str = r#"import std/time with Duration
 import std/net/http with HttpServer, Route
 import std/net/tcp
 
@@ -113,9 +113,9 @@ fn a_connection_without_a_whole_head_is_closed() {
 /// A server over TLS with five places, which reads bodies whole or in parts as `PARTS` says, and
 /// answers with the size of the body. It prints when its function for `/parts` ends.
 const SIZES: &str = r#"import std/async with Async
-import std/clock with Duration
 import std/net/http with HttpServer, HttpStream, Refusal, Request, Response, Route, Tls
 import std/net/tcp
+import std/time with Duration
 
 fn size(request: Request) -> Response does Async, Console, HttpStream, Fail[Refusal] {
   if !PARTS { return http.text("${request.body.len()}") }

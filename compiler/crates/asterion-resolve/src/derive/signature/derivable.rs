@@ -14,10 +14,13 @@ pub(crate) enum Derivable {
     Debug,
     /// Only for `opaque` types, which do not need a function for it. For others, this is a mistake.
     Display,
-    /// `Encode` of `std/json`.
+    /// `Encode` of `std/encoding`.
     Encode,
-    /// `Decode` of `std/json`.
+    /// `Decode` of `std/encoding`.
     Decode,
+    /// `Shaped` of `std/encoding`, which `Encode` and `Decode` need. The compiler writes it with the
+    /// first of them, and nobody names it after `deriving`.
+    Shaped,
     /// `FromRow` of `std/database`, only for records.
     FromRow,
     /// `FromColumn` of `std/database/types`, only for `opaque` types around another and for sum
@@ -28,10 +31,6 @@ pub(crate) enum Derivable {
     ToPart,
     /// `Arguments` of `std/args`.
     Arguments,
-    /// `FromCsv` of `std/csv`, only for records.
-    FromCsv,
-    /// `FromField` of `std/csv`, only for sum types whose variants all hold nothing.
-    FromField,
     /// `ToAttribute` of `std/dynamo`, which is written as `Encode` is.
     ToAttribute,
     /// `FromAttribute` of `std/dynamo`, which is written as `Decode` is.
@@ -45,10 +44,8 @@ pub(crate) enum Derivable {
 pub(crate) enum DerivedFunction {
     /// The one that `Derivable::function` names.
     Main,
-    /// `shape` of `Decode`: what the type is read from (TYP-39).
+    /// `shape` of `Shaped`: what the type looks like outside of the program (TYP-39).
     Shape,
-    /// `is_text` of `Encode`, only for a sum type whose variants all hold nothing (TYP-26).
-    IsText,
     /// `debug_parts` of `Debug`: the value as data (TYP-50).
     Parts,
 }
@@ -56,9 +53,7 @@ pub(crate) enum DerivedFunction {
 impl DerivedFunction {
     pub(crate) fn name(self, of: Derivable) -> &'static str {
         match self {
-            Self::Main => of.function(),
-            Self::Shape => "shape",
-            Self::IsText => "is_text",
+            Self::Main | Self::Shape => of.function(),
             Self::Parts => "debug_parts",
         }
     }
@@ -76,8 +71,6 @@ impl Derivable {
         Self::FromColumn,
         Self::ToPart,
         Self::Arguments,
-        Self::FromCsv,
-        Self::FromField,
         Self::ToAttribute,
         Self::FromAttribute,
         Self::Arbitrary,
@@ -96,12 +89,11 @@ impl Derivable {
             Self::Display => "Display",
             Self::Encode => "Encode",
             Self::Decode => "Decode",
+            Self::Shaped => "Shaped",
             Self::FromRow => "FromRow",
             Self::FromColumn => "FromColumn",
             Self::ToPart => "ToPart",
             Self::Arguments => "Arguments",
-            Self::FromCsv => "FromCsv",
-            Self::FromField => "FromField",
             Self::ToAttribute => "ToAttribute",
             Self::FromAttribute => "FromAttribute",
             Self::Arbitrary => "Arbitrary",
@@ -114,12 +106,11 @@ impl Derivable {
             Self::Eq | Self::Ord | Self::Debug | Self::Display => None,
             Self::Encode => Some(names::ENCODE.module),
             Self::Decode => Some(names::DECODE.module),
+            Self::Shaped => Some(names::SHAPED.module),
             Self::FromRow => Some(names::FROM_ROW.module),
             Self::ToPart => Some(names::TO_PART.module),
             Self::FromColumn => Some(names::FROM_COLUMN.module),
             Self::Arguments => Some(names::ARGUMENTS.module),
-            Self::FromCsv => Some(names::FROM_CSV.module),
-            Self::FromField => Some(names::FROM_FIELD.module),
             Self::ToAttribute => Some(names::TO_ATTRIBUTE.module),
             Self::FromAttribute => Some(names::FROM_ATTRIBUTE.module),
             Self::Arbitrary => Some(names::ARBITRARY.module),
@@ -129,18 +120,17 @@ impl Derivable {
     /// The functions that the compiler writes for it, if they fit the type.
     pub(crate) fn functions(self) -> &'static [DerivedFunction] {
         match self {
-            Self::Decode => &[DerivedFunction::Main, DerivedFunction::Shape],
-            Self::Encode => &[DerivedFunction::Main, DerivedFunction::IsText],
             Self::Debug => &[DerivedFunction::Main, DerivedFunction::Parts],
+            Self::Shaped => &[DerivedFunction::Shape],
             Self::Eq
             | Self::Ord
             | Self::Display
+            | Self::Encode
+            | Self::Decode
             | Self::FromRow
             | Self::FromColumn
             | Self::ToPart
             | Self::Arguments
-            | Self::FromCsv
-            | Self::FromField
             | Self::ToAttribute
             | Self::FromAttribute
             | Self::Arbitrary => &[DerivedFunction::Main],
@@ -156,12 +146,11 @@ impl Derivable {
             Self::Display => "display",
             Self::Encode => "encode",
             Self::Decode => "decode",
+            Self::Shaped => "shape",
             Self::FromRow => "from_row",
             Self::FromColumn => "from_column",
             Self::ToPart => "to_part",
             Self::Arguments => "reader",
-            Self::FromCsv => "from_csv",
-            Self::FromField => "from_field",
             Self::ToAttribute => "to_attribute",
             Self::FromAttribute => "from_attribute",
             Self::Arbitrary => "arbitrary",
@@ -174,12 +163,11 @@ impl Derivable {
             Self::Eq | Self::Ord | Self::Debug | Self::Display | Self::Arbitrary => false,
             Self::Encode
             | Self::Decode
+            | Self::Shaped
             | Self::FromRow
             | Self::FromColumn
             | Self::ToPart
             | Self::Arguments
-            | Self::FromCsv
-            | Self::FromField
             | Self::ToAttribute
             | Self::FromAttribute => true,
         }
@@ -204,15 +192,19 @@ impl Derivable {
             | Self::Debug
             | Self::Display
             | Self::Decode
+            | Self::Shaped
             | Self::FromRow
             | Self::FromColumn
             | Self::Arguments
-            | Self::FromCsv
-            | Self::FromField
             | Self::FromAttribute
             | Self::Arbitrary => return None,
         };
         Some(half.name())
+    }
+
+    /// Whether it needs `Shaped`.
+    pub(crate) fn is_shaped(self) -> bool {
+        matches!(self, Self::Encode | Self::Decode)
     }
 
     /// Whether an `opaque` type names a function that checks what is read (MOD-21).
@@ -251,11 +243,10 @@ pub(crate) fn parameters(of: Derivable, symbols: &SymbolTable) -> Vec<Symbol> {
         | Derivable::Encode
         | Derivable::ToPart
         | Derivable::ToAttribute => &["self"],
-        Derivable::Decode => &["json"],
-        Derivable::FromRow | Derivable::FromCsv => &["row"],
+        Derivable::Decode => &["value"],
+        Derivable::FromRow => &["row"],
         Derivable::FromColumn => &["cell"],
-        Derivable::FromField => &["text"],
-        Derivable::Arguments | Derivable::Arbitrary => &[],
+        Derivable::Arguments | Derivable::Arbitrary | Derivable::Shaped => &[],
         Derivable::FromAttribute => &["attribute"],
     };
     names.iter().map(|name| symbols.intern(name)).collect()

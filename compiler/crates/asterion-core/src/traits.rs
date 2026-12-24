@@ -2,7 +2,7 @@
 
 use asterion_span::ItemId;
 
-use crate::ty::Ty;
+use crate::ty::{Choice, Ty};
 
 /// A trait.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -64,6 +64,19 @@ pub struct Implementation {
     pub functions: Vec<Member>,
     /// The traits that the trait requires (TYP-36).
     pub required: Vec<Required>,
+}
+
+impl Implementation {
+    /// What it chooses, for the places that only want to know that.
+    #[must_use]
+    pub fn choice(&self) -> Option<Choice> {
+        (!self.types.is_empty()).then(|| Choice {
+            of: self.of,
+            target: self.target.clone(),
+            type_parameters: self.type_parameters.clone(),
+            types: self.types.clone(),
+        })
+    }
 }
 
 /// `type Item = i32`

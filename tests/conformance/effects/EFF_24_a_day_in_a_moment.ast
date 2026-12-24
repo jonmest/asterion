@@ -1,30 +1,30 @@
 // A simulation runs a day of a program at once, from the time that the test gives.
 
 import std/async with Async, Lock
-import std/clock with Clock, Duration, Time
 import std/testing with assert_panics
+import std/time with Clock, Duration, Time
 
 /// Rings at eight each day, until it is cancelled.
 fn remind() -> Unit does Async, Clock, Bell {
   while true {
-    let into_day = Clock.now().unix_millis() % 86400000
+    let into_day = Clock.now().to_unix_millis() % 86400000
     let until = (8 * 3600000 - into_day + 86400000) % 86400000
     Async.sleep(Duration.millis(if until == 0 { 86400000 } else { until }))
     Bell.ring(Clock.now())
   }
 }
 
-fn time(text: String) -> Time {
+fn moment(text: String) -> Time {
   Time.parse(text).unwrap_or(async.epoch)
 }
 
 test "three days with a limit" {
-  let start = time("2026-12-24T07:59:59Z")
+  let start = moment("2026-12-24T07:59:59Z")
   let mut rings: Array[Time] = []
 
   let body = fn() {
     let ended = async.timeout(Duration.days(3)) { remind() }
-    (ended, Clock.elapsed_nanos() / 1000000)
+    (ended, Clock.elapsed().to_millis())
   }
 
   let (ended, measured) = handle async.simulate(start:, body:) {
@@ -41,7 +41,7 @@ test "three days with a limit" {
     "2026-12-26T08:00:00Z",
   ]
 
-  assert(rings == days.map(time))
+  assert(rings == days.map(moment))
 }
 
 effect Bell { fn ring(time: Time) -> Unit }
@@ -52,9 +52,9 @@ test "ten thousand tasks for a year" {
       Async.sleep(Duration.hours(number % 8760))
       1
     })
-    (hours.sum(), Clock.now().unix_millis())
+    (hours.sum(), Clock.now().to_unix_millis())
   }
-  assert(ended == (Some(10000), 8759 * 3600000))
+  assert(ended == (10000, 8759 * 3600000))
 }
 
 test "it says which task waits for what" {

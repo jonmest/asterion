@@ -1,9 +1,9 @@
 /// What a server of Redis in memory does with each command, for `std/redis/memory`.
 
-import std/clock with Duration, Time
 import std/redis/locks
 import std/redis/stock_streams with Log
 import std/redis/wire with Reply
+import std/time with Duration, Time
 
 /// What is under a key.
 pub type Stored =
@@ -93,7 +93,7 @@ fn float(word: local String) -> f64 does Fail[Reply] {
 fn ok() -> Reply { Data("OK".to_bytes()) }
 
 fn counted(number: usize) -> Reply {
-  Count(number.to_u64().try_to_i64().unwrap_or(0))
+  Count(number.to_i64())
 }
 
 fn yes(value: Bool) -> Reply { Count(if value { 1 } else { 0 }) }
@@ -167,19 +167,24 @@ fn keys(
       _ => Count(0)
     }
 
-    ("expire", [key, by]) => end(key, Stock.now().unix_millis() + whole(by)? * 1000)
-    ("pexpire", [key, by]) => end(key, Stock.now().unix_millis() + whole(by)?)
-    ("pexpireat", [key, at]) => end(key, whole(at)?)
+    ("expire", [key, by]) => end(key, in_time(Stock.now(), Duration.seconds(1), whole(by)?)?)
+    ("pexpire", [key, by]) => end(key, in_time(Stock.now(), Duration.millis(1), whole(by)?)?)
+    ("pexpireat", [key, at]) => end(key, in_time(start_of_1970(), Duration.millis(1), whole(at)?)?)
 
     ("pexpireat", [key, at, rule]) => {
       let before = Stock.find(key).and_then(fn(found) found.ends)
       let fits = match (rule.to_lower(), before) {
         ("nx", before) => before.is_none()
-        ("gt", Some(before)) => whole(at)? > before.unix_millis()
+        ("gt", Some(before)) => whole(at)? > before.to_unix_millis()
         ("gt", None) => false
         _ => refused("ERR", "a server in memory knows only `nx` and `gt` for an end")
       }
-      if fits { end(key, whole(at)?) } else { Count(0) }
+
+      if fits {
+        end(key, in_time(start_of_1970(), Duration.millis(1), whole(at)?)?)
+      } else {
+        Count(0)
+      }
     }
 
     ("pttl", [key]) => match Stock.find(key) {
@@ -222,10 +227,10 @@ fn set(key: String, value: Array[u8], options: Array[String]) -> Reply does Stoc
     match option.to_lower() {
       "nx" => if before.is_some() { return Nothing }
       "xx" => if before.is_none() { return Nothing }
-      "ex" => ends = Some(now.plus(Duration.seconds(number()?.max(0))))
-      "px" => ends = Some(now.plus(Duration.millis(number()?.max(0))))
-      "exat" => ends = Some(Time.from_unix_millis(number()? * 1000))
-      "pxat" => ends = Some(Time.from_unix_millis(number()?))
+      "ex" => ends = Some(in_time(now, Duration.seconds(1), number()?.max(0))?)
+      "px" => ends = Some(in_time(now, Duration.millis(1), number()?.max(0))?)
+      "exat" => ends = Some(in_time(start_of_1970(), Duration.seconds(1), number()?.max(0))?)
+      "pxat" => ends = Some(in_time(start_of_1970(), Duration.millis(1), number()?.max(0))?)
       "keepttl" => ends = before.and_then(fn(found) found.ends)
       _ => ()
     }
@@ -235,12 +240,28 @@ fn set(key: String, value: Array[u8], options: Array[String]) -> Reply does Stoc
   ok()
 }
 
+fn start_of_1970() -> Time { Time.from_unix_micros(0) }
+
+/// The moment this many units after `start`, or before it if the number is negative.
+fn in_time(start: Time, unit: Duration, count: i64) -> Time does Fail[Reply] {
+  let size = if count < 0 { 0i64.try_sub(count) } else { Some(count) }
+  let length = size.and_then(fn(size) unit.try_times(size))
+  let found = length.and_then(fn(length) {
+    if count < 0 {
+      start.try_minus(length)
+    } else {
+      start.try_plus(length)
+    }
+  })
+  found.ok_or(Refused { code: "ERR", message: "invalid expire time" })?
+}
+
 fn add(key: String, by: i64) -> Reply does Stock, Fail[Reply] {
   let before = match bytes(key)? {
     Some(digits) => whole(String.from_bytes(digits).unwrap_or(""))?
     None => 0
   }
-  let sum = before.checked_add(by).ok_or(Refused {
+  let sum = before.try_add(by).ok_or(Refused {
     code: "ERR",
     message: "increment or decrement would overflow",
   })?
@@ -248,10 +269,10 @@ fn add(key: String, by: i64) -> Reply does Stock, Fail[Reply] {
   Count(sum)
 }
 
-fn end(key: String, at: i64) -> Reply does Stock {
+fn end(key: String, at: Time) -> Reply does Stock {
   match Stock.find(key) {
     Some(found) => {
-      Stock.put(key, { found with ends: Some(Time.from_unix_millis(at)) })
+      Stock.put(key, { found with ends: Some(at) })
       Count(1)
     }
     None => Count(0)
@@ -272,7 +293,7 @@ fn locking(script: String, lock: String, rest: Array[String]) -> Reply does Stoc
     }
 
     [number, ends] if script == locks.keeping() => if is_mine(number)? {
-      end(lock, Stock.now().unix_millis() + whole(ends)?)
+      end(lock, in_time(Stock.now(), Duration.millis(1), whole(ends)?)?)
     } else {
       Count(0)
     }
@@ -294,12 +315,12 @@ fn line(key: String) -> Array[Array[u8]] does Stock, Fail[Reply] {
 /// The part of `count` items from one position to another, which count from the end if they are
 /// negative.
 fn part[T](items: Array[T], from: i64, to: i64) -> Array[T] {
-  let count = items.len().to_u64().try_to_i64().unwrap_or(0)
+  let count = items.len().to_i64()
   let place = fn(position: i64) if position < 0 { position + count } else { position }
   let start = place(from).max(0)
   let end = (place(to) + 1).min(count)
   if start >= end { return [] }
-  items.slice(start.try_to_usize().unwrap_or(0), end.try_to_usize().unwrap_or(0))
+  items.slice(start.to_usize(), end.to_usize())
 }
 
 fn lists(
@@ -470,7 +491,7 @@ fn with_scores(pairs: Array[(String, f64)]) -> Reply {
 
 fn number_text(number: f64) -> Reply {
   match number.try_to_i64() {
-    Some(whole) if whole.round_to_f64() == number => text("${whole}")
+    Some(whole) if whole.to_f64() == number => text("${whole}")
     _ => text("${number}")
   }
 }

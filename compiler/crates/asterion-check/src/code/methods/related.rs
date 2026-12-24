@@ -9,6 +9,7 @@ use asterion_spec::SpecRule;
 
 use super::MethodCall;
 use super::foreign;
+use super::found::conversion;
 use crate::checker::Checker;
 use crate::traits::calls::Form;
 use crate::traits::functions;
@@ -53,7 +54,7 @@ impl Checker<'_, '_> {
             return report.note(advice);
         }
         if let Ty::Primitive(from) = *self.unifier.get(ty)
-            && let Some(note) = self.conversion(ty, from, &text)
+            && let Some(note) = conversion(from, &text)
         {
             let report = Report::new(SpecRule::TYP_46, self.place(node), report.message());
             return report.note(note);
@@ -83,7 +84,13 @@ impl Checker<'_, '_> {
             [only] => format!("{called}, as in `{}`", self.example_call(ty, only)),
             _ => called,
         });
-        called.or_else(|| foreign::advice(&self.name_of_type(ty), written).map(str::to_owned))
+        // A type of the program can have the name of one of the library.
+        let modules = self.context.program().modules;
+        let is_of_library = self.home(ty).is_none_or(|file| modules.is_in_library(file));
+        called.or_else(|| {
+            let advice = foreign::advice(&self.name_of_type(ty), written);
+            advice.filter(|_| is_of_library).map(str::to_owned)
+        })
     }
 
     /// Adds the names of functions of the type `ty` that are close to `written`.
@@ -184,6 +191,13 @@ impl Checker<'_, '_> {
         names
     }
 
+    /// How the functions of the type `ty` are called that people may call `written`, such as
+    /// `value.plus(duration)`.
+    pub(crate) fn calls_for(&self, ty: TyId, written: &str) -> Vec<String> {
+        let names = self.other_names(ty, written).into_iter();
+        names.map(|name| self.example_call(ty, &name)).collect()
+    }
+
     /// The modules with the functions of a type.
     fn modules_of(&self, ty: TyId) -> impl Iterator<Item = FileId> {
         let homes = self.homes(ty);
@@ -268,6 +282,14 @@ impl Checker<'_, '_> {
             _ => None,
         };
         let text = self.text(call.name);
+        // [TYP-83]
+        if let Some(of) = direct.and_then(|item| self.trait_of(item)) {
+            let of = self.text(of.name);
+            let ty = self.writer().text(ty);
+            return Some(format!(
+                "`{text}` is for types with `{of}`, which `{ty}` does not implement"
+            ));
+        }
         let path = direct.map(|_| text.clone()).or_else(|| {
             let mut imported = names.own.names().iter();
             imported.find_map(|name| {
