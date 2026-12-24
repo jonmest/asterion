@@ -19,7 +19,7 @@
 ## What a URL is
 `Url` follows the URL Standard for the names of servers, because a program compares them with lists: `http://0x7f.1`, `http://example.com\@evil.example`, and `http://0177.0.0.1` have to say where a browser goes. We refuse more than it does where two programs would read a text in two ways, or a secret would be in it: a password, and spaces and line ends, which a browser leaves out silently.
 
-**Names with letters outside of English are refused.** The form that the network knows (`xn--…`) needs the tables of UTS 46 and of normal forms, 100 KB or more in each program and page, and new ones with each Unicode. Three ways were there: to have the tables; to pass the name on as it is, which was so before, and is wrong, because `bücher.de` and `bu\u0308cher.de` are the same server; and to refuse, and say which form is taken. Such names reach a program mostly from the address line of a browser, which copies them as `xn--`. The runtime library refuses the same, so the client and `Url` agree. This is 63 cases of the public suite in `tests/suites/urls/refused.txt`. If programs need it, the tables can be a module of their own that only those pay for who import it.
+**Names with letters outside of English are refused.** The form that the network knows (`xn--…`) needs the tables of UTS 46 and of normal forms, 100 KB or more in each program and page, and new ones with each Unicode. Three ways were there: to have the tables; to pass the name on as it is, which was so before, and is wrong, because `bücher.de` and `bu\u0308cher.de` are the same server; and to refuse, and say which form is taken. Such names reach a program mostly from the address line of a browser, which copies them as `xn--`. The runtime library refuses the same, so the client and `Url` agree. This is 58 cases of the public suite in `tests/suites/urls/refused.txt`. If programs need it, the tables can be a module of their own that only those pay for who import it.
 
 **A step of a path that is only dots cannot be written.** `%2E%2E` is `..` for a browser, nginx, and for us, so `below` fails, and a `Client` refuses such a path. The old comment promised that no text could lead elsewhere, and it was wrong.
 
@@ -29,6 +29,8 @@ Each thing that somebody outside sends has a limit of size and of time (`[PRG-18
 - **A body has to come with 240 bytes in a second**, as in Kestrel, besides the pause of 10 seconds. Without it, a body of 2 MiB that comes one byte each nine seconds holds a request for half a year.
 - **An answer that nobody takes** ends after 60 seconds. The time runs only while bytes wait, so events over time and web sockets are not touched.
 - **A route has no limit of time.** Its work belongs to the program, which knows whether ten minutes are right, and `around.timeout` is one line.
+
+An `Array[u8]` takes eight bytes for each byte on the native target (decision 0044), and up to twice as much while it grows. So an answer of 16 MB costs a client 260 MB for a moment. The limits count the bytes that came. What is large belongs into `streamed`, `static.files`, `client.open`, or `upload.save`, which hold 64 KiB at once.
 
 A request that two programs could read in two ways is refused before the program sees it (`[PRG-184]`). hyper leaves this to its callers.
 

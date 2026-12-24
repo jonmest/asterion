@@ -1423,7 +1423,7 @@ fn publisher[T, E](scope: local Scope[E]) -> Publisher[T] does Async
 
 /// Runs `body`, and again if it fails and `can_retry` of the failure is true, at most `tries` times
 /// together. All of `body` is done again: of two requests in it, the first is sent twice if the second
-/// fails.
+/// fails. A failure that is only a `String` does not say that it helps, so it is never tried again.
 ///
 /// The pause between two tries begins with `first`, doubles up to `longest`, and is up to
 /// half shorter by chance. A server that asks for a pause gets it before that, and if it asks for
@@ -1639,7 +1639,8 @@ pub type TooMany = { wait: Duration } deriving (Eq, Debug)
 /// A limit of `most` for each key in any time as long as `each`. Panics if one of them is zero.
 ///
 /// Whoever sends new keys all the time cannot fill the memory: `keys` of them are kept, a long one
-/// counts as one for each KiB, and then one that nobody used for a long time begins anew.
+/// counts as one for each KiB, and then one that nobody used for a long time begins anew. Each takes
+/// 8 bytes for every one of its last `most`, so a limit of many thousands needs fewer `keys`.
 fn new(most: usize, each: Duration, keys: usize = 100000) -> Rate does Async
 
 /// Counts one for `key`, or fails without counting if there were `most` already.

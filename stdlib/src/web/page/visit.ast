@@ -152,8 +152,11 @@ fn done(visit: Visit, order: Order) -> Visit does Http {
     }
 
     Arrive { address, entry } => {
-      let history = visit.history.take(visit.at + 1).push((entry, address))
-      { visit with history, at: visit.at + 1, focus: None }
+      // As in a browser, a link to the address that is shown makes no new entry.
+      let is_shown = visit.history[visit.at].1 == address
+      let at = if is_shown { visit.at } else { visit.at + 1 }
+      let history = visit.history.take(at).push((entry, address))
+      { visit with history, at, focus: None }
     }
 
     Return { .. } => { visit with focus: None }
@@ -321,7 +324,7 @@ pub fn press(page: Visit, key: String) -> Visit does Http {
 
   let around = match from {
     Some(spot) => spot.within.reverse()
-    None => page.page.now.drawn.nodes
+    None => find.hearing_always(all)
   }
 
   let heard = around.flat_map(tree.attributes).find_map(fn(attribute) match attribute {

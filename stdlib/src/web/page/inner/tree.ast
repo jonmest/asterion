@@ -91,7 +91,7 @@ pub(pkg) fn written(nodes: Array[Html]) -> String {
 fn text_of_node(node: Html, chosen: Option[String]) -> String {
   let Element { name, attributes, children, .. } = node else {
     return match node {
-      Text(content) => escaped(content)
+      Text(content) => safe.escaped(content)
       Element { .. } => ""
     }
   }
@@ -101,7 +101,7 @@ fn text_of_node(node: Html, chosen: Option[String]) -> String {
     // The value of these two is not an attribute in HTML, but what is in them.
     Property { name: "value", .. } if name == "textarea" || name == "select" => ""
     Property { name, value: "" } => " ${name}"
-    Property { name, value } => " ${name}=\"${escaped(value)}\""
+    Property { name, value } => " ${name}=\"${safe.escaped(value)}\""
     _ => ""
   })
 
@@ -115,7 +115,7 @@ fn text_of_node(node: Html, chosen: Option[String]) -> String {
   if is_void(name) { return start }
 
   let inside = match name {
-    "textarea" => escaped(value.unwrap_or(""))
+    "textarea" => safe.escaped(value.unwrap_or(""))
     "select" => children.map(fn(child) text_of_node(child, value)).join("")
     _ => children.map(fn(child) text_of_node(child, chosen)).join("")
   }
@@ -128,14 +128,6 @@ fn text_of_node(node: Html, chosen: Option[String]) -> String {
   }
 
   "${start}${line}${inside}</${name}>"
-}
-
-fn escaped(content: String) -> String {
-  content
-    .replace("&", "&amp;")
-    .replace("<", "&lt;")
-    .replace(">", "&gt;")
-    .replace("\"", "&quot;")
 }
 
 /// The text of the nodes, without the elements.

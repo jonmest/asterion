@@ -94,3 +94,13 @@ fn e() -> Unit does Async { async.scope(fn(tasks) { tasks.spawn { may() }; tasks
 => main:6 error[EXP-19] `tasks.spawn { 1 }`: this should be `Unit`, but is `Task[i32]` (the block of a loop has no value)
 => main:8 error[EXP-63] `tasks.spawn { may() }`: nobody looks at the `Result` of this task, so its failure would be lost (write `let _ =` before the task if a failure does not matter here) (hint: write `?` after `may()`, so that the scope passes the failure on)
 => main:8 error[EXP-63] `tasks.spawn { may() }`: nobody looks at the `Result` of this task, so its failure would be lost (write `let _ =` before the task if a failure does not matter here) (hint: write `?` after `may()`, so that the scope passes the failure on)
+
+import std/async with Async
+fn beside_an_effect() -> Unit does Async {
+  let task = Async.spawn { 3 }
+  async.cancel(task)
+  Async.cancel(task)
+}
+=> main:3 error[MOD-24] `spawn`: the effect `Async` has no operation called `spawn` (`spawn` needs no import: it is called on a value, as in `value.spawn(...)`, or on its type, as in `Type.spawn(...)`)
+=> main:4 error[MOD-24] `cancel`: `async` does not declare `cancel` (`cancel` needs no import: it is called on a value, as in `value.cancel(...)`, or on its type, as in `Type.cancel(...)`)
+=> main:5 error[MOD-24] `cancel`: the effect `Async` has no operation called `cancel` (`cancel` needs no import: it is called on a value, as in `value.cancel(...)`, or on its type, as in `Type.cancel(...)`)

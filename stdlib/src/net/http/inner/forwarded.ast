@@ -1,5 +1,7 @@
 /// The address of a person behind proxies.
 
+import std/net/http/arrival with Arrival
+import std/net/http/headers with Header, all
 import std/net/inner/addresses with Range, address, has, range, without_port
 
 /// The proxies that are believed.
@@ -10,16 +12,19 @@ pub(pkg) fn proxies_of(texts: Array[String]) -> Proxies does Fail[String] {
   Proxies(texts.map(fn(text) range(text.trim()).ok_or(text)?)?)
 }
 
-/// The address of the person who sent a request that came from `peer`, an address with a port. Each proxy
-/// writes the address that it got the request from at the end of `x-forwarded-for`. So the last one that is
+/// `arrival` with the address of the person who sent the request, as `headers` say it. Each proxy writes the address that it got the request from at the end of `x-forwarded-for`. So the last one that is
 /// not that of a proxy is the last one that somebody saw who is believed.
-pub(pkg) fn person_at(proxies: Proxies, peer: String, forwarded: Array[String]) -> String {
+///
+/// Without proxies nobody is believed, and the address stays that of the other side.
+pub(pkg) fn from_person(proxies: Proxies, arrival: Arrival, headers: Array[Header]) -> Arrival {
   let Proxies(ranges) = proxies
-  let peer = without_port(peer)
-  if ranges.is_empty() { return peer }
+  if ranges.is_empty() { return arrival }
+  arrival.from_address(person_at(ranges, arrival.address(), all(headers, "x-forwarded-for")))
+}
 
+fn person_at(proxies: Array[Range], peer: String, forwarded: Array[String]) -> String {
   let is_proxy = fn(text: String) address(text)
-    .map(fn(address) ranges.any(fn(range) range.has(address)))
+    .map(fn(address) proxies.any(fn(range) range.has(address)))
     .unwrap_or(false)
 
   let steps = forwarded
