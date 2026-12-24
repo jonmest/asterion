@@ -14,7 +14,7 @@ use super::reports::{Kept, Reports, Waiting};
 use super::topics;
 use crate::blocking::{self, EndsElsewhere};
 use crate::messages::{self, Place, Record};
-use crate::notices::{self, Notices, writing};
+use crate::notices::{self, Notice, Notices, writing};
 use crate::problems::{Fate, Problem, Sent};
 use crate::settings::Settings;
 
@@ -79,7 +79,7 @@ impl Client {
             let why = reports.why();
             let why = why.map_or_else(String::new, |why| format!(" ({why})"));
             let text = format!("no server answers yet{why}; they are tried for {left} more");
-            notices.say("connecting", &text);
+            notices.say(Notice::warning("connecting", &text));
             future::pending::<()>().await;
         };
         let answer = async {
@@ -227,8 +227,9 @@ impl Client {
                     "the program ends, and {count} that no task waited for any more may not be \
                      kept{why}"
                 );
-                notices.say("closing", &text);
+                notices.say(Notice::error("closing", &text));
             }
+            notices.end();
             writing::finish(WRITE);
             Ok(())
         });

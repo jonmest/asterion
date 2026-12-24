@@ -23,13 +23,12 @@ fn a_message_that_is_too_large_names_the_topic_and_its_size() {
         let sent = client
             .send(vec![common::message("orders", &"a".repeat(100_000))])
             .await;
-        let Err(Problem::Rejected { code, message }) = sent else {
-            panic!("{sent:?}");
-        };
-        assert_eq!(code, "MSG_SIZE_TOO_LARGE");
-        assert!(
-            message.contains("200000 bytes is too large for the topic `orders`"),
-            "{message}"
+        assert_eq!(
+            sent.err(),
+            Some(Problem::TooLarge {
+                topic: "orders".to_owned(),
+                size: 200_000,
+            })
         );
         // The client goes on.
         client.send(common::messages(&["b"])).await?;
