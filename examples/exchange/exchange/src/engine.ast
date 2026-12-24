@@ -452,7 +452,7 @@ fn serve(
 
       ReadTape { reply } => answer_on(reply, Versioned {
         version,
-        value: trades.reverse().take(200),
+        value: trades.take_last(200).reverse(),
       })
 
       ReadStats { reply } => {

@@ -41,7 +41,10 @@ const ARRAYS: &[(&[&str], &str)] = &[
         &["compact"],
         "`items.filter_map(fn(item) item)` gives the values of the elements that are `Some`",
     ),
-    (&["to_set"], "a set of the elements is `Set.from_array(items)`"),
+    (
+        &["to_set"],
+        "a set of the elements is `Set.from_array(items)`",
+    ),
     (
         &["to_list"],
         "a list of the elements is `List.from_array(items)`, with `List` of `std/core/list`",
@@ -59,7 +62,12 @@ const MAPS: &[(&[&str], &str)] = &[
         "to do something with each entry, write `for (key, value) in map { ... }`",
     ),
     (
-        &["setdefault", "set_default", "get_or_insert", "compute_if_absent"],
+        &[
+            "setdefault",
+            "set_default",
+            "get_or_insert",
+            "compute_if_absent",
+        ],
         "`map.update(key, fn(old) old.unwrap_or(value))` puts a value where there is none",
     ),
     (
@@ -135,7 +143,13 @@ const TEXT: &[(&[&str], &str)] = &[
     ),
     (
         &[
-            "is_digit", "isdigit", "is_numeric", "isnumeric", "is_alpha", "isalpha", "is_letter",
+            "is_digit",
+            "isdigit",
+            "is_numeric",
+            "isnumeric",
+            "is_alpha",
+            "isalpha",
+            "is_letter",
         ],
         "ask each character, as in `text.chars().all(Char.is_digit)`",
     ),
