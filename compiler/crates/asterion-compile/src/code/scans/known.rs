@@ -1,19 +1,23 @@
 //! Finds the declarations of the standard library that targets know (EXP-19).
 
 use asterion_check::Context;
-use asterion_core::{Collection, Known, OrderOf, Program, Ty, Walk};
+use asterion_core::{Collection, Implementation, Known, OrderOf, Ty, Walk};
 use asterion_span::ItemId;
 use asterion_spec::library::{self, names};
 
-/// The declarations of the library in `program`, which has all of its implementations.
-pub(crate) fn find(program: &Program, context: &Context<'_>) -> Known {
+/// The declarations of the library, with `implementations`, which are those of the library and of the
+/// program.
+pub(crate) fn find<'program>(
+    implementations: impl Iterator<Item = &'program Implementation> + Clone,
+    context: &Context<'_>,
+) -> Known {
     Known {
         ord: context.item_in_prelude("Ord"),
-        orders: orders(program, context),
+        orders: orders(implementations.clone(), context),
         iter: context.item_in_prelude("Iter"),
         calculating: calculating(context),
         literals: literals(context),
-        walks: walks(program, context),
+        walks: walks(implementations, context),
         range_without_end: context.item_of(names::RANGE_WITHOUT_END),
         range_with_end: context.item_of(names::RANGE_WITH_END),
         enumerate: context.item_of(names::ENUMERATE),
@@ -22,9 +26,11 @@ pub(crate) fn find(program: &Program, context: &Context<'_>) -> Known {
 }
 
 /// The functions `compare` of `Ord` for the types that a comparison in Core has.
-fn orders(program: &Program, context: &Context<'_>) -> Vec<OrderOf> {
+fn orders<'program>(
+    all: impl Iterator<Item = &'program Implementation>,
+    context: &Context<'_>,
+) -> Vec<OrderOf> {
     let ord = context.item_in_prelude("Ord");
-    let all = program.implementations.iter();
     let own = all.filter(|own| Some(own.of) == ord && own.type_parameters.is_empty());
     let orders = own.filter_map(|own| {
         let mut members = own.functions.iter();
@@ -52,7 +58,10 @@ fn literals(context: &Context<'_>) -> Vec<ItemId> {
 }
 
 /// The implementations of `Iter` for the collections of the library.
-fn walks(program: &Program, context: &Context<'_>) -> Vec<Walk> {
+fn walks<'program>(
+    implementations: impl Iterator<Item = &'program Implementation>,
+    context: &Context<'_>,
+) -> Vec<Walk> {
     let Some(iter) = context.item_in_prelude("Iter") else {
         return Vec::new();
     };
@@ -73,7 +82,7 @@ fn walks(program: &Program, context: &Context<'_>) -> Vec<Walk> {
         let found = collections.find(|(_, item)| *item == Some(*id))?;
         Some(found.0)
     };
-    let all = program.implementations.iter().filter(|own| own.of == iter);
+    let all = implementations.filter(|own| own.of == iter);
     let walks = all.filter_map(|own| {
         let function = |name: &str| -> Option<ItemId> {
             let mut members = own.functions.iter();

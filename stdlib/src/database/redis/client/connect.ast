@@ -1,0 +1,77 @@
+/// Handling `Redis` with a server.
+
+import std/async with Async, Channel
+import std/database/redis/client/address with read_address
+import std/database/redis/client/listening
+import std/database/redis/client/pool with Pool, close_idle, give, new_link, new_state, watch
+import std/database/redis/client/sending with send
+import std/database/redis/driver with Redis
+import std/database/redis/error with RedisError
+import std/net with Net
+import std/time with Clock, Duration, duration
+
+/// Connects to the server at `url`, such as `rediss://user:password@redis.example.com:6379/0`, runs
+/// `body` with it, and closes the connections however `body` ends. With `rediss`, the connection is
+/// encrypted and the certificate of the server checked; with `redis`, it is neither.
+///
+/// At most `connections` are open for commands at the same time. A subscription, and a command that
+/// waits at the server, has one more. `wait` is how long to wait for one, also while the server
+/// starts or another one takes its place; after that, everything fails at once until it is there.
+/// `within` is how long commands that are sent together can take, and `most_bytes` how much their
+/// replies can have.
+///
+/// It needs a server on its own, or the one of a group that takes writes, and not a cluster, whose
+/// servers share the keys.
+pub(pkg) fn connect[T, E](
+  url: String,
+  connections: usize = 10,
+  wait: Duration = duration"5s",
+  within: Duration = duration"5s",
+  most_bytes: usize = 67108864,
+  body: fn() -> T does (Redis, E),
+) -> T does Net, Async, Clock, Fail[RedisError], E {
+  if connections == 0 {
+    panic("`redis.connect` needs at least one connection")
+  }
+
+  let target = read_address(url)?
+
+  with scope = async.scope
+  let turns: Channel[Unit] = scope.channel(connections)
+  let alarm: Channel[Unit] = scope.channel(1)
+
+  let pool = Pool {
+    target,
+    connections,
+    wait,
+    within,
+    most_bytes,
+    turns,
+    alarm,
+    state: new_state(connections),
+  }
+
+  // A wrong address or password shows at once.
+  give(pool, new_link(pool, Clock.elapsed())?)
+  defer close_idle(pool)
+
+  let watcher = scope.spawn { watch(pool) }
+  defer watcher.cancel()
+
+  handle body() {
+    Redis.send_commands(commands, wait) => resume(send(pool, commands, wait))
+    Redis.subscribe(topics) => resume(listening.subscribe(pool, topics))
+
+    Redis.next_messages(subscription) => match subscription.source() {
+      Server { connection, rest } => resume(listening.next_messages(pool, connection, rest))
+      InMemory(_) => panic("the subscription is of a server in memory")
+    }
+
+    Redis.unsubscribe(subscription) => {
+      if let Server { connection, .. } = subscription.source() {
+        Net.close(connection)
+      }
+      resume(())
+    }
+  }
+}

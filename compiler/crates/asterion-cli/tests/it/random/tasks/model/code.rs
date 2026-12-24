@@ -11,6 +11,7 @@ impl Model {
         let State::Ready(input) = self.tasks[task].state.clone() else {
             return;
         };
+        self.tasks[task].state = State::Runs;
         self.tasks[task].handed = None;
         let after = self.tasks[task].after.take();
         let mut exit = match input {
@@ -115,7 +116,7 @@ impl Model {
             }
             Frame::Deferred(before) => {
                 self.tasks[task].deferred -= 1;
-                if self.stops(task) {
+                if self.stops(task) && self.tasks[task].stops_after {
                     self.tasks[task].cancel = Cancel::Stops;
                     return Some(Exit::Cancelled);
                 }
@@ -152,6 +153,7 @@ impl Model {
                 | What::Guarded(..)
                 | What::Attempt(_)
                 | What::Cancel(_)
+                | What::Stop(_)
         );
         if is_waiting && self.stops(task) {
             self.tasks[task].cancel = Cancel::Stops;
@@ -206,6 +208,10 @@ impl Model {
                 self.say(id, "a");
                 self.cancel(self.tasks[task].group[position]);
             }
+            What::Stop(position) => {
+                self.say(id, "a");
+                self.cancel(self.tasks[task].inside[position]);
+            }
             What::Wait(position) => {
                 return self.wait_for(task, id, self.tasks[task].group[position]);
             }
@@ -233,7 +239,7 @@ impl Model {
                 self.tasks[task].cancel = Cancel::Stops;
                 After::Exits(Exit::Cancelled)
             }
-            State::Ready(_) | State::Waiting(_) => {
+            State::Ready(_) | State::Runs | State::Waiting(_) => {
                 self.tasks[other].waiters.push(task);
                 self.waits(task, Waits::Task(id, other))
             }

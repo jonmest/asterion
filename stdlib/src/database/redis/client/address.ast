@@ -1,0 +1,87 @@
+/// Addresses of servers, such as `rediss://user:password@redis.example.com:6379/0`.
+
+import std/database/redis/command with RedisCommand, cmd
+import std/database/redis/error with RedisError
+import std/http with decode_segment
+
+/// What an address says.
+pub(pkg) type Target = {
+  /// The host and the port.
+  address: String,
+  /// Whether the connection is encrypted.
+  tls: Bool,
+  /// What a new connection says first.
+  login: Array[RedisCommand],
+}
+
+/// Fails because of an address. `problem` names no part of it that can be a secret.
+fn wrong(problem: String) -> Never does Fail[RedisError] {
+  Fail.raise(BadValue("the address of Redis cannot be used: ${problem}"))
+}
+
+/// Reads an address.
+pub(pkg) fn read_address(url: local String) -> Target does Fail[RedisError] {
+  let Some((scheme, rest)) = url.trim().split_once("://") else {
+    wrong("it looks like `rediss://user:password@redis.example.com:6379/0`")
+  }
+
+  let tls = match scheme.to_lower() {
+    "redis" | "valkey" => false
+    "rediss" | "valkeys" => true
+    "redis-sentinel" | "sentinel" | "redis+sentinel" => wrong("it is one of a Sentinel, and a server itself is needed, or a proxy such as HAProxy that leads to the one that takes writes")
+    "unix" | "redis-socket" | "redis+socket" =>
+      wrong("it is one of a socket on this machine, and only those of the network are known")
+    _ => wrong("it begins with `redis://`, or with `rediss://` for an encrypted connection")
+  }
+
+  // A password can have an `@`, a `/`, or a `?` in it, but the host cannot.
+  let pieces = rest.split("@")
+  let place = pieces.last().unwrap_or("")
+  let (place, words) = place.split_once("?").unwrap_or((place, ""))
+  check_words(words)?
+
+  let (host, database) = place.split_once("/").unwrap_or((place, ""))
+  if host.is_empty() { wrong("it names no host") }
+
+  if host.contains(",") {
+    wrong("it names several servers, and only one is possible")
+  }
+
+  if !database.is_empty() && usize.parse(database).is_err() {
+    wrong("after the host comes the number of the database, as in `/0`")
+  }
+
+  let mut login: Array[RedisCommand] = []
+  if pieces.len() > 1 {
+    let account = pieces.take(pieces.len() - 1).join("@")
+    let (user, password) = account.split_once(":").unwrap_or(("", account))
+    login = if user.is_empty() {
+      [cmd"auth ${decode_segment(password)}"]
+    } else {
+      [cmd"auth ${decode_segment(user)} ${decode_segment(password)}"]
+    }
+  }
+
+  if !database.is_empty() && database != "0" {
+    login = login.push(cmd"select ${database}")
+  }
+
+  // The colons of an address such as `[::1]` are in brackets.
+  let address = match host.split("]").last().unwrap_or("").split_once(":") {
+    None => "${host}:6379"
+    Some((_, port)) if u16.parse(port).unwrap_or(0) > 0 => host
+    Some(_) => wrong("the port is a number up to 65535, as in `localhost:6379`")
+  }
+
+  Target { address, tls, login }
+}
+
+/// Fails if there is something after the `?`. `protocol` says how a client talks, which no program sees.
+fn check_words(words: local String) -> Unit does Fail[RedisError] {
+  for word in words.split("&") {
+    let name = word.split("=").first().unwrap_or("")
+    if !name.is_empty() && name != "protocol" {
+      wrong("`${name}` is not known; `redis.connect` has parameters for its limits, and a certificate is always checked")
+    }
+  }
+}

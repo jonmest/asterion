@@ -1,4 +1,3 @@
-import std/core/stream with Stream
 import std/database with Database, DatabaseError, Query, SqlPart, ToRow, sql
 import std/database/driver
 import std/database/sqlite
@@ -114,10 +113,10 @@ test "rows have the same columns, and at least one" {
 test "a stream and many rows say what is wrong with a query, too" {
   let none: Array[i64] = []
   let asked: Result[Array[i64], DatabaseError] = driver.answered(fn(_) driver.changed(0)) {
-    let rows: Stream[i64, (Database, Fail[DatabaseError])] =
-      Database.query_stream(sql"select id from t where id not in (${Query.list(none)})")
-    let mut all: Array[i64] = []
-    for row in rows? { all = all.push(row) }
+    let mut all = []
+    for row: i64 in Database.query_stream(sql"select id from t where id not in (${Query.list(none)})")? {
+      all = all.push(row)
+    }
     all
   }
   assert(asked.is_err())

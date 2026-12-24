@@ -1,0 +1,109 @@
+/// Sending commands over a connection of the pool, and saying what became of them.
+
+import std/async with Async
+import std/database/redis/client/opening with Link, exchange
+import std/database/redis/client/pool with
+  Pool, close_idle, doubt, give, give_place, new_link, ready, take_place
+import std/database/redis/command with RedisCommand, only_reads
+import std/database/redis/driver with Answers
+import std/database/redis/error with RedisError
+import std/database/redis/reply with Reply
+import std/net with Net
+import std/time with Clock, Duration
+
+/// Sends commands over a connection that is free, or a new one, and reads their replies. Commands
+/// that let the server wait get a connection beside those that are counted, or a few workers that
+/// wait for work would stop everybody else.
+pub(pkg) fn send(
+  pool: local Pool,
+  commands: Array[RedisCommand],
+  wait: Duration,
+) -> Answers does Net, Async, Clock, Fail[RedisError] {
+  let asked_at = Clock.elapsed()
+  let is_counted = wait == Duration.millis(0)
+  if is_counted { take_place(pool)? }
+  defer if is_counted { give_place(pool) }
+
+  let (link, was_used) = ready(pool, asked_at)?
+  let waited = Clock.elapsed() - asked_at
+  let limit = pool.within + wait
+
+  let replies = match exchanged(pool, link, commands, limit) {
+    Ok(replies) => replies
+    // The server closed it while nobody used it. Reading once more is the same as reading once.
+    Err(ConnectionLost(_)) if was_used && reads(commands) => {
+      let again = new_link(pool, asked_at)?
+      exchanged(pool, again, commands, limit).map_err(fn(error) known(error, commands))?
+    }
+    Err(error) => Fail.raise(known(error, commands))
+  }
+
+  Answers { replies, waited }
+}
+
+fn reads(commands: local Array[RedisCommand]) -> Bool {
+  commands.all(fn(command) command.only_reads())
+}
+
+/// The failure that says what is known: what only reads changed nothing, whatever happened to it. If
+/// the connection was closed because the replies are too large, the server did not get to the commands
+/// that it had not read yet.
+fn known(error: RedisError, commands: local Array[RedisCommand]) -> RedisError {
+  match error {
+    ConnectionLost(reason) if reads(commands) => NotConnected(reason)
+    TimedOut(reason) if !reads(commands) => ConnectionLost(reason)
+    TooLarge { most_bytes } if commands.len() > 1 && !reads(commands) =>
+      ConnectionLost("the replies have more than ${most_bytes} bytes")
+    error => error
+  }
+}
+
+/// Sends commands over a connection, which goes back to the others if all replies were read, and is
+/// closed if not.
+fn exchanged(
+  pool: local Pool,
+  link: Link,
+  commands: Array[RedisCommand],
+  limit: Duration,
+) -> Array[Reply] does Net, Async, Clock, Fail[RedisError] {
+  let connection = link.connection
+  let mut is_whole = false
+
+  defer if is_whole {
+    give(pool, { link with used: Clock.elapsed() })
+  } else {
+    Net.close(connection)
+  }
+
+  let ended = async.timeout(limit) {
+    attempt { exchange(connection, commands, pool.most_bytes)? }
+  }
+
+  match ended {
+    Some(Ok(replies)) => {
+      // After a failover, the address may lead to another server, and only a new connection does too.
+      let has_left = replies.any(has_left)
+      if has_left { close_idle(pool) }
+      is_whole = !has_left
+      replies
+    }
+
+    Some(Err(error)) => {
+      if let ConnectionLost(_) = error { doubt(pool) }
+      Fail.raise(error)
+    }
+
+    None => {
+      doubt(pool)
+      Fail.raise(TimedOut("no reply came within ${limit}"))
+    }
+  }
+}
+
+/// Whether a server says that it is not the one that takes writes, or not yet.
+fn has_left(reply: local Reply) -> Bool {
+  match reply.code() {
+    Some(code) => ["READONLY", "LOADING", "MASTERDOWN", "UNBLOCKED"].contains(code)
+    None => false
+  }
+}

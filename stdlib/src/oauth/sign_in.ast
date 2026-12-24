@@ -28,6 +28,7 @@
 /// What has to be known between the two requests is sealed in a cookie, so that a service needs no
 /// store for it.
 
+import std/async with CanRetry
 import std/crypto with Key, digest, hmac
 import std/encoding with DecodeError, Value
 import std/encoding/base64
@@ -36,7 +37,7 @@ import std/encoding/json
 import std/http with Cookie, Refusal, Request, Response, Route
 import std/http/route
 import std/http/url
-import std/oauth with App, OAuth, OAuthError
+import std/oauth with Addresses, App, OAuth, OAuthError
 import std/oauth/access with Tokens, tokens_of
 import std/oauth/api
 import std/random with Random
@@ -358,21 +359,42 @@ fn complete(
 
   let address = addresses.tokens.ok_or(OAuthError.NotOffered("tokens"))?
   let tokens = tokens_of(OAuth.send(app, address, form, Not)?, plan.scopes)?
-
-  let person = match (app.provider.person, tokens.id) {
-    (FromGitHub, _) => person_of(app, tokens)?
-    (_, None) => return Fail.raise(Unreadable("it sent no ID token"))
-    (source, Some(id)) => {
-      let person = check(app, id, Some(secret_of(plan, "nonce", attempt)))?
-      if source == FromUserInfo && addresses.user.is_some() {
-        with_more(person, person_of(app, tokens)?)?
-      } else {
-        with_name(person, back.user)
-      }
-    }
-  }
+  let person = person_with(plan, addresses, tokens, attempt, back.user).map_err(after_the_code)?
 
   SignedIn { person, tokens, to: attempt.to }
+}
+
+/// Who has the tokens that came for a code. `user` is what the browser brought with it.
+fn person_with(
+  plan: SignIn,
+  addresses: Addresses,
+  tokens: Tokens,
+  attempt: Attempt,
+  user: Option[String],
+) -> Person does OAuth, Clock, Fail[OAuthError] {
+  let app = plan.app
+  if app.provider.person == FromGitHub {
+    return person_of(app, tokens)?
+  }
+
+  let id = tokens.id.ok_or(OAuthError.Unreadable("it sent no ID token"))?
+  let person = check(app, id, Some(secret_of(plan, "nonce", attempt)))?
+
+  if app.provider.person == FromUserInfo && addresses.user.is_some() {
+    with_more(person, person_of(app, tokens)?)?
+  } else {
+    with_name(person, user)
+  }
+}
+
+/// A failure that came after the code was used, which works only once: a request that could be sent
+/// again on its own does not make it right to do all of this again.
+fn after_the_code(error: OAuthError) -> OAuthError {
+  match error {
+    NoAnswer(error) if error.can_retry() =>
+      NoAnswer({ error with problem: NoAnswer("${error}"), repeatable: false })
+    _ => error
+  }
 }
 
 /// The person in an ID token for `app`, after its signature, its issuer, its audience, and its times

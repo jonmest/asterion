@@ -60,8 +60,7 @@ pub(pkg) fn decode[T: Decode](
 ///
 /// fn main() {
 ///   let mut seconds = 0
-///   for visit in csv.decode_stream(Files.parts("visits.csv"))? {
-///     let visit: Visit = visit
+///   for visit: Visit in csv.decode_stream(Files.parts("visits.csv"))? {
 ///     seconds += visit.seconds
 ///   }
 ///   print_line("${seconds}")

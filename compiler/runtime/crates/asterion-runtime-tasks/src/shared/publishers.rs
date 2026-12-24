@@ -1,5 +1,6 @@
 //! Publishers, which hand each value to the channels of their subscribers (EFF-48).
 
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use asterion_runtime_fibers::fibers::Results;
@@ -11,8 +12,9 @@ use super::channels::{Channel, close, drop_channel, make};
 /// A publisher.
 pub(crate) struct Publisher {
     pub(super) scope: Id,
-    /// The channels of its subscribers, in the order in which they subscribed.
-    pub(super) subscribers: Vec<Id>,
+    /// The channels of its subscribers. Their numbers grow, so they are in the order in which they
+    /// subscribed.
+    pub(super) subscribers: BTreeSet<Id>,
 }
 
 /// Makes a publisher for a scope.
@@ -26,7 +28,7 @@ pub(crate) fn publisher(world: &mut World, scope: Id) -> Id {
         id,
         Publisher {
             scope,
-            subscribers: Vec::new(),
+            subscribers: BTreeSet::new(),
         },
     );
     id
@@ -38,7 +40,7 @@ pub(crate) fn subscribe(world: &mut World, publisher: Id, capacity: u64) -> Opti
     let found = world.publishers.get(&publisher)?;
     let channel = make(world, found.scope, capacity, Some(publisher));
     if let Some(found) = world.publishers.get_mut(&publisher) {
-        found.subscribers.push(channel.id);
+        found.subscribers.insert(channel.id);
     }
     Some(channel)
 }

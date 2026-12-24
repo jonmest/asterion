@@ -1,0 +1,295 @@
+/// Working on a stream with others, in a group.
+
+import std/async with Async, CanRetry, Channel, Task
+import std/core/cell with Cell
+import std/database/redis/asking with ask, script
+import std/database/redis/command with cmd
+import std/database/redis/driver with Redis
+import std/database/redis/error with RedisError
+import std/database/redis/reply with Reply
+import std/database/redis/scripts
+import std/database/redis/streams/entry with StreamEntry, entries_of_one
+import std/database/redis/streams/trying with tried
+import std/time with Clock, Duration, duration
+
+/// Where a group begins that is not there yet.
+pub(pkg) type GroupStart =
+  /// With the first entry that is in the stream.
+  | Oldest
+  /// With what is added after the group was made.
+  | Newest
+  deriving (Eq, Debug)
+
+/// A member that was not heard of for this long does not get to its entries any more.
+let silent: Duration = duration"30s"
+
+/// How often an entry is begun, if each time the program ended before the entry was handled.
+let most_tries: usize = 5
+
+/// How many entries are set aside one after the other before the fault is most likely not theirs.
+let most_aside: usize = 10
+
+/// Calls `each` with every entry of the stream that comes to this program, `at_once` of them at the
+/// same time, until the task is cancelled. All programs that name the same `group` share the entries. An
+/// entry is done when `each` has ended for it, and never before. So none is lost, and one can come
+/// twice: `each` has to be safe to repeat.
+///
+/// If `each` fails and its failure `is_temporary`, or takes longer than `within`, it is tried again,
+/// with longer and longer pauses, for `retry_for`. After that, or at once if the failure is for good,
+/// the entry goes to the stream `set_aside`, with the fields `failed-stream`, `failed-id`, and
+/// `failed-problem`. Without `set_aside`, `consume` ends with `Unhandled`, and the entry comes again
+/// after the next start. It ends as well if ten entries were set aside and none went well in between.
+///
+/// An entry is kept for this program for as long as `each` works on it. If the program stops in the
+/// middle, another one gets its entries, after half a minute if it had no time to give them back. An
+/// entry that was begun five times and never came to an end is set aside as well.
+/// also: xreadgroup, subscribe, worker, consumer_group
+pub(pkg) fn consume[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E](
+  stream: String,
+  group: String,
+  start: GroupStart = Oldest,
+  at_once: usize = 10,
+  within: Duration = duration"1m",
+  retry_for: Duration = duration"15m",
+  set_aside: Option[String] = None,
+  each: kept fn(StreamEntry) -> Unit does (Async, Fail[X], Fail[Y], Fail[Z], E),
+) -> Unit does Redis, Async, Clock, Fail[RedisError], E {
+  if at_once == 0 {
+    panic("`streams.consume` needs at least one entry at once")
+  }
+
+  let place = Place { stream, group, start, set_aside }
+  let member = Cell { value: Member { name: joined(place)?, working: Map.new(), aside: 0 } }
+
+  async.scope(fn(tasks) {
+    let freed: Channel[Unit] = tasks.channel(1)
+    let _: Task[Unit] = tasks.spawn { hold(place, member, freed) }
+
+    let begin = fn(entry: StreamEntry, tries: usize) {
+      // It is written down first, because the task can be over before `spawn` gives it back.
+      member.change(fn(now) ({ now with working: now.working.insert(entry.id, None) }, ()))
+
+      let task = tasks.spawn {
+        let mut is_over = false
+        let mut ends_all = false
+
+        defer {
+          if !is_over { give_back(place, member.now().name, entry.id) }
+          // A failure is on its way out of `consume`, so nothing new begins.
+          if !ends_all { free(member, freed, entry.id) }
+        }
+
+        let problem = if tries > most_tries && set_aside.is_some() {
+          Some("it was begun ${tries - 1} times, and each time the program ended before it was done")
+        } else {
+          tried(entry, within, retry_for, each)
+        }
+        ends_all = true
+
+        match problem {
+          None => done(place, member, entry)?
+          Some(problem) => put_aside(place, member, entry, problem)?
+        }
+
+        ends_all = false
+        is_over = true
+      }
+
+      member.change(fn(now) {
+        if !now.working.contains(entry.id) { return (now, ()) }
+        ({ now with working: now.working.insert(entry.id, Some(task)) }, ())
+      })
+    }
+
+    let mut looked_at: Option[Duration] = None
+    let mut pause = duration"100ms"
+
+    while true {
+      let busy = member.now().working.len()
+      if busy >= at_once {
+        let _ = freed.receive()
+      } else {
+        let now = Clock.elapsed()
+        let is_due = looked_at.map(fn(time) now - time >= duration"5s").unwrap_or(true)
+        let name = member.now().name
+        let free = at_once - busy
+
+        let came: Result[Array[(StreamEntry, usize)], RedisError] = if is_due {
+          left_behind(place, name, free)
+        } else {
+          new_entries(place, name, free)
+        }
+
+        match came {
+          Ok(entries) => {
+            if is_due { looked_at = Some(now) }
+            for (entry, tries) in entries { begin(entry, tries) }
+            pause = duration"100ms"
+          }
+
+          Err(error) if is_gone(error) => match joined(place) {
+            Ok(name) => member.change(fn(now) ({ now with name }, ()))
+            Err(error) if !error.is_temporary() => Fail.raise(error)
+            // The next question finds out again that the group is not there.
+            Err(_) => Async.sleep_about(pause)
+          }
+
+          Err(error) if !error.is_temporary() => Fail.raise(error)
+
+          Err(_) => {
+            Async.sleep_about(pause)
+            pause = pause.times(2).min(duration"5s")
+          }
+        }
+      }
+    }
+  })?
+}
+
+/// What a member works on.
+type Place = {
+  stream: String,
+  group: String,
+  start: GroupStart,
+  set_aside: Option[String],
+}
+
+/// This program in the group, with the entries that it works on, and how many it set aside since one
+/// went well.
+type Member = {
+  name: String,
+  working: Map[String, Option[Task[Unit]]],
+  aside: usize,
+}
+
+/// Makes the group if it is not there, and gives this program a name in it.
+fn joined(place: local Place) -> String does Redis, Fail[RedisError] {
+  let from = match place.start {
+    Oldest => "0"
+    Newest => "$"
+  }
+  script(scripts.joining, [place.stream], [place.group, from])?
+}
+
+/// Whether the stream or its group is not there any more, as after a server that lost what it had.
+fn is_gone(error: local RedisError) -> Bool {
+  match error {
+    Rejected { code, .. } => code == "NOGROUP"
+    _ => false
+  }
+}
+
+/// Entries that nobody got yet. Waits up to 5 seconds for one.
+fn new_entries(
+  place: local Place,
+  member: String,
+  most: usize,
+) -> Array[(StreamEntry, usize)] does Redis, Fail[RedisError] {
+  let came: Reply = ask(
+    cmd"xreadgroup group ${place.group} ${member} count ${most} block 5000 streams ${place.stream} >",
+    wait: duration"5s",
+  )?
+  entries_of_one(came)?.map(fn(entry) (entry, 1))
+}
+
+/// Entries that another member began and does not work on any more.
+fn left_behind(
+  place: local Place,
+  member: String,
+  most: usize,
+) -> Array[(StreamEntry, usize)] does Redis, Fail[RedisError] {
+  let given = [place.group, member, "${silent.to_millis()}", "${most}"]
+  let found: Array[Array[Reply]] = script(scripts.claiming, [place.stream], given)?
+  found.filter_map(fn(parts) {
+    let [id, fields, tries] = parts else { return None }
+    let entry = StreamEntry { id: String.from_reply(id)?, fields: Map.from_reply(fields)? }
+    Some((entry, usize.from_reply(tries)? + 1))
+  })?
+}
+
+/// Says again and again that this program works on its entries, and stops working on those that went to
+/// somebody else.
+fn hold(place: local Place, member: Cell[Member], freed: Channel[Unit]) -> Unit does Redis, Async {
+  while true {
+    Async.sleep(Duration.millis(silent.to_millis() / 3))
+
+    let { name, working, .. } = member.now()
+    if !working.is_empty() {
+      let given = [place.group, name, "0"].concat(working.keys())
+      let lost: Result[Array[String], RedisError] = script(scripts.holding, [place.stream], given)
+      for id in lost.unwrap_or([]) {
+        if let Some(Some(task)) = member.now().working.get(id) {
+          task.cancel()
+        }
+        free(member, freed, id)
+      }
+    }
+  }
+}
+
+/// Lets a new entry begin in the place of one.
+fn free(member: Cell[Member], freed: Channel[Unit], id: String) -> Unit does Async {
+  member.change(fn(now) ({ now with working: now.working.remove(id) }, ()))
+  let _ = freed.send_now(())
+}
+
+/// Lets another member have an entry at once. If this does not work, it gets it a little later.
+fn give_back(place: local Place, member: String, id: String) -> Unit does Redis, Async {
+  let given = [place.group, member, "${silent.to_millis()}", id]
+  let _: Option[Result[Unit, RedisError]] = async.timeout(duration"1s") {
+    script(scripts.holding, [place.stream], given)
+  }
+}
+
+/// Notes that an entry was handled.
+fn done(
+  place: local Place,
+  member: Cell[Member],
+  entry: local StreamEntry,
+) -> Unit does Redis, Async, Fail[RedisError] {
+  insisted {
+    let _: Unit = ask(cmd"xack ${place.stream} ${place.group} ${entry.id}")?
+  }?
+  member.change(fn(now) ({ now with aside: 0 }, ()))
+}
+
+/// Puts an entry into the stream for those that were not handled, or fails if there is none.
+fn put_aside(
+  place: local Place,
+  member: Cell[Member],
+  entry: local StreamEntry,
+  problem: String,
+) -> Unit does Redis, Async, Fail[RedisError] {
+  let Some(aside) = place.set_aside else {
+    Fail.raise(Unhandled { entry: entry.id, problem })
+  }
+
+  let count = member.change(fn(now) ({ now with aside: now.aside + 1 }, now.aside + 1))
+  if count > most_aside {
+    Fail.raise(Unhandled {
+      entry: entry.id,
+      problem: "${most_aside} entries before it were set aside and none went well: ${problem}",
+    })
+  }
+
+  let fields = entry.fields.to_array().flat_map(fn(field) [field.0.to_bytes(), field.1])
+  let why = problem.take(1000)
+
+  // One after the other: a transaction does the second also if the server refuses the first, and the
+  // entry would be nowhere.
+  insisted {
+    let _: Unit = ask(cmd"xadd ${aside} * ${fields} failed-stream ${place.stream} failed-id ${entry.id} failed-problem ${why}")?
+  }?
+
+  insisted {
+    let _: Unit = ask(cmd"xack ${place.stream} ${place.group} ${entry.id}")?
+  }?
+}
+
+/// Runs `body` again until it does not fail for a reason that goes away by itself. Doing it twice does
+/// no harm.
+fn insisted(
+  body: fn() -> Unit does (Redis, Fail[RedisError]),
+) -> Unit does Redis, Async, Fail[RedisError] {
+  async.retry(tries: 1000000, longest: duration"5s", repeatable: true) { body()? }?
+}

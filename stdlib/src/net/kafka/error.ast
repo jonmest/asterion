@@ -40,12 +40,13 @@ impl CanRetry for KafkaError {
   }
 
   /// Also a topic that is not there yet, and a missing right. What the client refuses has no code,
-  /// and is wrong with the message.
+  /// and is wrong with the message, as a time that the topic does not take is.
   fn is_temporary(self) -> Bool {
     match self {
       NotConnected(_) | TimedOut(_) | NoTopic(_) => true
       TooLarge { .. } | Damaged { .. } => false
-      Rejected { code, .. } => !["", "INVALID_RECORD"].contains(code)
+      Rejected { code, .. } =>
+        !["", "INVALID_RECORD", "INVALID_TIMESTAMP", "RECORD_LIST_TOO_LARGE"].contains(code)
     }
   }
 }

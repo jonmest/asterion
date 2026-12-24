@@ -1,0 +1,47 @@
+import std/async
+import std/database/redis with RedisError
+import std/encoding with Decode
+import std/time with Date, Time
+
+type Color = Red | Green deriving (Codec)
+type Card = { number: u64, until: Date, color: Color, notes: Map[String, i64] } deriving (Codec)
+
+/// The text of the failure of reading what another program left under a key.
+fn problem[T: Decode](kept: String, _example: fn() -> T) -> String {
+  with async.simulate
+  with redis.in_memory
+  redis.set("a", kept).expect("a server")
+  let read: Result[Option[T], RedisError] = redis.get("a")
+  match read {
+    Ok(_) => "nothing"
+    Err(error) => "${error}".skip("what Redis has cannot be read: ".byte_len())
+  }
+}
+
+test "a value that cannot be read is not in the text of the failure" {
+  assert(problem("secret", fn() 1) == "expected a whole number, found a string")
+  assert(problem("secret", fn() Red) == "there is no variant ..")
+
+  assert(
+    problem("2026-13-77", fn() Date.new(2026, 1, 1).expect("a date"))
+      == "a part of .. is out of range",
+  )
+
+  assert(
+    problem("secret", fn() Time.from_unix_millis(0))
+      == ".. is not a time such as `2027-01-31T08:30:00Z`",
+  )
+
+  let card = "{\"number\": \"secret\", \"until\": \"2026-01-01\", \"color\": \"secret\", \"notes\": {\"secret\": true}}"
+  let text = problem(card, fn() Card {
+    number: 1,
+    until: Date.new(2026, 1, 1).expect("a date"),
+    color: Red,
+    notes: Map.new(),
+  })
+
+  assert(
+    text
+      == "number: expected a whole number, found a string; color: there is no variant ..; notes: expected a whole number, found true or false",
+  )
+}
