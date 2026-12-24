@@ -2897,7 +2897,8 @@ fn trim_start(text: local String) -> String
 /// Also known as `trim_right`, `rstrip`.
 fn trim_end(text: local String) -> String
 
-/// The first `count` characters, or the whole text if it has fewer.
+/// The first `count` characters, or the whole text if it has fewer. A substring from the middle is
+/// `text.skip(from).take(count)`.
 ///
 /// ```ml
 /// assert("Asterion".take(3) == "Ast")

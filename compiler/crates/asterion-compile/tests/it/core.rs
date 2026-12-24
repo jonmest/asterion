@@ -301,7 +301,8 @@ fn a_field_of_a_record_changes_in_place_however_the_step_is_written() {
             format!("value.held = {one}"),
             format!("value = {{ value with held: {one} }}"),
             format!("value = {{ value with held: {one}, count: value.count + 1 }}"),
-            format!("value = State {{ held: {one}, count: 1 }}"),
+            format!("value = State {{ words: value.words, held: {one}, count: 1 }}"),
+            format!("value = {{ value with words: value.words.insert(1, 1), held: {one} }}"),
             format!(
                 "value = if value.count > 3 {{ {{ value with held: {one} }} }} else {{ value }}"
             ),
@@ -317,7 +318,7 @@ fn a_field_of_a_record_changes_in_place_however_the_step_is_written() {
             functions.push((format!("(start: {around}) -> {around}"), step, owned));
         }
     }
-    let types = "pub type State[T] = { held: T, count: i32 }
+    let types = "pub type State[T] = { words: Map[i32, i32], held: T, count: i32 }
 pub type Around[T] = { state: State[T], name: String }
 pub fn name(around: Around[i32]) -> String { around.name }
 ";
@@ -338,7 +339,11 @@ fn assert_each_changes_in_place(types: &str, functions: &[(String, String, &str)
         let start = format!("fn f{position}(");
         let found = declarations.iter().find(|text| text.starts_with(&start));
         let text = found.unwrap();
-        assert!(text.contains(&format!("{owned}(")), "{step}: {text}");
+        let has_copy = text.contains("map_put(") || text.contains("map_without(");
+        assert!(
+            text.contains(&format!("{owned}(")) && !has_copy,
+            "{step}: {text}"
+        );
     }
 }
 

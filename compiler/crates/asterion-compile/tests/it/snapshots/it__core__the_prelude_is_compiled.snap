@@ -382,10 +382,9 @@ fn with_parts(#0 program: Program, #1 level: Level, #2 parts: Array[Described]) 
             Single{_0: _} if is_empty(#7.name) => #3 = perform Fail[String].raise(join("`", #3.path, "` holds a value without a name: give it a field"))
             Single{_0: #8 kind: Kind} => {
               let #9 argument: Argument = argument_of(#0, #7, #8)
-              let #15 item: Argument = #9
               #3 = {
                 let #10 record: Level = #3
-                Level { arguments: array_push_owned(#3.arguments, #15), path: #10.path, about: #10.about, commands: #10.commands, needs_command: #10.needs_command }
+                Level { arguments: array_push_owned(#3.arguments, #9), path: #10.path, about: #10.about, commands: #10.commands, needs_command: #10.needs_command }
               }
             }
             Group{_0: _, _1: #11 inside: Array[Described]} => #3 = with_parts(#0, {
@@ -583,10 +582,9 @@ fn found_in(#0 program: Program, #1 top: Level, #2 arguments: Array[String]) doe
             }
             false => match is_empty[Variant](#3.level.commands) {
               true => {
-                let #10 item: String = #5
                 #3 = {
                   let #7 record: Found = #3
-                  Found { plain: array_push_owned(#3.plain, #10), left: #7.left, values: #7.values, commands: #7.commands, level: #7.level }
+                  Found { plain: array_push_owned(#3.plain, #5), left: #7.left, values: #7.values, commands: #7.commands, level: #7.level }
                 }
                 ()
               }

@@ -17,13 +17,14 @@ use crate::copies::{self, Inside};
 use crate::in_place::library::Library;
 use crate::in_place::tree;
 use crate::in_place::variables::Code;
-use crate::in_place::{branches, chains};
+use crate::in_place::{branches, chains, exits};
 use crate::pattern::Pattern;
 use crate::tree::{Body, Effects, Expr, ExprId, Function, PatternId, Step, VariableId};
 use crate::ty::Ty;
 
-/// How often a function that is put in can call another one that is.
-const DEEP: usize = 3;
+/// How often the pass looks for more calls: another field of the same record can have one, and a function
+/// that was put in can call another one.
+const ROUNDS: usize = 8;
 
 /// The functions of the library that change a parameter.
 pub(super) struct Changers {
@@ -68,7 +69,7 @@ impl Changers {
         });
         append_texts(body);
         chains::join(body, library);
-        for _ in 0..DEEP {
+        for _ in 0..ROUNDS {
             let mut steps = UnorderedMap::default();
             for one in self.found(body, library) {
                 if let Some(new) = self.put(body, &one, inside) {
@@ -156,9 +157,13 @@ impl Changers {
             let receiver = *arguments.get(position)?;
             return (used.member.is_none() && is_read(body, receiver)).then_some(value);
         }
+        // The steps of the function come before the whole record, and so before the fields that are written
+        // before the call. Nobody can tell if those only read or change something that cannot fail.
         let fields = branches::new_record(body, value)?;
-        let changed = fields.iter().find(|field| !is_read(body, field.value))?;
-        self.call_in(body, library, changed.value)
+        let mut fields = fields.iter().map(|field| field.value);
+        fields
+            .find(|field| !is_read(body, *field) && !is_ready(body, library, *field))
+            .and_then(|field| self.call_in(body, library, field))
     }
 
     /// Puts the value of the function that `found` calls into the step, and gives the steps of its code,
@@ -265,6 +270,13 @@ fn root(body: &Body, mut expr: ExprId) -> &Expr {
 /// Whether an expression only reads a variable, or a field of one.
 pub(super) fn is_read(body: &Body, expr: ExprId) -> bool {
     matches!(root(body, expr), Expr::Variable(_) | Expr::Literal(_))
+}
+
+/// Whether an expression only changes something that is read, in a way that cannot fail.
+fn is_ready(body: &Body, library: &Library, expr: ExprId) -> bool {
+    library.changing(body, expr).is_some_and(|changing| {
+        is_read(body, changing.array) && exits::can_move(body, expr, changing.owned)
+    })
 }
 
 /// The position of the parameter that the value of a function is a change of, if the function only

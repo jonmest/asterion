@@ -268,7 +268,8 @@ pub fn trim_start(text: local String) -> String {
 /// also: trim_right, rstrip
 pub fn trim_end(text: local String) -> String { text_trim_end(text) }
 
-/// The first `count` characters, or the whole text if it has fewer.
+/// The first `count` characters, or the whole text if it has fewer. A substring from the middle is
+/// `text.skip(from).take(count)`.
 /// also: left, truncate
 ///
 /// ```ml
