@@ -1550,7 +1550,7 @@ fn row() 1024usize
 fn impl Eq for TooMany.eq(#0 self: TooMany, #1 other: TooMany) i64.equal(#0.wait, #1.wait)
 fn impl Debug for TooMany.debug(#0 self: TooMany) join("TooMany { wait: ", impl Debug for Duration.debug(#0.wait), " }")
 fn impl Debug for TooMany.debug_parts(#0 self: TooMany) DebugParts.Object { _0: Array[(String, DebugParts)].of(("wait", impl Debug for Duration.debug_parts(#0.wait))) }
-fn impl Display for TooMany.display(#0 self: TooMany) join("too many at once: the next one is free in ", impl Display for Duration.display(#0.wait))
+fn impl Display for TooMany.display(#0 self: TooMany) join("too many for now: the next one may come in ", impl Display for Duration.display(#0.wait))
 fn impl CanRetry for TooMany.can_retry(#0 self: TooMany) true
 fn impl CanRetry for TooMany.retry_after(#0 self: TooMany) Option[Duration].Some { _0: #0.wait }
 fn new(#0 most: usize, #1 each: Duration, #2 keys: usize) does Async {
