@@ -1887,9 +1887,9 @@ const $ = (() => {
   };
   const mapFind = (map, key, compare) => {
     const sign = signBy(compare);
-    // `NaN` is a key as well, which `<` does not know.
-    const isWhole = compare.sign !== undefined && compare.sign !== exported.compareFloats;
-    const search = typeof key === "number" && isWhole ? searchNumbers : searchKeys;
+    // `NaN` is a key as well, which `<` does not know. A comparison that knows it says that it is greater.
+    const isWhole = typeof key === "number" && compare.sign?.(Number.NaN, 0) === 0;
+    const search = isWhole ? searchNumbers : searchKeys;
     let node = map.root;
     let path = 0;
     let scale = 128;
