@@ -67,11 +67,10 @@ impl Status {
             // The connection broke, or the server did not begin the call, which it says with this reason.
             Some(_) | None => UNAVAILABLE,
         };
-        let status = Status::new(code, format!("the call broke off: {error}"));
         if error.is_reset() && error.reason() == Some(h2::Reason::REFUSED_STREAM) {
-            status.never_begun()
+            Status::new(code, "the server takes no more calls now").never_begun()
         } else {
-            status
+            Status::new(code, format!("the call broke off: {error}"))
         }
     }
 
@@ -82,6 +81,10 @@ impl Status {
         let code = code.and_then(|code| code.to_str().ok()?.parse().ok());
         let message = trailers.remove(MESSAGE);
         let message = message.map(|message| unescaped(message.as_bytes()));
+        // An answer without a message has only one group of headers, and these say nothing of its end.
+        for name in ["content-type", "grpc-accept-encoding", "grpc-encoding"] {
+            trailers.remove(name);
+        }
         match code {
             Some(code) => Status {
                 code,
@@ -182,6 +185,7 @@ mod tests {
         let mut said = HeaderMap::new();
         said.insert("grpc-status", HeaderValue::from_static("5"));
         said.insert("grpc-message", HeaderValue::from_static("no%20order"));
+        said.insert("content-type", HeaderValue::from_static("application/grpc"));
         said.insert("x-more", HeaderValue::from_static("1"));
         let status = Status::of_trailers(said, StatusCode::OK);
         assert_eq!((status.code, status.message.as_str()), (5, "no order"));

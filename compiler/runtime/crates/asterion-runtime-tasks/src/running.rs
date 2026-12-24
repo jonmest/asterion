@@ -13,7 +13,7 @@ use asterion_runtime_values::handlers;
 
 use super::Id;
 use super::shape;
-use super::{cells, scopes};
+use super::{cells, scopes, turns};
 
 /// A task that runs on this thread, and its scheduler.
 #[derive(Clone)]
@@ -160,14 +160,24 @@ pub(super) fn cancelled(fiber: u64) -> Pair {
     }
 }
 
-/// Puts the task aside until its scheduler goes on with it, and gives back the answer.
+/// Puts the task aside until its scheduler goes on with it, and gives back the answer. Other tasks have
+/// the turns of its clauses meanwhile (EFF-33).
 pub(super) fn suspend(running: &Running) -> Pair {
+    let given = turns::give_all(&running.cell);
+    let answer = put_aside(running);
+    let message = running.cell.answered(answer);
+    turns::take_back(running, &given);
+    match message {
+        Some(message) => failure::raised(message),
+        None => answer,
+    }
+}
+
+/// Puts the task aside with all that it has, and gives back what it was woken with.
+pub(super) fn put_aside(running: &Running) -> Pair {
     scopes::set_waiting_timers(&running.cell);
     let Some(answer) = fibers::wait(running.scheduler, 0) else {
         failure::panic("a task waited outside of its fiber")
     };
-    match running.cell.answered(answer) {
-        Some(message) => failure::raised(message),
-        None => answer,
-    }
+    answer
 }

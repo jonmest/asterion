@@ -1,6 +1,6 @@
 //! The objects that are left to visit while a reference is let go of or a value is shared.
 
-use asterion_abi::{HANDLERS, Kind, LENGTH, MASK, SHAPE, Shape};
+use asterion_abi::{HANDLERS, Kind, LENGTH, SHAPE, Shape};
 
 use crate::{memory, objects};
 
@@ -52,12 +52,7 @@ impl Left {
         };
         match shape.kind {
             Kind::Fields | Kind::Closure => {
-                let mask = memory::read(object, MASK);
-                for field in 0..shape.fields.min(64) {
-                    if mask & (1 << field) != 0 {
-                        self.push(memory::read(object, objects::field_offset(field)));
-                    }
-                }
+                self.push_fields(object, shape.fields, 0);
             }
             Kind::Objects => {
                 let length = memory::read(object, LENGTH);
@@ -69,6 +64,15 @@ impl Left {
         }
     }
 
+    /// Adds the objects in the fields of `object` from `first` on, of which it has `fields`.
+    pub(crate) fn push_fields(&mut self, object: u64, fields: u32, first: u32) {
+        for field in first..fields {
+            if objects::is_marked(object, fields, field) {
+                self.push(memory::read(object, objects::field_offset(field)));
+            }
+        }
+    }
+
     /// Adds the handlers that an object of handlers does not count (`HANDLERS`).
     pub(crate) fn push_handlers(&mut self, object: u64) {
         let Some(shape) = Shape::from_word(memory::read(object, SHAPE)) else {
@@ -77,10 +81,9 @@ impl Left {
         if shape.kind != Kind::Fields || shape.tag != HANDLERS {
             return;
         }
-        let mask = memory::read(object, MASK);
-        for field in 0..shape.fields.min(64) {
+        for field in 0..shape.fields {
             let handlers = memory::read(object, objects::field_offset(field));
-            if mask & (1 << field) == 0 && handlers != 0 {
+            if handlers != 0 && !objects::is_marked(object, shape.fields, field) {
                 self.push(handlers);
             }
         }

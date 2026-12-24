@@ -3,7 +3,8 @@
 
 import std/async
 import std/http with Header, Response
-import std/remote with Api, CallProblem, Feed
+import std/net/remote with Api, CallProblem, Feed
+import std/net/remote/calling
 
 type Change = { title: String } deriving (Eq, Debug, Codec)
 
@@ -27,7 +28,7 @@ fn stream_response(body: String) -> Response {
 fn next_change(response: Response) -> Result[Option[Change], CallProblem] {
   http.answered(fn(_) response) {
     async.simulate(fn() {
-      Notes.through(fn(call) remote.send(api(), "", call)?) {
+      Notes.through(fn(call) calling.send(api(), "", call)?) {
         Notes.changes().values().next()?
       }
     })

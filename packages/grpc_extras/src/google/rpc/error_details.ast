@@ -1,0 +1,580 @@
+/// Made by `asterion proto` from `google/rpc/error_details.proto`. Change that file, and not this one.
+
+import std/encoding
+import std/encoding/proto
+import std/encoding/proto/coding
+import std/encoding/proto/well_known
+
+/// Why a call failed, for programs.
+pub(pkg) type ErrorInfo = {
+  /// A name such as `CARD_EXPIRED`, which stays the same.
+  reason: String,
+  /// Who gives the reason its meaning, such as `payments.example.com`.
+  domain: String,
+  /// More about it, by name.
+  metadata: Map[String, String],
+  /// The fields that the program does not know.
+  unknown: proto.Unknown,
+} deriving (Eq, Debug)
+
+/// When the caller can try again.
+pub(pkg) type RetryInfo = {
+  /// How long it should wait at least.
+  retry_delay: Option[well_known.Duration],
+  /// The fields that the program does not know.
+  unknown: proto.Unknown,
+} deriving (Eq, Debug)
+
+/// Where the failure happened, for those who work on the server.
+pub(pkg) type DebugInfo = {
+  stack_entries: Array[String],
+  detail: String,
+  /// The fields that the program does not know.
+  unknown: proto.Unknown,
+} deriving (Eq, Debug)
+
+/// Which limits the caller went over.
+pub(pkg) type QuotaFailure = {
+  violations: Array[QuotaFailureViolation],
+  /// The fields that the program does not know.
+  unknown: proto.Unknown,
+} deriving (Eq, Debug)
+
+pub(pkg) type QuotaFailureViolation = {
+  subject: String,
+  description: String,
+  api_service: String,
+  quota_metric: String,
+  quota_id: String,
+  quota_dimensions: Map[String, String],
+  quota_value: i64,
+  future_quota_value: Option[i64],
+  /// The fields that the program does not know.
+  unknown: proto.Unknown,
+} deriving (Eq, Debug)
+
+/// What has to be true before the call can work.
+pub(pkg) type PreconditionFailure = {
+  violations: Array[PreconditionFailureViolation],
+  /// The fields that the program does not know.
+  unknown: proto.Unknown,
+} deriving (Eq, Debug)
+
+pub(pkg) type PreconditionFailureViolation = {
+  type: String,
+  subject: String,
+  description: String,
+  /// The fields that the program does not know.
+  unknown: proto.Unknown,
+} deriving (Eq, Debug)
+
+/// Which fields of the request are wrong.
+pub(pkg) type BadRequest = {
+  field_violations: Array[BadRequestFieldViolation],
+  /// The fields that the program does not know.
+  unknown: proto.Unknown,
+} deriving (Eq, Debug)
+
+pub(pkg) type BadRequestFieldViolation = {
+  /// The path of the field, such as `items[3].price`.
+  field: String,
+  description: String,
+  reason: String,
+  localized_message: Option[LocalizedMessage],
+  /// The fields that the program does not know.
+  unknown: proto.Unknown,
+} deriving (Eq, Debug)
+
+/// What finds the request in the logs of the server.
+pub(pkg) type RequestInfo = {
+  request_id: String,
+  serving_data: String,
+  /// The fields that the program does not know.
+  unknown: proto.Unknown,
+} deriving (Eq, Debug)
+
+/// The thing that the call is about, as one that does not exist.
+pub(pkg) type ResourceInfo = {
+  resource_type: String,
+  resource_name: String,
+  owner: String,
+  description: String,
+  /// The fields that the program does not know.
+  unknown: proto.Unknown,
+} deriving (Eq, Debug)
+
+/// Where one can read more.
+pub(pkg) type Help = {
+  links: Array[HelpLink],
+  /// The fields that the program does not know.
+  unknown: proto.Unknown,
+} deriving (Eq, Debug)
+
+pub(pkg) type HelpLink = {
+  description: String,
+  url: String,
+  /// The fields that the program does not know.
+  unknown: proto.Unknown,
+} deriving (Eq, Debug)
+
+/// A text for the person who uses the program.
+pub(pkg) type LocalizedMessage = {
+  /// The language of the text, such as `sv-SE`.
+  locale: String,
+  message: String,
+  /// The fields that the program does not know.
+  unknown: proto.Unknown,
+} deriving (Eq, Debug)
+
+impl proto.ProtoMessage for ErrorInfo {
+  fn full_name() -> String { "google.rpc.ErrorInfo" }
+  fn file() -> coding.File { error_details_file }
+
+  fn empty() -> ErrorInfo {
+    ErrorInfo {
+      reason: "",
+      domain: "",
+      metadata: Map.new(),
+      unknown: proto.no_unknown(),
+    }
+  }
+
+  fn to_fields(self) -> Array[coding.Field] {
+    coding.fields(
+      [
+        coding.one(1, coding.string, self.reason),
+        coding.one(2, coding.string, self.domain),
+        coding.map(3, coding.string, coding.string, self.metadata),
+      ],
+      self.unknown,
+    )
+  }
+
+  fn from_fields(read: coding.Fields) -> ErrorInfo does Fail[encoding.DecodeError] {
+    ErrorInfo {
+      reason: read.read_one(1, coding.string)?,
+      domain: read.read_one(2, coding.string)?,
+      metadata: read.read_map(3, coding.string, coding.string)?,
+      unknown: read.read_unknown(),
+    }
+  }
+}
+
+impl proto.ProtoMessage for RetryInfo {
+  fn full_name() -> String { "google.rpc.RetryInfo" }
+  fn file() -> coding.File { error_details_file }
+
+  fn empty() -> RetryInfo {
+    RetryInfo {
+      retry_delay: None,
+      unknown: proto.no_unknown(),
+    }
+  }
+
+  fn to_fields(self) -> Array[coding.Field] {
+    coding.fields(
+      [coding.optional(1, coding.message(), self.retry_delay)],
+      self.unknown,
+    )
+  }
+
+  fn from_fields(read: coding.Fields) -> RetryInfo does Fail[encoding.DecodeError] {
+    RetryInfo {
+      retry_delay: read.read_optional(1, coding.message())?,
+      unknown: read.read_unknown(),
+    }
+  }
+}
+
+impl proto.ProtoMessage for DebugInfo {
+  fn full_name() -> String { "google.rpc.DebugInfo" }
+  fn file() -> coding.File { error_details_file }
+
+  fn empty() -> DebugInfo {
+    DebugInfo {
+      stack_entries: [],
+      detail: "",
+      unknown: proto.no_unknown(),
+    }
+  }
+
+  fn to_fields(self) -> Array[coding.Field] {
+    coding.fields(
+      [
+        coding.repeated(1, coding.string, self.stack_entries),
+        coding.one(2, coding.string, self.detail),
+      ],
+      self.unknown,
+    )
+  }
+
+  fn from_fields(read: coding.Fields) -> DebugInfo does Fail[encoding.DecodeError] {
+    DebugInfo {
+      stack_entries: read.read_repeated(1, coding.string)?,
+      detail: read.read_one(2, coding.string)?,
+      unknown: read.read_unknown(),
+    }
+  }
+}
+
+impl proto.ProtoMessage for QuotaFailure {
+  fn full_name() -> String { "google.rpc.QuotaFailure" }
+  fn file() -> coding.File { error_details_file }
+
+  fn empty() -> QuotaFailure {
+    QuotaFailure {
+      violations: [],
+      unknown: proto.no_unknown(),
+    }
+  }
+
+  fn to_fields(self) -> Array[coding.Field] {
+    coding.fields(
+      [coding.repeated(1, coding.message(), self.violations)],
+      self.unknown,
+    )
+  }
+
+  fn from_fields(read: coding.Fields) -> QuotaFailure does Fail[encoding.DecodeError] {
+    QuotaFailure {
+      violations: read.read_repeated(1, coding.message())?,
+      unknown: read.read_unknown(),
+    }
+  }
+}
+
+impl proto.ProtoMessage for QuotaFailureViolation {
+  fn full_name() -> String { "google.rpc.QuotaFailure.Violation" }
+  fn file() -> coding.File { error_details_file }
+
+  fn empty() -> QuotaFailureViolation {
+    QuotaFailureViolation {
+      subject: "",
+      description: "",
+      api_service: "",
+      quota_metric: "",
+      quota_id: "",
+      quota_dimensions: Map.new(),
+      quota_value: 0,
+      future_quota_value: None,
+      unknown: proto.no_unknown(),
+    }
+  }
+
+  fn to_fields(self) -> Array[coding.Field] {
+    coding.fields(
+      [
+        coding.one(1, coding.string, self.subject),
+        coding.one(2, coding.string, self.description),
+        coding.one(3, coding.string, self.api_service),
+        coding.one(4, coding.string, self.quota_metric),
+        coding.one(5, coding.string, self.quota_id),
+        coding.map(6, coding.string, coding.string, self.quota_dimensions),
+        coding.one(7, coding.int64, self.quota_value),
+        coding.optional(8, coding.int64, self.future_quota_value),
+      ],
+      self.unknown,
+    )
+  }
+
+  fn from_fields(read: coding.Fields) -> QuotaFailureViolation does Fail[encoding.DecodeError] {
+    QuotaFailureViolation {
+      subject: read.read_one(1, coding.string)?,
+      description: read.read_one(2, coding.string)?,
+      api_service: read.read_one(3, coding.string)?,
+      quota_metric: read.read_one(4, coding.string)?,
+      quota_id: read.read_one(5, coding.string)?,
+      quota_dimensions: read.read_map(6, coding.string, coding.string)?,
+      quota_value: read.read_one(7, coding.int64)?,
+      future_quota_value: read.read_optional(8, coding.int64)?,
+      unknown: read.read_unknown(),
+    }
+  }
+}
+
+impl proto.ProtoMessage for PreconditionFailure {
+  fn full_name() -> String { "google.rpc.PreconditionFailure" }
+  fn file() -> coding.File { error_details_file }
+
+  fn empty() -> PreconditionFailure {
+    PreconditionFailure {
+      violations: [],
+      unknown: proto.no_unknown(),
+    }
+  }
+
+  fn to_fields(self) -> Array[coding.Field] {
+    coding.fields(
+      [coding.repeated(1, coding.message(), self.violations)],
+      self.unknown,
+    )
+  }
+
+  fn from_fields(read: coding.Fields) -> PreconditionFailure does Fail[encoding.DecodeError] {
+    PreconditionFailure {
+      violations: read.read_repeated(1, coding.message())?,
+      unknown: read.read_unknown(),
+    }
+  }
+}
+
+impl proto.ProtoMessage for PreconditionFailureViolation {
+  fn full_name() -> String {
+    "google.rpc.PreconditionFailure.Violation"
+  }
+
+  fn file() -> coding.File { error_details_file }
+
+  fn empty() -> PreconditionFailureViolation {
+    PreconditionFailureViolation {
+      type: "",
+      subject: "",
+      description: "",
+      unknown: proto.no_unknown(),
+    }
+  }
+
+  fn to_fields(self) -> Array[coding.Field] {
+    coding.fields(
+      [
+        coding.one(1, coding.string, self.type),
+        coding.one(2, coding.string, self.subject),
+        coding.one(3, coding.string, self.description),
+      ],
+      self.unknown,
+    )
+  }
+
+  fn from_fields(
+    read: coding.Fields,
+  ) -> PreconditionFailureViolation does Fail[encoding.DecodeError] {
+    PreconditionFailureViolation {
+      type: read.read_one(1, coding.string)?,
+      subject: read.read_one(2, coding.string)?,
+      description: read.read_one(3, coding.string)?,
+      unknown: read.read_unknown(),
+    }
+  }
+}
+
+impl proto.ProtoMessage for BadRequest {
+  fn full_name() -> String { "google.rpc.BadRequest" }
+  fn file() -> coding.File { error_details_file }
+
+  fn empty() -> BadRequest {
+    BadRequest {
+      field_violations: [],
+      unknown: proto.no_unknown(),
+    }
+  }
+
+  fn to_fields(self) -> Array[coding.Field] {
+    coding.fields(
+      [coding.repeated(1, coding.message(), self.field_violations)],
+      self.unknown,
+    )
+  }
+
+  fn from_fields(read: coding.Fields) -> BadRequest does Fail[encoding.DecodeError] {
+    BadRequest {
+      field_violations: read.read_repeated(1, coding.message())?,
+      unknown: read.read_unknown(),
+    }
+  }
+}
+
+impl proto.ProtoMessage for BadRequestFieldViolation {
+  fn full_name() -> String { "google.rpc.BadRequest.FieldViolation" }
+  fn file() -> coding.File { error_details_file }
+
+  fn empty() -> BadRequestFieldViolation {
+    BadRequestFieldViolation {
+      field: "",
+      description: "",
+      reason: "",
+      localized_message: None,
+      unknown: proto.no_unknown(),
+    }
+  }
+
+  fn to_fields(self) -> Array[coding.Field] {
+    coding.fields(
+      [
+        coding.one(1, coding.string, self.field),
+        coding.one(2, coding.string, self.description),
+        coding.one(3, coding.string, self.reason),
+        coding.optional(4, coding.message(), self.localized_message),
+      ],
+      self.unknown,
+    )
+  }
+
+  fn from_fields(read: coding.Fields) -> BadRequestFieldViolation does Fail[encoding.DecodeError] {
+    BadRequestFieldViolation {
+      field: read.read_one(1, coding.string)?,
+      description: read.read_one(2, coding.string)?,
+      reason: read.read_one(3, coding.string)?,
+      localized_message: read.read_optional(4, coding.message())?,
+      unknown: read.read_unknown(),
+    }
+  }
+}
+
+impl proto.ProtoMessage for RequestInfo {
+  fn full_name() -> String { "google.rpc.RequestInfo" }
+  fn file() -> coding.File { error_details_file }
+
+  fn empty() -> RequestInfo {
+    RequestInfo {
+      request_id: "",
+      serving_data: "",
+      unknown: proto.no_unknown(),
+    }
+  }
+
+  fn to_fields(self) -> Array[coding.Field] {
+    coding.fields(
+      [
+        coding.one(1, coding.string, self.request_id),
+        coding.one(2, coding.string, self.serving_data),
+      ],
+      self.unknown,
+    )
+  }
+
+  fn from_fields(read: coding.Fields) -> RequestInfo does Fail[encoding.DecodeError] {
+    RequestInfo {
+      request_id: read.read_one(1, coding.string)?,
+      serving_data: read.read_one(2, coding.string)?,
+      unknown: read.read_unknown(),
+    }
+  }
+}
+
+impl proto.ProtoMessage for ResourceInfo {
+  fn full_name() -> String { "google.rpc.ResourceInfo" }
+  fn file() -> coding.File { error_details_file }
+
+  fn empty() -> ResourceInfo {
+    ResourceInfo {
+      resource_type: "",
+      resource_name: "",
+      owner: "",
+      description: "",
+      unknown: proto.no_unknown(),
+    }
+  }
+
+  fn to_fields(self) -> Array[coding.Field] {
+    coding.fields(
+      [
+        coding.one(1, coding.string, self.resource_type),
+        coding.one(2, coding.string, self.resource_name),
+        coding.one(3, coding.string, self.owner),
+        coding.one(4, coding.string, self.description),
+      ],
+      self.unknown,
+    )
+  }
+
+  fn from_fields(read: coding.Fields) -> ResourceInfo does Fail[encoding.DecodeError] {
+    ResourceInfo {
+      resource_type: read.read_one(1, coding.string)?,
+      resource_name: read.read_one(2, coding.string)?,
+      owner: read.read_one(3, coding.string)?,
+      description: read.read_one(4, coding.string)?,
+      unknown: read.read_unknown(),
+    }
+  }
+}
+
+impl proto.ProtoMessage for Help {
+  fn full_name() -> String { "google.rpc.Help" }
+  fn file() -> coding.File { error_details_file }
+
+  fn empty() -> Help {
+    Help {
+      links: [],
+      unknown: proto.no_unknown(),
+    }
+  }
+
+  fn to_fields(self) -> Array[coding.Field] {
+    coding.fields([coding.repeated(1, coding.message(), self.links)], self.unknown)
+  }
+
+  fn from_fields(read: coding.Fields) -> Help does Fail[encoding.DecodeError] {
+    Help {
+      links: read.read_repeated(1, coding.message())?,
+      unknown: read.read_unknown(),
+    }
+  }
+}
+
+impl proto.ProtoMessage for HelpLink {
+  fn full_name() -> String { "google.rpc.Help.Link" }
+  fn file() -> coding.File { error_details_file }
+
+  fn empty() -> HelpLink {
+    HelpLink {
+      description: "",
+      url: "",
+      unknown: proto.no_unknown(),
+    }
+  }
+
+  fn to_fields(self) -> Array[coding.Field] {
+    coding.fields(
+      [
+        coding.one(1, coding.string, self.description),
+        coding.one(2, coding.string, self.url),
+      ],
+      self.unknown,
+    )
+  }
+
+  fn from_fields(read: coding.Fields) -> HelpLink does Fail[encoding.DecodeError] {
+    HelpLink {
+      description: read.read_one(1, coding.string)?,
+      url: read.read_one(2, coding.string)?,
+      unknown: read.read_unknown(),
+    }
+  }
+}
+
+impl proto.ProtoMessage for LocalizedMessage {
+  fn full_name() -> String { "google.rpc.LocalizedMessage" }
+  fn file() -> coding.File { error_details_file }
+
+  fn empty() -> LocalizedMessage {
+    LocalizedMessage {
+      locale: "",
+      message: "",
+      unknown: proto.no_unknown(),
+    }
+  }
+
+  fn to_fields(self) -> Array[coding.Field] {
+    coding.fields(
+      [
+        coding.one(1, coding.string, self.locale),
+        coding.one(2, coding.string, self.message),
+      ],
+      self.unknown,
+    )
+  }
+
+  fn from_fields(read: coding.Fields) -> LocalizedMessage does Fail[encoding.DecodeError] {
+    LocalizedMessage {
+      locale: read.read_one(1, coding.string)?,
+      message: read.read_one(2, coding.string)?,
+      unknown: read.read_unknown(),
+    }
+  }
+}
+
+/// What `google/rpc/error_details.proto` says, for JSON and for tools.
+pub(pkg) let error_details_file: coding.File = coding.file(
+  "Ch5nb29nbGUvcnBjL2Vycm9yX2RldGFpbHMucHJvdG8SCmdvb2dsZS5ycGMaHmdvb2dsZS9wcm90b2J1Zi9kdXJhdGlvbi5wcm90byK5AQoJRXJyb3JJbmZvEhYKBnJlYXNvbhgBIAEoCVIGcmVhc29uEhYKBmRvbWFpbhgCIAEoCVIGZG9tYWluEj8KCG1ldGFkYXRhGAMgAygLMiMuZ29vZ2xlLnJwYy5FcnJvckluZm8uTWV0YWRhdGFFbnRyeVIIbWV0YWRhdGEaOwoNTWV0YWRhdGFFbnRyeRIQCgNrZXkYASABKAlSA2tleRIUCgV2YWx1ZRgCIAEoCVIFdmFsdWU6AjgBIkcKCVJldHJ5SW5mbxI6CgtyZXRyeV9kZWxheRgBIAEoCzIZLmdvb2dsZS5wcm90b2J1Zi5EdXJhdGlvblIKcmV0cnlEZWxheSJICglEZWJ1Z0luZm8SIwoNc3RhY2tfZW50cmllcxgBIAMoCVIMc3RhY2tFbnRyaWVzEhYKBmRldGFpbBgCIAEoCVIGZGV0YWlsIo4ECgxRdW90YUZhaWx1cmUSQgoKdmlvbGF0aW9ucxgBIAMoCzIiLmdvb2dsZS5ycGMuUXVvdGFGYWlsdXJlLlZpb2xhdGlvblIKdmlvbGF0aW9ucxq5AwoJVmlvbGF0aW9uEhgKB3N1YmplY3QYASABKAlSB3N1YmplY3QSIAoLZGVzY3JpcHRpb24YAiABKAlSC2Rlc2NyaXB0aW9uEh8KC2FwaV9zZXJ2aWNlGAMgASgJUgphcGlTZXJ2aWNlEiEKDHF1b3RhX21ldHJpYxgEIAEoCVILcXVvdGFNZXRyaWMSGQoIcXVvdGFfaWQYBSABKAlSB3F1b3RhSWQSYgoQcXVvdGFfZGltZW5zaW9ucxgGIAMoCzI3Lmdvb2dsZS5ycGMuUXVvdGFGYWlsdXJlLlZpb2xhdGlvbi5RdW90YURpbWVuc2lvbnNFbnRyeVIPcXVvdGFEaW1lbnNpb25zEh8KC3F1b3RhX3ZhbHVlGAcgASgDUgpxdW90YVZhbHVlEjEKEmZ1dHVyZV9xdW90YV92YWx1ZRgIIAEoA1IQZnV0dXJlUXVvdGFWYWx1ZUgAiAEBGkIKFFF1b3RhRGltZW5zaW9uc0VudHJ5EhAKA2tleRgBIAEoCVIDa2V5EhQKBXZhbHVlGAIgASgJUgV2YWx1ZToCOAFCFQoTX2Z1dHVyZV9xdW90YV92YWx1ZSK9AQoTUHJlY29uZGl0aW9uRmFpbHVyZRJJCgp2aW9sYXRpb25zGAEgAygLMikuZ29vZ2xlLnJwYy5QcmVjb25kaXRpb25GYWlsdXJlLlZpb2xhdGlvblIKdmlvbGF0aW9ucxpbCglWaW9sYXRpb24SEgoEdHlwZRgBIAEoCVIEdHlwZRIYCgdzdWJqZWN0GAIgASgJUgdzdWJqZWN0EiAKC2Rlc2NyaXB0aW9uGAMgASgJUgtkZXNjcmlwdGlvbiKMAgoKQmFkUmVxdWVzdBJQChBmaWVsZF92aW9sYXRpb25zGAEgAygLMiUuZ29vZ2xlLnJwYy5CYWRSZXF1ZXN0LkZpZWxkVmlvbGF0aW9uUg9maWVsZFZpb2xhdGlvbnMaqwEKDkZpZWxkVmlvbGF0aW9uEhQKBWZpZWxkGAEgASgJUgVmaWVsZBIgCgtkZXNjcmlwdGlvbhgCIAEoCVILZGVzY3JpcHRpb24SFgoGcmVhc29uGAMgASgJUgZyZWFzb24SSQoRbG9jYWxpemVkX21lc3NhZ2UYBCABKAsyHC5nb29nbGUucnBjLkxvY2FsaXplZE1lc3NhZ2VSEGxvY2FsaXplZE1lc3NhZ2UiTwoLUmVxdWVzdEluZm8SHQoKcmVxdWVzdF9pZBgBIAEoCVIJcmVxdWVzdElkEiEKDHNlcnZpbmdfZGF0YRgCIAEoCVILc2VydmluZ0RhdGEikAEKDFJlc291cmNlSW5mbxIjCg1yZXNvdXJjZV90eXBlGAEgASgJUgxyZXNvdXJjZVR5cGUSIwoNcmVzb3VyY2VfbmFtZRgCIAEoCVIMcmVzb3VyY2VOYW1lEhQKBW93bmVyGAMgASgJUgVvd25lchIgCgtkZXNjcmlwdGlvbhgEIAEoCVILZGVzY3JpcHRpb24ibwoESGVscBIrCgVsaW5rcxgBIAMoCzIVLmdvb2dsZS5ycGMuSGVscC5MaW5rUgVsaW5rcxo6CgRMaW5rEiAKC2Rlc2NyaXB0aW9uGAEgASgJUgtkZXNjcmlwdGlvbhIQCgN1cmwYAiABKAlSA3VybCJEChBMb2NhbGl6ZWRNZXNzYWdlEhYKBmxvY2FsZRgBIAEoCVIGbG9jYWxlEhgKB21lc3NhZ2UYAiABKAlSB21lc3NhZ2ViBnByb3RvMw==",
+  [well_known.duration_file],
+)

@@ -216,7 +216,7 @@ fn what_deriving_remote_writes_points_at_remote_and_is_not_in_the_outline() {
     );
     let serve = at_main("serve(call)", 0);
     assert!(
-        serve.contains("=> pub fn serve(call: NotesCall) -> remote.Answer does Notes"),
+        serve.contains("=> pub fn serve(call: NotesCall) -> calling.Answer does Notes"),
         "{serve}"
     );
     let ty = at_main("NotesCall {", 0);

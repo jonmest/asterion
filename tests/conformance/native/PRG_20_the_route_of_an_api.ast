@@ -1,0 +1,20 @@
+// `Stock.route(code)`, which `deriving (Remote)` writes for a server, next to other routes.
+
+import std/http/route
+import std/net/remote with Api, Caller
+
+effect Stock {
+  fn left(item: String) -> i32
+} deriving (Remote(left))
+
+fn api() -> Api { Api { path: "/api/stock", version: "1" } }
+
+fn serving[T, E](body: fn() -> T does (Stock, E)) -> T does Caller, E {
+  handle body() {
+    Stock.left(item) => resume(item.char_count().to_i32())
+  }
+}
+
+test "a route has all operations of the API" {
+  assert(route.list([Stock.route(serving)]) == ["any /api/stock/*operation"])
+}

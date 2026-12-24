@@ -418,12 +418,12 @@ fn small_words_that_are_missing_are_written() {
 // [PKG-24], [MOD-31]
 #[test]
 fn an_import_has_a_short_name_in_the_menu() {
-    let world = World::file("pub fn f(a: ^Shape) -> Unit { let _ = a }\n");
+    let world = World::file("pub fn f(a: ^Duration) -> Unit { let _ = a }\n");
     assert_eq!(
         titles(&world),
         [
-            "Import `Shape` from `std/encoding`",
-            "Import `Shape` from `std/proto/schema`"
+            "Import `Duration` from `std/encoding/proto/well_known`",
+            "Import `Duration` from `std/time`"
         ]
     );
     // The person has to choose between two, so neither is the one that an editor makes at once.
@@ -431,9 +431,14 @@ fn an_import_has_a_short_name_in_the_menu() {
     let world = World::file("pub fn f(a: ^Decimal) -> Unit { let _ = a }\n");
     assert_eq!(titles(&world), ["Import `Decimal` from `std/core/decimal`"]);
     assert_eq!(offered(&world)[0]["isPreferred"], true);
-    let module = World::file("pub fn f() -> Unit { let _ = ^json.parse(\"1\") }\n");
+    let module = World::file("pub fn f() -> Unit { let _ = ^observed.logged() }\n");
     assert_eq!(
         titles(&module),
-        ["Import `std/encoding/json`", "Import `std/proto/json`"]
+        [
+            "Import `std/database/observed`",
+            "Import `std/database/redis/observed`",
+            "Import `std/net/http/observed`",
+            "Import `std/net/kafka/observed`"
+        ]
     );
 }

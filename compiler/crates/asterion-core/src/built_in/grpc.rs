@@ -1,6 +1,6 @@
 //! The functions of a call of gRPC, which only the native target has (decision 0054).
 
-/// A function of `std/grpc` for a call that is open (PRG-75).
+/// A function of `std/net/grpc` for a call that is open (PRG-75).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GrpcOperation {
     /// Waits for the next message, or the end.
@@ -15,8 +15,6 @@ pub enum GrpcOperation {
     Done,
     /// The first headers of an answer.
     Head,
-    /// Waits until the call is over, and says whether the client left.
-    Left,
     /// Ends the use of the call.
     Stop,
     /// Adds headers to the end of an answer.
@@ -25,14 +23,13 @@ pub enum GrpcOperation {
 
 impl GrpcOperation {
     /// All of them.
-    pub(super) const ALL: [Self; 9] = [
+    pub(super) const ALL: [Self; 8] = [
         Self::Receive,
         Self::Send,
         Self::Start,
         Self::End,
         Self::Done,
         Self::Head,
-        Self::Left,
         Self::Stop,
         Self::Trail,
     ];
@@ -46,7 +43,6 @@ impl GrpcOperation {
             Self::End => "grpc_end",
             Self::Done => "grpc_done",
             Self::Head => "grpc_head",
-            Self::Left => "grpc_left",
             Self::Stop => "grpc_stop",
             Self::Trail => "grpc_trail",
         }

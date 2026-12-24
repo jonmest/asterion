@@ -4,7 +4,8 @@ import std/encoding/json
 import std/files
 import std/http with Request, Response
 import std/http/route
-import std/remote with Api
+import std/net/remote with Api
+import std/net/remote/calling
 import std/web/page with
   PageRoute, View, each, field, h1, li, load, not_found, p, param, query, show, text, title, ul
 import std/web/page/server
@@ -54,7 +55,7 @@ fn index() -> String {
 fn answer(app: Array[PageRoute], request: Request) -> Response {
   let serve = fn(call: Request) -> Option[Response] {
     let who = call.cookie("who").unwrap_or("nobody")
-    handle remote.answer(api(), call, Notes.serve) {
+    handle calling.answer(api(), call, Notes.serve) {
       Notes.all() => resume(["Tea", "</script><b>"])
       Notes.one(id) => resume(if id == 1 { Some("Tea") } else { None })
       Notes.who() => resume(who)

@@ -15,7 +15,7 @@ use std::sync::atomic::{self, AtomicU64, Ordering};
 use std::sync::{Mutex, PoisonError};
 use std::{hint, thread};
 
-use asterion_abi::{COUNT, FIELDS, Kind, LENGTH, MASK, SHAPE, STATIC, Shape, WORD};
+use asterion_abi::{COUNT, FIELDS, Kind, LENGTH, MASK, MASKED, SHAPE, STATIC, Shape, WORD};
 
 use crate::checks::{self, Checking};
 use crate::left::Left;
@@ -203,6 +203,10 @@ fn release_unchecked(object: u64, free: impl Fn(*mut u8)) {
                     left.get_or_insert_with(Left::new)
                         .push(memory::read(next, field_offset(field)));
                 }
+                if fields > MASKED {
+                    left.get_or_insert_with(Left::new)
+                        .push_fields(next, fields, MASKED);
+                }
             }
             Some(Kind::Objects) => {
                 let length = memory::read(next, LENGTH);
@@ -227,7 +231,7 @@ fn release_unchecked(object: u64, free: impl Fn(*mut u8)) {
     }
 }
 
-/// The bits of a mask of fields that stand for the first `fields` fields, of at most 64.
+/// The bits of the first mask of an object with `fields` fields that stand for one of them.
 fn fields_mask(fields: u32) -> u64 {
     u64::MAX
         .checked_shr(64_u32.saturating_sub(fields))
@@ -275,6 +279,13 @@ pub fn retain(object: u64) {
 #[must_use]
 pub fn field(object: u64, field: u32) -> u64 {
     memory::read(object, field_offset(field))
+}
+
+/// Whether the masks of an object with `fields` fields say that field `field` holds an object.
+#[must_use]
+pub(crate) fn is_marked(object: u64, fields: u32, field: u32) -> bool {
+    asterion_abi::mask_offset(fields, field)
+        .is_some_and(|mask| memory::read(object, mask) & (1 << (field % MASKED)) != 0)
 }
 
 /// Takes the object out of the one field of a cell that tasks share, and gives back the field to put it

@@ -46,7 +46,7 @@ pub(crate) fn path_of(file: &str) -> String {
 /// The path of the module with the messages of a file.
 fn module_of(file: &str) -> String {
     match library::known(file) {
-        Some(known) => known.module.to_owned(),
+        Some(known) => known.module().to_owned(),
         None => path_of(file),
     }
 }
@@ -68,7 +68,7 @@ pub(crate) fn module(path: &str, own: &[&File], files: &Files) -> Module {
         modules: others(path, own, files),
         out: String::new(),
     };
-    writer.head(own);
+    writer.imports(own);
     for file in own {
         writer.messages(file);
         for service in &file.services {
@@ -89,7 +89,8 @@ pub(crate) fn module(path: &str, own: &[&File], files: &Files) -> Module {
 fn others<'files>(path: &str, own: &[&File], files: &'files Files) -> BTreeMap<&'files str, Other> {
     let used: BTreeSet<&str> = own.iter().flat_map(|file| files.used_by(file)).collect();
     let mut given: BTreeMap<String, String> = BTreeMap::new();
-    let mut taken: BTreeSet<String> = ["proto", "grpc", "async"].map(str::to_owned).into();
+    let taken = ["async", "coding", "encoding", "grpc", "proto", "stubs"];
+    let mut taken: BTreeSet<String> = taken.map(str::to_owned).into();
     let mut others = BTreeMap::new();
     let of_files = files
         .all
@@ -112,7 +113,7 @@ fn others<'files>(path: &str, own: &[&File], files: &'files Files) -> BTreeMap<&
             taken.insert(name.clone());
             name
         });
-        let shared = library::known(&file.path).map(|known| library::files_of(known.module));
+        let shared = library::known(&file.path).map(|known| library::imported_from(known.module()));
         let of_module = files.all.iter().filter(|other| {
             other.path == file.path
                 || shared
@@ -143,14 +144,7 @@ impl Writer<'_> {
         }
     }
 
-    fn head(&mut self, own: &[&File]) {
-        match own {
-            [only] if library::known(&only.path).is_none() => self.line(&format!(
-                "/// Made by `asterion proto` from `{}`. Change that file, and not this one.",
-                only.path
-            )),
-            _ => {}
-        }
+    fn imports(&mut self, own: &[&File]) {
         self.line("");
         let mut imports: BTreeSet<String> = self
             .modules
@@ -163,10 +157,21 @@ impl Writer<'_> {
                 }
             })
             .collect();
-        imports.insert(format!("import {}", paths::PROTO));
+        let mut needs = |module: &str| imports.insert(format!("import {module}"));
+        needs(paths::PROTO_CODING);
+        if own.iter().any(|file| !file.messages.is_empty()) {
+            needs(paths::ENCODING);
+        }
+        if own
+            .iter()
+            .any(|file| !file.messages.is_empty() || !file.enums.is_empty())
+        {
+            needs(paths::PROTO);
+        }
         if own.iter().any(|file| !file.services.is_empty()) {
-            imports.insert(format!("import {} with Async", paths::ASYNC));
-            imports.insert(format!("import {}", paths::GRPC));
+            needs(paths::GRPC);
+            needs(paths::GRPC_STUBS);
+            needs(&format!("{} with Async", paths::ASYNC));
         }
         for import in imports {
             self.line(&import);
@@ -209,8 +214,8 @@ impl Writer<'_> {
         let imports = imports.join(", ");
         writeln!(
             self.out,
-            "\n/// What `{}` says, for JSON and for tools.\npub let {name}: proto.File = \
-             proto.file(\"{bytes}\", [{imports}])",
+            "\n/// What `{}` says, for JSON and for tools.\npub let {name}: coding.File = \
+             coding.file(\"{bytes}\", [{imports}])",
             file.path
         )
         .ok();

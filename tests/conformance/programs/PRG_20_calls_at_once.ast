@@ -1,0 +1,82 @@
+// Calls of several tasks at the same time each get their own answer, also where the service waits, and
+// a feed that one of them reads keeps none of the others waiting. [PRG-20], [PRG-24].
+
+import std/async with Async, Publisher
+import std/http with Http
+import std/net/remote with Api, CallProblem, Feed
+import std/time with Clock, Duration
+
+effect Notes {
+  fn text(number: i32) -> String
+  fn changes() -> Feed[i32]
+  fn change(number: i32) -> Unit
+} deriving (Remote)
+
+fn api() -> Api { Api { path: "/api/notes", version: "1" } }
+
+/// A service whose answers take longer the smaller their number is.
+fn serving[T, E](changes: Publisher[i32], body: fn() -> T does (Notes, E)) -> T does Async, E {
+  handle body() {
+    Notes.text(number) => {
+      Async.sleep(Duration.millis(100 - number.to_i64()))
+      resume("note ${number}")
+    }
+    Notes.changes() => resume(Feed.new(changes.subscribe(8).stream()))
+    Notes.change(number) => {
+      changes.publish(number)
+      resume(())
+    }
+  }
+}
+
+fn first_two(feed: Feed[i32]) -> Array[i32] does Http, Async, Fail[CallProblem] {
+  feed.values().take(2).to_array()?.unwrap_or([])
+}
+
+test "calls at once get their own answers, and take as long as one" {
+  let answered: Result[(Array[String], Duration), CallProblem] = async.simulate {
+    with scope = async.scope
+    let changes: Publisher[i32] = scope.publisher()
+    with Notes.answered(fn(body) serving(changes, body))
+    let start = Clock.elapsed()
+
+    let texts = async.scope(fn(scope) {
+      [1, 2, 3, 4, 5]
+        .map(
+          fn(number: i32) scope.spawn {
+            with Notes.at("http://notes")?
+            Notes.text(number)
+          },
+        )
+        .map(fn(task) task.wait())
+    })?
+
+    (texts, Clock.elapsed() - start)
+  }
+
+  let texts = ["note 1", "note 2", "note 3", "note 4", "note 5"]
+  assert(answered == Ok((texts, Duration.millis(99))))
+}
+
+test "a task that reads a feed lets others call meanwhile" {
+  let heard: Result[(String, Array[i32]), CallProblem] = async.simulate {
+    with scope = async.scope
+    let changes: Publisher[i32] = scope.publisher()
+
+    with Notes.answered(fn(body) serving(changes, body))
+    with Notes.at("http://notes")?
+    with inner = async.scope
+
+    // This call is still being answered when the feed opens, and its answer comes while it is open.
+    let early = inner.spawn { Notes.text(1) }
+    Async.sleep(Duration.millis(10))
+
+    let reader = inner.spawn { first_two(Notes.changes())? }
+    let text = early.wait()
+    Notes.change(7)
+    Notes.change(8)
+    (text, reader.wait())
+  }
+
+  assert(heard == Ok(("note 1", [7, 8])))
+}

@@ -14,10 +14,21 @@ use asterion_runtime_objects::objects;
 use super::super::cells::Cell;
 use super::super::running::running_cell;
 
+/// What a task of a server answers.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Answers {
+    /// A request of HTTP. The object is its `Asked`.
+    Request,
+    /// A call of gRPC. The object is the text with its method.
+    Call,
+}
+
 /// What a task keeps: an object, which the caller holds a reference to, with the handlers around it,
 /// and a mark.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Kept {
+    /// What the task does, which says what the object is.
+    pub answers: Answers,
     /// The object.
     pub value: u64,
     /// The handlers that the code gets which the value is kept for: those from outside of it.
@@ -125,7 +136,7 @@ mod tests {
     use super::super::super::scheduler::run;
     use super::super::super::scopes::Code;
     use super::super::super::{Clock, registry};
-    use super::{Kept, find_kept, keep, spread};
+    use super::{Answers, Kept, find_kept, keep, spread};
 
     /// Runs `body` as the first task of a scheduler of `main`, and gives back what it gave.
     fn in_main(body: impl FnOnce() -> Vec<String> + Send + 'static) -> Vec<String> {
@@ -166,6 +177,7 @@ mod tests {
         let shown = in_main(|| {
             let value = objects::new_array(0, Kind::Objects);
             let none = keep(Some(Kept {
+                answers: Answers::Request,
                 value,
                 handlers: 0,
                 flag: false,
@@ -201,6 +213,7 @@ mod tests {
         let value = objects::new_array(0, Kind::Objects);
         assert_eq!(
             keep(Some(Kept {
+                answers: Answers::Request,
                 value,
                 handlers: 0,
                 flag: false
@@ -211,6 +224,7 @@ mod tests {
         assert_eq!(
             keep(None),
             Some(Kept {
+                answers: Answers::Request,
                 value,
                 handlers: 0,
                 flag: false

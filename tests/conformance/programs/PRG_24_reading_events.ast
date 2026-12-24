@@ -3,7 +3,8 @@
 
 import std/async with Async
 import std/http with Http
-import std/remote with Api, Feed
+import std/net/remote with Api, Feed
+import std/net/remote/calling
 
 type Change = { title: String } deriving (Eq, Debug, Codec)
 
@@ -52,7 +53,7 @@ fn read[T](parts: Array[Array[u8]], body: fn() -> T does (Http, Async)) -> (T, i
 
 /// The titles of all values of the stream, read with a loop, and how it ended.
 fn titles() -> (Array[String], String) does Http, Async {
-  let read = Notes.through(fn(call) remote.send(api(), "", call)?) {
+  let read = Notes.through(fn(call) calling.send(api(), "", call)?) {
     let mut got: Array[String] = []
     for change in Notes.changes().values()? {
       got = got.push(change.title)
@@ -69,7 +70,7 @@ fn titles() -> (Array[String], String) does Http, Async {
 /// What `follow` hears, as text.
 fn followed() -> Array[String] does Http {
   let mut heard: Array[String] = []
-  remote.follow(remote.request(api(), "", NotesCall.Changes), fn(event) {
+  calling.follow(calling.request(api(), "", NotesCall.Changes), fn(event) {
     let text = match event {
       Answered(response) => "answered ${response.status}"
       Data(data) => data

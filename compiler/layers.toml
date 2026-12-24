@@ -116,6 +116,7 @@ external = [
 # Servers and calls of gRPC on h2 (decision 0054).
 [crates.asterion-runtime-grpc]
 internal = [
+    "asterion-runtime-fibers",
     "asterion-runtime-http",
     "asterion-runtime-io",
     "asterion-runtime-objects",
@@ -123,7 +124,7 @@ internal = [
     "asterion-runtime-tasks",
     "asterion-runtime-values",
 ]
-external = ["bytes", "h2", "http", "tokio"]
+external = ["bytes", "h2", "http", "socket2", "tokio"]
 
 # The client of Kafka on librdkafka, and the members of its groups, which cut off tasks whose messages
 # go to others (decisions 0036 and 0077).

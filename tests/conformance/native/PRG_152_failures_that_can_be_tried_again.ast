@@ -9,22 +9,21 @@ import std/database/redis/locks with LockError
 import std/dynamo with DynamoError
 import std/encoding with DecodeError
 import std/encoding/json
+import std/encoding/proto
+import std/encoding/proto/well_known with Any
 import std/env with EnvError
 import std/files with FileError, FileProblem
-import std/grpc/details with RetryInfo
-import std/grpc/status with Code
 import std/http with Header, HttpError, HttpProblem, Response
 import std/http/events with EventError
 import std/http/socket with SocketError
 import std/net with NetError, NetProblem
+import std/net/grpc with Code, Status
 import std/net/kafka with KafkaError
+import std/net/remote with CallProblem
 import std/oauth with OAuthError
 import std/objects with ObjectError
 import std/observe/inspect with InspectError
 import std/process with ProcessError, ProcessProblem
-import std/proto with Message
-import std/proto/known
-import std/remote with CallProblem
 import std/time with Duration, Time
 import std/uuid with Uuid
 
@@ -120,7 +119,7 @@ test "gRPC, and how long its server wants to be left alone" {
     AlreadyExists,
   ]
 
-  let failures = codes.map(fn(code) code.status("no"))
+  let failures = codes.map(fn(code) Status.new(code, "no"))
   assert(says(failures) == [
     "later",
     "later",
@@ -137,11 +136,17 @@ test "gRPC, and how long its server wants to be left alone" {
   let unsent = failures.map(fn(status) { status with repeatable: true })
   assert(says(unsent).take(4) == ["again", "again", "again", "later"])
 
-  let busy = Code.Unavailable.status("no")
+  let busy = Status.new(Unavailable, "no")
   assert(busy.retry_after() == None)
 
-  let delay = Some(known.duration(Duration.millis(1500)))
-  let asking = busy.with_detail({ RetryInfo.empty() with retry_delay: delay })
+  // The message `google.rpc.RetryInfo`, whose only field is the time.
+  let delay = proto.encode(well_known.from_duration(Duration.millis(1500)))
+  let info = { Any.empty() with
+    type_url: "type.googleapis.com/google.rpc.RetryInfo",
+    value: [10, delay.len().to_u8()].concat(delay),
+  }
+
+  let asking = { busy with details: [info] }
   assert(asking.retry_after() == Some(Duration.millis(1500)))
   assert(says([asking]) == ["again"])
 }
@@ -246,6 +251,9 @@ test "what is wrong stays wrong" {
   assert(says([async.Closed.Closed]) == ["no"])
   assert(says([Time.parse("x").err().expect("a failure")]) == ["no"])
   assert(says([Uuid.parse("x").err().expect("a failure")]) == ["no"])
+
+  let nobody = { Any.empty() with type_url: "a/Nobody" }
+  assert(says([proto.encode_json(nobody).err().expect("a failure")]) == ["no"])
   assert(says([InspectError.Busy, InspectError.NoTimer]) == ["again", "no"])
   assert(says([TooMany { wait: Duration.seconds(1) }]) == ["again"])
 }

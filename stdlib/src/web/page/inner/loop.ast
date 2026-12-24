@@ -6,8 +6,8 @@
 
 import std/async with Async, Scope, Task
 import std/http with HttpError, Request, Response
+import std/net/remote/calling
 import std/random with Random
-import std/remote
 import std/time with Duration
 import std/web/page/inner/effects with Event
 import std/web/page/inner/flow with Flow, Now, Story
@@ -151,7 +151,7 @@ fn after_draw(scope: local Scope[Runs], loop: Loop, now: Session) -> Loop does R
     (
       Heard(open.key),
       fn() {
-        remote.follow(request.add_header("request-id", random_id()), hear)
+        calling.follow(request.add_header("request-id", random_id()), hear)
       },
     )
   })

@@ -111,8 +111,9 @@ fn main() -> Unit does HttpServer, Async, Fail[HttpError] {
   http.serve("127.0.0.1:8080", [route.get("/", answer)])?
 }
 ----
-import std/http with Request, Response
-import std/remote with Api
+import std/async with Async
+import std/http with Http, HttpError, HttpParts, HttpServer
+import std/net/remote with Api
 
 effect Shop {
   fn share(total: i32, people: i32) -> i32
@@ -126,11 +127,9 @@ fn serving[T, E](body: fn() -> T does (Shop, E)) -> T does E {
   }
 }
 
-pub fn answer(request: Request) -> Response {
-  Shop.receive(request, serving).unwrap_or(http.response(404, "not found"))
+fn main() -> Unit does Http, HttpServer, HttpParts, Async, Fail[HttpError] {
+  http.serve("127.0.0.1:8080", [Shop.route(serving)])?
 }
-
-fn main() -> Unit {}
 ----
 import std/http with Http, HttpError
 import std/net with Connection, Net, NetError

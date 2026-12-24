@@ -59,7 +59,9 @@ fn messages_become_records() {
         &["None_ => 0", "Big => 3", "Other(number) => number"]
     ));
     // A variant with the name of a type is written with its own type.
-    assert!(code.contains("Some(CupInside.Cup(value)) => proto.always(6, proto.message(), value)"));
+    assert!(
+        code.contains("Some(CupInside.Cup(value)) => coding.always(6, coding.message(), value)")
+    );
 }
 
 // [PRG-74]
@@ -70,10 +72,10 @@ fn whether_a_field_can_be_missing_depends_on_the_file() {
          5];\n  repeated int32 c = 3;\n  optional group D = 4 { optional int32 e = 1; }\n}\n",
     );
     for line in [
-        "proto.always(1, proto.int32, self.a),",
-        "proto.optional(2, proto.int32, self.b),",
-        "proto.repeated(3, proto.int32, self.c),",
-        "proto.optional(4, proto.group(), self.d),",
+        "coding.always(1, coding.int32, self.a),",
+        "coding.optional(2, coding.int32, self.b),",
+        "coding.repeated(3, coding.int32, self.c),",
+        "coding.optional(4, coding.group(), self.d),",
         "/// Without it, the value is `5`.",
     ] {
         assert!(has(&old, &[line]), "{line}");
@@ -84,10 +86,10 @@ fn whether_a_field_can_be_missing_depends_on_the_file() {
          [features.repeated_field_encoding = EXPANDED];\n}\n",
     );
     for line in [
-        "proto.optional(1, proto.int32, self.a),",
-        "proto.one(2, proto.int32, self.b),",
-        "proto.packed(3, proto.int32, self.c),",
-        "proto.repeated(4, proto.int32, self.d),",
+        "coding.optional(1, coding.int32, self.a),",
+        "coding.one(2, coding.int32, self.b),",
+        "coding.packed(3, coding.int32, self.c),",
+        "coding.repeated(4, coding.int32, self.d),",
     ] {
         assert!(has(&edition, &[line]), "{line}");
     }
@@ -104,17 +106,17 @@ fn services_become_effects() {
     let effect = [
         "/// Makes tea.",
         "pub effect TeaService {",
-        "fn make_tea(request: Tea) -> known.Empty does Fail[grpc.Status]",
+        "fn make_tea(request: Tea) -> well_known.Empty does Fail[grpc.Status]",
         "/// Do not use it any more: it is there for older programs.",
-        "fn pour(requests: grpc.Stream[Tea]) -> grpc.Stream[Tea] does Fail[grpc.Status]",
+        "fn pour(requests: grpc.MessageStream[Tea]) -> grpc.MessageStream[Tea]",
         "}",
     ];
     assert!(has(&code, &effect), "{code}");
     assert!(code.contains("pub fn tea_service_at[T, E]("));
     assert!(code.contains("pub fn tea_service[E]("));
-    assert!(code.contains("grpc.ask(target, \"/a.TeaService/MakeTea\", request)"));
+    assert!(code.contains("stubs.ask(target, \"/a.TeaService/MakeTea\", request)"));
     assert!(code.contains(
-        "\"Pour\" => call.answer_many_with_many(fn(requests) TeaService.pour(requests)?)"
+        "\"Pour\" => call.answer_many_with_many(fn(requests) TeaService.pour(requests))"
     ));
 }
 

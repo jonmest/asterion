@@ -1,4 +1,4 @@
-/// The notes service. Its API is the effect `Notes` of `notes_shared`, answered by `std/remote`;
+/// The notes service. Its API is the effect `Notes` of `notes_shared`, answered by `std/net/remote`;
 /// `/import` is a plain route beside it (`src/importer.ast`).
 ///
 /// Run it with `asterion run examples/notes_api -- <folder> [<page folder>]`, or set
@@ -21,7 +21,8 @@ import std/env with Env
 import std/files with Files
 import std/http with Http, HttpParts, Request, Response, Route
 import std/http/route
-import std/remote with Versioned
+import std/net/remote with Versioned
+import std/net/remote/calling
 import std/time with Clock
 import std/web/page/server
 
@@ -63,7 +64,7 @@ pub(pkg) fn all_routes(
     Some(folder) => {
       server.pages(app.app(), folder, fn(call) {
         let _ = Requests.next()
-        Notes.receive(call, routes.serving)
+        calling.answer(notes_shared.api(), call, fn(call) routes.serving { Notes.serve(call) })
       })
     }
     None => []
@@ -85,12 +86,12 @@ fn logged[E](
 
   // A call names its operation, and the request-id that the page sent, by which a problem that a
   // person reports is found here.
-  let operation = match remote.operation_of(notes_shared.api(), request) {
+  let operation = match calling.operation_of(notes_shared.api(), request) {
     Some(operation) => " ${operation}"
     None => ""
   }
 
-  let id = match remote.request_id(request) {
+  let id = match calling.request_id(request) {
     Some(id) => " request ${id}"
     None => ""
   }

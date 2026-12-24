@@ -451,6 +451,8 @@ impl RegexOperation {
 pub enum RunOperation {
     /// Calls the request function of a web server, catching a failure and giving a 500 answer.
     HttpCallHandler,
+    /// Calls the function of a server of gRPC that answers a call. A panic ends only that call (PRG-237).
+    GrpcCallHandler,
     /// Runs a function and gives the message of the panic that ends it, if it panics (MOD-30).
     CatchPanic,
     /// Runs a function of a test with `Async`, `Clock`, and `Postgres` of the system (PRG-224).
@@ -459,12 +461,18 @@ pub enum RunOperation {
 
 impl RunOperation {
     /// All of them.
-    pub(super) const ALL: [Self; 3] = [Self::HttpCallHandler, Self::CatchPanic, Self::WithSystem];
+    pub(super) const ALL: [Self; 4] = [
+        Self::HttpCallHandler,
+        Self::GrpcCallHandler,
+        Self::CatchPanic,
+        Self::WithSystem,
+    ];
 
     /// Its name in code.
     pub(super) fn name(self) -> &'static str {
         match self {
             Self::HttpCallHandler => "http_call_handler",
+            Self::GrpcCallHandler => "grpc_call_handler",
             Self::CatchPanic => "catch_panic",
             Self::WithSystem => "with_system",
         }

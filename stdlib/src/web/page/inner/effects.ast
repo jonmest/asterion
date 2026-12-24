@@ -4,8 +4,9 @@
 import std/async with Async
 import std/encoding with Value
 import std/http with Http, HttpError, Request, Response
+import std/net/remote with CallProblem, Versioned
+import std/net/remote/calling with Heard
 import std/random with Random
-import std/remote with CallProblem, Heard, Versioned
 import std/time with Clock
 
 /// Says what is on a page. Such a function runs again for every draw and changes nothing.
@@ -291,7 +292,7 @@ pub(pkg) type Follow = { stream: Listened, apply: fn(Value, Value) -> Option[Val
 /// A stream of changes: the request that opens it, and how what is heard on it is read.
 pub(pkg) type Listened = {
   request: Request,
-  heard: fn(remote.Event) -> Heard[Versioned[Value]],
+  heard: fn(calling.Event) -> Heard[Versioned[Value]],
 }
 
 /// What the page knows of a load: what it asked last, what came, and the versions of the stream.
@@ -308,7 +309,7 @@ pub(pkg) type LoadState = {
 
   /// Why the last load failed.
   problem: Option[CallProblem],
-  versions: remote.Live[Value],
+  versions: calling.Live[Value],
 }
 
 /// Whether the page hears the changes of a stream.

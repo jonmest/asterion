@@ -275,12 +275,12 @@ impl<'context, 'core> Lowering<'context, 'core> {
         LabelId(self.labels)
     }
 
-    /// The label of a Core loop, which is new the first time.
     /// Whether a loop of this function has a label: whether it is in this function.
     pub(crate) fn has_loop(&self, id: LoopId) -> bool {
         self.loops.get(&id.0).is_some()
     }
 
+    /// The label of a Core loop, which is new the first time.
     pub(crate) fn loop_label(&mut self, id: LoopId) -> LabelId {
         if let Some(label) = self.loops.get(&id.0) {
             return *label;
@@ -494,5 +494,5 @@ impl<'context, 'core> Lowering<'context, 'core> {
 }
 
 fn too_many() -> Problem {
-    Problem::NotYet(Feature::LargeObject)
+    Problem::NotYet(Feature::LargeProgram)
 }

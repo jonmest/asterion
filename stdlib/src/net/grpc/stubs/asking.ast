@@ -1,0 +1,143 @@
+/// The calls of a client. `asterion proto` writes the uses of these functions.
+
+import std/async with Async, Channel, Closed, Scope
+import std/core/stream with Stream
+import std/encoding/proto with ProtoMessage
+import std/net/grpc/inner/link as open with Link, Replied
+import std/net/grpc/network with Grpc
+import std/net/grpc/status with Status
+import std/net/grpc/stream as streams with MessageStream
+import std/net/grpc/target with Target
+
+/// Calls a method with one message for one message.
+pub(pkg) fn ask[Q: ProtoMessage, A: ProtoMessage](
+  target: Target,
+  method: String,
+  request: Q,
+) -> A does Grpc, Async, Fail[Status] {
+  ask_with_headers(target, method, request)?.answer
+}
+
+/// The same as `ask`, with what the server said besides the answer.
+pub(pkg) fn ask_with_headers[Q: ProtoMessage, A: ProtoMessage](
+  target: Target,
+  method: String,
+  request: Q,
+) -> Replied[A] does Grpc, Async, Fail[Status] {
+  let link = target.open(method, Some(target.within()))?
+  defer open.stop(link)
+  // If the server takes nothing any more, its answer says why.
+  let _ = open.send(link, request, target.compresses())
+  open.finish(link)
+  open.reply(link, target.most_bytes())?
+}
+
+/// Calls a method with one message for a stream. The call begins at once.
+pub(pkg) fn ask_for_many[Q: ProtoMessage, A: ProtoMessage](
+  target: Target,
+  method: String,
+  request: Q,
+) -> MessageStream[A] does Grpc, Async {
+  let link = match target.open(method, None) {
+    Ok(link) => link
+    Err(status) => return streams.failed(status)
+  }
+  let _ = open.send(link, request, target.compresses())
+  open.finish(link)
+  open.answers(link, target.most_bytes())
+}
+
+/// Why the tasks of `sending` stop: its body has ended with this value.
+pub(pkg) type Ended[T] = { value: T }
+
+/// Runs `body` with a scope for the tasks that send the streams of its calls. When `body` ends, they
+/// stop.
+pub(pkg) fn sending[T, E](
+  body: fn(local Scope[(Fail[Ended[T]], E)]) -> T does (Async, E),
+) -> T does Async, E {
+  let ended: Result[Never, Ended[T]] = async.scope(fn(scope) {
+    Fail.raise(Ended { value: body(scope) })
+  })
+  match ended {
+    Err(ended) => ended.value
+  }
+}
+
+/// Sends the messages of a stream, until the other side wants no more.
+fn send_all[Q: ProtoMessage](
+  link: Link,
+  requests: MessageStream[Q],
+  is_small: Bool,
+) -> Unit does Async, Fail[Status] {
+  for request in requests? {
+    if !open.send(link, request, is_small) { return () }
+  }
+}
+
+/// Sends them in a task of the scope. If making them fails, the call is broken off. What is given back
+/// has the reason then.
+fn send_beside[Q: ProtoMessage, E](
+  scope: local Scope[E],
+  link: Link,
+  requests: MessageStream[Q],
+  is_small: Bool,
+) -> Channel[Status] does Async {
+  let failed: Channel[Status] = scope.channel(1)
+  scope.spawn(fn() {
+    match send_all(link, requests, is_small) {
+      Ok(_) => open.finish(link)
+      Err(status) => {
+        let _: Result[Unit, Closed] = failed.send(status)
+        open.stop(link)
+      }
+    }
+  })
+
+  failed
+}
+
+/// What came on a call, or why its own messages failed, which broke it off.
+fn or_own_failure[T](
+  came: Result[T, Status],
+  failed: Channel[Status],
+) -> T does Async, Fail[Status] {
+  match came {
+    Ok(value) => value
+    Err(status) => {
+      failed.close()
+      Fail.raise(failed.receive().unwrap_or(status))
+    }
+  }
+}
+
+/// Calls a method with a stream for one message.
+pub(pkg) fn send_many[Q: ProtoMessage, A: ProtoMessage, E](
+  scope: local Scope[E],
+  target: Target,
+  method: String,
+  requests: MessageStream[Q],
+) -> A does Grpc, Async, Fail[Status] {
+  let link = target.open(method, None)?
+  // The answer can come before all messages were sent. The next one finds that nobody wants it.
+  defer open.stop(link)
+  let failed = send_beside(scope, link, requests, target.compresses())
+  let replied: Result[Replied[A], Status] = open.reply(link, target.most_bytes())
+  or_own_failure(replied, failed)?.answer
+}
+
+/// Calls a method with a stream for a stream. The call begins at once.
+pub(pkg) fn exchange_many[Q: ProtoMessage, A: ProtoMessage, E](
+  scope: local Scope[E],
+  target: Target,
+  method: String,
+  requests: MessageStream[Q],
+) -> MessageStream[A] does Grpc, Async {
+  let link = match target.open(method, None) {
+    Ok(link) => link
+    Err(status) => return streams.failed(status)
+  }
+  let failed = send_beside(scope, link, requests, target.compresses())
+  let answers: MessageStream[A] = open.answers(link, target.most_bytes())
+  let next = fn(_: Unit) or_own_failure(answers.next(), failed)?.map(fn(answer) (answer, ()))
+  Stream.unfold((), next, fn(_) answers.close()?)
+}

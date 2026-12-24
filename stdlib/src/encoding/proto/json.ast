@@ -1,0 +1,59 @@
+/// Messages as JSON, in the form that `proto3` says, which programs in other languages read. It comes
+/// from what the `.proto` files say, so every message has it.
+
+import std/encoding with DecodeError, Value
+import std/encoding/json
+import std/encoding/proto/coding/file with File, types_of
+import std/encoding/proto/error with ProtoJsonError
+import std/encoding/proto/inner/json_read as reading with Reading
+import std/encoding/proto/inner/json_write as writing
+import std/encoding/proto/message as messages with ProtoMessage
+
+/// The message as JSON: an object whose names are those of the `.proto` file with a capital letter
+/// where a `_` was. What is empty is left out. An `Any` can hold messages of the files that the file
+/// of the message imports, and of `types`.
+/// also: MessageToDict, to_json
+pub(pkg) fn to_value[T: ProtoMessage](
+  message: T,
+  types: Array[File] = [],
+) -> Value does Fail[ProtoJsonError] {
+  writing.message(
+    types_of([T.file()].concat(types)),
+    T.full_name(),
+    message.to_fields(),
+    0,
+  )?
+}
+
+/// `to_value` as text, on one line, or with `indent` spaces before each level.
+/// also: MessageToJson, protojson, to_json
+pub(pkg) fn encode_json[T: ProtoMessage](
+  message: T,
+  indent: usize = 0,
+  types: Array[File] = [],
+) -> String does Fail[ProtoJsonError] {
+  json.encode(to_value(message, types: types)?, indent: indent)
+}
+
+/// The message in JSON. Fields can have the names of the `.proto` file as well. A name that the
+/// message does not have is a mistake, unless `ignore_unknown` leaves it out, as for the answer of a
+/// service that may be newer than the program.
+/// also: ParseDict, from_json
+pub(pkg) fn from_value[T: ProtoMessage](
+  value: Value,
+  ignore_unknown: Bool = false,
+  types: Array[File] = [],
+) -> T does Fail[DecodeError] {
+  let reading = Reading { types: types_of([T.file()].concat(types)), ignore_unknown }
+  messages.of_fields(reading.message(T.full_name(), value, 0)?, 0)?
+}
+
+/// `from_value` of a text.
+/// also: ignoringUnknownFields, DiscardUnknown, from_json
+pub(pkg) fn decode_json[T: ProtoMessage](
+  text: local String,
+  ignore_unknown: Bool = false,
+  types: Array[File] = [],
+) -> T does Fail[DecodeError] {
+  from_value(json.parse(text)?, ignore_unknown: ignore_unknown, types: types)?
+}

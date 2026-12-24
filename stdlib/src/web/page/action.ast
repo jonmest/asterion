@@ -1,7 +1,7 @@
 /// What the code of an event does besides changing states.
 
 import std/http with HttpError, Request, Response
-import std/remote with Problem
+import std/net/remote with Problem
 import std/web/page/inner/effects with Acting, Action, ChosenFile, Drawing, Run, View, wish
 
 /// What `deriving (Remote)` writes as `exchange` for an API, such as `Notes.exchange`: it makes a

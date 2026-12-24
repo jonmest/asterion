@@ -332,11 +332,18 @@ fn is_profiled(core: &CoreProgram, standard: &UnorderedSet<FileId>) -> bool {
 }
 
 /// What a panic can end besides the program, as far as the lowering cares: the request of a web
-/// server, if the program answers some. A test is left as every test is.
+/// server or a call of gRPC, if the program answers some. A test is left as every test is.
 fn panics(core: &CoreProgram) -> Panics {
     let calls = |expression: &Expr| {
-        let function = BuiltIn::Run(RunOperation::HttpCallHandler);
-        matches!(expression, Expr::BuiltIn { function: called, .. } if *called == function)
+        matches!(
+            expression,
+            Expr::BuiltIn {
+                function: BuiltIn::Run(
+                    RunOperation::HttpCallHandler | RunOperation::GrpcCallHandler
+                ),
+                ..
+            }
+        )
     };
     let mut bodies = core.functions.iter().map(|function| &function.body);
     let answers = bodies.any(|body| {
@@ -435,5 +442,5 @@ impl Layout<'_> {
 
 /// The error for a program that has more of something than fits.
 pub(crate) fn too_large() -> Problem {
-    Problem::NotYet(Feature::LargeObject)
+    Problem::NotYet(Feature::LargeProgram)
 }

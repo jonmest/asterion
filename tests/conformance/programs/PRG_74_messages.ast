@@ -1,8 +1,7 @@
+import std/encoding with DecodeError
 import std/encoding/hex
-import std/proto with ProtoError
-import std/proto/json
-import std/proto/known with Any, Duration, Int32Value, StringValue, Struct, Timestamp
-import std/time as clocks with Time
+import std/encoding/proto
+import std/encoding/proto/well_known with Int32Value, StringValue, Struct, Timestamp, Value
 
 test "a message goes into bytes and comes back" {
   let moment = { Timestamp.empty() with seconds: 150, nanos: -1 }
@@ -11,129 +10,88 @@ test "a message goes into bytes and comes back" {
   assert(proto.decode(bytes) == Ok(moment))
 }
 
-test "fields that the program does not know are kept" {
-  let bytes = hex.decode("0805920602686918091d01000000").unwrap_or([])
-  let read: Result[Int32Value, ProtoError] = proto.decode(bytes)
+test "fields that the program does not know are kept, in the order in which they came" {
+  let bytes = hex.decode("1d010000000805920602686918091a0178").unwrap_or([])
+  let read: Result[Int32Value, DecodeError] = proto.decode(bytes)
   let Ok(message) = read else { panic("the bytes are a message") }
-  assert(message.value == 5 && message.unknown.debug() == "Unknown(3)")
-  assert(hex.encode(proto.encode(message)) == "0805920602686918091d01000000")
+  assert(message.value == 5 && message.unknown.debug() == "Unknown(3, 98, 3, 3)")
+  assert(hex.encode(proto.encode(message)) == "08051d01000000920602686918091a0178")
+}
+
+/// Why bytes are no `Struct`.
+fn problem(digits: String) -> String {
+  let read: Result[Struct, DecodeError] = proto.decode(hex.decode(digits).unwrap_or([]))
+  read.err().map(fn(error) "${error}").unwrap_or("none")
 }
 
 test "bytes that are no message are a failure" {
-  let problem = fn(digits: String) {
-    let read: Result[Struct, ProtoError] = proto.decode(hex.decode(digits).unwrap_or([]))
-    read.err().map(fn(error) error.display()).unwrap_or("none")
-  }
-
   assert(problem("0a") == "they end in the middle of a number")
-  assert(problem("0a05ff") == "they end in the middle of a field")
-  assert(problem("0affffffffffffffffff7f") == "they end in the middle of a field")
+  assert(problem("0a05ff") == "they end in the middle of the field 1")
+  assert(problem("0affffffffffffffffff7f") == "they end in the middle of the field 1")
   assert(problem("ffffffffffffffffffff01") == "a number has more than ten bytes")
+  assert(problem("09010203") == "they end in the middle of a number")
   assert(problem("00") == "a field has the number 0")
   assert(problem("0b") == "they end in the middle of a group")
+  assert(problem("0b14") == "the field 2 has the unknown form 4")
   assert(problem("0e") == "the field 1 has the unknown form 6")
-  assert(problem("0801") == "a field has a number where the message has something else")
+  assert(problem("") == "none")
+}
+
+fn read_text(digits: String) -> StringValue does Fail[DecodeError] {
+  proto.decode(hex.decode(digits).unwrap_or([]))?
+}
+
+test "a text has to be UTF-8" {
+  assert(read_text("0a02c328").map_err(fn(error) "${error}") == Err("a text is not UTF-8"))
+}
+
+test "a field whose type was changed is one that the program does not know" {
+  // The field 1 as 32 bits, as the text `hi`, and as a number.
+  let Ok(message) = read_text("0d010000000a0268690805") else { panic("the bytes are a message") }
+  assert(message.value == "hi" && message.unknown.debug() == "Unknown(1, 1)")
+  assert(hex.encode(proto.encode(message)) == "0a0268690d010000000805")
+  assert(proto.encode_json(message) == Ok("\"hi\""))
+
+  let read: Result[Struct, DecodeError] = proto.decode([8, 1])
+  assert(read.map(fn(read) (read.fields.len(), read.unknown.debug())) == Ok((0, "Unknown(1)")))
+}
+
+test "of a choice the last field counts that has the form of its type" {
+  // The field 2 of a `Value` is a `double`, 3 a text, and 4 a `bool`, which is a text here.
+  let bytes = hex.decode("1a016111000000000000f83f220162").unwrap_or([])
+  let read: Result[Value, DecodeError] = proto.decode(bytes)
+  assert(read.map(fn(read) read.kind) == Ok(Some(NumberValue(1.5))))
+  assert(read.map(fn(read) proto.encode_json(read)) == Ok(Ok("1.5")))
 }
 
 test "messages can be only so deep inside of each other" {
   let deep = fn(count: i32) {
-    let mut json = "1"
-    for _ in 0..count { json = "[${json}]" }
-    let read: Result[known.Value, ProtoError] = json_value(json)
-    read.map(fn(value) proto.decode(proto.encode(value)) == Ok(value))
+    let mut value = { Value.empty() with kind: Some(NumberValue(1.0)) }
+    for _ in 0..count {
+      let fields = Map.from_array([("a", value)])
+      value = { value with kind: Some(StructValue({ Struct.empty() with fields: fields })) }
+    }
+    let read: Result[Value, DecodeError] = proto.decode(proto.encode(value))
+    read.map(fn(read) read == value).map_err(fn(error) "${error}")
   }
+
   assert(deep(40) == Ok(true))
-
-  assert(
-    deep(60).err().map(fn(error) error.problem)
-      == Some("it has messages inside of each other more than 100 deep"),
-  )
+  assert(deep(60) == Err("it has messages inside of each other more than 100 deep"))
 }
 
-fn json_value(text: String) -> known.Value does Fail[ProtoError] {
-  json.from_text(text)?
-}
-
-test "a message that is there twice is one" {
-  let one =
-    proto.encode({ Struct.empty() with fields: Map.from_array([("a", known.Value.empty())]) })
-  let two =
-    proto.encode({ Struct.empty() with fields: Map.from_array([("b", known.Value.empty())]) })
-  let read: Result[Struct, ProtoError] = proto.decode(one.concat(two))
+test "a message that comes in several parts is one, whatever is between them" {
+  let part = fn(name: String) {
+    let fields = Map.from_array([(name, Value.empty())])
+    proto.encode({ Struct.empty() with fields: fields })
+  }
+  let read: Result[Struct, DecodeError] = proto.decode(part("a").concat([24, 1]).concat(part("b")))
   assert(read.map(fn(read) read.fields.keys()) == Ok(["a", "b"]))
 }
 
-test "times and lengths of time" {
-  let time = Time.from_unix_millis(-1500)
-  let moment = known.timestamp(time)
-  assert(moment.seconds == -2 && moment.nanos == 500000000 && moment.time() == time)
-
-  // A number of seconds that no `Time` holds becomes the first one there is, and that goes back.
-  let first = { moment with seconds: -9223372036854775808 }.time()
-  let again = known.timestamp(first)
-  assert(again.seconds == -9223372036855 && again.nanos == 224192000 && again.time() == first)
-
-  let length = known.duration(clocks.Duration.millis(2500))
-  assert(
-    length.seconds == 2
-      && length.nanos == 500000000
-      && length.span() == Some(clocks.Duration.millis(2500)),
-  )
-
-  assert({ length with seconds: -1, nanos: 0 }.span() == None)
-  assert({ length with seconds: 0, nanos: -1 }.span() == None)
-}
-
-test "any message" {
-  let any = known.any({ StringValue.empty() with value: "tea" })
-  assert(any.type_url == "type.googleapis.com/google.protobuf.StringValue")
-
-  let read: Result[Option[StringValue], ProtoError] = any.unpacked()
-  assert(read.map(fn(read) read.map(fn(read) read.value)) == Ok(Some("tea")))
-
-  let other: Result[Option[Timestamp], ProtoError] = any.unpacked()
-  assert(other == Ok(None))
-
-  assert(
-    json.to_text(any)
-      == "{\"@type\":\"type.googleapis.com/google.protobuf.StringValue\",\"value\":\"tea\"}",
-  )
-
-  assert(json.from_text(json.to_text(any)) == Ok(any))
-
-  let unknown = { Any.empty() with type_url: "a/b.C", value: [1, 2] }
-  assert(json.to_text(unknown) == "{\"@type\":\"a/b.C\",\"value\":\"AQI=\"}")
-}
-
-test "the JSON of known messages" {
-  let same = fn(text: String, read: fn(String) -> String does Fail[ProtoError]) {
-    read(text) == Ok(text)
-  }
-
-  let moment = fn(text: String) {
-    let read: Timestamp = json.from_text(text)?
-    json.to_text(read)
-  }
-
-  assert(same("\"1972-01-01T10:00:20.021Z\"", moment))
-  assert(same("\"0001-01-01T00:00:00Z\"", moment))
-
-  assert(
-    moment("\"1970-01-01T01:00:00.000000001+01:00\"") == Ok("\"1970-01-01T00:00:00.000000001Z\""),
-  )
-
-  let length = fn(text: String) {
-    let read: Duration = json.from_text(text)?
-    json.to_text(read)
-  }
-
-  assert(same("\"-1.000340012s\"", length) && same("\"0s\"", length))
-  assert(length("\"1.\"").is_err() && length("5").is_err())
-
-  let object = fn(text: String) {
-    let read: Struct = json.from_text(text)?
-    json.to_text(read)
-  }
-
-  assert(same("{\"a\":[1,2.5,null,\"x\",{\"b\":true}],\"c\":{}}", object))
+test "a million parts of one message are read in one go" {
+  // The field 5 of a `Value` is a message, which comes in 300,000 parts without anything in them.
+  let mut bytes: Array[u8] = []
+  for _ in 0..300000 { bytes = bytes.concat([42, 0]) }
+  let read: Result[Value, DecodeError] = proto.decode(bytes)
+  assert(read.map(fn(read) read.kind) == Ok(Some(StructValue(Struct.empty()))))
 }

@@ -308,7 +308,7 @@ The runtime library is the Cargo workspace in `compiler/runtime/`: the start pro
 | Crate | What it holds | What it may use | `unsafe` blocks |
 |---|---|---|---|
 | `asterion-runtime` | The start program `asterion-start`: loading the program image, the table of runtime functions, the functions that compiled code calls, the thread that waits for the request to stop the program, the test runner, and the note of what tests reach | `asterion-abi`, the crates below, `libc` | 29 |
-| `asterion-runtime-grpc` | Calls of gRPC on `h2`: servers, connections of the client that calls share, messages in both directions, time limits, and the status at the end | `asterion-runtime-http`, `asterion-runtime-io`, `asterion-runtime-objects`, `asterion-runtime-panics`, `asterion-runtime-tasks`, `asterion-runtime-values`, `bytes`, `h2`, `http`, `tokio` | 0 |
+| `asterion-runtime-grpc` | Calls of gRPC on `h2`: servers, connections of the client that calls share, messages in both directions, time limits, and the status at the end | `asterion-runtime-fibers`, `asterion-runtime-http`, `asterion-runtime-io`, `asterion-runtime-objects`, `asterion-runtime-panics`, `asterion-runtime-tasks`, `asterion-runtime-values`, `bytes`, `h2`, `http`, `tokio` | 0 |
 | `asterion-runtime-http` | Web servers and the client on hyper: requests that arrive, answers whole or in parts, bodies read and written in parts, and the bytes that a reader of a stream gave back | `asterion-abi`, `asterion-runtime-objects`, `asterion-runtime-values`, `asterion-runtime-fibers`, `asterion-runtime-panics`, `asterion-runtime-tasks`, `asterion-runtime-io`, `http-body-util`, `hyper`, `libc`, `tokio` | 4 |
 | `asterion-runtime-inspect` | Looking into a running program: the text about what every task does, profiles in the format of pprof, and numbers of the runtime library | `asterion-abi`, `asterion-runtime-objects`, `asterion-runtime-values`, `asterion-runtime-fibers`, `asterion-runtime-panics`, `asterion-runtime-tasks`, `asterion-runtime-io`, `flate2`, `tokio` | 0 (`#![forbid(unsafe_code)]`) |
 | `asterion-runtime-postgres` | The client of Postgres on `postgres-protocol`: addresses, the login, the pool of connections, statements and their answers, rows in parts, many rows, notifications, and migrations | `asterion-runtime-database`, `asterion-runtime-objects`, `asterion-runtime-panics`, `asterion-runtime-values`, `asterion-runtime-io`, `bytes`, `fallible-iterator`, `postgres-protocol`, `ring`, `rustls`, `socket2`, `tokio`, `tokio-rustls` |
@@ -378,7 +378,8 @@ The `Feature` enum in `compiler/crates/asterion-mir-lower/src/problem.rs` lists 
 | A `handle` around calls whose effects have a row variable (listed in the enum) | `\`handle\` around calls whose effects have a row variable` |
 | Effects whose type depends on a type parameter | `effects whose type depends on a type parameter` |
 | Types that implementations choose | `types that implementations choose` |
-| Values with more than 64 fields | `values with more than 64 fields` |
+| More than 64 type parameters in the same code | `code with more than 64 type parameters` |
+| Billions of functions, fields, or other parts | `programs with billions of parts` |
 | Closures that use variables that can change | `closures that use variables that can change` |
 | Traits that other traits require | `traits that other traits require` |
 | Foreign code | `foreign code` |

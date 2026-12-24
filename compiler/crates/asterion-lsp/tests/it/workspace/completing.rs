@@ -16,7 +16,7 @@ fn labels(items: &[Value]) -> Vec<&str> {
 }
 
 const REMOTE: &str = "\
-import std/remote with Api
+import std/net/remote with Api
 
 pub effect Notes {
   fn count() -> i32

@@ -1,0 +1,84 @@
+/// The calls of a server. `asterion proto` writes the uses of these functions.
+
+import std/async with Async
+import std/encoding/proto with ProtoMessage
+import std/net/grpc/inner/link as open
+import std/net/grpc/service as services with Answered, Call
+import std/net/grpc/status with Status
+import std/net/grpc/stream with MessageStream
+import std/time with duration
+
+/// Runs `body`, and ends the call as it ended.
+fn ending[E](
+  call: Call,
+  body: fn() -> Unit does (Async, Fail[Status], E),
+) -> Answered does Async, E {
+  let status = body().err()
+  open.end(call.link(), status)
+  services.answered(status)
+}
+
+/// The only message of the caller, which has to come in time.
+fn request_of[Q: ProtoMessage](call: Call) -> Q does Async, Fail[Status] {
+  match async.timeout(duration"30s", fn() open.only(call.link(), call.most_bytes())?)? {
+    Some(request) => request
+    None => Fail.raise(Status.new(DeadlineExceeded, "the message did not come in time"))
+  }
+}
+
+fn send_one[A: ProtoMessage](call: Call, answer: A) -> Unit does Async {
+  let _ = open.send(call.link(), answer, call.is_small())
+}
+
+/// Sends the messages of an answer as the caller takes them.
+fn send_answers[A: ProtoMessage](
+  call: Call,
+  answers: MessageStream[A],
+) -> Unit does Async, Fail[Status] {
+  for answer in answers? {
+    if !open.send(call.link(), answer, call.is_small()) { return () }
+  }
+}
+
+fn requests[Q: ProtoMessage](call: Call) -> MessageStream[Q] {
+  open.requests(call.link(), call.most_bytes())
+}
+
+/// Answers a call with one message for one message.
+pub(pkg) fn answer[Q: ProtoMessage, A: ProtoMessage, E](
+  call: Call,
+  code: fn(Q) -> A does (Fail[Status], E),
+) -> Answered does Async, E {
+  ending(call, fn() send_one(call, code(request_of(call)?)?))
+}
+
+/// Answers a call with one message with a stream.
+pub(pkg) fn answer_with_many[Q: ProtoMessage, A: ProtoMessage, E](
+  call: Call,
+  code: fn(Q) -> MessageStream[A] does E,
+) -> Answered does Async, E {
+  ending(call, fn() send_answers(call, code(request_of(call)?))?)
+}
+
+/// Answers a call with a stream with one message.
+pub(pkg) fn answer_many[Q: ProtoMessage, A: ProtoMessage, E](
+  call: Call,
+  code: fn(MessageStream[Q]) -> A does (Fail[Status], E),
+) -> Answered does Async, E {
+  ending(call, fn() send_one(call, code(requests(call))?))
+}
+
+/// Answers a call with a stream with a stream.
+pub(pkg) fn answer_many_with_many[Q: ProtoMessage, A: ProtoMessage, E](
+  call: Call,
+  code: fn(MessageStream[Q]) -> MessageStream[A] does E,
+) -> Answered does Async, E {
+  ending(call, fn() send_answers(call, code(requests(call)))?)
+}
+
+/// Answers a call of a method that the service does not have.
+pub(pkg) fn answer_unknown(call: Call) -> Answered does Async {
+  ending(call, fn() {
+    Fail.raise(Status.new(Unimplemented, "the service has no method `${call.method()}`"))
+  })
+}

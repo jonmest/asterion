@@ -2,7 +2,7 @@
 
 import std/encoding with Decode, Encode, Mistake, Shape
 import std/http/fields
-import std/remote with Problem
+import std/net/remote with CallProblem, Problem
 import std/web/page/controls
 import std/web/page/inner/effects with Acting, Action, Drawing, Reading, Remembered, View, wish
 import std/web/page/state with State
@@ -275,7 +275,7 @@ fn show[T](draft: Draft[T], reasons: Array[(String, String)]) -> Unit does Actio
 ///
 /// ```ml
 /// import std/web/page with Draft, Run, View, ask, draft, field, form, submit
-/// import std/remote with Api
+/// import std/net/remote with Api
 ///
 /// type Name = { name: String } deriving (Codec, Debug, Eq)
 ///
@@ -311,29 +311,33 @@ pub fn send[T: Decode, R, X: Display](
   }
 }
 
-/// Shows why a call with the record failed: beside the field, if the service refused one, and
-/// otherwise below the form.
+/// Shows why a call with the record failed: beside each field that the service refused, and the rest
+/// below the form.
 pub fn refuse[T, X: Display](draft: Draft[T], problem: Problem[X]) -> Unit does Action {
+  let mistakes = match problem {
+    OnTheWay(Invalid(mistakes)) => mistakes
+    _ => []
+  }
+  let reasons =
+    mistakes.filter_map(fn(mistake) field_of(draft, mistake).map(fn(name) (name, mistake.problem)))
+  let others = mistakes.filter(fn(mistake) field_of(draft, mistake).is_none())
+
+  if reasons.is_empty() {
+    change(draft, fn(old) { old with reasons: [], other: Some("${problem}") })
+  } else if others.is_empty() {
+    show(draft, reasons)
+  } else {
+    show(draft, reasons.push(("", "${CallProblem.Invalid(others)}")))
+  }
+}
+
+/// The field of the draft that a refused value belongs to.
+fn field_of[T](draft: Draft[T], mistake: local Mistake) -> Option[String] {
   let is_field = fn(name: String) draft.shape.any(fn(field) field.0 == name)
-  let field = match problem {
-    // The first name is that of the parameter of the operation, or that of the field if the call
-    // passed the fields one by one.
-    OnTheWay(Invalid { at, reason }) => {
-      at
-        .skip(1)
-        .first()
-        .filter(is_field)
-        .or(at.first().filter(is_field))
-        .map(fn(name) (name, reason))
-    }
-
-    _ => None
-  }
-
-  match field {
-    Some(reason) => show(draft, [reason])
-    None => change(draft, fn(old) { old with reasons: [], other: Some("${problem}") })
-  }
+  // The first name is that of the parameter of the operation, or that of the field if the call passed
+  // the fields one by one.
+  let first = mistake.path.first().filter(is_field)
+  mistake.path.skip(1).first().filter(is_field).or(first)
 }
 
 /// Makes the fields what they were at first, and takes all reasons away.

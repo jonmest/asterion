@@ -1,4 +1,4 @@
-//! Streams of `std/remote` over a real connection: a service sends values over time as the events
+//! Streams of `std/net/remote` over a real connection: a service sends values over time as the events
 //! of one long response, and a caller reads them with the `fetch` of the platform, in parts.
 
 use super::basics;
@@ -8,7 +8,8 @@ import std/time with Duration
 import std/console with Console
 import std/http with Http, HttpError, HttpParts, HttpServer, Request, Response
 import std/http/route
-import std/remote with Api, CallProblem, Feed
+import std/net/remote with Api, CallProblem, Feed
+import std/net/remote/calling
 
 type Change = { title: String } deriving (Eq, Debug, Codec)
 
@@ -28,7 +29,7 @@ fn serving[T, E](news: Publisher[Change], body: fn() -> T does (Notes, E)) -> T 
 
 fn answer(news: Publisher[Change], request: Request) -> Response does Http, HttpParts, Async {
   let serve = fn(call) serving(news) { Notes.serve(call) }
-  match remote.answer_in_parts(api(), request, serve) {
+  match calling.answer_in_parts(api(), request, serve) {
     Some(response) => response
     None => http.response(404, "not found")
   }
@@ -36,7 +37,7 @@ fn answer(news: Publisher[Change], request: Request) -> Response does Http, Http
 
 /// Opens the stream, adds two notes, and reads their changes as they come.
 fn read(address: String) -> Array[String] does Http, Async, Fail[CallProblem] {
-  Notes.through(fn(call) remote.send(api(), address, call)?) {
+  Notes.through(fn(call) calling.send(api(), address, call)?) {
     let changes = Notes.changes()
     Notes.add("tea")
     Notes.add("cake")

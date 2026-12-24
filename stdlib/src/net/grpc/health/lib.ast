@@ -1,0 +1,19 @@
+/// Whether the services of a server work, for whoever starts it or sends calls to it, such as
+/// Kubernetes or a proxy: the service `grpc.health.v1.Health`.
+///
+/// ```ml
+/// import std/async with Async
+/// import std/net/grpc with Target
+/// import std/net/grpc/health
+///
+/// fn main() {
+///   // The list has the services of the program, such as `orders.orders_service(taking_orders)`.
+///   grpc.serve("0.0.0.0:50051", health.with_health([]))?
+/// }
+///
+/// fn is_there(address: String) -> Bool does grpc.Grpc, Async {
+///   health.is_serving(Target.new("http://${address}")).unwrap_or(false)
+/// }
+/// ```
+
+pub import std/net/grpc/health/service with is_serving, with_health

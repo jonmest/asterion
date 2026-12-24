@@ -6457,6 +6457,529 @@ fn decode_stream[T: Decode, E](
 fn encode_stream[T: Encode, E](values: Stream[T, E]) -> Stream[Array[u8], E]
 ```
 
+## `std/encoding/proto`
+Protocol Buffers: messages of `.proto` files as records of the program, as the bytes that programs
+in other languages read, and as JSON. `asterion proto` writes a module for each `.proto` file.
+
+```ml
+import std/encoding/proto
+import std/encoding/proto/well_known with FieldMask
+
+fn main() {
+  let mask = { FieldMask.empty() with paths: ["customer.name", "unit_price"] }
+  let bytes = proto.encode(mask)
+  let same: FieldMask = proto.decode(bytes)?
+  print_line("${bytes.len()} bytes, ${proto.encode_json(same)?}")   // 27 bytes, "customer.name,unitPrice"
+}
+```
+
+### Messages
+
+- `Unknown`, an opaque type. The fields of a message that the program does not know, because it was built with an older `.proto` file than whoever sent the message. They are written again with the others. Traits: `Eq`, `Debug`.
+
+```ml
+/// An `enum` of a `.proto` file. `asterion proto` writes the implementation.
+pub trait Enumeration {
+  fn number(self) -> i32
+
+  /// The value with this number, or `Other(number)`.
+  fn from_number(number: i32) -> Self
+}
+
+/// A message of a `.proto` file. `asterion proto` writes the implementation.
+pub trait ProtoMessage {
+  /// Its whole name, such as `shop.v1.Order`.
+  fn full_name() -> String
+
+  /// The `.proto` file that has it.
+  fn file() -> File
+
+  /// The message without anything in it: zeros, empty texts, and `None`. So
+  /// `{ Order.empty() with id: 7 }` still compiles when the message gets another field.
+  fn empty() -> Self
+
+  fn to_fields(self) -> Array[Field]
+  fn from_fields(read: Fields) -> Self does Fail[DecodeError]
+}
+```
+
+```ml
+/// The message in bytes. What the program does not know stays in its field `unknown`.
+///
+/// Also known as `unmarshal`, `parse`, `from_bytes`.
+fn decode[T: ProtoMessage](bytes: local Array[u8]) -> T does Fail[DecodeError]
+
+/// The bytes of a message.
+///
+/// Also known as `marshal`, `serialize`, `to_bytes`.
+fn encode[T: ProtoMessage](message: T) -> Array[u8]
+
+/// No unknown fields, for a message that is written with all of its fields.
+fn no_unknown() -> Unknown
+```
+
+### JSON
+
+```ml
+/// Why a message has no JSON: a time after the year 9999, a name in a `FieldMask` that would not come
+/// back, `NaN` in a `Value`, or an `Any` with a message whose type is not known. Its bytes always
+/// can be written.
+pub type ProtoJsonError = {
+  /// Where the value is, as in a `Mistake`, such as `["orders", "3", "placedAt"]`.
+  path: Array[String],
+  problem: String,
+} deriving (Eq, Debug)
+// Traits: Eq, Display, Debug, CanRetry
+```
+
+```ml
+/// `from_value` of a text.
+///
+/// Also known as `ignoringUnknownFields`, `DiscardUnknown`, `from_json`.
+fn decode_json[T: ProtoMessage](
+  text: local String,
+  ignore_unknown: Bool = false,
+  types: Array[File] = [],
+) -> T does Fail[DecodeError]
+
+/// `to_value` as text, on one line, or with `indent` spaces before each level.
+///
+/// Also known as `MessageToJson`, `protojson`, `to_json`.
+fn encode_json[T: ProtoMessage](
+  message: T,
+  indent: usize = 0,
+  types: Array[File] = [],
+) -> String does Fail[ProtoJsonError]
+
+/// The message in JSON. Fields can have the names of the `.proto` file as well. A name that the
+/// message does not have is a mistake, unless `ignore_unknown` leaves it out, as for the answer of a
+/// service that may be newer than the program.
+///
+/// Also known as `ParseDict`, `from_json`.
+fn from_value[T: ProtoMessage](
+  value: Value,
+  ignore_unknown: Bool = false,
+  types: Array[File] = [],
+) -> T does Fail[DecodeError]
+
+/// The message as JSON: an object whose names are those of the `.proto` file with a capital letter
+/// where a `_` was. What is empty is left out. An `Any` can hold messages of the files that the file
+/// of the message imports, and of `types`.
+///
+/// Also known as `MessageToDict`, `to_json`.
+fn to_value[T: ProtoMessage](
+  message: T,
+  types: Array[File] = [],
+) -> Value does Fail[ProtoJsonError]
+```
+
+## `std/encoding/proto/coding`
+What the code that `asterion proto` writes calls: how each type of a `.proto` file goes into the
+fields of a message and comes back, and what the file says. Programs use `std/encoding/proto`.
+
+```ml
+import std/encoding/proto
+import std/encoding/proto/well_known with StringValue
+
+fn main() {
+  let name = { StringValue.empty() with value: "Ada" }
+  print_line("${name.to_fields().len()} field in ${StringValue.file().path()}")
+  print_line(proto.encode(name).debug())   // [10, 3, 65, 100, 97]
+}
+```
+
+### The fields of a message
+
+- `Fields`, an opaque type. The fields in the bytes of a message, which `from_fields` reads.
+
+```ml
+/// A field of a message in its bytes.
+pub type Field = { number: u32, value: Wire } deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// The value of a field in the form that it has in the bytes.
+pub type Wire =
+  /// A whole number with seven bits in each byte.
+  | Varint(u64)
+  | Fixed64(u64)
+  | Fixed32(u32)
+  /// A text, bytes, a message, or packed numbers.
+  | Bytes(Array[u8])
+  /// A message in the old form of `proto2`.
+  | Group(Array[Field])
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+```
+
+### The types of fields
+
+- `Kind[T]`, an opaque type. How the values of a type go into a field and come back. Each type of a `.proto` file has one, such as `coding.sint32`.
+- `bool: Kind[Bool]`, a value. 
+- `bytes: Kind[Array[u8]]`, a value. 
+- `double: Kind[f64]`, a value. 
+- `fixed32: Kind[u32]`, a value. 
+- `fixed64: Kind[u64]`, a value. 
+- `float: Kind[f32]`, a value. 
+- `int32: Kind[i32]`, a value. 
+- `int64: Kind[i64]`, a value. 
+- `sfixed32: Kind[i32]`, a value. 
+- `sfixed64: Kind[i64]`, a value. 
+- `sint32: Kind[i32]`, a value. 
+- `sint64: Kind[i64]`, a value. 
+- `string: Kind[String]`, a value. 
+- `uint32: Kind[u32]`, a value. 
+- `uint64: Kind[u64]`, a value. 
+
+```ml
+/// The kind of an `enum`.
+fn enumeration[T: Enumeration]() -> Kind[T]
+
+/// The kind of a message in the old form of `proto2` that is called a group.
+fn group[T: ProtoMessage]() -> Kind[T]
+
+/// The kind of a message.
+fn message[T: ProtoMessage]() -> Kind[T]
+```
+
+### Writing
+
+```ml
+/// A field that is always written, such as the one of a `oneof` that a message has.
+fn always[T](number: u32, kind: Kind[T], value: T) -> Array[Field]
+
+/// All fields of a message, from those of each field, and the unknown ones at the end.
+fn fields(known: Array[Array[Field]], unknown: Unknown) -> Array[Field]
+
+/// A `map` field.
+fn map[K, V](
+  number: u32,
+  key: Kind[K],
+  value: Kind[V],
+  entries: Map[K, V],
+) -> Array[Field]
+
+/// A field that is left out when it has the value that it has without being there.
+fn one[T](number: u32, kind: Kind[T], value: T) -> Array[Field]
+
+/// A field that says whether it is there.
+fn optional[T](number: u32, kind: Kind[T], value: Option[T]) -> Array[Field]
+
+/// A `repeated` field of numbers, all together.
+fn packed[T](number: u32, kind: Kind[T], values: Array[T]) -> Array[Field]
+
+/// A `repeated` field, each value for itself.
+fn repeated[T](number: u32, kind: Kind[T], values: Array[T]) -> Array[Field]
+```
+
+### Reading
+
+```ml
+/// The entries of a `map` field.
+fn read_map[K: Ord, V](
+  fields: Fields,
+  number: u32,
+  key: Kind[K],
+  value: Kind[V],
+) -> Map[K, V] does Fail[DecodeError]
+
+/// The field `number`, or what it is without being there.
+fn read_one[T](fields: Fields, number: u32, kind: Kind[T]) -> T does Fail[DecodeError]
+
+/// The field `number`, if it is there. If it is there several times, the last one counts, and
+/// messages become one, as the rules of Protocol Buffers say.
+fn read_optional[T](
+  fields: Fields,
+  number: u32,
+  kind: Kind[T],
+) -> Option[T] does Fail[DecodeError]
+
+/// The values of a `repeated` field, together or each for itself.
+fn read_repeated[T](
+  fields: Fields,
+  number: u32,
+  kind: Kind[T],
+) -> Array[T] does Fail[DecodeError]
+
+/// The field `number`, which has to be there.
+fn read_required[T](
+  fields: Fields,
+  number: u32,
+  kind: Kind[T],
+) -> T does Fail[DecodeError]
+
+/// The fields that the message does not have.
+fn read_unknown(fields: Fields) -> Unknown
+
+/// Which of the fields of a `oneof` is there: the last one, or 0 for none.
+fn read_which(fields: Fields, numbers: Array[u32]) -> u32
+```
+
+### Files
+
+- `File`, an opaque type. A `.proto` file. Traits: `Debug`.
+
+```ml
+/// Reads the description of a file: a `FileDescriptorProto` in base64. It panics if the text is
+/// something else, because only `asterion proto` writes it.
+fn file(description: String, imports: Array[File]) -> File
+```
+
+### Functions of `File`
+
+```ml
+/// The path of the file, such as `shop/v1/orders.proto`.
+fn path(file: local File) -> String
+
+/// The description of the file: a `FileDescriptorProto`.
+fn description(file: local File) -> Array[u8]
+
+/// The files that this one imports.
+fn imports(file: local File) -> Array[File]
+
+/// The whole names of the services in the file.
+fn services(file: local File) -> Array[String]
+
+/// Whether the file itself has a message, an `enum`, or a service with this whole name, or a part
+/// of one, such as a method of a service.
+fn declares(file: local File, name: local String) -> Bool
+```
+
+## `std/encoding/proto/well_known`
+The messages of `google/protobuf` that `.proto` files import: moments, lengths of time, any
+message, JSON, and plain values that can be missing.
+
+```ml
+import std/time with Clock, Duration
+import std/encoding/proto/well_known with Timestamp
+
+fn main() {
+  let now = Timestamp.from_time(Clock.now())
+  let any = now.to_any()
+  let same: Option[Timestamp] = any.from_any()?
+  assert(same == Some(now) && any.type_name() == "google.protobuf.Timestamp")
+
+  let long = well_known.from_duration(Duration.seconds(90))
+  assert(long.to_duration() == Some(Duration.seconds(90)))
+}
+```
+
+### Messages
+
+- `any_file: coding.File`, a value. What `google/protobuf/any.proto` says, for JSON and for tools.
+- `duration_file: coding.File`, a value. What `google/protobuf/duration.proto` says, for JSON and for tools.
+- `empty_file: coding.File`, a value. What `google/protobuf/empty.proto` says, for JSON and for tools.
+- `field_mask_file: coding.File`, a value. What `google/protobuf/field_mask.proto` says, for JSON and for tools.
+- `struct_file: coding.File`, a value. What `google/protobuf/struct.proto` says, for JSON and for tools.
+- `timestamp_file: coding.File`, a value. What `google/protobuf/timestamp.proto` says, for JSON and for tools.
+
+```ml
+/// Any message, with the name of its type. `message.to_any()` makes one, and `any.from_any()` reads it.
+pub type Any = {
+  /// The name of the type after the last `/`, such as `type.googleapis.com/shop.v1.Order`.
+  type_url: String,
+  /// The bytes of the message.
+  value: Array[u8],
+  /// The fields that the program does not know.
+  unknown: proto.Unknown,
+} deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// A length of time, also one below zero. `to_duration` makes one of `std/time` of it, and `well_known.from_duration` goes back.
+pub type Duration = {
+  seconds: i64,
+  /// The billionths of a second, with the same sign as the seconds.
+  nanos: i32,
+  /// The fields that the program does not know.
+  unknown: proto.Unknown,
+} deriving (Eq, Debug)
+// Traits: Eq, Ord, Add, Sub, Zero, Display, Debug, Arguments, FromColumn, ToSql, FromRow, ToParts, Encode, Decode, Shaped, Arbitrary, ToHtml
+
+/// A message without anything in it.
+pub type Empty = {
+  /// The fields that the program does not know.
+  unknown: proto.Unknown,
+} deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// Names of fields, such as those that a request changes.
+pub type FieldMask = {
+  /// Each with dots between the names, such as `customer.name`.
+  paths: Array[String],
+  /// The fields that the program does not know.
+  unknown: proto.Unknown,
+} deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// A JSON list.
+pub type ListValue = {
+  values: Array[Value],
+  /// The fields that the program does not know.
+  unknown: proto.Unknown,
+} deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// The `null` of JSON.
+pub type NullValue =
+  | NullValue
+  /// A number that this program does not know.
+  | Other(i32)
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// A JSON object. `to_value` and `from_value` of `std/encoding/proto` go between it and a value of JSON.
+pub type Struct = {
+  fields: Map[String, Value],
+  /// The fields that the program does not know.
+  unknown: proto.Unknown,
+} deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// A moment. `to_time` makes a `Time` of `std/time` of it, and `Timestamp.from_time` goes back.
+pub type Timestamp = {
+  /// The seconds since the start of 1970 in UTC.
+  seconds: i64,
+  /// The billionths of a second after them, never below zero.
+  nanos: i32,
+  /// The fields that the program does not know.
+  unknown: proto.Unknown,
+} deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// A JSON value.
+pub type Value = {
+  kind: Option[ValueKind],
+  /// The fields that the program does not know.
+  unknown: proto.Unknown,
+} deriving (Eq, Debug)
+// Traits: Eq, Debug, FromColumn, ToSql, FromRow, Encode, Decode, Shaped
+
+/// What `kind` of `Value` can be.
+pub type ValueKind =
+  | NullValue(NullValue)
+  | NumberValue(f64)
+  | StringValue(String)
+  | BoolValue(Bool)
+  | StructValue(Struct)
+  | ListValue(ListValue)
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+```
+
+### Plain values that can be missing
+
+- `wrappers_file: coding.File`, a value. What `google/protobuf/wrappers.proto` says, for JSON and for tools.
+
+```ml
+/// A `bool` that can be missing. Newer `.proto` files say `optional` instead.
+pub type BoolValue = {
+  value: Bool,
+  /// The fields that the program does not know.
+  unknown: proto.Unknown,
+} deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// A `bytes` that can be missing. Newer `.proto` files say `optional` instead.
+pub type BytesValue = {
+  value: Array[u8],
+  /// The fields that the program does not know.
+  unknown: proto.Unknown,
+} deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// A `double` that can be missing. Newer `.proto` files say `optional` instead.
+pub type DoubleValue = {
+  value: f64,
+  /// The fields that the program does not know.
+  unknown: proto.Unknown,
+} deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// A `float` that can be missing. Newer `.proto` files say `optional` instead.
+pub type FloatValue = {
+  value: f32,
+  /// The fields that the program does not know.
+  unknown: proto.Unknown,
+} deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// A `int32` that can be missing. Newer `.proto` files say `optional` instead.
+pub type Int32Value = {
+  value: i32,
+  /// The fields that the program does not know.
+  unknown: proto.Unknown,
+} deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// A `int64` that can be missing. Newer `.proto` files say `optional` instead.
+pub type Int64Value = {
+  value: i64,
+  /// The fields that the program does not know.
+  unknown: proto.Unknown,
+} deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// A `string` that can be missing. Newer `.proto` files say `optional` instead.
+pub type StringValue = {
+  value: String,
+  /// The fields that the program does not know.
+  unknown: proto.Unknown,
+} deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// A `uint32` that can be missing. Newer `.proto` files say `optional` instead.
+pub type UInt32Value = {
+  value: u32,
+  /// The fields that the program does not know.
+  unknown: proto.Unknown,
+} deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// A `uint64` that can be missing. Newer `.proto` files say `optional` instead.
+pub type UInt64Value = {
+  value: u64,
+  /// The fields that the program does not know.
+  unknown: proto.Unknown,
+} deriving (Eq, Debug)
+// Traits: Eq, Debug
+```
+
+### Times
+
+```ml
+/// The length of time of a `Duration` of `std/time`.
+fn from_duration(duration: local time.Duration) -> Duration
+
+/// The moment of a `Time`.
+fn from_time(moment: local Time) -> Timestamp
+
+/// The length of time as a `Duration` of `std/time`, which has millionths of a second: what is
+/// smaller is left out. `None` for one below zero, which `std/time` does not have, and for one that
+/// is wrong or longer than about 10,000 years.
+fn to_duration(duration: local Duration) -> Option[time.Duration]
+
+/// The moment as a `Time`, which has millionths of a second: what is smaller is left out. `None`
+/// if the message has no moment of the years 1 to 9999.
+fn to_time(timestamp: local Timestamp) -> Option[Time]
+```
+
+### Any message
+
+```ml
+/// The message inside, as in `let paid: Option[Paid] = event.from_any()?`. `None` if it is one of
+/// another type.
+///
+/// Also known as `unpack`, `unmarshal`.
+fn from_any[T: ProtoMessage](any: local Any) -> Option[T] does Fail[DecodeError]
+
+/// A message with the name of its type.
+///
+/// Also known as `pack`.
+fn to_any[T: ProtoMessage](message: T) -> Any
+
+/// The whole name of the type of the message inside, such as `shop.v1.Paid`.
+fn type_name(any: local Any) -> String
+```
+
 ## `std/encoding/toml`
 TOML 1.0, for settings that people write.
 
@@ -7612,865 +8135,6 @@ Works only in the browser.
 pub effect IO {}
 ```
 
-## `std/grpc`
-Calls of gRPC, which programs in all languages speak: a service is an effect that `asterion proto`
-makes from a `.proto` file, the caller performs it, and a server handles it.
-
-Works only in native programs.
-
-- `Server`, an opaque type. A server that listens.
-- `Arrived`, an opaque type. A call that came to a server.
-- `Over`, an opaque type. Says when the calls that send streams are over, because the code that makes them has ended.
-- `Answered`, an opaque type. How the server ended a call, which goes through the handler of a service.
-- `Call`, an opaque type. A call for the code that `asterion proto` writes.
-- `Service[E]`, an opaque type. A service for `serve`. The function of each service that `asterion proto` makes gives one. Traits: `Debug`.
-
-```ml
-/// Why a call failed, as all programs with gRPC say it.
-pub type Code = statuses.Code
-// Traits: Eq, Display, Debug
-
-/// How a call failed.
-pub type Status = statuses.Status
-// Traits: Eq, Display, Debug, CanRetry
-
-/// Messages of a type that come one after the other.
-pub type Stream[T] = streams.Stream[T]
-// Traits: Debug
-
-/// What came for a call of `ask_with_headers`: the `answer`, and what the server said besides it,
-/// `headers` before it and `trailers` after it.
-pub type Replied[A] = open.Replied[A]
-// Traits: Eq, Debug
-
-/// Connections of gRPC: those of the caller, and servers. The operations are for the functions of
-/// this module, and for functions that go around calls, as `with_headers` does.
-pub effect Grpc {
-  /// Starts to take calls at `address`, such as `0.0.0.0:50051`. Port 0 lets the system choose.
-  fn listen(address: String, settings: Settings) -> Server does Fail[Status]
-  /// Waits for the next call.
-  fn next(server: local Server) -> Arrived does Fail[Status]
-  /// Ends the use of a server, and the calls on it.
-  fn stop(server: Server) -> Unit
-  /// Begins a call, on a connection that is kept for the calls after it.
-  fn open(call: Outgoing) -> Link does Fail[Status]
-}
-
-/// How a call begins.
-pub type Outgoing = {
-  url: String,
-  keys: Option[TlsKeys],
-  /// The service and the method, such as `/shop.v1.Orders/Place`.
-  method: String,
-  headers: Array[Header],
-  /// How many milliseconds the call may take. The `async.timeout` around a call holds as well.
-  limit: Option[i64],
-  /// The most bytes of a message that is taken.
-  most: usize,
-} deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// Where a service is, and how it is asked. `target(url)` gives the usual settings, to change with
-/// `with`.
-pub type Target = {
-  /// `https://` for TLS, or `http://` without it, with a host and a port.
-  url: String,
-
-  /// What every call tells the server besides its request, such as who calls.
-  headers: Array[Header],
-
-  /// How long a call may take whose answer is one message. For others, use `async.timeout`.
-  limit: Option[Duration],
-
-  /// The certificate that the client presents to a server that asks for one.
-  keys: Option[TlsKeys],
-
-  /// The most bytes of a message that is taken.
-  most: usize,
-
-  /// Whether large messages are made smaller with gzip.
-  compresses: Bool,
-} deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// How a server works. `settings()` gives the usual ones, to change with `with`.
-pub type Settings = {
-  /// How many connections the server has open at once. More wait until one closes.
-  connections: usize,
-  /// How many calls are open at once. More fail with `Unavailable`.
-  calls: usize,
-  /// The most bytes of a message that is taken.
-  most: usize,
-  /// What a server needs to speak TLS.
-  tls: Option[Tls],
-} deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// What the code of a service knows of the call that it answers.
-pub effect Caller {
-  /// The service and the method, such as `/shop.v1.Orders/Place`.
-  fn method() -> String
-
-  /// What the caller said besides the request.
-  fn headers() -> Array[Header]
-
-  /// The address of the caller.
-  fn address() -> String
-
-  /// The name in the certificate that the caller presented, if the server asks for one.
-  fn name() -> Option[String]
-
-  /// Says something before the answer. It goes out at once, and only the first time counts.
-  fn send_headers(headers: Array[Header]) -> Unit
-
-  /// Says something after the answer.
-  fn add_trailers(trailers: Array[Header]) -> Unit
-}
-```
-
-```ml
-/// The failure of a call, as in `Fail.raise(grpc.status(NotFound, "there is no order 7"))`.
-fn status(code: Code, message: String) -> Status
-
-/// A stream of what `body` sends with `out.send(message)`, which runs as a task of the scope. The
-/// stream ends when `body` ends, and fails when `body` fails.
-fn stream[T, E](
-  scope: local Scope[E],
-  body: kept fn(streams.Out[T]) -> Unit does (Async, Fail[Status], E),
-) -> Stream[T] does Async
-
-/// A stream of these messages.
-fn stream_of[T, E](scope: local Scope[E], items: Array[T]) -> Stream[T] does Async
-
-/// A stream of what comes through a channel, such as that of a task that subscribed to a
-/// `Publisher`. It ends when the channel is closed, and closes the channel when it is ended early.
-fn from_channel[T](channel: Channel[T]) -> Stream[T]
-
-/// The address that a server listens at, with the port that the system chose.
-fn address(server: local Server) -> String
-
-/// The service at a URL such as `https://orders.example.com:443`, with 30 seconds for each answer
-/// and messages of at most 4 MiB. Without TLS, the URL starts with `http://`.
-fn target(url: String) -> Target
-
-/// Calls a method with one message for one message. `asterion proto` writes the calls of this and
-/// of the next functions.
-fn ask[Q: Message, A: Message](
-  target: Target,
-  method: String,
-  request: Q,
-) -> A does Grpc, Async, Fail[Status]
-
-/// The same as `ask`, with what the server said besides the answer.
-fn ask_with_headers[Q: Message, A: Message](
-  target: Target,
-  method: String,
-  request: Q,
-) -> Replied[A] does Grpc, Async, Fail[Status]
-
-/// Calls a method with one message for a stream.
-fn ask_for_many[Q: Message, A: Message](
-  target: Target,
-  method: String,
-  request: Q,
-) -> Stream[A] does Grpc, Async, Fail[Status]
-
-/// Runs `body` with a scope for the tasks that send the streams of its calls. When `body` ends, they
-/// stop.
-fn sending[T, E](body: fn(local Scope[E], Over) -> T does (Async, E)) -> T does Async, E
-
-/// Calls a method with a stream for one message.
-fn send_many[Q: Message, A: Message, E](
-  scope: local Scope[E],
-  over: Over,
-  target: Target,
-  method: String,
-  requests: Stream[Q],
-) -> A does Grpc, Async, Fail[Status]
-
-/// Calls a method with a stream for a stream.
-fn exchange_many[Q: Message, A: Message, E](
-  scope: local Scope[E],
-  over: Over,
-  target: Target,
-  method: String,
-  requests: Stream[Q],
-) -> Stream[A] does Grpc, Async, Fail[Status]
-
-/// Runs `body`, and gives each of its calls these headers as well, such as the ID of the request
-/// that they are for. It goes around the functions that end in `_at`.
-fn with_headers[T, E](
-  headers: Array[Header],
-  body: fn() -> T does (Grpc, E),
-) -> T does Grpc, E
-
-/// Runs `body` for at most this long. A call that is open then is broken off, and fails with
-/// `DeadlineExceeded`. The server hears how much time there is.
-fn within[T, E](
-  limit: Duration,
-  body: fn() -> T does (Async, Fail[Status], E),
-) -> T does Async, Fail[Status], E
-
-/// The usual settings: 10000 connections, 10000 calls, messages of at most 4 MiB, and no TLS.
-fn settings() -> Settings
-
-/// The value of the first header of the caller with this name, without regard to case.
-fn header(name: local String) -> Option[String] does Caller
-
-/// Runs the code of a service in a test, as if a caller said these headers.
-fn called_with[T, E](headers: Array[Header], body: fn() -> T does (Caller, E)) -> T does E
-
-/// Why the call failed, or `None` if it did not.
-fn failure(answered: local Answered) -> Option[Status]
-
-/// The name of the method, such as `Place`.
-fn method(call: local Call) -> String
-
-/// Makes a service from its whole name, its file, and the function that answers a call.
-fn service[E](
-  name: String,
-  file: File,
-  answer: kept fn(Call) -> Answered does (Caller, Async, E),
-) -> Service[E]
-
-/// The same service under another whole name, for clients that know it by an older one.
-fn renamed[E](service: Service[E], name: String) -> Service[E]
-
-/// The whole name of a service, such as `shop.v1.Orders`.
-fn service_name[E](service: local Service[E]) -> String
-
-/// The `.proto` file of a service.
-fn service_file[E](service: local Service[E]) -> File
-
-/// Answers a call with one message for one message. `asterion proto` writes the calls of this and
-/// of the next functions.
-fn answer[Q: Message, A: Message, E](
-  call: Call,
-  code: fn(Q) -> A does (Fail[Status], E),
-) -> Answered does Async, E
-
-/// Answers a call with one message with a stream.
-fn answer_with_many[Q: Message, A: Message, E](
-  call: Call,
-  code: fn(Q) -> Stream[A] does (Fail[Status], E),
-) -> Answered does Async, E
-
-/// Answers a call with a stream with one message.
-fn answer_many[Q: Message, A: Message, E](
-  call: Call,
-  code: fn(Stream[Q]) -> A does (Fail[Status], E),
-) -> Answered does Async, E
-
-/// Answers a call with a stream with a stream.
-fn answer_many_with_many[Q: Message, A: Message, E](
-  call: Call,
-  code: fn(Stream[Q]) -> Stream[A] does (Fail[Status], E),
-) -> Answered does Async, E
-
-/// Answers a call of a method that the service does not have.
-fn answer_unknown(call: Call) -> Answered does Async
-
-/// Takes the calls at `address`, such as `0.0.0.0:50051`, with the usual settings, and answers each
-/// with one of the services in a task of its own.
-fn serve[E](
-  address: String,
-  services: Array[Service[E]],
-) -> Unit does Grpc, Async, Fail[Status], E
-
-/// The same with settings.
-fn serve_with[E](
-  address: String,
-  settings: Settings,
-  services: Array[Service[E]],
-) -> Unit does Grpc, Async, Fail[Status], E
-
-/// Answers the calls of a server that listens already, until that is cancelled.
-fn answer_calls[E](
-  server: local Server,
-  settings: Settings,
-  services: Array[Service[E]],
-) -> Unit does Grpc, Async, Fail[Status], E
-```
-
-## `std/grpc/details`
-What programs can read about a call of gRPC that failed, as messages that all languages
-have: `status.with_detail(...)` adds one, and `status.detail()` finds it.
-`cargo xtask codegen` makes its first part from the `.proto` files in
-`compiler/crates/asterion-proto/protos/`.
-
-- `status_file: proto.File`, a value. What `google/rpc/status.proto` says, for JSON and for tools.
-- `error_details_file: proto.File`, a value. What `google/rpc/error_details.proto` says, for JSON and for tools.
-
-```ml
-/// Why a call failed, as `std/grpc` sends it when it has details.
-pub type Status = {
-  /// The number of a `Code` of `std/grpc`.
-  code: i32,
-  message: String,
-  /// What programs can read about it, such as `BadRequest`.
-  details: Array[known.Any],
-  /// The fields that the program does not know.
-  unknown: proto.Unknown,
-} deriving (Eq, Debug)
-// Traits: Eq, Display, Debug, CanRetry
-
-/// Why a call failed, for programs.
-pub type ErrorInfo = {
-  /// A name such as `CARD_EXPIRED`, which stays the same.
-  reason: String,
-  /// Who gives the reason its meaning, such as `payments.example.com`.
-  domain: String,
-  /// More about it, by name.
-  metadata: Map[String, String],
-  /// The fields that the program does not know.
-  unknown: proto.Unknown,
-} deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// When the caller can try again.
-pub type RetryInfo = {
-  /// How long it should wait at least.
-  retry_delay: Option[known.Duration],
-  /// The fields that the program does not know.
-  unknown: proto.Unknown,
-} deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// Where the failure happened, for those who work on the server.
-pub type DebugInfo = {
-  stack_entries: Array[String],
-  detail: String,
-  /// The fields that the program does not know.
-  unknown: proto.Unknown,
-} deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// Which limits the caller went over.
-pub type QuotaFailure = {
-  violations: Array[QuotaFailureViolation],
-  /// The fields that the program does not know.
-  unknown: proto.Unknown,
-} deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-pub type QuotaFailureViolation = {
-  subject: String,
-  description: String,
-  api_service: String,
-  quota_metric: String,
-  quota_id: String,
-  quota_dimensions: Map[String, String],
-  quota_value: i64,
-  future_quota_value: Option[i64],
-  /// The fields that the program does not know.
-  unknown: proto.Unknown,
-} deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// What has to be true before the call can work.
-pub type PreconditionFailure = {
-  violations: Array[PreconditionFailureViolation],
-  /// The fields that the program does not know.
-  unknown: proto.Unknown,
-} deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-pub type PreconditionFailureViolation = {
-  type: String,
-  subject: String,
-  description: String,
-  /// The fields that the program does not know.
-  unknown: proto.Unknown,
-} deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// Which fields of the request are wrong.
-pub type BadRequest = {
-  field_violations: Array[BadRequestFieldViolation],
-  /// The fields that the program does not know.
-  unknown: proto.Unknown,
-} deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-pub type BadRequestFieldViolation = {
-  /// The path of the field, such as `items[3].price`.
-  field: String,
-  description: String,
-  reason: String,
-  localized_message: Option[LocalizedMessage],
-  /// The fields that the program does not know.
-  unknown: proto.Unknown,
-} deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// What finds the request in the logs of the server.
-pub type RequestInfo = {
-  request_id: String,
-  serving_data: String,
-  /// The fields that the program does not know.
-  unknown: proto.Unknown,
-} deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// The thing that the call is about, as one that does not exist.
-pub type ResourceInfo = {
-  resource_type: String,
-  resource_name: String,
-  owner: String,
-  description: String,
-  /// The fields that the program does not know.
-  unknown: proto.Unknown,
-} deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// Where one can read more.
-pub type Help = {
-  links: Array[HelpLink],
-  /// The fields that the program does not know.
-  unknown: proto.Unknown,
-} deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-pub type HelpLink = {
-  description: String,
-  url: String,
-  /// The fields that the program does not know.
-  unknown: proto.Unknown,
-} deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// A text for the person who uses the program.
-pub type LocalizedMessage = {
-  /// The language of the text, such as `sv-SE`.
-  locale: String,
-  message: String,
-  /// The fields that the program does not know.
-  unknown: proto.Unknown,
-} deriving (Eq, Debug)
-// Traits: Eq, Debug
-```
-
-## `std/grpc/health`
-Says whether the services of a server work, to whoever starts it or sends calls to it, such
-as Kubernetes. `added` does it with one line.
-`cargo xtask codegen` makes its first part from the `.proto` files in
-`compiler/crates/asterion-proto/protos/`.
-
-Works only in native programs.
-
-- `health_file: proto.File`, a value. What `grpc/health/v1/health.proto` says, for JSON and for tools.
-
-```ml
-/// Asks about a service.
-pub type HealthCheckRequest = {
-  /// The whole name of the service, or nothing for the server as a whole.
-  service: String,
-  /// The fields that the program does not know.
-  unknown: proto.Unknown,
-} deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// Whether a service works.
-pub type HealthCheckResponse = {
-  status: HealthCheckResponseServingStatus,
-  /// The fields that the program does not know.
-  unknown: proto.Unknown,
-} deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// Asks about all services.
-pub type HealthListRequest = {
-  /// The fields that the program does not know.
-  unknown: proto.Unknown,
-} deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// Whether each service works, by its name.
-pub type HealthListResponse = {
-  statuses: Map[String, HealthCheckResponse],
-  /// The fields that the program does not know.
-  unknown: proto.Unknown,
-} deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// Whether a service works.
-pub type HealthCheckResponseServingStatus =
-  | Unknown
-  | Serving
-  | NotServing
-  /// Only `watch` says this. `check` fails with `NotFound`.
-  | ServiceUnknown
-  /// A number that this program does not know.
-  | Other(i32)
-  deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// Says whether the services of a server work.
-pub effect Health {
-  /// Whether a service works now.
-  fn check(request: HealthCheckRequest) -> HealthCheckResponse does Fail[grpc.Status]
-  /// All services that the server knows about.
-  fn list(request: HealthListRequest) -> HealthListResponse does Fail[grpc.Status]
-  /// The same, and then each change.
-  fn watch(request: HealthCheckRequest) -> grpc.Stream[HealthCheckResponse] does Fail[grpc.Status]
-}
-```
-
-```ml
-/// Runs `body` with each operation of `Health` sent to the server at `target`.
-fn health_at[T, E](
-  target: grpc.Target,
-  body: fn() -> T does (Health, E),
-) -> T does grpc.Grpc, Async, E
-
-/// The service `Health` for `grpc.serve`. `code` is the handler of `Health` that answers, and
-/// is around each call.
-fn health_service[E](
-  code: kept fn(fn() -> grpc.Answered does (Health, Async)) -> grpc.Answered does (
-    grpc.Caller,
-    Async,
-    E,
-  ),
-) -> grpc.Service[E]
-
-/// The services with one more, which says that each of them works as long as the server runs.
-fn added[E](services: Array[grpc.Service[E]]) -> Array[grpc.Service[E]]
-
-/// The services with one more, which says whether each of them works as `is_well` says for its whole
-/// name. The name of the server as a whole is empty.
-fn added_with[E](
-  services: Array[grpc.Service[E]],
-  is_well: kept fn(String) -> Bool does (Async, E),
-) -> Array[grpc.Service[E]]
-```
-
-## `std/grpc/link`
-The messages of a call of gRPC that is open. Programs use `std/grpc` instead.
-
-Works only in native programs.
-
-- `Link`, an opaque type. A call that is open, on either side. Traits: `Eq`, `Debug`.
-
-```ml
-/// What came for a call of `ask_with_headers`.
-pub type Replied[A] = {
-  answer: A,
-  /// What the server said besides the answer: before it, and after it.
-  headers: Array[Header],
-  trailers: Array[Header],
-} deriving (Eq, Debug)
-// Traits: Eq, Debug
-```
-
-```ml
-/// Sends a message. False if the other side takes no more.
-fn sent[T: Message](link: local Link, message: T, is_small: Bool) -> Bool does Async
-
-/// The only message on a call.
-fn only[T: Message](link: local Link, most: usize) -> T does Async, Fail[Status]
-
-/// The messages on a call.
-fn stream_on[T: Message](link: Link, most: usize) -> Stream[T]
-
-/// The only message of an answer, with what is around it.
-fn replied[A: Message](link: local Link, most: usize) -> Replied[A] does Async, Fail[Status]
-
-/// Says that no more messages of a request come.
-fn done(link: local Link) -> Unit does Async
-
-/// Ends the use of a call. One that is not over is broken off, so that the other side stops.
-fn stop(link: local Link) -> Unit
-
-/// Sends the first headers of an answer.
-fn start(link: local Link, headers: Array[Header]) -> Unit does Async
-
-/// Adds headers to the end of an answer.
-fn trail(link: local Link, trailers: Array[Header]) -> Unit
-
-/// Ends an answer with its status, or as one that worked.
-fn end(link: local Link, status: Option[Status]) -> Unit does Async
-
-/// Waits until an answer is over, and says whether the caller left before.
-fn left(link: local Link) -> Bool does Async
-```
-
-## `std/grpc/reflection`
-Tells tools such as `grpcurl` which services a server has, and what their messages are.
-`added` does it with one line.
-`cargo xtask codegen` makes its first part from the `.proto` files in
-`compiler/crates/asterion-proto/protos/`.
-
-Works only in native programs.
-
-- `reflection_file: proto.File`, a value. What `grpc/reflection/v1/reflection.proto` says, for JSON and for tools.
-
-```ml
-/// A question about the services of a server.
-pub type ServerReflectionRequest = {
-  host: String,
-  message_request: Option[ServerReflectionRequestMessageRequest],
-  /// The fields that the program does not know.
-  unknown: proto.Unknown,
-} deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// What `message_request` of `ServerReflectionRequest` can be.
-pub type ServerReflectionRequestMessageRequest =
-  | FileByFilename(String)
-  | FileContainingSymbol(String)
-  | FileContainingExtension(ExtensionRequest)
-  | AllExtensionNumbersOfType(String)
-  | ListServices(String)
-  deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// Asks for a field that a file adds to a message of another one.
-pub type ExtensionRequest = {
-  containing_type: String,
-  extension_number: i32,
-  /// The fields that the program does not know.
-  unknown: proto.Unknown,
-} deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// The answer to a question.
-pub type ServerReflectionResponse = {
-  valid_host: String,
-  original_request: Option[ServerReflectionRequest],
-  message_response: Option[ServerReflectionResponseMessageResponse],
-  /// The fields that the program does not know.
-  unknown: proto.Unknown,
-} deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// What `message_response` of `ServerReflectionResponse` can be.
-pub type ServerReflectionResponseMessageResponse =
-  | FileDescriptorResponse(FileDescriptorResponse)
-  | AllExtensionNumbersResponse(ExtensionNumberResponse)
-  | ListServicesResponse(ListServiceResponse)
-  | ErrorResponse(ErrorResponse)
-  deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// Descriptions of files, each a `FileDescriptorProto`.
-pub type FileDescriptorResponse = {
-  file_descriptor_proto: Array[Array[u8]],
-  /// The fields that the program does not know.
-  unknown: proto.Unknown,
-} deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// The numbers of the fields that others add to a message.
-pub type ExtensionNumberResponse = {
-  base_type_name: String,
-  extension_number: Array[i32],
-  /// The fields that the program does not know.
-  unknown: proto.Unknown,
-} deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// The services of the server.
-pub type ListServiceResponse = {
-  service: Array[ServiceResponse],
-  /// The fields that the program does not know.
-  unknown: proto.Unknown,
-} deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// A service of the server.
-pub type ServiceResponse = {
-  name: String,
-  /// The fields that the program does not know.
-  unknown: proto.Unknown,
-} deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// Why a question has no answer.
-pub type ErrorResponse = {
-  error_code: i32,
-  error_message: String,
-  /// The fields that the program does not know.
-  unknown: proto.Unknown,
-} deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// Says which services a server has and what their messages are, for tools such as `grpcurl`.
-pub effect ServerReflection {
-  fn server_reflection_info(
-    requests: grpc.Stream[ServerReflectionRequest],
-  ) -> grpc.Stream[ServerReflectionResponse] does Fail[grpc.Status]
-}
-```
-
-```ml
-/// Runs `body` with each operation of `ServerReflection` sent to the server at `target`.
-fn server_reflection_at[T, E](
-  target: grpc.Target,
-  body: fn() -> T does (ServerReflection, E),
-) -> T does grpc.Grpc, Async, E
-
-/// The service `ServerReflection` for `grpc.serve`. `code` is the handler of `ServerReflection` that answers, and
-/// is around each call.
-fn server_reflection_service[E](
-  code: kept fn(fn() -> grpc.Answered does (ServerReflection, Async)) -> grpc.Answered does (
-    grpc.Caller,
-    Async,
-    E,
-  ),
-) -> grpc.Service[E]
-
-/// The services with one more, which tells tools about all of them. Everyone who can call the server
-/// can then read what its `.proto` files say.
-fn added[E](services: Array[grpc.Service[E]]) -> Array[grpc.Service[E]]
-```
-
-## `std/grpc/status`
-How a call of gRPC fails. Programs use `std/grpc`, which has these types too.
-
-```ml
-/// Why a call failed, as all programs with gRPC say it.
-pub type Code =
-  /// Who asked does not want the answer any more.
-  | Cancelled
-
-  /// Nothing more is known, as when a server does not say.
-  | Unknown
-
-  /// The request is wrong, whatever the server has.
-  | InvalidArgument
-
-  /// The time for the call was up before the answer.
-  | DeadlineExceeded
-  | NotFound
-  | AlreadyExists
-
-  /// The caller may not do this. Without a caller that is known, it is `Unauthenticated`.
-  | PermissionDenied
-
-  /// A limit was reached, or the server has no more room.
-  | ResourceExhausted
-
-  /// What the server has is not in the state for this, as a folder that is not empty.
-  | FailedPrecondition
-
-  /// Another call came in between. Trying all of it again can work.
-  | Aborted
-
-  /// The request goes past the end of something.
-  | OutOfRange
-
-  /// The server does not have this method.
-  | Unimplemented
-
-  /// Something broke that should not.
-  | Internal
-
-  /// The server cannot be reached, or does not take calls now. Trying again can work.
-  | Unavailable
-
-  /// Something was lost for good.
-  | DataLoss
-
-  /// It is not known who calls.
-  | Unauthenticated
-  deriving (Eq, Debug)
-// Traits: Eq, Display, Debug
-
-/// How a call failed.
-pub type Status = {
-  code: Code,
-  /// Why, for people who work with the programs. It can be shown to everyone who calls.
-  message: String,
-  /// Why, for programs: messages such as those of `std/grpc/details`.
-  details: Array[Any],
-  /// More that the server sent at the end, as names and values.
-  trailers: Array[Header],
-
-  /// Whether making the call again does no more than making it once, because no server began it: there
-  /// was no connection, or the server refused the call before that.
-  repeatable: Bool,
-} deriving (Eq, Debug)
-// Traits: Eq, Display, Debug, CanRetry
-```
-
-```ml
-/// The number of a code. A call that worked has the number 0, which is no code.
-fn number(code: Code) -> u32
-
-/// The code with a number. One that is not known is `Unknown`.
-fn code_of(number: u32) -> Code
-
-/// The failure of a call, as in `Fail.raise(grpc.status(NotFound, "there is no order 7"))`.
-fn status(code: Code, message: String) -> Status
-
-/// The status with one more detail for programs, such as a `RetryInfo` or a `BadRequest` of
-/// `std/grpc/details`, or a message of your own.
-fn with_detail[T: Message](status: Status, detail: T) -> Status
-
-/// The first detail of a type, as in `let retry: Option[RetryInfo] = status.detail()`.
-fn detail[T: Message](status: Status) -> Option[T]
-
-/// The status in the end of a call, which is not 0.
-fn received(number: u32, message: String, trailers: Array[Header]) -> Status
-
-/// The bytes in the value of a header whose name ends in `-bin`.
-fn binary(value: String) -> Option[Array[u8]]
-
-/// The headers at the end of a call that failed.
-fn sent(status: Status) -> Array[Header]
-```
-
-## `std/grpc/stream`
-Messages that come one after the other, as calls of gRPC send and give them. Programs use
-`std/grpc`, which has these types and functions too.
-
-- `Stream[T]`, an opaque type. Messages of a type that come one after the other. Traits: `Debug`.
-- `Out[T]`, an opaque type. Where the code of `grpc.stream` puts its messages.
-
-```ml
-/// A stream from the function that gives the next message and the one that ends it early.
-fn pulled[T](
-  pull: kept fn() -> Option[T] does (Async, Fail[Status]),
-  stop: kept fn() -> Unit does Async,
-) -> Stream[T]
-
-/// The next message, after waiting for it, or `None` at the end. Fails as the call that gives the
-/// messages does.
-fn next[T](stream: Stream[T]) -> Option[T] does Async, Fail[Status]
-
-/// Ends the use of a stream before its end, so that whoever sends the messages stops. Ending it
-/// twice does nothing.
-fn close[T](stream: Stream[T]) -> Unit does Async
-
-/// Calls `use_one` with each message, and ends the stream if that fails.
-fn each[T, E](
-  stream: Stream[T],
-  use_one: fn(T) -> Unit does (Async, Fail[Status], E),
-) -> Unit does Async, Fail[Status], E
-
-/// All messages. A stream with more than `most` of them fails with `ResourceExhausted`, so that it
-/// cannot fill the memory.
-fn all[T](stream: Stream[T], most: usize = 10000) -> Array[T] does Async, Fail[Status]
-
-/// Sends a message once there is room for it. Fails with `Cancelled` when nobody wants the messages
-/// any more, which ends the code that sends them.
-fn send[T](out: Out[T], item: T) -> Unit does Async, Fail[Status]
-
-/// A stream of what `body` sends, which runs as a task of the scope. The stream ends when `body`
-/// ends, and fails when `body` fails.
-fn stream[T, E](
-  scope: local Scope[E],
-  body: kept fn(Out[T]) -> Unit does (Async, Fail[Status], E),
-) -> Stream[T] does Async
-
-/// A stream of these messages.
-fn stream_of[T, E](scope: local Scope[E], items: Array[T]) -> Stream[T] does Async
-
-/// A stream of what comes through a channel, such as that of a task that subscribed to a
-/// `Publisher`. It ends when the channel is closed, and closes the channel when it is ended early.
-fn from_channel[T](channel: Channel[T]) -> Stream[T]
-```
-
 ## `std/http`
 Requests to web servers, and web servers that answer them. The modules below it have the rest:
 `std/http/route` the routes of a server and what goes around them, `std/http/client` a client with
@@ -9624,7 +9288,7 @@ fn list[E](routes: Array[Route[E]]) -> Array[String]
 
 ## `std/http/socket`
 Web sockets (RFC 6455): a connection on which both sides send messages whenever they want, on a
-server and in a client. In a page, `std/remote` gives values over
+server and in a client. In a page, `std/net/remote` gives values over
 time, which most pages need.
 
 Works only in native programs.
@@ -9941,6 +9605,492 @@ fn write_text(
   connection: local Connection,
   text: local String,
 ) -> Unit does Net, Fail[NetError]
+```
+
+## `std/net/grpc`
+Calls of gRPC, which programs in all languages speak. A service is an effect that `asterion proto`
+makes from a `.proto` file: the caller performs it, and a server handles it. For a service `Orders`
+in `proto/orders.proto`, the module `orders` has `orders_at`, which sends its operations to a
+server, and `orders_service`, which makes a service for `serve` of the handler that does the work.
+
+```ml
+import std/time with Duration
+import std/env with Env
+import std/net/grpc with Target
+import std/net/grpc/health
+
+fn main() {
+  if Env.args() == ["serve"] {
+    // The list has `orders.orders_service(taking_orders)` as well.
+    grpc.serve("0.0.0.0:50051", health.with_health([]))?
+  } else {
+    // `with orders.orders_at(server)` begins the code that performs `Orders`.
+    let server = Target.new("http://127.0.0.1:50051", within: Duration.seconds(5))
+    print_line("${health.is_serving(server)?}")
+  }
+}
+```
+
+Works only in native programs.
+
+### Failures
+
+```ml
+/// Why a call failed, as all programs with gRPC say it.
+pub type Code =
+  /// Who asked does not want the answer any more.
+  | Cancelled
+
+  /// Nothing more is known, as when a server does not say.
+  | Unknown
+
+  /// The request is wrong, whatever the server has.
+  | InvalidArgument
+
+  /// The time for the call was up before the answer.
+  | DeadlineExceeded
+  | NotFound
+  | AlreadyExists
+
+  /// The caller may not do this. Without a caller that is known, it is `Unauthenticated`.
+  | PermissionDenied
+
+  /// A limit was reached, or the server has no more room.
+  | ResourceExhausted
+
+  /// What the server has is not in the state for this, as a folder that is not empty.
+  | FailedPrecondition
+
+  /// Another call came in between. Trying all of it again can work.
+  | Aborted
+
+  /// The request goes past the end of something.
+  | OutOfRange
+
+  /// The server does not have this method.
+  | Unimplemented
+
+  /// Something broke that should not.
+  | Internal
+
+  /// The server cannot be reached, or does not take calls now. Trying again can work.
+  | Unavailable
+
+  /// Something was lost for good.
+  | DataLoss
+
+  /// It is not known who calls.
+  | Unauthenticated
+  deriving (Eq, Debug)
+// Traits: Eq, Display, Debug
+
+/// How a call failed.
+///
+/// Also known as `StatusError`, `RpcError`, `StatusRuntimeException`.
+pub type Status = {
+  code: Code,
+
+  /// Why, for people who work with the programs. It can be shown to everyone who calls.
+  message: String,
+
+  /// Why, for programs. `with_detail` adds one, and `detail` finds one.
+  details: Array[Any],
+
+  /// More that the server sent at the end, as names and values.
+  trailers: Array[Header],
+
+  /// Whether making the call again does no more than making it once, because no server began it: there
+  /// was no connection, or the server refused the call before that.
+  repeatable: Bool,
+} deriving (Eq, Debug)
+// Traits: Eq, Display, Debug, CanRetry
+```
+
+### Messages one after the other
+
+```ml
+/// Messages that come one after the other, or are sent so: a `Stream` of the library that waits, and
+/// that fails as the call does.
+pub type MessageStream[T] = Stream[T, (Async, Fail[Status])]
+```
+
+```ml
+/// A stream that fails at once, as the answer of a service that does not have what is asked for.
+fn failed[T](status: Status) -> MessageStream[T]
+
+/// A stream whose values need more effects than a call has, such as `Database`, as one for a call: a
+/// task of `scope` reads it, one message ahead.
+///
+/// ```ml
+/// import std/async with Async, Scope
+/// import std/time with Clock
+/// import std/core/stream with Stream
+/// import std/encoding/proto/well_known with Timestamp
+/// import std/net/grpc with MessageStream
+///
+/// fn times[E](scope: local Scope[(Clock, E)]) -> MessageStream[Timestamp] does Async {
+///   grpc.messages(scope, Stream.from_items(0..3).map(fn(_) Timestamp.from_time(Clock.now())))
+/// }
+/// ```
+fn messages[T, E](
+  scope: local Scope[E],
+  stream: Stream[T, (Async, Fail[Status], E)],
+) -> MessageStream[T] does Async
+```
+
+### Calls
+
+- `Target`, an opaque type. Where a service is, and how it is called. Its headers are not shown in a log. Also known as `Channel`, `Dial`, `Stub`. Traits: `Debug`.
+
+```ml
+/// Runs `body`, and gives each of its calls these headers as well, such as the ID of the request that
+/// they are for: `with grpc.request_headers([..])` below the line of the service.
+fn request_headers[T, E](
+  headers: Array[Header],
+  body: fn() -> T does (Grpc, E),
+) -> T does Grpc, E
+```
+
+### Servers
+
+- `Service[E]`, an opaque type. A service for `serve`. The function of each service that `asterion proto` makes gives one. Traits: `Debug`.
+
+```ml
+/// Who calls, and what is said besides the messages. The code of a service performs it.
+///
+/// Also known as `metadata`, `context`, `ServerContext`.
+pub effect GrpcCaller {
+  /// The service and the method, such as `/shop.v1.Orders/Place`.
+  fn method() -> String
+
+  /// What the caller said besides the request.
+  fn headers() -> Array[Header]
+
+  /// The address of the caller, or of the proxy before the server.
+  fn address() -> String
+
+  /// The name in the certificate that the caller presented, if the server asks for one.
+  fn name() -> Option[String]
+
+  /// Says something before the answer. It goes out at once, and only the first time counts.
+  fn send_headers(headers: Array[Header]) -> Unit
+
+  /// Says something after the answer.
+  fn add_trailers(trailers: Array[Header]) -> Unit
+}
+```
+
+```ml
+/// Takes the calls at `address`, such as `0.0.0.0:50051`, and answers each with one of the services in
+/// a task of its own. When the client leaves or the time that it gave is up, the task is cancelled. A
+/// panic ends only its call, which then fails with `Internal`.
+///
+/// `most` connections and as many calls are open at once, and `most_calls` of them on one connection:
+/// more than 100 are needed behind a proxy that sends the calls of all clients over a few. A message
+/// with more than `most_bytes` is refused before it is read. `tls` also says whether clients need a
+/// certificate.
+fn serve[E](
+  address: String,
+  services: Array[Service[E]],
+  tls: Option[Tls] = None,
+  most: usize = 10000,
+  most_calls: usize = 100,
+  most_bytes: usize = 4194304,
+) -> Unit does Grpc, Async, Fail[Status], E
+
+/// Runs the code of a service in a test, as if a caller said these headers.
+fn called_with[T, E](
+  headers: Array[Header],
+  body: fn() -> T does (GrpcCaller, E),
+) -> T does E
+```
+
+### The effect of the system, and what its operations take and give
+
+- `Server`, an opaque type. A server that listens.
+- `Link`, an opaque type. A call that is open, on either side. Traits: `Eq`, `Debug`.
+
+```ml
+/// A call that came to a server.
+pub type Arrived = {
+  link: Link,
+  method: String,
+  headers: Array[Header],
+  /// How many milliseconds the client waits.
+  limit: Option[i64],
+  address: String,
+  /// The name in the certificate of the client.
+  name: Option[String],
+  /// Whether the client sends and reads messages that are made smaller.
+  is_small: Bool,
+}
+
+/// Connections of gRPC: those of the caller, and servers. Only `std/net/grpc` performs and handles
+/// it.
+pub effect Grpc {
+  /// Starts to take calls at `address`, such as `0.0.0.0:50051`. Port 0 lets the system choose.
+  fn listen(address: String, settings: Settings) -> Server does Fail[Status]
+
+  /// Waits for the next call.
+  fn next(server: local Server) -> Arrived does Fail[Status]
+
+  /// Ends the use of a server, and the calls on it.
+  fn stop(server: Server) -> Unit
+
+  /// Begins a call, on a connection that is kept for the calls after it.
+  fn open(call: Outgoing) -> Link does Fail[Status]
+}
+
+/// How a call begins.
+pub type Outgoing = {
+  url: String,
+  certificate: Option[TlsKeys],
+  /// The service and the method, such as `/shop.v1.Orders/Place`.
+  method: String,
+  headers: Array[Header],
+  /// How many milliseconds the call may take. The `async.timeout` around a call holds as well.
+  limit: Option[i64],
+  most_bytes: usize,
+}
+
+/// How a server works.
+pub type Settings = {
+  most: usize,
+  most_calls: usize,
+  most_bytes: usize,
+  tls: Option[Tls],
+}
+// Traits: Eq, Debug
+```
+
+### Functions of `Code`
+
+```ml
+/// The failure of a call, as in `Fail.raise(Status.new(NotFound, "there is no order 7"))`.
+fn new(code: Code, message: String) -> Status
+```
+
+### Functions of `Status`
+
+```ml
+/// The status with one more detail for programs: a message of your own, or one of those that all
+/// languages have, such as `BadRequest`, which are in the package `grpc_extras`.
+fn with_detail[T: ProtoMessage](status: Status, detail: T) -> Status
+
+/// The first detail of a type, as in `let wrong: Option[BadRequest] = status.detail()`.
+fn detail[T: ProtoMessage](status: Status) -> Option[T]
+```
+
+### Functions of `Target`
+
+```ml
+/// The service at a URL with a port, which begins with `https://`, or with `http://` for one without
+/// TLS. Nothing connects before the first call, and all calls to a server share its connections.
+///
+/// `headers` go with each call. A call that sends one message and gets one may take as long as `within`.
+/// One with a stream takes as long as its messages come: use `async.timeout` around it. `certificate` is for a server that asks who calls. A message with more
+/// than `most_bytes` is refused, and `compresses` makes large ones smaller with gzip.
+///
+/// ```ml
+/// import std/time with Duration
+/// import std/net/grpc with Target
+///
+/// let orders = Target.new("https://orders.example.com:443", within: Duration.seconds(5))
+/// assert("${orders.debug()}" == "Target(\"https://orders.example.com:443\")")
+/// ```
+fn new(
+  url: String,
+  headers: Array[Header] = [],
+  within: Duration = duration"30s",
+  certificate: Option[TlsKeys] = None,
+  most_bytes: usize = 4194304,
+  compresses: Bool = false,
+) -> Target
+```
+
+### Functions of `Service`
+
+```ml
+/// The same service under another whole name, for clients that know it by an older one.
+fn renamed[E](service: Service[E], name: String) -> Service[E]
+```
+
+### Functions of `GrpcCaller`
+
+```ml
+/// The value of the first header of the caller with this name, without regard to case.
+fn header(name: local String) -> Option[String] does GrpcCaller
+```
+
+## `std/net/grpc/health`
+Whether the services of a server work, for whoever starts it or sends calls to it, such as
+Kubernetes or a proxy: the service `grpc.health.v1.Health`.
+
+```ml
+import std/async with Async
+import std/net/grpc with Target
+import std/net/grpc/health
+
+fn main() {
+  // The list has the services of the program, such as `orders.orders_service(taking_orders)`.
+  grpc.serve("0.0.0.0:50051", health.with_health([]))?
+}
+
+fn is_there(address: String) -> Bool does grpc.Grpc, Async {
+  health.is_serving(Target.new("http://${address}")).unwrap_or(false)
+}
+```
+
+Works only in native programs.
+
+```ml
+/// Whether the server at `target`, or one of its services by its whole name, says that it works. Fails
+/// if it does not say it, with `Unavailable` for one that is not there.
+fn is_serving(
+  target: Target,
+  service: String = "",
+) -> Bool does Grpc, Async, Fail[Status]
+
+/// The services with one more, which says whether each of them works: always, or as `is_well` says for
+/// its whole name. It is asked with an empty name for the server as a whole. Who watches a service is
+/// told of a change within five seconds.
+fn with_health[E](
+  services: Array[Service[E]],
+  is_well: Option[fn(String) -> Bool does (Async, E)] = None,
+) -> Array[Service[E]]
+```
+
+## `std/net/grpc/stubs`
+What the code that `asterion proto` writes for a service calls. Programs use `std/net/grpc`, and
+perform the operations of the service. Only what a server says besides its answer needs a call of
+this module:
+
+```ml
+import std/async with Async
+import std/encoding/proto
+import std/encoding/proto/well_known with Empty
+import std/net/grpc with Grpc, Status, Target
+import std/net/grpc/stubs with Replied
+
+fn ping(target: Target) -> Replied[Empty] does Grpc, Async, Fail[Status] {
+  stubs.ask_with_headers(target, "/shop.v1.Orders/Ping", Empty.empty())?
+}
+```
+
+Works only in native programs.
+
+### The side that calls
+
+```ml
+/// Why the tasks of `sending` stop: its body has ended with this value.
+pub type Ended[T] = { value: T }
+
+/// What came for a call: the `answer`, and what the server said besides it, `headers` before it and
+/// `trailers` after it.
+pub type Replied[A] = {
+  answer: A,
+  headers: Array[Header],
+  trailers: Array[Header],
+} deriving (Eq, Debug)
+// Traits: Eq, Debug
+```
+
+```ml
+/// Calls a method with one message for one message.
+fn ask[Q: ProtoMessage, A: ProtoMessage](
+  target: Target,
+  method: String,
+  request: Q,
+) -> A does Grpc, Async, Fail[Status]
+
+/// Calls a method with one message for a stream. The call begins at once.
+fn ask_for_many[Q: ProtoMessage, A: ProtoMessage](
+  target: Target,
+  method: String,
+  request: Q,
+) -> MessageStream[A] does Grpc, Async
+
+/// The same as `ask`, with what the server said besides the answer.
+fn ask_with_headers[Q: ProtoMessage, A: ProtoMessage](
+  target: Target,
+  method: String,
+  request: Q,
+) -> Replied[A] does Grpc, Async, Fail[Status]
+
+/// Calls a method with a stream for a stream. The call begins at once.
+fn exchange_many[Q: ProtoMessage, A: ProtoMessage, E](
+  scope: local Scope[E],
+  target: Target,
+  method: String,
+  requests: MessageStream[Q],
+) -> MessageStream[A] does Grpc, Async
+
+/// Calls a method with a stream for one message.
+fn send_many[Q: ProtoMessage, A: ProtoMessage, E](
+  scope: local Scope[E],
+  target: Target,
+  method: String,
+  requests: MessageStream[Q],
+) -> A does Grpc, Async, Fail[Status]
+
+/// Runs `body` with a scope for the tasks that send the streams of its calls. When `body` ends, they
+/// stop.
+fn sending[T, E](
+  body: fn(local Scope[(Fail[Ended[T]], E)]) -> T does (Async, E),
+) -> T does Async, E
+```
+
+### The side that answers
+
+- `Answered`, an opaque type. How a call ended, which goes through the handler of a service.
+- `Call`, an opaque type. A call for the code that `asterion proto` writes.
+
+```ml
+/// Why the call failed, or `None` if it did not.
+fn failure(answered: local Answered) -> Option[Status]
+
+/// The name of the method, such as `Place`.
+fn method(call: local Call) -> String
+
+/// Makes a service from its whole name, its file, and the function that answers a call.
+fn service[E](
+  name: String,
+  file: File,
+  answer: kept fn(Call) -> Answered does (GrpcCaller, Async, E),
+) -> Service[E]
+
+/// The `.proto` file of a service.
+fn service_file[E](service: local Service[E]) -> File
+
+/// The whole name of a service, such as `shop.v1.Orders`.
+fn service_name[E](service: local Service[E]) -> String
+
+/// Answers a call with one message for one message.
+fn answer[Q: ProtoMessage, A: ProtoMessage, E](
+  call: Call,
+  code: fn(Q) -> A does (Fail[Status], E),
+) -> Answered does Async, E
+
+/// Answers a call with a stream with one message.
+fn answer_many[Q: ProtoMessage, A: ProtoMessage, E](
+  call: Call,
+  code: fn(MessageStream[Q]) -> A does (Fail[Status], E),
+) -> Answered does Async, E
+
+/// Answers a call with a stream with a stream.
+fn answer_many_with_many[Q: ProtoMessage, A: ProtoMessage, E](
+  call: Call,
+  code: fn(MessageStream[Q]) -> MessageStream[A] does E,
+) -> Answered does Async, E
+
+/// Answers a call of a method that the service does not have.
+fn answer_unknown(call: Call) -> Answered does Async
+
+/// Answers a call with one message with a stream.
+fn answer_with_many[Q: ProtoMessage, A: ProtoMessage, E](
+  call: Call,
+  code: fn(Q) -> MessageStream[A] does E,
+) -> Answered does Async, E
 ```
 
 ## `std/net/http/observed`
@@ -10610,6 +10760,416 @@ fn collected[T, E](
   twice: Bool = false,
   body: fn() -> T does (Kafka, E),
 ) -> (T, Array[Message]) does Async, Clock, E
+```
+
+## `std/net/remote`
+An API that is an effect: one program performs it, and another one answers it, over HTTP with JSON.
+Both have the package that declares the effect with `deriving (Remote)`.
+
+```ml
+import std/async with Async
+import std/http with Http
+import std/net/remote with Api, CallProblem, Caller
+
+pub effect Notes {
+  fn add(text: String) -> u32
+} deriving (Remote)
+
+/// Another version when older callers cannot use the effect any more.
+pub fn api() -> Api { Api { path: "/api/notes", version: "1" } }
+
+/// What a service does: `http.serve(address, [Notes.route(serving)])?`.
+fn serving[T, E](body: fn() -> T does (Notes, E)) -> T does Caller, E {
+  if Caller.request().cookie("session").is_none() { Caller.sign_in() }
+  handle body() { Notes.add(_) => resume(1) }
+}
+
+/// What another program does.
+fn add(text: String) -> u32 does Http, Async, Fail[CallProblem] {
+  with Notes.at("https://notes.example.com")?
+  Notes.add(text)
+}
+```
+
+### The API
+
+```ml
+/// Where a service answers the calls of an API, and the version of the API. Both programs use the
+/// same value, from the package that declares the effect.
+pub type Api = {
+  /// The start of the path of every call, such as `/api/notes`.
+  path: String,
+  /// A text that changes when the effect changes in a way that older callers cannot use.
+  version: String,
+} deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// Why a call gave no result that the caller can use. The failures that an operation declares are
+/// not here: they are part of its result.
+pub type CallProblem =
+  /// No answer came, as when the service is not running. The text says why.
+  | Unreachable(String)
+
+  /// The caller and the service were built with different versions of the API.
+  | OtherVersion { caller: String, service: String }
+
+  /// The operation is only for people who are signed in, and nobody is.
+  | SignedOut
+
+  /// The service does not let this caller make the call. The text is the reason that it gave.
+  | Denied(String)
+
+  /// The functions that check opaque types refused values of the arguments. The `path` of each begins
+  /// with the name of the parameter, such as `["input", "title"]`, and `problem` is the text of the
+  /// error of the function, so a page can show it beside the field.
+  | Invalid(Array[Mistake])
+
+  /// The service did not accept the call for another reason, or failed while it answered it.
+  | Refused { status: u16, message: String }
+
+  /// The answer is not the result that the operation gives.
+  | Unreadable(String)
+  deriving (Eq, Debug)
+// Traits: Eq, Display, Debug, CanRetry
+
+/// Why a call of a page gave no result: a problem of the call itself, or the failure `X` that the
+/// operation declares. For an operation that declares none, `X` is `Never`.
+pub type Problem[X] =
+  /// The call itself did not work: it did not get through, the service did not take it or one of
+  /// its values, or its answer could not be read.
+  | OnTheWay(CallProblem)
+  /// The operation failed, for the reason that it declares with `Fail[X]`.
+  | Failed(X)
+  deriving (Eq, Debug)
+// Traits: Eq, Display, Debug
+
+/// A value with the version of the service when it was made: the number of changes that the
+/// service had made then, so that each change has the version one higher than the one before. A
+/// page that loads a value and listens to its changes puts them together with `std/web/page`, because the
+/// answer and the changes come on two connections.
+pub type Versioned[T] = { version: u64, value: T } deriving (Eq, Debug, Codec)
+// Traits: Eq, Debug, Encode, Decode
+```
+
+### Values over time
+
+- `Feed[T]`, an opaque type. What an operation gives that has many values over time, as `fn changes() -> Feed[Change]`. The service makes one with `Feed.new(channel.stream())`, and the caller goes through its values with `for change in Notes.changes().values()? { .. }`. Also known as `Subscription`, `EventSource`. Traits: `Debug`.
+
+### The service
+
+```ml
+/// Who makes the call that the code of the service answers. It is handled around each call, so the API
+/// itself says nothing about HTTP.
+///
+/// Also known as `context`, `session`, `user`.
+pub effect Caller {
+  /// The request of the call, for its headers and cookies: `Caller.request().cookie("session")`.
+  fn request() -> Request
+
+  /// Ends the call, because nobody is signed in. The caller gets `SignedOut`, so a page can ask the
+  /// person to sign in.
+  fn sign_in() -> Never
+
+  /// Ends the call with the answer that this caller may not make it, with the reason.
+  fn deny(reason: String) -> Never
+}
+```
+
+```ml
+/// Runs `body` with `Http` answered by `serve` in this process, as `answer_in_parts` answers the
+/// calls of `api` over HTTP, with the values of a stream as they come. A request that is not a
+/// call of `api` gets 404. Closing the stream of a response that sends values ends that stream on
+/// the side of the service too.
+fn answered[C: Decode + Call, T, E](
+  api: Api,
+  serve: fn(C) -> Answer does (Caller, E),
+  body: fn() -> T does (Http, E),
+) -> T does Async, E
+
+/// The route of a server that answers the calls of `api` with `serve`, the values of a `Feed` as events:
+/// `http.serve(address, [Notes.route(serving), route.files("/", folder)])`. `deriving (Remote)` writes
+/// `Notes.route`, which is this for the API of `Notes`.
+///
+/// A browser says from which site a call comes, and one of another site that changes something is
+/// refused, unless `origins` has it, as `https://app.example.com`. A body of more than `most_bytes` is
+/// refused before it is read.
+fn route[C: Decode + Call, E](
+  api: Api,
+  serve: kept fn(C) -> Answer does (Caller, E),
+  origins: Array[String] = [],
+  most_bytes: usize = 1048576,
+) -> Route[(Http, HttpParts, Async, E)]
+```
+
+### Functions of `Feed`
+
+```ml
+/// The feed of the values of a stream, for the handler of an operation that gives a `Feed`. When the
+/// caller goes away, the stream is closed: that of a channel closes the channel, so a task that
+/// sends to it gets `Closed`, and a subscription of a `Publisher` ends.
+fn new[T](values: Stream[T, Async]) -> Feed[T]
+
+/// The values as a stream, which waits for each. They come once, so a second loop gets what the first
+/// one left, and nothing after its end. Reading fails with `Unreachable` when the connection breaks,
+/// and with `Unreadable` for a value that the API does not know. When the loop ends, the service sees
+/// the caller go away.
+fn values[T](feed: Feed[T]) -> Stream[T, (Http, Async, Fail[CallProblem])]
+```
+
+## `std/net/remote/calling`
+What the code that `deriving (Remote)` writes calls, and what a program needs that sends the calls of
+an API itself, such as a page that keeps its requests as values. Programs use `std/net/remote`.
+
+```ml
+import std/http with Response
+import std/net/remote with Api
+import std/net/remote/calling with Answer
+
+let api = Api { path: "/api/notes", version: "1" }
+let answered = Response { status: 200, headers: [], body: "7".to_bytes() }
+let answer = calling.read(api, Ok(answered)).ok().unwrap_or(Answer.Value(Null))
+assert(calling.value(answer) == Ok(7))
+```
+
+### The side that calls
+
+```ml
+/// What the response of the service to a call says, or why the caller cannot use it.
+fn read(api: Api, response: Result[Response, HttpError]) -> Result[Answer, CallProblem]
+
+/// The request for `call` to the service at `address`: `POST <address><path>/<operation>` with the
+/// arguments as a JSON object, or `GET` with each argument in the query for an operation that only
+/// reads. `address` is empty for a page that calls the service it came from.
+fn request[C: Encode + Call](api: Api, address: String, call: C) -> Request
+
+/// Sends `call` to the service at `address`, and gives its answer. For an operation that gives a
+/// `Feed`, the answer has the feed, whose values are read as they come.
+fn send[C: Encode + Call](
+  api: Api,
+  address: String,
+  call: C,
+) -> Answer does Http, Fail[CallProblem]
+
+/// `send`, waiting at most `within` for the answer. A service that does not answer in time is
+/// `Unreachable`, with the same text as for a page, such as `no answer within 30s`. For an
+/// operation that gives a `Feed`, that time is for the start of the answer, not for its values.
+fn send_within[C: Encode + Call](
+  api: Api,
+  address: String,
+  within: Duration,
+  call: C,
+) -> Answer does Http, Async, Fail[CallProblem]
+
+/// How long a call that `at` sends waits for its answer, unless `send_within` is given another
+/// limit: 30 seconds, as a page waits.
+fn waiting_time() -> Duration
+```
+
+### The side that answers
+
+```ml
+/// Answers `request` if its path is one of `api`: reads the call, gives it to `serve` with `Caller`
+/// handled for this request, and writes what it gave. `None` for another path. A call of an operation
+/// that gives a `Feed` gets 501 before `serve` runs, because its values are sent by `route`.
+fn answer[C: Decode + Call, E](
+  api: Api,
+  request: Request,
+  serve: fn(C) -> Answer does (Caller, E),
+  origins: Array[String] = [],
+  most_bytes: usize = 1048576,
+) -> Option[Response] does E
+
+/// The call that `request` asks for, if it is a call of `api` that the service would accept.
+fn call_of[C: Decode + Call](api: Api, request: Request) -> Option[C]
+
+/// The name of the operation that `request` calls, if its path is one of `api`, whether or not the
+/// service has such an operation, so that the log of a service names each call without reading
+/// paths. Its status says whether the service took the call.
+fn operation_of(api: Api, request: Request) -> Option[String]
+
+/// The header `request-id` of a request or a response, which a page sends with each call so that a
+/// problem that a person reports can be found in the log of the service. `None` without one, or
+/// for one that has more than 64 characters or others than letters of English, digits, `-`, and
+/// `_`, so that it can be written into a log as it is.
+fn request_id[T: HasHeaders](message: T) -> Option[String]
+
+/// The answer of a service of `api` to `request` when its own call of another service did not
+/// work, as when `at` failed with `cause`: status 503, and `{"problem": "<text>"}`, which `read`
+/// gives to its caller as `Refused { status: 503, message }`, with the headers that every answer
+/// of the service has. So one service that cannot be reached costs one request, and the service
+/// goes on.
+fn unavailable(api: Api, request: Request, cause: CallProblem) -> Response
+
+/// `answer` for a server that has one function for all requests: it also sends the values of a feed as
+/// events, as `route` does. `None` for a request that is no call of `api`.
+fn answer_in_parts[C: Decode + Call, E](
+  api: Api,
+  request: Request,
+  serve: fn(C) -> Answer does (Caller, E),
+  origins: Array[String] = [],
+  most_bytes: usize = 1048576,
+) -> Option[Response] does Http, HttpParts, Async, E
+```
+
+### Answers
+
+```ml
+/// What the code of the service gave for one call: the result of the operation, the failure that
+/// its type declares, or the values of an operation that gives a `Feed`.
+pub type Answer =
+  | Value(Value)
+  | Refusal(Value)
+  | Values(Feed[Value])
+  deriving (Debug)
+// Traits: Eq, Debug
+
+/// The calls of an API. `deriving (Remote)` implements it for the type of the calls, which tells
+/// `answer` the calls of an operation that gives a `Feed` before the code of the service runs,
+/// and which operations only read.
+pub trait Call {
+  /// Whether the operation of the call gives a `Feed`.
+  fn gives_stream(local self) -> Bool
+  /// Whether the operation with this name on the way only reads, so that it is sent with `GET`.
+  fn reads(operation: String) -> Bool
+}
+
+/// A call that `exchange` found in the body that it was given.
+pub type Sent[C] = { call: C }
+```
+
+```ml
+/// The feed in the answer to an operation that gives a `Feed`.
+fn feed[T: Decode](answer: Answer) -> Feed[T] does Fail[CallProblem]
+
+/// The result or the failure in the answer to an operation that can fail.
+fn outcome[T: Decode, X: Decode](answer: Answer) -> Result[T, X] does Fail[CallProblem]
+
+/// The answer with the result of an operation that cannot fail.
+fn reply[T: Encode](value: T) -> Answer
+
+/// The answer with the result of `body`, or with the failure that it raised.
+fn reply_failing[T: Encode, X: Encode, E](
+  body: fn() -> T does (Fail[X], E),
+) -> Answer does E
+
+/// The answer with the values of `feed`, for an operation that gives a `Feed`.
+fn reply_feed[T: Encode](feed: Feed[T]) -> Answer
+
+/// The result in the answer to an operation that cannot fail.
+fn value[T: Decode](answer: Answer) -> T does Fail[CallProblem]
+```
+
+### Pages
+
+- `Live[C]`, an opaque type. What a page that shows a value and listens to its changes knows about their versions, so that an answer that was made before a change cannot hide it, whichever comes first. Traits: `Eq`, `Debug`.
+
+```ml
+/// What a page heard on a stream that it opened, as `follow` reads it and `listen` turns it into a
+/// message.
+pub type Event =
+  /// The service answered: with status 200 and `text/event-stream` the stream is open, and
+  /// otherwise this is the whole answer that refused the call.
+  | Answered(Response)
+
+  /// The data of the next event, which is one value in JSON.
+  | Data(String)
+
+  /// The service ended the stream.
+  | End
+
+  /// The request failed, or the connection broke.
+  | Broken(HttpError)
+
+  /// An event could not be read, and nothing more comes: it was longer than a stream may send,
+  /// 1 MiB, or the body ended in the middle of it. The text says which.
+  | Garbled(String)
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// What a page learns about a stream that it listens to.
+pub type Heard[T] =
+  /// The service took the call. What happens from now on comes through the stream.
+  | Opened
+  /// The next value.
+  | Next(T)
+  /// The service ended the stream.
+  | Ended
+  /// The stream did not open, or it broke. Nothing more comes.
+  | Lost(CallProblem)
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// What a page does with a value that it loaded.
+pub type Load[C] =
+  /// Show the value, and then apply these changes to it, which came after it was made.
+  | Fresh(Array[C])
+  /// Keep what the page shows: the value is older than it, or misses changes that the stream did
+  /// not give, as a value that was made before the stream opened. A newer value comes.
+  | Stale
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+```
+
+```ml
+/// The request for the one call that `ask` makes, and the function that makes a message of its
+/// response, for a page that keeps its requests as values. `through` is the handler of
+/// the API that turns an operation into a call. The message gets the result of the operation, or
+/// the problem on the way or the failure that the operation declares, as one `Problem[X]`.
+///
+/// `ask` runs once to find the call, which stops it, and once more with the answer, which gives
+/// its result. One that makes no call is a panic; a second call gets `Unreadable`.
+fn exchange[C: Encode + Call, T, X, R, Msg](
+  api: Api,
+  through: kept fn(
+    fn(C) -> Answer does (Fail[CallProblem], Fail[Sent[C]]),
+    fn() -> Result[T, X] does R,
+  ) -> Result[T, X] does (Fail[CallProblem], Fail[Sent[C]]),
+  ask: kept fn() -> T does (Fail[X], R),
+  message: kept fn(Result[T, Problem[X]]) -> Msg,
+) -> (Request, fn(Result[Response, HttpError]) -> Msg)
+
+/// Sends `request`, and gives `each` what comes back, until the stream ends or breaks: first the
+/// answer, then the data of each event, then `End` or `Broken`. An answer that does not open a
+/// stream is given whole, and nothing comes after it.
+fn follow[E](request: Request, each: fn(Event) -> Unit does E) -> Unit does Http, E
+
+/// The request for the stream that `ask` asks for, and the function that makes a message of each
+/// thing that a page hears on it, for a page that keeps what it sends as values.
+/// `through` is the handler of the API that turns an operation into a call. `follow` reads the
+/// stream and gives what it hears to the function.
+///
+/// `ask` runs once to find the call, which stops it, and once more to learn how a value of the
+/// stream is read. One that makes no call is a panic.
+fn listen[C: Encode + Call, T, R, Msg](
+  api: Api,
+  through: kept fn(
+    fn(C) -> Answer does (Fail[CallProblem], Fail[Sent[C]]),
+    fn() -> Feed[T] does R,
+  ) -> Feed[T] does (Fail[CallProblem], Fail[Sent[C]]),
+  ask: kept fn() -> Feed[T] does R,
+  message: kept fn(Heard[T]) -> Msg,
+) -> (Request, fn(Event) -> Msg)
+
+/// The changes that the page applies now for `change` of the stream: none if what it shows has the
+/// change already, and none before the first value or after a change that did not come, because
+/// the change then waits for a value that has those.
+fn changed[C](live: Live[C], change: Versioned[C]) -> (Live[C], Array[C])
+
+/// Whether a value made at `version` is as new as what the page shows, as for a value that is
+/// loaded apart from the one that the changes change.
+fn is_current[C](live: Live[C], version: u64) -> Bool
+
+/// Nothing known: the next value that is loaded is shown, and the changes until then wait for it.
+/// A page starts with it, and starts again with it when its stream opens, ends, or breaks, because
+/// a service that started again counts its versions from the start.
+fn live[C]() -> Live[C]
+
+/// What the page does with a value that was loaded at `version`: show it with the changes that
+/// came after it, or keep what it shows.
+fn loaded[C](live: Live[C], version: u64) -> (Live[C], Load[C])
+
+/// The version of what the page shows, if it shows something.
+fn shown[C](live: Live[C]) -> Option[u64]
 ```
 
 ## `std/oauth`
@@ -12677,517 +13237,6 @@ fn variant(count: usize) -> usize does Choices
 fn made[T: Arbitrary]() -> T does Choices
 ```
 
-## `std/proto`
-Protocol Buffers: messages as records, and as the bytes that programs in other languages read.
-`asterion proto` makes the records, and what is needed here for them, from `.proto` files.
-
-- `Unknown`, an opaque type. The fields of a message that the program does not know, because it was built with an older `.proto` file than whoever sent the message. Traits: `Eq`, `Debug`.
-- `Kind[T]`, an opaque type. How the values of a type go into a field and come back. Each type of a `.proto` file has one, such as `proto.sint32`.
-- `int32: Kind[i32]`, a value. 
-- `int64: Kind[i64]`, a value. 
-- `uint32: Kind[u32]`, a value. 
-- `uint64: Kind[u64]`, a value. 
-- `sint32: Kind[i32]`, a value. 
-- `sint64: Kind[i64]`, a value. 
-- `bool: Kind[Bool]`, a value. 
-- `fixed64: Kind[u64]`, a value. 
-- `sfixed64: Kind[i64]`, a value. 
-- `double: Kind[f64]`, a value. 
-- `fixed32: Kind[u32]`, a value. 
-- `sfixed32: Kind[i32]`, a value. 
-- `float: Kind[f32]`, a value. 
-- `bytes: Kind[Array[u8]]`, a value. 
-- `string: Kind[String]`, a value. 
-- `Fields`, an opaque type. The fields in the bytes of a message, which `from_fields` reads.
-
-```ml
-/// Why bytes or JSON are not the message that the program reads.
-pub type ProtoError = wire.ProtoError
-// Traits: Eq, Display, Debug, CanRetry
-
-/// A field of a message in its bytes.
-pub type Field = wire.Field
-// Traits: Eq, Debug
-
-/// A `.proto` file, with what it says about its messages.
-pub type File = schema.File
-// Traits: Debug
-
-/// A message of a `.proto` file. `asterion proto` writes the implementation.
-pub trait Message {
-  /// Its whole name, such as `shop.v1.Order`.
-  fn full_name() -> String
-  /// The `.proto` file that has it.
-  fn file() -> File
-  /// The message without anything in it: zeros, empty texts, and `None`. So
-  /// `{ Order.empty() with id: 7 }` still compiles when the message gets another field.
-  fn empty() -> Self
-  fn to_fields(self) -> Array[Field]
-  fn from_fields(read: Fields) -> Self does Fail[ProtoError]
-}
-
-/// An `enum` of a `.proto` file. `asterion proto` writes the implementation.
-pub trait Enumeration {
-  fn number(self) -> i32
-  fn from_number(number: i32) -> Self
-}
-```
-
-```ml
-/// Reads what `asterion proto` writes about a `.proto` file: a `FileDescriptorProto` in base64. It
-/// panics for another text.
-fn file(text: String, imports: Array[File]) -> File
-
-/// The bytes of a message.
-fn encode[T: Message](message: T) -> Array[u8]
-
-/// The message in bytes. Fields that the program does not know stay in the message, in the field
-/// `unknown`, and `encode` writes them again.
-fn decode[T: Message](bytes: local Array[u8]) -> T does Fail[ProtoError]
-
-/// No unknown fields.
-fn no_unknown() -> Unknown
-
-/// The kind of an `enum`.
-fn enumeration[T: Enumeration]() -> Kind[T]
-
-/// The kind of a message.
-fn message[T: Message]() -> Kind[T]
-
-/// The kind of a message in the old form of `proto2` that is called a group.
-fn group[T: Message]() -> Kind[T]
-
-/// All fields of a message, from those of each field, and the unknown ones at the end.
-fn fields(known: Array[Array[Field]], unknown: Unknown) -> Array[Field]
-
-/// A field that is left out when it has the value that it has without being there.
-fn one[T](number: u32, kind: Kind[T], value: T) -> Array[Field]
-
-/// A field that is always written, such as the one of a `oneof` that a message has.
-fn always[T](number: u32, kind: Kind[T], value: T) -> Array[Field]
-
-/// A field that says whether it is there.
-fn optional[T](number: u32, kind: Kind[T], value: Option[T]) -> Array[Field]
-
-/// A `repeated` field, each value for itself.
-fn repeated[T](number: u32, kind: Kind[T], values: Array[T]) -> Array[Field]
-
-/// A `repeated` field of numbers, all together.
-fn packed[T](number: u32, kind: Kind[T], values: Array[T]) -> Array[Field]
-
-/// A `map` field.
-fn map[K, V](number: u32, key: Kind[K], value: Kind[V], entries: Map[K, V]) -> Array[Field]
-
-/// Fields, to read them as `from_fields` does.
-fn fields_of(all: Array[Field]) -> Fields
-
-/// The field `number`, if it is there. If it is there several times, the last one counts, and
-/// messages become one, as the rules of Protocol Buffers say.
-fn read_optional[T](
-  fields: Fields,
-  number: u32,
-  kind: Kind[T],
-) -> Option[T] does Fail[ProtoError]
-
-/// The field `number`, or what it is without being there.
-fn read_one[T](fields: Fields, number: u32, kind: Kind[T]) -> T does Fail[ProtoError]
-
-/// The field `number`, which has to be there.
-fn read_required[T](fields: Fields, number: u32, kind: Kind[T]) -> T does Fail[ProtoError]
-
-/// The values of a `repeated` field, together or each for itself.
-fn read_repeated[T](
-  fields: Fields,
-  number: u32,
-  kind: Kind[T],
-) -> Array[T] does Fail[ProtoError]
-
-/// The entries of a `map` field.
-fn read_map[K: Ord, V](
-  fields: Fields,
-  number: u32,
-  key: Kind[K],
-  value: Kind[V],
-) -> Map[K, V] does Fail[ProtoError]
-
-/// Which of the fields of a `oneof` is there: the last one, or 0 for none.
-fn read_which(fields: Fields, numbers: Array[u32]) -> u32
-
-/// The fields with other numbers than these.
-fn read_unknown(fields: Fields, known: Array[u32]) -> Unknown
-```
-
-## `std/proto/json`
-Messages of Protocol Buffers as JSON, in the form that `proto3` says, which programs in other
-languages read. It comes from what the `.proto` file says, so every message has it.
-
-```ml
-/// The message as JSON. Its fields have the names of the `.proto` file with a capital letter where
-/// a `_` was, and fields that are empty are left out.
-fn to_json[T: Message](message: T) -> Value
-
-/// The message as the text of JSON.
-fn to_text[T: Message](message: T) -> String
-
-/// The message in JSON. Fails with the place of a field that the message does not have, or whose
-/// value does not fit.
-fn from_json[T: Message](json: Value) -> T does Fail[ProtoError]
-
-/// The message in the text of JSON.
-fn from_text[T: Message](text: String) -> T does Fail[ProtoError]
-```
-
-## `std/proto/known`
-The messages of `google/protobuf` that `.proto` files import: moments, lengths of time, any
-message, and JSON.
-`cargo xtask codegen` makes its first part from the `.proto` files in
-`compiler/crates/asterion-proto/protos/`.
-
-- `any_file: proto.File`, a value. What `google/protobuf/any.proto` says, for JSON and for tools.
-- `duration_file: proto.File`, a value. What `google/protobuf/duration.proto` says, for JSON and for tools.
-- `empty_file: proto.File`, a value. What `google/protobuf/empty.proto` says, for JSON and for tools.
-- `field_mask_file: proto.File`, a value. What `google/protobuf/field_mask.proto` says, for JSON and for tools.
-- `struct_file: proto.File`, a value. What `google/protobuf/struct.proto` says, for JSON and for tools.
-- `timestamp_file: proto.File`, a value. What `google/protobuf/timestamp.proto` says, for JSON and for tools.
-- `wrappers_file: proto.File`, a value. What `google/protobuf/wrappers.proto` says, for JSON and for tools.
-
-```ml
-/// Any message, with the name of its type. `known.any` makes one, and `unpacked` reads it.
-pub type Any = {
-  /// The name of the type after the last `/`, such as `type.googleapis.com/shop.v1.Order`.
-  type_url: String,
-  /// The bytes of the message.
-  value: Array[u8],
-  /// The fields that the program does not know.
-  unknown: proto.Unknown,
-} deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// A length of time, also one below zero. `span` makes a `Duration` of `std/time` from it, and `known.duration` goes back.
-pub type Duration = {
-  seconds: i64,
-  /// The billionths of a second, with the same sign as the seconds.
-  nanos: i32,
-  /// The fields that the program does not know.
-  unknown: proto.Unknown,
-} deriving (Eq, Debug)
-// Traits: Eq, Ord, Add, Sub, Zero, Display, Debug, Arguments, FromColumn, ToSql, FromRow, ToParts, Encode, Decode, Shaped, Arbitrary, ToHtml
-
-/// A message without anything in it.
-pub type Empty = {
-  /// The fields that the program does not know.
-  unknown: proto.Unknown,
-} deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// Names of fields, such as those that a request changes.
-pub type FieldMask = {
-  /// Each with dots between the names, such as `customer.name`.
-  paths: Array[String],
-  /// The fields that the program does not know.
-  unknown: proto.Unknown,
-} deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// A JSON object. `to_json` and `from_json` of `std/proto/json` go between it and `Json`.
-pub type Struct = {
-  fields: Map[String, Value],
-  /// The fields that the program does not know.
-  unknown: proto.Unknown,
-} deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// A JSON value.
-pub type Value = {
-  kind: Option[ValueKind],
-  /// The fields that the program does not know.
-  unknown: proto.Unknown,
-} deriving (Eq, Debug)
-// Traits: Eq, Debug, FromColumn, ToSql, FromRow, Encode, Decode, Shaped
-
-/// What `kind` of `Value` can be.
-pub type ValueKind =
-  | NullValue(NullValue)
-  | NumberValue(f64)
-  | StringValue(String)
-  | BoolValue(Bool)
-  | StructValue(Struct)
-  | ListValue(ListValue)
-  deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// A JSON list.
-pub type ListValue = {
-  values: Array[Value],
-  /// The fields that the program does not know.
-  unknown: proto.Unknown,
-} deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// The `null` of JSON.
-pub type NullValue =
-  | NullValue
-  /// A number that this program does not know.
-  | Other(i32)
-  deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// A moment. `time` makes a `Time` of `std/time` from it, and `known.timestamp` goes back.
-pub type Timestamp = {
-  /// The seconds since the start of 1970 in UTC.
-  seconds: i64,
-  /// The billionths of a second after them, never below zero.
-  nanos: i32,
-  /// The fields that the program does not know.
-  unknown: proto.Unknown,
-} deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// A `double` that can be missing. Newer `.proto` files say `optional` instead.
-pub type DoubleValue = {
-  value: f64,
-  /// The fields that the program does not know.
-  unknown: proto.Unknown,
-} deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// A `float` that can be missing. Newer `.proto` files say `optional` instead.
-pub type FloatValue = {
-  value: f32,
-  /// The fields that the program does not know.
-  unknown: proto.Unknown,
-} deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// A `int64` that can be missing. Newer `.proto` files say `optional` instead.
-pub type Int64Value = {
-  value: i64,
-  /// The fields that the program does not know.
-  unknown: proto.Unknown,
-} deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// A `uint64` that can be missing. Newer `.proto` files say `optional` instead.
-pub type UInt64Value = {
-  value: u64,
-  /// The fields that the program does not know.
-  unknown: proto.Unknown,
-} deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// A `int32` that can be missing. Newer `.proto` files say `optional` instead.
-pub type Int32Value = {
-  value: i32,
-  /// The fields that the program does not know.
-  unknown: proto.Unknown,
-} deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// A `uint32` that can be missing. Newer `.proto` files say `optional` instead.
-pub type UInt32Value = {
-  value: u32,
-  /// The fields that the program does not know.
-  unknown: proto.Unknown,
-} deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// A `bool` that can be missing. Newer `.proto` files say `optional` instead.
-pub type BoolValue = {
-  value: Bool,
-  /// The fields that the program does not know.
-  unknown: proto.Unknown,
-} deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// A `string` that can be missing. Newer `.proto` files say `optional` instead.
-pub type StringValue = {
-  value: String,
-  /// The fields that the program does not know.
-  unknown: proto.Unknown,
-} deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// A `bytes` that can be missing. Newer `.proto` files say `optional` instead.
-pub type BytesValue = {
-  value: Array[u8],
-  /// The fields that the program does not know.
-  unknown: proto.Unknown,
-} deriving (Eq, Debug)
-// Traits: Eq, Debug
-```
-
-```ml
-/// The moment as a `Time`, which has microseconds and no less.
-fn time(timestamp: local Timestamp) -> Time
-
-/// A `Time` as a message.
-fn timestamp(time: local Time) -> Timestamp
-
-/// The length of time as a `Duration` of `std/time`, which has microseconds, or `None` for one below
-/// zero, which that type does not have.
-fn span(duration: local Duration) -> Option[clocks.Duration]
-
-/// A `Duration` of `std/time` as a message.
-fn duration(span: local clocks.Duration) -> Duration
-
-/// A message with the name of its type.
-fn any[T: proto.Message](message: T) -> Any
-
-/// The whole name of the type of a message.
-fn type_name(any: local Any) -> String
-
-/// The message inside, or `None` if it is one of another type. Fails if its bytes are broken.
-fn unpacked[T: proto.Message](any: local Any) -> Option[T] does Fail[proto.ProtoError]
-```
-
-## `std/proto/schema`
-What a `.proto` file says about its messages, for what works with every message: JSON, and the
-service of gRPC that tells tools which messages there are. `asterion proto` writes a `File` into
-each module that it makes.
-
-- `File`, an opaque type. A `.proto` file. Traits: `Debug`.
-
-```ml
-/// What a message has.
-pub type Shape = {
-  fields: Array[FieldShape],
-  /// Whether it is the entry of a `map`, with a key and a value.
-  is_entry: Bool,
-} deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// A field of a message.
-pub type FieldShape = {
-  name: String,
-  /// Its name in JSON, such as `unitPrice` for `unit_price`.
-  json_name: String,
-  number: u32,
-  is_repeated: Bool,
-  /// Its place in the list of the `oneof`s of the message, if it is in one.
-  choice: Option[u64],
-  holds: Holds,
-} deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// The type of a field.
-pub type Holds =
-  /// A type such as `sint32`, with the name that `.proto` files have for it.
-  | Plain(String)
-  /// A message with this whole name.
-  | Inside(String)
-  /// A message in the old form of a group.
-  | InGroup(String)
-  /// An `enum` with this whole name.
-  | Named(String)
-  deriving (Eq, Debug)
-// Traits: Eq, Debug
-```
-
-```ml
-/// Reads the description of a file: a `FileDescriptorProto` in base64. It panics if the text is
-/// something else, because only `asterion proto` writes it.
-fn file(text: String, imports: Array[File]) -> File
-
-/// The path of the file, such as `shop/v1/orders.proto`.
-fn path(file: local File) -> String
-
-/// The description of the file: a `FileDescriptorProto`.
-fn description(file: local File) -> Array[u8]
-
-/// The files that this one imports.
-fn imports(file: local File) -> Array[File]
-
-/// The whole names of the services in the file.
-fn services(file: local File) -> Array[String]
-
-/// Whether the file itself has a message, an `enum`, or a service with this whole name, or a part
-/// of one, such as a method of a service.
-fn declares(file: local File, name: local String) -> Bool
-
-/// The message with this whole name, in the file or in one that it imports.
-fn message(file: local File, name: local String) -> Option[Shape]
-
-/// The names of the numbers of the `enum` with this whole name.
-fn names(file: local File, name: local String) -> Option[Array[(i32, String)]]
-```
-
-## `std/proto/special`
-The parts of the JSON of Protocol Buffers that need no description of a message: the values of
-plain types, and the messages of `google/protobuf` that have a JSON of their own. Programs use
-`std/proto/json` instead.
-
-```ml
-/// Whether the JSON of a message is something else than an object with its fields.
-fn is_special(name: local String) -> Bool
-
-/// The JSON of a value of a plain type.
-fn plain_written(kind: String, value: Wire) -> Value
-
-/// The value of a plain type in JSON.
-fn plain_read(kind: String, json: Value) -> Wire does Fail[ProtoError]
-
-/// The JSON of a message that is a text or a plain value there.
-fn message_written(name: String, fields: Array[Field]) -> Option[Value]
-
-/// The fields of a message whose JSON is a text or a plain value.
-fn read(name: String, json: Value) -> Option[Array[Field]] does Fail[ProtoError]
-```
-
-## `std/proto/wire`
-The bytes of Protocol Buffers: fields with numbers, before anything says what they mean. Programs
-use `std/proto` instead.
-
-```ml
-/// Why bytes or JSON are not the message that the program reads.
-pub type ProtoError = {
-  /// Where in the JSON the problem is, such as `items[3].price`, or nothing.
-  place: String,
-  problem: String,
-} deriving (Eq, Debug)
-// Traits: Eq, Display, Debug, CanRetry
-
-/// The value of a field in the form that it has in the bytes.
-pub type Wire =
-  | Varint(u64)
-  | Fixed64(u64)
-  | Fixed32(u32)
-  | Bytes(Array[u8])
-  | Group(Array[Field])
-  deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// A field of a message in its bytes.
-pub type Field = { number: u32, value: Wire } deriving (Eq, Debug)
-// Traits: Eq, Debug
-```
-
-```ml
-/// How deep messages can be inside of each other: 100, as in the libraries of others.
-fn deepest() -> u32
-
-/// How many fields the bytes of one message can have: a million. A field without anything in it is
-/// two bytes, and many times that in the memory.
-fn most_fields() -> usize
-
-/// Fails because bytes are not a message.
-fn broken(problem: String) -> Never does Fail[ProtoError]
-
-/// The bytes of fields, one after the other.
-fn join(fields: Array[Field]) -> Array[u8]
-
-/// The bytes of values one after the other without their numbers, as those of a packed field.
-fn pack(values: Array[Wire]) -> Array[u8]
-
-/// The fields in the bytes of a message.
-fn split(bytes: local Array[u8]) -> Array[Field] does Fail[ProtoError]
-
-/// Fails because messages are too deep inside of each other.
-fn too_deep() -> Never does Fail[ProtoError]
-
-/// The values in the bytes of a packed field, whose numbers have the form `code`.
-fn unpack(bytes: local Array[u8], code: u32) -> Array[Wire] does Fail[ProtoError]
-```
-
 ## `std/random`
 Random values.
 
@@ -13231,373 +13280,6 @@ fn checked_text(length: usize, characters: local String) -> Option[String] does 
 ///
 /// Also known as `with_seed`.
 fn seeded[T, E](seed: u64, body: fn() -> T does (Random, E)) -> T does E
-```
-
-## `std/remote`
-Calls to the operations of an effect from another program, over HTTP with JSON (PRG-20).
-
-The effect is the API. A package that both programs use declares it, a sum type with one
-variant for each operation, a handler that turns each operation into a call, and a function
-that turns a call back into the operation. This module does the rest: the requests, the answers,
-and the problems of the way between the two programs.
-
-- `Feed[T]`, an opaque type. What an operation gives that has many values over time (PRG-24), as `fn changes() -> Feed[Change]`. The service makes one with `Feed.new(channel.stream())`, and the caller goes through its values with `for change in Notes.changes().values()? { .. }`. Also known as `Subscription`, `EventSource`. Traits: `Debug`.
-- `Live[C]`, an opaque type. What a page that shows a value and listens to its changes knows about their versions, so that an answer that was made before a change cannot hide it, whichever comes first. Traits: `Eq`, `Debug`.
-
-```ml
-/// Where a service answers the calls of an API, and the version of the API. Both programs use the
-/// same value, from the package that declares the effect.
-pub type Api = {
-  /// The start of the path of every call, such as `/api/notes`.
-  path: String,
-  /// A text that changes when the effect changes in a way that older callers cannot use.
-  version: String,
-} deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// What the code of the service gave for one call: the result of the operation, the failure that
-/// its type declares (EFF-44), or the values of an operation that gives a `Feed` (PRG-24).
-pub type Answer =
-  | Value(Value)
-  | Refusal(Value)
-  | Values(Feed[Value])
-  deriving (Debug)
-// Traits: Eq, Debug
-
-/// What a page heard on a stream that it opened, as `follow` reads it and `listen` turns it into a
-/// message.
-pub type Event =
-  /// The service answered: with status 200 and `text/event-stream` the stream is open, and
-  /// otherwise this is the whole answer that refused the call.
-  | Answered(Response)
-
-  /// The data of the next event, which is one value in JSON.
-  | Data(String)
-
-  /// The service ended the stream.
-  | End
-
-  /// The request failed, or the connection broke.
-  | Broken(HttpError)
-
-  /// An event could not be read, and nothing more comes: it was longer than a stream may send,
-  /// 1 MiB, or the body ended in the middle of it. The text says which.
-  | Garbled(String)
-  deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// What a page learns about a stream that it listens to.
-pub type Heard[T] =
-  /// The service took the call. What happens from now on comes through the stream.
-  | Opened
-  /// The next value.
-  | Next(T)
-  /// The service ended the stream.
-  | Ended
-  /// The stream did not open, or it broke. Nothing more comes.
-  | Lost(CallProblem)
-  deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// Why a call gave no result that the caller can use. The failures that an operation declares are
-/// not here: they are part of its result.
-pub type CallProblem =
-  /// No answer came, as when the service is not running. The text says why.
-  | Unreachable(String)
-
-  /// The caller and the service were built with different versions of the API.
-  | OtherVersion { caller: String, service: String }
-
-  /// The service does not let this caller make the call. The text is the reason that it gave.
-  | Denied(String)
-
-  /// The function that checks an opaque type (MOD-21) refused a value of the arguments. `at` is
-  /// its place, starting with the name of the parameter, such as `["input", "title"]`, and
-  /// `reason` the text of the error of the function.
-  | Invalid { at: Array[String], reason: String }
-
-  /// The service did not accept the call for another reason, or failed while it answered it.
-  | Refused { status: u16, message: String }
-
-  /// The answer is not the result that the operation gives.
-  | Unreadable(String)
-  deriving (Eq, Debug)
-// Traits: Eq, Display, Debug, CanRetry
-
-/// Why a call of a page gave no result: a problem of the call itself, or the failure `X` that the
-/// operation declares. For an operation that declares none, `X` is `Never` (PRG-23).
-pub type Problem[X] =
-  /// The call itself did not work: it did not get through, the service did not take it or one of
-  /// its values, or its answer could not be read.
-  | OnTheWay(CallProblem)
-  /// The operation failed, for the reason that it declares with `Fail[X]`.
-  | Failed(X)
-  deriving (Eq, Debug)
-// Traits: Eq, Display, Debug
-
-/// What the service knows about the caller of the call that it answers. `answer` handles it around
-/// each call, so the API itself says nothing about HTTP.
-pub effect Caller {
-  /// The first value of the header `name` of the request, without regard to case.
-  fn header(name: String) -> Option[String]
-  /// Ends the call with the answer that the caller may not make it, with the reason.
-  fn deny(reason: String) -> Never
-}
-
-/// The calls of an API. `deriving (Remote)` implements it for the type of the calls, which tells
-/// `answer` the calls of an operation that gives a `Feed` before the code of the service runs,
-/// and which operations only read.
-pub trait Call {
-  /// Whether the operation of the call gives a `Feed` (PRG-24).
-  fn gives_stream(local self) -> Bool
-  /// Whether the operation with this name on the way only reads, so that it is sent with `GET`
-  /// (PRG-21).
-  fn reads(operation: String) -> Bool
-}
-
-/// A call that `exchange` found in the body that it was given.
-pub type Sent[C] = { call: C }
-
-/// A value with the version of the service when it was made: the number of changes that the
-/// service had made then, so that each change has the version one higher than the one before. A
-/// page that loads a value and listens to its changes puts them together with `Live`, because the
-/// answer and the changes come on two connections (PRG-24).
-pub type Versioned[T] = { version: u64, value: T } deriving (Eq, Debug, Codec)
-// Traits: Eq, Debug, Encode, Decode
-
-/// What a page does with a value that it loaded.
-pub type Load[C] =
-  /// Show the value, and then apply these changes to it, which came after it was made.
-  | Fresh(Array[C])
-  /// Keep what the page shows: the value is older than it, or misses changes that the stream did
-  /// not give, as a value that was made before the stream opened. A newer value comes.
-  | Stale
-  deriving (Eq, Debug)
-// Traits: Eq, Debug
-```
-
-```ml
-/// The value of the cookie `name` that the browser of the caller sent, such as one that says who is
-/// signed in.
-fn cookie(name: local String) -> Option[String] does Caller
-
-/// The answer with the result of an operation that cannot fail.
-fn reply[T: Encode](value: T) -> Answer
-
-/// The answer with the result of `body`, or with the failure that it raised.
-fn reply_failing[T: Encode, X: Encode, E](body: fn() -> T does (Fail[X], E)) -> Answer does E
-
-/// The result in the answer to an operation that cannot fail.
-fn value[T: Decode](answer: Answer) -> T does Fail[CallProblem]
-
-/// The result or the failure in the answer to an operation that can fail.
-fn outcome[T: Decode, X: Decode](answer: Answer) -> Result[T, X] does Fail[CallProblem]
-
-/// The feed of the values of a stream, for the handler of an operation that gives a `Feed`. When the
-/// caller goes away, the stream is closed: that of a channel closes the channel, so a task that
-/// sends to it gets `Closed`, and a subscription of a `Publisher` ends.
-fn new[T](values: Stream[T, Async]) -> Feed[T]
-
-/// The values as a stream, which waits for each. They come once, so a second loop gets what the first
-/// one left, and nothing after its end. Reading fails with `Unreachable` when the connection breaks,
-/// and with `Unreadable` for a value that the API does not know. When the loop ends, the service sees
-/// the caller go away.
-fn values[T](feed: Feed[T]) -> Stream[T, (Http, Async, Fail[CallProblem])]
-
-/// The answer with the values of `feed`, for an operation that gives a `Feed`.
-fn reply_feed[T: Encode](feed: Feed[T]) -> Answer
-
-/// The feed in the answer to an operation that gives a `Feed`.
-fn feed[T: Decode](answer: Answer) -> Feed[T] does Fail[CallProblem]
-
-/// Nothing known: the next value that is loaded is shown, and the changes until then wait for it.
-/// A page starts with it, and starts again with it when its stream opens, ends, or breaks, because
-/// a service that started again counts its versions from the start.
-fn live[C]() -> Live[C]
-
-/// The changes that the page applies now for `change` of the stream: none if what it shows has the
-/// change already, and none before the first value or after a change that did not come, because
-/// the change then waits for a value that has those.
-fn changed[C](live: Live[C], change: Versioned[C]) -> (Live[C], Array[C])
-
-/// What the page does with a value that was loaded at `version`: show it with the changes that
-/// came after it, or keep what it shows.
-fn loaded[C](live: Live[C], version: u64) -> (Live[C], Load[C])
-
-/// Whether a value made at `version` is as new as what the page shows, as for a value that is
-/// loaded apart from the one that the changes change.
-fn is_current[C](live: Live[C], version: u64) -> Bool
-
-/// The request for `call` to the service at `address`: `POST <address><path>/<operation>` with the
-/// arguments as a JSON object, or `GET` with each argument in the query for an operation that only
-/// reads. `address` is empty for a page that calls the service it came from.
-fn request[C: Encode + Call](api: Api, address: String, call: C) -> Request
-
-/// The answer of a service of `api` to `request` when its own call of another service did not
-/// work, as when `at` failed with `cause`: status 503, and `{"problem": "<text>"}`, which `read`
-/// gives to its caller as `Refused { status: 503, message }`, with the headers that every answer
-/// of the service has. So one service that cannot be reached costs one request, and the service
-/// goes on.
-fn unavailable(api: Api, request: Request, cause: CallProblem) -> Response
-
-/// The call that `request` asks for, if it is a call of `api` that the service would accept.
-fn call_of[C: Decode + Call](api: Api, request: Request) -> Option[C]
-
-/// The header `request-id` of a request or a response, which a page sends with each call so that a
-/// problem that a person reports can be found in the log of the service. `None` without one, or
-/// for one that has more than 64 characters or others than letters of English, digits, `-`, and
-/// `_`, so that it can be written into a log as it is.
-fn request_id[T: HasHeaders](message: T) -> Option[String]
-
-/// The name of the operation that `request` calls, if its path is one of `api`, whether or not the
-/// service has such an operation, so that the log of a service names each call without reading
-/// paths. Its status says whether the service took the call.
-fn operation_of(api: Api, request: Request) -> Option[String]
-
-/// Answers `request` if its path is one of `api`: reads the call, gives it to `serve` with
-/// `Caller` handled for this request, and writes what it gave. `None` for another path, so that
-/// the service can answer the request in another way. A stream cannot be written without
-/// `HttpParts`, so a call of an operation that gives one gets 501 before `serve` runs, and
-/// `answer_in_parts` answers it. A body larger than 1 MiB is refused with status 413 before it is
-/// decoded.
-fn answer[C: Decode + Call, E](
-  api: Api,
-  request: Request,
-  serve: fn(C) -> Answer does (Caller, E),
-) -> Option[Response] does E
-
-/// The route of a server that answers the calls of `api` with `serve`, as `answer` does. The files of
-/// the page are another one:
-/// `http.serve(address, [remote.route(notes_api.api(), Notes.serve), route.files("/", folder)])`.
-fn route[C: Decode + Call, E](
-  api: Api,
-  serve: kept fn(C) -> Answer does (Caller, E),
-) -> Route[E]
-
-/// `route` for an API that has operations that give a `Feed`, as `answer_in_parts` answers them.
-fn route_in_parts[C: Decode + Call, E](
-  api: Api,
-  serve: kept fn(C) -> Answer does (Caller, E),
-) -> Route[(Http, HttpParts, Async, E)]
-
-/// `answer`, with `limit` bytes as the largest body that it takes. A larger body is answered with
-/// status 413 and `{"problem": "<why>"}` before it is decoded.
-fn answer_within[C: Decode + Call, E](
-  api: Api,
-  request: Request,
-  limit: usize,
-  serve: fn(C) -> Answer does (Caller, E),
-) -> Option[Response] does E
-
-/// `answer_within`, with the origins that may call a service that changes something besides its
-/// own. A browser sends the origin of its page and `sec-fetch-site`; a call of another site is
-/// refused with status 403, and a call with a body is refused with 415 unless its content type is
-/// `application/json`.
-fn answer_from[C: Decode + Call, E](
-  api: Api,
-  origins: Array[String],
-  request: Request,
-  serve: fn(C) -> Answer does (Caller, E),
-) -> Option[Response] does E
-
-/// `answer_from`, with `limit` bytes as the largest body that it takes.
-fn answer_within_from[C: Decode + Call, E](
-  api: Api,
-  origins: Array[String],
-  request: Request,
-  limit: usize,
-  serve: fn(C) -> Answer does (Caller, E),
-) -> Option[Response] does E
-
-/// `answer` for a service whose API has operations that give a `Feed`: the values of such a call
-/// are sent one after another, as the events of one long response (PRG-24).
-fn answer_in_parts[C: Decode + Call, E](
-  api: Api,
-  request: Request,
-  serve: fn(C) -> Answer does (Caller, E),
-) -> Option[Response] does Http, HttpParts, Async, E
-
-/// `answer_in_parts` with the origins of `answer_from`.
-fn answer_in_parts_from[C: Decode + Call, E](
-  api: Api,
-  origins: Array[String],
-  request: Request,
-  serve: fn(C) -> Answer does (Caller, E),
-) -> Option[Response] does Http, HttpParts, Async, E
-
-/// What the response of the service to a call says, or why the caller cannot use it.
-fn read(api: Api, response: Result[Response, HttpError]) -> Result[Answer, CallProblem]
-
-/// Sends `call` to the service at `address`, and gives its answer. For an operation that gives a
-/// `Feed`, the answer has the feed, whose values are read as they come.
-fn send[C: Encode + Call](
-  api: Api,
-  address: String,
-  call: C,
-) -> Answer does Http, Fail[CallProblem]
-
-/// How long a call that `at` sends waits for its answer, unless `send_within` is given another
-/// limit: 30 seconds, as a page waits (PRG-23).
-fn waiting_time() -> Duration
-
-/// `send`, waiting at most `limit` for the answer. A service that does not answer in time is
-/// `Unreachable`, with the same text as for a page, such as `no answer within 30s`. For an
-/// operation that gives a `Feed`, the limit is for the start of the answer, not for its values.
-fn send_within[C: Encode + Call](
-  api: Api,
-  address: String,
-  limit: Duration,
-  call: C,
-) -> Answer does Http, Async, Fail[CallProblem]
-
-/// The request for the one call that `ask` makes, and the function that makes a message of its
-/// response, for a page that keeps its requests as values. `through` is the handler of
-/// the API that turns an operation into a call. The message gets the result of the operation, or
-/// the problem on the way or the failure that the operation declares, as one `Problem[X]`.
-///
-/// `ask` runs once to find the call, which stops it, and once more with the answer, which gives
-/// its result. One that makes no call is a panic; a second call gets `Unreadable`.
-fn exchange[C: Encode + Call, T, X, R, Msg](
-  api: Api,
-  through: kept fn(
-    fn(C) -> Answer does (Fail[CallProblem], Fail[Sent[C]]),
-    fn() -> Result[T, X] does R,
-  ) -> Result[T, X] does (Fail[CallProblem], Fail[Sent[C]]),
-  ask: kept fn() -> T does (Fail[X], R),
-  message: kept fn(Result[T, Problem[X]]) -> Msg,
-) -> (Request, fn(Result[Response, HttpError]) -> Msg)
-
-/// The request for the stream that `ask` asks for, and the function that makes a message of each
-/// thing that a page hears on it, for a page that keeps what it sends as values.
-/// `through` is the handler of the API that turns an operation into a call. `follow` reads the
-/// stream and gives what it hears to the function.
-///
-/// `ask` runs once to find the call, which stops it, and once more to learn how a value of the
-/// stream is read. One that makes no call is a panic.
-fn listen[C: Encode + Call, T, R, Msg](
-  api: Api,
-  through: kept fn(
-    fn(C) -> Answer does (Fail[CallProblem], Fail[Sent[C]]),
-    fn() -> Feed[T] does R,
-  ) -> Feed[T] does (Fail[CallProblem], Fail[Sent[C]]),
-  ask: kept fn() -> Feed[T] does R,
-  message: kept fn(Heard[T]) -> Msg,
-) -> (Request, fn(Event) -> Msg)
-
-/// Sends `request`, and gives `each` what comes back, until the stream ends or breaks: first the
-/// answer, then the data of each event, then `End` or `Broken`. An answer that does not open a
-/// stream is given whole, and nothing comes after it.
-fn follow[E](request: Request, each: fn(Event) -> Unit does E) -> Unit does Http, E
-
-/// Runs `body` with `Http` answered by `serve` in this process, as `answer_in_parts` answers the
-/// calls of `api` over HTTP, with the values of a stream as they come. A request that is not a
-/// call of `api` gets 404. Closing the stream of a response that sends values ends that stream on
-/// the side of the service too.
-fn api_service[C: Decode + Call, T, E](
-  api: Api,
-  serve: fn(C) -> Answer does (Caller, E),
-  body: fn() -> T does (Http, E),
-) -> T does Async, E
 ```
 
 ## `std/session`

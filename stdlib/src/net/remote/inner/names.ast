@@ -1,0 +1,48 @@
+/// The names of operations on the way, and the arguments of a call in JSON.
+
+import std/encoding with Value
+
+/// `AddMany` as `add_many`.
+pub(pkg) fn snake(name: String) -> String {
+  let mut written = ""
+  for character in name.chars() {
+    let letter = String.from_chars([character])
+    let lower = letter.to_lower()
+    written = if lower != letter && !written.is_empty() {
+      "${written}_${lower}"
+    } else {
+      "${written}${lower}"
+    }
+  }
+
+  written
+}
+
+/// `add_many` as `AddMany`.
+pub(pkg) fn pascal(name: String) -> String {
+  let mut written = ""
+  for part in name.split("_") {
+    written = "${written}${part.take(1).to_upper()}${part.skip(1)}"
+  }
+  written
+}
+
+/// The name of the operation of a call, and its arguments by name.
+pub(pkg) fn parts(json: Value) -> (String, Array[(String, Value)]) {
+  let mut operation = ""
+  let mut arguments: Array[(String, Value)] = []
+
+  match json {
+    Object(fields) => for (name, value) in fields {
+      match value {
+        Text(variant) if name == "type" => operation = snake(variant)
+        _ => arguments = arguments.push((name, value))
+      }
+    }
+    // No operation of the effect has arguments.
+    Text(variant) => operation = snake(variant)
+    _ => ()
+  }
+
+  (operation, arguments)
+}

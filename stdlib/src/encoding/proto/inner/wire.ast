@@ -1,0 +1,257 @@
+/// The bytes of Protocol Buffers: fields with numbers, before anything says what they mean.
+
+import std/encoding with DecodeError
+import std/encoding/proto/inner/problems with broken
+
+/// The value of a field in the form that it has in the bytes.
+pub(pkg) type Wire =
+  /// A whole number with seven bits in each byte.
+  | Varint(u64)
+  | Fixed64(u64)
+  | Fixed32(u32)
+  /// A text, bytes, a message, or packed numbers.
+  | Bytes(Array[u8])
+  /// A message in the old form of `proto2`.
+  | Group(Array[Field])
+  deriving (Eq, Debug)
+
+/// A field of a message in its bytes.
+pub(pkg) type Field = { number: u32, value: Wire } deriving (Eq, Debug)
+
+/// How deep messages can be inside of each other, as in the libraries of others.
+pub(pkg) let deepest: u32 = 100
+
+/// How many fields the bytes of one message can have. A field without anything in it is two bytes,
+/// and many times that in the memory.
+pub(pkg) let most_fields: usize = 1000000
+
+/// The largest number that can stand before a value: the field 536870911 with the form 7.
+let last_tag: u64 = 4294967295
+
+/// Fails because messages are too deep inside of each other.
+pub(pkg) fn too_deep() -> Never does Fail[DecodeError] {
+  broken("it has messages inside of each other more than ${deepest} deep")
+}
+
+/// The last eight bits of a number.
+fn last_byte(number: u64) -> u8 { (number % 256).to_u8() }
+
+/// The bytes of a number, the lowest first.
+fn fixed_bytes(number: u64, count: i32) -> Array[u8] {
+  let mut out: Array[u8] = []
+  let mut left = number
+  for _ in 0..count {
+    out = out.push(last_byte(left))
+    left /= 256
+  }
+  out
+}
+
+/// The number of the form of a value, which stands with the number of its field before it.
+pub(pkg) fn form_of(value: Wire) -> u32 {
+  match value {
+    Varint(_) => 0
+    Fixed64(_) => 1
+    Bytes(_) => 2
+    Group(_) => 3
+    Fixed32(_) => 5
+  }
+}
+
+/// What stands before the value of a field: its number and the form of the value.
+pub(pkg) fn tag(number: u32, form: u32) -> u64 {
+  number.to_u64() * 8 + form.to_u64()
+}
+
+/// The bytes of fields, one after the other.
+pub(pkg) fn join(fields: Array[Field]) -> Array[u8] {
+  let mut out: Array[u8] = []
+  for field in fields {
+    let start = tag(field.number, form_of(field.value))
+    let (numbers, bytes) = match field.value {
+      Varint(number) => ([start, number], [])
+      Fixed64(number) => ([start], fixed_bytes(number, 8))
+      Fixed32(number) => ([start], fixed_bytes(number.to_u64(), 4))
+      Bytes(bytes) => ([start, bytes.len().to_u64()], bytes)
+      Group(fields) => ([start], join(fields).concat(pack([Varint(tag(field.number, 4))])))
+    }
+
+    // `out` grows in place only where it is changed in this loop itself, and not in a function.
+    for number in numbers {
+      let mut left = number
+      while left >= 128 {
+        out = out.push(last_byte(left % 128 + 128))
+        left /= 128
+      }
+      out = out.push(last_byte(left))
+    }
+
+    out = out.concat(bytes)
+  }
+
+  out
+}
+
+/// The bytes of numbers one after the other, as those of a packed field.
+pub(pkg) fn pack(values: Array[Wire]) -> Array[u8] {
+  let mut out: Array[u8] = []
+  for value in values {
+    match value {
+      Varint(number) => {
+        let mut left = number
+        while left >= 128 {
+          out = out.push(last_byte(left % 128 + 128))
+          left /= 128
+        }
+        out = out.push(last_byte(left))
+      }
+
+      Fixed64(number) => out = out.concat(fixed_bytes(number, 8))
+      Fixed32(number) => out = out.concat(fixed_bytes(number.to_u64(), 4))
+
+      // These are never packed.
+      Bytes(_) | Group(_) => ()
+    }
+  }
+
+  out
+}
+
+/// The number that starts at a place.
+fn varint(bytes: local Array[u8], from: usize) -> u64 does Fail[DecodeError] {
+  let mut value: u64 = 0
+  let mut shift: usize = 0
+  let mut at = from
+
+  while at < bytes.len() {
+    let byte = bytes[at]
+    value = value.bit_or((byte % 128).to_u64().shift_left(shift))
+    if byte < 128 { return value }
+    at += 1
+    shift += 7
+    if shift > 63 { broken("a number has more than ten bytes") }
+  }
+
+  broken("they end in the middle of a number")
+}
+
+/// The place after the number that starts at a place, which `varint` has read.
+fn after_varint(bytes: local Array[u8], from: usize) -> usize {
+  let mut at = from
+  while bytes[at] >= 128 { at += 1 }
+  at + 1
+}
+
+/// The number in the `count` bytes from a place.
+fn fixed(bytes: local Array[u8], from: usize, count: usize) -> u64 does Fail[DecodeError] {
+  if count > bytes.len() - from {
+    broken("they end in the middle of a number")
+  }
+  let mut value: u64 = 0
+  for position in 0..count {
+    value = value.bit_or(bytes[from + position].to_u64().shift_left(position * 8))
+  }
+  value
+}
+
+/// The fields in the bytes of a message.
+pub(pkg) fn split(bytes: local Array[u8]) -> Array[Field] does Fail[DecodeError] {
+  let (fields, _) = fields_from(bytes, 0, 0, 0)?
+  fields
+}
+
+/// The fields from a place up to the end of the group `group`, or of the bytes for the group 0, and
+/// the place after them.
+fn fields_from(
+  bytes: local Array[u8],
+  from: usize,
+  group: u32,
+  depth: u32,
+) -> (Array[Field], usize) does Fail[DecodeError] {
+  let mut fields: Array[Field] = []
+  let mut at = from
+
+  while at < bytes.len() {
+    let start = varint(bytes, at)?
+    at = after_varint(bytes, at)
+
+    if start < 8 || start > last_tag {
+      broken("a field has the number ${start / 8}")
+    }
+
+    let number = (start / 8).to_u32()
+
+    if start % 8 == 4 && number == group { return (fields, at) }
+    if fields.len() == most_fields {
+      broken("it has more than ${most_fields} fields")
+    }
+
+    let value = if start % 8 == 3 {
+      if depth == deepest { too_deep() }
+      let (inside, end) = fields_from(bytes, at, number, depth + 1)?
+      at = end
+      Group(inside)
+    } else {
+      let value = value_from(bytes, at, number, start % 8)?
+      at = end_of(bytes, at, value)
+      value
+    }
+
+    fields = fields.push(Field { number, value })
+  }
+
+  if group != 0 { broken("they end in the middle of a group") }
+  (fields, at)
+}
+
+/// The value that starts at a place, of the field `number` and in the form `form`.
+fn value_from(
+  bytes: local Array[u8],
+  from: usize,
+  number: u32,
+  form: u64,
+) -> Wire does Fail[DecodeError] {
+  match form {
+    0 => Varint(varint(bytes, from)?)
+    1 => Fixed64(fixed(bytes, from, 8)?)
+    5 => Fixed32(fixed(bytes, from, 4)?.to_u32())
+
+    2 => {
+      let length = varint(bytes, from)?
+      let start = after_varint(bytes, from)
+      if length > (bytes.len() - start).to_u64() {
+        broken("they end in the middle of the field ${number}")
+      }
+      Bytes(bytes.slice(start, start + length.to_usize()))
+    }
+
+    _ => broken("the field ${number} has the unknown form ${form}")
+  }
+}
+
+/// The place after a value that starts at a place. A pair of both would be one more object for each
+/// value.
+fn end_of(bytes: local Array[u8], from: usize, value: local Wire) -> usize {
+  match value {
+    Varint(_) => after_varint(bytes, from)
+    Fixed64(_) => from + 8
+    Fixed32(_) => from + 4
+    Bytes(inside) => after_varint(bytes, from) + inside.len()
+    // `fields_from` knows the end of a group.
+    Group(_) => from
+  }
+}
+
+/// The values in the bytes of a packed field, whose numbers have the form `form`.
+pub(pkg) fn unpack(bytes: local Array[u8], form: u32) -> Array[Wire] does Fail[DecodeError] {
+  let mut values: Array[Wire] = []
+  let mut at: usize = 0
+
+  while at < bytes.len() {
+    let value = value_from(bytes, at, 0, form.to_u64())?
+    at = end_of(bytes, at, value)
+    values = values.push(value)
+  }
+
+  values
+}

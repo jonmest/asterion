@@ -1,0 +1,366 @@
+/// The messages of `google/protobuf`, but for those around plain values.
+/// `cargo xtask codegen` makes this module from the `.proto` files in
+/// `compiler/crates/asterion-proto/protos/`.
+
+import std/encoding
+import std/encoding/proto
+import std/encoding/proto/coding
+
+/// Any message, with the name of its type. `message.to_any()` makes one, and `any.from_any()` reads it.
+pub(pkg) type Any = {
+  /// The name of the type after the last `/`, such as `type.googleapis.com/shop.v1.Order`.
+  type_url: String,
+  /// The bytes of the message.
+  value: Array[u8],
+  /// The fields that the program does not know.
+  unknown: proto.Unknown,
+} deriving (Eq, Debug)
+
+/// A length of time, also one below zero. `to_duration` makes one of `std/time` of it, and `well_known.from_duration` goes back.
+pub(pkg) type Duration = {
+  seconds: i64,
+  /// The billionths of a second, with the same sign as the seconds.
+  nanos: i32,
+  /// The fields that the program does not know.
+  unknown: proto.Unknown,
+} deriving (Eq, Debug)
+
+/// A message without anything in it.
+pub(pkg) type Empty = {
+  /// The fields that the program does not know.
+  unknown: proto.Unknown,
+} deriving (Eq, Debug)
+
+/// Names of fields, such as those that a request changes.
+pub(pkg) type FieldMask = {
+  /// Each with dots between the names, such as `customer.name`.
+  paths: Array[String],
+  /// The fields that the program does not know.
+  unknown: proto.Unknown,
+} deriving (Eq, Debug)
+
+/// A JSON object. `to_value` and `from_value` of `std/encoding/proto` go between it and a value of JSON.
+pub(pkg) type Struct = {
+  fields: Map[String, Value],
+  /// The fields that the program does not know.
+  unknown: proto.Unknown,
+} deriving (Eq, Debug)
+
+/// A JSON value.
+pub(pkg) type Value = {
+  kind: Option[ValueKind],
+  /// The fields that the program does not know.
+  unknown: proto.Unknown,
+} deriving (Eq, Debug)
+
+/// What `kind` of `Value` can be.
+pub(pkg) type ValueKind =
+  | NullValue(NullValue)
+  | NumberValue(f64)
+  | StringValue(String)
+  | BoolValue(Bool)
+  | StructValue(Struct)
+  | ListValue(ListValue)
+  deriving (Eq, Debug)
+
+/// A JSON list.
+pub(pkg) type ListValue = {
+  values: Array[Value],
+  /// The fields that the program does not know.
+  unknown: proto.Unknown,
+} deriving (Eq, Debug)
+
+/// The `null` of JSON.
+pub(pkg) type NullValue =
+  | NullValue
+  /// A number that this program does not know.
+  | Other(i32)
+  deriving (Eq, Debug)
+
+/// A moment. `to_time` makes a `Time` of `std/time` of it, and `Timestamp.from_time` goes back.
+pub(pkg) type Timestamp = {
+  /// The seconds since the start of 1970 in UTC.
+  seconds: i64,
+  /// The billionths of a second after them, never below zero.
+  nanos: i32,
+  /// The fields that the program does not know.
+  unknown: proto.Unknown,
+} deriving (Eq, Debug)
+
+impl proto.ProtoMessage for Any {
+  fn full_name() -> String { "google.protobuf.Any" }
+  fn file() -> coding.File { any_file }
+
+  fn empty() -> Any {
+    Any {
+      type_url: "",
+      value: [],
+      unknown: proto.no_unknown(),
+    }
+  }
+
+  fn to_fields(self) -> Array[coding.Field] {
+    coding.fields(
+      [
+        coding.one(1, coding.string, self.type_url),
+        coding.one(2, coding.bytes, self.value),
+      ],
+      self.unknown,
+    )
+  }
+
+  fn from_fields(read: coding.Fields) -> Any does Fail[encoding.DecodeError] {
+    Any {
+      type_url: read.read_one(1, coding.string)?,
+      value: read.read_one(2, coding.bytes)?,
+      unknown: read.read_unknown(),
+    }
+  }
+}
+
+/// What `google/protobuf/any.proto` says, for JSON and for tools.
+pub(pkg) let any_file: coding.File = coding.file(
+  "Chlnb29nbGUvcHJvdG9idWYvYW55LnByb3RvEg9nb29nbGUucHJvdG9idWYiNgoDQW55EhkKCHR5cGVfdXJsGAEgASgJUgd0eXBlVXJsEhQKBXZhbHVlGAIgASgMUgV2YWx1ZWIGcHJvdG8z",
+  [],
+)
+
+impl proto.ProtoMessage for Duration {
+  fn full_name() -> String { "google.protobuf.Duration" }
+  fn file() -> coding.File { duration_file }
+
+  fn empty() -> Duration {
+    Duration {
+      seconds: 0,
+      nanos: 0,
+      unknown: proto.no_unknown(),
+    }
+  }
+
+  fn to_fields(self) -> Array[coding.Field] {
+    coding.fields(
+      [
+        coding.one(1, coding.int64, self.seconds),
+        coding.one(2, coding.int32, self.nanos),
+      ],
+      self.unknown,
+    )
+  }
+
+  fn from_fields(read: coding.Fields) -> Duration does Fail[encoding.DecodeError] {
+    Duration {
+      seconds: read.read_one(1, coding.int64)?,
+      nanos: read.read_one(2, coding.int32)?,
+      unknown: read.read_unknown(),
+    }
+  }
+}
+
+/// What `google/protobuf/duration.proto` says, for JSON and for tools.
+pub(pkg) let duration_file: coding.File = coding.file(
+  "Ch5nb29nbGUvcHJvdG9idWYvZHVyYXRpb24ucHJvdG8SD2dvb2dsZS5wcm90b2J1ZiI6CghEdXJhdGlvbhIYCgdzZWNvbmRzGAEgASgDUgdzZWNvbmRzEhQKBW5hbm9zGAIgASgFUgVuYW5vc2IGcHJvdG8z",
+  [],
+)
+
+impl proto.ProtoMessage for Empty {
+  fn full_name() -> String { "google.protobuf.Empty" }
+  fn file() -> coding.File { empty_file }
+
+  fn empty() -> Empty {
+    Empty { unknown: proto.no_unknown() }
+  }
+
+  fn to_fields(self) -> Array[coding.Field] {
+    coding.fields([], self.unknown)
+  }
+
+  fn from_fields(read: coding.Fields) -> Empty does Fail[encoding.DecodeError] {
+    Empty { unknown: read.read_unknown() }
+  }
+}
+
+/// What `google/protobuf/empty.proto` says, for JSON and for tools.
+pub(pkg) let empty_file: coding.File = coding.file(
+  "Chtnb29nbGUvcHJvdG9idWYvZW1wdHkucHJvdG8SD2dvb2dsZS5wcm90b2J1ZiIHCgVFbXB0eWIGcHJvdG8z",
+  [],
+)
+
+impl proto.ProtoMessage for FieldMask {
+  fn full_name() -> String { "google.protobuf.FieldMask" }
+  fn file() -> coding.File { field_mask_file }
+
+  fn empty() -> FieldMask {
+    FieldMask {
+      paths: [],
+      unknown: proto.no_unknown(),
+    }
+  }
+
+  fn to_fields(self) -> Array[coding.Field] {
+    coding.fields([coding.repeated(1, coding.string, self.paths)], self.unknown)
+  }
+
+  fn from_fields(read: coding.Fields) -> FieldMask does Fail[encoding.DecodeError] {
+    FieldMask {
+      paths: read.read_repeated(1, coding.string)?,
+      unknown: read.read_unknown(),
+    }
+  }
+}
+
+/// What `google/protobuf/field_mask.proto` says, for JSON and for tools.
+pub(pkg) let field_mask_file: coding.File = coding.file(
+  "CiBnb29nbGUvcHJvdG9idWYvZmllbGRfbWFzay5wcm90bxIPZ29vZ2xlLnByb3RvYnVmIiEKCUZpZWxkTWFzaxIUCgVwYXRocxgBIAMoCVIFcGF0aHNiBnByb3RvMw==",
+  [],
+)
+
+impl proto.ProtoMessage for Struct {
+  fn full_name() -> String { "google.protobuf.Struct" }
+  fn file() -> coding.File { struct_file }
+
+  fn empty() -> Struct {
+    Struct {
+      fields: Map.new(),
+      unknown: proto.no_unknown(),
+    }
+  }
+
+  fn to_fields(self) -> Array[coding.Field] {
+    coding.fields(
+      [coding.map(1, coding.string, coding.message(), self.fields)],
+      self.unknown,
+    )
+  }
+
+  fn from_fields(read: coding.Fields) -> Struct does Fail[encoding.DecodeError] {
+    Struct {
+      fields: read.read_map(1, coding.string, coding.message())?,
+      unknown: read.read_unknown(),
+    }
+  }
+}
+
+impl proto.ProtoMessage for Value {
+  fn full_name() -> String { "google.protobuf.Value" }
+  fn file() -> coding.File { struct_file }
+
+  fn empty() -> Value {
+    Value {
+      kind: None,
+      unknown: proto.no_unknown(),
+    }
+  }
+
+  fn to_fields(self) -> Array[coding.Field] {
+    coding.fields(
+      [
+        match self.kind {
+          None => []
+          Some(ValueKind.NullValue(value)) => coding.always(1, coding.enumeration(), value)
+          Some(NumberValue(value)) => coding.always(2, coding.double, value)
+          Some(StringValue(value)) => coding.always(3, coding.string, value)
+          Some(BoolValue(value)) => coding.always(4, coding.bool, value)
+          Some(StructValue(value)) => coding.always(5, coding.message(), value)
+          Some(ValueKind.ListValue(value)) => coding.always(6, coding.message(), value)
+        },
+      ],
+      self.unknown,
+    )
+  }
+
+  fn from_fields(read: coding.Fields) -> Value does Fail[encoding.DecodeError] {
+    Value {
+      kind: match read.read_which([1, 2, 3, 4, 5, 6]) {
+        1 => Some(ValueKind.NullValue(read.read_one(1, coding.enumeration())?))
+        2 => Some(ValueKind.NumberValue(read.read_one(2, coding.double)?))
+        3 => Some(ValueKind.StringValue(read.read_one(3, coding.string)?))
+        4 => Some(ValueKind.BoolValue(read.read_one(4, coding.bool)?))
+        5 => Some(ValueKind.StructValue(read.read_one(5, coding.message())?))
+        6 => Some(ValueKind.ListValue(read.read_one(6, coding.message())?))
+        _ => None
+      },
+      unknown: read.read_unknown(),
+    }
+  }
+}
+
+impl proto.ProtoMessage for ListValue {
+  fn full_name() -> String { "google.protobuf.ListValue" }
+  fn file() -> coding.File { struct_file }
+
+  fn empty() -> ListValue {
+    ListValue {
+      values: [],
+      unknown: proto.no_unknown(),
+    }
+  }
+
+  fn to_fields(self) -> Array[coding.Field] {
+    coding.fields([coding.repeated(1, coding.message(), self.values)], self.unknown)
+  }
+
+  fn from_fields(read: coding.Fields) -> ListValue does Fail[encoding.DecodeError] {
+    ListValue {
+      values: read.read_repeated(1, coding.message())?,
+      unknown: read.read_unknown(),
+    }
+  }
+}
+
+impl proto.Enumeration for NullValue {
+  fn number(self) -> i32 {
+    match self {
+      NullValue.NullValue => 0
+      Other(number) => number
+    }
+  }
+
+  fn from_number(number: i32) -> NullValue {
+    match number {
+      0 => NullValue.NullValue
+      _ => NullValue.Other(number)
+    }
+  }
+}
+
+/// What `google/protobuf/struct.proto` says, for JSON and for tools.
+pub(pkg) let struct_file: coding.File = coding.file(
+  "Chxnb29nbGUvcHJvdG9idWYvc3RydWN0LnByb3RvEg9nb29nbGUucHJvdG9idWYimAEKBlN0cnVjdBI7CgZmaWVsZHMYASADKAsyIy5nb29nbGUucHJvdG9idWYuU3RydWN0LkZpZWxkc0VudHJ5UgZmaWVsZHMaUQoLRmllbGRzRW50cnkSEAoDa2V5GAEgASgJUgNrZXkSLAoFdmFsdWUYAiABKAsyFi5nb29nbGUucHJvdG9idWYuVmFsdWVSBXZhbHVlOgI4ASKyAgoFVmFsdWUSOwoKbnVsbF92YWx1ZRgBIAEoDjIaLmdvb2dsZS5wcm90b2J1Zi5OdWxsVmFsdWVIAFIJbnVsbFZhbHVlEiMKDG51bWJlcl92YWx1ZRgCIAEoAUgAUgtudW1iZXJWYWx1ZRIjCgxzdHJpbmdfdmFsdWUYAyABKAlIAFILc3RyaW5nVmFsdWUSHwoKYm9vbF92YWx1ZRgEIAEoCEgAUglib29sVmFsdWUSPAoMc3RydWN0X3ZhbHVlGAUgASgLMhcuZ29vZ2xlLnByb3RvYnVmLlN0cnVjdEgAUgtzdHJ1Y3RWYWx1ZRI7CgpsaXN0X3ZhbHVlGAYgASgLMhouZ29vZ2xlLnByb3RvYnVmLkxpc3RWYWx1ZUgAUglsaXN0VmFsdWVCBgoEa2luZCI7CglMaXN0VmFsdWUSLgoGdmFsdWVzGAEgAygLMhYuZ29vZ2xlLnByb3RvYnVmLlZhbHVlUgZ2YWx1ZXMqGwoJTnVsbFZhbHVlEg4KCk5VTExfVkFMVUUQAGIGcHJvdG8z",
+  [],
+)
+
+impl proto.ProtoMessage for Timestamp {
+  fn full_name() -> String { "google.protobuf.Timestamp" }
+  fn file() -> coding.File { timestamp_file }
+
+  fn empty() -> Timestamp {
+    Timestamp {
+      seconds: 0,
+      nanos: 0,
+      unknown: proto.no_unknown(),
+    }
+  }
+
+  fn to_fields(self) -> Array[coding.Field] {
+    coding.fields(
+      [
+        coding.one(1, coding.int64, self.seconds),
+        coding.one(2, coding.int32, self.nanos),
+      ],
+      self.unknown,
+    )
+  }
+
+  fn from_fields(read: coding.Fields) -> Timestamp does Fail[encoding.DecodeError] {
+    Timestamp {
+      seconds: read.read_one(1, coding.int64)?,
+      nanos: read.read_one(2, coding.int32)?,
+      unknown: read.read_unknown(),
+    }
+  }
+}
+
+/// What `google/protobuf/timestamp.proto` says, for JSON and for tools.
+pub(pkg) let timestamp_file: coding.File = coding.file(
+  "Ch9nb29nbGUvcHJvdG9idWYvdGltZXN0YW1wLnByb3RvEg9nb29nbGUucHJvdG9idWYiOwoJVGltZXN0YW1wEhgKB3NlY29uZHMYASABKANSB3NlY29uZHMSFAoFbmFub3MYAiABKAVSBW5hbm9zYgZwcm90bzM=",
+  [],
+)

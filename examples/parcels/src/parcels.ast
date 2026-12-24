@@ -1,9 +1,12 @@
 /// Made by `asterion proto` from `parcels.proto`. Change that file, and not this one.
 
 import std/async with Async
-import std/grpc
-import std/proto
-import std/proto/known
+import std/encoding
+import std/encoding/proto
+import std/encoding/proto/coding
+import std/encoding/proto/well_known
+import std/net/grpc
+import std/net/grpc/stubs
 
 /// A parcel to carry.
 pub type Parcel = {
@@ -32,7 +35,7 @@ pub type TrackRequest = {
 /// Where a parcel is.
 pub type Step = {
   kind: StepKind,
-  at: Option[known.Timestamp],
+  at: Option[well_known.Timestamp],
   /// The fields that the program does not know.
   unknown: proto.Unknown,
 } deriving (Eq, Debug)
@@ -51,7 +54,7 @@ pub effect Parcels {
   /// Takes a parcel, and says what it costs.
   fn send(request: Parcel) -> Receipt does Fail[grpc.Status]
   /// Every step of a parcel, each when it happens.
-  fn track(request: TrackRequest) -> grpc.Stream[Step] does Fail[grpc.Status]
+  fn track(request: TrackRequest) -> grpc.MessageStream[Step]
 }
 
 /// Runs `body` with each operation of `Parcels` sent to the server at `target`.
@@ -60,37 +63,37 @@ pub fn parcels_at[T, E](
   body: fn() -> T does (Parcels, E),
 ) -> T does grpc.Grpc, Async, E {
   handle body() {
-    Parcels.send(request) => resume(grpc.ask(target, "/parcels.v1.Parcels/Send", request))
+    Parcels.send(request) => resume(stubs.ask(target, "/parcels.v1.Parcels/Send", request))
     Parcels.track(request) =>
-      resume(grpc.ask_for_many(target, "/parcels.v1.Parcels/Track", request))
+      resume(stubs.ask_for_many(target, "/parcels.v1.Parcels/Track", request))
   }
 }
 
 /// The service `Parcels` for `grpc.serve`. `code` is the handler of `Parcels` that answers, and
 /// is around each call.
 pub fn parcels_service[E](
-  code: kept fn(fn() -> grpc.Answered does (Parcels, Async)) -> grpc.Answered does (
-    grpc.Caller,
+  code: kept fn(fn() -> stubs.Answered does (Parcels, Async)) -> stubs.Answered does (
+    grpc.GrpcCaller,
     Async,
     E,
   ),
 ) -> grpc.Service[E] {
-  grpc.service(
+  stubs.service(
     "parcels.v1.Parcels",
     parcels_file,
     fn(call) code(fn() {
       match call.method() {
         "Send" => call.answer(fn(request) Parcels.send(request)?)
-        "Track" => call.answer_with_many(fn(request) Parcels.track(request)?)
+        "Track" => call.answer_with_many(fn(request) Parcels.track(request))
         _ => call.answer_unknown()
       }
     }),
   )
 }
 
-impl proto.Message for Parcel {
+impl proto.ProtoMessage for Parcel {
   fn full_name() -> String { "parcels.v1.Parcel" }
-  fn file() -> proto.File { parcels_file }
+  fn file() -> coding.File { parcels_file }
 
   fn empty() -> Parcel {
     Parcel {
@@ -100,28 +103,28 @@ impl proto.Message for Parcel {
     }
   }
 
-  fn to_fields(self) -> Array[proto.Field] {
-    proto.fields(
+  fn to_fields(self) -> Array[coding.Field] {
+    coding.fields(
       [
-        proto.one(1, proto.string, self.to),
-        proto.one(2, proto.int32, self.weight),
+        coding.one(1, coding.string, self.to),
+        coding.one(2, coding.int32, self.weight),
       ],
       self.unknown,
     )
   }
 
-  fn from_fields(read: proto.Fields) -> Parcel does Fail[proto.ProtoError] {
+  fn from_fields(read: coding.Fields) -> Parcel does Fail[encoding.DecodeError] {
     Parcel {
-      to: read.read_one(1, proto.string)?,
-      weight: read.read_one(2, proto.int32)?,
-      unknown: read.read_unknown([1, 2]),
+      to: read.read_one(1, coding.string)?,
+      weight: read.read_one(2, coding.int32)?,
+      unknown: read.read_unknown(),
     }
   }
 }
 
-impl proto.Message for Receipt {
+impl proto.ProtoMessage for Receipt {
   fn full_name() -> String { "parcels.v1.Receipt" }
-  fn file() -> proto.File { parcels_file }
+  fn file() -> coding.File { parcels_file }
 
   fn empty() -> Receipt {
     Receipt {
@@ -131,28 +134,28 @@ impl proto.Message for Receipt {
     }
   }
 
-  fn to_fields(self) -> Array[proto.Field] {
-    proto.fields(
+  fn to_fields(self) -> Array[coding.Field] {
+    coding.fields(
       [
-        proto.one(1, proto.int64, self.id),
-        proto.one(2, proto.int64, self.price),
+        coding.one(1, coding.int64, self.id),
+        coding.one(2, coding.int64, self.price),
       ],
       self.unknown,
     )
   }
 
-  fn from_fields(read: proto.Fields) -> Receipt does Fail[proto.ProtoError] {
+  fn from_fields(read: coding.Fields) -> Receipt does Fail[encoding.DecodeError] {
     Receipt {
-      id: read.read_one(1, proto.int64)?,
-      price: read.read_one(2, proto.int64)?,
-      unknown: read.read_unknown([1, 2]),
+      id: read.read_one(1, coding.int64)?,
+      price: read.read_one(2, coding.int64)?,
+      unknown: read.read_unknown(),
     }
   }
 }
 
-impl proto.Message for TrackRequest {
+impl proto.ProtoMessage for TrackRequest {
   fn full_name() -> String { "parcels.v1.TrackRequest" }
-  fn file() -> proto.File { parcels_file }
+  fn file() -> coding.File { parcels_file }
 
   fn empty() -> TrackRequest {
     TrackRequest {
@@ -161,21 +164,21 @@ impl proto.Message for TrackRequest {
     }
   }
 
-  fn to_fields(self) -> Array[proto.Field] {
-    proto.fields([proto.one(1, proto.int64, self.id)], self.unknown)
+  fn to_fields(self) -> Array[coding.Field] {
+    coding.fields([coding.one(1, coding.int64, self.id)], self.unknown)
   }
 
-  fn from_fields(read: proto.Fields) -> TrackRequest does Fail[proto.ProtoError] {
+  fn from_fields(read: coding.Fields) -> TrackRequest does Fail[encoding.DecodeError] {
     TrackRequest {
-      id: read.read_one(1, proto.int64)?,
-      unknown: read.read_unknown([1]),
+      id: read.read_one(1, coding.int64)?,
+      unknown: read.read_unknown(),
     }
   }
 }
 
-impl proto.Message for Step {
+impl proto.ProtoMessage for Step {
   fn full_name() -> String { "parcels.v1.Step" }
-  fn file() -> proto.File { parcels_file }
+  fn file() -> coding.File { parcels_file }
 
   fn empty() -> Step {
     Step {
@@ -185,21 +188,21 @@ impl proto.Message for Step {
     }
   }
 
-  fn to_fields(self) -> Array[proto.Field] {
-    proto.fields(
+  fn to_fields(self) -> Array[coding.Field] {
+    coding.fields(
       [
-        proto.one(1, proto.enumeration(), self.kind),
-        proto.optional(2, proto.message(), self.at),
+        coding.one(1, coding.enumeration(), self.kind),
+        coding.optional(2, coding.message(), self.at),
       ],
       self.unknown,
     )
   }
 
-  fn from_fields(read: proto.Fields) -> Step does Fail[proto.ProtoError] {
+  fn from_fields(read: coding.Fields) -> Step does Fail[encoding.DecodeError] {
     Step {
-      kind: read.read_one(1, proto.enumeration())?,
-      at: read.read_optional(2, proto.message())?,
-      unknown: read.read_unknown([1, 2]),
+      kind: read.read_one(1, coding.enumeration())?,
+      at: read.read_optional(2, coding.message())?,
+      unknown: read.read_unknown(),
     }
   }
 }
@@ -227,7 +230,7 @@ impl proto.Enumeration for StepKind {
 }
 
 /// What `parcels.proto` says, for JSON and for tools.
-pub let parcels_file: proto.File = proto.file(
+pub let parcels_file: coding.File = coding.file(
   "Cg1wYXJjZWxzLnByb3RvEgpwYXJjZWxzLnYxGh9nb29nbGUvcHJvdG9idWYvdGltZXN0YW1wLnByb3RvIjAKBlBhcmNlbBIOCgJ0bxgBIAEoCVICdG8SFgoGd2VpZ2h0GAIgASgFUgZ3ZWlnaHQiLwoHUmVjZWlwdBIOCgJpZBgBIAEoA1ICaWQSFAoFcHJpY2UYAiABKANSBXByaWNlIh4KDFRyYWNrUmVxdWVzdBIOCgJpZBgBIAEoA1ICaWQitAEKBFN0ZXASKQoEa2luZBgBIAEoDjIVLnBhcmNlbHMudjEuU3RlcC5LaW5kUgRraW5kEioKAmF0GAIgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcFICYXQiVQoES2luZBIUChBLSU5EX1VOU1BFQ0lGSUVEEAASDgoKS0lORF9UQUtFThABEhMKD0tJTkRfT05fVEhFX1dBWRACEhIKDktJTkRfREVMSVZFUkVEEAMycQoHUGFyY2VscxIvCgRTZW5kEhIucGFyY2Vscy52MS5QYXJjZWwaEy5wYXJjZWxzLnYxLlJlY2VpcHQSNQoFVHJhY2sSGC5wYXJjZWxzLnYxLlRyYWNrUmVxdWVzdBoQLnBhcmNlbHMudjEuU3RlcDABYgZwcm90bzM=",
-  [known.timestamp_file],
+  [well_known.timestamp_file],
 )

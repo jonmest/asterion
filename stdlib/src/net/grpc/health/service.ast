@@ -1,0 +1,81 @@
+/// The service that says whether the services of a server work, and the question.
+
+import std/async with Async
+import std/core/stream with Stream
+import std/encoding/proto/message with ProtoMessage
+import std/net/grpc/health/messages as messages with
+  Health, HealthCheckRequest, HealthCheckResponse, HealthCheckResponseServingStatus,
+  HealthListResponse
+import std/net/grpc/network with Grpc
+import std/net/grpc/service with Service
+import std/net/grpc/status with Status
+import std/net/grpc/stream as streams
+import std/net/grpc/stubs with Answered
+import std/net/grpc/target with Target
+import std/time with duration
+
+/// The services with one more, which says whether each of them works: always, or as `is_well` says for
+/// its whole name. It is asked with an empty name for the server as a whole. Who watches a service is
+/// told of a change within five seconds.
+pub(pkg) fn with_health[E](
+  services: Array[Service[E]],
+  is_well: Option[fn(String) -> Bool does (Async, E)] = None,
+) -> Array[Service[E]] {
+  let names = [""].concat(services.map(fn(service) service.service_name()))
+  let is_well = is_well.unwrap_or(fn(_: String) true)
+  services.push(messages.health_service(fn(body) answering(names, is_well, body)))
+}
+
+fn answering[E](
+  names: Array[String],
+  is_well: kept fn(String) -> Bool does (Async, E),
+  body: fn() -> Answered does (Health, Async),
+) -> Answered does Async, E {
+  let state = fn(name: String) {
+    let status = if !names.contains(name) {
+      HealthCheckResponseServingStatus.ServiceUnknown
+    } else if is_well(name) {
+      HealthCheckResponseServingStatus.Serving
+    } else {
+      HealthCheckResponseServingStatus.NotServing
+    }
+    { HealthCheckResponse.empty() with status: status }
+  }
+
+  with scope = async.scope
+  handle body() {
+    Health.check(request) => resume(if names.contains(request.service) {
+      Ok(state(request.service))
+    } else {
+      Err(Status.new(NotFound, "the server has no service `${request.service}`"))
+    })
+
+    Health.list(_) => {
+      let statuses = Map.from_array(names.map(fn(name) (name, state(name))))
+      resume(Ok({ HealthListResponse.empty() with statuses: statuses }))
+    }
+
+    Health.watch(request) => {
+      let next = fn(last: Option[HealthCheckResponse]) {
+        let mut now = state(request.service)
+        while last == Some(now) {
+          Async.sleep(duration"5s")
+          now = state(request.service)
+        }
+        Some((now, Some(now)))
+      }
+      resume(streams.messages(scope, Stream.unfold(None, next, fn(_) ())))
+    }
+  }
+}
+
+/// Whether the server at `target`, or one of its services by its whole name, says that it works. Fails
+/// if it does not say it, with `Unavailable` for one that is not there.
+pub(pkg) fn is_serving(
+  target: Target,
+  service: String = "",
+) -> Bool does Grpc, Async, Fail[Status] {
+  with messages.health_at(target)
+  let answer = Health.check({ HealthCheckRequest.empty() with service: service })?
+  answer.status == HealthCheckResponseServingStatus.Serving
+}

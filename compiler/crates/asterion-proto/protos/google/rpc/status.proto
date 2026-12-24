@@ -4,9 +4,9 @@ package google.rpc;
 
 import "google/protobuf/any.proto";
 
-// Why a call failed, as `std/grpc` sends it when it has details.
+// Why a call failed, as `std/net/grpc` sends it when it has details.
 message Status {
-  // The number of a `Code` of `std/grpc`.
+  // The number of a `Code` of `std/net/grpc`.
   int32 code = 1;
   string message = 2;
   // What programs can read about it, such as `BadRequest`.

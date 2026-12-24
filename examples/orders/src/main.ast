@@ -14,7 +14,7 @@ import std/console with Console
 import std/env with Env
 import std/http with Http, Request, Response
 import std/http/route
-import std/remote
+import std/net/remote/calling
 
 import orders_api with Orders
 import stock_api with Stock
@@ -38,22 +38,24 @@ fn main() {
 /// Answers a call of `Orders`, with `Stock` answered by the stock service. When the stock service
 /// cannot be reached, this request gets 503, and the service goes on.
 pub fn answer(request: Request) -> Response does Http, Async, Env, Book {
-  let answered = Stock.at(stock_url()) { Orders.receive(request, taking.taking_orders) }
+  let answered = Stock.at(stock_url()) {
+    calling.answer(orders_api.api(), request, fn(call) taking.taking_orders { Orders.serve(call) })
+  }
   match answered {
     Ok(Some(response)) => response
     Ok(None) => http.response(404, "not found")
-    Err(problem) => remote.unavailable(orders_api.api(), request, problem)
+    Err(problem) => calling.unavailable(orders_api.api(), request, problem)
   }
 }
 
 /// Writes a line for `request` into the log, with the operation and the `request-id`, by which
 /// the line of the stock service for the same order is found, and gives `response`.
 fn logged(request: Request, response: Response) -> Response does Console {
-  let operation = match remote.operation_of(orders_api.api(), request) {
+  let operation = match calling.operation_of(orders_api.api(), request) {
     Some(operation) => " ${operation}"
     None => ""
   }
-  let id = match remote.request_id(request) {
+  let id = match calling.request_id(request) {
     Some(id) => " request ${id}"
     None => ""
   }

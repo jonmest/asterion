@@ -4,7 +4,8 @@
 
 import std/async with Async, Channel
 import std/http with Http
-import std/remote with Answer, Api, CallProblem, Feed
+import std/net/remote with Api, CallProblem, Feed
+import std/net/remote/calling with Answer
 
 effect Notes {
   fn add(title: String) -> Unit
@@ -17,7 +18,7 @@ type WrittenCall =
   | Changes { query: String }
   deriving (Eq, Debug, Codec)
 
-impl remote.Call for WrittenCall {
+impl calling.Call for WrittenCall {
   fn gives_stream(local self) -> Bool {
     match self {
       WrittenCall.Add { title: _ } => false
@@ -31,15 +32,15 @@ fn written_through[T, E](
   body: fn() -> T does (Notes, E),
 ) -> T does Fail[CallProblem], E {
   handle body() {
-    Notes.add(title) => resume(remote.value(send(WrittenCall.Add { title })?)?)
-    Notes.changes(query) => resume(remote.feed(send(WrittenCall.Changes { query })?)?)
+    Notes.add(title) => resume(calling.value(send(WrittenCall.Add { title })?)?)
+    Notes.changes(query) => resume(calling.feed(send(WrittenCall.Changes { query })?)?)
   }
 }
 
 fn written_serve(call: WrittenCall) -> Answer does Notes {
   match call {
-    WrittenCall.Add { title } => remote.reply(Notes.add(title))
-    WrittenCall.Changes { query } => remote.reply_feed(Notes.changes(query))
+    WrittenCall.Add { title } => calling.reply(Notes.add(title))
+    WrittenCall.Changes { query } => calling.reply_feed(Notes.changes(query))
   }
 }
 
@@ -65,8 +66,8 @@ fn work() -> Array[Option[String]] does Notes, Http, Async, Fail[CallProblem] {
 }
 
 test "the derived and the written code make the same request" {
-  let derived = remote.request(api(), "", NotesCall.Changes { query: "t" })
-  let written = remote.request(api(), "", WrittenCall.Changes { query: "t" })
+  let derived = calling.request(api(), "", NotesCall.Changes { query: "t" })
+  let written = calling.request(api(), "", WrittenCall.Changes { query: "t" })
   assert(derived == written)
 }
 
@@ -76,12 +77,12 @@ test "through both, the caller reads the same values over HTTP" {
       async.scope(fn(s) {
         let titles: Channel[String] = s.channel(4)
         if derived {
-          remote.api_service(api(), fn(call) serving(titles) { Notes.serve(call) }) {
-            Notes.through(fn(call) remote.send(api(), "", call)?, work)
+          remote.answered(api(), fn(call) serving(titles) { Notes.serve(call) }) {
+            Notes.through(fn(call) calling.send(api(), "", call)?, work)
           }
         } else {
-          remote.api_service(api(), fn(call) serving(titles) { written_serve(call) }) {
-            written_through(fn(call) remote.send(api(), "", call)?, work)
+          remote.answered(api(), fn(call) serving(titles) { written_serve(call) }) {
+            written_through(fn(call) calling.send(api(), "", call)?, work)
           }
         }
       })

@@ -1,7 +1,8 @@
 /// What a page has of one load, and how an answer or a change makes the next of it.
 
 import std/encoding with Value
-import std/remote with CallProblem, Heard, Versioned
+import std/net/remote with CallProblem, Versioned
+import std/net/remote/calling with Heard
 import std/web/page/inner/effects with Got, LoadState, Question, Updates, key_of
 
 /// What there is of a load before it was asked for.
@@ -12,7 +13,7 @@ pub(pkg) fn no_load() -> LoadState {
     value: None,
     value_of: "",
     problem: None,
-    versions: remote.live(),
+    versions: calling.live(),
   }
 }
 
@@ -32,13 +33,13 @@ pub(pkg) fn after_answer(
   let (Some(version), Some(follow)) = (got.version, wanted.follows) else { return fresh }
 
   // With another request, the versions of the value before say nothing about this one.
-  match remote.loaded(load.versions, version) {
+  match calling.loaded(load.versions, version) {
     (versions, Fresh(later)) => match after_all(got.value, later, follow.apply) {
       Some(value) => { fresh with value: Some(value), versions }
-      None => { fresh with versions: remote.live(), round: load.round + 1 }
+      None => { fresh with versions: calling.live(), round: load.round + 1 }
     }
     (_, Stale) if load.value_of == request => { load with problem: None }
-    (_, Stale) => { fresh with versions: remote.live(), round: load.round + 1 }
+    (_, Stale) => { fresh with versions: calling.live(), round: load.round + 1 }
   }
 }
 
@@ -57,13 +58,13 @@ pub(pkg) fn after_change(
   apply: fn(Value, Value) -> Option[Value],
   heard: Heard[Versioned[Value]],
 ) -> LoadState {
-  let anew = { load with versions: remote.live(), round: load.round + 1 }
+  let anew = { load with versions: calling.live(), round: load.round + 1 }
   match heard {
     Opened => anew
-    Ended | Lost(_) => { load with versions: remote.live() }
+    Ended | Lost(_) => { load with versions: calling.live() }
 
     Next(change) => {
-      let (versions, now) = remote.changed(load.versions, change)
+      let (versions, now) = calling.changed(load.versions, change)
       match load.value {
         None => { load with versions }
         Some(value) => match after_all(value, now, apply) {

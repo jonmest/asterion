@@ -39,7 +39,7 @@ pub use exports::{
     ast_async_simulate, ast_async_sleep, ast_async_spawn, ast_async_subscribe,
     ast_async_subscribers, ast_async_timeout, ast_async_try_send, ast_async_wait, ast_with_system,
 };
-pub use kept::{Kept, find_kept, keep};
+pub use kept::{Answers, Kept, find_kept, keep};
 pub use natives::freed;
 pub use outside::{Parked, Work, cancel_task, park};
 pub use running::{in_task, running_task};
@@ -61,7 +61,8 @@ use natives::{
 };
 use running::{
     Clock, Running, Target, answer, cancelled, closure_target, current, current_of, enter,
-    hand_fiber_to, innermost, is_innermost_task, leave, suspend, system_target, target_of,
+    hand_fiber_to, innermost, is_innermost_task, leave, put_aside, suspend, system_target,
+    target_of,
 };
 use scopes::cancel;
 use shared::{channels, kept, locking, locks, publishers, turns};

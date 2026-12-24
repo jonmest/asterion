@@ -22,8 +22,11 @@ mod generated;
 
 pub(crate) const PRELUDE: &str = include_str!("../../../../../stdlib/src/prelude.ast");
 
-/// The folders of the library that every program of a test gets.
+/// The folders of the library that every program of a test gets, but for `MESSAGES`.
 const FOLDERS: [&str; 4] = ["std/core/", "std/async/", "std/encoding", "std/time/"];
+
+/// Messages of Protocol Buffers, which no program of a test uses.
+const MESSAGES: &str = "std/encoding/proto";
 
 /// The modules of the library that the programs of the tests use, beyond those of these `FOLDERS`.
 const MODULES: [&str; 9] = [
@@ -41,7 +44,10 @@ const MODULES: [&str; 9] = [
 /// The files of the library that every program of a test gets.
 fn files() -> impl Iterator<Item = &'static (&'static str, &'static str)> {
     let files = generated::FILES.iter();
-    let is_in_folder = |path: &str| FOLDERS.iter().any(|folder| path.starts_with(folder));
+    let is_in_folder = |path: &str| {
+        let is_there = FOLDERS.iter().any(|folder| path.starts_with(folder));
+        is_there && !path.starts_with(MESSAGES)
+    };
     files.filter(move |(path, _)| is_in_folder(path) || MODULES.contains(path))
 }
 

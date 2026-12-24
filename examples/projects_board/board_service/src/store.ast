@@ -8,7 +8,7 @@
 import std/async with Async, Channel, Lock, Publisher
 import std/encoding/json
 import std/files with FileError, Files
-import std/remote with Versioned
+import std/net/remote with Versioned
 import std/session with Kept, SessionStore
 import std/time with Clock
 

@@ -1,11 +1,13 @@
 //! Calls of gRPC (PRG-75): a program that is a server and its callers, over the network of this
 //! machine.
 
-use std::io::{Read, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::net::{Shutdown, TcpListener};
+use std::os::unix::process::ExitStatusExt;
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Child, Command, Stdio};
 use std::thread;
+use std::time::Duration;
 
 use super::proto;
 use crate::files::folder;
@@ -25,41 +27,136 @@ fn built(name: &str) -> PathBuf {
     folder.join("dist/calls")
 }
 
-/// What the program prints without arguments.
+/// An address of this machine whose port nobody uses.
+fn free_address() -> String {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    listener.local_addr().unwrap().to_string()
+}
+
+/// What the program prints when it only gets an address.
 const CALLS: &str = "\
 hello
 100000
 no letters today: ☃ (FAILED_PRECONDITION)
-true
-again 0, again 1, again 2
+come back on Monday
+again 0
+again 1
+again 2
 3
 enough (ABORTED)
+the rest is gone (DATA_LOSS)
 re: one
 re: two
 true
+50000
+50000
+true
 the time for the call is up (DEADLINE_EXCEEDED)
-the time for the call is up (DEADLINE_EXCEEDED)
-the call was ended (CANCELLED)
+true
+a stream 0
 a message has 203 bytes, and at most 100 are taken (RESOURCE_EXHAUSTED)
 100000
 the service has no method `Burn` (UNIMPLEMENTED)
 the server has no service `letters.v1.Bank` (UNIMPLEMENTED)
 x-seen: Ada
-Serving
+true true
 the server has no service `letters.v1.Bank` (NOT_FOUND)
+the service failed (INTERNAL)
+still here
 `a stream` ended
 `again` ended
+the burning letter is put away
+the caller of `a timeout` left
 the caller of `the limit of the target` left
-the caller of `within` left
 ";
 
-// [PRG-74], [PRG-75]
+// [PRG-74], [PRG-75], [PRG-237]
 #[test]
 fn a_server_and_its_callers_make_calls_of_all_kinds() {
-    let ran = Command::new(built("grpc_calls")).output().unwrap();
+    let ran = Command::new(built("grpc_calls"))
+        .arg(free_address())
+        .output()
+        .unwrap();
     let (output, errors) = proto::texts(&ran);
     assert_eq!(output, CALLS, "{errors}");
     assert!(ran.status.success(), "{errors}");
+    // The panic of a call is written with the method of the call.
+    let panic = "in the request /letters.v1.Post/Echo";
+    assert!(
+        errors.contains("the letter burns") && errors.contains(panic),
+        "{errors}"
+    );
+}
+
+/// Runs the program with these arguments, and lets a test read what it prints.
+fn started(program: &Path, arguments: &[&str]) -> Child {
+    let mut command = Command::new(program);
+    command.args(arguments).stdin(Stdio::piped());
+    command.stdout(Stdio::piped()).stderr(Stdio::piped());
+    command.spawn().unwrap()
+}
+
+fn send(signal: &str, program: &Child) {
+    let id = program.id().to_string();
+    let sent = Command::new("kill").args(["-s", signal, &id]).status();
+    assert!(sent.unwrap().success());
+}
+
+// [PRG-237], [PRG-238], [PRG-239]
+#[test]
+fn a_server_that_is_asked_to_stop_finishes_its_calls_and_refuses_what_is_too_many() {
+    let program = built("grpc_stop");
+    let address = free_address();
+    let server = started(&program, &[&address, "serve"]);
+    let mut caller = started(&program, &[&address, "slow"]);
+    let mut lines = BufReader::new(caller.stdout.take().unwrap()).lines();
+    assert_eq!(lines.next().unwrap().unwrap(), "sending");
+    // The calls take one and a half seconds, so all of them are there by now, and none has ended.
+    thread::sleep(Duration::from_millis(700));
+    send("TERM", &server);
+    let ends: Vec<String> = lines.map(Result::unwrap).collect();
+    let refused = "the server takes no more calls now (UNAVAILABLE), again: true";
+    assert_eq!(ends, ["slow", "slow", refused]);
+    assert!(caller.wait().unwrap().success());
+
+    let ran = server.wait_with_output().unwrap();
+    let (_, errors) = proto::texts(&ran);
+    assert_eq!(ran.status.signal(), Some(15), "{errors}");
+    assert!(
+        errors.contains("stopping: the calls of 1 connection still run"),
+        "{errors}"
+    );
+}
+
+// [PRG-238]
+#[test]
+fn calls_work_again_after_a_server_that_gave_no_answer_for_a_while() {
+    let program = built("grpc_away");
+    let address = free_address();
+    let mut server = started(&program, &[&address, "serve"]);
+    let mut caller = started(&program, &[&address, "away"]);
+    let mut lines = BufReader::new(caller.stdout.take().unwrap()).lines();
+    let mut next = || lines.next().unwrap().unwrap();
+    let mut asks = caller.stdin.take().unwrap();
+    assert_eq!(next(), "ready");
+    // A process that is stopped keeps its connections and answers nothing.
+    send("STOP", &server);
+    let state = Path::new("/proc")
+        .join(server.id().to_string())
+        .join("stat");
+    // Its threads stop a moment after the signal was sent.
+    while !String::from_utf8_lossy(&folder::read(&state)).contains(") T ") {
+        thread::sleep(Duration::from_millis(1));
+    }
+    asks.write_all(b"\n").unwrap();
+    assert_eq!(next(), "DEADLINE_EXCEEDED DEADLINE_EXCEEDED");
+    send("CONT", &server);
+    assert_eq!(next(), "ready");
+    asks.write_all(b"\n").unwrap();
+    assert_eq!(next(), "here here");
+    assert!(caller.wait().unwrap().success());
+    server.kill().unwrap();
+    server.wait().unwrap();
 }
 
 /// Takes one connection and the call on it, writes `answer`, and closes the connection.
@@ -98,7 +195,7 @@ fn only_a_call_that_no_server_began_can_be_made_again() {
         scope.spawn(|| answer_once(&refusing, &REFUSED));
         scope.spawn(|| answer_once(&breaking, &[]));
         Command::new(program)
-            .arg("again")
+            .args(["-", "again"])
             .args(ports)
             .output()
             .unwrap()
@@ -118,7 +215,7 @@ fn calls_with_tls_have_the_names_of_certificates() {
         .to_owned();
     let ran = Command::new(built("grpc_tls"))
         .env("SSL_CERT_FILE", format!("{certificates}/root.pem"))
-        .arg(&certificates)
+        .args([&free_address(), &certificates])
         .output()
         .unwrap();
     let (output, errors) = proto::texts(&ran);
@@ -137,4 +234,14 @@ fn the_example_has_what_its_proto_file_says() {
     let examples = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../examples");
     let (output, _) = proto::asterion(&["proto", "--check"], &examples.join("parcels"));
     assert_eq!(output, "the modules are what the `.proto` files say\n");
+}
+
+// [PRG-74], [PKG-03]
+#[test]
+fn the_package_grpc_extras_passes_its_tests() {
+    let package = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../packages/grpc_extras");
+    let (output, _) = proto::asterion(&["proto", "--check"], &package);
+    assert_eq!(output, "the modules are what the `.proto` files say\n");
+    let (output, errors) = proto::asterion(&["test"], &package);
+    assert!(output.ends_with(" tests passed\n"), "{output}{errors}");
 }

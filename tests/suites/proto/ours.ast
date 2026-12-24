@@ -1,9 +1,8 @@
 //! What the library has for Protocol Buffers, for the harness of the suites. The modules of the
-//! messages are made by `asterion proto`. The library has no way to leave out names of JSON that it
-//! does not know, so the field 3, which asks for it, is not read.
+//! messages are made by `asterion proto`.
 
-import std/proto with Message, ProtoError
-import std/proto/json
+import std/encoding with DecodeError
+import std/encoding/proto with ProtoMessage
 
 import cases
 import google/protobuf/test_messages_proto2 with TestAllTypesProto2
@@ -11,31 +10,32 @@ import google/protobuf/test_messages_proto3 with TestAllTypesProto3
 
 fn main() {
   cases.answer_all(fn(fields) {
-    let from = cases.text(fields, 0)
     let to = cases.text(fields, 1)
-    let answer = if cases.text(fields, 2) == "proto2" {
-      let message: Result[TestAllTypesProto2, ProtoError] = read(from, fields[4])
-      message.map(fn(message) written(to, message))
+    if cases.text(fields, 2) == "proto2" {
+      let message: Result[TestAllTypesProto2, DecodeError] = read(fields)
+      message.map_err(fn(problem) "${problem}").and_then(fn(message) written(to, message))
     } else {
-      let message: Result[TestAllTypesProto3, ProtoError] = read(from, fields[4])
-      message.map(fn(message) written(to, message))
+      let message: Result[TestAllTypesProto3, DecodeError] = read(fields)
+      message.map_err(fn(problem) "${problem}").and_then(fn(message) written(to, message))
     }
-    answer.map_err(fn(problem) "${problem}")
   })
 }
 
-fn read[T: Message](from: String, input: Array[u8]) -> T does Fail[ProtoError] {
-  if from == "binary" {
-    proto.decode(input)?
+fn read[T: ProtoMessage](fields: Array[Array[u8]]) -> T does Fail[DecodeError] {
+  if cases.text(fields, 0) == "binary" {
+    proto.decode(fields[4])?
   } else {
-    json.from_text(String.from_bytes(input).unwrap_or("not UTF-8"))?
+    proto.decode_json(
+      String.from_bytes(fields[4]).unwrap_or("not UTF-8"),
+      ignore_unknown: cases.text(fields, 3) == "ignore",
+    )?
   }
 }
 
-fn written[T: Message](to: String, message: T) -> String {
+fn written[T: ProtoMessage](to: String, message: T) -> Result[String, String] {
   if to == "binary" {
-    cases.hex(proto.encode(message))
+    Ok(cases.hex(proto.encode(message)))
   } else {
-    json.to_text(message)
+    proto.encode_json(message).map_err(fn(problem) "${problem}")
   }
 }

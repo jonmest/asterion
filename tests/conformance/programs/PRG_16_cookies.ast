@@ -1,7 +1,8 @@
 // A service reads the cookies of a browser, from a request or through `Caller`.
 
-import std/http with Request
-import std/remote with Api, Caller
+import std/http with Request, Response
+import std/net/remote with Api, Caller
+import std/net/remote/calling
 
 fn with_cookies(value: String) -> Request {
   http.request(Post, "/api/visits/name").with_header("Cookie", value)
@@ -27,14 +28,19 @@ fn api() -> Api { Api { path: "/api/visits", version: "1" } }
 
 fn named[T, E](body: fn() -> T does (Visits, E)) -> T does Caller, E {
   handle body() {
-    Visits.name() => resume(remote.cookie("session"))
+    Visits.name() => resume(Caller.request().cookie("session"))
   }
+}
+
+/// The answer to a call of `Visits`.
+fn answer(request: Request) -> Option[Response] {
+  calling.answer(api(), request, fn(call) named { Visits.serve(call) })
 }
 
 // [PRG-22]
 test "the code of a service reads a cookie of its caller" {
-  let answered = Visits.receive(with_cookies("session=ada"), named).expect("an answer")
+  let answered = answer(with_cookies("session=ada")).expect("an answer")
   assert(answered.text().ok().expect("a text").contains("\"ada\""))
-  let other = Visits.receive(with_cookies("theme=dark"), named).expect("an answer")
+  let other = answer(with_cookies("theme=dark")).expect("an answer")
   assert(other.text().ok().expect("a text").contains("null"))
 }

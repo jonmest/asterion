@@ -322,7 +322,7 @@ pub(crate) fn is_nullable(types: &BTreeMap<String, Declared>, ty: &Ty, depth: us
 }
 
 /// The name of an operation in the path of a call: that of its variant in lower case with `_`
-/// between its words, as `std/remote` writes it (PRG-21).
+/// between its words, as `std/net/remote` writes it (PRG-21).
 fn wire_name(operation: &str) -> String {
     let mut written = String::new();
     for part in operation.split('_') {

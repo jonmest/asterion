@@ -1,0 +1,185 @@
+/// The JSON of the plain types of `.proto` files.
+
+import std/encoding with DecodeError, Number, Value
+import std/encoding/base64
+import std/encoding/number as numbers
+import std/encoding/proto/coding/kinds as kinds with Kind
+import std/encoding/proto/inner/problems with broken
+import std/encoding/proto/inner/wire with Wire
+
+/// The JSON of a value of a plain type. Numbers of 64 bits are texts, because many programs read a
+/// number of JSON as an `f64`.
+pub(pkg) fn written(kind: local String, value: Wire) -> Value {
+  let found = match kind {
+    "int32" => read(kinds.int32, value).map(small)
+    "sint32" => read(kinds.sint32, value).map(small)
+    "sfixed32" => read(kinds.sfixed32, value).map(small)
+    "uint32" => read(kinds.uint32, value).map(natural)
+    "fixed32" => read(kinds.fixed32, value).map(natural)
+    "int64" => read(kinds.int64, value).map(fn(number) Value.Text("${number}"))
+    "sint64" => read(kinds.sint64, value).map(fn(number) Value.Text("${number}"))
+    "sfixed64" => read(kinds.sfixed64, value).map(fn(number) Value.Text("${number}"))
+    "uint64" => read(kinds.uint64, value).map(fn(number) Value.Text("${number}"))
+    "fixed64" => read(kinds.fixed64, value).map(fn(number) Value.Text("${number}"))
+    "bool" => read(kinds.bool, value).map(Value.Boolean)
+    "string" => read(kinds.string, value).map(Value.Text)
+    "bytes" => read(kinds.bytes, value).map(fn(bytes) Value.Text(base64.encode(bytes)))
+    "double" => read(kinds.double, value).map(float)
+
+    // The shortest text of the `f32`, so that 0.1 is not 0.10000000149011612.
+    "float" => read(kinds.float, value).map(fn(number) {
+      float(f64.parse("${number}").unwrap_or(number.to_f64()))
+    })
+
+    _ => None
+  }
+
+  found.unwrap_or(Null)
+}
+
+fn read[T](kind: Kind[T], value: Wire) -> Option[T] {
+  kind.read(value, 0).ok()
+}
+
+/// The JSON of a small whole number.
+pub(pkg) fn small(number: i32) -> Value {
+  Value.Number(Number.new(number.to_i64()))
+}
+
+fn natural(number: u32) -> Value {
+  Value.Number(Number.new(number.to_i64()))
+}
+
+/// A whole number has no point, as others write it, also in the numbers of a `Struct`.
+fn float(number: f64) -> Value {
+  if !number.is_finite() { return Text("${number}") }
+  let found = Number.from_f64(number)
+  Value.Number(match found.try_to_i64() {
+    Some(whole) if number.abs() < largest_whole && number.to_bits() != minus_zero =>
+      Number.new(whole)
+    _ => found
+  })
+}
+
+/// From here on, an `f64` does not have every whole number.
+let largest_whole: f64 = 9007199254740992.0
+
+/// The bits of `-0.0`, which is not `0`.
+let minus_zero: u64 = 9223372036854775808
+
+/// The value of a plain type in JSON. Numbers can be texts too, as those of 64 bits are.
+pub(pkg) fn from_json(kind: local String, json: Value) -> Wire does Fail[DecodeError] {
+  match kind {
+    "int32" => kinds.int32.write(fits(whole(json)?.try_to_i32())?)
+    "sint32" => kinds.sint32.write(fits(whole(json)?.try_to_i32())?)
+    "sfixed32" => kinds.sfixed32.write(fits(whole(json)?.try_to_i32())?)
+    "uint32" => kinds.uint32.write(fits(whole(json)?.try_to_u32())?)
+    "fixed32" => kinds.fixed32.write(fits(whole(json)?.try_to_u32())?)
+    "int64" => kinds.int64.write(whole(json)?)
+    "sint64" => kinds.sint64.write(whole(json)?)
+    "sfixed64" => kinds.sfixed64.write(whole(json)?)
+    "uint64" => kinds.uint64.write(natural_of(json)?)
+    "fixed64" => kinds.fixed64.write(natural_of(json)?)
+    "double" => kinds.double.write(float_of(json)?)
+    "float" => kinds.float.write(single(float_of(json)?)?)
+
+    "bool" => match json {
+      Boolean(value) => kinds.bool.write(value)
+      _ => broken("expected `true` or `false`")
+    }
+
+    "string" => match json {
+      Text(text) => kinds.string.write(text)
+      _ => broken("expected a text")
+    }
+
+    "bytes" => kinds.bytes.write(bytes_of(json)?)
+    _ => broken("the type `${kind}` is not known")
+  }
+}
+
+fn fits[T](number: Option[T]) -> T does Fail[DecodeError] {
+  match number {
+    Some(number) => number
+    None => broken("the number does not fit")
+  }
+}
+
+/// Bytes in base64, also with the `-` and `_` of URLs, without `=` at the end, and with bits after
+/// the last byte, which mean nothing. Libraries of others take all of these.
+fn bytes_of(json: Value) -> Array[u8] does Fail[DecodeError] {
+  let Text(text) = json else { broken("expected bytes in base64") }
+  let plain = text.strip_suffix("==").or(text.strip_suffix("=")).unwrap_or(text)
+
+  let whole = match plain.byte_len() % 4 {
+    2 => without_last_bits(plain, 16)
+    3 => without_last_bits(plain, 4)
+    _ => plain
+  }
+
+  match base64.decode(whole) {
+    Some(bytes) if !plain.ends_with("=") => bytes
+    _ => broken("expected bytes in base64")
+  }
+}
+
+/// The digits of base64, each at its value.
+let digits: Array[Char] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/".chars()
+
+/// The text with a last digit that can be divided by `step`.
+fn without_last_bits(text: String, step: usize) -> String {
+  let letters = text.chars()
+  let last = match letters.last() {
+    Some('-') => '+'
+    Some('_') => '/'
+    other => other.unwrap_or('A')
+  }
+  let Some(value) = digits.position(fn(digit) digit == last) else { return text }
+  String.from_chars(letters.set(letters.len() - 1, digits[value / step * step]))
+}
+
+/// A number, which can be a text as well.
+fn number_of(json: Value) -> Number does Fail[DecodeError] {
+  let found = match json {
+    Number(number) => Some(number)
+    Text(text) => numbers.written(text)
+    _ => None
+  }
+  match found {
+    Some(number) => number
+    None => broken("expected a number")
+  }
+}
+
+fn whole(json: Value) -> i64 does Fail[DecodeError] {
+  let number = number_of(json)?
+  if !number.is_whole() { broken("expected a whole number") }
+  fits(number.try_to_i64())?
+}
+
+fn natural_of(json: Value) -> u64 does Fail[DecodeError] {
+  let number = number_of(json)?
+  if !number.is_whole() { broken("expected a whole number") }
+  fits(number.try_to_u64())?
+}
+
+fn float_of(json: Value) -> f64 does Fail[DecodeError] {
+  match json {
+    Text("NaN") => f64.from_bits(9221120237041090560)
+    Text("Infinity") => f64.from_bits(9218868437227405312)
+    Text("-Infinity") => f64.from_bits(18442240474082181120)
+    _ => {
+      let number = number_of(json)?.to_f64()
+      if !number.is_finite() { broken("the number does not fit") }
+      number
+    }
+  }
+}
+
+fn single(number: f64) -> f32 does Fail[DecodeError] {
+  let single = number.to_f32()
+  if number.is_finite() && !single.is_finite() {
+    broken("the number does not fit")
+  }
+  single
+}

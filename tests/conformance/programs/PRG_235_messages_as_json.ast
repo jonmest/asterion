@@ -1,0 +1,168 @@
+import std/encoding with Value
+import std/encoding/json
+import std/encoding/proto with ProtoJsonError, ProtoMessage
+import std/encoding/proto/well_known with
+  Any, BytesValue, DoubleValue, Duration, Empty, FieldMask, Int64Value, StringValue, Struct,
+  Timestamp, UInt64Value, empty_file, struct_file
+
+/// The message in a text of JSON, written again. `empty` says of which type it is.
+fn again[T: ProtoMessage + Eq](text: String, empty: T) -> Result[String, String] {
+  match proto.decode_json(text) {
+    Ok(message) if message == empty => Ok("nothing")
+    Ok(message) => proto.encode_json(message).map_err(fn(error) "writing: ${error}")
+    Err(error) => Err("${error}")
+  }
+}
+
+test "times of the years 1 to 9999" {
+  let moment = fn(text: String) again("\"${text}\"", Timestamp.empty())
+  assert(moment("1972-01-01T10:00:20.021Z") == Ok("\"1972-01-01T10:00:20.021Z\""))
+  assert(moment("0001-01-01T00:00:00Z") == Ok("\"0001-01-01T00:00:00Z\""))
+  assert(moment("9999-12-31T23:59:59.999999999Z") == Ok("\"9999-12-31T23:59:59.999999999Z\""))
+  assert(moment("1970-01-01T01:00:00.000000001+01:00") == Ok("\"1970-01-01T00:00:00.000000001Z\""))
+
+  let refused = Err("expected a time of the years 1 to 9999 such as `2026-12-22T09:30:00Z`")
+  for text in [
+    "0000-12-31T23:59:59Z",
+    "0001-01-01T00:00:00+01:00",
+    "9999-12-31T23:59:59-01:00",
+    "2026-12-22t09:30:00Z",
+    "2026-12-22T09:30:00z",
+    "2026-12-22T09:30:00",
+    "2026-12-22T09:30:00.Z",
+    "2026-12-22T09:30:00.1234567890Z",
+    "",
+  ] {
+    assert(moment(text) == refused)
+  }
+}
+
+test "a time that no message can have is not written" {
+  let written = fn(seconds: i64, nanos: i32) {
+    proto.encode_json({ Timestamp.empty() with seconds: seconds, nanos: nanos }).is_ok()
+  }
+  assert(written(253402300799, 999999999) && written(-62135596800, 0))
+  assert(!written(253402300800, 0) && !written(-62135596801, 999999999))
+  assert(!written(0, -1) && !written(0, 1000000000) && !written(9223372036854775807, 0))
+}
+
+test "lengths of time" {
+  let length = fn(text: String) again("\"${text}\"", Duration.empty())
+  assert(length("-1.000340012s") == Ok("\"-1.000340012s\"") && length("0s") == Ok("nothing"))
+  assert(length("-0.5s") == Ok("\"-0.500s\"") && length("315576000000s").is_ok())
+
+  for text in [
+    "1.",
+    "1",
+    "5 s",
+    "315576000001s",
+    "-9223372036854775808s",
+    "-315576000001s",
+    "1.1234567890s",
+    "s",
+    "",
+  ] {
+    assert(length(text).is_err())
+  }
+
+  let written = fn(seconds: i64, nanos: i32) {
+    proto.encode_json({ Duration.empty() with seconds: seconds, nanos: nanos }).is_ok()
+  }
+
+  assert(written(-315576000000, 0) && !written(-315576000001, 0) && !written(1, -1))
+  assert(!written(-9223372036854775808, 0) && !written(0, -2147483648))
+}
+
+test "names of fields come back, or are a failure" {
+  let mask = fn(text: String) again("\"${text}\"", FieldMask.empty())
+  assert(
+    mask("customer.unitPrice,id") == Ok("\"customer.unitPrice,id\"") && mask("") == Ok("nothing"),
+  )
+  assert(mask("foo,bar_bar").is_err())
+
+  for path in ["foo_3_bar", "fooBar", "foo__bar"] {
+    let written: Result[String, ProtoJsonError] =
+      proto.encode_json({ FieldMask.empty() with paths: ["id", path] })
+    assert(written.is_err())
+  }
+}
+
+test "bytes in both forms of base64, and numbers of 64 bits as texts" {
+  assert(again("\"-_-_\"", BytesValue.empty()) == Ok("\"+/+/\""))
+  assert(again("\"-_8\"", BytesValue.empty()) == Ok("\"+/8=\""))
+  assert(again("\"+/8=\"", BytesValue.empty()) == Ok("\"+/8=\""))
+  assert(again("\"+/8===\"", BytesValue.empty()).is_err())
+  assert(again("\"a\"", BytesValue.empty()) == Err("expected bytes in base64"))
+
+  let largest = "\"9223372036854775807\""
+  assert(again(largest, Int64Value.empty()) == Ok(largest))
+  assert(again("\"9223372036854775808\"", Int64Value.empty()).is_err())
+  assert(again("\"18446744073709551615\"", UInt64Value.empty()) == Ok("\"18446744073709551615\""))
+  assert(again("-1", UInt64Value.empty()) == Err("the number does not fit"))
+  assert(again("1.5", Int64Value.empty()) == Err("expected a whole number"))
+  assert(again("1e3", Int64Value.empty()) == Ok("\"1000\""))
+  assert(again("\"-Infinity\"", DoubleValue.empty()) == Ok("\"-Infinity\""))
+}
+
+test "JSON inside of a message" {
+  let text = "{\"a\":[1,2.5,null,\"x\",{\"b\":true}],\"c\":{}}"
+  assert(again(text, Struct.empty()) == Ok(text))
+
+  let wrong = { well_known.Value.empty() with kind: Some(NumberValue(1.0 / 0.0)) }
+  let written = proto.encode_json({ Struct.empty() with fields: Map.from_array([("a", wrong)]) })
+  let Err(error) = written else { panic("JSON has no such number") }
+  assert(error.path == ["a"])
+}
+
+test "the message in an `Any` has to be of a known type" {
+  // The JSON of messages around plain values, and of times, says nothing of their fields.
+  let text = "{\"@type\":\"type.googleapis.com/google.protobuf.StringValue\",\"value\":\"tea\"}"
+  let any = { StringValue.empty() with value: "tea" }.to_any()
+  assert(proto.encode_json(any) == Ok(text) && proto.decode_json(text) == Ok(any))
+
+  let nothing = Empty.empty().to_any()
+  let refused: Result[String, ProtoJsonError] = proto.encode_json(nothing)
+
+  assert(
+    refused.map_err(fn(error) "${error}")
+      == Err("the type `google.protobuf.Empty` is not known: name its file in `types`"),
+  )
+
+  let text = "{\"@type\":\"type.googleapis.com/google.protobuf.Empty\"}"
+  assert(proto.encode_json(nothing, types: [empty_file]) == Ok(text))
+  assert(proto.decode_json(text, types: [empty_file]) == Ok(nothing))
+
+  let moment = Timestamp.empty().to_any()
+  let json = proto.encode_json(moment)
+
+  assert(
+    json
+      == Ok("{\"@type\":\"type.googleapis.com/google.protobuf.Timestamp\",\"value\":\"1970-01-01T00:00:00Z\"}"),
+  )
+
+  assert(proto.decode_json(json.unwrap_or("")) == Ok(moment))
+
+  let unknown = { Any.empty() with type_url: "a/b.C", value: [1, 2] }
+  assert(proto.encode_json(unknown).is_err() && proto.encode_json(Any.empty()) == Ok("{}"))
+}
+
+test "the bytes in an `Any` can have two fields of one choice, and fields of another form" {
+  let any = { Any.empty() with
+    type_url: "type.googleapis.com/google.protobuf.Value",
+    // A text, a number as a text, a `bool`, and a number of a field that is a text.
+    value: [26, 1, 97, 18, 1, 98, 32, 1, 24, 5],
+  }
+  let written = proto.encode_json(any, types: [struct_file])
+  assert(written == Ok("{\"@type\":\"type.googleapis.com/google.protobuf.Value\",\"value\":true}"))
+}
+
+test "a message in an `Any` in an `Any` and so on ends somewhere" {
+  let mut any = Any.empty()
+  for _ in 0..200 { any = any.to_any() }
+  assert(proto.encode_json(any).is_err())
+}
+
+test "a value instead of a text" {
+  assert(proto.to_value({ StringValue.empty() with value: "tea" }) == Ok(Value.Text("tea")))
+  assert(proto.from_value(Value.Text("tea")) == Ok({ StringValue.empty() with value: "tea" }))
+}

@@ -3,7 +3,7 @@
 import std/env with Env
 import std/http
 import std/http/route
-import std/remote
+import std/net/remote
 
 import guests_api with Guests
 

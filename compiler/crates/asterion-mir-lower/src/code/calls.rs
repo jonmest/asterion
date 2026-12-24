@@ -43,9 +43,7 @@ impl Lowering<'_, '_> {
         }
         let function = self.context.function(used.function)?;
         let ty = self.result_type(used)?;
-        let given = self.give_turn_for(effects)?;
         let called = self.assign("called", ty, Value::Call(function, all))?;
-        self.take_turn_after(given)?;
         if has_effects {
             self.check_stop()?;
         }
@@ -82,9 +80,7 @@ impl Lowering<'_, '_> {
             all.push(self.expression(*argument)?.local);
         }
         let ty = self.result_type(used)?;
-        let given = self.give_turn_for(effects)?;
         let called = self.assign("called", ty, Value::CallClosure(member, all))?;
-        self.take_turn_after(given)?;
         self.check_stop_of(effects)?;
         self.came_back(called)
     }
@@ -105,9 +101,7 @@ impl Lowering<'_, '_> {
         for argument in arguments {
             all.push(self.expression(*argument)?.local);
         }
-        let given = self.give_turn_for(effects)?;
         let called = self.assign("called", ty, Value::CallClosure(function.local, all))?;
-        self.take_turn_after(given)?;
         self.check_stop_of(effects)?;
         self.came_back(called)
     }

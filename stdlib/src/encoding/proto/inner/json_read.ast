@@ -1,0 +1,230 @@
+/// Reads the fields of a message from JSON, as the `.proto` files describe them.
+
+import std/encoding with DecodeError, Value
+import std/encoding/inner/reading with inside, inside_position
+import std/encoding/proto/coding/file with Types
+import std/encoding/proto/coding/kinds with int32
+import std/encoding/proto/inner/plain
+import std/encoding/proto/inner/problems with broken
+import std/encoding/proto/inner/shapes with FieldShape, Holds, Shape
+import std/encoding/proto/inner/special
+import std/encoding/proto/inner/wire with Field, Wire, deepest, too_deep
+
+/// How JSON is read.
+pub(pkg) type Reading = {
+  types: Types,
+  /// Whether names that are not known are left out, and are no mistake.
+  ignore_unknown: Bool,
+}
+
+/// The fields of the message `name` in JSON, with `depth` messages around it.
+pub(pkg) fn message(
+  reading: Reading,
+  name: local String,
+  json: Value,
+  depth: u32,
+) -> Array[Field] does Fail[DecodeError] {
+  if depth > deepest { too_deep() }
+  if let Some(fields) = special.from_json(name, json)? { return fields }
+
+  match name {
+    "google.protobuf.Any" => return any(reading, json, depth)?
+    "google.protobuf.Struct" | "google.protobuf.ListValue" =>
+      return only_field(reading, name, json, depth)?
+    "google.protobuf.Value" => return json_value(reading, json, depth)?
+    _ => ()
+  }
+
+  let Some(shape) = reading.types.message(name) else { unknown_type(name) }
+  let Object(entries) = json else { broken("expected an object") }
+  let mut fields: Array[Field] = []
+  let mut choices: Array[u64] = []
+  let mut seen: Array[u32] = []
+
+  for (key, value) in entries {
+    let Some(field) = field_named(reading, shape, name, key) else {
+      if reading.ignore_unknown { continue }
+      inside(key) { broken("the message has no such field") }?
+    }
+    if value == Null && !takes_null(field) { continue }
+
+    let is_taken = field.choice.map(fn(choice) choices.contains(choice)).unwrap_or(false)
+    if is_taken || seen.contains(field.number) {
+      inside(key) { broken("the field, or another one in its place, is there already") }?
+    }
+
+    seen = seen.push(field.number)
+    if let Some(choice) = field.choice { choices = choices.push(choice) }
+    fields = fields.concat(inside(key) { field_values(reading, field, value, depth)? }?)
+  }
+
+  fields
+}
+
+fn unknown_type(name: local String) -> Never does Fail[DecodeError] {
+  broken("the type `${name}` is not known: name its file in `types`")
+}
+
+/// The field that a name of JSON stands for. One that another file adds is in brackets, with its
+/// whole name.
+fn field_named(
+  reading: Reading,
+  shape: Shape,
+  message: local String,
+  key: local String,
+) -> Option[FieldShape] {
+  match key.strip_prefix("[").and_then(fn(rest) rest.strip_suffix("]")) {
+    Some(name) => reading.types.extension(message, name)
+    None => shape.fields.find(fn(field) field.json_name == key || field.name == key)
+  }
+}
+
+/// Whether `null` is a value of the field, and does not say that the field is not there.
+fn takes_null(field: FieldShape) -> Bool {
+  let takes: Array[Holds] = [Inside("google.protobuf.Value"), Named("google.protobuf.NullValue")]
+  !field.is_repeated && takes.contains(field.holds)
+}
+
+/// The fields for all values that a field of a message has in JSON.
+fn field_values(
+  reading: Reading,
+  field: FieldShape,
+  json: Value,
+  depth: u32,
+) -> Array[Field] does Fail[DecodeError] {
+  let entry = match field.holds {
+    Inside(name) => reading.types.message(name).filter(fn(shape) shape.is_entry)
+    _ => None
+  }
+
+  let of_field = fn(value: Wire) Field { number: field.number, value }
+
+  match (entry, json) {
+    (Some(shape), Object(entries)) => {
+      let pairs = entries.map(fn(found) {
+        inside(found.0) { entry_value(reading, shape, found, depth)? }?
+      })?
+      pairs.flatten().map(of_field)
+    }
+
+    (Some(_), _) => broken("expected an object")
+
+    (None, List(items)) if field.is_repeated => {
+      let values = items.enumerate().map(fn(item) {
+        inside_position(item.0) { value_of(reading, field.holds, item.1, depth)? }?
+      })?
+      values.flatten().map(of_field)
+    }
+
+    (None, _) if field.is_repeated => broken("expected a list")
+
+    (None, _) => value_of(reading, field.holds, json, depth)?.map(of_field)
+  }
+}
+
+/// The entry of a map with this name and value, or nothing if it is left out.
+fn entry_value(
+  reading: Reading,
+  shape: Shape,
+  entry: (String, Value),
+  depth: u32,
+) -> Array[Wire] does Fail[DecodeError] {
+  let holds = fn(number: u32) match shape.fields.find(fn(field) field.number == number) {
+    Some(field) => field.holds
+    None => broken("the map has no such part")
+  }
+
+  let (name, json) = entry
+  let key = match (holds(1)?, name) {
+    (Plain("bool"), "true") => Value.Boolean(true)
+    (Plain("bool"), "false") => Value.Boolean(false)
+    (_, name) => Text(name)
+  }
+
+  let key = value_of(reading, holds(1)?, key, depth)?
+  let value = value_of(reading, holds(2)?, json, depth)?
+
+  match (key.first(), value.first()) {
+    (Some(key), Some(value)) =>
+      [Bytes(wire.join([Field { number: 1, value: key }, Field { number: 2, value }]))]
+    _ => []
+  }
+}
+
+/// The value of a type in JSON, or nothing for one that is left out: a name of an `enum` that is not
+/// known.
+fn value_of(
+  reading: Reading,
+  holds: Holds,
+  json: Value,
+  depth: u32,
+) -> Array[Wire] does Fail[DecodeError] {
+  match holds {
+    Plain(kind) => [plain.from_json(kind, json)?]
+    Inside(name) => [Bytes(wire.join(message(reading, name, json, depth + 1)?))]
+    InGroup(name) => [Group(message(reading, name, json, depth + 1)?)]
+    Named("google.protobuf.NullValue") if json == Null => [Varint(0)]
+
+    Named(name) => {
+      let Text(text) = json else { return [plain.from_json("int32", json)?] }
+      let names = reading.types.numbers(name).unwrap_or([])
+      match names.find(fn(known) known.1 == text) {
+        Some((number, _)) => [int32.write(number)]
+        None if reading.ignore_unknown => []
+        None => broken("`${text}` is not a value of `${name}`")
+      }
+    }
+  }
+}
+
+fn any(reading: Reading, json: Value, depth: u32) -> Array[Field] does Fail[DecodeError] {
+  let Object(entries) = json else { broken("expected an object") }
+  if entries.is_empty() { return [] }
+
+  let Some(Text(url)) = json.field("@type") else {
+    broken("expected the name of a type in `@type`")
+  }
+
+  let name = url.split("/").last().unwrap_or("")
+  let content = if special.is_special(name) {
+    json.field("value").unwrap_or(Null)
+  } else {
+    Value.Object(entries.filter(fn(entry) entry.0 != "@type"))
+  }
+
+  let bytes = wire.join(message(reading, name, content, depth + 1)?)
+  [
+    Field { number: 1, value: Bytes(url.to_bytes()) },
+    Field { number: 2, value: Bytes(bytes) },
+  ]
+}
+
+/// The fields of a `Struct` or a `ListValue`, which have only one.
+fn only_field(
+  reading: Reading,
+  name: local String,
+  json: Value,
+  depth: u32,
+) -> Array[Field] does Fail[DecodeError] {
+  match reading.types.message(name).and_then(fn(shape) shape.fields.first()) {
+    Some(field) => field_values(reading, field, json, depth)?
+    None => unknown_type(name)
+  }
+}
+
+/// The fields of a `Value`, whose numbers say what kind of JSON it is.
+fn json_value(reading: Reading, json: Value, depth: u32) -> Array[Field] does Fail[DecodeError] {
+  let below = fn(name: String) Wire.Bytes(wire.join(message(reading, name, json, depth + 1)?))
+  let (number, value) = match json {
+    Null => (1u32, Wire.Varint(0))
+    Number(_) => (2u32, plain.from_json("double", json)?)
+    Text(text) => (3u32, Wire.Bytes(text.to_bytes()))
+    Boolean(value) => (4u32, Wire.Varint(if value { 1 } else { 0 }))
+    Object(_) => (5u32, below("google.protobuf.Struct")?)
+    List(_) => (6u32, below("google.protobuf.ListValue")?)
+    // JSON has no such values, but those who make a `Value` themselves can put one here.
+    Bytes(_) | Moment(_) => broken("a `Value` cannot hold bytes or a time")
+  }
+
+  [Field { number, value }]
+}

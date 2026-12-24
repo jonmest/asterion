@@ -1,0 +1,106 @@
+//! How the servers end when the system asks the program to stop (PRG-237): they take no more
+//! connections, their clients hear that they should begin no more calls, and the calls that run have
+//! some time to end.
+
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::Duration;
+
+use asterion_runtime_io::race::Stopper;
+use asterion_runtime_io::reactor;
+use asterion_runtime_panics::console;
+use tokio::sync::watch;
+use tokio::time;
+
+/// How long the calls that run may take to end, as the requests of a web server.
+const LIMIT: Duration = Duration::from_secs(10);
+
+/// How long nothing is said about a wait for them.
+const QUIET: Duration = Duration::from_millis(500);
+
+/// What the connections of a server have to know of its end, and how many are open.
+pub(crate) struct Ending {
+    pub(crate) asked: Stopper,
+    open: watch::Sender<usize>,
+}
+
+/// The servers that listen, and whether the program ends.
+static ALL: Mutex<Vec<Arc<Ending>>> = Mutex::new(Vec::new());
+static IS_ENDING: AtomicBool = AtomicBool::new(false);
+
+fn all() -> MutexGuard<'static, Vec<Arc<Ending>>> {
+    ALL.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// That of a new server.
+pub(crate) fn of_server() -> Arc<Ending> {
+    let ending = Arc::new(Ending {
+        asked: Stopper::new(),
+        open: watch::Sender::new(0),
+    });
+    all().push(Arc::clone(&ending));
+    if IS_ENDING.load(Ordering::SeqCst) {
+        ending.asked.stop();
+    }
+    ending
+}
+
+/// Forgets a server that was stopped.
+pub(crate) fn forget(ending: &Arc<Ending>) {
+    all().retain(|known| !Arc::ptr_eq(known, ending));
+}
+
+/// Counts a connection as open until the result is dropped.
+pub(crate) fn opened(ending: &Arc<Ending>) -> Open {
+    ending.open.send_modify(|open| *open += 1);
+    Open(Arc::clone(ending))
+}
+
+/// A connection that is open.
+pub(crate) struct Open(Arc<Ending>);
+
+impl Drop for Open {
+    fn drop(&mut self) {
+        let closed = |open: &mut usize| *open = open.saturating_sub(1);
+        self.0.open.send_modify(closed);
+    }
+}
+
+/// Has all servers take no more calls, and waits until those that run have ended, for at most `LIMIT`.
+/// What still runs then is cancelled with `main`. Gives back at once if no server listens. Called on a
+/// thread that runs no tasks.
+pub fn finish() {
+    IS_ENDING.store(true, Ordering::SeqCst);
+    let servers = all().clone();
+    for server in &servers {
+        server.asked.stop();
+    }
+    if servers.is_empty() || closed_within(&servers, QUIET) {
+        return;
+    }
+    let open: usize = servers.iter().map(|server| *server.open.borrow()).sum();
+    let connections = if open == 1 {
+        "1 connection".to_owned()
+    } else {
+        format!("{open} connections")
+    };
+    let line = format!(
+        "stopping: the calls of {connections} still run, and have {} seconds to end",
+        LIMIT.as_secs()
+    );
+    console::print_error_line(line.as_bytes());
+    closed_within(&servers, LIMIT.saturating_sub(QUIET));
+}
+
+/// Waits until no connection of the servers is open, for at most `limit`, and says whether that is so.
+fn closed_within(servers: &[Arc<Ending>], limit: Duration) -> bool {
+    let closed = async {
+        for server in servers {
+            let mut open = server.open.subscribe();
+            // The sender is in `server`, so this only ends when the number is 0.
+            open.wait_for(|open| *open == 0).await.ok();
+        }
+    };
+    let waited = reactor::tokio().block_on(async { time::timeout(limit, closed).await });
+    waited.is_ok()
+}

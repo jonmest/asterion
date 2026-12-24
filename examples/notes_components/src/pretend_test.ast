@@ -3,7 +3,8 @@
 
 import std/encoding/json
 import std/http with Http, HttpError, Request, Response
-import std/remote with Versioned
+import std/net/remote with Versioned
+import std/net/remote/calling
 import std/web/page/visit with Visit
 
 import notes_shared with NoteProblem, NoteView, Notes, NotesCall, Stats
@@ -63,7 +64,7 @@ pub fn pretend_notes[T, E](notes: Array[NoteView], body: fn() -> T does (Notes, 
 }
 
 pub fn route(request: Request) -> Response does Notes {
-  match remote.answer(notes_shared.api(), request, Notes.serve) {
+  match calling.answer(notes_shared.api(), request, Notes.serve) {
     Some(response) => response
     None => http.response(404, "not found")
   }
@@ -113,7 +114,7 @@ pub fn titles(page: Visit) -> Array[String] {
 /// The call of the notes API that `request` makes.
 pub fn call_of(request: Option[Request]) -> NotesCall {
   let Some(request) = request else { panic("no call is waiting") }
-  match remote.call_of(notes_shared.api(), request) {
+  match calling.call_of(notes_shared.api(), request) {
     Some(call) => call
     None => panic("the request is not a call of the API")
   }
@@ -132,7 +133,10 @@ pub fn refused(problem: NoteProblem) -> Result[Response, HttpError] {
 pub fn invalid(at: String, reason: String) -> Result[Response, HttpError] {
   let place = at.replace("\",\"", ".")
   let invalid = "{\"at\":[\"${at}\"],\"reason\":\"${reason}\"}"
-  json_answer(400, "{\"problem\":\"${place}: ${reason}\",\"invalid\":${invalid}}")
+  json_answer(
+    400,
+    "{\"problem\":\"${place}: ${reason}\",\"invalid\":[${invalid}]}",
+  )
 }
 
 /// The answer of a service that took the note.

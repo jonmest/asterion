@@ -33,8 +33,9 @@ import std/web/page/routes with PageRoute
 /// id `app`, which is empty in the file.
 ///
 /// `answer` answers the calls that the page needs to begin, in this process: for an API, it is
-/// `fn(request) Notes.receive(request, serving)`. Each has the cookies of whoever asked for the page,
-/// so it shows what that person may see. A call that gets `None` is left for the script.
+/// `fn(request) calling.answer(api(), request, fn(call) serving { Notes.serve(call) })` with
+/// `std/net/remote/calling`. Each has the cookies of whoever asked for the page, so it shows what that
+/// person may see. A call that gets `None` is left for the script.
 ///
 /// The status is 404 for an address that a page says `not_found` for, and for one that no page has,
 /// if the app has a page `*` for those.

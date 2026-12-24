@@ -2,7 +2,7 @@
 /// for an order. The stock service handles it with its real code, and the order service calls it.
 
 import std/encoding/json
-import std/remote with Api
+import std/net/remote with Api
 
 /// Why the stock service did not reserve what was asked.
 pub type StockProblem =

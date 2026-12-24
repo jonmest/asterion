@@ -21,10 +21,10 @@ import std/files with Files
 import std/http with Http, HttpParts, Request, Response, TlsKeys
 import std/http/route
 import std/net/http/observed
+import std/net/remote with Versioned
 import std/oauth with OAuth
 import std/observe/log with Log
 import std/random with Random
-import std/remote with Versioned
 import std/session with Session
 import std/time with Clock
 

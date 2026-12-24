@@ -7,7 +7,7 @@ use asterion_core::{Float, LoopId, Number, Step, Ty, VariableId};
 
 use crate::code::function::{Lowering, Valued};
 use crate::effects::{Exit, LeaveTarget, Target};
-use crate::problem::{Feature, Lowered, Problem};
+use crate::problem::{Lowered, Problem};
 use crate::types;
 use asterion_mir::Statement;
 use asterion_mir::{Compared, Comparison, Operator, Value};
@@ -402,9 +402,6 @@ impl Lowering<'_, '_> {
         if layout.fields.is_empty() {
             let empty = self.context.empty_variant(layout.tag)?;
             return self.assign("variant", ty.clone(), Value::Static(empty));
-        }
-        if layout.fields.len() > asterion_abi::MAX_FIELDS {
-            return Err(Problem::NotYet(Feature::LargeObject));
         }
         let mut locals = Vec::new();
         for declared in layout.fields {

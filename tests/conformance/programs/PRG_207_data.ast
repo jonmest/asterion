@@ -2,7 +2,8 @@
 /// others change it.
 
 import std/http with Http, Request, Response
-import std/remote with Api, Feed, Versioned
+import std/net/remote with Api, Feed, Versioned
+import std/net/remote/calling
 import std/testing
 import std/time with Duration
 import std/web/page with
@@ -30,7 +31,7 @@ fn api() -> Api { Api { path: "/api/notes", version: "1" } }
 fn served[T, E](body: fn() -> T does (Http, E)) -> T does E {
   let mut count = 0
   let answer = fn(request: Request) {
-    remote.answer(api(), request, Notes.serve).unwrap_or(http.response(404, "nothing here"))
+    calling.answer(api(), request, Notes.serve).unwrap_or(http.response(404, "nothing here"))
   }
 
   handle http.answered(answer, body) {

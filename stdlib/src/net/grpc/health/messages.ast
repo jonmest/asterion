@@ -1,0 +1,212 @@
+/// The service with which others ask whether a server works.
+/// `cargo xtask codegen` makes this module from the `.proto` files in
+/// `compiler/crates/asterion-proto/protos/`.
+
+import std/async with Async
+import std/encoding
+import std/encoding/proto
+import std/encoding/proto/coding
+import std/net/grpc
+import std/net/grpc/stubs
+
+/// Asks about a service.
+pub(pkg) type HealthCheckRequest = {
+  /// The whole name of the service, or nothing for the server as a whole.
+  service: String,
+  /// The fields that the program does not know.
+  unknown: proto.Unknown,
+} deriving (Eq, Debug)
+
+/// Whether a service works.
+pub(pkg) type HealthCheckResponse = {
+  status: HealthCheckResponseServingStatus,
+  /// The fields that the program does not know.
+  unknown: proto.Unknown,
+} deriving (Eq, Debug)
+
+/// Asks about all services.
+pub(pkg) type HealthListRequest = {
+  /// The fields that the program does not know.
+  unknown: proto.Unknown,
+} deriving (Eq, Debug)
+
+/// Whether each service works, by its name.
+pub(pkg) type HealthListResponse = {
+  statuses: Map[String, HealthCheckResponse],
+  /// The fields that the program does not know.
+  unknown: proto.Unknown,
+} deriving (Eq, Debug)
+
+/// Whether a service works.
+pub(pkg) type HealthCheckResponseServingStatus =
+  | Unknown
+  | Serving
+  | NotServing
+  /// Only `watch` says this. `check` fails with `NotFound`.
+  | ServiceUnknown
+  /// A number that this program does not know.
+  | Other(i32)
+  deriving (Eq, Debug)
+
+/// Says whether the services of a server work.
+pub(pkg) effect Health {
+  /// Whether a service works now.
+  fn check(request: HealthCheckRequest) -> HealthCheckResponse does Fail[grpc.Status]
+  /// All services that the server knows about.
+  fn list(request: HealthListRequest) -> HealthListResponse does Fail[grpc.Status]
+  /// The same, and then each change.
+  fn watch(request: HealthCheckRequest) -> grpc.MessageStream[HealthCheckResponse]
+}
+
+/// Runs `body` with each operation of `Health` sent to the server at `target`.
+pub(pkg) fn health_at[T, E](
+  target: grpc.Target,
+  body: fn() -> T does (Health, E),
+) -> T does grpc.Grpc, Async, E {
+  handle body() {
+    Health.check(request) => resume(stubs.ask(target, "/grpc.health.v1.Health/Check", request))
+    Health.list(request) => resume(stubs.ask(target, "/grpc.health.v1.Health/List", request))
+    Health.watch(request) =>
+      resume(stubs.ask_for_many(target, "/grpc.health.v1.Health/Watch", request))
+  }
+}
+
+/// The service `Health` for `grpc.serve`. `code` is the handler of `Health` that answers, and
+/// is around each call.
+pub(pkg) fn health_service[E](
+  code: kept fn(fn() -> stubs.Answered does (Health, Async)) -> stubs.Answered does (
+    grpc.GrpcCaller,
+    Async,
+    E,
+  ),
+) -> grpc.Service[E] {
+  stubs.service(
+    "grpc.health.v1.Health",
+    health_file,
+    fn(call) code(fn() {
+      match call.method() {
+        "Check" => call.answer(fn(request) Health.check(request)?)
+        "List" => call.answer(fn(request) Health.list(request)?)
+        "Watch" => call.answer_with_many(fn(request) Health.watch(request))
+        _ => call.answer_unknown()
+      }
+    }),
+  )
+}
+
+impl proto.ProtoMessage for HealthCheckRequest {
+  fn full_name() -> String { "grpc.health.v1.HealthCheckRequest" }
+  fn file() -> coding.File { health_file }
+
+  fn empty() -> HealthCheckRequest {
+    HealthCheckRequest {
+      service: "",
+      unknown: proto.no_unknown(),
+    }
+  }
+
+  fn to_fields(self) -> Array[coding.Field] {
+    coding.fields([coding.one(1, coding.string, self.service)], self.unknown)
+  }
+
+  fn from_fields(read: coding.Fields) -> HealthCheckRequest does Fail[encoding.DecodeError] {
+    HealthCheckRequest {
+      service: read.read_one(1, coding.string)?,
+      unknown: read.read_unknown(),
+    }
+  }
+}
+
+impl proto.ProtoMessage for HealthCheckResponse {
+  fn full_name() -> String { "grpc.health.v1.HealthCheckResponse" }
+  fn file() -> coding.File { health_file }
+
+  fn empty() -> HealthCheckResponse {
+    HealthCheckResponse {
+      status: HealthCheckResponseServingStatus.from_number(0),
+      unknown: proto.no_unknown(),
+    }
+  }
+
+  fn to_fields(self) -> Array[coding.Field] {
+    coding.fields([coding.one(1, coding.enumeration(), self.status)], self.unknown)
+  }
+
+  fn from_fields(read: coding.Fields) -> HealthCheckResponse does Fail[encoding.DecodeError] {
+    HealthCheckResponse {
+      status: read.read_one(1, coding.enumeration())?,
+      unknown: read.read_unknown(),
+    }
+  }
+}
+
+impl proto.ProtoMessage for HealthListRequest {
+  fn full_name() -> String { "grpc.health.v1.HealthListRequest" }
+  fn file() -> coding.File { health_file }
+
+  fn empty() -> HealthListRequest {
+    HealthListRequest { unknown: proto.no_unknown() }
+  }
+
+  fn to_fields(self) -> Array[coding.Field] {
+    coding.fields([], self.unknown)
+  }
+
+  fn from_fields(read: coding.Fields) -> HealthListRequest does Fail[encoding.DecodeError] {
+    HealthListRequest { unknown: read.read_unknown() }
+  }
+}
+
+impl proto.ProtoMessage for HealthListResponse {
+  fn full_name() -> String { "grpc.health.v1.HealthListResponse" }
+  fn file() -> coding.File { health_file }
+
+  fn empty() -> HealthListResponse {
+    HealthListResponse {
+      statuses: Map.new(),
+      unknown: proto.no_unknown(),
+    }
+  }
+
+  fn to_fields(self) -> Array[coding.Field] {
+    coding.fields(
+      [coding.map(1, coding.string, coding.message(), self.statuses)],
+      self.unknown,
+    )
+  }
+
+  fn from_fields(read: coding.Fields) -> HealthListResponse does Fail[encoding.DecodeError] {
+    HealthListResponse {
+      statuses: read.read_map(1, coding.string, coding.message())?,
+      unknown: read.read_unknown(),
+    }
+  }
+}
+
+impl proto.Enumeration for HealthCheckResponseServingStatus {
+  fn number(self) -> i32 {
+    match self {
+      Unknown => 0
+      Serving => 1
+      NotServing => 2
+      ServiceUnknown => 3
+      Other(number) => number
+    }
+  }
+
+  fn from_number(number: i32) -> HealthCheckResponseServingStatus {
+    match number {
+      0 => HealthCheckResponseServingStatus.Unknown
+      1 => HealthCheckResponseServingStatus.Serving
+      2 => HealthCheckResponseServingStatus.NotServing
+      3 => HealthCheckResponseServingStatus.ServiceUnknown
+      _ => HealthCheckResponseServingStatus.Other(number)
+    }
+  }
+}
+
+/// What `grpc/health/v1/health.proto` says, for JSON and for tools.
+pub(pkg) let health_file: coding.File = coding.file(
+  "ChtncnBjL2hlYWx0aC92MS9oZWFsdGgucHJvdG8SDmdycGMuaGVhbHRoLnYxIi4KEkhlYWx0aENoZWNrUmVxdWVzdBIYCgdzZXJ2aWNlGAEgASgJUgdzZXJ2aWNlIrEBChNIZWFsdGhDaGVja1Jlc3BvbnNlEkkKBnN0YXR1cxgBIAEoDjIxLmdycGMuaGVhbHRoLnYxLkhlYWx0aENoZWNrUmVzcG9uc2UuU2VydmluZ1N0YXR1c1IGc3RhdHVzIk8KDVNlcnZpbmdTdGF0dXMSCwoHVU5LTk9XThAAEgsKB1NFUlZJTkcQARIPCgtOT1RfU0VSVklORxACEhMKD1NFUlZJQ0VfVU5LTk9XThADIhMKEUhlYWx0aExpc3RSZXF1ZXN0IsQBChJIZWFsdGhMaXN0UmVzcG9uc2USTAoIc3RhdHVzZXMYASADKAsyMC5ncnBjLmhlYWx0aC52MS5IZWFsdGhMaXN0UmVzcG9uc2UuU3RhdHVzZXNFbnRyeVIIc3RhdHVzZXMaYAoNU3RhdHVzZXNFbnRyeRIQCgNrZXkYASABKAlSA2tleRI5CgV2YWx1ZRgCIAEoCzIjLmdycGMuaGVhbHRoLnYxLkhlYWx0aENoZWNrUmVzcG9uc2VSBXZhbHVlOgI4ATL9AQoGSGVhbHRoElAKBUNoZWNrEiIuZ3JwYy5oZWFsdGgudjEuSGVhbHRoQ2hlY2tSZXF1ZXN0GiMuZ3JwYy5oZWFsdGgudjEuSGVhbHRoQ2hlY2tSZXNwb25zZRJNCgRMaXN0EiEuZ3JwYy5oZWFsdGgudjEuSGVhbHRoTGlzdFJlcXVlc3QaIi5ncnBjLmhlYWx0aC52MS5IZWFsdGhMaXN0UmVzcG9uc2USUgoFV2F0Y2gSIi5ncnBjLmhlYWx0aC52MS5IZWFsdGhDaGVja1JlcXVlc3QaIy5ncnBjLmhlYWx0aC52MS5IZWFsdGhDaGVja1Jlc3BvbnNlMAFiBnByb3RvMw==",
+  [],
+)

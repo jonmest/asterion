@@ -6,7 +6,8 @@
 // code that `deriving (Remote)` writes names the variant with its type, so the two do not clash.
 
 import std/http with Header, Request, Response
-import std/remote with Answer, Api, CallProblem
+import std/net/remote with Api, CallProblem
+import std/net/remote/calling with Answer
 
 type NoteProblem =
   | NoTitle
@@ -30,26 +31,26 @@ type WrittenCall =
   | Stats
   deriving (Eq, Debug, Codec)
 
-impl remote.Call for WrittenCall {}
+impl calling.Call for WrittenCall {}
 
 fn written_through[T, E](
   send: fn(WrittenCall) -> Answer does (Fail[CallProblem], E),
   body: fn() -> T does (Notes, E),
 ) -> T does Fail[CallProblem], E {
   handle body() {
-    Notes.list(query, limit) => resume(remote.value(send(WrittenCall.List { query, limit })?)?)
-    Notes.add_many(titles) => resume(remote.outcome(send(WrittenCall.AddMany { titles })?)?)
-    Notes.remove(id) => resume(remote.outcome(send(WrittenCall.Remove { id })?)?)
-    Notes.stats() => resume(remote.value(send(WrittenCall.Stats)?)?)
+    Notes.list(query, limit) => resume(calling.value(send(WrittenCall.List { query, limit })?)?)
+    Notes.add_many(titles) => resume(calling.outcome(send(WrittenCall.AddMany { titles })?)?)
+    Notes.remove(id) => resume(calling.outcome(send(WrittenCall.Remove { id })?)?)
+    Notes.stats() => resume(calling.value(send(WrittenCall.Stats)?)?)
   }
 }
 
 fn written_serve(call: WrittenCall) -> Answer does Notes {
   match call {
-    WrittenCall.List { query, limit } => remote.reply(Notes.list(query, limit))
-    WrittenCall.AddMany { titles } => remote.reply_failing(fn() Notes.add_many(titles)?)
-    WrittenCall.Remove { id } => remote.reply_failing(fn() Notes.remove(id)?)
-    WrittenCall.Stats => remote.reply(Notes.stats())
+    WrittenCall.List { query, limit } => calling.reply(Notes.list(query, limit))
+    WrittenCall.AddMany { titles } => calling.reply_failing(fn() Notes.add_many(titles)?)
+    WrittenCall.Remove { id } => calling.reply_failing(fn() Notes.remove(id)?)
+    WrittenCall.Stats => calling.reply(Notes.stats())
   }
 }
 
@@ -113,10 +114,10 @@ fn by_hand() -> Array[String] {
   let _ = in_memory {
     written_through(
       fn(call) {
-        let request = remote.request(api(), "", call)
-        let response = answered(remote.answer(api(), request, written_serve))
+        let request = calling.request(api(), "", call)
+        let response = answered(calling.answer(api(), request, written_serve))
         exchanges = exchanges.push(shown(request, response))
-        remote.read(api(), Ok(response))?
+        calling.read(api(), Ok(response))?
       },
       work,
     )
@@ -131,10 +132,10 @@ fn derived() -> Array[String] {
   let _ = in_memory {
     Notes.through(
       fn(call) {
-        let request = remote.request(api(), "", call)
-        let response = answered(remote.answer(api(), request, Notes.serve))
+        let request = calling.request(api(), "", call)
+        let response = answered(calling.answer(api(), request, Notes.serve))
         exchanges = exchanges.push(shown(request, response))
-        remote.read(api(), Ok(response))?
+        calling.read(api(), Ok(response))?
       },
       work,
     )
@@ -171,5 +172,7 @@ test "every call gives the same request and the same answer through both" {
 test "the variant of an operation and a record of the module can have the same name" {
   assert(NotesCall.Stats != NotesCall.Remove { id: 1 })
   assert(Stats { notes: 2 }.notes == 2)
-  assert(remote.call_of(api(), remote.request(api(), "", NotesCall.Stats)) == Some(NotesCall.Stats))
+  assert(
+    calling.call_of(api(), calling.request(api(), "", NotesCall.Stats)) == Some(NotesCall.Stats),
+  )
 }

@@ -1,0 +1,74 @@
+/// What a page that shows a value and listens to its changes knows about their versions.
+
+import std/net/remote/api with Versioned
+
+/// What a page that shows a value and listens to its changes knows about their versions, so that
+/// an answer that was made before a change cannot hide it, whichever comes first.
+pub(pkg) opaque type Live[C] = {
+  /// The version of what the page shows, once a value was loaded after the stream opened.
+  shown: Option[u64],
+  /// The changes that cannot be applied yet, oldest first: those before the first value, and
+  /// those after a change that did not come.
+  waiting: Array[Versioned[C]],
+} deriving (Eq, Debug)
+
+/// What a page does with a value that it loaded.
+pub(pkg) type Load[C] =
+  /// Show the value, and then apply these changes to it, which came after it was made.
+  | Fresh(Array[C])
+  /// Keep what the page shows: the value is older than it, or misses changes that the stream did
+  /// not give, as a value that was made before the stream opened. A newer value comes.
+  | Stale
+  deriving (Eq, Debug)
+
+/// Nothing known: the next value that is loaded is shown, and the changes until then wait for it.
+/// A page starts with it, and starts again with it when its stream opens, ends, or breaks, because
+/// a service that started again counts its versions from the start.
+pub(pkg) fn live[C]() -> Live[C] { Live { shown: None, waiting: [] } }
+
+/// The changes that the page applies now for `change` of the stream: none if what it shows has the
+/// change already, and none before the first value or after a change that did not come, because
+/// the change then waits for a value that has those.
+pub(pkg) fn changed[C](live: Live[C], change: Versioned[C]) -> (Live[C], Array[C]) {
+  match live.shown {
+    Some(shown) if change.version <= shown => (live, [])
+    Some(shown) if change.version == shown + 1 && live.waiting.is_empty() => {
+      ({ live with shown: Some(change.version) }, [change.value])
+    }
+    Some(_) | None => ({ live with waiting: live.waiting.push(change) }, [])
+  }
+}
+
+/// What the page does with a value that was loaded at `version`: show it with the changes that
+/// came after it, or keep what it shows.
+pub(pkg) fn loaded[C](live: Live[C], version: u64) -> (Live[C], Load[C]) {
+  let is_older = match live.shown {
+    Some(shown) => version < shown
+    None => false
+  }
+
+  let after = live.waiting.filter(fn(change) change.version > version)
+  let misses = match after.first() {
+    Some(first) => first.version != version + 1
+    None => false
+  }
+  if is_older || misses { return (live, Stale) }
+
+  let newest = after.last().map(fn(change) change.version).unwrap_or(version)
+  (
+    Live { shown: Some(newest), waiting: [] },
+    Fresh(after.map(fn(change) change.value)),
+  )
+}
+
+/// The version of what the page shows, if it shows something.
+pub(pkg) fn shown[C](live: Live[C]) -> Option[u64] { live.shown }
+
+/// Whether a value made at `version` is as new as what the page shows, as for a value that is
+/// loaded apart from the one that the changes change.
+pub(pkg) fn is_current[C](live: Live[C], version: u64) -> Bool {
+  match live.shown {
+    Some(shown) => version >= shown
+    None => true
+  }
+}

@@ -1,0 +1,31 @@
+/// Who calls an API, and what the compiler knows of its operations.
+
+import std/http with Request
+
+/// Who makes the call that the code of the service answers. It is handled around each call, so the API
+/// itself says nothing about HTTP.
+/// also: context, session, user
+pub(pkg) effect Caller {
+  /// The request of the call, for its headers and cookies: `Caller.request().cookie("session")`.
+  fn request() -> Request
+
+  /// Ends the call, because nobody is signed in. The caller gets `SignedOut`, so a page can ask the
+  /// person to sign in.
+  fn sign_in() -> Never
+
+  /// Ends the call with the answer that this caller may not make it, with the reason.
+  fn deny(reason: String) -> Never
+}
+
+/// The calls of an API. `deriving (Remote)` implements it for the type of the calls, which tells
+/// `answer` the calls of an operation that gives a `Feed` before the code of the service runs,
+/// and which operations only read.
+pub(pkg) trait Call {
+  /// Whether the operation of the call gives a `Feed`.
+  fn gives_stream(local self) -> Bool { false }
+  /// Whether the operation with this name on the way only reads, so that it is sent with `GET`.
+  fn reads(operation: String) -> Bool { false }
+}
+
+/// A call that `exchange` found in the body that it was given.
+pub(pkg) type Sent[C] = { call: C }

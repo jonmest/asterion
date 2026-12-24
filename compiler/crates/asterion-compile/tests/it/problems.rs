@@ -779,7 +779,7 @@ fn a_field_called_type_is_an_error_where_json_has_the_name_of_a_variant() {
     assert_eq!(problems(&code("Eq, Debug")), Vec::<String>::new());
     let record = "type Event = { type: i32 } deriving (Codec)";
     assert_eq!(problems(record), Vec::<String>::new());
-    let effect = "import std/remote with Api\n\
+    let effect = "import std/net/remote with Api\n\
                   effect Log { fn add(type: String) -> i32 } deriving (Remote)\n\
                   fn api() -> Api { Api { path: \"/api/log\", version: \"1\" } }";
     let found = problems(effect);

@@ -1,30 +1,31 @@
 // `answer` takes a request body of at most 1 MiB and refuses a larger one with status 413 before
-// it is decoded; `answer_within` changes the limit for one API. [PRG-21].
+// it is decoded; `most_bytes` changes the limit for one API. [PRG-21].
 
 import std/http with Request, Response
-import std/remote with Answer, Api, CallProblem
+import std/net/remote with Api, CallProblem
+import std/net/remote/calling with Answer
 
 type ShopCall = | Count deriving (Eq, Debug, Codec)
 
-impl remote.Call for ShopCall {}
+impl calling.Call for ShopCall {}
 
 fn api() -> Api { Api { path: "/api/shop", version: "1" } }
 
 fn serve(call: ShopCall) -> Answer {
   match call {
-    Count => remote.reply(0)
+    Count => calling.reply(0)
   }
 }
 
 fn default_route(request: Request) -> Response {
-  match remote.answer(api(), request, serve) {
+  match calling.answer(api(), request, serve) {
     Some(response) => response
     None => http.response(404, "not found")
   }
 }
 
 fn small_route(request: Request) -> Response {
-  match remote.answer_within(api(), request, 32, serve) {
+  match calling.answer(api(), request, serve, most_bytes: 32) {
     Some(response) => response
     None => http.response(404, "not found")
   }
@@ -51,12 +52,12 @@ test "a body of 1 MiB is taken and a larger one is refused before it is decoded"
   assert(text(refused) == "{\"problem\":\"${why}\"}")
 
   assert(
-    remote.read(api(), Ok(refused)).err()
+    calling.read(api(), Ok(refused)).err()
       == Some(CallProblem.Refused { status: 413, message: why }),
   )
 }
 
-test "answer_within changes the limit for one API" {
+test "most_bytes changes the limit for one API" {
   let at_limit = "{}${" ".repeat(30)}"
   let response = post(small_route, at_limit)
   assert(response.status == 200 && text(response) == "0")
@@ -69,7 +70,7 @@ test "answer_within changes the limit for one API" {
   assert(text(refused) == "{\"problem\":\"${why}\"}")
 
   assert(
-    remote.read(api(), Ok(refused)).err()
+    calling.read(api(), Ok(refused)).err()
       == Some(CallProblem.Refused { status: 413, message: why }),
   )
 }

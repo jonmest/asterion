@@ -1,15 +1,15 @@
 // A server and its callers in one program. The Rust test beside it compares what it prints.
 
-import std/async with Async, CanRetry, Channel
+import std/async with Async, CanRetry, Channel, Closed
+import std/core/stream with Stream
+import std/encoding/proto
+import std/encoding/proto/well_known with StringValue
 import std/env with Env
-import std/grpc with Caller, Grpc, Settings, Status, Target
-import std/grpc/details with RetryInfo
-import std/grpc/health with Health, HealthCheckRequest
-import std/grpc/reflection
 import std/http with Header, Tls, TlsKeys
-import std/proto
-import std/proto/known
-import std/time with Duration
+import std/net/grpc with Grpc, GrpcCaller, Status, Target
+import std/net/grpc/health
+import std/net/grpc/stubs with Replied
+import std/time with Clock, Duration
 
 import letters with Count, Letter, Post
 
@@ -28,22 +28,29 @@ fn slow(text: String, millis: i64) -> Letter {
 }
 
 fn wait_for(letter: Letter) -> Unit does Async {
-  Async.sleep(Duration.millis(letter.pause_millis))
+  if letter.pause_millis > 0 {
+    Async.sleep(Duration.millis(letter.pause_millis))
+  }
 }
 
 /// The answer to a letter, which some letters ask something of.
-fn echoed(request: Letter) -> Letter does Seen, Caller, Async, Fail[Status] {
-  if let Some(name) = grpc.header("x-Name") {
-    Caller.add_trailers([header("x-seen", name)])
+fn echoed(request: Letter) -> Letter does Seen, GrpcCaller, Async, Fail[Status] {
+  if let Some(name) = GrpcCaller.header("x-Name") {
+    GrpcCaller.add_trailers([header("x-seen", name)])
   }
 
   match request.text {
     "no" => {
-      let detail = { RetryInfo.empty() with retry_delay: Some(known.duration(Duration.seconds(7))) }
-      Fail.raise(grpc.status(FailedPrecondition, "no letters today: ☃").with_detail(detail))
+      let detail = { StringValue.empty() with value: "come back on Monday" }
+      Fail.raise(Status.new(FailedPrecondition, "no letters today: ☃").with_detail(detail))
     }
 
-    "who" => letter(Caller.name().unwrap_or("nobody"))
+    "who" => letter(GrpcCaller.name().unwrap_or("nobody"))
+
+    "burn" => {
+      defer Seen.saw("the burning letter is put away")
+      panic("the letter burns")
+    }
 
     _ => {
       let mut is_done = false
@@ -55,39 +62,36 @@ fn echoed(request: Letter) -> Letter does Seen, Caller, Async, Fail[Status] {
   }
 }
 
-fn carrying[T, E](body: fn() -> T does (Post, E)) -> T does Seen, Caller, Async, E {
+fn carrying[T, E](body: fn() -> T does (Post, E)) -> T does Seen, GrpcCaller, Async, E {
   with scope = async.scope
   handle body() {
     Post.echo(request) => resume(echoed(request))
 
-    Post.repeat(request) => resume(Ok(grpc.stream(scope, fn(out) {
-      let mut count = 0
-      defer Seen.saw("`${request.text}` ended")
-      while request.pause_millis != 0 || count < 3 {
-        out.send(letter("${request.text} ${count}"))?
-        wait_for(request)
-        count = count + 1
+    Post.repeat(request) => {
+      let next = fn(count: i32) {
+        if request.pause_millis == 0 && count == 3 { return None }
+        if count > 0 { wait_for(request) }
+        Some((letter("${request.text} ${count}"), count + 1))
       }
-    })))
+      let letters = Stream.unfold(0, next, fn(_) Seen.saw("`${request.text}` ended"))
+      resume(grpc.messages(scope, letters))
+    }
 
     Post.collect(requests) => resume(
       attempt {
         let mut count = 0
-        while let Some(request) = requests.next()? {
+        for request in requests? {
           if request.text == "stop" {
-            Fail.raise(grpc.status(Aborted, "enough"))
+            Fail.raise(Status.new(Aborted, "enough"))
           }
-          count = count + 1
+          wait_for(request)
+          count += 1
         }
         { Count.empty() with letters: count }
       },
     )
 
-    Post.talk(requests) => resume(Ok(grpc.stream(scope, fn(out) {
-      while let Some(request) = requests.next()? {
-        out.send(letter("re: ${request.text}"))?
-      }
-    })))
+    Post.talk(requests) => resume(requests.map(fn(request) letter("re: ${request.text}")))
   }
 }
 
@@ -107,80 +111,124 @@ fn calls(target: Target) -> Unit does Grpc, Async, Console, Fail[Status] {
   print_line(Post.echo(letter("hello"))?.text)
   print_line("${Post.echo(letter("x".repeat(100000)))?.text.byte_len()}")
 
-  let failed: Result[Letter, Status] = Post.echo(letter("no"))
+  let failed = Post.echo(letter("no"))
   print_line(shown(failed))
 
-  let retry: Option[RetryInfo] = failed.err().and_then(fn(status) status.detail())
-  print_line("${retry.and_then(fn(retry) retry.retry_delay).and_then(fn(delay) delay.span())
-    == Some(Duration.seconds(7))}")
-  print_line(Post.repeat(letter("again"))?.all()?.map(fn(one) one.text).join(", "))
+  let detail: Option[StringValue] = failed.err().and_then(fn(status) status.detail())
+  print_line(detail.map(fn(detail) detail.value).unwrap_or("no detail"))
 
-  with scope = async.scope
-  let many = ["a", "b", "c"].map(letter)
-  print_line("${Post.collect(grpc.stream_of(scope, many))?.letters}")
-
-  // The answer comes before the messages end.
-  let stopped = Post.collect(grpc.stream(scope, fn(out) {
-    out.send(letter("stop"))?
-    while true { out.send(letter("more"))? }
-  }))
-  print_line(shown(stopped))
-
-  let turns: Channel[Letter] = scope.channel(1)
-  let answers = Post.talk(grpc.from_channel(turns))?
-
-  for text in ["one", "two"] {
-    let _: Result[Unit, async.Closed] = turns.send(letter(text))
-    print_line(answers.next()?.map(fn(answer) answer.text).unwrap_or("nothing"))
+  for answer in Post.repeat(letter("again"))? {
+    print_line(answer.text)
   }
 
+  let many = ["a", "b", "c"].map(letter)
+  print_line("${Post.collect(Stream.from_items(many))?.letters}")
+
+  // The answer comes before the messages end.
+  let endless = Stream.unfold("stop", fn(text) Some((letter(text), "more")), fn(_) ())
+  print_line(shown(Post.collect(endless)))
+
+  // What makes the messages breaks off, and so does the call.
+  let broken = Stream.from_items(["a", "b"]).map(fn(text) {
+    if text == "b" {
+      Fail.raise(Status.new(DataLoss, "the rest is gone"))
+    }
+    letter(text)
+  })
+
+  print_line(shown(Post.collect(broken)))
+}
+
+/// Says something, and waits for the answer before it says something else.
+fn talk(target: Target) -> Unit does Grpc, Async, Console, Fail[Status] {
+  with letters.post_at(target)
+  with scope = async.scope
+  let turns: Channel[Letter] = scope.channel(1)
+  let answers = Post.talk(turns.stream())
+  for text in ["one", "two"] {
+    let _: Result[Unit, Closed] = turns.send(letter(text))
+    print_line(answers.next()?.map(fn(answer) answer.text).unwrap_or("nothing"))
+  }
   turns.close()
   print_line("${answers.next()?.is_none()}")
 }
 
-fn limits(target: Target) -> Unit does Grpc, Async, Console, Fail[Status] {
+/// Many small messages wait in both directions for a reader that is slow to begin.
+fn slow_readers(target: Target) -> Unit does Grpc, Async, Console, Fail[Status] {
+  with letters.post_at(target)
+  let many = fn() Stream.from_items(0..50000).map(fn(number) {
+    if number == 0 { slow("wait", 300) } else { letter("a") }
+  })
+  print_line("${Post.collect(many())?.letters}")
+
+  let answers = Post.talk(many())
+  Async.sleep(Duration.millis(300))
+  let mut count = 0
+  for _ in answers? { count += 1 }
+  print_line("${count}")
+}
+
+/// Calls of five tasks at the same time take as long as one, also with headers around them.
+fn at_once(target: Target) -> Unit does Grpc, Async, Clock, Console {
+  with letters.post_at(target)
+  with grpc.request_headers([header("x-name", "Ada")])
+  let start = Clock.elapsed()
+  async.scope(fn(scope) {
+    for _ in 0..5 { scope.spawn { let _ = Post.echo(slow("at once", 300)) } }
+  })
+  print_line("${Clock.elapsed() - start < Duration.millis(1200)}")
+}
+
+fn limits(url: String) -> Unit does Grpc, Async, Console, Fail[Status] {
   {
-    with letters.post_at({ target with limit: Some(Duration.millis(100)) })
+    with letters.post_at(Target.new(url, within: Duration.millis(100)))
     print_line(shown(Post.echo(slow("the limit of the target", 60000))))
   }
 
   {
-    with letters.post_at(target)
-    print_line(shown(grpc.within(Duration.millis(100)) { Post.echo(slow("within", 60000))? }))
-    let answers = Post.repeat(slow("a stream", 1))?
-    let _ = answers.next()?
-    answers.close()
-    print_line(shown(answers.next()))
+    with letters.post_at(Target.new(url))
+    let in_time = async.timeout(Duration.millis(100), fn() Post.echo(slow("a timeout", 60000)))
+    print_line("${in_time.is_none()}")
+    for answer in Post.repeat(slow("a stream", 1))? {
+      print_line(answer.text)
+      break
+    }
   }
 
   {
-    with letters.post_at({ target with most: 100 })
+    with letters.post_at(Target.new(url, most_bytes: 100))
     print_line(shown(Post.echo(letter("x".repeat(200)))))
   }
 
   {
-    with letters.post_at({ target with compresses: true })
+    with letters.post_at(Target.new(url, compresses: true))
     print_line("${Post.echo(letter("x".repeat(100000)))?.text.byte_len()}")
   }
 
+  let target = Target.new(url)
   print_line(shown(unknown(target, "/letters.v1.Post/Burn")))
   print_line(shown(unknown(target, "/letters.v1.Bank/Echo")))
 
-  with grpc.with_headers([header("x-name", "Ada")])
-  let reply: grpc.Replied[Letter] =
-    grpc.ask_with_headers(target, "/letters.v1.Post/Echo", letter("named"))?
+  with grpc.request_headers([header("x-name", "Ada")])
+  let reply: Replied[Letter] =
+    stubs.ask_with_headers(target, "/letters.v1.Post/Echo", letter("named"))?
   print_line(reply.trailers.map(fn(header) "${header.name}: ${header.value}").join(", "))
 }
 
 fn unknown(target: Target, method: String) -> Letter does Grpc, Async, Fail[Status] {
-  grpc.ask(target, method, letter("hello"))?
+  stubs.ask(target, method, letter("hello"))?
 }
 
-fn ready_made(target: Target) -> Unit does Grpc, Async, Console, Fail[Status] {
-  with health.health_at(target)
-  let ask = fn(name: String) Health.check({ HealthCheckRequest.empty() with service: name })
-  print_line(ask("letters.v1.Post")?.status.debug())
-  print_line(shown(ask("letters.v1.Bank")))
+/// A panic ends its call, and the server goes on.
+fn burn(target: Target) -> Unit does Grpc, Async, Console, Fail[Status] {
+  with letters.post_at(target)
+  print_line(shown(Post.echo(letter("burn"))))
+  print_line(Post.echo(letter("still here"))?.text)
+}
+
+fn state(target: Target) -> Unit does Grpc, Async, Console, Fail[Status] {
+  print_line("${health.is_serving(target)?} ${health.is_serving(target, service: "letters.v1.Post")?}")
+  print_line(shown(health.is_serving(target, service: "letters.v1.Bank")))
 }
 
 fn printing[T, E](body: fn() -> T does (Seen, E)) -> T does E {
@@ -194,63 +242,129 @@ fn printing[T, E](body: fn() -> T does (Seen, E)) -> T does E {
   }
 }
 
-/// Runs `body` with a server on a port that the system chooses.
+/// Waits until the server answers.
+fn wait_until_there(target: Target) -> Unit does Grpc, Async {
+  while health.is_serving(target).is_err() {
+    Async.sleep(Duration.millis(20))
+  }
+}
+
+/// Runs `body` with a server at `address`.
 fn served[E](
-  settings: Settings,
-  body: fn(String) -> Unit does (Grpc, Async, Fail[Status], Seen, E),
+  address: String,
+  tls: Option[Tls],
+  body: fn() -> Unit does (Grpc, Async, Fail[Status], Seen, E),
 ) -> Unit does Grpc, Async, Fail[Status], Seen, E {
-  let server = Grpc.listen("127.0.0.1:0", settings)?
-  defer Grpc.stop(server)
-  let services = [letters.post_service(carrying)] |> health.added() |> reflection.added()
   // The server ends when the body did.
   let _: Result[Unit, Unit] = attempt {
     with scope = async.scope
-    scope.spawn(fn() grpc.answer_calls(server, settings, services)?)
-    body(grpc.address(server).split(":").last().unwrap_or(""))?
+    scope.spawn(fn() {
+      grpc.serve(
+        address,
+        health.with_health([letters.post_service(carrying)]),
+        tls: tls,
+      )?
+    })
+    body()?
     Fail.raise(())
   }?
 }
 
-fn main() -> Unit does Grpc, Async, Console, Env, Fail[Status] {
+fn main() -> Unit does Grpc, Async, Clock, Console, Env, Fail[Status] {
   with printing
-  match Env.args() {
-    [] => served(grpc.settings(), fn(port) {
-      let target = grpc.target("http://localhost:${port}")
+  let address = Env.args().first().unwrap_or("127.0.0.1:50051")
+  let url = "http://${address.replace("127.0.0.1", "localhost")}"
+
+  match Env.args().get(1) {
+    None => served(address, None, fn() {
+      let target = Target.new(url)
+      wait_until_there(target)
       calls(target)?
-      limits(target)?
-      ready_made(target)?
+      talk(target)?
+      slow_readers(target)?
+      at_once(target)
+      limits(url)?
+      state(target)?
+      burn(target)?
       Async.sleep(Duration.millis(100))
       for line in Seen.all().sort() { print_line(line) }
     })?
 
     // What a call says about making it again, for servers at these ports that do not answer.
-    ["again", ..] => for port in Env.args().skip(1) {
-      with letters.post_at(grpc.target("http://127.0.0.1:${port}"))
+    Some("again") => for port in Env.args().skip(2) {
+      with letters.post_at(Target.new("http://127.0.0.1:${port}"))
       match Post.echo(letter("pay")) {
         Ok(_) => print_line("it worked")
-        Err(status) => print_line("${status.code} ${status.can_retry()} ${status.is_temporary()}")
+        Err(status) => {
+          print_line("${status.code} ${status.can_retry()} ${status.is_temporary()}")
+        }
       }
     }
 
-    folder => {
-      let file = fn(name: String) "${folder.first().unwrap_or(".")}/${name}"
+    // At most two calls at once, so that a third one is refused.
+    Some("serve") => {
+      grpc.serve(
+        address,
+        health.with_health([letters.post_service(carrying)]),
+        most: 2,
+      )?
+    }
+
+    // Three calls at once that take a while each, on one connection.
+    Some("slow") => {
+      wait_until_there(Target.new(url))
+
+      with letters.post_at(Target.new(url))
+      let slow = { Letter.empty() with text: "slow", pause_millis: 1500 }
+      print_line("sending")
+
+      let ends = async.map([1, 2, 3], 3, fn(_) {
+        let answered = Post.echo(slow)
+        answered.map(fn(answer) answer.text).unwrap_or_else(fn(status) {
+          "${status}, again: ${status.can_retry()}"
+        })
+      })
+
+      print_line(ends.sort().join("\n"))
+    }
+
+    // Calls to a server that does not answer, and then answers again. It can still be busy with the first
+    // ones then, and refuse others.
+    Some("away") => {
+      let target = Target.new(url, within: Duration.millis(400))
+      wait_until_there(target)
+
+      with letters.post_at(target)
+      for _ in 0..2 {
+        print_line("ready")
+        let _ = Console.read_line()
+        let ends = [1, 2].map(
+          fn(_) attempt {
+            async.retry { Post.echo(letter("here"))?.text }?
+          },
+        )
+        print_line(ends.map(fn(end) end.unwrap_or_else(fn(status) "${status.code}")).join(" "))
+      }
+    }
+
+    Some(folder) => {
+      let file = fn(name: String) "${folder}/${name}"
       let keys = TlsKeys { certificate: file("localhost.pem"), key: file("key.pem") }
       let tls = Tls { keys, clients: Optional(file("clients.pem")) }
+      let url = url.replace("http://", "https://")
 
-      served(
-        { grpc.settings() with tls: Some(tls) },
-        fn(port) {
-          let target = grpc.target("https://localhost:${port}")
-          {
-            with letters.post_at(target)
-            print_line(Post.echo(letter("who"))?.text)
-          }
-          let mine = TlsKeys { certificate: file("client.pem"), key: file("key.pem") }
-          with letters.post_at({ target with keys: Some(mine) })
+      served(address, Some(tls), fn() {
+        wait_until_there(Target.new(url))
+        {
+          with letters.post_at(Target.new(url))
           print_line(Post.echo(letter("who"))?.text)
-          print_line(shown(unknown(grpc.target("http://localhost:${port}"), "/a/B")))
-        },
-      )?
+        }
+        let mine = TlsKeys { certificate: file("client.pem"), key: file("key.pem") }
+        with letters.post_at(Target.new(url, certificate: Some(mine)))
+        print_line(Post.echo(letter("who"))?.text)
+        let without = Target.new(url.replace("https://", "http://"))
+        print_line(shown(unknown(without, "/a/B")))
+      })?
     }
   }
 }

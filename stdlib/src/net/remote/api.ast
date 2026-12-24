@@ -1,0 +1,129 @@
+/// The types of an API that is an effect, on both sides.
+
+import std/async with CanRetry
+import std/encoding with Mistake
+
+/// Where a service answers the calls of an API, and the version of the API. Both programs use the
+/// same value, from the package that declares the effect.
+pub(pkg) type Api = {
+  /// The start of the path of every call, such as `/api/notes`.
+  path: String,
+  /// A text that changes when the effect changes in a way that older callers cannot use.
+  version: String,
+} deriving (Eq, Debug)
+
+/// Why a call gave no result that the caller can use. The failures that an operation declares are
+/// not here: they are part of its result.
+pub(pkg) type CallProblem =
+  /// No answer came, as when the service is not running. The text says why.
+  | Unreachable(String)
+
+  /// The caller and the service were built with different versions of the API.
+  | OtherVersion { caller: String, service: String }
+
+  /// The operation is only for people who are signed in, and nobody is.
+  | SignedOut
+
+  /// The service does not let this caller make the call. The text is the reason that it gave.
+  | Denied(String)
+
+  /// The functions that check opaque types refused values of the arguments. The `path` of each begins
+  /// with the name of the parameter, such as `["input", "title"]`, and `problem` is the text of the
+  /// error of the function, so a page can show it beside the field.
+  | Invalid(Array[Mistake])
+
+  /// The service did not accept the call for another reason, or failed while it answered it.
+  | Refused { status: u16, message: String }
+
+  /// The answer is not the result that the operation gives.
+  | Unreadable(String)
+  deriving (Eq, Debug)
+
+/// What a person reads who used a page. `Debug` has every detail for whoever looks for the mistake.
+impl Display for CallProblem {
+  fn display(self) -> String {
+    match self {
+      Unreachable(reason) => sentence("The service cannot be reached: ${reason}")
+      OtherVersion { .. } => "The service was updated. Load the page again."
+      SignedOut => "You are not signed in."
+      Denied(reason) => reason
+
+      Invalid(mistakes) => {
+        let refused = mistakes.map(fn(mistake) {
+          let value = if mistake.path.is_empty() { "a value" } else { "`${mistake.place()}`" }
+          "${value}: ${mistake.problem}"
+        })
+        sentence("The service refused ${refused.join("; ")}")
+      }
+
+      Refused { status, message } if message == answered(status) => {
+        "The service failed with status ${status}."
+      }
+
+      Refused { status, message } => {
+        sentence("The service failed with status ${status}: ${message}")
+      }
+
+      Unreadable(reason) => sentence("The answer of the service cannot be read: ${reason}")
+    }
+  }
+}
+
+/// `text` with one point at its end. A reason can be a whole sentence of another service.
+fn sentence(text: String) -> String {
+  if text.ends_with(".") || text.ends_with("!") || text.ends_with("?") {
+    text
+  } else {
+    "${text}."
+  }
+}
+
+/// Another try helps if the service did not take the call. After `Unreachable` and most statuses from 500
+/// on, nobody knows whether it did what was asked.
+impl CanRetry for CallProblem {
+  fn can_retry(self) -> Bool {
+    match self {
+      Refused { status, .. } => [408, 425, 429].contains(status)
+      _ => false
+    }
+  }
+
+  /// Also a login that does not work, and a service that gets the version of the caller next.
+  fn is_temporary(self) -> Bool {
+    match self {
+      Unreachable(_) | SignedOut | Denied(_) | OtherVersion { .. } => true
+      Refused { status, .. } => status >= 500 || self.can_retry()
+      Invalid(_) | Unreadable(_) => false
+    }
+  }
+}
+
+/// The text of a refusal without a reason, which its `Display` does not say twice.
+pub(pkg) fn answered(status: u16) -> String {
+  "the service answered ${status}"
+}
+
+/// Why a call of a page gave no result: a problem of the call itself, or the failure `X` that the
+/// operation declares. For an operation that declares none, `X` is `Never`.
+pub(pkg) type Problem[X] =
+  /// The call itself did not work: it did not get through, the service did not take it or one of
+  /// its values, or its answer could not be read.
+  | OnTheWay(CallProblem)
+  /// The operation failed, for the reason that it declares with `Fail[X]`.
+  | Failed(X)
+  deriving (Eq, Debug)
+
+impl[X: Display] Display for Problem[X] {
+  fn display(self) -> String {
+    match self {
+      OnTheWay(problem) => problem.display()
+      Failed(reason) => reason.display()
+    }
+  }
+}
+
+/// A value with the version of the service when it was made: the number of changes that the
+/// service had made then, so that each change has the version one higher than the one before. A
+/// page that loads a value and listens to its changes puts them together with `std/web/page`, because the
+/// answer and the changes come on two connections.
+pub(pkg) type Versioned[T] = { version: u64, value: T } deriving (Eq, Debug, Codec)

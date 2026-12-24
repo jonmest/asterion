@@ -1,0 +1,231 @@
+/// The messages of `google/protobuf` that are a text or a plain value in JSON: times, lengths of time,
+/// names of fields, and those around plain values.
+
+import std/encoding with DecodeError, Value
+import std/encoding/proto/coding/fields with Fields
+import std/encoding/proto/coding/kinds with int32, int64, string
+import std/encoding/proto/coding/reading as reading
+import std/encoding/proto/coding/writing with one, repeated
+import std/encoding/proto/error with ProtoJsonError
+import std/encoding/proto/inner/plain
+import std/encoding/proto/inner/problems with broken, refuse
+import std/encoding/proto/inner/shapes
+import std/encoding/proto/inner/wire with Field
+import std/time with Time
+
+/// The name of a message after `google.protobuf.`, or nothing for one of another package.
+pub(pkg) fn short_name(name: local String) -> String {
+  name.strip_prefix("google.protobuf.").unwrap_or("")
+}
+
+/// Whether the JSON of a message is something else than an object with its fields.
+pub(pkg) fn is_special(name: local String) -> Bool {
+  let short = short_name(name)
+  let names = [
+    "Any",
+    "Struct",
+    "Value",
+    "ListValue",
+    "Timestamp",
+    "Duration",
+    "FieldMask",
+  ]
+
+  names.contains(short) || wrapped(short).is_some()
+}
+
+/// The plain type that a message such as `StringValue` is around.
+fn wrapped(short: local String) -> Option[String] {
+  match short {
+    "DoubleValue" | "FloatValue" | "Int64Value" | "UInt64Value" | "Int32Value" | "UInt32Value" | "BoolValue" | "StringValue" | "BytesValue" =>
+      short.strip_suffix("Value").map(fn(kind) kind.to_lower())
+    _ => None
+  }
+}
+
+/// The seconds of the first moment of the year 1, and of the last one of the year 9999. JSON has no
+/// others, and neither has a `Timestamp`.
+pub(pkg) let first_second: i64 = -62135596800
+pub(pkg) let last_second: i64 = 253402300799
+
+/// The longest `Duration` in seconds: about 10,000 years.
+pub(pkg) let most_seconds: i64 = 315576000000
+
+/// The JSON of a message that is a text or a plain value there, or `None` for other messages.
+pub(pkg) fn written(name: local String, fields: Fields) -> Option[Value] does Fail[ProtoJsonError] {
+  let short = short_name(name)
+  if short.is_empty() { return None }
+
+  match short {
+    "Timestamp" => Some(Text(timestamp_text(fields)?))
+    "Duration" => Some(Text(duration_text(fields)?))
+    "FieldMask" => Some(Text(mask_text(fields)?))
+    _ => match wrapped(short) {
+      Some(kind) => {
+        let value = fields.values(1).last().unwrap_or(shapes.nothing(Plain(kind)))
+        Some(plain.written(kind, value))
+      }
+      None => None
+    }
+  }
+}
+
+fn seconds_of(fields: Fields) -> i64 {
+  reading.read_one(fields, 1, int64).unwrap_or(0)
+}
+
+fn nanos_of(fields: Fields) -> i32 {
+  reading.read_one(fields, 2, int32).unwrap_or(0)
+}
+
+fn timestamp_text(fields: Fields) -> String does Fail[ProtoJsonError] {
+  let seconds = seconds_of(fields)
+  let nanos = nanos_of(fields)
+  if seconds < first_second || seconds > last_second || nanos < 0 || nanos > 999999999 {
+    refuse("the time is not one of the years 1 to 9999")
+  }
+  let moment = "${Time.from_unix_seconds(seconds)}"
+  let start = moment.split(".").first().unwrap_or(moment)
+  "${start}${fraction(nanos)}Z"
+}
+
+/// Whether a `Duration` can have so many seconds. The smallest `i64` has no `abs`.
+fn is_length(seconds: i64) -> Bool {
+  seconds >= -most_seconds && seconds <= most_seconds
+}
+
+fn duration_text(fields: Fields) -> String does Fail[ProtoJsonError] {
+  let seconds = seconds_of(fields)
+  let nanos = nanos_of(fields)
+  let is_mixed = seconds < 0 && nanos > 0 || seconds > 0 && nanos < 0
+  if is_mixed || !is_length(seconds) || nanos < -999999999 || nanos > 999999999 {
+    refuse("the length of time is not one of at most ${most_seconds} seconds")
+  }
+  let sign = if seconds < 0 || nanos < 0 { "-" } else { "" }
+  "${sign}${seconds.abs()}${fraction(nanos.abs())}s"
+}
+
+/// The billionths of a second with three, six, or nine digits, or nothing for none.
+fn fraction(nanos: i32) -> String {
+  if nanos == 0 { return "" }
+  let digits = "${nanos}".pad_start(9, fill: '0')
+  let digits = digits.strip_suffix("000").unwrap_or(digits)
+  ".${digits.strip_suffix("000").unwrap_or(digits)}"
+}
+
+fn mask_text(fields: Fields) -> String does Fail[ProtoJsonError] {
+  let paths = reading.read_repeated(fields, 1, string).unwrap_or([])
+  let written = paths.map(fn(path) {
+    let written = camel(path)
+    if snake(written) != Some(path) {
+      refuse("the name `${path}` would not come back from JSON, which has it as `${written}`")
+    }
+    written
+  })?
+  written.join(",")
+}
+
+/// `unit_price` as `unitPrice`.
+fn camel(path: local String) -> String {
+  let mut out: Array[Char] = []
+  let mut is_after = false
+
+  for letter in path.chars() {
+    if letter == '_' {
+      is_after = true
+    } else if is_after {
+      out = out.concat("${letter}".to_upper().chars())
+      is_after = false
+    } else {
+      out = out.push(letter)
+    }
+  }
+
+  String.from_chars(out)
+}
+
+/// `unitPrice` as `unit_price`, and `None` for what has a `_` already.
+fn snake(path: local String) -> Option[String] {
+  let mut out: Array[Char] = []
+  for letter in path.chars() {
+    if letter == '_' { return None }
+    if letter >= 'A' && letter <= 'Z' {
+      out = out.push('_').concat("${letter}".to_lower().chars())
+    } else {
+      out = out.push(letter)
+    }
+  }
+  Some(String.from_chars(out))
+}
+
+/// The fields of a message whose JSON is a text or a plain value, or `None` for other messages.
+pub(pkg) fn from_json(
+  name: local String,
+  json: Value,
+) -> Option[Array[Field]] does Fail[DecodeError] {
+  let short = short_name(name)
+  match short {
+    "Timestamp" => Some(timestamp_fields(json)?)
+    "Duration" => Some(duration_fields(json)?)
+    "FieldMask" => Some(mask_fields(json)?)
+    _ => match wrapped(short) {
+      Some(kind) => Some([Field { number: 1, value: plain.from_json(kind, json)? }])
+      None => None
+    }
+  }
+}
+
+fn no_time() -> Never does Fail[DecodeError] {
+  broken("expected a time of the years 1 to 9999 such as `2026-12-22T09:30:00Z`")
+}
+
+fn timestamp_fields(json: Value) -> Array[Field] does Fail[DecodeError] {
+  let Text(text) = json else { no_time() }
+  // RFC 3339 allows small letters, and this form does not.
+  if text.contains("t") || text.contains("z") { no_time() }
+  let Some((rest, nanos)) = without_fraction(text) else { no_time() }
+  let Ok(time) = Time.parse(rest) else { no_time() }
+  let seconds = time.to_unix_seconds()
+  if seconds < first_second || seconds > last_second { no_time() }
+  seconds_and_nanos(seconds, nanos)
+}
+
+fn no_length() -> Never does Fail[DecodeError] {
+  broken("expected a length of time of at most ${most_seconds} seconds such as `1.5s`")
+}
+
+fn duration_fields(json: Value) -> Array[Field] does Fail[DecodeError] {
+  let Text(text) = json else { no_length() }
+  let Some((rest, nanos)) = without_fraction(text) else { no_length() }
+  let seconds = rest.strip_suffix("s").and_then(fn(text) i64.parse(text).ok())
+  match seconds {
+    Some(seconds) if is_length(seconds) =>
+      seconds_and_nanos(seconds, if text.starts_with("-") { -nanos } else { nanos })
+    _ => no_length()
+  }
+}
+
+fn seconds_and_nanos(seconds: i64, nanos: i32) -> Array[Field] {
+  one(1, int64, seconds).concat(one(2, int32, nanos))
+}
+
+/// A text such as `12.25s` without its digits after the point, and those as billionths. `None` for
+/// none or more than nine of them.
+fn without_fraction(text: String) -> Option[(String, i32)] {
+  let Some((start, rest)) = text.split_once(".") else { return Some((text, 0)) }
+  let digits = rest.chars().take_while(fn(letter) letter.is_digit())
+  if digits.is_empty() || digits.len() > 9 { return None }
+
+  let nanos = i32.parse(String.from_chars(digits).pad_end(9, fill: '0')).unwrap_or(0)
+  Some(("${start}${rest.skip(digits.len())}", nanos))
+}
+
+fn mask_fields(json: Value) -> Array[Field] does Fail[DecodeError] {
+  let Text(text) = json else { broken("expected names of fields with `,` between them") }
+  if text.is_empty() { return [] }
+  let paths = text.split(",").map(fn(path) match snake(path) {
+    Some(path) => path
+    None => broken("the name `${path}` has a `_`, where JSON has a capital letter after it")
+  })?
+  repeated(1, string, paths)
+}

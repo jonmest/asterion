@@ -11,7 +11,7 @@ use crate::syntax::Schema;
 fn generate(repository: &Repository) -> Result<Vec<(String, String)>> {
     let schema = Schema::read(repository)?;
     let rules = spec::rules(repository)?;
-    let mut generated = proto::modules(repository)?;
+    let mut generated = proto::modules()?;
     let others = [
         (
             "compiler/crates/asterion-spec/src/generated.rs",

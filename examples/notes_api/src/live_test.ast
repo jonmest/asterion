@@ -3,12 +3,12 @@
 /// process without a network.
 
 import std/async with Async, Channel, Publisher
-import std/remote with Versioned
+import std/net/remote with Versioned
 import std/time with Time
 import std/web/page/visit with Visit
 
 import notes_components/app
-import notes_shared with Change, NoteInput, NoteView, Notes, Stats, api
+import notes_shared with Change, NoteInput, NoteView, Notes, Stats
 import routes with Changes, Requests
 import storage with Store
 
@@ -89,7 +89,7 @@ fn titles(page: Visit) -> Array[String] {
 
 test "a note added on one page appears on another that listens, and goes when it is deleted" {
   live_service(fn(_) {
-    with remote.api_service(api(), fn(call) routes.serving { Notes.serve(call) })
+    with Notes.answered(routes.serving)
     let published = Changes.subscribe()
     let next = fn() published.receive().expect("a change").value
     let seen = visit.open(app.app())

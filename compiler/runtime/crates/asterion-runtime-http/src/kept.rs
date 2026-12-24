@@ -1,4 +1,4 @@
-//! The bytes that a reader of a stream gave back, as `std/remote` gives back what came after an
+//! The bytes that a reader of a stream gave back, as `std/net/remote` gives back what came after an
 //! event (PRG-24). They are kept by the number of the stream, outside of the objects of the
 //! program, so that none is left alive when the program ends.
 

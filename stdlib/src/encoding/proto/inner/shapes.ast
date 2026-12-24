@@ -1,0 +1,233 @@
+/// Reads what the description of a `.proto` file says about its messages.
+
+import std/encoding with DecodeError
+import std/encoding/proto/inner/wire with Field, Wire
+
+/// What is in a file, by whole names.
+pub(pkg) type Content = {
+  path: String,
+  messages: Map[String, Shape],
+  /// The names of the numbers of each `enum`.
+  enums: Map[String, Array[(i32, String)]],
+  /// The fields that the file adds to messages of `proto2`.
+  extensions: Map[String, Extension],
+  services: Array[String],
+}
+
+/// What a message has.
+pub(pkg) type Shape = {
+  fields: Array[FieldShape],
+  /// What can stand before the values of these fields, the lowest first: `wire.tag` of each.
+  tags: Array[u64],
+  /// Whether it is the entry of a `map`, with a key and a value.
+  is_entry: Bool,
+} deriving (Eq, Debug)
+
+/// A field of a message.
+pub(pkg) type FieldShape = {
+  name: String,
+  /// Its name in JSON, such as `unitPrice` for `unit_price`.
+  json_name: String,
+  number: u32,
+  is_repeated: Bool,
+  /// Its place in the list of the `oneof`s of the message, if it is in one.
+  choice: Option[u64],
+  holds: Holds,
+  /// The form of one value, as `wire.form_of` has it.
+  form: u32,
+} deriving (Eq, Debug)
+
+/// The type of a field.
+pub(pkg) type Holds =
+  /// A type such as `sint32`, with the name that `.proto` files have for it.
+  | Plain(String)
+  /// A message with this whole name.
+  | Inside(String)
+  /// A message in the old form of a group.
+  | InGroup(String)
+  /// An `enum` with this whole name.
+  | Named(String)
+  deriving (Eq, Debug)
+
+/// A field with the whole name `name` that a file adds to the message `of`.
+pub(pkg) type Extension = {
+  name: String,
+  of: String,
+  field: FieldShape,
+  tags: Array[u64],
+} deriving (Eq, Debug)
+
+/// The names of the types in the numbers that a description has for them, from 1 on.
+let types: Array[String] = [
+  "double",
+  "float",
+  "int64",
+  "uint64",
+  "int32",
+  "fixed64",
+  "fixed32",
+  "bool",
+  "string",
+  "group",
+  "message",
+  "bytes",
+  "uint32",
+  "enum",
+  "sfixed32",
+  "sfixed64",
+  "sint32",
+  "sint64",
+]
+
+/// The content of a `FileDescriptorProto`.
+pub(pkg) fn read(bytes: Array[u8]) -> Content does Fail[DecodeError] {
+  let fields = wire.split(bytes)?
+  let package = text(fields, 2)
+  let within = if package.is_empty() { "" } else { "${package}." }
+
+  let mut content = Content {
+    path: text(fields, 1),
+    messages: Map.new(),
+    enums: Map.new(),
+    extensions: Map.new(),
+    services: messages(fields, 6)?.map(fn(service) "${within}${text(service, 1)}"),
+  }
+
+  for message in messages(fields, 4)? {
+    content = with_message(content, within, message)?
+  }
+
+  for enumeration in messages(fields, 5)? {
+    content = with_enum(content, within, enumeration)?
+  }
+
+  for extension in messages(fields, 7)? {
+    content = with_extension(content, within, extension)
+  }
+
+  content
+}
+
+fn with_message(
+  content: Content,
+  within: String,
+  message: Array[Field],
+) -> Content does Fail[DecodeError] {
+  let name = "${within}${text(message, 1)}"
+  let is_entry = messages(message, 7)?.any(fn(options) number(options, 7) == Some(1))
+  let fields = messages(message, 2)?.map(field_shape)
+  let shape = Shape { fields, tags: fields.flat_map(tags).sort(), is_entry }
+  let mut content = { content with messages: content.messages.insert(name, shape) }
+
+  let within = "${name}."
+  for inside in messages(message, 3)? {
+    content = with_message(content, within, inside)?
+  }
+
+  for inside in messages(message, 4)? {
+    content = with_enum(content, within, inside)?
+  }
+
+  for inside in messages(message, 6)? {
+    content = with_extension(content, within, inside)
+  }
+
+  content
+}
+
+fn with_enum(
+  content: Content,
+  within: String,
+  enumeration: Array[Field],
+) -> Content does Fail[DecodeError] {
+  let values = messages(enumeration, 2)?.map(fn(value) {
+    let low = number(value, 2).unwrap_or(0) % 4294967296
+    let low = low.to_i64()
+    let signed = if low > 2147483647 { low - 4294967296 } else { low }
+    (signed.to_i32(), text(value, 1))
+  })
+  { content with enums: content.enums.insert("${within}${text(enumeration, 1)}", values) }
+}
+
+fn with_extension(content: Content, within: String, field: Array[Field]) -> Content {
+  let name = "${within}${text(field, 1)}"
+  let shape = field_shape(field)
+  let extension = Extension {
+    name,
+    of: text(field, 2).skip(1),
+    field: shape,
+    tags: tags(shape),
+  }
+  { content with extensions: content.extensions.insert(name, extension) }
+}
+
+fn field_shape(field: Array[Field]) -> FieldShape {
+  let kind = number(field, 5).unwrap_or(1).try_to_usize().unwrap_or(1)
+  let kind = types.get(kind.saturating_sub(1)).unwrap_or("bytes")
+
+  // The name of a type starts with a dot, which says that it is whole.
+  let named = text(field, 6).skip(1)
+  let holds = match kind {
+    "message" => Inside(named)
+    "group" => InGroup(named)
+    "enum" => Named(named)
+    _ => Plain(kind)
+  }
+
+  FieldShape {
+    name: text(field, 1),
+    json_name: text(field, 10),
+    number: number(field, 3).unwrap_or(0).try_to_u32().unwrap_or(0),
+    is_repeated: number(field, 4) == Some(3),
+    choice: if number(field, 17) == Some(1) { None } else { number(field, 9) },
+    holds,
+    form: wire.form_of(nothing(holds)),
+  }
+}
+
+/// The value of a field that is not there.
+pub(pkg) fn nothing(holds: Holds) -> Wire {
+  match holds {
+    Plain("string") | Plain("bytes") => Bytes([])
+    Plain("double") | Plain("fixed64") | Plain("sfixed64") => Fixed64(0)
+    Plain("float") | Plain("fixed32") | Plain("sfixed32") => Fixed32(0)
+    Plain(_) => Varint(0)
+    Inside(_) => Bytes([])
+    InGroup(_) => Group([])
+    Named(_) => Varint(0)
+  }
+}
+
+/// What can stand before a value of the field. Numbers of a `repeated` field are together in bytes, or
+/// each for itself, whatever the file says.
+fn tags(field: FieldShape) -> Array[u64] {
+  let one = wire.tag(field.number, field.form)
+  let can_be_packed = field.is_repeated && field.form != 2 && field.form != 3
+  if can_be_packed { [one, wire.tag(field.number, 2)] } else { [one] }
+}
+
+fn text(fields: Array[Field], number: u32) -> String {
+  let found = fields.find_map(fn(field) match field.value {
+    Bytes(bytes) if field.number == number => String.from_bytes(bytes)
+    _ => None
+  })
+  found.unwrap_or("")
+}
+
+fn number(fields: Array[Field], number: u32) -> Option[u64] {
+  fields.find_map(fn(field) match field.value {
+    Varint(value) if field.number == number => Some(value)
+    _ => None
+  })
+}
+
+/// The fields of each message that a field has.
+fn messages(fields: Array[Field], number: u32) -> Array[Array[Field]] does Fail[DecodeError] {
+  let mut found: Array[Array[Field]] = []
+  for field in fields {
+    if let Bytes(bytes) = field.value {
+      if field.number == number { found = found.push(wire.split(bytes)?) }
+    }
+  }
+  found
+}

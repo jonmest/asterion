@@ -10,6 +10,7 @@ pub(crate) struct File {
     pub(crate) imports: Vec<Import>,
     pub(crate) messages: Vec<Message>,
     pub(crate) enums: Vec<Enum>,
+    pub(crate) extensions: Vec<Extension>,
     pub(crate) services: Vec<Service>,
     pub(crate) features: Features,
 }
@@ -70,8 +71,18 @@ pub(crate) struct Message {
     pub(crate) choices: Vec<Choice>,
     pub(crate) messages: Vec<Message>,
     pub(crate) enums: Vec<Enum>,
+    pub(crate) extensions: Vec<Extension>,
     /// Whether it is the entry of a map, which the file does not write.
     pub(crate) is_entry: bool,
+}
+
+/// A field that a file adds to a message, often to one of another file. Programs have it among the
+/// fields that they do not know, and only the description of the file names it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Extension {
+    /// The name of the message, whole once names are looked up.
+    pub(crate) of: String,
+    pub(crate) field: Field,
 }
 
 /// A `oneof`.
@@ -172,7 +183,7 @@ impl Plain {
         Plain::ALL.into_iter().find(|plain| plain.name() == name)
     }
 
-    /// Its name in a `.proto` file, which its kind in `std/proto` has as well.
+    /// Its name in a `.proto` file, which its kind in `std/encoding/proto/coding` has as well.
     pub(crate) fn name(self) -> &'static str {
         self.facts().0
     }

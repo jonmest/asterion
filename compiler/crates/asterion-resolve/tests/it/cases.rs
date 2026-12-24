@@ -62,10 +62,14 @@ pub fn checked[A, T, X](value: A, check: fn(A) -> T does Fail[X]) -> T does Fail
 }
 ";
 
-/// What the code that `deriving (Remote)` writes needs of `std/remote` (PRG-20).
+/// What the code that `deriving (Remote)` writes needs of `std/net/remote` (PRG-20).
 const REMOTE: &str = "
-pub type Answer = | Value
 pub type CallProblem = | Unreachable
+";
+
+/// What it needs of `std/net/remote/calling`.
+const CALLING: &str = "
+pub type Answer = | Value
 pub trait Call { fn gives_stream(local self) -> Bool { false } }
 pub fn value[T](answer: Answer) -> T { value(answer) }
 pub fn outcome[T](answer: Answer) -> T { outcome(answer) }
@@ -142,7 +146,7 @@ fn example_programs() {
         "//! file: shop_api\n{api}//! file: domain/order\n{order}//! file: std/core/decimal\n{decimal}\n\
          //! file: std/debug\n{DEBUG}//! file: std/encoding\n{ENCODING}\
          //! file: std/encoding/inner/derived\n{DERIVED}//! file: std/encoding/inner/reading\n{READING}\
-         //! file: std/remote\n{REMOTE}"
+         //! file: std/net/remote\n{REMOTE}//! file: std/net/remote/calling\n{CALLING}"
     );
     let problems = Project::new(&program).problems();
     assert!(problems.is_empty(), "{}", problems.join("\n"));

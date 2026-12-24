@@ -25,7 +25,8 @@
 
 import std/encoding with Encode
 import std/http with Http, HttpError, Request, Response
-import std/remote with CallProblem, Heard, Versioned
+import std/net/remote with CallProblem, Versioned
+import std/net/remote/calling with Heard
 import std/time with Duration, Time
 import std/web/page/data with Changes, listened
 import std/web/page/inner/effects with ChosenFile, Event, key_of
@@ -384,7 +385,7 @@ pub fn hears[C: Encode](page: Visit, changes: Changes[C], change: C) -> Visit do
   let stream = key_of(listened(changes).request)
   is_heard(page, stream)
   let now = session.heard(page.page.now, stream, fn(load) {
-    let version = remote.shown(load.versions).unwrap_or(0) + 1
+    let version = calling.shown(load.versions).unwrap_or(0) + 1
     Next(Versioned { version, value: change.encode() })
   })
   settled(with_session(page, now))

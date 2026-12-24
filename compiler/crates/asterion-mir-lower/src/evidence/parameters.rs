@@ -120,7 +120,7 @@ pub(crate) fn read_texts<'core>(
         });
         field = field
             .checked_add(1)
-            .ok_or(Problem::NotYet(Feature::LargeObject))?;
+            .ok_or(Problem::NotYet(Feature::LargeProgram))?;
     }
     Ok((texts, field))
 }

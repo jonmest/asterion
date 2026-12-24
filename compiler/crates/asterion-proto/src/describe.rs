@@ -4,7 +4,7 @@
 
 use crate::files::{self, Files, Form};
 use crate::read::tree::{
-    Enum, Field, File, Kind, Label, Message, Method, Presence, Service, Syntax,
+    Enum, Extension, Field, File, Kind, Label, Message, Method, Presence, Service, Syntax,
 };
 
 /// The bytes of a message that is being written.
@@ -60,6 +60,9 @@ pub(crate) fn file(file: &File, files: &Files) -> Vec<u8> {
     for found in &file.services {
         made.message(6, &service(found));
     }
+    for added in &file.extensions {
+        made.message(7, &extension(file, added));
+    }
     match file.syntax {
         Syntax::Proto2 => {}
         Syntax::Proto3 => made.text(12, "proto3"),
@@ -95,6 +98,9 @@ fn message(file: &File, message: &Message) -> Bytes {
     for inside in &message.enums {
         made.message(4, &enumeration(inside));
     }
+    for added in &message.extensions {
+        made.message(6, &extension(file, added));
+    }
     if message.is_entry {
         let mut options = Bytes::default();
         options.number(7, 1);
@@ -125,6 +131,14 @@ fn json_name(name: &str) -> String {
             made.push(letter);
         }
     }
+    made
+}
+
+/// A field that the file adds to a message, whose name the description has as well.
+fn extension(file: &File, extension: &Extension) -> Bytes {
+    let mut made = Bytes::default();
+    made.text(2, &format!(".{}", extension.of));
+    made.0.extend(field(file, &extension.field).0);
     made
 }
 

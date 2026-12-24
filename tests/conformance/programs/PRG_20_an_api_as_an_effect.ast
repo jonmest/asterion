@@ -3,7 +3,8 @@
 // operation. Code that performs the effect then runs against the real handler of the service in
 // the same process, with every call encoded and decoded on the way.
 
-import std/remote with Answer, Api, CallProblem
+import std/net/remote with Api, CallProblem
+import std/net/remote/calling with Answer
 
 /// Why the service did not do what was asked.
 type NoteProblem =
@@ -35,20 +36,20 @@ fn through[T, E](
   body: fn() -> T does (Notes, E),
 ) -> T does Fail[CallProblem], E {
   handle body() {
-    Notes.list(query) => resume(remote.value(send(List { query })?)?)
-    Notes.add(title) => resume(remote.outcome(send(Add { title })?)?)
-    Notes.rename(id, title) => resume(remote.outcome(send(Rename { id, title })?)?)
-    Notes.count() => resume(remote.value(send(Count)?)?)
+    Notes.list(query) => resume(calling.value(send(List { query })?)?)
+    Notes.add(title) => resume(calling.outcome(send(Add { title })?)?)
+    Notes.rename(id, title) => resume(calling.outcome(send(Rename { id, title })?)?)
+    Notes.count() => resume(calling.value(send(Count)?)?)
   }
 }
 
 /// Turns a call back into the operation.
 fn serve(call: NotesCall) -> Answer does Notes {
   match call {
-    List { query } => remote.reply(Notes.list(query))
-    Add { title } => remote.reply_failing(fn() Notes.add(title)?)
-    Rename { id, title } => remote.reply_failing(fn() Notes.rename(id, title)?)
-    Count => remote.reply(Notes.count())
+    List { query } => calling.reply(Notes.list(query))
+    Add { title } => calling.reply_failing(fn() Notes.add(title)?)
+    Rename { id, title } => calling.reply_failing(fn() Notes.rename(id, title)?)
+    Count => calling.reply(Notes.count())
   }
 }
 
@@ -137,12 +138,12 @@ test "a problem on the way ends the code that made the call, and the failure of 
 fn refuse() -> usize does Fail[NoteProblem] { Fail.raise(NoTitle) }
 
 test "an answer that does not fit the operation is unreadable" {
-  let wrong: Result[usize, CallProblem] = through(fn(_) remote.reply("many")) {
+  let wrong: Result[usize, CallProblem] = through(fn(_) calling.reply("many")) {
     Notes.count()
   }
   assert(wrong.is_err())
 
-  let refusal = through(fn(_) remote.reply_failing(refuse)) {
+  let refusal = through(fn(_) calling.reply_failing(refuse)) {
     Notes.count()
   }
   assert(refusal == Err(Unreadable("the service refused an operation that cannot fail")))

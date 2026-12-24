@@ -1,5 +1,5 @@
-//! The values of `std/grpc` that the runtime library makes and reads. The order of fields and
-//! variants is that of `stdlib/src/grpc.ast` and the modules below it.
+//! The values of `std/net/grpc` that the runtime library makes and reads. The order of fields and
+//! variants is that of the modules in `stdlib/src/net/grpc/`.
 
 use std::time::Duration;
 
@@ -9,15 +9,17 @@ use asterion_runtime_objects::objects;
 use asterion_runtime_values::{bytes, text, values};
 use http::HeaderMap;
 
-use crate::calls::Came;
+use crate::calls::coming::Came;
 use crate::status::Status;
 
 /// How a server works.
 pub(crate) struct Settings {
-    pub(crate) connections: usize,
-    pub(crate) calls: usize,
-    /// The most bytes of a message that is taken.
+    /// How many connections are open at once, and how many calls.
     pub(crate) most: usize,
+    /// How many calls are open at once on one connection.
+    pub(crate) most_calls: usize,
+    /// The most bytes of a message that is taken.
+    pub(crate) most_bytes: usize,
     pub(crate) keys: Option<ServerKeys>,
 }
 
@@ -34,9 +36,9 @@ fn size(word: u64) -> usize {
 pub(crate) fn settings(settings: u64) -> Result<Settings, Problem> {
     let tls = inside(objects::field(settings, 3));
     Ok(Settings {
-        connections: size(objects::field(settings, 0)),
-        calls: size(objects::field(settings, 1)),
-        most: size(objects::field(settings, 2)),
+        most: size(objects::field(settings, 0)),
+        most_calls: size(objects::field(settings, 1)),
+        most_bytes: size(objects::field(settings, 2)),
         keys: tls.map(ServerKeys::read).transpose()?,
     })
 }

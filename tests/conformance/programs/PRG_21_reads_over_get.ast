@@ -3,7 +3,8 @@
 // other operation: [PRG-21].
 
 import std/http with Request, Response
-import std/remote with Api
+import std/net/remote with Api
+import std/net/remote/calling
 
 type Filter = { words: Array[String], newest: Option[i32] } deriving (Eq, Debug, Codec)
 
@@ -17,7 +18,7 @@ fn api() -> Api { Api { path: "/api/notes", version: "1" } }
 
 fn route(request: Request) -> (Response, Array[String]) {
   let mut reached: Array[String] = []
-  let response = handle remote.answer(api(), request, Notes.serve) {
+  let response = handle calling.answer(api(), request, Notes.serve) {
     Notes.find(filter, limit) => {
       reached = reached.push("find")
       resume(filter.words.concat(["${limit}"]))
@@ -49,7 +50,7 @@ fn find(words: Array[String]) -> NotesCall {
 }
 
 test "a read is a GET with each argument as JSON in the query, and a write a POST" {
-  let request = remote.request(api(), "http://127.0.0.1:9", find(["tea & cake"]))
+  let request = calling.request(api(), "http://127.0.0.1:9", find(["tea & cake"]))
   assert(request.method == Get)
 
   assert(
@@ -59,15 +60,15 @@ test "a read is a GET with each argument as JSON in the query, and a write a POS
 
   assert(request.body.is_empty() && http.header(request, "content-type") == None)
   assert(http.header(request, "api-version") == Some("1"))
-  assert(remote.request(api(), "", NotesCall.Count).url == "/api/notes/count")
+  assert(calling.request(api(), "", NotesCall.Count).url == "/api/notes/count")
 
-  let add = remote.request(api(), "", NotesCall.Add { title: "tea" })
+  let add = calling.request(api(), "", NotesCall.Add { title: "tea" })
   assert(add.method == Post && add.url == "/api/notes/add")
-  assert(remote.call_of(api(), request) == Some(find(["tea & cake"])))
+  assert(calling.call_of(api(), request) == Some(find(["tea & cake"])))
 }
 
 test "the service answers a read with GET, without a copy on the way, and with POST" {
-  let (response, reached) = route(remote.request(api(), "", find(["tea"])))
+  let (response, reached) = route(calling.request(api(), "", find(["tea"])))
   assert(response.status == 200 && text(response) == "[\"tea\",\"5\"]")
   assert(http.header(response, "cache-control") == Some("no-store"))
   assert(reached == ["find"])
@@ -100,9 +101,9 @@ test "the version is checked before the method, so an older caller gets 409" {
 }
 
 test "a read whose URL would be longer than 8,000 bytes is sent with POST" {
-  let long = remote.request(api(), "", find(["a".repeat(7900)]))
+  let long = calling.request(api(), "", find(["a".repeat(7900)]))
   assert(long.method == Get)
-  let longer = remote.request(api(), "", find(["a".repeat(8000)]))
+  let longer = calling.request(api(), "", find(["a".repeat(8000)]))
   assert(longer.method == Post && longer.url == "/api/notes/find")
   let (response, reached) = route(longer)
   assert(response.status == 200 && reached == ["find"])
@@ -130,7 +131,7 @@ test "an answer has the request-id of the request, if it is plain enough for a l
   let request = http.request(Get, "/api/notes/count")
   let (response, _) = route(request.with_header("request-id", "3fa9c0d2e1b4a7f6"))
   assert(http.header(response, "request-id") == Some("3fa9c0d2e1b4a7f6"))
-  assert(remote.request_id(request.with_header("Request-ID", "a-b_c")) == Some("a-b_c"))
+  assert(calling.request_id(request.with_header("Request-ID", "a-b_c")) == Some("a-b_c"))
   for id in ["", "a b", "a\"b", "x".repeat(65)] {
     let (response, _) = route(request.with_header("request-id", id))
     assert(http.header(response, "request-id") == None)
@@ -138,10 +139,10 @@ test "an answer has the request-id of the request, if it is plain enough for a l
 }
 
 test "the log of a service names the operation of a call" {
-  assert(remote.operation_of(api(), http.request(Get, "/api/notes/count")) == Some("count"))
+  assert(calling.operation_of(api(), http.request(Get, "/api/notes/count")) == Some("count"))
   assert(
-    remote.operation_of(api(), http.request(Post, "http://a.test/api/notes/nope")) == Some("nope"),
+    calling.operation_of(api(), http.request(Post, "http://a.test/api/notes/nope")) == Some("nope"),
   )
-  assert(remote.operation_of(api(), http.request(Get, "/api/notes/count/more")) == None)
-  assert(remote.operation_of(api(), http.request(Get, "/index.html")) == None)
+  assert(calling.operation_of(api(), http.request(Get, "/api/notes/count/more")) == None)
+  assert(calling.operation_of(api(), http.request(Get, "/index.html")) == None)
 }

@@ -2,7 +2,8 @@
 // each call. The API says nothing about HTTP, and the handler of the service decides who may call.
 
 import std/http with Request, Response
-import std/remote with Answer, Api, CallProblem, Caller
+import std/net/remote with Api, CallProblem, Caller
+import std/net/remote/calling with Answer
 
 type NoteProblem = { reason: String } deriving (Eq, Debug, Codec)
 
@@ -16,14 +17,14 @@ type NotesCall =
   | Count
   deriving (Eq, Debug, Codec)
 
-impl remote.Call for NotesCall {}
+impl calling.Call for NotesCall {}
 
 fn api() -> Api { Api { path: "/api/notes", version: "1" } }
 
 fn serve(call: NotesCall) -> Answer does Notes {
   match call {
-    Add { title } => remote.reply_failing(fn() Notes.add(title)?)
-    Count => remote.reply(Notes.count())
+    Add { title } => calling.reply_failing(fn() Notes.add(title)?)
+    Count => calling.reply(Notes.count())
   }
 }
 
@@ -44,7 +45,7 @@ fn in_memory[T, E](body: fn() -> T does (Notes, E)) -> T does E {
 fn guarded[T, E](body: fn() -> T does (Notes, E)) -> T does Notes, Caller, E {
   handle body() {
     Notes.add(title) => {
-      if Caller.header("Authorization") != Some("Bearer friend") {
+      if Caller.request().header("Authorization") != Some("Bearer friend") {
         Caller.deny("sign in to add notes")
       }
       resume(Notes.add(title))
@@ -54,7 +55,7 @@ fn guarded[T, E](body: fn() -> T does (Notes, E)) -> T does Notes, Caller, E {
 }
 
 fn route(request: Request) -> Response does Notes {
-  let answered = remote.answer(api(), request, fn(call) guarded { serve(call) })
+  let answered = calling.answer(api(), request, fn(call) guarded { serve(call) })
   match answered {
     Some(response) => response
     None => http.response(404, "not found")
@@ -62,7 +63,7 @@ fn route(request: Request) -> Response does Notes {
 }
 
 fn add(token: String) -> Result[Result[i32, NoteProblem], CallProblem] does Notes {
-  let request = remote.request(api(), "", Add { title: "tea" })
+  let request = calling.request(api(), "", Add { title: "tea" })
   let signed = if token.is_empty() {
     request
   } else {
@@ -70,8 +71,8 @@ fn add(token: String) -> Result[Result[i32, NoteProblem], CallProblem] does Note
   }
 
   let response = route(signed)
-  match remote.read(api(), Ok(response)) {
-    Ok(answer) => remote.outcome(answer)
+  match calling.read(api(), Ok(response)) {
+    Ok(answer) => calling.outcome(answer)
     Err(problem) => Err(problem)
   }
 }
@@ -86,7 +87,7 @@ test "the handler of the service reads a header of the request through Caller" {
 }
 
 test "a denied call is answered 403 with the reason, and its operation does not run" {
-  let response = in_memory { route(remote.request(api(), "", Add { title: "tea" })) }
+  let response = in_memory { route(calling.request(api(), "", Add { title: "tea" })) }
   assert(response.status == 403)
   assert(String.from_bytes(response.body) == Some("{\"problem\":\"sign in to add notes\"}"))
   assert("${CallProblem.Denied("sign in")}" == "sign in")

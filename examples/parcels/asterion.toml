@@ -1,2 +1,5 @@
 [package]
 name = "parcels"
+
+[dependencies]
+grpc_extras = { path = "../../packages/grpc_extras" }

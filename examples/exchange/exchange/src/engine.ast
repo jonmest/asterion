@@ -13,7 +13,7 @@
 /// `clearing_room.memory`. The engine does not know the difference.
 
 import std/async with Async, Channel, Publisher
-import std/remote with Feed, Versioned
+import std/net/remote with Feed, Versioned
 import std/time with Clock, Duration
 
 import book

@@ -2,7 +2,8 @@
 // as the same value: [PRG-20], [PRG-21], [MOD-21].
 
 import std/http with Request, Response
-import std/remote with Api
+import std/net/remote with Api
+import std/net/remote/calling
 
 opaque type Quantity = i32 deriving (Eq, Ord, Debug, Display, Encode, Decode(quantity))
 
@@ -21,7 +22,7 @@ effect Shop {
 fn api() -> Api { Api { path: "/api/shop", version: "1" } }
 
 fn route(request: Request) -> Response does Shop {
-  match remote.answer(api(), request, Shop.serve) {
+  match calling.answer(api(), request, Shop.serve) {
     Some(response) => response
     None => http.response(404, "not found")
   }
@@ -46,7 +47,7 @@ test "a Quantity made on the page arrives as the same Quantity" {
 
   let (result, seen) = service {
     http.answered(route) {
-      Shop.through(fn(call) remote.send(api(), "", call)?) { Shop.pass_quantity(made) }
+      Shop.through(fn(call) calling.send(api(), "", call)?) { Shop.pass_quantity(made) }
     }
   }
 

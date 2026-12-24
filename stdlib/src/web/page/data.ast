@@ -3,7 +3,8 @@
 import std/encoding with Decode, DecodeError, Encode, Value
 import std/encoding/json
 import std/http with HttpError, Request, Response
-import std/remote with CallProblem, Heard, Versioned
+import std/net/remote with CallProblem, Versioned
+import std/net/remote/calling with Heard
 import std/web/page/action with Calls
 import std/web/page/controls
 import std/web/page/elements with attribute, p, text
@@ -36,14 +37,14 @@ pub(pkg) type Load[T] =
 /// A stream of changes that a page listens to. `changes` makes it.
 pub(pkg) opaque type Changes[C] = {
   request: Request,
-  heard: fn(remote.Event) -> Heard[Versioned[C]],
+  heard: fn(calling.Event) -> Heard[Versioned[C]],
 }
 
 /// What `deriving (Remote)` writes as `listen` for an API, such as `Notes.listen`.
 pub(pkg) type Streams[C, R] = fn(
   kept fn() -> remote.Feed[C] does R,
   kept fn(Heard[C]) -> Heard[C],
-) -> (Request, fn(remote.Event) -> Heard[C])
+) -> (Request, fn(calling.Event) -> Heard[C])
 
 /// The stream of an operation of an API that gives a `Feed`:
 /// `changes(Notes.listen) { Notes.changes() }`.
@@ -111,7 +112,8 @@ fn wanted[T](
 /// loaded value has already is not applied twice, and one that comes before the value waits for it.
 ///
 /// ```ml
-/// import std/remote with Api, Feed, Versioned
+/// import std/net/remote with Api, Feed, Versioned
+/// import std/net/remote/calling
 /// import std/web/page with View, changes, each, li, live, show, text, ul
 ///
 /// type Change = | Added(String) deriving (Codec)
@@ -168,7 +170,7 @@ pub(pkg) fn live[T: Encode + Decode, C: Encode + Decode, R](
 /// `changes` with its values as JSON, so that the runner holds the streams of every type alike.
 pub(pkg) fn listened[C: Encode](changes: Changes[C]) -> Listened {
   let heard = changes.heard
-  let as_json = fn(event: remote.Event) -> Heard[Versioned[Value]] {
+  let as_json = fn(event: calling.Event) -> Heard[Versioned[Value]] {
     match heard(event) {
       Opened => Opened
       Next(change) => Next(Versioned { version: change.version, value: change.value.encode() })

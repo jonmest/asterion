@@ -104,6 +104,18 @@ pub enum Connection {
     ToClient(Box<server::TlsStream<TcpStream>>),
 }
 
+impl Connection {
+    /// The connection of TCP below.
+    #[must_use]
+    pub fn tcp(&self) -> &TcpStream {
+        match self {
+            Connection::Plain(stream) => stream,
+            Connection::ToServer(stream) => stream.get_ref().0,
+            Connection::ToClient(stream) => stream.get_ref().0,
+        }
+    }
+}
+
 impl AsyncRead for Connection {
     fn poll_read(
         self: Pin<&mut Self>,

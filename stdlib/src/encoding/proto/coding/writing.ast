@@ -1,0 +1,55 @@
+/// The functions with which `to_fields` of a message makes its fields.
+
+import std/encoding/proto/coding/kinds with Kind
+import std/encoding/proto/inner/wire with Field
+import std/encoding/proto/message as messages with Unknown
+
+/// All fields of a message, from those of each field, and the unknown ones at the end.
+pub(pkg) fn fields(known: Array[Array[Field]], unknown: Unknown) -> Array[Field] {
+  known.push(messages.unknown_fields(unknown)).flatten()
+}
+
+/// A field that is left out when it has the value that it has without being there.
+pub(pkg) fn one[T](number: u32, kind: Kind[T], value: T) -> Array[Field] {
+  if kind.is_usual(value) { [] } else { always(number, kind, value) }
+}
+
+/// A field that is always written, such as the one of a `oneof` that a message has.
+pub(pkg) fn always[T](number: u32, kind: Kind[T], value: T) -> Array[Field] {
+  [Field { number, value: kind.write(value) }]
+}
+
+/// A field that says whether it is there.
+pub(pkg) fn optional[T](number: u32, kind: Kind[T], value: Option[T]) -> Array[Field] {
+  match value {
+    Some(value) => always(number, kind, value)
+    None => []
+  }
+}
+
+/// A `repeated` field, each value for itself.
+pub(pkg) fn repeated[T](number: u32, kind: Kind[T], values: Array[T]) -> Array[Field] {
+  values.map(fn(value) Field { number, value: kind.write(value) })
+}
+
+/// A `repeated` field of numbers, all together.
+pub(pkg) fn packed[T](number: u32, kind: Kind[T], values: Array[T]) -> Array[Field] {
+  if values.is_empty() { return [] }
+  [Field {
+    number,
+    value: Bytes(wire.pack(values.map(fn(value) kind.write(value)))),
+  }]
+}
+
+/// A `map` field.
+pub(pkg) fn map[K, V](
+  number: u32,
+  key: Kind[K],
+  value: Kind[V],
+  entries: Map[K, V],
+) -> Array[Field] {
+  entries.to_array().map(fn(entry) {
+    let inside = always(1, key, entry.0).concat(always(2, value, entry.1))
+    Field { number, value: Bytes(wire.join(inside)) }
+  })
+}

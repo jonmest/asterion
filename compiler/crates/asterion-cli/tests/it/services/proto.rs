@@ -104,6 +104,13 @@ fn a_package_says_where_its_proto_files_are() {
     manifest("folder = \"own\"");
     assert!(run(&[]).1.contains("`folder` is not a key of `[proto]`"));
 
+    // The declarations can be for the package only, whose index passes on what others need.
+    manifest("folders = [\"own\", \"proto\"]\ninternal = true");
+    run(&[]);
+    let tea = folder::read(&folder.join("src/shop/v1/tea.ast"));
+    let tea = String::from_utf8(tea).unwrap();
+    assert!(tea.contains("\npub(pkg) type Tea = {") && !tea.contains("\npub "));
+
     // A module that a person wrote stays.
     manifest("");
     put(&folder.join("src/shop/v1/tea.ast"), "pub type Tea = i32\n");

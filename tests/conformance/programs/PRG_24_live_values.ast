@@ -1,7 +1,8 @@
 // A page that loads a value and listens to its changes puts the two together by their versions,
 // whichever comes first: an answer that was made before a change cannot hide it.
 
-import std/remote with Live, Versioned
+import std/net/remote with Versioned
+import std/net/remote/calling with Live
 
 fn at(version: u64, value: String) -> Versioned[String] {
   Versioned { version, value }
@@ -12,7 +13,7 @@ fn heard(live: Live[String], changes: Array[Versioned[String]]) -> (Live[String]
   let mut now = live
   let mut applied: Array[String] = []
   for change in changes {
-    let (next, apply) = remote.changed(now, change)
+    let (next, apply) = calling.changed(now, change)
     now = next
     applied = applied.concat(apply)
   }
@@ -20,53 +21,53 @@ fn heard(live: Live[String], changes: Array[Versioned[String]]) -> (Live[String]
 }
 
 test "changes before the first load wait for it, and those that it has are left out" {
-  let (waiting, applied) = heard(remote.live(), [at(4, "four"), at(5, "five"), at(6, "six")])
+  let (waiting, applied) = heard(calling.live(), [at(4, "four"), at(5, "five"), at(6, "six")])
   assert(applied.is_empty())
-  let (shown, load) = remote.loaded(waiting, 5)
+  let (shown, load) = calling.loaded(waiting, 5)
   assert(load == Fresh(["six"]))
   let (_, later) = heard(shown, [at(6, "six again"), at(7, "seven")])
   assert(later == ["seven"])
 }
 
 test "a load that is older than a change that was applied is stale" {
-  let (first, _) = remote.loaded(remote.live(), 3)
+  let (first, _) = calling.loaded(calling.live(), 3)
   let (changed, applied) = heard(first, [at(4, "four")])
   assert(applied == ["four"])
-  let (unchanged, load) = remote.loaded(changed, 3)
+  let (unchanged, load) = calling.loaded(changed, 3)
   assert(load == Stale && unchanged == changed)
-  let (_, newer) = remote.loaded(changed, 4)
+  let (_, newer) = calling.loaded(changed, 4)
   assert(newer == Fresh([]))
 }
 
 test "a change that a load has already is applied once" {
-  let (first, _) = remote.loaded(remote.live(), 6)
+  let (first, _) = calling.loaded(calling.live(), 6)
   let (_, applied) = heard(first, [at(5, "five"), at(6, "six"), at(7, "seven")])
   assert(applied == ["seven"])
 }
 
 test "starting again forgets the versions, as after a service that started again" {
-  let nothing: Live[String] = remote.live()
-  let (old, _) = remote.loaded(nothing, 500)
-  assert(!remote.is_current(old, 3) && remote.is_current(old, 500))
-  let again: Live[String] = remote.live()
-  let (_, load) = remote.loaded(again, 3)
-  assert(load == Fresh([]) && remote.is_current(again, 0))
+  let nothing: Live[String] = calling.live()
+  let (old, _) = calling.loaded(nothing, 500)
+  assert(!calling.is_current(old, 3) && calling.is_current(old, 500))
+  let again: Live[String] = calling.live()
+  let (_, load) = calling.loaded(again, 3)
+  assert(load == Fresh([]) && calling.is_current(again, 0))
 }
 
 test "a load that misses changes that the stream did not give is stale" {
   // The page loaded at 2 before its stream opened at 5, so the changes 3 to 5 never came.
-  let nothing: Live[String] = remote.live()
-  let (early, _) = remote.loaded(nothing, 2)
+  let nothing: Live[String] = calling.live()
+  let (early, _) = calling.loaded(nothing, 2)
   let (behind, applied) = heard(early, [at(6, "six"), at(7, "seven")])
   assert(applied.is_empty())
 
-  let (_, old) = remote.loaded(behind, 2)
+  let (_, old) = calling.loaded(behind, 2)
   assert(old == Stale)
 
-  let (waiting, _) = heard(remote.live(), [at(6, "six")])
-  let (_, also_old) = remote.loaded(waiting, 2)
+  let (waiting, _) = heard(calling.live(), [at(6, "six")])
+  let (_, also_old) = calling.loaded(waiting, 2)
   assert(also_old == Stale)
 
-  let (_, load) = remote.loaded(behind, 5)
+  let (_, load) = calling.loaded(behind, 5)
   assert(load == Fresh(["six", "seven"]))
 }

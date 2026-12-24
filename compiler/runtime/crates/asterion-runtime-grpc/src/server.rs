@@ -1,6 +1,7 @@
 //! Servers: listening, the connections of clients, and the calls that come on them.
 
 use std::collections::BTreeMap;
+use std::future;
 use std::pin::pin;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
@@ -10,8 +11,8 @@ use asterion_runtime_io::handles::{self, Handle};
 use asterion_runtime_io::race::{self, Stopper};
 use asterion_runtime_io::{addresses, reactor};
 use bytes::Bytes;
-use h2::RecvStream;
 use h2::server::{self, SendResponse};
+use h2::{Reason, RecvStream};
 use http::{HeaderMap, HeaderValue, Method, Request, Response, StatusCode};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::{Mutex as Lock, Semaphore, mpsc, watch};
@@ -19,15 +20,13 @@ use tokio::task::JoinHandle;
 use tokio::time::{self, Instant};
 
 use crate::alive::{self, Busy, Open, Over};
-use crate::calls::{self, Around, Call, Coming, Side};
-use crate::frames::Reader;
-use crate::sending::{self, Answer, Body, Part, State};
+use crate::calls::coming::{self, Reader};
+use crate::calls::sending::{self, Answer, Body, Part, State};
+use crate::calls::{Around, Call};
+use crate::ending::{self, Ending};
 use crate::shapes::{Arrived, Settings};
 use crate::status::{self, Status};
 use crate::times;
-
-/// How many calls a client can have open at once on a connection. It waits with more.
-const CALLS_OF_CONNECTION: u32 = 100;
 
 /// How many bytes of a call, and of all calls of a connection, may come before the program takes
 /// them.
@@ -47,6 +46,8 @@ const AFTER_A_REFUSAL: Duration = Duration::from_millis(50);
 pub(crate) struct Server {
     queue: Lock<mpsc::UnboundedReceiver<Came>>,
     stopped: Stopper,
+    /// Its end when the program is asked to stop.
+    ending: Arc<Ending>,
     /// The task that takes connections and owns the socket that listens.
     taking: Mutex<Option<JoinHandle<Option<()>>>>,
 }
@@ -59,7 +60,9 @@ pub(crate) struct Came {
 
 /// What the connections of a server share.
 struct Shared {
-    most: usize,
+    most_bytes: usize,
+    /// How many calls a client can have open at once on a connection. It waits with more.
+    most_calls: u32,
     calls: Arc<Semaphore>,
     queue: mpsc::UnboundedSender<Came>,
 }
@@ -75,15 +78,20 @@ pub(crate) fn begin(listener: TcpListener, settings: Settings) -> (u64, String) 
     let server = Arc::new(Server {
         queue: Lock::new(queue),
         stopped: Stopper::new(),
+        ending: ending::of_server(),
         taking: Mutex::new(None),
     });
     let shared = Shared {
-        most: settings.most,
-        calls: Arc::new(Semaphore::new(places(settings.calls))),
+        most_bytes: settings.most_bytes,
+        most_calls: u32::try_from(settings.most_calls)
+            .unwrap_or(u32::MAX)
+            .max(1),
+        calls: Arc::new(Semaphore::new(places(settings.most))),
         queue: sender,
     };
     let taking = take(listener, settings, Arc::new(shared), Arc::clone(&server));
-    let taking = reactor::tokio().spawn(race::unless(taking, server.stopped.stopped()));
+    let end = race::either(server.stopped.stopped(), server.ending.asked.stopped());
+    let taking = reactor::tokio().spawn(race::unless(taking, end));
     *server.taking.lock().unwrap_or_else(PoisonError::into_inner) = Some(taking);
     let number = handles::number(Handle::GrpcServer);
     let mut open = OPEN.lock().unwrap_or_else(PoisonError::into_inner);
@@ -111,6 +119,7 @@ pub(crate) fn stop(number: u64) -> Option<Stopping> {
         .unwrap_or_else(PoisonError::into_inner)
         .remove(&number)?;
     removed.stopped.stop();
+    ending::forget(&removed.ending);
     let mut taking = removed
         .taking
         .lock()
@@ -119,16 +128,22 @@ pub(crate) fn stop(number: u64) -> Option<Stopping> {
 }
 
 impl Server {
-    /// The next call, or `None` when the server was stopped.
+    /// The next call, or `None` when the server was stopped. When the system asks the program to stop,
+    /// no more calls come, and this waits until the program is stopped as well.
     pub(crate) async fn next(&self) -> Option<Came> {
-        let taking = async { self.queue.lock().await.recv().await };
+        let taking = async {
+            match self.queue.lock().await.recv().await {
+                Some(came) => Some(came),
+                None => future::pending().await,
+            }
+        };
         race::unless(taking, self.stopped.stopped()).await.flatten()
     }
 }
 
 /// Takes the connections of a listener, each into a task of Tokio.
 async fn take(listener: TcpListener, settings: Settings, shared: Arc<Shared>, server: Arc<Server>) {
-    let places = Arc::new(Semaphore::new(places(settings.connections)));
+    let places = Arc::new(Semaphore::new(places(settings.most)));
     loop {
         let Ok(place) = Arc::clone(&places).acquire_owned().await else {
             return;
@@ -139,6 +154,8 @@ async fn take(listener: TcpListener, settings: Settings, shared: Arc<Shared>, se
         };
         let keys = settings.keys.clone();
         let shared = Arc::clone(&shared);
+        let ending = Arc::clone(&server.ending);
+        let open = ending::opened(&ending);
         let connection = async move {
             let from = addresses::text(peer);
             let (stream, client) = match keys {
@@ -148,12 +165,12 @@ async fn take(listener: TcpListener, settings: Settings, shared: Arc<Shared>, se
                 },
                 None => (plain(stream), None),
             };
-            serve(stream, &from, client.as_deref(), &shared).await;
+            serve(stream, (&from, client.as_deref()), &shared, &ending).await;
         };
         let stopped = server.stopped.stopped();
         drop(reactor::tokio().spawn(async move {
             race::unless(connection, stopped).await;
-            drop(place);
+            drop((place, open));
         }));
     }
 }
@@ -164,33 +181,48 @@ fn plain(stream: TcpStream) -> Connection {
 }
 
 /// Takes the calls of a connection until one of the sides ends it.
-async fn serve(stream: Connection, from: &str, client: Option<&str>, shared: &Shared) {
+async fn serve(stream: Connection, peer: (&str, Option<&str>), shared: &Shared, ending: &Ending) {
     let mut builder = server::Builder::new();
     builder
-        .max_concurrent_streams(CALLS_OF_CONNECTION)
+        .max_concurrent_streams(shared.most_calls)
         .initial_window_size(WINDOW)
         .initial_connection_window_size(CONNECTION_WINDOW)
+        .data_frame_budget(coming::budget(CONNECTION_WINDOW))
         .max_header_list_size(HEADERS);
-    let Ok(Ok(mut connection)) = time::timeout(PATIENCE, builder.handshake(stream)).await else {
+    let greeting = time::timeout(PATIENCE, builder.handshake(stream));
+    let greeting = race::unless(greeting, ending.asked.stopped()).await;
+    let Some(Ok(Ok(mut connection))) = greeting else {
         return;
     };
     let open = Open::default();
-    let mut over = Over::Gone;
+    let mut over = Over::Unused;
     {
         let pings = connection.ping_pong();
-        let ending = async {
-            over = alive::over(pings, &open).await;
+        let end = async {
+            let alive = alive::over(pings, &open, alive::OF_A_SERVER);
+            if let Some(why) = race::unless(alive, ending.asked.stopped()).await {
+                over = why;
+            }
         };
-        let mut calls = pin!(calls_of(&mut connection, &open, (from, client), shared));
-        if race::unless(calls.as_mut(), ending).await.is_some() {
+        let mut calls = pin!(calls_of(&mut connection, &open, peer, shared));
+        if race::unless(calls.as_mut(), end).await.is_some() {
             return;
         }
     }
     if over == Over::Unused {
-        // The client hears that it should not begin more calls, and closes the connection.
+        // The client hears that it should not begin more calls, and the connection ends with those
+        // that run. A client that is gone does not hear it.
         connection.graceful_shutdown();
-        let calls = calls_of(&mut connection, &open, (from, client), shared);
-        drop(time::timeout(PATIENCE, calls).await);
+        let without_calls = async {
+            loop {
+                time::sleep(PATIENCE).await;
+                if open.count() == 0 {
+                    return;
+                }
+            }
+        };
+        let calls = calls_of(&mut connection, &open, peer, shared);
+        race::unless(calls, without_calls).await;
     }
 }
 
@@ -214,12 +246,17 @@ fn arrived(
 ) {
     let (busy, shared) = around;
     let (parts, body) = request.into_parts();
-    if parts.method != Method::POST || !calls::is_grpc(&parts.headers) {
+    if parts.method != Method::POST || !coming::is_grpc(&parts.headers) {
         let mut response = Response::new(());
         *response.status_mut() = StatusCode::UNSUPPORTED_MEDIA_TYPE;
         drop(answer.send_response(response, true));
         return;
     }
+    let Ok(place) = Arc::clone(&shared.calls).try_acquire_owned() else {
+        // This says that nothing of the call was done, so a client can make it again by itself.
+        answer.send_reset(Reason::REFUSED_STREAM);
+        return;
+    };
     let (sender, receiver) = mpsc::channel(1);
     let telling = Arc::new(watch::Sender::new(State::Open));
     let is_small = accepts_gzip(&parts.headers);
@@ -230,15 +267,9 @@ fn arrived(
     });
     let sending = sending::run(body_of_answer, receiver, Arc::clone(&telling));
     drop(reactor::tokio().spawn(sending));
-    let place = Arc::clone(&shared.calls).try_acquire_owned();
     let limit = parts.headers.get(times::HEADER);
     let limit = limit.map(|limit| limit.to_str().ok().and_then(times::read));
-    let refusal = if place.is_err() {
-        Some(Status::new(
-            status::UNAVAILABLE,
-            "the server has too many calls",
-        ))
-    } else if limit == Some(None) {
+    let refusal = if limit == Some(None) {
         let text = "the header `grpc-timeout` cannot be read";
         Some(Status::new(status::INVALID_ARGUMENT, text))
     } else {
@@ -254,10 +285,8 @@ fn arrived(
         telling,
         deadline: limit.and_then(|limit| Instant::now().checked_add(limit)),
         busy,
-        place: place.ok(),
+        place: Some(place),
     };
-    let reader = Box::new(Reader::new(body, shared.most));
-    let coming = Coming::Messages(reader, HeaderMap::new(), Side::Request);
     let came = Came {
         arrived: Arrived {
             path: parts.uri.path().to_owned(),
@@ -267,7 +296,7 @@ fn arrived(
             client: peer.1.map(str::to_owned),
             is_small,
         },
-        call: Call::new(coming, sender, around),
+        call: Call::new(Reader::of_request(body, shared.most_bytes), sender, around),
     };
     drop(shared.queue.send(came));
 }

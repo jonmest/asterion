@@ -3,12 +3,13 @@
 import std/async with Async
 import std/crypto/passwords
 import std/http with Http, HttpParts, Request, Response
+import std/net/remote with Caller, Feed, Versioned
+import std/net/remote/calling
 import std/random with Random
-import std/remote with Caller, Feed, Versioned
 import std/session with Session, SignedIn
 import std/time with Clock
 
-import board_api with AccountProblem, Board
+import board_api with AccountProblem, Board, api
 import elsewhere with Provider
 import store with Account, Store
 
@@ -16,7 +17,7 @@ import store with Account, Store
 fn signed_in() -> SignedIn[Unit] does Session[Unit], Caller {
   match Session.current() {
     Some(found) => found
-    None => Caller.deny("Sign in first.")
+    None => Caller.sign_in()
   }
 }
 
@@ -106,5 +107,5 @@ pub fn answer(
 ) -> Option[Response]
   does (Store, Clock, Random, Session[Unit], Provider, Http, HttpParts, Async, Fail[String])
 {
-  Board.receive(request, serving)?
+  calling.answer_in_parts(api(), request, fn(call) serving { Board.serve(call) }?)?
 }

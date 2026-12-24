@@ -18,7 +18,7 @@ const RESULT_ADVICE: &str = "an operation that can fail is written `-> T does Fa
 
 // [PRG-24]
 const STREAM_ADVICE: &str = "an operation that gives values over time has the result `Feed[T]` of \
-                             `std/remote`, because its two sides read them with different effects: \
+                             `std/net/remote`, because its two sides read them with different effects: \
                              the service makes one with `Feed.new(stream)`";
 
 /// What to add to the report for one type.

@@ -77,6 +77,19 @@ std/INT.to_hex !> std/core.to_base   # `number.to_base(16)`
 std/INT.parse_hex !> std/core.parse_base   # `i32.parse_base(text, 16)`
 std/INT.round_to_f32 -> std/core.to_f32
 std/INT.round_to_f64 -> std/core.to_f64
+std/remote.Caller.header !> std/net/remote.Caller.request   # `Caller.request().header(name)`
+std/remote.{Api CallProblem Problem Caller Versioned Feed} -> std/net/remote.*
+std/remote.{Answer Call Event Heard Sent reply reply_failing reply_feed value outcome feed Live Load live changed loaded is_current request unavailable call_of request_id operation_of read send waiting_time send_within follow exchange listen answer} -> std/net/remote/calling.*
+std/remote.Feed.{new values} -> std/net/remote.Feed.*
+std/remote.cookie !> std/net/remote.Caller.request   # `Caller.request().cookie(name)`
+std/remote.route -> std/net/remote.route
+std/remote.route_in_parts -> std/net/remote.route
+std/remote.answer_within !> std/net/remote/calling.answer   # `most_bytes:` at the end; a server has `Notes.route(serving, most_bytes: ..)`
+std/remote.answer_from !> std/net/remote/calling.answer   # `origins:` at the end; a server has `Notes.route(serving, origins: ..)`
+std/remote.answer_within_from !> std/net/remote/calling.answer   # `origins:` and `most_bytes:` at the end; a server has `Notes.route(serving, ..)`
+std/remote.answer_in_parts !> std/net/remote.route   # a route of `http.serve`; `origins:` and `most_bytes:`
+std/remote.answer_in_parts_from !> std/net/remote.route   # a route of `http.serve`; `origins:` and `most_bytes:`
+std/remote.api_service -> std/net/remote.answered
 std/clock.Clock.elapsed_nanos !> std/time.Clock.elapsed   # gives a Duration
 std/env.Env.zone -> std/time.Clock.zone
 std/clock.TimeProblem.NotATime -> std/time.TimeProblem.NotRead

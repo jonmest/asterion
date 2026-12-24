@@ -715,7 +715,7 @@ pub type Load[T] =
 pub type Streams[C, R] = fn(
   kept fn() -> remote.Feed[C] does R,
   kept fn(Heard[C]) -> Heard[C],
-) -> (Request, fn(remote.Event) -> Heard[C])
+) -> (Request, fn(calling.Event) -> Heard[C])
 ```
 
 ```ml
@@ -731,7 +731,8 @@ fn changes[C, R](
 /// loaded value has already is not applied twice, and one that comes before the value waits for it.
 ///
 /// ```ml
-/// import std/remote with Api, Feed, Versioned
+/// import std/net/remote with Api, Feed, Versioned
+/// import std/net/remote/calling
 /// import std/web/page with View, changes, each, li, live, show, text, ul
 ///
 /// type Change = | Added(String) deriving (Codec)
@@ -959,7 +960,7 @@ fn read[T: Decode](draft: Draft[T]) -> Option[T] does Action
 ///
 /// ```ml
 /// import std/web/page with Draft, Run, View, ask, draft, field, form, submit
-/// import std/remote with Api
+/// import std/net/remote with Api
 ///
 /// type Name = { name: String } deriving (Codec, Debug, Eq)
 ///
@@ -986,8 +987,8 @@ fn send[T: Decode, R, X: Display](
   call: fn(T) -> Result[R, Problem[X]] does Action,
 ) -> Option[R] does Action
 
-/// Shows why a call with the record failed: beside the field, if the service refused one, and
-/// otherwise below the form.
+/// Shows why a call with the record failed: beside each field that the service refused, and the rest
+/// below the form.
 fn refuse[T, X: Display](draft: Draft[T], problem: Problem[X]) -> Unit does Action
 
 /// Makes the fields what they were at first, and takes all reasons away.
@@ -1114,8 +1115,9 @@ Works only in native programs.
 /// id `app`, which is empty in the file.
 ///
 /// `answer` answers the calls that the page needs to begin, in this process: for an API, it is
-/// `fn(request) Notes.receive(request, serving)`. Each has the cookies of whoever asked for the page,
-/// so it shows what that person may see. A call that gets `None` is left for the script.
+/// `fn(request) calling.answer(api(), request, fn(call) serving { Notes.serve(call) })` with
+/// `std/net/remote/calling`. Each has the cookies of whoever asked for the page, so it shows what that
+/// person may see. A call that gets `None` is left for the script.
 ///
 /// The status is 404 for an address that a page says `not_found` for, and for one that no page has,
 /// if the app has a page `*` for those.

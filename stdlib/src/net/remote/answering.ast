@@ -1,0 +1,292 @@
+/// The side that answers: the call in a request, and the response to it.
+
+import std/encoding with Decode, DecodeError, Mistake, Value
+import std/encoding/json
+import std/http with HasHeaders, Request, Response
+import std/net/remote/answer as answers with Answer
+import std/net/remote/api with Api, CallProblem
+import std/net/remote/caller with Call, Caller
+import std/net/remote/feed with Feed
+import std/net/remote/inner/names with pascal, snake
+
+/// How many bytes the body of a call may have: 1 MiB.
+pub(pkg) let longest_body: usize = 1048576
+
+fn json_response(status: u16, value: Value) -> Response {
+  http.with_header(
+    http.response(status, json.encode(value)),
+    "content-type",
+    "application/json",
+  )
+}
+
+pub(pkg) fn problem(status: u16, text: String) -> Response {
+  json_response(status, Value.Object([("problem", Value.Text(text))]))
+}
+
+/// The answer of a service of `api` to `request` when its own call of another service did not
+/// work, as when `at` failed with `cause`: status 503, and `{"problem": "<text>"}`, which `read`
+/// gives to its caller as `Refused { status: 503, message }`, with the headers that every answer
+/// of the service has. So one service that cannot be reached costs one request, and the service
+/// goes on.
+pub(pkg) fn unavailable(api: Api, request: Request, cause: CallProblem) -> Response {
+  finished(api, request, problem(503, cause.display()))
+}
+
+/// The answer 400 for arguments that cannot be read. When only functions that check opaque types
+/// refused values, the answer also has the place and the reason of each as data, in `invalid`.
+fn unreadable_arguments(error: DecodeError) -> Response {
+  let mut fields = [("problem", Value.Text("${error}"))]
+  if error.mistakes.all(fn(mistake) mistake.by_check) {
+    fields = fields.push(("invalid", Value.List(error.mistakes.map(refused_value))))
+  }
+  json_response(400, Value.Object(fields))
+}
+
+fn refused_value(mistake: Mistake) -> Value {
+  Value.Object([
+    ("at", mistake.path.encode()),
+    ("reason", Value.Text(mistake.problem)),
+  ])
+}
+
+/// Whether a browser sent `request`, so that its content type is checked.
+fn from_browser(request: Request) -> Bool {
+  http.header(request, "sec-fetch-site").is_some() || http.header(request, "origin").is_some()
+}
+
+/// The call of `operation` that `request` asks for, or the response that refuses it. The version is
+/// checked first, so that an older caller that sends `GET` for an operation that no longer only reads
+/// gets 409 and loads the page again.
+fn call_or_refusal[C: Decode + Call](
+  api: Api,
+  origins: Array[String],
+  request: Request,
+  operation: String,
+  most_bytes: usize,
+) -> C does Fail[Response] {
+  match http.header(request, "api-version") {
+    Some(version) if version != api.version => {
+      let text = "the caller has version ${version} of the API and the service ${api.version}"
+      Fail.raise(http.with_header(problem(409, text), "api-version", api.version))
+    }
+    _ => ()
+  }
+
+  let missing = fn() problem(404, "there is no operation `${operation}`")
+
+  // A name is in lower case with `_` between its words, so `Small` names no operation.
+  if snake(pascal(operation)) != operation { Fail.raise(missing()) }
+
+  let reads = C.reads(operation)
+  if !reads && http.is_from_another_site(request, origins) {
+    Fail.raise(problem(403, "a call that changes something cannot come from another site"))
+  }
+
+  if !request.body.is_empty()
+    && from_browser(request)
+    && http.media_type(request) != "application/json" {
+    Fail.raise(problem(415, "a call with a body is sent with content-type application/json"))
+  }
+
+  if request.body.len() > most_bytes {
+    Fail.raise(problem(413, "the body is larger than ${most_bytes} bytes"))
+  }
+
+  let named = fn(arguments: Array[(String, Value)]) {
+    Value.Object([("type", Value.Text(pascal(operation)))].concat(arguments))
+  }
+
+  let arguments = match request.method {
+    Post => body_arguments(request)?
+    Get if reads => query_arguments(request)?
+
+    _ => {
+      // Another method for an operation that does not exist is still 404.
+      let only_named: Result[C, DecodeError] = C.decode(named([]))
+      match only_named {
+        Err(error) if is_about_the_operation(error) => Fail.raise(missing())
+        Ok(_) | Err(_) => ()
+      }
+
+      Fail.raise(if reads {
+        wrong_method("GET or POST", "GET, POST")
+      } else {
+        wrong_method("POST", "POST")
+      })
+    }
+  }
+
+  let decoded: Result[C, DecodeError] = C.decode(named(arguments))
+  match decoded {
+    Ok(call) => call
+    Err(error) if is_about_the_operation(error) => Fail.raise(missing())
+    Err(error) => Fail.raise(unreadable_arguments(error))
+  }
+}
+
+/// Whether the service has no operation with the name of the call.
+fn is_about_the_operation(error: DecodeError) -> Bool {
+  error.mistakes.any(fn(mistake) mistake.path == ["type"])
+}
+
+/// The answer 405 for a method that the operation is not sent with.
+fn wrong_method(methods: String, allow: String) -> Response {
+  http.with_header(problem(405, "a call is sent with ${methods}"), "allow", allow)
+}
+
+/// The arguments in the body of a call with `POST`: a JSON object, or nothing for none. A body
+/// larger than the limit is refused before it is decoded.
+fn body_arguments(request: Request) -> Array[(String, Value)] does Fail[Response] {
+  let text = match String.from_bytes(request.body) {
+    Some(text) => if text.trim().is_empty() { "{}" } else { text }
+    None => Fail.raise(problem(400, "the body is not text in UTF-8"))
+  }
+  match json.parse(text) {
+    Ok(Object(fields)) => fields
+    Ok(_) => Fail.raise(problem(400, "the arguments are not a JSON object"))
+    Err(error) => Fail.raise(problem(400, error.display()))
+  }
+}
+
+/// The arguments in the query of a call with `GET`: each name with the JSON of its value, with `%`
+/// codes, and `+` for a space.
+fn query_arguments(request: Request) -> Array[(String, Value)] does Fail[Response] {
+  let Some((_, query)) = request.url.split_once("?") else { return [] }
+  let mut arguments: Array[(String, Value)] = []
+
+  for (name, value) in http.decode_query(query) {
+    match json.parse(value) {
+      Ok(json) => arguments = arguments.push((name, json))
+      Err(_) => {
+        let text = "the argument `${name}` in the query is not JSON; a text is in quotes, as in `${name}=%22tea%22`"
+        Fail.raise(problem(400, text))
+      }
+    }
+  }
+
+  arguments
+}
+
+/// The call that `request` asks for, if it is a call of `api` that the service would accept.
+pub(pkg) fn call_of[C: Decode + Call](api: Api, request: Request) -> Option[C] {
+  operation_of(api, request).and_then(fn(operation) {
+    let call: Result[C, Response] = call_or_refusal(api, [], request, operation, longest_body)
+    call.ok()
+  })
+}
+
+/// How the service answers a call: with one whole response, or with the values of a stream.
+pub(pkg) type Reply =
+  | Whole(Response)
+  | Events(Feed[Value])
+
+/// The reply to `request` if its path is one of `api`: reads the call, and gives it to `serve` with
+/// `Caller` handled for this request. A call of an operation that gives a feed gets 501 if nobody sends
+/// its values, before `serve` runs.
+pub(pkg) fn respond[C: Decode + Call, E](
+  api: Api,
+  request: Request,
+  serve: fn(C) -> Answer does (Caller, E),
+  origins: Array[String],
+  most_bytes: usize,
+  sends_feeds: Bool,
+) -> Option[Reply] does E {
+  let Some(operation) = operation_of(api, request) else { return None }
+  Some(match call_or_refusal(api, origins, request, operation, most_bytes) {
+    Err(refused) => Whole(finished(api, request, refused))
+    Ok(call) if call.gives_stream() && !sends_feeds => {
+      let refused = problem(501, "the values of a feed are sent by `remote.route`")
+      Whole(finished(api, request, refused))
+    }
+    Ok(call) => served(api, request, call, serve)
+  })
+}
+
+/// The reply of `serve` to `call`, with `Caller` handled for `request`.
+fn served[C, E](
+  api: Api,
+  request: Request,
+  call: C,
+  serve: fn(C) -> Answer does (Caller, E),
+) -> Reply does E {
+  let reply = handle {
+    match serve(call) {
+      Value(json) => Whole(json_response(200, json))
+      Refusal(json) => Whole(json_response(422, json))
+      Values(stream) => Events(stream)
+    }
+  } {
+    Caller.request() => resume(request)
+    Caller.sign_in() => Whole(problem(401, "nobody is signed in"))
+    Caller.deny(reason) => Whole(problem(403, reason))
+  }
+
+  match reply {
+    Whole(response) => Whole(finished(api, request, response))
+    Events(stream) => Events(stream)
+  }
+}
+
+/// `response` with the header `api-version`, which every answer of a service has.
+fn versioned(api: Api, response: Response) -> Response {
+  http.with_header(response, "api-version", api.version)
+}
+
+/// The answer to `request` with the header `api-version`, the `request-id` of the request if it
+/// has one that `request_id` accepts, and for a call with `GET`, `cache-control: no-store`, so
+/// that no copy of the answer is kept on the way.
+pub(pkg) fn finished(api: Api, request: Request, response: Response) -> Response {
+  let response = versioned(api, response)
+  let response = match request_id(request) {
+    Some(id) => http.with_header(response, "request-id", id)
+    None => response
+  }
+  if request.method == Get {
+    http.with_header(response, "cache-control", "no-store")
+  } else {
+    response
+  }
+}
+
+/// The header `request-id` of a request or a response, which a page sends with each call so that a
+/// problem that a person reports can be found in the log of the service. `None` without one, or
+/// for one that has more than 64 characters or others than letters of English, digits, `-`, and
+/// `_`, so that it can be written into a log as it is.
+pub(pkg) fn request_id[T: HasHeaders](message: T) -> Option[String] {
+  let Some(id) = http.header(message, "request-id") else { return None }
+  let is_plain = fn(character: Char) {
+    character.is_ascii_letter() || character.is_digit() || character == '-' || character == '_'
+  }
+  if id.is_empty() || id.chars().len() > 64 || !id.chars().all(is_plain) {
+    return None
+  }
+  Some(id)
+}
+
+/// The name of the operation that `request` calls, if its path is one of `api`, whether or not the
+/// service has such an operation, so that the log of a service names each call without reading
+/// paths. Its status says whether the service took the call.
+pub(pkg) fn operation_of(api: Api, request: Request) -> Option[String] {
+  match http.path(request).strip_prefix("${api.path}/") {
+    Some(operation) if !operation.is_empty() && !operation.contains("/") => Some(operation)
+    _ => None
+  }
+}
+
+/// Answers `request` if its path is one of `api`: reads the call, gives it to `serve` with `Caller`
+/// handled for this request, and writes what it gave. `None` for another path. A call of an operation
+/// that gives a `Feed` gets 501 before `serve` runs, because its values are sent by `route`.
+pub(pkg) fn answer[C: Decode + Call, E](
+  api: Api,
+  request: Request,
+  serve: fn(C) -> Answer does (Caller, E),
+  origins: Array[String] = [],
+  most_bytes: usize = 1048576,
+) -> Option[Response] does E {
+  match respond(api, request, serve, origins, most_bytes, sends_feeds: false) {
+    Some(Whole(response)) => Some(response)
+    // `respond` does not run such a call.
+    Some(Events(_)) | None => None
+  }
+}

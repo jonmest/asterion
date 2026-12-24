@@ -196,7 +196,7 @@ fn a_dependency_has_every_target_of_the_module_that_imports_it() {
 // [PKG-03], [PRG-20]
 #[test]
 fn an_api_with_derived_calls_works_everywhere() {
-    let api = "import std/remote with Api\n\n\
+    let api = "import std/net/remote with Api\n\n\
                pub effect Notes {\n  fn count() -> i32\n} deriving (Remote)\n\n\
                pub fn api() -> Api { Api { path: \"/api/notes\", version: \"1\" } }\n";
     let found = problems(package(&[Native, Browser], &[], &[("lib", api)]));
@@ -221,7 +221,20 @@ fn a_module_of_the_library_that_needs_a_target_is_in_the_table() {
             "{row:?}"
         );
     }
+    // A module of a folder that only its index passes on is there wherever the index is.
+    let is_index = |folder: &&str| {
+        let mut found = modules.iter().filter(|(module, _)| module == folder);
+        found.any(|(_, text)| text.contains("\npub import "))
+    };
+    let index_of = |module: &str| {
+        let mut folders = module
+            .match_indices('/')
+            .rev()
+            .filter_map(|(end, _)| module.get(..end));
+        folders.find(is_index).unwrap_or(module).to_owned()
+    };
     for (module, text) in &modules {
+        let module = &index_of(module);
         let imports = text.lines().filter_map(|line| line.strip_prefix("import "));
         for import in imports.filter_map(|line| line.split_whitespace().next()) {
             let needed = target(import, None);

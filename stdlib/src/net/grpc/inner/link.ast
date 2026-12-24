@@ -1,0 +1,212 @@
+/// The messages of a call of gRPC that is open, on either side.
+
+import std/async with Async
+import std/core/stream with Stream
+import std/encoding/compress
+import std/encoding/proto with ProtoMessage
+import std/http with Header
+import std/net/grpc/status as statuses with Status
+
+extern "intrinsic" {
+  fn grpc_receive(link: local Link) -> Came does Async
+  fn grpc_send(link: local Link, bytes: Array[u8], is_small: Bool) -> Bool does Async
+  fn grpc_start(link: local Link, headers: Array[Header]) -> Bool does Async
+
+  fn grpc_end(
+    link: local Link,
+    code: u32,
+    message: String,
+    trailers: Array[Header],
+  ) -> Bool does Async
+
+  fn grpc_done(link: local Link) -> Bool does Async
+  fn grpc_head(link: local Link) -> Array[Header] does Async
+  fn grpc_stop(link: local Link) -> Unit does ()
+  fn grpc_trail(link: local Link, trailers: Array[Header]) -> Unit does ()
+
+  /// Runs what answers a call, and says whether it ended without a panic, which ends only this call.
+  /// When the client leaves, the code is cancelled.
+  fn grpc_call_handler[E](
+    link: local Link,
+    method: String,
+    code: fn() -> Unit does E,
+  ) -> Bool does E
+}
+
+/// What the runtime library has of something that is open. When the last reference to it goes, that
+/// is closed.
+type Held = { number: i32 }
+
+/// A call that is open, on either side.
+pub(pkg) opaque type Link = { number: i32, held: Held }
+
+/// What comes on a call.
+type Came =
+  | Part { bytes: Array[u8], is_small: Bool }
+  | End {
+    code: u32,
+    message: String,
+    trailers: Array[Header],
+    repeatable: Bool,
+  }
+
+/// From how many bytes on a message is made smaller.
+let worth_it: usize = 1024
+
+/// Sends a message. False if the other side takes no more.
+pub(pkg) fn send[T: ProtoMessage](link: local Link, message: T, is_small: Bool) -> Bool does Async {
+  let bytes = proto.encode(message)
+  if is_small && bytes.len() >= worth_it {
+    grpc_send(link, compress.pack(Gzip, bytes, level: Fast), true)
+  } else {
+    grpc_send(link, bytes, false)
+  }
+}
+
+/// The message in the bytes that came.
+fn read[T: ProtoMessage](
+  bytes: Array[u8],
+  is_small: Bool,
+  most_bytes: usize,
+) -> T does Fail[Status] {
+  let unreadable = fn(reason: String) Status.new(Internal, "a message cannot be read: ${reason}")
+  let whole = if is_small {
+    compress.unpack(Gzip, bytes, most_bytes: most_bytes).map_err(fn(error) match error {
+      TooLarge { .. } =>
+        Status.new(ResourceExhausted, "a message has more than ${most_bytes} bytes")
+      _ => unreadable("${error}")
+    })?
+  } else {
+    bytes
+  }
+
+  proto.decode(whole).map_err(fn(error) unreadable("${error}"))?
+}
+
+// The type of what an intrinsic of this kind gives is that of the function around it.
+fn came(link: local Link) -> Came does Async { grpc_receive(link) }
+
+fn head(link: local Link) -> Array[Header] does Async {
+  grpc_head(link)
+}
+
+/// The next message on a call, or `None` at an end without a failure.
+fn receive[T: ProtoMessage](
+  link: local Link,
+  most_bytes: usize,
+) -> Option[T] does Async, Fail[Status] {
+  match came(link) {
+    Part { bytes, is_small } => Some(read(bytes, is_small, most_bytes)?)
+    End { code: 0, .. } => None
+    End { code, message, trailers, repeatable } =>
+      Fail.raise({ statuses.received(code, message, trailers) with repeatable: repeatable })
+  }
+}
+
+/// The only message of a request.
+pub(pkg) fn only[T: ProtoMessage](
+  link: local Link,
+  most_bytes: usize,
+) -> T does Async, Fail[Status] {
+  let first: Option[T] = receive(link, most_bytes)?
+  let Some(message) = first else {
+    Fail.raise(Status.new(Unimplemented, "the message is missing"))
+  }
+  let second: Option[T] = receive(link, most_bytes)?
+  if second.is_some() {
+    Fail.raise(Status.new(Unimplemented, "there is more than one message"))
+  }
+  message
+}
+
+/// The messages of an answer. When nobody wants more of them, the call is broken off.
+pub(pkg) fn answers[T: ProtoMessage](
+  link: Link,
+  most_bytes: usize,
+) -> Stream[T, (Async, Fail[Status])] {
+  Stream.unfold((), fn(_) message_of(link, most_bytes)?, fn(_) stop(link))
+}
+
+/// The messages of a request. The call goes on after them, because its answer comes.
+pub(pkg) fn requests[T: ProtoMessage](
+  link: Link,
+  most_bytes: usize,
+) -> Stream[T, (Async, Fail[Status])] {
+  Stream.unfold((), fn(_) message_of(link, most_bytes)?, fn(_) ())
+}
+
+/// The next message as a stream wants it, which has nothing to remember.
+fn message_of[T: ProtoMessage](
+  link: Link,
+  most_bytes: usize,
+) -> Option[(T, Unit)] does Async, Fail[Status] {
+  receive(link, most_bytes)?.map(fn(message) (message, ()))
+}
+
+/// What came for a call: the `answer`, and what the server said besides it, `headers` before it and
+/// `trailers` after it.
+pub(pkg) type Replied[A] = {
+  answer: A,
+  headers: Array[Header],
+  trailers: Array[Header],
+} deriving (Eq, Debug)
+
+/// The only message of an answer, with what is around it.
+pub(pkg) fn reply[A: ProtoMessage](
+  link: local Link,
+  most_bytes: usize,
+) -> Replied[A] does Async, Fail[Status] {
+  let first: Option[A] = receive(link, most_bytes)?
+  let headers = head(link)
+
+  let Some(answer) = first else {
+    Fail.raise(Status.new(Internal, "the server ended the call without an answer"))
+  }
+
+  match came(link) {
+    Part { .. } => Fail.raise(Status.new(Internal, "the server sent more than one answer"))
+    End { code: 0, trailers, .. } => Replied { answer, headers, trailers }
+    End { code, message, trailers, repeatable } =>
+      Fail.raise({ statuses.received(code, message, trailers) with repeatable: repeatable })
+  }
+}
+
+/// Says that no more messages of a request come.
+pub(pkg) fn finish(link: local Link) -> Unit does Async {
+  let _ = grpc_done(link)
+}
+
+/// Ends the use of a call. One that is not over is broken off, so that the other side stops.
+pub(pkg) fn stop(link: local Link) -> Unit { grpc_stop(link) }
+
+/// Sends the first headers of an answer.
+pub(pkg) fn start(link: local Link, headers: Array[Header]) -> Unit does Async {
+  let _ = grpc_start(link, headers)
+}
+
+/// Adds headers to the end of an answer.
+pub(pkg) fn trail(link: local Link, trailers: Array[Header]) -> Unit {
+  grpc_trail(link, trailers)
+}
+
+/// Ends an answer with its status, or as one that worked. Only the first end counts.
+pub(pkg) fn end(link: local Link, status: Option[Status]) -> Unit does Async {
+  let _ = match status {
+    None => grpc_end(link, 0, "", [])
+    Some(status) => grpc_end(
+      link,
+      statuses.number(status.code),
+      status.message,
+      statuses.sent(status),
+    )
+  }
+}
+
+/// Runs what answers a call until it ends, its client leaves, or it panics, which is `false`.
+pub(pkg) fn answer_alone[E](
+  link: local Link,
+  method: String,
+  code: fn() -> Unit does E,
+) -> Bool does E {
+  grpc_call_handler(link, method, code)
+}

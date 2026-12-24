@@ -2,7 +2,8 @@
 
 import std/core/decimal with Decimal
 import std/http with Http, Request
-import std/remote with Api
+import std/net/remote with Api
+import std/net/remote/calling
 import std/testing
 import std/time with Date
 import std/web/page with
@@ -77,7 +78,7 @@ fn app() -> Array[PageRoute] { [route("/", note_form)] }
 fn served[T, E](body: fn() -> T does (Http, E)) -> T does E {
   let mut count = 0
   let answer = fn(request: Request) {
-    remote.answer(api(), request, Notes.serve).unwrap_or(http.response(404, ""))
+    calling.answer(api(), request, Notes.serve).unwrap_or(http.response(404, ""))
   }
   handle http.answered(answer, body) {
     Notes.add(_) => {
@@ -87,9 +88,10 @@ fn served[T, E](body: fn() -> T does (Http, E)) -> T does E {
   }
 }
 
-/// A service that refuses the field at `at`, as one that was updated and checks more than the page.
-fn refusing[T, E](at: String, body: fn() -> T does (Http, E)) -> T does E {
-  let refusal = "{\"problem\":\"no\",\"invalid\":{\"at\":[${at}],\"reason\":\"no tea today\"}}"
+/// A service that refuses the values at `places`, as one that was updated and checks more than the page.
+fn refusing[T, E](places: Array[String], body: fn() -> T does (Http, E)) -> T does E {
+  let invalid = places.map(fn(at) "{\"at\":[${at}],\"reason\":\"no tea today\"}").join(",")
+  let refusal = "{\"problem\":\"no\",\"invalid\":[${invalid}]}"
   http.answered(
     fn(_) http.response(400, refusal).with_header("api-version", "1"),
     body,
@@ -223,12 +225,20 @@ test "a failure of the service stands below the form, and one of a field beside 
     assert(!filled(last).click("Clear").shows("No more notes fit."))
   }
 
-  let refused = refusing("\"note\",\"title\"") { filled(visit.open(app())).click("Add") }
+  let refused = refusing(["\"note\",\"title\""]) { filled(visit.open(app())).click("Add") }
   assert(refused.html().contains("<p class=\"problem\" id=\"a1\">no tea today</p>"))
   assert(refused.focused() == Some("Title"))
 
-  let whole = refusing("\"note\"") { filled(visit.open(app())).click("Add") }
+  let whole = refusing(["\"note\""]) { filled(visit.open(app())).click("Add") }
   assert(whole.html().contains("role=\"alert\">The service refused `note`: no tea today."))
+
+  // Each field shows its own reason, and what belongs to none is below the form.
+  let places = ["\"note\",\"title\"", "\"note\",\"stars\"", "\"note\",\"gone\""]
+  let several = refusing(places) { filled(visit.open(app())).click("Add") }
+  assert(several.html().split("id=\"a1\">no tea today</p>").len() == 2)
+  assert(several.html().split(">no tea today</p>").len() == 3)
+  assert(several.html().contains("The service refused `note.gone`: no tea today."))
+  assert(several.focused() == Some("Title"))
 }
 
 test "an empty text is nothing for a field that may be missing" {

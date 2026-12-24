@@ -18,7 +18,7 @@ quick:
     typos
     cargo xtask check
     python3 ../design/tools/spec_check/check.py
-    cargo run --quiet --package asterion-cli -- fmt --check ../design/examples ../examples ../tests ../stdlib/src
+    cargo run --quiet --package asterion-cli -- fmt --check ../design/examples ../examples ../packages ../tests ../stdlib/src
 
 # The client of Kafka is left out here and in `test`: it has `check-kafka`.
 lint:

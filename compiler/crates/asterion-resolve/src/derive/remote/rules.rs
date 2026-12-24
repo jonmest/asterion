@@ -301,7 +301,7 @@ pub(crate) fn mark_remote(
     }
 }
 
-/// `add_many` as `AddMany`, as `std/remote` reads the name of an operation in a request.
+/// `add_many` as `AddMany`, as `std/net/remote` reads the name of an operation in a request.
 fn upper_camel_case(name: &str) -> String {
     let mut written = String::new();
     for part in name.split('_') {

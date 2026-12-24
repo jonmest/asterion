@@ -254,6 +254,7 @@ programs/PRG_16_secrets_in_debug.ast
 programs/PRG_18_json_and_redirect.ast
 programs/PRG_20_a_page_and_its_service.ast
 programs/PRG_20_an_api_as_an_effect.ast
+programs/PRG_20_calls_at_once.ast
 programs/PRG_20_choices_and_maps_in_calls.ast
 programs/PRG_20_derived_and_written_calls_are_the_same.ast
 programs/PRG_20_derived_calls.ast
@@ -336,6 +337,7 @@ traits/TYP_36_evidence_of_required_traits.ast
 traits/TYP_36_required_traits.ast
 traits/TYP_36_types_that_required_traits_fix.ast
 traits/TYP_50_quoted_text.ast
+types/ARC_18_many_fields.ast
 types/TYP_01_integers.ast
 types/TYP_02_floating_point_types.ast
 types/TYP_03_characters.ast
@@ -440,6 +442,10 @@ programs/PRG_153_so_many_in_a_time.ast
 programs/PRG_154_a_cache_and_many_tasks.ast
 programs/PRG_154_values_in_memory.ast
 programs/PRG_155_values_with_an_end.ast
+programs/PRG_22_signing_in.ast
+programs/PRG_235_messages_as_json.ast
+programs/PRG_236_known_messages.ast
+programs/PRG_240_the_size_of_an_answer.ast
 types/TYP_23_order_of_booleans.ast
 types/TYP_26_choices_are_text.ast
 types/TYP_26_written_and_read_back.ast

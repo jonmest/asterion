@@ -1,6 +1,9 @@
 //! The turn of a handler whose clauses tasks share (EFF-33): while a clause has it, no other clause
-//! of the same `handle` runs. A clause gives it back when it calls `resume`, when it ends, and
-//! around code that can wait, so it never holds the turn while it waits.
+//! of the same `handle` runs. A clause gives it back when it calls `resume` and when it ends. While
+//! its task is put aside, whatever it waits for, others have the turn (`give_all`), and the task
+//! takes it again before its code goes on (`take_back`). So a clause never holds the turn while it
+//! waits, and what it calls never runs without it: a function that a clause calls may change the same
+//! variables as the clause, and no type says so.
 //!
 //! Only tasks of `main` take turns, because only they run at the same time. In a simulation and
 //! outside of tasks, one piece of code runs at a time anyway, as on JavaScript, so the turn costs
@@ -12,16 +15,18 @@
 //! the table of tasks.
 
 use std::collections::VecDeque;
+use std::iter;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use asterion_abi::{COUNT, Kind, MASK, SHAPE, Shape};
 use asterion_runtime_fibers::fibers::Results;
 use asterion_runtime_objects::{memory, objects};
 
+use super::super::cells::Cell;
 use super::super::scheduler::Place;
 use super::super::scopes::{self, Reason};
 use super::super::{
-    Clock, Id, Native, Running, World, answer, id_of, innermost, registry, suspend, with,
+    Clock, Id, Native, Running, World, answer, id_of, innermost, put_aside, registry, with,
 };
 
 /// The bit of the state that says that tasks wait for the turn.
@@ -31,7 +36,32 @@ const WAITERS: u64 = 1 << 63;
 pub(crate) struct Line {
     /// The object of the turn, which the clauses that wait keep alive.
     turn: u64,
-    waiting: VecDeque<Id>,
+    waiting: VecDeque<Waiter>,
+}
+
+/// A task that waits for a turn.
+#[derive(Clone, Copy)]
+struct Waiter {
+    /// The task whose clause gets the turn. It is another one than `task` if the clause opened a scope
+    /// whose body, on the same fiber, waited.
+    holder: Id,
+    /// The task that goes on with it.
+    task: Id,
+}
+
+/// The turn of a clause that a task is in.
+pub(crate) struct Held {
+    /// The object of the turn, which the clause keeps alive.
+    turn: u64,
+    /// Whether a clause around this one has the turn, which gives it back.
+    is_outer: bool,
+}
+
+/// A turn that was given back while a task waits.
+#[derive(Clone, Copy)]
+pub(crate) struct Given {
+    turn: u64,
+    holder: Id,
 }
 
 /// A new turn, for a `handle` whose clauses tasks may run at the same time (EFF-33).
@@ -58,33 +88,12 @@ pub extern "C" fn ast_turn_take(turn: u64) {
     let Some(running) = task_of_main() else {
         return;
     };
-    let state = state_of(turn);
-    let me = running.task;
-    if state
-        .compare_exchange(0, me, Ordering::Acquire, Ordering::Relaxed)
-        .is_ok()
-    {
-        return;
+    let is_outer = has(&running.cell, state_of(turn));
+    if !is_outer {
+        let holder = running.task;
+        take(&running, Given { turn, holder });
     }
-    let id = id_of(turn, Native::Turn);
-    if with(|world| {
-        let waits = join(state, me);
-        if waits {
-            let line = world.turns.entry(id).or_insert_with(|| Line {
-                turn,
-                waiting: VecDeque::new(),
-            });
-            line.waiting.push_back(me);
-            scopes::waits(me, Reason::Turn);
-        }
-        waits
-    }) {
-        // The task that gives the turn back hands it to this one. A cancel after that gives it its stop
-        // signal, but a clause does not stop here.
-        if suspend(&running).status != 0 {
-            running.cell.stops_later();
-        }
-    }
+    running.cell.hot().turns.push(Held { turn, is_outer });
 }
 
 /// A clause gives the turn of its `handle` back, if it has it.
@@ -92,17 +101,103 @@ pub extern "C" fn ast_turn_give(turn: u64) {
     let Some(running) = task_of_main() else {
         return;
     };
+    let held = {
+        let turns = &mut running.cell.hot().turns;
+        let place = turns.iter().rposition(|held| held.turn == turn);
+        place.map(|place| turns.remove(place))
+    };
+    if held.is_some_and(|held| !held.is_outer) {
+        let holder = running.task;
+        give(Given { turn, holder });
+    }
+}
+
+/// Gives back the turns of the clauses whose code runs on the fiber of a task that is about to be put
+/// aside, for others to have meanwhile.
+pub(crate) fn give_all(cell: &Cell) -> Vec<Given> {
+    let mut given = Vec::new();
+    for cell in on_one_fiber(cell) {
+        let hot = cell.hot();
+        let taken = hot.turns.iter().rev().filter(|held| !held.is_outer);
+        given.extend(taken.map(|held| Given {
+            turn: held.turn,
+            holder: cell.id,
+        }));
+    }
+    for turn in &given {
+        give(*turn);
+    }
+    given
+}
+
+/// Takes the turns again that `give_all` gave back, in the order in which the clauses took them.
+pub(crate) fn take_back(running: &Running, given: &[Given]) {
+    for turn in given.iter().rev() {
+        take(running, *turn);
+    }
+}
+
+/// Takes a turn for a clause on the fiber of the task that runs, which waits for it if need be.
+fn take(running: &Running, wanted: Given) {
+    let Given { turn, holder } = wanted;
     let state = state_of(turn);
-    let me = running.task;
     if state
-        .compare_exchange(me, 0, Ordering::Release, Ordering::Relaxed)
+        .compare_exchange(0, holder, Ordering::Acquire, Ordering::Relaxed)
         .is_ok()
-        || state.load(Ordering::Relaxed) != me | WAITERS
+    {
+        return;
+    }
+    // A value that a channel handed to the task is not for one that waits for a turn: a cancel would
+    // give it back to the channel.
+    let handed = running.cell.hot().handed.take();
+    let id = id_of(turn, Native::Turn);
+    let waits = with(|world| {
+        let waits = join(state, holder);
+        if waits {
+            let line = world.turns.entry(id).or_insert_with(|| Line {
+                turn,
+                waiting: VecDeque::new(),
+            });
+            let task = running.task;
+            line.waiting.push_back(Waiter { holder, task });
+            scopes::waits(task, Reason::Turn);
+        }
+        waits
+    });
+    if waits {
+        // The task that gives the turn back hands it to this one. The answer is a stop signal if the
+        // task was cancelled since then. It stops at its next operation of `Async` in any case, and
+        // not in the middle of a clause that did not begin to wait.
+        put_aside(running);
+    }
+    running.cell.hot().handed = handed;
+}
+
+/// Gives a turn back.
+fn give(given: Given) {
+    let Given { turn, holder } = given;
+    let state = state_of(turn);
+    if state
+        .compare_exchange(holder, 0, Ordering::Release, Ordering::Relaxed)
+        .is_ok()
+        || state.load(Ordering::Relaxed) != holder | WAITERS
     {
         return;
     }
     let id = id_of(turn, Native::Turn);
     with(|world| pass_on(world, id, state));
+}
+
+/// Whether a clause whose code runs on the fiber of the task has the turn.
+fn has(cell: &Cell, state: &AtomicU64) -> bool {
+    let holder = state.load(Ordering::Relaxed) & !WAITERS;
+    holder != 0 && on_one_fiber(cell).any(|cell| cell.id == holder)
+}
+
+/// The task, the one that opened its scope if it is the body of one on the same fiber, and so on
+/// outward.
+fn on_one_fiber(cell: &Cell) -> impl Iterator<Item = &Cell> {
+    iter::successors(Some(cell), |cell| cell.on_fiber_of())
 }
 
 /// Gives a turn to the first task that waits for it.
@@ -119,8 +214,8 @@ fn pass_on(world: &mut World, id: Id, state: &AtomicU64) {
         world.turns.remove(&id);
     }
     let waiters = if more { WAITERS } else { 0 };
-    state.store(next | waiters, Ordering::Release);
-    scopes::wake(world, next, answer(0), Results::Numbers, Place::Back);
+    state.store(next.holder | waiters, Ordering::Release);
+    scopes::wake(world, next.task, answer(0), Results::Numbers, Place::Back);
 }
 
 /// Gives the turns of a task that panicked to the tasks that wait for them, because its clauses
@@ -137,17 +232,14 @@ pub(crate) fn pass_all_on(world: &mut World, holder: Id) {
     }
 }
 
-/// Takes the turn for the task `me` if it is free or its task panicked, or notes that a task waits
-/// for it. Gives back whether `me` waits. Only runs while the table is locked, as does every change of the bit of
-/// waiters.
-fn join(state: &AtomicU64, me: Id) -> bool {
+/// Takes the turn for a clause of the task `holder` if it is free or its task panicked, or notes that a
+/// task waits for it. Gives back whether one has to. Only runs while the table is locked, as does every
+/// change of the bit of waiters.
+fn join(state: &AtomicU64, holder: Id) -> bool {
     let mut seen = state.load(Ordering::Acquire);
     loop {
-        if seen & !WAITERS == me {
-            return false;
-        }
         let (wanted, waits) = if seen == 0 || !scopes::is_alive(seen & !WAITERS) {
-            (me, false)
+            (holder, false)
         } else {
             (seen | WAITERS, true)
         };

@@ -111,6 +111,7 @@ dependencies = [
 name = "asterion-runtime-grpc"
 version = "0.1.0"
 dependencies = [
+ "asterion-runtime-fibers",
  "asterion-runtime-http",
  "asterion-runtime-io",
  "asterion-runtime-objects",
@@ -120,6 +121,7 @@ dependencies = [
  "bytes",
  "h2",
  "http",
+ "socket2",
  "tokio",
 ]
 

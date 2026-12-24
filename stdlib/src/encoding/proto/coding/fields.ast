@@ -1,0 +1,121 @@
+/// The fields in the bytes of a message, for those who look for one by its number.
+
+import std/encoding/proto/inner/wire with Field, Wire, form_of, tag
+
+/// The fields in the bytes of a message, which `from_fields` reads.
+pub(pkg) opaque type Fields = {
+  /// As they came.
+  all: Array[Field],
+  /// In the order of their numbers, and those with one number as they came.
+  in_order: Array[Field],
+  /// Those that the message does not have, as they came.
+  unknown: Array[Field],
+  /// How many messages are around this one.
+  depth: u32,
+}
+
+/// Fields in the order in which they came.
+pub(pkg) fn new(all: Array[Field], depth: u32) -> Fields {
+  // Nearly all programs write the fields in order.
+  let in_order = if is_in_order(all) {
+    all
+  } else {
+    all.sort_by(fn(field) field.number)
+  }
+  Fields { all, in_order, unknown: [], depth }
+}
+
+/// Fields of a message that has those which start with one of `tags`, the lowest first. A field whose
+/// value has another form than its number says is unknown, as in the libraries of others: the type of
+/// the field was another one in the `.proto` file of whoever sent it.
+pub(pkg) fn known(all: Array[Field], depth: u32, tags: local Array[u64]) -> Fields {
+  for field in all {
+    if !is_known(tags, field) {
+      let (known, unknown) = all.partition(fn(field) is_known(tags, field))
+      return { new(known, depth) with unknown: unknown }
+    }
+  }
+  new(all, depth)
+}
+
+fn is_known(tags: local Array[u64], field: local Field) -> Bool {
+  has_tag(tags, tag(field.number, form_of(field.value)))
+}
+
+fn has_tag(tags: local Array[u64], tag: u64) -> Bool {
+  let mut from: usize = 0
+  let mut to = tags.len()
+
+  while from < to {
+    let middle = (from + to) / 2
+    if tags[middle] == tag { return true }
+    if tags[middle] < tag { from = middle + 1 } else { to = middle }
+  }
+
+  false
+}
+
+fn is_in_order(fields: local Array[Field]) -> Bool {
+  let mut last: u32 = 0
+  for field in fields {
+    if field.number < last { return false }
+    last = field.number
+  }
+  true
+}
+
+pub(pkg) fn all(fields: Fields) -> Array[Field] { fields.all }
+
+pub(pkg) fn unknown(fields: Fields) -> Array[Field] { fields.unknown }
+
+pub(pkg) fn depth(fields: local Fields) -> u32 { fields.depth }
+
+/// The values of the field `number`, as they came.
+pub(pkg) fn values(fields: local Fields, number: u32) -> Array[Wire] {
+  let found = fields.in_order
+  let mut at = start_of(found, number)
+  let mut values: Array[Wire] = []
+  while at < found.len() && found[at].number == number {
+    values = values.push(found[at].value)
+    at += 1
+  }
+  values
+}
+
+/// The last value of the field `number`, if it is there.
+pub(pkg) fn last(fields: local Fields, number: u32) -> Option[Wire] {
+  let after = start_of(fields.in_order, number + 1)
+  if after == 0 || fields.in_order[after - 1].number != number {
+    return None
+  }
+  Some(fields.in_order[after - 1].value)
+}
+
+/// Whether the field `number` is there more than once.
+pub(pkg) fn has_several(fields: local Fields, number: u32) -> Bool {
+  let second = start_of(fields.in_order, number) + 1
+  second < fields.in_order.len() && fields.in_order[second].number == number
+}
+
+/// Whether the field `number` is there.
+pub(pkg) fn has(fields: local Fields, number: u32) -> Bool {
+  let at = start_of(fields.in_order, number)
+  at < fields.in_order.len() && fields.in_order[at].number == number
+}
+
+/// The position of the first field whose number is not below `number`.
+fn start_of(fields: local Array[Field], number: u32) -> usize {
+  let mut from: usize = 0
+  let mut to = fields.len()
+
+  while from < to {
+    let middle = (from + to) / 2
+    if fields[middle].number < number {
+      from = middle + 1
+    } else {
+      to = middle
+    }
+  }
+
+  from
+}
