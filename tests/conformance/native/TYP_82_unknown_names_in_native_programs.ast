@@ -58,23 +58,14 @@ test "a setting whose name is known has its mistakes" {
 type Ticket = { id: i64, status: Status, all: Array[Status] } deriving (Eq, Debug, FromRow)
 
 test "a column of a database" {
-  let columns = [
-    // RENAME: std/database.Column: a name is a text
-    rows { name: "id", kind: "int8" },
-    // RENAME: std/database.Column: a name is a text
-    rows { name: "status", kind: "status" },
-    // RENAME: std/database.Column: a name is a text
-    rows { name: "all", kind: "status[]" },
-  ]
+  let columns = ["id", "status", "all"]
 
   let row: Array[ColumnValue] = [Integer(7), Text("on hold"), List([Text("open"), Text("new")])]
   let ticket: Result[Ticket, DatabaseError] =
-    // RENAME: std/database.rows: the names of the columns are texts
     driver.answered(fn(_) driver.rows(columns, [row])) { Database.query_one(sql"")? }
   assert(ticket == Ok(Ticket { id: 7, status: Other("on hold"), all: [Open, Other("new")] }))
 
   let without: Result[Ticket, DatabaseError] = driver.answered(
-    // RENAME: std/database.rows: the names of the columns are texts
     fn(_) driver.rows(columns, [[Integer(7), Null, List([])]]),
   ) {
     Database.query_one(sql"")?

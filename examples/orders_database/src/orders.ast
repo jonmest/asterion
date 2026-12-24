@@ -6,6 +6,8 @@ import std/time with Time
 /// An item and how many of it.
 pub type Line = { item: String, quantity: i32 } deriving (Eq, Debug, Codec, FromRow)
 
+type NewLine = { order_id: i64, item: String, quantity: i32 } deriving (ToRow)
+
 /// What a customer asks for.
 pub type NewOrder = { lines: Array[Line] } deriving (Eq, Debug, Codec)
 
@@ -37,8 +39,9 @@ pub fn place(
   let placed = database.transaction {
     let id: i64 =
       Database.query_one(sql"insert into orders (customer) values (${customer}) returning id")?
-    let lines = order.lines.map(fn(line) sql"(${id}, ${line.item}, ${line.quantity})")
-    Database.execute(sql"insert into order_lines (order_id, item, quantity) values ${lines}")?
+    let lines =
+      order.lines.map(fn(line) NewLine { order_id: id, item: line.item, quantity: line.quantity })
+    Database.insert_all("order_lines", lines)?
     // In the order of the items, so that two orders never wait for each other.
     for line in order.lines.sort_by_key(fn(line) line.item) {
       Database.execute(sql"update stock set available = available - ${line.quantity} where item = ${line.item}")?

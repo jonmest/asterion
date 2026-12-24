@@ -1,16 +1,13 @@
 //! Talks to the server of `server.rs`, which knows the answers to these statements.
 
-import std/time with Duration
-import std/env with Env, EnvError
 import std/database with Database, DatabaseError, FromRow, sql
 import std/database/postgres with Postgres
-import std/postgres
+import std/env with Env, EnvError
+import std/time with Duration
 
-type Order = { id: i32, customer: String, note: Option[String] }
-  deriving (Debug, FromRow)
+type Order = { id: i32, customer: String, note: Option[String] } deriving (Debug, FromRow)
 
-type Wrong = { id: String }
-  deriving (Debug, FromRow)
+type Wrong = { id: String } deriving (Debug, FromRow)
 
 fn show[T: Debug](result: Result[T, DatabaseError]) -> Unit does Console {
   Console.print_line(match result {
@@ -29,34 +26,32 @@ fn add(customer: String) -> usize does Database, Fail[DatabaseError] {
 
 fn work() -> Unit does Database, Console, Fail[DatabaseError] {
   show(orders("'; drop table orders; --"))
+
   let wrong: Result[Array[Wrong], DatabaseError] =
     Database.query(sql"select * from orders where customer = ${"Ada"}")
   show(wrong)
   show(add("Ada"))
   show(add("twice"))
   show(database.transaction { add("Ada")? })
+
   show(
     database.transaction {
       show(database.transaction { add("twice")? })
       add("Bob")?
     },
   )
+
   show(database.transaction { add("twice")? })
   show(Database.execute_count(sql"select sleep"))
   show(add("Eve"))
 }
 
 fn main() -> Unit does Postgres, Env, Console, Fail[EnvError], Fail[DatabaseError] {
-  // RENAME: std/postgres.options: parameters
-  let options = postgres.options(Env.var("DATABASE_URL")?)
-  // RENAME: std/postgres.connect_with: parameters
   postgres.connect(
-    {
-      options with
-      connections: 1,
-      wait: Duration.seconds(1),
-      limit: Duration.millis(500),
-    },
-    work,
+    Env.var("DATABASE_URL")?,
+    connections: 1,
+    wait: Duration.seconds(1),
+    within: Duration.millis(500),
+    body: work,
   )?
 }

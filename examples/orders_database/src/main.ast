@@ -4,7 +4,8 @@
 import std/async with Async
 import std/crypto
 import std/database with Database, DatabaseError, Query
-import std/database/driver with Rows, rows
+import std/database/driver with Rows
+import std/database/observed
 import std/database/postgres
 import std/http with Http, Refusal, Request, Response, Route
 import std/http/route
@@ -131,10 +132,8 @@ fn main() {
   with postgres.connect(config.database_url.reveal())?
   with redis.connect(config.redis_url.reveal())?
 
-  for name in Database.migrate(tables.migrations())? {
-    Console.print_line("applied `${name}`")
-  }
-
+  with observed.logged
+  Database.migrate(tables.migrations())?
   Console.print_line("the service is at http://${config.address}")
   http.serve(config.address, service(settings))?
 }
@@ -142,10 +141,9 @@ fn main() {
 /// Answers as a database would that has 10 of each item and no order.
 fn small_database(query: Query) -> Rows does Fail[DatabaseError] {
   if query.text().starts_with("insert into orders ") {
-    // RENAME: std/database.Column: a name is a text
-    // RENAME: std/database.rows: the names of the columns are texts
-    driver.rows([rows { name: "id", kind: "int8" }], [[Integer(7)]])
-  } else if query.text().starts_with("update stock") && query.values().first() == Some(Integer(11)) {
+    driver.rows(["id"], [[Integer(7)]])
+  } else if query.text().starts_with("update stock")
+    && query.values().first() == Some(Integer(11)) {
     Fail.raise(DatabaseError.Violated {
       constraint: Check,
       name: "enough_stock",
@@ -153,7 +151,6 @@ fn small_database(query: Query) -> Rows does Fail[DatabaseError] {
       message: "too few",
     })
   } else {
-    // RENAME: std/database.rows: the names of the columns are texts
     driver.rows([], [])
   }
 }

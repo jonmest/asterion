@@ -22,17 +22,17 @@ fn asterion(arguments: &[&str], url: &str) -> Output {
 }
 
 /// A program next to this file.
-fn program(name: &str) -> String {
+pub(super) fn program(name: &str) -> String {
     let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/it/services/postgres");
     folder.join(name).to_str().unwrap().to_owned()
 }
 
-fn text(bytes: &[u8]) -> String {
+pub(super) fn text(bytes: &[u8]) -> String {
     String::from_utf8_lossy(bytes).into_owned()
 }
 
 /// What a program prints on the native target.
-fn printed(name: &str, url: &str) -> String {
+pub(super) fn printed(name: &str, url: &str) -> String {
     let output = asterion(&["run", "--target", "native", &program(name)], url);
     assert!(output.status.success(), "{}", text(&output.stderr));
     text(&output.stdout)
@@ -132,14 +132,12 @@ const COUNTING: &str = r#"import std/async with Async
 import std/time with Duration
 import std/database with Database, DatabaseError, sql
 import std/database/postgres with Postgres
-import std/postgres
 import std/env with Env, EnvError
 import std/inspect with Inspect
 
 fn main() -> Unit does Postgres, Env, Async, Console, Inspect, Fail[EnvError], Fail[DatabaseError] {
-  let options = postgres.options(Env.var("DATABASE_URL")?)
-  let few = { options with connections: 1, limit: Duration.millis(500) }
-  postgres.connect(few, fn() {
+  let url = Env.var("DATABASE_URL")?
+  postgres.connect(url, connections: 1, within: Duration.millis(500), body: fn() {
     print_line(Inspect.numbers().databases.debug())
     async.scope(fn(scope) {
       for _ in 0..2 {
@@ -203,7 +201,7 @@ fn only_a_program_that_connects_gets_the_start_program_with_the_client() {
     let start = |name: &str| folder::read(&start.with_file_name(name));
     let client = built("postgres_client", include_str!("scripted/main.ast"));
     assert!(client.starts_with(&start("asterion-start")));
-    let answered = "import std/database with sql\nimport std/database/driver\n\n\
+    let answered = "import std/database with Database, sql\nimport std/database/driver\n\n\
                     fn main() -> Unit does Console {\n  \
                     let done = driver.answered(fn(_) driver.changed(1)) {\n    \
                     Database.execute(sql\"delete from orders\")\n  }\n  \
@@ -214,7 +212,7 @@ fn only_a_program_that_connects_gets_the_start_program_with_the_client() {
 // [PRG-28]
 #[test]
 fn a_program_that_connects_cannot_become_javascript() {
-    let expected = "error[PKG-03]: `std/postgres` works only in native programs";
+    let expected = "error[PKG-03]: `std/database/postgres` works only in native programs";
     for command in ["build", "run"] {
         let output = asterion(
             &[
@@ -257,7 +255,7 @@ fn dates_go_to_a_real_server_and_back_if_there_is_one() {
 }
 
 /// The address of a real server, if there is one. `just test` prints the answer.
-fn real_server() -> Option<String> {
+pub(super) fn real_server() -> Option<String> {
     let url = env::var_os("ASTERION_TEST_POSTGRES").map(|url| url.into_string().unwrap());
     let line = if url.is_some() {
         "the tests with a real Postgres ran"
@@ -271,7 +269,7 @@ fn real_server() -> Option<String> {
 }
 
 /// Runs a program next to this file with `url`, and gives what it printed.
-fn ran(name: &str, source: &str, url: &str) -> String {
+pub(super) fn ran(name: &str, source: &str, url: &str) -> String {
     let place = folder::empty(name);
     let file = place.join("src/main.ast");
     folder::write(&file, source);
@@ -282,8 +280,9 @@ fn ran(name: &str, source: &str, url: &str) -> String {
 
 const CONNECTING: &str = "import std/env with Env, EnvError\n\
                           import std/console with Console\n\
-                          import std/database with Database, DatabaseError, sql\nimport std/database/postgres with Postgres, PostgresPool\n\
-                          n\n";
+                          import std/database with DatabaseError, sql\n\
+                          import std/database/postgres with Postgres, PostgresPool\n\
+                          import std/time with duration\n\n";
 
 // [PRG-28]
 #[test]
@@ -291,12 +290,12 @@ fn an_inner_transaction_ends_when_the_outer_one_was_finished_first() {
     Server::during(|server| {
         let body = r#"
 fn main() -> Unit does Postgres, Env, Console, Fail[EnvError], Fail[DatabaseError] {
-  let options = postgres.options(Env.var("DATABASE_URL")?)
-  let pool = Postgres.open(options)?
-  let outer = Postgres.begin(pool, None, AsSet)?
-  let inner = Postgres.begin(pool, Some(outer), AsSet)?
+  let url = Env.var("DATABASE_URL")?
+  let pool = Postgres.open(url, 10, duration"5s", duration"30s")?
+  let outer = Postgres.begin(pool, None, Standard, false)?
+  let inner = Postgres.begin(pool, Some(outer), Standard, false)?
   Postgres.finish(outer)
-  match Postgres.run(pool, Some(inner), sql"insert into orders (customer) values (${"Ada"})") {
+  match Postgres.run_query(pool, Some(inner), sql"insert into orders (customer) values (${"Ada"})") {
     Ok(_) => Console.print_line("unexpected")
     Err(error) => Console.print_line("${error}")
   }
@@ -319,9 +318,9 @@ fn a_transaction_does_not_begin_with_a_statement() {
     Server::during(|server| {
         let body = r#"
 fn main() -> Unit does Postgres, Env, Console, Fail[EnvError], Fail[DatabaseError] {
-  let options = postgres.options(Env.var("DATABASE_URL")?)
-  let pool = Postgres.open(options)?
-  match Postgres.run(pool, None, sql"begin") {
+  let url = Env.var("DATABASE_URL")?
+  let pool = Postgres.open(url, 10, duration"5s", duration"30s")?
+  match Postgres.run_query(pool, None, sql"begin") {
     Ok(_) => Console.print_line("unexpected")
     Err(error) => Console.print_line("${error}")
   }
@@ -342,20 +341,19 @@ fn main() -> Unit does Postgres, Env, Console, Fail[EnvError], Fail[DatabaseErro
 fn a_forgotten_transaction_is_taken_back_when_its_last_value_goes() {
     Server::during(|server| {
         let body = r#"import std/async with Async
-import std/time with Duration
 
-fn lose(pool: Pool) -> Unit does Postgres, Fail[DatabaseError] {
-  let outer = Postgres.begin(pool, None, AsSet)?
+fn lose(pool: PostgresPool) -> Unit does Postgres, Fail[DatabaseError] {
+  let outer = Postgres.begin(pool, None, Standard, false)?
   Postgres.finish(outer)
-  let forgotten = Postgres.begin(pool, None, AsSet)?
+  let forgotten = Postgres.begin(pool, None, Standard, false)?
   let _ = forgotten
 }
 
 fn main() -> Unit does Postgres, Async, Env, Console, Fail[EnvError], Fail[DatabaseError] {
-  let options = postgres.options(Env.var("DATABASE_URL")?)
-  let pool = Postgres.open(options)?
+  let url = Env.var("DATABASE_URL")?
+  let pool = Postgres.open(url, 10, duration"5s", duration"30s")?
   let _ = lose(pool)
-  Async.sleep(Duration.millis(100))
+  Async.sleep(duration"100ms")
   Postgres.close(pool)
 }
 "#;
@@ -373,9 +371,9 @@ fn a_rejected_statement_does_not_show_its_detail_in_the_text() {
     Server::during(|server| {
         let body = r#"
 fn main() -> Unit does Postgres, Env, Console, Fail[EnvError], Fail[DatabaseError] {
-  let options = postgres.options(Env.var("DATABASE_URL")?)
-  let pool = Postgres.open(options)?
-  match Postgres.run(pool, None, sql"insert into orders (customer) values (${"rejected"})") {
+  let url = Env.var("DATABASE_URL")?
+  let pool = Postgres.open(url, 10, duration"5s", duration"30s")?
+  match Postgres.run_query(pool, None, sql"insert into orders (customer) values (${"rejected"})") {
     Ok(_) => Console.print_line("unexpected")
     Err(error) => Console.print_line("${error}")
   }

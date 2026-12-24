@@ -87,10 +87,7 @@ type Ticket = { id as "ticketId": i64, status as "end": Status } deriving (Eq, D
 
 test "a row is read from the columns with these names" {
   let rows = fn(names: Array[String]) {
-    // RENAME: std/database.Column: a name is a text
-    let columns = names.map(fn(name) rows { name, kind: "text" })
-    // RENAME: std/database.rows: the names of the columns are texts
-    driver.rows(columns, [[Integer(7), Text("done")]])
+    driver.rows(names, [[Integer(7), Text("done")]])
   }
 
   let read = fn(names: Array[String]) {

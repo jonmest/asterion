@@ -1,5 +1,5 @@
 import std/core/decimal with Decimal
-import std/database with Database, DatabaseError, FromRow, Migration, Query, sql, transaction
+import std/database with Database, DatabaseError, FromRow, Migration, Query, sql
 import std/database/sqlite
 import std/encoding with Value
 import std/time with Date, LocalDateTime, Time, TimeError, TimeOfDay
@@ -10,11 +10,10 @@ type Note = { id: i64, title: String, body: Option[String] } deriving (Eq, Debug
 fn tables() -> Array[Migration] {
   [Migration {
     name: "make notes",
-    // RENAME: std/database.Migration.statements: one text
-    sql: [
-      sql"create table notes (id integer primary key, title text not null unique, body text)",
-      sql"create table tags (note integer not null references notes (id) on delete cascade, tag text not null check (tag <> ''))",
-    ],
+    sql: """
+      create table notes (id integer primary key, title text not null unique, body text);
+      create table tags (note integer not null references notes (id) on delete cascade, tag text not null check (tag <> ''))
+      """,
   }]
 }
 
@@ -102,14 +101,14 @@ test "a value of each type comes back as it was" {
 
     let row = [
       sql"${it.small}, ${it.whole}, ${it.big}, ${it.half}, ${it.double}, ${it.flag}",
-      sql"${it.missing}, ${it.price}, ${it.at}, ${it.id}, ${it.data}, ${it.raw}, ${it.tags}",
-      sql"${it.numbers}",
+      sql"${it.missing}, ${it.price}, ${it.at}, ${it.id}, ${it.data}, ${it.raw}, ${Query.array(it.tags)}",
+      sql"${Query.array(it.numbers.map(fn(row) Query.array(row)))}",
     ]
-    Database.execute(sql"insert into things values (${row})")?
+    Database.execute(sql"insert into things values (${Query.join(row, sql", ")})")?
 
     let at: String = Database.query_one(sql"select at from things")?
     assert(at == "2026-12-24 09:30:00.250")
-    Database.query_one(sql"select * from things where small in (select value from json_each(${[-7, 1]}))")?
+    Database.query_one(sql"select * from things where small in (select value from json_each(${Query.array([-7, 1])}))")?
   }
   assert(read == it)
 
@@ -270,17 +269,14 @@ test "a transaction keeps all of its changes or none" {
     assert(failed.map_err(fn(error) "${error}".contains("UNIQUE constraint failed")) == Err(true))
     assert(titles()? == ["outer", "after"])
 
-    // RENAME: std/database.transaction_at: `isolation:`, `read_only: true`
-    let level = database.transaction { database.transaction(Serializable) { 1 }? }
+    let level = database.transaction { database.transaction(isolation: Serializable) { 1 }? }
     assert(level.is_err())
   }
 }
 
 test "a transaction that only reads changes nothing" {
   with_notes {
-    // RENAME: std/database.Isolation.ReadOnly: `read_only: true`
-    // RENAME: std/database.transaction_at: `isolation:`, `read_only: true`
-    let refused = database.transaction(transaction) {
+    let refused = database.transaction(read_only: true) {
       assert(titles()? == [])
       add("tea")?
     }
@@ -296,26 +292,31 @@ test "migrations are applied once, and can make a table anew" {
 
     let anew = Migration {
       name: "titles in small letters",
-      // RENAME: std/database.Migration.statements: one text
-      sql: [
-        sql"create table new_notes (id integer primary key, title text not null check (title = lower(title)))",
-        sql"insert into new_notes select id, lower(title) from notes",
-        sql"drop table notes",
-        sql"alter table new_notes rename to notes",
-      ],
+      sql: """
+        create table new_notes (id integer primary key, title text not null check (title = lower(title)));
+        insert into new_notes select id, lower(title) from notes;
+        drop table notes;
+        alter table new_notes rename to notes
+        """,
     }
 
-    assert(Database.migrate(tables().push(anew))? == ["titles in small letters"])
-    assert(Database.migrate(tables().push(anew))? == [])
+    Database.migrate(tables().push(anew))?
+    Database.migrate(tables().push(anew))?
+
+    let applied: Array[String] =
+      Database.query(sql"select name from asterion_migrations order by position")?
+    assert(applied == ["make notes", "titles in small letters"])
 
     // The tags were not deleted together with the old table.
     let tags: Array[String] = Database.query(sql"select tag from tags join notes on id = note")?
     assert(tags == ["green"])
 
-    // RENAME: std/database.Migration.statements: one text
-    let gone = Migration { name: "no notes", sql: [sql"delete from notes"] }
+    let gone = Migration { name: "no notes", sql: "delete from notes" }
     match Database.migrate(tables().push(anew).push(gone)) {
-      Err(Violated { constraint, table, .. }) => assert(constraint == ForeignKey && table == "tags")
+      Err(BadMigration { name, problem }) => assert(
+        name == "no notes"
+          && problem == "failed: a row of `tags` refers to a row of `notes` that is not there",
+      )
       other => panic(other.debug())
     }
 

@@ -1,29 +1,23 @@
 /// The tables of the service, as changes that are applied once and in order. A change that was
 /// applied is never edited: a new one is added at the end.
 
-import std/database with Migration, sql
+import std/database with Migration
 
 /// All changes of the tables.
 pub fn migrations() -> Array[Migration] {
   [
     Migration {
       name: "stock and orders",
-      // RENAME: std/database.Migration.statements: one text
-      sql: [
-        sql"""
+      sql: """
         create table stock (
           item text primary key,
           available int4 not null constraint enough_stock check (available >= 0)
-        )
-        """,
-        sql"""
+        );
         create table orders (
           id int8 generated always as identity primary key,
           customer text not null,
           placed_at timestamptz not null default now()
-        )
-        """,
-        sql"""
+        );
         create table order_lines (
           order_id int8 not null references orders (id),
           item text not null constraint known_item references stock (item),
@@ -31,12 +25,10 @@ pub fn migrations() -> Array[Migration] {
           primary key (order_id, item)
         )
         """,
-      ],
     },
     Migration {
       name: "first stock",
-      // RENAME: std/database.Migration.statements: one text
-      sql: [sql"insert into stock (item, available) values (${"tea"}, ${10}), (${"cups"}, ${2})"],
+      sql: "insert into stock (item, available) values ('tea', 10), ('cups', 2)",
     },
   ]
 }
