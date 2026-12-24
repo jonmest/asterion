@@ -110,7 +110,8 @@ pub(pkg) fn exchange(
   most_bytes: usize,
 ) -> Array[Reply] does Net, Fail[RedisError] {
   write(connection, commands)?
-  let (replies, rest) = read_replies(connection, no_rest, commands.len(), most_bytes)?
+  let (replies, rest) =
+    read_replies(no_rest, commands.len(), most_bytes, fn() next_bytes(connection)?)?
   if rest.at < rest.bytes.len() {
     Fail.raise(ConnectionLost("more came than was asked for"))
   }
@@ -125,15 +126,14 @@ pub(pkg) fn write(
   Net.write(connection, bytes).map_err(fn(error) ConnectionLost("${error}"))?
 }
 
-/// Reads replies from what came already and what comes, and gives what is left.
-pub(pkg) fn read_replies(
-  connection: local Connection,
+/// Reads replies from what came already and what `more` gives, and gives what is left.
+pub(pkg) fn read_replies[E](
   start: Rest,
   count: usize,
   most_bytes: usize,
-) -> (Array[Reply], Rest) does Net, Fail[RedisError] {
-  let read: Result[(Array[Reply], Rest), WireError] =
-    wire.replies(start, count, most_bytes, fn() next_bytes(connection)?)?
+  more: fn() -> Array[u8] does (Net, Fail[RedisError], E),
+) -> (Array[Reply], Rest) does Net, Fail[RedisError], E {
+  let read: Result[(Array[Reply], Rest), WireError] = wire.replies(start, count, most_bytes, more)?
   match read {
     Ok(found) => found
     Err(Broken(problem)) => Fail.raise(ConnectionLost("the server sent ${problem}"))

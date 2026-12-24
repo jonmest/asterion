@@ -2,7 +2,7 @@
 
 import std/async with Async
 import std/core/cell with Cell
-import std/database/redis/client/opening with opened, read_replies, write
+import std/database/redis/client/opening with next_bytes, opened, read_replies, write
 import std/database/redis/client/pool with Pool
 import std/database/redis/client/wire with Rest, WireError, no_rest
 import std/database/redis/command with cmd
@@ -44,7 +44,7 @@ pub(pkg) fn subscribe(
   }
 
   is_ready = true
-  subscription(Server { connection, rest: Cell { value: rest } })
+  subscription(Server { connection, rest: Cell { value: Some(rest) } })
 }
 
 /// Waits until the server has said of each of `count` topics that it sends what is published there, and
@@ -58,7 +58,7 @@ fn confirmed(
   let mut rest = no_rest
 
   while left > 0 {
-    let (replies, unread) = read_replies(connection, rest, 1, most_bytes)?
+    let (replies, unread) = read_replies(rest, 1, most_bytes, fn() next_bytes(connection)?)?
     rest = unread
     for reply in replies {
       if let Refused { code, message } = reply {
@@ -76,8 +76,11 @@ fn confirmed(
 pub(pkg) fn next_messages(
   pool: local Pool,
   connection: Connection,
-  rest: Cell[Rest],
+  rest: Cell[Option[Rest]],
 ) -> Array[TopicEvent] does Net, Async, Fail[RedisError] {
+  // What comes next would be the end of a message, and be read as something else.
+  let start = rest.now().ok_or(ConnectionLost("a task stopped in the middle of a message"))?
+
   let read = async.timeout(duration"40s") {
     async.scope(fn(tasks) {
       let question = tasks.spawn {
@@ -85,7 +88,13 @@ pub(pkg) fn next_messages(
         // If this fails, reading does too.
         let _: Result[Unit, RedisError] = write(connection, [cmd"ping"])
       }
-      let found = read_replies(connection, rest.now(), 1, pool.most_bytes)?
+
+      let found = read_replies(start, 1, pool.most_bytes) {
+        let bytes = next_bytes(connection)?
+        let _ = rest.swap(None)
+        bytes
+      }?
+
       question.cancel()
       found
     })?
@@ -102,7 +111,7 @@ pub(pkg) fn next_messages(
     unread = left
   }
 
-  let _ = rest.swap(unread)
+  let _ = rest.swap(Some(unread))
   heard
 }
 

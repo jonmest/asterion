@@ -29,8 +29,9 @@ pub(pkg) opaque type Subscription = Source
 
 /// Where the messages of a subscription come from.
 pub(pkg) type Source =
-  /// A connection, with the bytes that came after the last message.
-  | Server { connection: Connection, rest: Cell[Rest] }
+  /// A connection, with the bytes that came after the last message, or `None` while a message is only
+  /// there in part. If the task that reads it is cancelled, `None` stays, and nobody can go on.
+  | Server { connection: Connection, rest: Cell[Option[Rest]] }
   /// A number in the server in memory.
   | InMemory(usize)
 

@@ -22,6 +22,8 @@ pub(super) struct Server {
 enum Next {
     /// The server answers and goes on.
     Answer(String),
+    /// It says something, and more a moment later.
+    Twice(&'static str, &'static str),
     /// It answers and closes the connection.
     Last(&'static str),
     /// It says nothing until the program closes the connection.
@@ -70,6 +72,11 @@ impl Server {
         while let Some(parts) = read_command(&mut reader) {
             match self.next(&parts) {
                 Next::Answer(reply) => stream.write_all(reply.as_bytes())?,
+                Next::Twice(first, second) => {
+                    stream.write_all(first.as_bytes())?;
+                    thread::sleep(Duration::from_millis(50));
+                    stream.write_all(second.as_bytes())?;
+                }
                 Next::Last(reply) => {
                     stream.write_all(reply.as_bytes())?;
                     break;
@@ -98,6 +105,19 @@ impl Server {
             "mute" => return Next::Silence,
             "cut" => return Next::Last(""),
             "once" if count == 1 => return Next::Last(""),
+            // A message that comes in two parts, the second one much later or never.
+            "split" if count == 1 => {
+                return Next::Twice(
+                    "*3\r\n$9\r\nsubscribe\r\n$5\r\nsplit\r\n:1\r\n",
+                    "*3\r\n$7\r\nmessage\r\n$5\r\nsplit\r\n$99\r\nhal",
+                );
+            }
+            "split" => {
+                return Next::Twice(
+                    "*3\r\n$9\r\nsubscribe\r\n$5\r\nsplit\r\n:1\r\n",
+                    "*3\r\n$7\r\nmessage\r\n$5\r\nsplit\r\n$5\r\nwhole\r\n",
+                );
+            }
             "half" => return Next::Last("$5\r\nhal"),
             "slow" => {
                 thread::sleep(Duration::from_millis(1));
@@ -111,6 +131,21 @@ impl Server {
             "wrong" => "hello\r\n",
             "deep" => return Next::Answer("*1\r\n".repeat(1000)),
             "readonly" => "-READONLY You can't write against a read only replica.\r\n",
+            "script" => {
+                "-ERR Error running script (call to f_ee5b): @user_script:1: @user_script: 1: \
+                 -READONLY You can't write against a read only replica.\r\n"
+            }
+            "typed" => {
+                "-ERR Error running script (call to f_9cd9): @user_script:1: \
+                 WRONGTYPE Operation against a key holding the wrong kind of value\r\n"
+            }
+            "lua" => {
+                "-ERR Error running script (call to f_1): @user_script:1: user_script:1: \
+                 attempt to compare nil with number\r\n"
+            }
+            "moment" => {
+                "-UNBLOCKED force unblock from blocking operation, instance state changed\r\n"
+            }
             "unknown" => {
                 "-ERR unknown command 'nosuch', with args beginning with: 'unknown' '4111'\r\n"
             }

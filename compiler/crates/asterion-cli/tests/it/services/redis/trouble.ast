@@ -40,6 +40,16 @@ fn main() {
   let heard: Result[Option[Array[TopicEvent]], RedisError] = redis.listen([Named("cut")]).to_array()
   print_line("listening, closed: ${heard.debug()}")
 
+  // Somebody who stops waiting in the middle of a message gets no part of it as another one later.
+  let split = redis.listen([Named("split")])
+  for _ in 0..4 {
+    let next: Option[Result[Option[TopicEvent], RedisError]] =
+      async.timeout(Duration.millis(300)) { attempt { split.next()? } }
+    print_line("listening, half a message: ${next.debug()}")
+  }
+
+  split.close()?
+
   // A connection that was used before may have been closed since then.
   show("before", redis.ask(cmd"get value"))
   show("reading, closed once", redis.ask(cmd"get once"))
@@ -54,6 +64,17 @@ fn main() {
   show("no reply", redis.ask(cmd"get wrong"))
   show("too deep", redis.ask(cmd"get deep"))
   show("of a cluster", redis.ask(cmd"get moved"))
+
+  // Redis 6.2 has the reason why a script failed at the end of another one.
+  show("a script after a failover", redis.ask(cmd"eval script"))
+  show("a script with a wrong type", redis.ask(cmd"eval typed"))
+  show("a script with a mistake", redis.ask(cmd"eval lua"))
+
+  show(
+    "waiting at a failover",
+    redis.ask(cmd"blpop moment", wait: Duration.seconds(1)),
+  )
+
   show("a secret", redis.ask(cmd"nosuch unknown ${"4111"}"))
 
   // After a server that only reads, the next command goes over a new connection.
