@@ -9,8 +9,9 @@
 /// import std/http/route
 /// import std/net/http/observed
 /// import std/observe/log with Log
+/// import std/random with Random
 ///
-/// effect App = Async, Clock, Log
+/// effect App = Async, Clock, Log, Random
 ///
 /// fn service() -> Array[Route[App]] {
 ///   let orders = [route.get("/orders", fn(_) http.response(200, "none"))]

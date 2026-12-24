@@ -2,9 +2,10 @@
 
 use std::mem;
 
-use asterion_core::{Body, ExprId, LoopId, Place, Ty, VariableId};
+use asterion_core::{Body, ExprId, Place, Ty, VariableId};
 use asterion_span::{ItemId, UnorderedMap};
 
+use crate::code::loops::ContinueBlock;
 use crate::code::names::Bound;
 use crate::code::rounds::Rounds;
 use crate::context::Context;
@@ -57,7 +58,7 @@ pub(crate) struct Lowering<'context, 'core> {
     /// The label of each Core loop.
     pub(super) loops: UnorderedMap<usize, LabelId>,
     /// Blocks whose end is where a `continue` of a loop goes, instead of its header.
-    pub(super) continue_blocks: Vec<(LoopId, LabelId)>,
+    pub(super) continue_blocks: Vec<ContinueBlock>,
     /// How many labels there are.
     labels: u32,
     /// The type parameters of the function.

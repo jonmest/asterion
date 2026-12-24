@@ -19,9 +19,9 @@
 
 import std/console with StandardError
 import std/debug as parts with DebugParts
-import std/encoding with Decode, DecodeError, Number, Shape, Shaped, Value
+import std/encoding with Decode, DecodeError, Encode, Number, Shape, Shaped, Value
 import std/encoding/inner/reading with checked
-import std/encoding/json
+import std/encoding/json/write as json
 import std/time with Clock, Duration, Time
 
 /// How much an entry matters. A later one matters more.
@@ -56,6 +56,11 @@ pub fn parse(name: local String) -> LogLevel does Fail[String] {
   [LogLevel.Debug, Info, Warning, Error]
     .find(fn(level) "${level}" == name)
     .ok_or("this is no level: there are debug, info, warning, and error")?
+}
+
+/// Its name, as `parse` reads it.
+impl Encode for LogLevel {
+  fn encode(self) -> Value { Text("${self}") }
 }
 
 /// Its name, so that a setting can be a level.

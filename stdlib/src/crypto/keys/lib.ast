@@ -2,7 +2,7 @@
 /// can check it. Both are read from and written to the files of OpenSSL.
 ///
 /// ```ml
-/// import std/crypto/keys with PrivateKey, PublicKey
+/// import std/crypto/keys with PrivateKey
 /// import std/random with Random
 ///
 /// fn main() -> Unit does Random, Console {

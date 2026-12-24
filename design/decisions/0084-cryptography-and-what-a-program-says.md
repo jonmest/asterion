@@ -13,6 +13,7 @@
 - **Streams are sealed as Tink does it** (`AES256_GCM_HKDF_4KB`), and not in a way of our own, because leaving out the last part of a backup is a mistake that nobody sees. Another library can open what we seal, and we compared both directions with `tink-go`. The segments have 4 KiB and not 1 MiB: an `Array[u8]` takes 8 bytes for each of its bytes, so a segment of 1 MiB was several arrays of 8 MiB.
 - **A pair of keys has its functions behind the dot**, `key.sign(bytes)`. Without a scheme, ECDSA is written as DER, as OpenSSL, Go, Java, and Python have it. Tokens and browsers want the two numbers one after the other, so tokens say so themselves.
 - **A file that is no key says what to do.** A plain “this is no key” for a file with a password sends people to a search engine. The message has the command of OpenSSL, and never anything of the file.
+- **One sign for what is hidden:** `Key(***)`, as `Secret` and the headers of HTTP have it, so that whoever looks through a log for hidden things looks for one text.
 - **RSA keys that can be calculated are refused** (ROCA, CVE-2017-15361). It is one loop over 17 primes, the public suite has the case, and nobody would look for it.
 
 ## Tokens
@@ -22,7 +23,7 @@
 - **A key that says what it is for is believed**: `use`, `key_ops`, and `alg` with its curve. These were the five cases of the public suite that failed, together with the RSA key above.
 
 ## Logs
-- **`std/observe/log` needs no HTTP.** What goes around a request is in `std/net/http/observed`. Checking a program with one line of log took 280 ms longer than one without, and takes 70 ms longer now.
+- **`std/observe/log` needs no HTTP.** What goes around a request is in `std/net/http/observed`. The compiler reads 49 files with 10,190 lines for a program with one line of log, and read 71 with 16,290 before; the prelude alone is 16 with 4,916. Of JSON, it takes only the part that writes.
 - **What comes too often is left out, but never what a service says of its requests.** Others take a sample of everything (zap: the first hundred, then every hundredth). Then a request that somebody looks for is not there. So only warnings and errors are counted by their message, and anything else only if it is the same to the last field. The levels say which one is a mistake that repeats and which one is a record.
 - **A reader that stops does not stop the program.** A pipe that is full blocks the write, and one thread after the other, until a service that is fine hangs because of its log. After a second, text is lost and counted. Go, Rust, and Java hang here. A queue with a thread of its own would not lose anything in a short pause, but it loses the last lines of a program that crashes, which are the ones that matter.
 - **One operation, as before.** A second one that asks for the level first would save 50 ns of the 200 to 400 that an entry takes which nobody writes, and each handler of a test would have a clause more.
@@ -33,6 +34,7 @@
 - **2000 values of labels, and the rest together.** The number and the label `otel_metric_overflow` are those of OpenTelemetry. A panic would let a stranger end the service, and forgetting old values would make counters go down.
 - **The name of a span is the method and not the path**, because tools count by name. The path is a field. The route would be better, and needs that the request knows it.
 - **A trace that is not kept says so to the next service.** Before, it said nothing, and the next one began a trace of its own without a start. Whether a new trace is kept follows from its ID, as OpenTelemetry has it, and not from another random number.
+- **What a stranger writes is bounded:** 512 bytes of `tracestate`, which is the least that the standard asks to pass on, and 1000 characters of the path, because 10000 spans can wait with it.
 - **Spans wait for a collector that is away**, 10000 of them, and the pause doubles up to 30 seconds. A collector that starts again takes seconds, and until now everything in these seconds was gone.
 
 ## What is not there
@@ -44,7 +46,6 @@
 - No package is new.
 - Counting what comes too often takes 1.5 microseconds of the 7.5 that an entry with two fields takes. A counter takes what it took before.
 - A write to the standard error asks the system first whether there is room, if that is a pipe: one call more for each line.
-- `std/crypto` still has `encoding`, because `std/encoding` is written at the same time. It goes when both are joined.
 
 ## Reconsider if
 - An `Array[u8]` takes one byte for each byte. Then larger segments are faster, which is another format.

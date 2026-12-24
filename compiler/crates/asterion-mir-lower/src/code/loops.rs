@@ -6,6 +6,12 @@ use asterion_span::UnorderedMap;
 
 use crate::code::function::Lowering;
 
+/// A block at the end of a loop, which a `continue` leaves.
+pub(crate) struct ContinueBlock {
+    of: LoopId,
+    label: LabelId,
+}
+
 impl Lowering<'_, '_> {
     /// The labels of the Core loops so far, for `forget_loops_after`.
     pub(crate) fn loops(&self) -> UnorderedMap<usize, LabelId> {
@@ -38,13 +44,13 @@ impl Lowering<'_, '_> {
         self.continue_blocks
             .iter()
             .rev()
-            .find(|(other, _)| *other == id)
-            .map(|(_, label)| *label)
+            .find(|block| block.of == id)
+            .map(|block| block.label)
     }
 
     /// Makes `label` the block that a `continue` of the loop `id` leaves.
     pub(crate) fn push_continue_block(&mut self, id: LoopId, label: LabelId) {
-        self.continue_blocks.push((id, label));
+        self.continue_blocks.push(ContinueBlock { of: id, label });
     }
 
     /// Ends the innermost block that a `continue` leaves.

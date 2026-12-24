@@ -8,8 +8,9 @@
 /// import std/observe/log with Log
 /// import std/observe/metrics with Metrics
 /// import std/observe/trace with Trace
+/// import std/random with Random
 ///
-/// effect App = Clock, Log, Metrics, Trace
+/// effect App = Clock, Log, Metrics, Random, Trace
 ///
 /// fn service() -> Array[Route[App]] {
 ///   let orders = [route.get("/orders", fn(_) http.response(200, "none"))]

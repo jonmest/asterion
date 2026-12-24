@@ -111,7 +111,7 @@ fn printed_natively(folder: &Path) -> String {
 }
 
 const HIDING: &str = r#"import std/encoding/hex
-import std/crypto
+import std/crypto with Key
 import std/random with Random
 fn main() -> Unit does Random, Console {
   print_line(hex.encode(Key.new().seal([])))

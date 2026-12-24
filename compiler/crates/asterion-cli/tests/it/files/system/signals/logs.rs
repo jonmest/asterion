@@ -1,5 +1,6 @@
 //! What a program does whose log nobody reads.
 
+use std::fs::OpenOptions;
 use std::io::{self, Read};
 use std::process::{Child, Command, Stdio};
 use std::thread;
@@ -77,9 +78,9 @@ fn a_program_goes_on_while_nobody_reads_its_log() {
         "{note}"
     );
     assert!(last.contains("\"message\":\"again\""), "{last}");
-    let lost = note.split(' ').rev().nth(3).unwrap();
+    let missing = note.split(' ').rev().nth(3).unwrap();
     assert_eq!(
-        lines.len() - 2 + lost.parse::<usize>().unwrap(),
+        lines.len() - 2 + missing.parse::<usize>().unwrap(),
         5000,
         "{note}"
     );
@@ -92,10 +93,7 @@ fn a_program_goes_on_without_a_reader_and_with_a_full_disk() {
     drop(reader);
     let program = started("logs_closed", writer.into());
     assert_eq!(ended(program), "goes on\n");
-    let full = std::fs::OpenOptions::new()
-        .write(true)
-        .open("/dev/full")
-        .unwrap();
+    let full = OpenOptions::new().write(true).open("/dev/full").unwrap();
     let program = started("logs_full", full.into());
     assert_eq!(ended(program), "goes on\n");
 }

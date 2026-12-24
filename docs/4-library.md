@@ -2011,7 +2011,7 @@ Pairs of keys for signatures: who has the private key signs, and everybody with 
 can check it. Both are read from and written to the files of OpenSSL.
 
 ```ml
-import std/crypto/keys with PrivateKey, PublicKey
+import std/crypto/keys with PrivateKey
 import std/random with Random
 
 fn main() -> Unit does Random, Console {
@@ -2182,6 +2182,10 @@ fn main() -> Unit does Random, Console {
 }
 ```
 
+There is one way to hide bytes, and no other algorithm or nonce to choose. What a format of others
+asks for beyond digests, HMAC, and signatures is not here, and neither are certificates: TLS is in
+`std/http`.
+
 Works only in native programs.
 
 ### Functions of `Key`
@@ -2247,7 +2251,16 @@ fn open(
 /// languages have.
 ///
 /// ```ml
-/// for part in key.seal_stream(Files.parts("backup.tar"))? { out.write(part)? }
+/// import std/crypto with Key
+/// import std/files with FileError, Files
+/// import std/random with Random
+///
+/// fn back_up(key: Key) -> Unit does Files, Random, Fail[FileError] {
+///   let file = Files.open("orders.sealed", Replace)?
+///   defer Files.close(file)
+///   for part in key.seal_stream(Files.parts("orders.db"))? { Files.write(file, part)? }
+///   Files.keep(file)?
+/// }
 /// ```
 fn seal_stream[E](
   key: Key,
@@ -6541,8 +6554,9 @@ import std/http/around
 import std/http/route
 import std/net/http/observed
 import std/observe/log with Log
+import std/random with Random
 
-effect App = Async, Clock, Log
+effect App = Async, Clock, Log, Random
 
 fn service() -> Array[Route[App]] {
   let orders = [route.get("/orders", fn(_) http.response(200, "none"))]
@@ -7972,8 +7986,9 @@ import std/net/http/observed
 import std/observe/log with Log
 import std/observe/metrics with Metrics
 import std/observe/trace with Trace
+import std/random with Random
 
-effect App = Clock, Log, Metrics, Trace
+effect App = Clock, Log, Metrics, Random, Trace
 
 fn service() -> Array[Route[App]] {
   let orders = [route.get("/orders", fn(_) http.response(200, "none"))]
@@ -9471,7 +9486,7 @@ pub type LogLevel =
   /// Something could not be done.
   | Error
   deriving (Eq, Ord, Debug)
-// Traits: Eq, Ord, Display, Debug, Decode, Shaped
+// Traits: Eq, Ord, Display, Debug, Encode, Decode, Shaped
 
 /// One entry of a log.
 ///
@@ -9570,17 +9585,15 @@ and the text in which it reads them.
 ```ml
 import std/observe/metrics with Counter, Metrics
 
-let orders: Counter = Counter.new("orders_total", "Orders placed.", labels: ["item"])
+let orders = Counter.new("orders_total", "Orders placed.", labels: ["item"])
 
-fn main() {
-  with metrics.in_memory
-  orders.count(labels: ["tea"])
-  orders.count(labels: ["bread"], by: 2.0)
-  print(Metrics.text())
-}
+with metrics.in_memory
+orders.count(labels: ["tea"])
+orders.count(labels: ["bread"], by: 2.0)
+assert(Metrics.text().contains("orders_total{item=\"bread\"} 2.0"))
 ```
 
-A service answers `GET /metrics` with `Metrics.text()`. A name ends with its unit, which is one
+A metric stands at the top level of a module, so that all of it can count. A service answers `GET /metrics` with `Metrics.text()`. A name ends with its unit, which is one
 without a prefix, such as `_seconds` and `_bytes`, and that of a counter with `_total` after it.
 
 Numbers are not sent anywhere: Prometheus asks for them, and so can a collector of OpenTelemetry.

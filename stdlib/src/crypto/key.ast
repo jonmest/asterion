@@ -163,7 +163,16 @@ pub fn open(
 /// languages have.
 ///
 /// ```ml
-/// for part in key.seal_stream(Files.parts("backup.tar"))? { out.write(part)? }
+/// import std/crypto with Key
+/// import std/files with FileError, Files
+/// import std/random with Random
+///
+/// fn back_up(key: Key) -> Unit does Files, Random, Fail[FileError] {
+///   let file = Files.open("orders.sealed", Replace)?
+///   defer Files.close(file)
+///   for part in key.seal_stream(Files.parts("orders.db"))? { Files.write(file, part)? }
+///   Files.keep(file)?
+/// }
 /// ```
 pub fn seal_stream[E](
   key: Key,
