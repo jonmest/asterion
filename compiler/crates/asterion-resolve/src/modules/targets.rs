@@ -301,13 +301,12 @@ impl Modules {
 /// The targets that have a module of the standard library, or an effect of it. A module without a row in
 /// the table is where the nearest one above it is.
 fn only_on(module: &str, effect: Option<&str>) -> Vec<PackageTarget> {
-    let target = match effect {
-        None => OnlyOn::target_of(module),
-        Some(_) => {
-            let mut rows = OnlyOn::ALL.iter();
-            let row = rows.find(|row| row.module == module && row.effect == effect);
-            row.map(|row| row.target)
-        }
+    let target = if effect.is_none() {
+        OnlyOn::target_of(module)
+    } else {
+        let mut rows = OnlyOn::ALL.iter();
+        let row = rows.find(|row| row.module == module && row.effect == effect);
+        row.map(|row| row.target)
     };
     match target.and_then(PackageTarget::named) {
         Some(target) => vec![target],

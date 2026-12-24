@@ -1,7 +1,7 @@
 //! Calls of `std/net/remote` that give values over time, of both targets, to a service whose connection
 //! breaks. The service is a native program that writes what a service would, and closes the connection.
 
-use super::same;
+use crate::files::conformance::same;
 
 /// A service that sends events, and closes the connection after the first one, in the middle of the
 /// second one, or after the end of the answer.

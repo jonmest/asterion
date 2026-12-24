@@ -168,6 +168,33 @@ fn slow_readers(target: Target) -> Unit does Grpc, Async, Console, Fail[Status] 
   print_line("${count}")
 }
 
+/// Who sends a stream without an end does not run far ahead of a reader that takes one message, and
+/// stops when the reader leaves.
+fn reader_that_leaves(target: Target) -> Unit does Grpc, Async, Console, Fail[Status] {
+  with letters.post_at(target)
+  with scope = async.scope
+
+  let made: Channel[Unit] = scope.channel(100000)
+  let endless = Stream.unfold(
+    (),
+    fn(_) {
+      let _ = made.send_now(())
+      Some((letter("x".repeat(100000)), ()))
+    },
+    fn(_) made.close(),
+  )
+
+  let answers = Post.talk(endless)
+  assert(answers.next()?.is_some())
+  Async.sleep(Duration.millis(300))
+  answers.close()?
+
+  // The connection has room for about 18 of them.
+  let mut count = 0
+  while made.receive().is_some() { count += 1 }
+  print_line("${count < 100}")
+}
+
 /// Calls of five tasks at the same time take as long as one, also with headers around them.
 fn at_once(target: Target) -> Unit does Grpc, Async, Clock, Console {
   with letters.post_at(target)
@@ -287,6 +314,7 @@ fn main() -> Unit does Grpc, Async, Clock, Console, Env, Fail[Status] {
       calls(target)?
       talk(target)?
       slow_readers(target)?
+      reader_that_leaves(target)?
       at_once(target)
       limits(url)?
       state(target)?

@@ -1,9 +1,9 @@
 // A clause calls a function from outside, which changes a variable that all tasks share. The turn of the
 // clause holds in the function as well, whether its type says `Async`, a row, or nothing, and other
-// tasks have the turn while the function waits (EFF-33).
+// tasks have the turn while the function waits (EFF-33). How long that takes is in `turns_while_waiting`.
 
 import std/async with Async
-import std/time with Clock, Duration
+import std/time with Duration
 
 effect Ask {
   fn ask(number: i32) -> i32
@@ -30,18 +30,20 @@ fn ask_often() -> Unit does Ask, Async {
   })
 }
 
-/// Five tasks ask at the same time, and each answer takes 300 milliseconds.
-fn is_at_once() -> Bool does Ask, Async, Clock {
-  let start = Clock.elapsed()
-  async.scope(fn(scope) { for number in 0..5 { scope.spawn { let _ = Ask.ask(number) } } })
-  Clock.elapsed() - start < Duration.millis(1200)
+/// The same with a function that waits, so that others change the variable in between.
+fn ask_and_wait() -> Unit does Ask, Async {
+  async.scope(fn(scope) {
+    for _ in 0..8 {
+      scope.spawn { for number in 0..20 { let _ = Ask.ask(number) } }
+    }
+  })
 }
 
 /// A function that waits in a scope of its own, whose body runs for the clause.
 fn in_a_scope(number: i32) -> i32 does Async {
   async.scope(
     fn(scope) scope.spawn {
-      Async.sleep(Duration.millis(300))
+      Async.sleep(Duration.millis(1))
       number
     }.wait(),
   )
@@ -64,11 +66,14 @@ fn main() {
   let mut waited = 0
   let waiting = fn(number: i32) {
     waited += 1
-    Async.sleep(Duration.millis(300))
+    Async.sleep(Duration.millis(1))
     waited += 1
     number
   }
 
-  print_line("${with_async(waiting, is_at_once)} ${with_row(waiting, is_at_once)} ${waited}")
-  print_line("${with_async(in_a_scope, is_at_once)} ${with_row(in_a_scope, is_at_once)}")
+  with_async(waiting, ask_and_wait)
+  with_row(waiting, ask_and_wait)
+  with_async(in_a_scope, ask_and_wait)
+  with_row(in_a_scope, ask_and_wait)
+  print_line("${waited}")
 }
