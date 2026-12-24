@@ -422,8 +422,8 @@ fn an_import_has_a_short_name_in_the_menu() {
     assert_eq!(
         titles(&world),
         [
-            "Import `Duration` from `std/encoding/proto/well_known`",
-            "Import `Duration` from `std/time`"
+            "Import `Duration` from `std/time`",
+            "Import `Duration` from `std/encoding/proto/well_known`"
         ]
     );
     // The person has to choose between two, so neither is the one that an editor makes at once.
