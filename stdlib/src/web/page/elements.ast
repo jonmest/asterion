@@ -28,7 +28,16 @@ pub(pkg) fn element[E](
   id: String = "",
   body: fn() -> Unit does (View, E),
 ) -> Unit does View, E {
-  Drawing.open(tree.element_name(name), class, id)
+  drawn(tree.element_name(name), class, id, body)
+}
+
+fn drawn[E](
+  name: String,
+  class: String,
+  id: String,
+  body: fn() -> Unit does (View, E),
+) -> Unit does View, E {
+  Drawing.open(name, class, id)
   body()
   Drawing.close()
 }
@@ -56,9 +65,7 @@ pub(pkg) fn div[E](
   id: String = "",
   body: fn() -> Unit does (View, E),
 ) -> Unit does View, E {
-  Drawing.open("div", class, id)
-  body()
-  Drawing.close()
+  drawn("div", class, id, body)
 }
 
 /// A part of a text without a meaning of its own, for `class`.
@@ -67,9 +74,7 @@ pub(pkg) fn span[E](
   id: String = "",
   body: fn() -> Unit does (View, E),
 ) -> Unit does View, E {
-  Drawing.open("span", class, id)
-  body()
-  Drawing.close()
+  drawn("span", class, id, body)
 }
 
 /// A paragraph.
@@ -78,9 +83,7 @@ pub(pkg) fn p[E](
   id: String = "",
   body: fn() -> Unit does (View, E),
 ) -> Unit does View, E {
-  Drawing.open("p", class, id)
-  body()
-  Drawing.close()
+  drawn("p", class, id, body)
 }
 
 /// The heading of the page. A page has one, which is read aloud when it appears.
@@ -89,9 +92,7 @@ pub(pkg) fn h1[E](
   id: String = "",
   body: fn() -> Unit does (View, E),
 ) -> Unit does View, E {
-  Drawing.open("h1", class, id)
-  body()
-  Drawing.close()
+  drawn("h1", class, id, body)
 }
 
 /// The heading of a section.
@@ -100,9 +101,7 @@ pub(pkg) fn h2[E](
   id: String = "",
   body: fn() -> Unit does (View, E),
 ) -> Unit does View, E {
-  Drawing.open("h2", class, id)
-  body()
-  Drawing.close()
+  drawn("h2", class, id, body)
 }
 
 /// The heading of a part of a section.
@@ -111,9 +110,7 @@ pub(pkg) fn h3[E](
   id: String = "",
   body: fn() -> Unit does (View, E),
 ) -> Unit does View, E {
-  Drawing.open("h3", class, id)
-  body()
-  Drawing.close()
+  drawn("h3", class, id, body)
 }
 
 /// A part of a page with a heading.
@@ -122,9 +119,7 @@ pub(pkg) fn section[E](
   id: String = "",
   body: fn() -> Unit does (View, E),
 ) -> Unit does View, E {
-  Drawing.open("section", class, id)
-  body()
-  Drawing.close()
+  drawn("section", class, id, body)
 }
 
 /// What stands at the top of a page or a section.
@@ -133,9 +128,7 @@ pub(pkg) fn header[E](
   id: String = "",
   body: fn() -> Unit does (View, E),
 ) -> Unit does View, E {
-  Drawing.open("header", class, id)
-  body()
-  Drawing.close()
+  drawn("header", class, id, body)
 }
 
 /// The links that lead around.
@@ -144,9 +137,7 @@ pub(pkg) fn nav[E](
   id: String = "",
   body: fn() -> Unit does (View, E),
 ) -> Unit does View, E {
-  Drawing.open("nav", class, id)
-  body()
-  Drawing.close()
+  drawn("nav", class, id, body)
 }
 
 /// What stands at the bottom of a page or a section.
@@ -155,9 +146,7 @@ pub(pkg) fn footer[E](
   id: String = "",
   body: fn() -> Unit does (View, E),
 ) -> Unit does View, E {
-  Drawing.open("footer", class, id)
-  body()
-  Drawing.close()
+  drawn("footer", class, id, body)
 }
 
 /// A list. `each` draws its items.
@@ -166,9 +155,7 @@ pub(pkg) fn ul[E](
   id: String = "",
   body: fn() -> Unit does (View, E),
 ) -> Unit does View, E {
-  Drawing.open("ul", class, id)
-  body()
-  Drawing.close()
+  drawn("ul", class, id, body)
 }
 
 /// A list with numbers.
@@ -177,9 +164,7 @@ pub(pkg) fn ol[E](
   id: String = "",
   body: fn() -> Unit does (View, E),
 ) -> Unit does View, E {
-  Drawing.open("ol", class, id)
-  body()
-  Drawing.close()
+  drawn("ol", class, id, body)
 }
 
 /// An item of a list.
@@ -188,9 +173,7 @@ pub(pkg) fn li[E](
   id: String = "",
   body: fn() -> Unit does (View, E),
 ) -> Unit does View, E {
-  Drawing.open("li", class, id)
-  body()
-  Drawing.close()
+  drawn("li", class, id, body)
 }
 
 /// A table, with `thead` and `tbody` in it.
@@ -199,9 +182,7 @@ pub(pkg) fn table[E](
   id: String = "",
   body: fn() -> Unit does (View, E),
 ) -> Unit does View, E {
-  Drawing.open("table", class, id)
-  body()
-  Drawing.close()
+  drawn("table", class, id, body)
 }
 
 /// The rows of a table with the headings of the columns.
@@ -210,9 +191,7 @@ pub(pkg) fn thead[E](
   id: String = "",
   body: fn() -> Unit does (View, E),
 ) -> Unit does View, E {
-  Drawing.open("thead", class, id)
-  body()
-  Drawing.close()
+  drawn("thead", class, id, body)
 }
 
 /// The rows of a table.
@@ -221,9 +200,7 @@ pub(pkg) fn tbody[E](
   id: String = "",
   body: fn() -> Unit does (View, E),
 ) -> Unit does View, E {
-  Drawing.open("tbody", class, id)
-  body()
-  Drawing.close()
+  drawn("tbody", class, id, body)
 }
 
 /// A row of a table.
@@ -232,9 +209,7 @@ pub(pkg) fn tr[E](
   id: String = "",
   body: fn() -> Unit does (View, E),
 ) -> Unit does View, E {
-  Drawing.open("tr", class, id)
-  body()
-  Drawing.close()
+  drawn("tr", class, id, body)
 }
 
 /// The heading of a column or a row.
@@ -243,9 +218,7 @@ pub(pkg) fn th[E](
   id: String = "",
   body: fn() -> Unit does (View, E),
 ) -> Unit does View, E {
-  Drawing.open("th", class, id)
-  body()
-  Drawing.close()
+  drawn("th", class, id, body)
 }
 
 /// A cell of a table.
@@ -254,9 +227,7 @@ pub(pkg) fn td[E](
   id: String = "",
   body: fn() -> Unit does (View, E),
 ) -> Unit does View, E {
-  Drawing.open("td", class, id)
-  body()
-  Drawing.close()
+  drawn("td", class, id, body)
 }
 
 /// Text that matters more than what is around it.
@@ -265,9 +236,7 @@ pub(pkg) fn strong[E](
   id: String = "",
   body: fn() -> Unit does (View, E),
 ) -> Unit does View, E {
-  Drawing.open("strong", class, id)
-  body()
-  Drawing.close()
+  drawn("strong", class, id, body)
 }
 
 /// Text that is stressed.
@@ -276,9 +245,7 @@ pub(pkg) fn em[E](
   id: String = "",
   body: fn() -> Unit does (View, E),
 ) -> Unit does View, E {
-  Drawing.open("em", class, id)
-  body()
-  Drawing.close()
+  drawn("em", class, id, body)
 }
 
 /// Text whose spaces and lines are shown as they are.
@@ -287,9 +254,7 @@ pub(pkg) fn pre[E](
   id: String = "",
   body: fn() -> Unit does (View, E),
 ) -> Unit does View, E {
-  Drawing.open("pre", class, id)
-  body()
-  Drawing.close()
+  drawn("pre", class, id, body)
 }
 
 /// A link to `address` with anything in it, such as a picture; `link` has only text. The page goes to
