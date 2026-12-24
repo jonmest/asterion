@@ -732,7 +732,6 @@ fn changes[C, R](
 ///
 /// ```ml
 /// import std/net/remote with Api, Feed, Versioned
-/// import std/net/remote/calling
 /// import std/web/page with View, changes, each, li, live, show, text, ul
 ///
 /// type Change = | Added(String) deriving (Codec)

@@ -265,6 +265,7 @@ programs/PRG_20_choices_and_maps_in_calls.ast
 programs/PRG_20_derived_and_written_calls_are_the_same.ast
 programs/PRG_20_derived_calls.ast
 programs/PRG_20_one_phrase_for_each_side.ast
+programs/PRG_20_the_route_of_an_api.ast
 programs/PRG_20_quantity_round_trip.ast
 programs/PRG_20_unavailable_answers.ast
 programs/PRG_21_accepted_requests.ast
