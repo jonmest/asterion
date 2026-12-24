@@ -242,12 +242,22 @@ pub(crate) fn open_on_fiber(running: &Running, opening: &Opening, fiber: u64) ->
         hot.thread = Thread::On;
         hot.fiber = fiber;
     }
-    // A cancel finds the body running from here on, and the parent waiting for its scope.
-    {
+    // A cancel finds the body running from here on, and the parent waiting for its scope. One that
+    // came just before found neither, so the scope does not begin: nobody would stop its body.
+    let stopped = {
         let mut parent = running.cell.hot();
-        parent.state = State::Waiting(Reason::Scope);
-        parent.child = Some(scope.id);
-        parent.thread = Thread::Off;
+        let stopped = parent.stop();
+        if stopped.is_none() {
+            parent.state = State::Waiting(Reason::Scope);
+            parent.child = Some(scope.id);
+            parent.thread = Thread::Off;
+        }
+        stopped
+    };
+    if let Some(stop) = stopped {
+        forget(&scope, &body);
+        closure.release();
+        return stop;
     }
     hand_fiber_to(Running {
         scheduler: running.scheduler,
@@ -298,15 +308,7 @@ fn end_alone(running: &Running, scope: &Scope, body: &Cell, ended: Pair) -> Resu
     if scope.left.load(Ordering::SeqCst) != 1 {
         return Err(ended);
     }
-    scope.leave(body.id);
-    {
-        let mut hot = body.hot();
-        hot.state = State::Done;
-        hot.code = Code::Ended;
-    }
-    registry::remove_task(body.id);
-    registry::remove_scope(scope.id);
-    objects::release(scope.handlers);
+    forget(scope, body);
     let (cancel, signal) = {
         let mut hot = running.cell.hot();
         hot.child = None;
@@ -324,6 +326,19 @@ fn end_alone(running: &Running, scope: &Scope, body: &Cell, ended: Pair) -> Resu
         return Ok(answer(option(Some(ended.value), scope.results)));
     }
     Ok(answer(ended.value))
+}
+
+/// Takes a scope away that has no task but its body, whose code ended or never began.
+fn forget(scope: &Scope, body: &Cell) {
+    scope.leave(body.id);
+    {
+        let mut hot = body.hot();
+        hot.state = State::Done;
+        hot.code = Code::Ended;
+    }
+    registry::remove_task(body.id);
+    registry::remove_scope(scope.id);
+    objects::release(scope.handlers);
 }
 
 /// Sets the timers of the time limits that wait for the task to wait: of the task, if it is a body

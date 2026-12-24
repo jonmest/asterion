@@ -162,6 +162,19 @@ pub(super) struct Woken {
     place: Place,
 }
 
+impl Hot {
+    /// Stops the task if it was cancelled and runs no deferred code: gives back its signal. Whoever
+    /// notes that the task waits asks under the same lock, so that a cancel either finds what it waits
+    /// for or stops it here.
+    pub(super) fn stop(&mut self) -> Option<Pair> {
+        if self.cancel != Cancel::Asked || self.defers > 0 {
+            return None;
+        }
+        self.cancel = Cancel::Unwinding;
+        Some(cancelled(self.fiber))
+    }
+}
+
 impl Cell {
     /// A new task with the number `id`, which is ready to start.
     pub(super) fn new(id: Id, origin: &Origin, new: NewTask) -> Arc<Cell> {
@@ -248,12 +261,7 @@ impl Cell {
         if !self.asked.load(Ordering::Acquire) {
             return None;
         }
-        let mut hot = self.hot();
-        if hot.cancel != Cancel::Asked || hot.defers > 0 {
-            return None;
-        }
-        hot.cancel = Cancel::Unwinding;
-        Some(cancelled(hot.fiber))
+        self.hot().stop()
     }
 
     /// Stops the task where its deferred code ends if it was cancelled in there: gives back its signal.
@@ -315,9 +323,8 @@ impl Cell {
     /// Both under one lock, so that a cancel either finds it waiting or makes it stop here.
     pub(super) fn waits_unless_cancelled(&self, reason: Reason) -> Result<(), Pair> {
         let mut hot = self.hot();
-        if hot.cancel == Cancel::Asked && hot.defers == 0 {
-            hot.cancel = Cancel::Unwinding;
-            return Err(cancelled(hot.fiber));
+        if let Some(stop) = hot.stop() {
+            return Err(stop);
         }
         hot.state = State::Waiting(reason);
         Ok(())

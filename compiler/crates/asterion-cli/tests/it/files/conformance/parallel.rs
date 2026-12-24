@@ -99,6 +99,12 @@ fn tasks_that_are_cancelled_while_they_start_to_wait_on_channels_stop() {
 
 // [EFF-36]
 #[test]
+fn tasks_that_are_cancelled_while_they_open_a_scope_or_a_time_limit_stop() {
+    same_in_every_run("opening");
+}
+
+// [EFF-36]
+#[test]
 fn tasks_that_start_while_a_failure_on_another_core_cancels_their_scope_are_cancelled() {
     same_in_every_run("starts");
 }
