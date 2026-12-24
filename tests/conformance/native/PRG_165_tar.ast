@@ -218,6 +218,12 @@ test "sizes that no file has" {
   }
 }
 
+test "what is said for all files and nobody knows is passed over" {
+  let packed = tar.pack([("said", "16 vendor.a=abc\n".to_bytes()), ("a", "tea".to_bytes())])?
+  let found = read(with_bytes(packed, 156, "g".to_bytes()))?
+  assert(found.map(fn(one) (one.0.name, one.1)) == [("a", "tea")])
+}
+
 test "every byte of a head can be wrong" {
   let whole = tar.pack([("a", "tea".to_bytes()), ("b", [])])?
   for position in 0..512 {

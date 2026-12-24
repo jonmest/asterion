@@ -145,9 +145,17 @@ fn until_zero(bytes: Array[u8]) -> Array[u8] {
   bytes.take_while(fn(byte) byte != 0)
 }
 
+/// Only what is read here is kept, because heads that hold for all files can come without an end.
 fn with_records(said: Said, bytes: Array[u8]) -> Said does Fail[TarError] {
-  read_records(bytes)?.fold(said, fn(said, record) said.insert(record.0, record.1))
+  read_records(bytes)?
+    .filter(fn(record) ["path", "linkpath", "size", "mtime"].concat(holes).contains(record.0))
+    .fold(said, fn(said, record) said.insert(record.0, record.1))
 }
+
+/// What says that the bytes of a file are only those that are not zero, in several forms.
+let holes: Array[String] = [
+  "GNU.sparse.major", "GNU.sparse.map", "GNU.sparse.size", "GNU.sparse.numblocks",
+]
 
 /// Puts together what is said about a file.
 fn entry_of(
@@ -159,13 +167,7 @@ fn entry_of(
   let name = clean(written)?
   let target = found("linkpath").unwrap_or(head.target)
 
-  // The bytes of such a file are only those that are not zero, in several forms.
-  if [
-    "GNU.sparse.major",
-    "GNU.sparse.map",
-    "GNU.sparse.size",
-    "GNU.sparse.numblocks",
-  ].any(fn(key) found(key).is_some()) {
+  if holes.any(fn(key) found(key).is_some()) {
     Fail.raise(TarError.Unsupported { name, reason: "it is a file with holes" })
   }
 

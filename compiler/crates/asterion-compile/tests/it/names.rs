@@ -98,21 +98,21 @@ fn a_name_that_a_module_does_not_have_is_named() {
             "`database` does not declare `all`: `all` is called `query` here",
         ),
         (
-            "import std/files\n\nfn f() -> Unit { files.read(\"x.txt\") }",
+            "import std/system/files\n\nfn f() -> Unit { files.read(\"x.txt\") }",
             "`files` does not declare `read`: `read` is called `read_bytes` or `read_text` here",
         ),
         (
-            "import std/files with Files\n\nfn f() -> Unit does Files { Files.mkdir(\"x\") }",
+            "import std/system/files with Files\n\nfn f() -> Unit does Files { Files.mkdir(\"x\") }",
             "the effect `Files` has no operation called `mkdir`: `mkdir` is called \
              `Files.create_folder` here",
         ),
         (
-            "import std/paths with basename\n",
-            "`std/paths` does not declare `basename`: `basename` is called `name` here",
+            "import std/system/paths with basename\n",
+            "`std/system/paths` does not declare `basename`: `basename` is called `name` here",
         ),
         (
-            "import std/packed\n\nfn f() -> String { packed.ending(\"a/b\") }",
-            "`packed` does not declare `ending`: it has `bytes`, `text`",
+            "import std/system/embed\n\nfn f() -> String { embed.ending(\"a/b\") }",
+            "`embed` does not declare `ending`: it has `bytes`, `folder`, `text`",
         ),
         // Only the standard library can use its function `object`.
         (
@@ -199,7 +199,7 @@ fn a_function_that_is_not_called_with_a_dot_is_shown_without_one() {
              `Date` are called with a dot: write `is_shown(day)`",
         ),
         (
-            "import std/paths\n\nfn f() -> String { \"a/b\".normalize() }\n\n\
+            "import std/system/paths\n\nfn f() -> String { \"a/b\".normalize() }\n\n\
              fn g() -> String { paths.name(\"a/b\") }",
             "there is no function `normalize` for the type `String`: only functions of the module of \
              `String` are called with a dot: write `paths.normalize(value)`",
@@ -213,9 +213,9 @@ fn a_variable_that_hides_a_module_is_named() {
     let note = "give the parameter another name, so that";
     compare(&[
         (
-            "import std/paths\n\nfn f(paths: String) -> String { paths.name(paths) }",
+            "import std/system/paths\n\nfn f(paths: String) -> String { paths.name(paths) }",
             &format!(
-                "`paths` is a parameter here, and not the module `std/paths`: {note} `paths.name(...)` \
+                "`paths` is a parameter here, and not the module `std/system/paths`: {note} `paths.name(...)` \
                  is the function of the module"
             ),
         ),

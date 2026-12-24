@@ -96,7 +96,7 @@ fn has_room(count: usize) -> Bool = names.len() + count <= most
 | `json.parse(text)`, `files.in_memory(...)`, `async.map(...)` | Every other function of a module, after the module |
 | `price(2)` | A function of this file |
 
-`import std/files with Files` at the top of the file brings both `Files` and `files`. `asterion doc read_text` says where a function is.
+`import std/system/files with Files` at the top of the file brings both `Files` and `files`. `asterion doc read_text` says where a function is.
 
 `value |> f(a)` means `f(value, a)`, so steps read from left to right, also for a function that has no dot. `_` puts the value at another place:
 
@@ -435,7 +435,7 @@ answer_to(500)   // Err("the database is gone")
 A failure that leaves `main` is written to the error output, and the program ends with exit code 1. Its type needs a `Display`, or is a `String`. So this is how a command says that something is wrong:
 
 ```ml
-import std/env with Env
+import std/system/env with Env
 
 fn main() {
   let file = Env.args().first().ok_or("name a file, as in `asterion run report sales.csv`")?
@@ -446,13 +446,13 @@ fn main() {
 `defer` runs an expression when its block ends, also after a failure:
 
 <!-- with
-import std/files with FileError, Files
+import std/system/files with FileError, Files
 -->
 ```ml
 fn first_line(path: String) -> Option[String] does Files, Fail[FileError] {
   let file = Files.open(path, Read)?
-  defer Files.close(file)
-  Files.read_line(file)?
+  defer file.close()
+  file.read_line()?
 }
 ```
 
@@ -580,7 +580,7 @@ A test has no effects: it cannot reach a file, the network, or the clock by acci
 
 | Instead of | A test writes |
 |---|---|
-| `Files` | `with files.in_memory([("a.txt", "old")])`, and `files.failing(path, problem)` for one path that fails |
+| `Files` | `with files.in_memory([("a.txt", "old")])`, and `failing: [("b.txt", NoSpace)]` for paths that fail |
 | `Console` | `console.collected(input: "Ada\n") { greet() }`, which gives the result and what was written |
 | `Clock` | `with time.clock_at(moment)` |
 | `Random` | `with random.seeded(7)` |
@@ -590,12 +590,12 @@ A test has no effects: it cannot reach a file, the network, or the clock by acci
 | `Database` | `with sqlite.in_memory`, a real database without a file |
 
 ```ml
-import std/console
-import std/files with FileError, Files
+import std/system/console
+import std/system/files with FileError, Files
 
 fn add_name(name: String) -> Unit does Files, Console, Fail[FileError] {
   let names = Files.read_text("names.txt")?
-  Files.save_text("names.txt", "${names}${name}\n")?
+  Files.write_text("names.txt", "${names}${name}\n")?
   print_line("added ${name}")
 }
 
@@ -606,11 +606,9 @@ test "a name is added" {
   assert(written.output == "added Ben\n")
 }
 
-test "the old names stay when the disk is full" {
-  with files.in_memory([("names.txt", "Ada\n")])
-  let added = files.failing("names.txt", Other("the disk is full")) {
-    console.collected { add_name("Ben")? }?
-  }
+test "a disk that is full is a failure" {
+  with files.in_memory(failing: [("names.txt", NoSpace)])
+  let (added, _) = console.collected { add_name("Ben") }
   assert(added.is_err())
 }
 ```
@@ -620,8 +618,7 @@ A failure that nothing catches ends a test, and is shown with the calls that led
 `forall` calls a function with 100 made-up values, and shows the simplest one that fails. `assert_panics` runs a function that has to panic:
 
 ```ml
-import std/property with forall
-import std/testing with assert_panics
+import std/testing with assert_panics, forall
 
 test "going back and forth changes nothing" {
   forall(fn(items: Array[i32]) { assert(items.reverse().reverse() == items) })
@@ -637,10 +634,10 @@ A type of your own needs `deriving (Arbitrary)` for `forall`.
 
 ## 6. Programs
 ### Arguments and Options
-`Env.args()` gives the arguments as text. For options, `std/args` reads them into a record. The comment above a field is its help:
+`Env.args()` gives the arguments as text. For options, `std/system/args` reads them into a record. The comment above a field is its help:
 
 ```ml
-import std/args with Program
+import std/system/args with Program
 
 /// Shrinks pictures.
 type Options = {
@@ -655,9 +652,9 @@ type Options = {
 } deriving (Arguments)
 
 fn program() -> Program {
-  args.program("shrink")
+  Program.new("shrink")
     .short("verbose", 'v')
-    .default("size", "800")
+    .default("size", 800)
     .positional("pictures")
 }
 
@@ -677,22 +674,22 @@ error: there is no option `--sise`: did you mean `--size`?
 `shrink --help` shows what can be given
 ```
 
-A sum type is a list of commands, as in `notes add` and `notes list`: each variant holds the record of its options. `args.parse(program(), ["-v", "a.png"])` does the same for a test, without an effect.
+A sum type is a list of commands, as in `notes add` and `notes list`: each variant holds the record of its options. `.variable("size", "SHRINK_SIZE")` reads an option from the environment if it is not given. With `.completions()`, `shrink --completions bash` (or `zsh`, or `fish`) prints what the shell needs, so that the Tab key completes options, commands, and values. `args.parse(program(), ["-v", "a.png"])` does the same for a test, without an effect.
 
 ### Files
-Everything that needs the disk starts with `Files`. `std/paths` changes paths as text.
+Everything that needs the disk starts with `Files`. `std/system/paths` changes paths as text.
 
 ```ml
-import std/files with Files
-import std/paths
+import std/system/files with Files
+import std/system/paths
 
 fn main() {
   let report = Files.read_text("sales.csv")?.lines().take(10).join("\n")
-  Files.save_text("report.txt", report)?
-  Files.save_text("token.txt", "a secret", private: true)?
+  Files.write_text("report.txt", report)?
+  Files.write_text("token.txt", "a secret", private: true)?
 
   {
-    with file = Files.save("large.csv")?
+    with file = files.write("large.csv")?
     for number in 0..1000 { file.write_text("${number}\n")? }
   }
 
@@ -714,8 +711,8 @@ fn main() {
 }
 ```
 
-- **Saving:** `save_text` and `save` replace a file as a whole: after a crash there is the old file or the new one, and not a half. `private: true` makes a file that only its user can read.
-- **Large files:** `Files.lines` and `Files.parts` give a file a piece at a time, so it does not have to fit into memory. `Files.open(path, ReadWrite)` with `read_at` and `write_at` is for files that a program changes in the middle.
+- **Writing:** `write_text` and `write` replace a file as a whole: after a crash there is the old file or the new one, and not a half. `private: true` makes a file that only its user can read.
+- **Large files:** `Files.lines` and `Files.parts` give a file a piece at a time, so it does not have to fit into memory. `Files.open(path, ReadWrite)` gives an open file for a program that changes it in the middle: `file.read_at(position, count)`, `file.write_at(position, bytes)`. It is closed when nothing uses it any more.
 - **Links** are never followed by `walk`, `copy_folder`, and `remove_all`, so nothing outside of the folder is touched. `walk` fails at a folder that it cannot open, and `walk_results` gives its error and goes on.
 - **Paths from outside**, such as a name in a request: `Files.inside("uploads", name)` is `None` if the path leads out of the folder, with `..`, from the root, or through a link. `paths.join` never leaves its first path for one that starts at the root, but keeps a `..`.
 - **Folders of the user:** `Files.folder(Settings)`, and `Home`, `Data`, `Caches`, `Temporary`, and `Current`.
@@ -725,7 +722,7 @@ fn main() {
 
 <!-- not run -->
 ```ml
-import std/files with Files
+import std/system/files with Files
 
 fn main() {
   for changes in Files.watch("src", leave_out: ["*.tmp"])? {
@@ -737,7 +734,7 @@ fn main() {
 With a lock, a program runs only once at a time, also if the last one was killed:
 
 ```ml
-import std/files with Files
+import std/system/files with Files
 
 fn main() {
   let done = Files.locked_now("backup.lock") { print_line("backing up") }?
@@ -747,7 +744,33 @@ fn main() {
 
 `with files.only_reading` around code lets it read and change nothing. [`examples/backup`](../examples/backup) and [`examples/static_site`](../examples/static_site) are whole programs, whose tests need no disk.
 
-`packed.text("schema.sql")` of `std/packed` is the content of `src/schema.sql` when the program was built, so a program can carry its files inside itself.
+`embed.text("schema.sql")` of `std/system/embed` is the content of `src/schema.sql` when the program was built, so a program can carry its files inside itself. `embed.folder("pages")` has all files of a folder.
+
+### Archives
+`std/system/zip` and `std/system/tar` read and write archives with the same names. Files go through them in parts, so an archive can be larger than the memory:
+
+```ml
+import std/encoding/compress
+import std/system/files with Files
+import std/system/tar
+import std/system/zip
+
+fn main() {
+  {
+    with file = files.write("photos.zip")?
+    with archive = zip.create(file.writer())?
+    archive.add_folder("photos", "photos")?
+    archive.add("read me.txt", "Photos of 2026".to_bytes())?
+  }
+
+  let archive = zip.open_file("photos.zip")?
+  for entry in archive.entries() { print_line("${entry.name}: ${entry.size} bytes") }
+
+  tar.extract(compress.unpack_stream(Gzip, Files.parts("library.tar.gz")), "library")?
+}
+```
+
+An archive from a stranger can write nothing outside of its folder, and stops at `most_bytes`, which is 1 GiB if you say nothing.
 
 ### JSON
 `deriving (Codec)` lets a type be written as JSON and read from it:
@@ -865,13 +888,13 @@ mistakes[1]   // "line 2, column 1: cont: there is no field with this name. Did 
 For a file that does not fit into the memory, `json.decode_stream` and `csv.decode_stream` read one value after the other. `std/encoding/base64` and `std/encoding/hex` write bytes as text, and `std/encoding/compress` makes them smaller.
 
 ### Settings
-`std/settings` fills a record from default values, a file, environment variables, and the command line. A later source replaces what an earlier one says:
+`std/system/settings` fills a record from default values, a file, environment variables, and the command line. A later source replaces what an earlier one says:
 
 ```ml
-import std/env with Env
-import std/files with Files
+import std/system/env with Env
+import std/system/files with Files
+import std/system/settings with Settings, SettingsError
 import std/core/secret with Secret
-import std/settings with SettingsError
 
 type Config = {
   host: String,
@@ -881,12 +904,12 @@ type Config = {
 } deriving (Decode)
 
 fn config() -> Config does Env, Files, Fail[SettingsError] {
-  settings.new()
+  Settings.new()
     .default("host", "localhost")
     .default("port", 8080)
-    .with_optional_file("shop.toml")
-    .with_env("SHOP")
-    .with_args(Env.args())
+    .file("shop.toml", optional: true)
+    .env("SHOP")
+    .args()
     .read()?
 }
 ```
@@ -919,22 +942,41 @@ Time.parse("2026-12-22T09:00:00Z")? == start   // true
 
 ### Other Programs
 ```ml
-import std/process with ProcessError, Processes
+import std/system/processes with Command, ProcessError, Processes
 
 fn branch(folder: String) -> String does Processes, Fail[ProcessError] {
-  let git = process.command("git", ["branch", "--show-current"])
-  Processes.output({ git with folder: Some(folder) })?.trim()
+  let git = Command.new("git", ["branch", "--show-current"], folder: Some(folder))
+  Processes.output(git)?.trim()
+}
+
+fn authors() -> String does Processes, Fail[ProcessError] {
+  let names = Command.new("git", ["log", "--format=%an"])
+  Processes.output(names.pipe(Command.new("sort", ["-u"])))?
 }
 ```
 
-No shell reads the arguments, so a name such as `a; rm -rf b` is only a strange name. A program that is not there, or that ends with another exit code than 0, is a failure with what it wrote to its error output. `Processes.run` gives every exit code as a result instead. `process.started(command, fn(program) { ... })` talks with a program while it runs, and stops it when the block ends. In a test, `process.answered` answers in place of the programs, as in [`examples/repositories`](../examples/repositories).
+No shell reads the arguments, so a name such as `a; rm -rf b` is only a strange name. A program that is not there, or that ends with another exit code than 0, is a failure with what it wrote to its error output. `Processes.run` gives every exit code as a result instead, with all that the program wrote. `within` and `most_bytes` of a `Command` are its limits. In a test, `processes.answered` answers in place of the programs, as in [`examples/repositories`](../examples/repositories).
+
+`processes.started` talks with a program while it runs, and stops it when the block ends:
+
+```ml
+import std/system/processes with Command, ProcessError, Processes
+
+fn follow(path: String) -> Unit does Processes, Console, Fail[ProcessError] {
+  with log = processes.started(Command.new("tail", ["-f", path]))?
+  for line in log.output_stream().lines()? {
+    print_line(line)
+    if line.contains("done") { break }
+  }
+}
+```
 
 ### How a Program Ends
 Ctrl-C, `SIGTERM`, and a closed terminal ask a program to stop. `main` then stops where it waits or at the next thing that it writes, and its `defer` expressions run: a temporary folder is removed, and a transaction is taken back. A [service](8-services.md#running-a-service) lets its requests come to their end first. A second Ctrl-C ends it at once. A loop that only calculates has no place to stop, so the program ends after 2 seconds without its `defer` expressions, unless the loop calls `Async.check()`.
 
 If the output is lost, the program stops in the same way. `report | head` ends silently, and a full disk gives `error: cannot write to the standard output: no space left on device` and exit code 1.
 
-To end with your own exit code, `main` gives an `ExitCode`, as above. `Console.is_terminal()` says whether colors make sense, and `StandardError.print("\r${percent} %")` writes a number that goes up in one place.
+To end with your own exit code, `main` gives an `ExitCode`, as above. `Console.styled("done", Green)` has a color only if a person sees it, and not in a file or a pipe. `Console.write_error("\r${percent} %")` writes a number that goes up in one place. `Console.ask("Name?")` asks a person, and `Console.ask_secret("Password?")` does not show what is typed.
 
 ## 7. Waiting and Tasks
 There is no `await`: a call waits for its result. A function that waits has the effect `Async`. To do something for many items at once, use `async.map`. It works on a few at a time and keeps their order:
@@ -1071,7 +1113,7 @@ The type says what reading needs: a `Stream[String, (Files, Fail[FileError])]` r
 
 ```ml
 import std/core/stream with Stream
-import std/files with FileError, Files
+import std/system/files with FileError, Files
 
 /// The names in a list of any size, which has a name in each line.
 fn names(path: String) -> Stream[String, (Files, Fail[FileError])] {
@@ -1079,7 +1121,7 @@ fn names(path: String) -> Stream[String, (Files, Fail[FileError])] {
 }
 
 fn main() {
-  Files.save_text("guests.txt", "Ada\n\n Linus \nGrace\n")?
+  Files.write_text("guests.txt", "Ada\n\n Linus \nGrace\n")?
   for name in names("guests.txt")? {
     print_line("Hello, ${name}!")
     if name == "Linus" { break }
@@ -1472,6 +1514,7 @@ Next to `fn api() -> Api`, `deriving (Remote)` writes one phrase for each side. 
 
 <!-- from: examples/orders/src/main.ast -->
 ```ml
+
 fn main() {
   Console.print_line("the order service is at http://${address()}, the stock at ${stock_url()}")
   taking.in_memory {
@@ -1747,7 +1790,7 @@ A program is **machine code** or, for a page, **JavaScript**. `asterion build` w
 Files, web servers, databases, and much of the library are only in native programs. [The library](4-library.md) says for each module where it works, and an import that does not fit is an error:
 
 ```text
-error[PKG-03]: `std/files` works only in native programs, and this module is for the browser
+error[PKG-03]: `std/system/files` works only in native programs, and this module is for the browser
 ```
 
 - `asterion build --target linux-arm64` builds for the other machine, after `just runtime-for linux-arm64`.

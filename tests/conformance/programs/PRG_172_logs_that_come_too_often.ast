@@ -1,7 +1,6 @@
 //! What `to_standard_error` leaves out when the same comes again and again. The tests play the
 //! standard error and the clock.
 
-import std/console with StandardError
 import std/observe/log with Field, Log, LogLevel
 import std/time with Clock, Duration, Time, Zone
 
@@ -15,13 +14,13 @@ fn lines(most: usize = 3, body: fn() -> Unit does (Log, Pause)) -> Array[String]
   let run = fn() log.to_standard_error(style: Readable, most:, body:)
 
   handle run() {
-    StandardError.print_line(line) => {
+    Console.print_error(line) => {
       written = written.push(line.skip(28))
       resume(())
     }
 
-    StandardError.print(_) => resume(())
-    StandardError.is_terminal() => resume(false)
+    Console.write_error(_) => resume(())
+    Console.terminal(_) => resume(None)
     Clock.now() => resume(Time.from_unix_millis(0))
     Clock.elapsed() => resume(elapsed)
     Clock.zone() => resume(Ok(Zone.utc()))

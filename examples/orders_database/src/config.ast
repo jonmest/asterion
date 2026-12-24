@@ -2,9 +2,10 @@
 
 import std/core/secret with Secret
 import std/crypto with Key
-import std/env with Env
-import std/files with Files
-import std/settings with SettingsError
+import std/secret with Secret
+import std/system/env with Env
+import std/system/files with Files
+import std/system/settings with Settings, SettingsError
 
 /// What the service needs to start.
 pub type Config = {
@@ -21,7 +22,7 @@ pub type Config = {
 /// Loads the settings in this order: defaults, `orders.toml` if it is there, variables such as
 /// `ORDERS_ADDRESS`, and the command line, such as `--address`.
 pub fn load() -> Config does Env, Files, Fail[SettingsError] {
-  settings.new()
+  Settings.new()
     .default(
       "database_url",
       "postgres://postgres:pw@127.0.0.1:5432/postgres?sslmode=disable",
@@ -29,8 +30,8 @@ pub fn load() -> Config does Env, Files, Fail[SettingsError] {
     .default("redis_url", "redis://127.0.0.1:6379")
     .default("is_secure", true)
     .default("address", "127.0.0.1:8084")
-    .with_optional_file("orders.toml")
-    .with_env("ORDERS")
-    .with_args(Env.args())
+    .file("orders.toml", optional: true)
+    .env("ORDERS")
+    .args()
     .read()?
 }

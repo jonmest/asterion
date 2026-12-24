@@ -6,13 +6,13 @@ import std/core/stream with Stream
 import std/database with Database, DatabaseError, sql
 import std/database/observed
 import std/database/postgres with Postgres
-import std/env with Env
 import std/http with Refusal, Request, Response
 import std/http/route
 import std/observe/inspect with Inspect
 import std/observe/log
 import std/observe/metrics with Metrics
 import std/observe/trace
+import std/system/env with Env
 import std/time with Clock, duration
 
 type Note = { id: i64, text: String } deriving (FromRow, Encode)

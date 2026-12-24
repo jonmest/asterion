@@ -7,7 +7,7 @@ import std/http with Header, Http, HttpError, Request
 import std/net/http/observed
 import std/observe/log with Field, Log, LogEntry
 import std/observe/trace with Trace
-import std/random with Random
+import std/system/random with Random
 import std/time with Clock, Duration, Time, Zone
 
 let url: String = "http://127.0.0.1:4318/v1/traces"

@@ -6,7 +6,7 @@ import std/encoding/base64
 import std/encoding/hex
 import std/encoding/json
 import std/observe/log with Field
-import std/random with Random
+import std/system/random with Random
 
 /// `Random` whose bytes count up from 1.
 fn counted[T, E](body: fn() -> T does (Random, E)) -> T does E {

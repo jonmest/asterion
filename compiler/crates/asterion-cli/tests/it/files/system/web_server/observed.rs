@@ -15,7 +15,7 @@ import std/net/http/observed
 import std/observe/log with Log
 import std/observe/metrics with Metrics
 import std/observe/trace with Trace
-import std/random with Random
+import std/system/random with Random
 import std/time with Clock, duration
 
 effect App = Async, Clock, Log, Metrics, Random, Trace
