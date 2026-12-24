@@ -99,6 +99,7 @@ impl Code<'_> {
                 |id| self.shared.keys.effect_key(id),
             )
         };
+        let name = BuiltIn::Async(operation).name();
         let handlers = || self.handlers(effects);
         let run = |name: &str| {
             format!(
@@ -109,8 +110,6 @@ impl Code<'_> {
         };
         match operation {
             AsyncOperation::Scope => run("async_scope"),
-            AsyncOperation::Spawn => format!("yield* $.async_spawn{at}({args})"),
-            AsyncOperation::Wait => format!("yield* $.async_wait{at}({args})"),
             AsyncOperation::Check => {
                 format!("yield* $.async_check{at}({}, {})", handlers(), async_key())
             }
@@ -137,8 +136,10 @@ impl Code<'_> {
             }
             AsyncOperation::Locked => run("async_locked"),
             AsyncOperation::LockedNow => run("async_locked_now"),
-            AsyncOperation::Send => format!("yield* $.async_send{at}({args})"),
-            AsyncOperation::Receive => format!("yield* $.async_receive{at}({args})"),
+            AsyncOperation::Spawn
+            | AsyncOperation::Wait
+            | AsyncOperation::Send
+            | AsyncOperation::Receive => format!("yield* $.{name}{at}({args})"),
             // These do not wait.
             AsyncOperation::Cancel
             | AsyncOperation::Lock
@@ -150,9 +151,7 @@ impl Code<'_> {
             | AsyncOperation::Subscribe
             | AsyncOperation::Publish
             | AsyncOperation::Subscribers
-            | AsyncOperation::Elapsed => {
-                format!("$.{}{at}({args})", BuiltIn::Async(operation).name())
-            }
+            | AsyncOperation::Elapsed => format!("$.{name}{at}({args})"),
         }
     }
 
