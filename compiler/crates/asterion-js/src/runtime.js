@@ -3119,10 +3119,10 @@ const $ = (() => {
     return false;
   };
 
-  // A channel for the answer to what goes into `inbox` (EFF-56). It is in the scope of `inbox`, so
-  // nobody waits for the answer after that scope. If the scope has ended, it is `inbox` itself, which
+  // A channel for the answer to what goes into `channel` (EFF-56). It is in the scope of `channel`, so
+  // nobody waits for the answer after that scope. If the scope has ended, it is `channel` itself, which
   // is closed and empty.
-  const asyncAnswer = (inbox) => (inbox.scope.closed ? inbox : asyncChannel(inbox.scope, 1));
+  const asyncAnswer = (channel) => (channel.scope.closed ? channel : asyncChannel(channel.scope, 1));
 
   // A publisher keeps the channels of its subscribers in the order in which they came. A channel
   // leaves the publisher as soon as it is closed, by its subscriber or by `publish`, so a
