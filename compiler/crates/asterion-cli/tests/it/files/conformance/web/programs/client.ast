@@ -19,6 +19,7 @@ fn main() {
   server_with_a_root_of_ones_own()?
   answer_that_never_ends_is_given_up()?
   limit_of_a_call_is_not_for_the_values_of_a_stream()?
+  five_calls_at_once_take_as_long_as_one()?
   print_line("all of it holds")
 }
 
@@ -203,6 +204,7 @@ fn answer_that_never_ends_is_given_up() -> Unit does Tcp, Async, Clock, Http, Fa
 
 effect Ticks {
   fn ticks() -> Feed[i32]
+  fn slow() -> i32
 } deriving (Remote)
 
 fn api() -> Api { Api { path: "/api/ticks", version: "1" } }
@@ -210,6 +212,33 @@ fn api() -> Api { Api { path: "/api/ticks", version: "1" } }
 fn limit_of_a_call_is_not_for_the_values_of_a_stream() -> Unit
   does HttpServer, HttpStream, Http, Async, Fail[HttpError], Fail[remote.CallProblem]
 {
+  with url = http.served(fn() HttpServer.serve("127.0.0.1:0", [Ticks.route(ticking)])?)?
+  let short = fn(call) calling.send_within(api(), url, Duration.millis(200), call)?
+  let found = Ticks.through(short) { Ticks.ticks().values().to_array()? }
+  assert(found == Ok(Some([0, 1])))
+}
+
+/// The handler that sends the calls runs a function from outside, and must not make the others wait
+/// for it.
+fn five_calls_at_once_take_as_long_as_one() -> Unit
+  does HttpServer, HttpStream, Http, Async, Clock, Fail[HttpError], Fail[remote.CallProblem]
+{
+  with url = http.served(fn() HttpServer.serve("127.0.0.1:0", [Ticks.route(ticking)])?)?
+  let start = Clock.elapsed()
+
+  let answers = Ticks.at(url) {
+    async.scope(fn(tasks) {
+      [1, 2, 3, 4, 5]
+        .map(fn(_: i32) tasks.spawn { Ticks.slow() })
+        .map(fn(task) task.wait())
+    })
+  }?
+
+  assert(answers == [7, 7, 7, 7, 7])
+  assert(Clock.elapsed() - start < Duration.millis(2000))
+}
+
+fn ticking[T, E](body: fn() -> T does (Ticks, E)) -> T does Async, E {
   let ticks = fn() Feed.new(Stream.unfold(
     0,
     fn(count) {
@@ -220,12 +249,11 @@ fn limit_of_a_call_is_not_for_the_values_of_a_stream() -> Unit
     fn(_) (),
   ))
 
-  let serve = fn() HttpServer.serve("127.0.0.1:0", [remote.route_in_parts(api(), fn(call) {
-    handle Ticks.serve(call) { Ticks.ticks() => resume(ticks()) }
-  })])?
-
-  with url = http.served(serve)?
-  let short = fn(call) calling.send_within(api(), url, Duration.millis(200), call)?
-  let found = Ticks.through(short) { Ticks.ticks().values().to_array()? }
-  assert(found == Ok(Some([0, 1])))
+  handle body() {
+    Ticks.ticks() => resume(ticks())
+    Ticks.slow() => {
+      Async.sleep(Duration.millis(500))
+      resume(7)
+    }
+  }
 }

@@ -87,13 +87,8 @@ const PAGE_TEST: &str = r#"/// The page as a person uses it, with a service that
 import PACKAGE_NAME_api with Tasks
 import main
 import std/async
-import std/net/http with Request, Response
 import std/web/page/visit
 
-  HttpServer.serve(Env.var("PACKAGE_UPPER_ADDRESS")?, [
-    // The tasks are around the whole server, so the route only asks for them.
-    Tasks.route(fn(call) call()),
-    static.files("/", folder),
 test "Enter adds a task, and a task without a title says why" {
   let mut titles = ["Buy tea"]
   with async.simulate
