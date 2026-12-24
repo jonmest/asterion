@@ -53,6 +53,8 @@ pub(super) enum Fault {
     Damage,
     /// It refuses for 4 seconds to hear what is done, as in the middle of sharing out partitions.
     Refuse,
+    /// It takes half a second to keep messages.
+    Slow,
     /// It gives the member no partition, as if another one had it.
     Idle,
     /// The group was done with the first message long ago, and the first two were deleted since.
@@ -213,6 +215,9 @@ impl Server {
         assert_eq!(request.short(), -1, "every replica has to keep a message");
         request.int();
         let mut batch = request.place(Request::bytes).to_vec();
+        if self.fault == Fault::Slow {
+            thread::sleep(Duration::from_millis(500));
+        }
         let mut kept = self.kept.lock().unwrap();
         if self.fault == Fault::Damage && kept.batches.len() == 1 {
             let place = batch.windows(3).position(|text| text == b"100").unwrap();
