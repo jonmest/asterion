@@ -8,6 +8,7 @@ import std/system/zip/entry with ZipEntry, ZipError
 import std/system/zip/inner/list with Place, read_list
 import std/system/zip/inner/numbers with number
 import std/system/zip/inner/unpacking with place_for, write_file
+import std/time with Time
 
 /// A zip file that is read. `E` is what reading its bytes needs.
 /// also: ZipFile, ZipReader
@@ -267,15 +268,20 @@ pub fn extract[E](
     left -= size
   }
 
+  let mut folders: Array[(String, Option[Time])] = []
   Files.create_folder(folder)?
   for entry in archive.entries() {
     let { name, changed, .. } = entry
     let path = place_for(folder, name)?.ok_or(ZipError.BadName(name))?
     if entry.is_folder {
       Files.create_folder(path)?
+      folders = folders.push((path, changed))
     } else {
       let permissions = if entry.is_executable { 0o755 } else { 0o644 }
       write_file(path, permissions, changed, read_stream(archive, name, most_bytes:))?
     }
   }
+
+  // Writing into a folder changes its date.
+  for (path, changed) in folders.reverse() { Files.set_dates(path, changed:)? }
 }

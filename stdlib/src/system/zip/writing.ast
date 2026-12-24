@@ -68,9 +68,18 @@ pub fn add[E](
   changed: Option[Time] = None,
   is_executable: Bool = false,
 ) -> Unit does Fail[ZipError], E {
+  let size = bytes.len().to_u64()
+  if name.ends_with("/") && size > 0 {
+    Fail.raise(ZipError.Unsupported { name, reason: "a folder has no bytes" })
+  }
+
+  // Sizes that need eight bytes stand after the bytes.
+  if !fits(size) {
+    return add_stream(archive, name, Stream.from_items([bytes]), changed:, is_executable:)?
+  }
+
   let head = begin(archive, name, changed, is_executable)?
   let crc = compress.crc32(bytes)
-  let size = bytes.len().to_u64()
 
   // What is small already, such as a photo, only gets longer.
   let packed = compress.pack(Deflate, bytes)
@@ -149,6 +158,10 @@ fn begin_stream[E](
   changed: Option[Time],
   is_executable: Bool,
 ) -> Packing does Fail[ZipError], E {
+  if name.ends_with("/") {
+    Fail.raise(ZipError.Unsupported { name, reason: "a folder has no bytes" })
+  }
+
   let head = begin(archive, name, changed, is_executable)?
   let sizes = Sizes { size: 0, packed_size: 0, crc: 0, method: 8 }
   give(archive, local_head(head, sizes, true))

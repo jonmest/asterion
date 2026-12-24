@@ -235,6 +235,7 @@ test "a folder on the disk and back" {
   archive.extract("again")?
   assert(Files.read_text("again/a.txt") == Ok("one"))
   assert(Files.info("again/a.txt")?.changed == changed)
+  assert(Files.info("again/deep")?.changed == Files.info("album/deep")?.changed)
   assert(Files.info("again/deep/run.sh")?.permissions == 0o755)
   assert(Files.list("again/empty") == Ok([]))
 }
@@ -257,6 +258,17 @@ test "a link leads nowhere" {
   let written: Result[Unit, ZipError] = archive.extract("out")?
   assert(problem(fn() written?) == "a file in a zip file cannot have the name \"a/key\"")
   assert(Files.read_text("secret/key") == Ok("x7f"))
+}
+
+test "a folder has no bytes" {
+  let expected = "`a/` cannot be used: a folder has no bytes"
+  assert(problem(fn() zip.pack([("a/", [1])])?) == expected)
+
+  let added: Result[Array[u8], ZipError] = Writer.in_memory(fn(out) {
+    with archive = zip.create(out)?
+    archive.add_stream("a/", Stream.from_items([[1]]))?
+  })
+  assert(problem(fn() added?) == expected)
 }
 
 test "a limit holds for all files together, before one is written" {

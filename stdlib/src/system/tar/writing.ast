@@ -43,10 +43,7 @@ pub fn add[E](
   changed: Option[Time] = None,
   is_executable: Bool = false,
 ) -> Unit does Fail[TarError], E {
-  let is_folder = name.ends_with("/")
-  if is_folder && !bytes.is_empty() {
-    Fail.raise(TarError.Unsupported { name, reason: "a folder has no bytes" })
-  }
+  let is_folder = name.ends_with("/") && bytes.is_empty()
   let permissions = if is_folder || is_executable { 0o755 } else { 0o644 }
   let kind = if is_folder { TarKind.Folder } else { TarKind.PlainFile }
   write_head(archive, name, kind, bytes.len().to_u64(), permissions, changed)?
@@ -170,6 +167,11 @@ fn write_head[E](
 ) -> Unit does Fail[TarError], E {
   if !is_inside(name.replace("\u{0}", "x")) {
     Fail.raise(TarError.BadName(name))
+  }
+
+  // Whoever reads it takes such a name for that of a folder.
+  if kind == PlainFile && name.ends_with("/") {
+    Fail.raise(TarError.Unsupported { name, reason: "a folder has no bytes" })
   }
 
   let written = match kind {

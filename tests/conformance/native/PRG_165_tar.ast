@@ -138,6 +138,18 @@ test "names that lead out of the folder are not written either" {
   }
 }
 
+test "a folder has no bytes" {
+  let expected = "`a/` cannot be used: a folder has no bytes"
+  let packed = tar.pack([("a/", [1])]).map_err(fn(error) "${error}")
+  assert(packed == Err(expected))
+
+  let added: Result[Array[u8], TarError] = Writer.in_memory(fn(out) {
+    with archive = tar.create(out)?
+    archive.add_stream("a/", 1, Stream.from_items([[1]]))?
+  })
+  assert(added.map_err(fn(error) "${error}") == Err(expected))
+}
+
 test "a limit holds for all files together" {
   with files.in_memory
   let packed = tar.pack([("a", "0".repeat(60).to_bytes()), ("b", "0".repeat(60).to_bytes())])?
