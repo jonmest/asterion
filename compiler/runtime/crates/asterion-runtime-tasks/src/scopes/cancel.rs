@@ -7,7 +7,7 @@ use asterion_abi::PANICKED;
 use asterion_runtime_fibers::fibers::Results;
 use asterion_runtime_objects::pair::Pair;
 
-use super::super::cells::{self, Cell};
+use super::super::cells::{self, Cell, Stops};
 use super::super::scheduler::{self, Place};
 use super::super::scopes::{Cancel, Closure, Code, Outcome, Reason, Scope, State, Timeout, finish};
 use super::super::waking::wake;
@@ -81,7 +81,7 @@ pub(crate) fn cancel_task(world: &mut World, task: Id) {
         }
         cell.ask_to_cancel(&mut hot);
         if hot.defers > 0 {
-            hot.stops_after_defers = true;
+            hot.stops = Stops::AfterDefers;
             return;
         }
         (hot.state, hot.child)
