@@ -10,12 +10,12 @@
 /// ```
 
 import std/async with Async
-import std/system/random with Random
 import std/net/http with Http, HttpServer, Request, Response, Route
 import std/net/http/observed
 import std/observe/log with Log
 import std/remote
 import std/system/env with Env
+import std/system/random with Random
 import std/time with Clock
 
 import orders_api with Orders

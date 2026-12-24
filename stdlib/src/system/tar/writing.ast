@@ -44,8 +44,8 @@ pub(pkg) fn pack(files: Array[(String, Array[u8])]) -> Array[u8] does Fail[TarEr
 
 /// Runs `body`, which writes something whole, and notes the name if it does not get to its end. Two
 /// tasks cannot do this at the same time, because their bytes would be mixed.
-fn whole[E](
-  archive: TarWriter[E],
+fn whole[W, E](
+  archive: TarWriter[W],
   name: String,
   body: fn() -> Unit does (Fail[TarError], E),
 ) -> Unit does Fail[TarError], E {
@@ -99,11 +99,13 @@ pub fn add_stream[E](
 
   with whole(archive, name)?
   write_head(archive, name, PlainFile, size, permissions, changed)
+
   let mut left = size
   for part in bytes {
     left = left.try_sub(part.len().to_u64()).ok_or(other_size(name, size))?
     write_bytes(archive, part)
   }
+
   if left > 0 { Fail.raise(other_size(name, size)) }
   fill(archive, size)
 }

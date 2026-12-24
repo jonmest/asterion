@@ -5,9 +5,9 @@ import std/async with Async
 import std/core/decimal with Decimal
 import std/dynamo with Attribute, Dynamo, DynamoError, KeyShape, Table, expr, key
 import std/http with Http
+import std/net/http with Http
 import std/system/env with Env
 import std/system/random with Random
-import std/net/http with Http
 import std/time with Clock, Time
 
 type Kind =

@@ -21,7 +21,7 @@ pub(pkg) opaque type ZipWriter[E] = {
   turn: State[Turn],
 }
 
-type Turn = Turn(Unit)
+type Turn = | Turn(Unit)
 
 /// What was written: how many bytes, the names, and the list, which comes at the end.
 type Written = { at: u64, names: Map[String, Unit], list: Array[Array[u8]] }
@@ -50,6 +50,7 @@ pub(pkg) fn create[T, E](
     state: State.new(Written { at: 0, names: Map.new(), list: [] }),
     turn: State.new(Turn(())),
   }
+
   let result = body(archive)?
 
   let { at, list, .. } = archive.state.take()
