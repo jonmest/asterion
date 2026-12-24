@@ -9574,53 +9574,52 @@ fn message_of(#0 reply: Reply) match #0 {
   Several{_0: [Data{_0: #4 kind: Array[u8]}, _, Data{_0: #5 topic: Array[u8]}, Data{_0: #6 content: Array[u8]}]} if impl Eq for Array[T].eq(#4, to_bytes("pmessage")) => Array[TopicEvent].of(TopicEvent.Message { topic: unwrap_or[String](from_bytes(#5), ""), content: #6 })
   _ => Array[TopicEvent].of()
 }
-fn opened(#0 target: Target, #1 within: Duration) does (Async, Tcp, Fail[RedisError], Clock) {
+fn opened(#0 target: Target, #1 within: Duration) does (Tcp, Fail[RedisError], Async, Clock) {
   let #2 address: String = #0.address
   let #3 hint: String = match #0.tls {
     true => "; without TLS, the address begins with `redis://`"
     false => ""
   }
   let #4 too_late: RedisError = RedisError.NotConnected { _0: join("`", #2, "` did not answer within ", impl Display for Duration.display(round(#1, duration(Array[String].of("1ms"), Array[Never].of()))), #3) }
-  let #6 connected: Option[Result[Connection, TcpError]] = timeout[Result[Connection, TcpError], Tcp](#1, fn() does (Async, Tcp) try #5 handler: Fail[TcpError] open(#2, #0.tls, #1) with #5)
-  let #10 connection: Connection = match #6 {
-    Some{_0: Ok{_0: #7 connection: Connection}} => #7
-    Some{_0: Err{_0: #8 error: TcpError}} if match #0.tls {
-      true => contains(join(impl Display for TcpError.display(#8)), "certificate")
+  let #9 connection: Connection = match try #5 handler: Fail[TcpError] open(#2, #0.tls, #1) with #5 {
+    Ok{_0: #6 connection: Connection} => #6
+    Err{_0: {problem: TimedOut{}}} => perform Fail[RedisError].raise(#4)
+    Err{_0: #7 error: TcpError} if match #0.tls {
+      true => contains(join(impl Display for TcpError.display(#7)), "certificate")
       false => false
-    } => perform Fail[RedisError].raise(RedisError.BadValue { _0: join("the address of Redis cannot be used: ", impl Display for TcpError.display(#8)) })
-    Some{_0: Err{_0: #9 error: TcpError}} => perform Fail[RedisError].raise(RedisError.NotConnected { _0: join(impl Display for TcpError.display(#9)) })
-    None{} => perform Fail[RedisError].raise(#4)
+    } => perform Fail[RedisError].raise(RedisError.BadValue { _0: join("the address of Redis cannot be used: ", impl Display for TcpError.display(#7)) })
+    Err{_0: #8 error: TcpError} => perform Fail[RedisError].raise(RedisError.NotConnected { _0: join(impl Display for TcpError.display(#8)) })
   }
-  let mut #11 is_ready: Bool = false
-  defer match not(#11) {
-    true => close(#10)
+  let mut #10 is_ready: Bool = false
+  defer match not(#10) {
+    true => close(#9)
     false => ()
   }
-  let #12 commands: Array[RedisCommand] = push[RedisCommand](#0.login, cmd(Array[String].of("ping"), Array[CommandParts].of()))
-  let #14 answered: Option[Result[Array[Reply], RedisError]] = timeout[Result[Array[Reply], RedisError], Tcp](#1, fn() does (Async, Tcp) try #13 handler: Fail[RedisError] exchange(#10, #12, 65536usize) with #13)
-  let #17 replies: Array[Reply] = match #14 {
-    Some{_0: Ok{_0: #15 replies: Array[Reply]}} => #15
+  let #11 commands: Array[RedisCommand] = push[RedisCommand](#0.login, cmd(Array[String].of("ping"), Array[CommandParts].of()))
+  let #13 answered: Option[Result[Array[Reply], RedisError]] = timeout[Result[Array[Reply], RedisError], Tcp](#1, fn() does (Tcp, Async) try #12 handler: Fail[RedisError] exchange(#9, #11, 65536usize) with #12)
+  let #16 replies: Array[Reply] = match #13 {
+    Some{_0: Ok{_0: #14 replies: Array[Reply]}} => #14
     Some{_0: Err{_0: _}} if not(#0.tls) => perform Fail[RedisError].raise(RedisError.NotConnected { _0: join("`", #2, "` closed the connection; if it wants TLS, the address begins with `rediss://`") })
-    Some{_0: Err{_0: #16 error: RedisError}} => perform Fail[RedisError].raise(RedisError.NotConnected { _0: join("`", #2, "`: ", reason(#16)) })
+    Some{_0: Err{_0: #15 error: RedisError}} => perform Fail[RedisError].raise(RedisError.NotConnected { _0: join("`", #2, "`: ", reason(#15)) })
     None{} => perform Fail[RedisError].raise(#4)
   }
   {
-    let #18 items: Array[(usize, Reply)] = enumerate[Reply](#17)
-    let mut #19 state: usize = impl Iter for Array[T].start[(usize, Reply)](#18)
-    loop0 match impl Iter for Array[T].next[(usize, Reply)](#18, #19) {
-      Some{_0: ((#21 index: usize, #22 reply: Reply), #20 next: usize)} => {
-        #19 = #20
-        match #22 {
-          Refused{code: #23 code: String, message: #24 message: String} => refuse(usize.equal(usize.add(#21, 1usize), len[RedisCommand](#12)), #23, #24)
+    let #17 items: Array[(usize, Reply)] = enumerate[Reply](#16)
+    let mut #18 state: usize = impl Iter for Array[T].start[(usize, Reply)](#17)
+    loop0 match impl Iter for Array[T].next[(usize, Reply)](#17, #18) {
+      Some{_0: ((#20 index: usize, #21 reply: Reply), #19 next: usize)} => {
+        #18 = #19
+        match #21 {
+          Refused{code: #22 code: String, message: #23 message: String} => refuse(usize.equal(usize.add(#20, 1usize), len[RedisCommand](#11)), #22, #23)
           _ => ()
         }
       }
       _ => break loop0
     }
   }
-  #11 = true
-  let #25 now: Duration = perform Clock.elapsed()
-  Link { connection: #10, opened: #25, used: #25 }
+  #10 = true
+  let #24 now: Duration = perform Clock.elapsed()
+  Link { connection: #9, opened: #24, used: #24 }
 }
 fn reason(#0 error: RedisError) match #0 {
   ConnectionLost{_0: #1 message: String} => #1
