@@ -87,7 +87,7 @@ fn routes() -> Array[Route[Here]] {
         Async.sleep(Duration.days(1))
         Some((Event.text("too late"), ()))
       }
-      events.answer(Stream.unfold((), next, fn(_) { let _ = files.save_text("left.txt", "") }))
+      events.answer(Stream.unfold((), next, fn(_) { let _ = files.write_text("left.txt", "") }))
     }),
     // Until the client takes nothing more. Then the answer still has its end.
     Route.get(
