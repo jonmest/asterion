@@ -1774,11 +1774,11 @@ fn wait[T](#0 task: Task[T]) does Async async_wait(#0)
 fn cancel[T](#0 task: Task[T]) does Async async_cancel(#0)
 fn check() does Async async_check()
 fn sleep_about(#0 duration: Duration) does Async {
-  let #1 millis: i64 = to_millis(#0)
+  let #1 micros: i64 = to_micros(#0)
   let #2 half: i64 = i64.divide(#1, 2i64)
   let #3 part: i64 = async_chance()
   let #4 more: i64 = i64.add(i64.multiply(i64.divide(i64.subtract(#1, #2), 1000000i64), #3), i64.divide(i64.multiply(i64.remainder(i64.subtract(#1, #2), 1000000i64), #3), 1000000i64))
-  perform Async.sleep(millis(i64.add(#2, #4)))
+  perform Async.sleep(micros(i64.add(#2, #4)))
 }
 fn timeout[T, E](#0 within: Duration, #1 body: fn() -> T does (Async, E)) does (Async, E) async_timeout(#0, #1)
 fn epoch() from_unix_millis(0i64)
