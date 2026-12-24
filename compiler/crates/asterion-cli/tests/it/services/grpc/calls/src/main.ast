@@ -234,6 +234,12 @@ fn limits(url: String) -> Unit does Grpc, Async, Console, Fail[Status] {
     print_line("${Post.echo(letter("x".repeat(100000)))?.text.byte_len()}")
   }
 
+  // Every call has the headers of its target.
+  let named = Target.new(url, headers: [header("x-name", "Grace")])
+  let reply: Replied[Letter] =
+    stubs.ask_with_headers(named, "/letters.v1.Post/Echo", letter("named"))?
+  print_line(reply.trailers.map(fn(header) "${header.name}: ${header.value}").join(", "))
+
   let target = Target.new(url)
   print_line(shown(unknown(target, "/letters.v1.Post/Burn")))
   print_line(shown(unknown(target, "/letters.v1.Bank/Echo")))

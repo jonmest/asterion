@@ -85,6 +85,34 @@ test "a comment, letters of more than one byte, other fields, and either end of 
   ])
 }
 
+/// How often `body` asks for the next part of an answer.
+fn reads[E](body: fn() -> Unit does (Http, E)) -> i32 does Http, E {
+  let mut count = 0
+  handle body() {
+    Http.ask(call) => resume(Http.ask(call))
+    Http.begin_call(call) => resume(Http.begin_call(call))
+    Http.upload(upload, bytes) => resume(Http.upload(upload, bytes))
+    Http.reply(upload) => resume(Http.reply(upload))
+    Http.drop_call(upload) => resume(Http.drop_call(upload))
+    Http.drop_answer(incoming) => resume(Http.drop_answer(incoming))
+    Http.download(incoming, most) => {
+      count += 1
+      resume(Http.download(incoming, most))
+    }
+  }
+
+  count
+}
+
+test "events that came in one part are read with one read, and one more for the end" {
+  let many = (0..100)
+    .to_array()
+    .map(fn(n) "data: {\"title\":\"${n}\"}\n\n")
+    .join("")
+  let count = read(many.to_bytes(), fn() reads(fn() assert(titles().0.len() == 100)))
+  assert(count == 2)
+}
+
 test "many events, and one that is longer than one read" {
   let many = (0..5000)
     .to_array()

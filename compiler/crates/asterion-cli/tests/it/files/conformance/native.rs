@@ -439,7 +439,7 @@ fn long_inputs_are_read_without_copying_what_was_read_before() {
 
 /// The same for what only native programs have.
 const LONG_NATIVE: &str = "import std/database with Query, sql
-import std/system/args with Arguments, Stop
+import std/system/args with Arguments, Program, Stop
 import std/time with Clock, Duration
 
 type Input = { tag: Array[String], files: Array[String] } deriving (Arguments)
@@ -448,7 +448,7 @@ fn main() {
   let start = Clock.elapsed()
   let count: usize = 20000
   let given = Array.repeat([\"--tag\", \"a\", \"b\"], count).flatten()
-  let read: Result[Input, Stop] = args.program(\"tool\").positional(\"files\").parse(given)
+  let read: Result[Input, Stop] = args.parse(Program.new(\"tool\").positional(\"files\"), given)
   assert(read.map(fn(input) (input.tag.len(), input.files.len())) == Ok((count, count)))
   print_line(\"${Clock.elapsed() - start < Duration.seconds(5)}\")
 
