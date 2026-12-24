@@ -1,7 +1,7 @@
 /// Trying again what failed, if the failure says that it helps.
 
 import std/async/channel with Closed
-import std/async/scope with Async
+import std/async/waiting with Async
 import std/time with Duration, TimeError, duration
 
 /// What a failure knows about trying again. `async.retry` asks it, and so does everything that goes
@@ -50,7 +50,7 @@ type Ended[T, X, Y, Z] =
 
 /// Runs `body`, and again if it fails and `can_retry` of the failure is true, at most `tries` times
 /// together. All of `body` is done again: of two requests in it, the first is sent twice if the second
-/// fails.
+/// fails. A failure that is only a `String` does not say that it helps, so it is never tried again.
 ///
 /// The pause between two tries begins with `first`, doubles up to `longest`, and is up to
 /// half shorter by chance. A server that asks for a pause gets it before that, and if it asks for

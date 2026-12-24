@@ -939,6 +939,45 @@ fn a_name_that_another_module_has_names_the_import_to_write() {
     ));
 }
 
+// [EXP-64], [MOD-32]
+#[test]
+fn a_function_of_the_type_itself_is_named_before_one_of_its_module() {
+    let advice = |body: &str| {
+        problems_with_advice(&format!(
+            "import std/net/http with Request, Response\n\
+             fn read(page: Response, request: Request) -> Unit {{ let _ = {body} }}\n"
+        ))
+    };
+    for (written, wanted) in [
+        (
+            "page.text()",
+            "`text` is called `read_text` here, as in `value.read_text()`",
+        ),
+        (
+            "page.json()",
+            "`json` is called `read_json` here, as in `value.read_json()`",
+        ),
+        ("page.body()", "`body` is a field, so write `value.body`"),
+        (
+            "request.text()",
+            "`text` is called `read_text` here, as in `value.read_text()`",
+        ),
+        (
+            "request.json()",
+            "`json` is called `read_json` here, as in `value.read_json()`",
+        ),
+        ("request.body()", "`body` is a field, so write `value.body`"),
+        // Nothing that an answer can do has this name.
+        (
+            "page.html()",
+            "this function is called as `http.html(page)`",
+        ),
+    ] {
+        let told = advice(written);
+        assert!(told.contains(wanted), "{written}: {told}");
+    }
+}
+
 // [MOD-31], [EXP-40]
 #[test]
 fn a_function_that_is_missing_is_named_as_it_is_called() {

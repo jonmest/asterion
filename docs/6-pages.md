@@ -295,7 +295,8 @@ fn on_click(at: String = caller, run: Run) -> Unit does View
 fn on_input(at: String = caller, run: Handler[String]) -> Unit does View
 
 /// The code that runs when a person presses `key` while the focus is inside of the element that is
-/// open, or nowhere: `on_key("Escape") { is_editing.set(false) }`. A key has the name that browsers
+/// open: `on_key("Escape") { is_editing.set(false) }`. It also runs while the focus is nowhere, unless
+/// the element is in an item of `each` or in `keyed`. A key has the name that browsers
 /// give it, such as `Enter`, `Escape`, `ArrowDown`, `F2`, or `k`, with `Control+`, `Alt+`, `Shift+`,
 /// and `Meta+` before it for those that are held, in this order: `Control+Enter`. Of several elements
 /// with the same key, the innermost one runs its code. A letter that a person types into a field is
@@ -808,7 +809,8 @@ pub type Calls[T, X, R] = fn(
 /// Calls the service of an API and waits for the answer: `ask(Notes.exchange) { Notes.add(input)? }?`
 /// gives the note. Without the last `?`, it gives a `Result` that says why there is none, and with it
 /// the button or the form says so. What the call needs is read before it, as in
-/// `let written = title.get()`. `Http` calls other services.
+/// `let written = title.get()`. An answer has 30 seconds to come. `Http` calls other services, and a
+/// `Client` of it waits longer, as for a large file.
 fn ask[T, X, R](
   api: Calls[T, X, R],
   call: kept fn() -> T does (Fail[X], R),

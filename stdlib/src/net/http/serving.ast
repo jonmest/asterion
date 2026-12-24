@@ -1,11 +1,11 @@
 /// Servers: listening, and answering each request with the route for it.
 
 import std/async with Async, Channel
-import std/net/http/arrival with Arrival, from_address, with_most_bytes
+import std/net/http/arrival with Arrival, with_most_bytes
 import std/net/http/headers with Header, is_name, is_value, length_of
-import std/net/http/inner/forwarded with Proxies, person_at, proxies_of
+import std/net/http/inner/forwarded with Proxies, from_person, proxies_of
 import std/net/http/open with HttpOpen
-import std/net/http/refusals with answer_of, refusal
+import std/net/http/refusals with answer_of, failed_answer, refusal
 import std/net/http/request with Request
 import std/net/http/response with HttpError, Response
 import std/net/http/route with Route, answered_by, chosen, limit, list, reads_itself
@@ -191,11 +191,6 @@ fn send(request: Request, arrival: Arrival, response: Response) -> Unit does Htt
   let _ = HttpServer.send_answer(arrival, failed_answer())
 }
 
-/// The answer to a request whose route failed, which says nothing about why.
-pub(pkg) fn failed_answer() -> Response {
-  answer_of(refusal(500, "the server could not answer this request"))
-}
-
 /// The answer of a server to `request`, whose body is read first if the route wants it.
 fn served_by[E](
   routes: Array[Route[E]],
@@ -204,8 +199,7 @@ fn served_by[E](
 ) -> Response does HttpServer, Fail[HttpError], E {
   let Some(arrival) = request.arrival else { return answer(routes, request)? }
   let { route, request } = chosen(routes, request)
-  let address = person_at(proxies, arrival.address(), request.header_values("x-forwarded-for"))
-  let arrival = arrival.from_address(address)
+  let arrival = from_person(proxies, arrival, request.headers)
   let most = limit(route)
 
   if most.map(fn(most) told_length(request) > most).unwrap_or(false) {

@@ -459,6 +459,8 @@ impl Checker<'_, '_> {
                     let advice = "the characters of a text are `text.chars()`, and its lines \
                                   `text.lines()`: both are arrays";
                     Some(advice.to_owned())
+                } else if self.is_number(ty) && self.context.prelude_trait("Iter") == Some(of) {
+                    Some("a loop goes through the numbers of a range, as in `0..count`".to_owned())
                 } else {
                     None
                 };

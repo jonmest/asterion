@@ -30,6 +30,8 @@ pub struct Library {
     /// All of its files, also those that no program needed. Those of a program come after them.
     files: SourceFiles,
     whole: OnceLock<Part>,
+    /// What the texts of programs that come later can reach.
+    expected: BTreeSet<&'static str>,
     /// The modules that the first program could reach, and what the steps made of them.
     first: OnceLock<(BTreeSet<&'static str>, Part)>,
     /// What its indexes pass on, once somebody asked for the place of a name.
@@ -60,6 +62,13 @@ impl Library {
     /// The library for one program or a few: the steps run on what a program can reach.
     #[must_use]
     pub fn for_few() -> Self {
+        Self::for_texts(iter::empty())
+    }
+
+    /// The same for several programs with these texts: the steps run once, on what any of them can
+    /// reach. Without it, the second program that needs another module would get all of them.
+    #[must_use]
+    pub fn for_texts<'text>(texts: impl Iterator<Item = &'text str>) -> Self {
         let mut added = SourceFiles::default();
         for (module, text) in files::library() {
             added.add(files::library_path(module), text);
@@ -67,6 +76,7 @@ impl Library {
         Self {
             files: added,
             whole: OnceLock::new(),
+            expected: reached::reached(texts),
             first: OnceLock::new(),
             indexes: OnceLock::new(),
         }
@@ -86,6 +96,7 @@ impl Library {
         let library = Self {
             files,
             whole: OnceLock::new(),
+            expected: BTreeSet::new(),
             first: OnceLock::new(),
             indexes: OnceLock::new(),
         };
@@ -118,8 +129,9 @@ impl Library {
         let sources = packages.iter().flat_map(|package| &package.sources);
         let reached = reached::reached(sources.map(|source| source.text.as_str()));
         let (modules, part) = self.first.get_or_init(|| {
-            let part = self.part(&|module| reached.contains(module));
-            (reached.clone(), part)
+            let modules: BTreeSet<_> = reached.union(&self.expected).copied().collect();
+            let part = self.part(&|module| modules.contains(module));
+            (modules, part)
         });
         reached.is_subset(modules).then_some(part)
     }

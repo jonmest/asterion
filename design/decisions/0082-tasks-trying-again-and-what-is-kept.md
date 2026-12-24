@@ -40,7 +40,7 @@ The price is that a program waits for a person, or for a consumer that comes bac
 ## A question ends with the scope of its inbox
 `inbox.ask(...)` waits for a channel that another task answers. The first form made this channel in a scope of its own, so a task that asked from outside waited forever when the scope of the inbox had ended, with the question in it. Now the channel is in the scope of the inbox, and `ask` gives `None` when that scope ends. A task that takes a question and forgets it, while its scope goes on, still leaves the one who asked waiting: to see that, the compiler has to know when an answer goes away unused (`design/later/tasks.md`).
 
-A scope that goes on for as long as a service forgets a channel that is over. It kept all of them before, and grew with each request that made one. The native target knows when nothing refers to a channel any more. JavaScript does not, so there it is over when it is closed and empty: whoever makes a channel in the scope of a whole service closes it.
+A scope that goes on for as long as a service forgets a channel that is over. It kept all of them before, and grew with each request that made one. The native target knows when nothing refers to a channel any more. JavaScript does not, so there it is over when it is closed and empty: whoever makes a channel in the scope of a whole service closes it. The scope does not know its publishers at all, only the channels of those who subscribed, so one for each room of a chat goes away with the last one who has it.
 
 ## `Rate` and `Cache` are values
 They are made where the program starts, and passed to who needs them, as a lock is. **They need no scope**, other than in the design: nothing in them is a task. The time comes from the clock that never goes back.
@@ -72,16 +72,31 @@ The first programs only cancelled other tasks. When tasks also cancelled themsel
 - On JavaScript, its `run_now` said that a lock had no place, where the native target stopped it.
 - Deferred code stopped it on its way, any on the native target, and only such that waits on JavaScript. Now it goes on to its next operation. Only a task that was cancelled while its deferred code ran stops where that code ends (`[EFF-36]`), because nothing in there could stop it.
 
-Two mistakes need real cores, because in a simulation tasks take turns. Both are of the native target, and in both a task that another core cancelled went on. Then the scope around it waited for it, also after its own time was up, and so did the end of the whole program:
+Some mistakes need real cores, because in a simulation tasks take turns. All are of the native target. In two of them, a task that another core cancelled went on, so the scope around it waited for it, also after its own time was up, and so did the end of the whole program:
 - The task was cancelled at the moment at which it opened a scope or a time limit. Nobody told the body in there.
 - It was cancelled just after it got the turn of a handler (`[EFF-33]`). It got its stop signal there, where nothing can stop, and nobody gave it another one.
 
-Random programs that run at the same time found them once they also had `async.first`, `async.both`, tasks that start in the middle of a scope, and a handler that all of them share.
+Random programs that run at the same time found these two once they also had `async.first`, `async.both`, tasks that start in the middle of a scope, and a handler that all of them share. The other three came out by reading how a task is woken without the lock of all tasks, and by a program whose deferred code waits for another task than the code before it:
+- A task was cancelled on its way into `task.wait()`. When that other task ended later, it gave its value to whatever the cancelled one waited for in its deferred code, so a text could be read as a number.
+- The answer of a file or a connection came at the moment of a cancel, and ended a wait of the deferred code in the same way, such as one for a lock.
+- A task got what it waited for and began its deferred code at the moment of a cancel, which then stopped that code.
+
+So whoever wakes a task looks what it waits for, under the same lock.
+
+## The effect has a file of its own
+A function that stands beside an effect can be called with the name of the effect. While `Scope` and `Task` stood beside `Async`, there was `Async.cancel(task)` next to `task.cancel()`, and somebody who wrote `async.spawn { ... }` was told to write `Async.spawn(...)`, which cannot work. So the effect is in `std/async/waiting`, with `check` and `sleep_about`, which are about the task that calls them.
+
+## A task without a result
+`task.wait()` for a task that failed or was cancelled used to cancel the task that waited, unless `cancel` had stopped the other one. In one scope this is never seen, because a failure cancels all of its tasks anyway. But a `Task` can go through a channel to another scope. Then nobody cancelled the scope of the one that waited, and it ended without a value for its result: a native program read the address 0 and crashed, JavaScript went on with `undefined`, and at the top of `main` the program ended with the exit code 0 and without a word. Kotlin has the same rule, and it is known as a trap there. Now it is a panic, as it was after `cancel`. A `Result` in place of it would make every `wait` in a scope say something about a case that cannot happen there.
+
+## Scopes inside of scopes
+A task that starts a task in a scope, and so on, can go as deep as the memory allows, because each task has a stack of its own. Cancelling them, a panic in the innermost one, and the message when all of them wait went from scope to scope by calls, so 13,000 of them ended a native program with a memory error at a time limit, and 10,000 a program on JavaScript. They are loops now.
+
 
 ## Costs
 - A `Result` that is declared, `let ended: Result[Unit, String] = async.scope(fn(s) { s.spawn { ... } })`, is an error if the last task gives something other than `Unit`: `start` gave nothing, and `spawn` gives a `Task`. The message says so, and `()` at the end helps.
 - Each type of failure that takes part in `async.retry` has one more line.
-- Modules whose failures can be tried again import `std/async` for the trait. JSON does not: that a `DecodeError` cannot is said in `std/encoding/retry`, which a program gets if it has both folders, so a program without tasks does not read `std/async`.
+- Modules whose failures can be tried again import `std/async` for the trait. JSON does not: that a `DecodeError` cannot is said in `std/encoding/retry`, which a program gets if it has both folders, so a program without tasks does not read `std/async`. `std/async/patterns` does the same for the patterns of `std/text/regex`.
 
 ## Reconsider if
 - Programs often need a limit for all tries together that gives the last failure, and not `None`.

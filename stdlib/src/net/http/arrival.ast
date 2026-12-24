@@ -5,11 +5,12 @@ import std/core/cell with Cell
 import std/net/http/headers with Header
 import std/net/http/open with HttpOpen
 import std/net/http/response with HttpError
+import std/net/inner/addresses with without_port
 
 /// A request that came to a server and waits for its answer.
 pub(pkg) opaque type Arrival = {
   number: i32,
-  /// Where it came from: the address of the client.
+  /// Where it came from: the address of the client, also with its port.
   address: String,
   /// The name in the certificate that the client presented.
   certificate: Option[String],
@@ -37,7 +38,10 @@ impl Debug for Arrival {
   }
 }
 
-pub(pkg) fn address(arrival: Arrival) -> String { arrival.address }
+/// The address of the client without its port. It is only cut off here, because few routes ask for it.
+pub(pkg) fn address(arrival: Arrival) -> String {
+  without_port(arrival.address)
+}
 
 pub(pkg) fn certificate(arrival: Arrival) -> Option[String] {
   arrival.certificate

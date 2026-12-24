@@ -100,3 +100,11 @@ fn a() -> i32 { match number("a")? { Ok(n) => n, Err(_) => 0 } }
 fn b() -> i32 { number("a")?.unwrap_or(0) }
 fn c() -> i32 { if let Ok(n) = number("a")? { n } else { 0 } }
 fn d(items: Array[String]) -> i32 { items.map(number)?.unwrap_or([]).len().try_to_i32().unwrap_or(0) }
+----
+type Kept[X] = { problem: Option[X] }
+fn look[X](kept: Kept[X]) -> i32 does Fail[X] { match kept.problem { Some(problem) => Fail.raise(problem), None => 3 } }
+fn show() -> i32 {
+  let kept = Kept { problem: None }
+  let number = look(kept)
+  number + 1
+}

@@ -55,7 +55,10 @@ test "a stream that ends pauses the updates, and later the page loads what it mi
     let page = visit.open(app.app())
     for lost in [
       page.hears_end(app.news()),
-      page.hears_end(app.news(), problem: Some(Unreachable("refused"))),
+      page.hears_end(
+        app.news(),
+        problem: Some(Unreachable { address: "", reason: "refused" }),
+      ),
     ] {
       assert(lost.shows("Live updates start again in a moment.") && titles(lost) == ["A"])
       let again = lost.wait(Duration.minutes(1))

@@ -17,7 +17,7 @@
 
 import std/async/lock with Lock
 import std/async/recent with Kept, Recent, since
-import std/async/scope with Async
+import std/async/waiting with Async
 import std/core/cell with Cell
 import std/time with Clock, Duration
 

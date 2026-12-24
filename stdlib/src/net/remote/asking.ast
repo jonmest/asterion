@@ -75,11 +75,11 @@ fn refused_value(value: Value) -> Mistake does Fail[DecodeError] {
 }
 
 /// Why a call has no answer. One that is too long is not `Unreachable`, because another try does not make it
-/// shorter.
+/// shorter. The log of a service has the address, so it is without a password.
 pub(pkg) fn lost(error: HttpError) -> CallProblem {
   match error.problem {
     TooLarge { most_bytes } => Unreadable("it has more than ${most_bytes} bytes")
-    _ => Unreachable(error.reason())
+    _ => Unreachable { address: urls.without_password(error.url), reason: error.reason() }
   }
 }
 

@@ -4,6 +4,7 @@ import std/net/grpc/inner/link with Link
 import std/net/grpc/network with Grpc, Outgoing
 import std/net/grpc/status with Status
 import std/net/http with Header, Tls
+import std/net/urls
 import std/time with Duration, duration
 
 /// Where a service is, and how it is called. Its headers are not shown in a log.
@@ -18,7 +19,7 @@ pub(pkg) opaque type Target = {
 }
 
 impl Debug for Target {
-  fn debug(local self) -> String { "Target(${self.url.debug()})" }
+  fn debug(self) -> String { "Target(${urls.without_password(self.url).debug()})" }
 }
 
 /// The service at a URL with a port, which begins with `https://`, or with `http://` for one without

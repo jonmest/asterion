@@ -27,9 +27,14 @@ pub(pkg) fn problem(status: u16, text: String) -> Response {
 /// work, as when `at` failed with `cause`: status 503, and `{"problem": "<text>"}`, which `read`
 /// gives to its caller as `Refused { status: 503, message }`, with the headers that every answer
 /// of the service has. So one service that cannot be reached costs one request, and the service
-/// goes on.
+/// goes on. The address of the other service is not in the answer, but in the entry that
+/// `observed.logged` of `std/net/http/observed` writes.
 pub(pkg) fn unavailable(api: Api, request: Request, cause: CallProblem) -> Response {
-  finished(api, request, problem(503, cause.display()))
+  let text = match cause {
+    Unreachable { address, reason } => "`${address}` cannot be reached: ${reason}"
+    _ => "${cause}"
+  }
+  finished(api, request, problem(503, cause.display())).with_cause(text)
 }
 
 /// The answer 400 for arguments that cannot be read. When only functions that check opaque types

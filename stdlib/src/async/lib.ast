@@ -24,8 +24,10 @@ pub import std/async/publisher with Publisher, publisher
 
 pub import std/async/retry with CanRetry, retry
 
-pub import std/async/scope with Async, Scope, Task, scope, timeout
+pub import std/async/scope with Scope, Task, scope, timeout
 
 pub import std/async/simulate with epoch, simulate
 
 pub import std/async/together with both, first, map
+
+pub import std/async/waiting with Async

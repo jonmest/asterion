@@ -1407,7 +1407,8 @@ fn spawn[T, E](
 ### Functions of `Task`
 
 ```ml
-/// Waits until `task` ends and gives its result. Panics if `cancel` stopped the task.
+/// Waits until `task` ends and gives its result. Panics if the task has none, because `cancel` stopped it
+/// or because it is of another scope that failed or was cancelled.
 ///
 /// Also known as `await`, `join`.
 fn wait[T](task: Task[T]) -> T does Async
@@ -1496,7 +1497,7 @@ fn publisher[T, E](scope: local Scope[E]) -> Publisher[T] does Async
 
 /// Runs `body`, and again if it fails and `can_retry` of the failure is true, at most `tries` times
 /// together. All of `body` is done again: of two requests in it, the first is sent twice if the second
-/// fails.
+/// fails. A failure that is only a `String` does not say that it helps, so it is never tried again.
 ///
 /// The pause between two tries begins with `first`, doubles up to `longest`, and is up to
 /// half shorter by chance. A server that asks for a pause gets it before that, and if it asks for
@@ -1595,6 +1596,9 @@ fn both[A, B, E](
 
 /// Runs all of `bodies` at the same time, gives the result of the one that ends first, and cancels
 /// the others. If one fails before that, the failure goes on. Panics if there is no body.
+///
+/// The others can have ended as well by then, and their results are lost. So two bodies that receive
+/// from two channels lose values: let tasks that have different things to say send them to one channel.
 ///
 /// Also known as `race`, `select`, `any`.
 fn first[T, E](bodies: Array[fn() -> T does (Async, E)]) -> T does (Async, E)
@@ -1709,7 +1713,8 @@ pub type TooMany = { wait: Duration } deriving (Eq, Debug)
 /// A limit of `most` for each key in any time as long as `each`. Panics if one of them is zero.
 ///
 /// Whoever sends new keys all the time cannot fill the memory: `keys` of them are kept, a long one
-/// counts as one for each KiB, and then one that nobody used for a long time begins anew.
+/// counts as one for each KiB, and then one that nobody used for a long time begins anew. Each takes
+/// 8 bytes for every one of its last `most`, so a limit of many thousands needs fewer `keys`.
 fn new(most: usize, each: Duration, keys: usize = 100000) -> Rate does Async
 
 /// Counts one for `key`, or fails without counting if there were `most` already.
@@ -8649,7 +8654,7 @@ A client is `Client.new("https://shop.example.com/api")`, and `Http.get(url)?` a
 routes is in `std/net/http/around` and `std/net/http/observed`; files, forms with files, events, and web
 sockets are in `static`, `upload`, `events`, and `socket` below this module.
 
-`HttpServer`, and `HttpStream` work only in native programs.
+`HttpServer` and `HttpStream` work only in native programs.
 
 ### Requests and answers
 
@@ -8697,7 +8702,7 @@ pub type HttpError = {
   /// Whether sending the request again does no more than sending it once: it is no `Post` or `Patch`, or
   /// it has the header `idempotency-key`, by which the server knows it again.
   repeatable: Bool,
-} deriving (Eq, Debug)
+} deriving (Eq)
 // Traits: Eq, Display, Debug, CanRetry
 
 pub type HttpProblem =
@@ -8744,6 +8749,8 @@ pub type Response = {
   body: Array[u8],
   /// The address that a client asked, for messages. A service leaves it empty.
   url: String,
+  /// Why a service could not answer, for its own log, as `with_cause` keeps it. Nobody else gets it.
+  cause: Option[String],
 } deriving (Eq, Debug)
 // Traits: Eq, Debug
 
@@ -8776,6 +8783,8 @@ pub type Refusal = {
   /// What is wrong with each value of the request.
   mistakes: Array[Mistake],
   headers: Array[Header],
+  /// Why, for the log of the service, as `with_cause` keeps it. Nobody else gets it.
+  cause: Option[String],
 } deriving (Eq, Debug)
 // Traits: Eq, Display, Debug, CanRetry
 
@@ -8924,7 +8933,7 @@ pub effect HttpServer {
 /// The routes `/health/live`, which answers 200 as long as the service answers at all, and `/health/ready`, which
 /// answers 200 if `check` returns, and 503 if it fails. What is not alive is started again, and what is not ready gets
 /// no requests until it is. So `check` asks for what the requests need, such as the database, and not for what the
-/// service can do without. Nobody outside sees why it failed.
+/// service can do without. Nobody outside sees why it failed, but the log of `observed.logged` says it.
 ///
 /// ```ml
 /// import std/database with Database, sql
@@ -8938,7 +8947,7 @@ pub effect HttpServer {
 /// ```
 ///
 /// Also known as `liveness`, `readiness`, `healthz`, `probe`.
-fn health[X, E](check: kept fn() -> Unit does (Fail[X], E)) -> Array[Route[E]]
+fn health[X: Display, E](check: kept fn() -> Unit does (Fail[X], E)) -> Array[Route[E]]
 
 /// The answer of `routes` to `request`, without a server: what a test calls. A failure of the route goes on. For
 /// routes with `HttpStream`, `with http.without_server` comes before it.
@@ -9164,6 +9173,10 @@ fn with_header(response: Response, name: String, value: String) -> Response
 /// The answer with one more header, also if it has one with this name already, as for `set-cookie`.
 fn add_header(response: Response, name: String, value: String) -> Response
 
+/// The answer with the reason why there is no better one, for the people who run the service: the log of
+/// `observed.logged` has it, and whoever asked does not get it. For a refusal, there is `Refusal.with_cause`.
+fn with_cause(response: Response, cause: String) -> Response
+
 /// The answer that gives the browser this cookie.
 ///
 /// Also known as `set_cookie`.
@@ -9221,6 +9234,11 @@ fn with_header(refusal: Refusal, name: String, value: String) -> Refusal
 
 /// The refusal with one more header.
 fn add_header(refusal: Refusal, name: String, value: String) -> Refusal
+
+/// The refusal with what went wrong behind it, such as the failure of a database, for the people who run the
+/// service: `http.refusal(503, "try again in a moment").with_cause("${error}")`. The entry that
+/// `observed.logged` writes has it, and whoever asked does not get it.
+fn with_cause(refusal: Refusal, cause: String) -> Refusal
 ```
 
 ### Functions of `Route`
@@ -9375,7 +9393,7 @@ fn send(request: Request) -> Response does Http, Fail[HttpError]
 ### Functions of `Client`
 
 ```ml
-/// A client for the service at `address`, such as `https://shop.example.com/api`.
+/// A client for the service at `address`, such as `https://shop.example.com/api`, without a query: paths come after it.
 ///
 /// - `within` is how long a request may take until its answer is whole, and `most_bytes` how large the
 ///   answer may be.
@@ -9482,7 +9500,7 @@ effect App = Async, Clock, Log, Random, HttpStream
 fn service() -> Array[Route[App]] {
   let orders = [Route.get("/orders", fn(_) http.text("none"))]
   orders |> Route.around_all(fn(request, next) {
-    with observed.logged(request)?
+    with observed.logged(request)
     with around.secure_headers
     with around.compressed(request)
     with around.timeout(duration"20s")
@@ -9661,7 +9679,7 @@ fn service() -> Array[Route[App]] {
   let orders = [Route.get("/orders", fn(_) http.text("none"))]
   orders |> Route.around_all(fn(request, next) {
     with observed.traced(request)
-    with observed.logged(request)?
+    with observed.logged(request)
     with observed.measured(request)?
     with observed.calls_traced
     next()?
@@ -9683,15 +9701,17 @@ are those of OpenTelemetry, so tools know them.
 /// This entry and all of `body` have the field `request_id`: the header `request-id` of the request,
 /// or else a new one with 16 hexadecimal digits.
 ///
-/// If `body` fails, the entry has status 500 and the text of the failure in the field `failure`, and
-/// the failure goes on. If `body` is stopped, as when the caller went away, the entry is
-/// `request stopped`, without a status.
+/// If `body` fails, the answer has status 500 and says nothing about why. The entry has the text of the
+/// failure in the field `failure`, so nothing writes it a second time. The field is also there for an
+/// answer from status 500 on that `body` made itself, if that has a cause, as `Refusal.with_cause`
+/// gives it one. If `body` is stopped, as when the caller went away, the entry is `request stopped`,
+/// without a status.
 ///
 /// Also known as `access_log`, `logger`.
 fn logged[X: Display, E](
   request: Request,
   body: fn() -> Response does (Fail[Refusal], Fail[X], Log, E),
-) -> Response does Log, Clock, Random, Fail[X], E
+) -> Response does Log, Clock, Random, E
 
 /// Answers a request with `body`, and measures it: the histogram `http_server_request_duration_seconds`
 /// with the labels `http_request_method` and `http_response_status_code`, whose `_count` is the number
@@ -9723,7 +9743,8 @@ fn calls_measured[T, E](body: fn() -> T does (Http, E)) -> T does Http, Metrics,
 /// Runs `body`, and makes a span of each request that it sends with `Http`, up to the head of the
 /// answer. The request gets the header `traceparent`, so that the spans of the service that is asked
 /// are parts of that span. It has failed without an answer, and with a status from 400 on. The query
-/// of the address is left out, because it often has a secret.
+/// of the address is left out, because it often has a secret. A request whose body is written in parts gets
+/// the header, but no span of its own.
 ///
 /// The spans are parts of the one around this function, and not of one inside of `body`. So in a service
 /// it stands after `observed.traced(request)`: in `main`, each call would begin a trace of its own.
@@ -10590,8 +10611,8 @@ pub type Api = {
 /// Why a call gave no result that the caller can use. The failures that an operation declares are
 /// not here: they are part of its result.
 pub type CallProblem =
-  /// No answer came, as when the service is not running. The text says why.
-  | Unreachable(String)
+  /// No answer came, as when the service is not running.
+  | Unreachable { address: String, reason: String }
 
   /// The caller and the service were built with different versions of the API.
   | OtherVersion { caller: String, service: String }
@@ -10779,7 +10800,8 @@ fn request_id(request: Request) -> Option[String]
 /// work, as when `at` failed with `cause`: status 503, and `{"problem": "<text>"}`, which `read`
 /// gives to its caller as `Refused { status: 503, message }`, with the headers that every answer
 /// of the service has. So one service that cannot be reached costs one request, and the service
-/// goes on.
+/// goes on. The address of the other service is not in the answer, but in the entry that
+/// `observed.logged` of `std/net/http/observed` writes.
 fn unavailable(api: Api, request: Request, cause: CallProblem) -> Response
 
 /// `answer` for a server that has one function for all requests: it also sends the values of a feed as
@@ -11180,7 +11202,7 @@ pub type UrlError =
   /// A step of a path is empty, `.`, or `..`, and would lead to another place.
   | BadStep
   deriving (Eq, Debug)
-// Traits: Eq, Display, Debug
+// Traits: Eq, Display, Debug, CanRetry
 ```
 
 ```ml
@@ -13706,7 +13728,7 @@ stops the program when it is made, and says that only the native target has it.
 ```ml
 /// Why a text is not a pattern.
 pub type RegexError = { pattern: String, problem: String } deriving (Eq, Debug)
-// Traits: Eq, Display, Debug
+// Traits: Eq, Display, Debug, CanRetry
 
 /// Types whose values can stand in a `${}` of `regex"..."`.
 pub trait ToRegex {

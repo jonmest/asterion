@@ -91,3 +91,8 @@ import std/core/list with List
 
 fn a(x: List[i32]) -> List[i32] { list.map(x, fn(n) n + 1) }
 fn b(x: List[i32]) -> List[i32] { map(x, fn(n) n + 1) }
+----
+fn risky(n: i32) -> i32 does Fail[String] { Fail.raise("no") }
+fn a() -> i32 { if risky(1) { 1 } else { 2 } }
+fn b(x: Option[i32]) -> i32 { let mut n = 0; while x { n += 1 }; n }
+fn c(x: Option[i32]) -> Bool { x && true }

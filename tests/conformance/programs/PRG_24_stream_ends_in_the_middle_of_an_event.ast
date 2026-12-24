@@ -23,6 +23,7 @@ fn stream_response(body: String) -> Response {
     ],
     body: body.to_bytes(),
     url: "",
+    cause: None,
   }
 }
 

@@ -20,10 +20,12 @@ import std/net/http/socket with SocketError
 import std/net/kafka with KafkaError
 import std/net/remote with CallProblem
 import std/net/tcp with TcpError, TcpProblem
+import std/net/urls with Url
 import std/oauth with OAuthError
 import std/objects with ObjectError
 import std/observe/inspect with InspectError
 import std/process with ProcessError, ProcessProblem
+import std/text/regex with Regex
 import std/time with Duration, Time
 import std/uuid with Uuid
 
@@ -176,7 +178,7 @@ test "connections, calls, and logins" {
   let calls: Array[CallProblem] = [
     Refused { status: 429, message: "no" },
     Refused { status: 503, message: "no" },
-    Unreachable("no"),
+    Unreachable { address: "", reason: "no" },
     Denied("no"),
     OtherVersion { caller: "1", service: "2" },
     Refused { status: 500, message: "no" },
@@ -197,7 +199,7 @@ test "connections, calls, and logins" {
 
   let headers = [Header { name: "retry-after", value: "7" }]
   let problem: HttpProblem =
-    HttpProblem.Status(Response { status: 429, headers, body: [], url: "" })
+    HttpProblem.Status(Response { status: 429, headers, body: [], url: "", cause: None })
   let busy = HttpError { url: "https://login.example.com", problem, repeatable: false }
 
   let logins: Array[OAuthError] = [
@@ -261,6 +263,8 @@ test "what is wrong stays wrong" {
 
   let nobody = { Any.empty() with type_url: "a/Nobody" }
   assert(says([proto.encode_json(nobody).err().expect("a failure")]) == ["no"])
+  assert(says([Regex.parse("(").err().expect("a failure")]) == ["no"])
+  assert(says([Url.parse("shop").err().expect("a failure")]) == ["no"])
   assert(says([InspectError.Busy, InspectError.NoTimer]) == ["again", "no"])
   assert(says([TooMany { wait: Duration.seconds(1) }]) == ["again"])
 }

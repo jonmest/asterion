@@ -38,7 +38,10 @@ test "exchange gives the request and the answer of calling.exchange with the api
     repeatable: false,
   })
 
-  assert(answered(down) == Added(Err(OnTheWay(Unreachable("refused")))))
+  assert(
+    answered(down)
+      == Added(Err(OnTheWay(Unreachable { address: "/api/notes/add", reason: "refused" }))),
+  )
 }
 
 test "listen gives the request and the messages of calling.listen with the api of the module" {
@@ -46,6 +49,9 @@ test "listen gives the request and the messages of calling.listen with the api o
   let (long, _) = calling.listen(api(), Notes.through, fn() Notes.changes("tea"), Heard)
   assert(request == long)
   let headers = [Header { name: "content-type", value: "text/event-stream" }]
-  assert(heard(Answered(Response { status: 200, headers, body: [], url: "" })) == Heard(Opened))
+  assert(
+    heard(Answered(Response { status: 200, headers, body: [], url: "", cause: None }))
+      == Heard(Opened),
+  )
   assert(heard(Data("{\"title\":\"tea\"}")) == Heard(Next(Change { title: "tea" })))
 }
