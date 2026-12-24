@@ -1,0 +1,71 @@
+// A `Task` can go through a channel to code outside of the scope of its task, and that scope can end
+// first. Whoever waits for the task then gets its result, or a panic if it has none.
+
+import std/async with Async, Channel, Task
+import std/testing with assert_panics
+import std/time with duration
+
+/// Runs `inner` in a scope of its own, which can fail, and then `outer` with the task that it started.
+fn after[T](
+  task: kept fn() -> String does (Async, Fail[String]),
+  outer: fn(Task[String]) -> T does Async,
+) -> T {
+  async.simulate {
+    with tasks = async.scope
+    let started: Channel[Task[String]] = tasks.channel(1)
+    let _ = async.timeout(duration"1s") {
+      attempt {
+        async.scope(fn(inner) { let _ = started.send_now(inner.spawn(fn() task()?)) })?
+      }
+    }
+    outer(started.receive().expect("a task"))
+  }
+}
+
+fn late() -> String does Async {
+  Async.sleep(duration"1h")
+  "late"
+}
+
+fn failing() -> String does Fail[String] { Fail.raise("broken") }
+
+test "a task that has a result gives it also after its scope" {
+  assert(after(fn() "tea", fn(task) task.wait()) == "tea")
+}
+
+test "waiting for a task that failed is a panic, wherever it is waited for" {
+  let expected = "waited on a task that failed"
+  assert(assert_panics { after(failing, fn(task) task.wait()) }.starts_with(expected))
+
+  let in_scope = assert_panics { after(failing, fn(task) async.scope(fn(_) task.wait())) }
+  assert(in_scope.starts_with(expected))
+
+  let in_time = assert_panics {
+    after(failing, fn(task) async.timeout(duration"1s", fn() task.wait()))
+  }
+  assert(in_time.starts_with(expected))
+
+  let in_both = assert_panics { after(failing, fn(task) async.both(fn() task.wait(), fn() 1)) }
+  assert(in_both.starts_with(expected))
+}
+
+test "waiting for a task that a time limit stopped is a panic" {
+  let message = assert_panics { after(late, fn(task) task.wait()) }
+  assert(message.starts_with("waited on a task that was cancelled"))
+}
+
+test "a task that waits already for one of another scope panics when that ends" {
+  let message = assert_panics {
+    async.simulate {
+      with tasks = async.scope
+      let started: Channel[Task[String]] = tasks.channel(1)
+      tasks.spawn { let _ = started.receive().expect("a task").wait() }
+      let _ = async.timeout(duration"1s") {
+        with inner = async.scope
+        let _ = started.send_now(inner.spawn(late))
+      }
+    }
+  }
+
+  assert(message.starts_with("waited on a task that was cancelled"))
+}

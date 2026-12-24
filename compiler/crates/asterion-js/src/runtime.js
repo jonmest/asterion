@@ -191,10 +191,9 @@ const $ = (() => {
 
   // A request from a generator to wait until `promise` is settled.
   class PromiseWait {
-    constructor(promise, cancel = undefined, waitsForFinish = false, foreignName = undefined) {
+    constructor(promise, cancel = undefined, foreignName = undefined) {
       this.promise = promise;
       this.cancel = cancel;
-      this.waitsForFinish = waitsForFinish;
       // The foreign function that returned the promise, if one did.
       this.foreignName = foreignName;
       this.scheduler = REAL;
@@ -2180,7 +2179,6 @@ const $ = (() => {
     state: "waiting",
     started: false,
     cancelRequested: false,
-    stopped: false,
     unwinding: false,
     deferDepth: 0,
     // Whether it was cancelled in deferred code, and stops where that ends.
@@ -2298,30 +2296,38 @@ const $ = (() => {
   const stopsNow = (task) =>
     task !== null && task.cancelRequested && !task.unwinding && task.deferDepth === 0;
 
-  const cancelTask = (scheduler, task) => {
-    if (task.state === "done" || task.unwinding) return;
+  const cancelTask = (scheduler, task) => cancelAll(scheduler, [task]);
+
+  // Cancels tasks, the last one first, each with the tasks of the scope that it waits for. This is a
+  // loop, because scopes can be nested more deeply than there is room for calls.
+  const cancelAll = (scheduler, tasks) => {
+    while (tasks.length > 0) {
+      const child = cancelOne(scheduler, tasks.pop());
+      if (child !== null) for (const task of beginCancel(child)) tasks.push(task);
+    }
+  };
+
+  // Cancels a task alone, and gives back the scope that it waits for, which is cancelled next.
+  const cancelOne = (scheduler, task) => {
+    if (task.state === "done" || task.unwinding) return null;
     task.cancelRequested = true;
     if (task.deferDepth > 0) {
       task.stopsAfterDefers = true;
-      return;
+      return null;
     }
     for (const close of taskClosers) close(task);
     if (task.state === "waiting") {
-      if (task.childScope !== null) {
-        cancelScope(scheduler, task.childScope);
-        return;
-      }
-      let finishLater = false;
+      if (task.childScope !== null) return task.childScope;
       if (task.onCancelWait !== null) {
         const stop = task.onCancelWait;
         task.onCancelWait = null;
-        finishLater = stop() === true;
+        stop();
       }
-      if (!finishLater) enqueueReturn(scheduler, task);
+      enqueueReturn(scheduler, task);
     } else if (task.state === "ready") {
       if (!task.started) {
         finishTask(scheduler, task, "cancelled", undefined, false);
-        return;
+        return null;
       }
       if (!(task.nextKind === "throw" && task.nextIsPanic)) {
         if (task.handed !== null) {
@@ -2334,26 +2340,51 @@ const $ = (() => {
         task.nextIsPanic = false;
       }
     }
+    return null;
   };
 
-  // `cancel` of the program. A task that waits for this one panics then, because its own scope goes
-  // on (EFF-36).
-  const asyncCancel = (task) => {
-    task.stopped = true;
-    cancelTask(task.scheduler, task);
+  // Whether a scope around the task was cancelled, which reaches the task in a moment. Nothing cancels
+  // what runs in deferred code.
+  const isStoppedFromOutside = (task) => {
+    let around = task;
+    while (around !== null && around.scope !== null) {
+      if (around.deferDepth > 0) return false;
+      if (around.scope.cancelling) return true;
+      around = around.scope.parentTask;
+    }
+    return false;
   };
 
-  const cancelScope = (scheduler, scope) => {
-    if (scope.closed || scope.cancelling) return;
+  // What a task gets that waits for `ended`, which has no result: it stops if it is about to be
+  // cancelled as well. Otherwise it panics, because it would go on without a value, or end and nobody
+  // would learn why (EFF-36).
+  const withoutResult = (task, ended) => {
+    if (isStoppedFromOutside(task)) {
+      task.cancelRequested = true;
+      task.nextKind = "return";
+      return;
+    }
+    task.nextKind = "throw";
+    task.nextInput = new Panic(
+      `waited on a task that ${ended.status === "failed" ? "failed" : "was cancelled"}`,
+    );
+    task.nextIsPanic = true;
+  };
+
+  const asyncCancel = (task) => cancelTask(task.scheduler, task);
+
+  const cancelScope = (scheduler, scope) => cancelAll(scheduler, beginCancel(scope));
+
+  // Notes that a scope is cancelled, and gives back the tasks to cancel in it, the last one first.
+  const beginCancel = (scope) => {
+    if (scope.closed || scope.cancelling) return [];
     scope.cancelling = true;
     if (scope.cancelTimer !== null) {
       const stop = scope.cancelTimer;
       scope.cancelTimer = null;
       stop();
     }
-    for (const task of [...scope.tasks]) {
-      cancelTask(scheduler, task);
-    }
+    return [...scope.tasks].reverse();
   };
 
   const finishScope = (scheduler, scope) => {
@@ -2450,10 +2481,9 @@ const $ = (() => {
           } else {
             enqueueNext(scheduler, waiter, valueOrError);
           }
-        } else if (waiter.deferDepth === 0 && !waiter.unwinding && !task.stopped) {
-          cancelTask(scheduler, waiter);
         } else {
-          enqueueThrow(scheduler, waiter, new Panic("waited on a task that was cancelled"), true);
+          enqueueNext(scheduler, waiter, undefined);
+          withoutResult(waiter, task);
         }
       }
     }
@@ -2471,11 +2501,15 @@ const $ = (() => {
 
   // Ends the tasks below `task` that have not ended, without the rest of their deferred code, so
   // that a panic goes on from the scopes that wait for them. Skips those that got the panic already.
-  const giveUpTasks = (scheduler, task) => {
-    if (task.childScope !== null) {
-      for (const child of [...task.childScope.tasks]) giveUpTasks(scheduler, child);
-    } else if (task !== scheduler.rootTask && !task.nextIsPanic) {
-      finishTask(scheduler, task, "cancelled");
+  const giveUpTasks = (scheduler, first) => {
+    const left = [first];
+    while (left.length > 0) {
+      const task = left.pop();
+      if (task.childScope !== null) {
+        for (const child of [...task.childScope.tasks].reverse()) left.push(child);
+      } else if (task !== scheduler.rootTask && !task.nextIsPanic) {
+        finishTask(scheduler, task, "cancelled");
+      }
     }
   };
 
@@ -2518,11 +2552,7 @@ const $ = (() => {
         scheduler.stops.delete(stop);
         if (req.cancel !== undefined) req.cancel();
       };
-      task.onCancelWait = () => {
-        if (req.waitsForFinish) return true;
-        stop();
-        return false;
-      };
+      task.onCancelWait = stop;
       scheduler.activePromises += 1;
       scheduler.stops.add(stop);
       const settle = (succeeded, value) => {
@@ -2610,14 +2640,7 @@ const $ = (() => {
             return task;
           }
           task.state = "ready";
-          if (task.deferDepth > 0 || task.unwinding || target.stopped) {
-            task.nextKind = "throw";
-            task.nextInput = new Panic("waited on a task that was cancelled");
-            task.nextIsPanic = true;
-          } else {
-            task.cancelRequested = true;
-            task.nextKind = "return";
-          }
+          withoutResult(task, target);
           return task;
         }
         if (task.scope !== null) task.scope.suspended = true;
@@ -2684,15 +2707,18 @@ const $ = (() => {
   // is the task that opened it, and a task that waits for its scope has no line of its own.
   const waitLines = (scheduler) => {
     const lines = [];
-    const visit = (task, number) => {
+    const left = scheduler.rootTask === null ? [] : [{ task: scheduler.rootTask, number: 0 }];
+    while (left.length > 0) {
+      const { task, number } = left.pop();
       if (task.childScope !== null) {
-        const scope = task.childScope;
-        for (const child of scope.tasks) visit(child, child === scope.bodyTask ? number : child.number);
+        const { bodyTask, tasks } = task.childScope;
+        for (const child of [...tasks].reverse()) {
+          left.push({ task: child, number: child === bodyTask ? number : child.number });
+        }
       } else if (task.state === "waiting") {
         lines.push({ number, waitsFor: task.waitsFor });
       }
-    };
-    if (scheduler.rootTask !== null) visit(scheduler.rootTask, 0);
+    }
     lines.sort((left, right) => left.number - right.number);
     const first = scheduler.isSim ? "the body of `async.simulate`" : "`main`";
     const name = (number) => (number === 0 ? first : `task ${number}`);
@@ -3262,7 +3288,7 @@ const $ = (() => {
         channel.count += 1;
         channel.senders.delete(sender);
         wakeWith(channel, sender, true);
-      } else if (channel.closed && channel.count === 0 && channel.whenOver !== null) {
+      } else if (channel.closed && channel.count === 0) {
         channel.whenOver();
       }
       return { value: { tag: "Some", _0: value } };
@@ -3280,7 +3306,7 @@ const $ = (() => {
     if (channel.closed) return;
     channel.closed = true;
     if (channel.whenClosed !== null) channel.whenClosed();
-    if (channel.count === 0 && channel.whenOver !== null) channel.whenOver();
+    if (channel.count === 0) channel.whenOver();
     const receivers = [...channel.receivers.keys()];
     channel.receivers.clear();
     for (const receiver of receivers) wakeWith(channel, receiver, { tag: "None" });
@@ -3289,11 +3315,13 @@ const $ = (() => {
     for (const sender of senders) wakeWith(channel, sender, false);
   };
 
-  // A channel of no scope. Its owner says with `whenClosed` what happens when it is closed, and
-  // drops it with `dropChannel` when the owner ends.
-  const makeChannel = (scheduler, capacity) => {
+  const asyncChannel = (scope, capacity) => {
+    if (capacity < 1) panic("a channel needs room for at least one value");
+    if (scope.closed) panic("the scope has already ended");
+    const { scheduler } = scope;
     scheduler.channels = (scheduler.channels ?? 0) + 1;
-    return {
+    const finish = () => dropChannel(channel);
+    const channel = {
       scheduler,
       number: scheduler.channels,
       capacity,
@@ -3304,10 +3332,13 @@ const $ = (() => {
       closed: false,
       dropped: false,
       whenClosed: null,
-      // What runs when it is closed and empty.
-      whenOver: null,
-      scope: null,
+      // What runs when it is closed and empty: a scope can go on for long, and forgets it.
+      whenOver: () => scope.finishers.delete(finish),
+      scope,
     };
+    scope.finishers ??= new Set();
+    scope.finishers.add(finish);
+    return channel;
   };
 
   // Closes the channel and drops the values in it, as the end of its scope does.
@@ -3316,19 +3347,6 @@ const $ = (() => {
     channel.dropped = true;
     channel.values = makeQueue();
     channel.count = 0;
-  };
-
-  const asyncChannel = (scope, capacity) => {
-    if (capacity < 1) panic("a channel needs room for at least one value");
-    if (scope.closed) panic("the scope has already ended");
-    const channel = makeChannel(scope.scheduler, capacity);
-    channel.scope = scope;
-    const finish = () => dropChannel(channel);
-    scope.finishers ??= new Set();
-    scope.finishers.add(finish);
-    // A scope can go on for long, and forgets a channel that is over.
-    channel.whenOver = () => scope.finishers.delete(finish);
-    return channel;
   };
 
   function* asyncSend(channel, value) {
@@ -3369,26 +3387,20 @@ const $ = (() => {
   const asyncAnswer = (channel) => (channel.scope.closed ? channel : asyncChannel(channel.scope, 1));
 
   // A publisher keeps the channels of its subscribers in the order in which they came. A channel
-  // leaves the publisher as soon as it is closed, by its subscriber or by `publish`, so a
-  // subscriber that leaves keeps nothing in the publisher or its scope. When the scope of the
-  // publisher ends, it drops the channels that are left.
+  // leaves the publisher and the scope as soon as it is closed, by its subscriber, by `publish`, or by
+  // the end of the scope, also if there are values in it that nobody receives any more. The scope does
+  // not know the publisher itself, which would stay in there.
   const asyncPublisher = (scope) => {
     if (scope.closed) panic("the scope has already ended");
-    const publisher = { scope, subscribers: new Set() };
-    scope.finishers ??= new Set();
-    scope.finishers.add(() => {
-      for (const channel of [...publisher.subscribers]) dropChannel(channel);
-    });
-    return publisher;
+    return { scope, subscribers: new Set() };
   };
 
   const asyncSubscribe = (publisher, capacity) => {
-    const { scope } = publisher;
-    if (capacity < 1) panic("a channel needs room for at least one value");
-    if (scope.closed) panic("the scope has already ended");
-    const channel = makeChannel(scope.scheduler, capacity);
-    channel.scope = scope;
-    channel.whenClosed = () => publisher.subscribers.delete(channel);
+    const channel = asyncChannel(publisher.scope, capacity);
+    channel.whenClosed = () => {
+      publisher.subscribers.delete(channel);
+      channel.whenOver();
+    };
     publisher.subscribers.add(channel);
     return channel;
   };
@@ -3544,7 +3556,7 @@ const $ = (() => {
         panic(`the foreign function \`${border.name}\` waits for a promise, which \`async.simulate\` cannot do`);
       }
       const promise = callForeign(border, { parameters: border.parameters, result: shapes.any }, run, values, handlers);
-      const value = yield new PromiseWait(Promise.resolve(promise), undefined, false, border.name);
+      const value = yield new PromiseWait(Promise.resolve(promise), undefined, border.name);
       return returned(border, border.result, value, "resolved its promise with");
     },
   };
@@ -4367,8 +4379,8 @@ const $ = (() => {
 
   // Each node of the page has the element that it shows (`asterionHtml`), and an element the nodes of
   // its children (`asterionNodes`). Other scripts may have put nodes of their own between them.
-  const attributeOf = (node, tag) =>
-    node.asterionHtml?.attributes?.find((attribute) => attribute.tag === tag);
+  const attributesOf = (node) => node.asterionHtml?.attributes ?? [];
+  const attributeOf = (node, tag) => attributesOf(node).find((attribute) => attribute.tag === tag);
 
   const isField = (node) => ["INPUT", "TEXTAREA", "SELECT"].includes(node.nodeName);
 
@@ -4553,6 +4565,7 @@ const $ = (() => {
       nodes[end] = old[oldEnd];
     }
     if (oldEnd > start || end > start) {
+      bringBack(parent, old);
       const left = old.slice(start, oldEnd);
       const names = namesIn(left.map((node) => node.asterionHtml));
       const known = new Map(names.map((name, index) => [name, index]));
@@ -4579,8 +4592,24 @@ const $ = (() => {
     }
     parent.asterionNodes = nodes;
     nodes.forEach((node, index) => {
-      if (node.asterionHtml !== wanted[index]) show(node, wanted[index], false);
+      const html = wanted[index];
+      if (html.tag === "Text" && html._0 !== node.data && node.parentNode !== parent) bringBack(parent, nodes);
+      if (node.asterionHtml !== html) show(node, html, false);
     });
+  };
+
+  // A browser that translates a page puts elements `font` in place of its texts. Where the page changes
+  // something, they go and the texts come back, which the browser then translates again.
+  const bringBack = (parent, nodes) => {
+    if (nodes.every((node) => node.parentNode === parent)) return;
+    for (const node of [...parent.childNodes]) {
+      if (node.nodeName === "FONT" && node.asterionHtml === undefined) node.remove();
+    }
+    let next = afterLast(parent, nodes);
+    for (const node of nodes.toReversed()) {
+      if (node.parentNode !== parent) parent.insertBefore(node, next);
+      next = node;
+    }
   };
 
   // What stands after the last node of the page in `parent`, which another script may have put there.
@@ -4651,15 +4680,17 @@ const $ = (() => {
     Arrive: ({ address, entry: name }) => {
       atEntry = name;
       atPlace = name;
-      globalThis.history.pushState(entryState(), "", address);
+      // As in a browser, a link to the address that is shown makes no new entry.
+      const isShown = new URL(address, globalThis.location.href).href === globalThis.location.href;
+      globalThis.history[isShown ? "replaceState" : "pushState"](entryState(), "", address);
       shownAddress = pageAddress();
       wantedScroll = null;
-      const target = placeOf(globalThis.location.hash.slice(1));
-      if (target === null) globalThis.scrollTo(0, 0);
-      else target.scrollIntoView();
+      wantedPlace = globalThis.location.hash.slice(1);
+      globalThis.scrollTo(0, 0);
       tellArrival();
     },
     Return: () => {
+      wantedPlace = "";
       wantedScroll = scrolled.get(atPlace) ?? [0, 0];
       tellArrival();
     },
@@ -4721,9 +4752,16 @@ const $ = (() => {
   const SCROLLED = "asterion-scrolled";
   let scrolled = new Map();
   let wantedScroll = null;
+  // The name of the element that the address wants to be seen, until it is there.
+  let wantedPlace = "";
 
   // The page can be too short until its data is there.
   const scrollBack = () => {
+    const target = placeOf(wantedPlace);
+    if (target !== null) {
+      wantedPlace = "";
+      target.scrollIntoView();
+    }
     if (wantedScroll === null) return;
     const [x, y] = wantedScroll;
     globalThis.scrollTo(x, y);
@@ -4751,6 +4789,9 @@ const $ = (() => {
     globalThis.history.scrollRestoration = "manual";
     scrolled = readScrolled();
     wantedScroll = scrolled.get(atPlace) ?? null;
+    // The browser went there already if a service wrote the element.
+    const place = globalThis.location.hash.slice(1);
+    if (wantedScroll === null && placeOf(place) === null) wantedPlace = place;
     return [shownAddress, atEntry];
   };
 
@@ -4763,6 +4804,7 @@ const $ = (() => {
     for (const name of ["wheel", "touchmove", "pointerdown", "keydown"]) {
       globalThis.addEventListener(name, () => {
         wantedScroll = null;
+        wantedPlace = "";
         wantedFocus = null;
       }, { passive: true, capture: true });
     }
@@ -4837,14 +4879,25 @@ const $ = (() => {
     }
   };
 
+  // The elements that hear a key while nothing has the focus, the innermost first: all but those in an
+  // item of a list, because nothing says which item is meant. An open dialog is in front of the others.
+  const hearingAlways = () => {
+    const below = (node) =>
+      (node.asterionNodes ?? [])
+        .filter((child) => keyOf(child.asterionHtml) === null)
+        .flatMap((child) => [...below(child), child]);
+    const top = [...container().querySelectorAll("dialog[open]")].at(-1) ?? container();
+    return [...below(top), top];
+  };
+
   const hearKey = (event) => {
     if (event.isComposing) return;
     const name = nameOfKey(event);
-    const around = upFrom(event.target);
-    if (around.length > 0 && isTyped(event.target) && [...name].length === 1) return;
-    const hearing = around.length > 0 ? around : [...container().children];
-    for (const node of hearing) {
-      const heard = node.asterionHtml?.attributes?.find(({ tag, key }) => tag === "OnKey" && key === name);
+    const { target } = event;
+    if ((isTyped(target) || target.isContentEditable) && [...name].length === 1) return;
+    const isNowhere = target === document.body || target === document.documentElement;
+    for (const node of isNowhere ? hearingAlways() : upFrom(target)) {
+      const heard = attributesOf(node).find(({ tag, key }) => tag === "OnKey" && key === name);
       if (heard === undefined) continue;
       event.preventDefault();
       post(heard.event);
@@ -4909,17 +4962,22 @@ const $ = (() => {
     });
   };
 
+  // The text of an element as the page says it, also where the browser shows a translation.
+  const said = (html) => (html.tag === "Text" ? html._0 : html.children.map(said).join(""));
+
   // The text of a label, without what is in the fields inside of it.
-  const words = (node) => {
-    if (node.nodeType === Node.TEXT_NODE) return node.data;
-    if (["SELECT", "TEXTAREA", "BUTTON"].includes(node.nodeName)) return "";
-    return [...node.childNodes].map(words).join("");
+  const words = (html) => {
+    if (html.tag === "Text") return html._0;
+    if (["select", "textarea", "button"].includes(html.name)) return "";
+    return html.children.map(words).join("");
   };
 
   // What people call a field or a button, the best name first, as `inner/find` does it.
   const namesOf = (node) => {
-    const own = node.nodeName === "BUTTON" ? node.textContent : [...(node.labels ?? [])].map(words)[0];
-    const given = ["aria-label", "placeholder", "name"].map((name) => node.getAttribute(name));
+    const label = node.labels?.[0]?.asterionHtml;
+    const own = node.nodeName === "BUTTON" ? said(node.asterionHtml) : label && words(label);
+    const given = ["aria-label", "placeholder", "name"].map((name) =>
+      attributesOf(node).find((one) => one.tag === "Property" && one.name === name)?.value);
     return [own, ...given].map((name) => name?.trim() ?? "");
   };
 
@@ -4936,7 +4994,8 @@ const $ = (() => {
   // Puts the focus on the field or the button `label` that is nearest to what has it now. Gives
   // whether there is one.
   const focusOn = (label) => {
-    const all = [...container().querySelectorAll("input, textarea, select, button")];
+    const all = [...container().querySelectorAll("input, textarea, select, button")]
+      .filter((node) => node.asterionHtml !== undefined);
     const kinds = all.map((node) => namesOf(node).indexOf(label));
     const best = Math.min(...kinds.filter((kind) => kind >= 0));
     const named = all.filter((_, index) => kinds[index] === best);

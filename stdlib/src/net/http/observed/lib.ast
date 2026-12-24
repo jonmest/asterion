@@ -15,7 +15,7 @@
 ///   let orders = [Route.get("/orders", fn(_) http.text("none"))]
 ///   orders |> Route.around_all(fn(request, next) {
 ///     with observed.traced(request)
-///     with observed.logged(request)?
+///     with observed.logged(request)
 ///     with observed.measured(request)?
 ///     with observed.calls_traced
 ///     next()?

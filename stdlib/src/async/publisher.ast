@@ -1,7 +1,8 @@
 /// One value for every task that wants it.
 
 import std/async/channel with Channel
-import std/async/scope with Async, Scope
+import std/async/scope with Scope
+import std/async/waiting with Async
 
 /// Values that go to every task that subscribed, each through a channel of its own, made for a
 /// scope.

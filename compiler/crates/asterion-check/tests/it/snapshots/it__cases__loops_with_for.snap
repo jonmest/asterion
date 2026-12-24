@@ -13,7 +13,7 @@ fn h[I: Iter](items: I) -> Unit { for x in items { let y: i32 = x } }
 fn i() -> Unit { for x in 0..3 { x = 2 } }
 fn j() -> Unit { for x in [] { () } }
 => main:1 warning[ARC-21] `x`: `x` is never used; write `_` if that is on purpose
-=> main:1 error[TYP-20] `3`: `i32` does not implement `Iter`
+=> main:1 error[TYP-20] `3`: `i32` does not implement `Iter` (a loop goes through the numbers of a range, as in `0..count`)
 => main:2 error[EXP-13] `(x, y)`: this fits only `(_, _)`, but the value is `i32`
 => main:2 warning[ARC-21] `x`: `x` is never used; write `_` if that is on purpose
 => main:2 warning[ARC-21] `y`: `y` is never used; write `_` if that is on purpose

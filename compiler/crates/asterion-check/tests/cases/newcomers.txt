@@ -196,3 +196,21 @@ fn parts(items: Array[i32], text: String) -> Unit {
   let _ = items.first() > 1
   let _ = text * 3
 }
+----
+//! file: answers
+import std/encoding with Encode
+pub type Page = { status: i32, body: Array[u8] }
+/// also: json, decode
+pub fn read_json(page: Page) -> Array[i32] { [page.status] }
+pub fn read_text(page: Page) -> String { "${page.status}" }
+pub fn json[T: Encode](_value: T) -> Page { Page { status: 200, body: [] } }
+pub fn text(content: String) -> Page { Page { status: 200, body: content.to_bytes() } }
+pub fn html(content: String) -> Page { text(content) }
+//! file: main
+import answers with Page
+fn read(page: Page) -> Unit {
+  let _ = page.text()
+  let _ = page.json()
+  let _ = page.body()
+  let _ = page.html()
+}

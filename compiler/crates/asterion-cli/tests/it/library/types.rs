@@ -1,4 +1,4 @@
-//! Which types of the library can stand where a value is read or written.
+//! Which types of the library can stand where a value is read or written, and which are failures.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -155,4 +155,34 @@ fn each_type_that_json_has_is_written_and_read_back_by_a_test() {
         let is_tested = ty == "Unit" || words.contains(ty.as_str());
         assert!(is_tested || !has.contains("Encode"), "`{ty}` is not in it");
     }
+}
+
+/// A program cannot write `impl CanRetry` for a type of the library, so without this one a block that can
+/// fail in this way cannot be in `async.retry` or `kafka.consume`.
+// [PRG-150]
+#[test]
+fn each_failure_of_the_library_says_whether_another_try_helps() {
+    let texts = modules();
+    let failures: BTreeSet<&str> = texts
+        .iter()
+        .flat_map(|text| text.lines())
+        .filter_map(|line| {
+            let declared = line
+                .strip_prefix("pub type ")
+                .or_else(|| line.strip_prefix("pub(pkg) type "))?;
+            let name = declared.split([' ', '[']).next()?;
+            name.ends_with("Error").then_some(name)
+        })
+        // Nobody sees this one outside of the client of Redis.
+        .filter(|name| *name != "WireError")
+        .collect();
+    let lacks: Vec<_> = failures
+        .iter()
+        .filter(|name| {
+            let line = format!("impl CanRetry for {name} {{");
+            !texts.iter().any(|text| text.contains(&line))
+        })
+        .collect();
+    assert!(failures.len() > 20, "{failures:?}");
+    assert!(lacks.is_empty(), "without `CanRetry`: {lacks:?}");
 }

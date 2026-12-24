@@ -12,6 +12,7 @@
 /// }
 /// ```
 
+import std/async with CanRetry
 import std/core/list with List
 import std/encoding with Decode, DecodeError, Encode, Shape, Shaped, Value
 import std/encoding/inner/reading with checked
@@ -55,6 +56,8 @@ pub type UrlError =
   /// A step of a path is empty, `.`, or `..`, and would lead to another place.
   | BadStep
   deriving (Eq, Debug)
+
+impl CanRetry for UrlError {}
 
 impl Display for UrlError {
   fn display(self) -> String {
@@ -259,7 +262,8 @@ pub(pkg) fn leads_up(path: String) -> Bool {
 }
 
 /// The text of a URL for a message or a log, with `***` in place of a name and a password before the server. It may be
-/// wrong in other ways, because a message is about one that nobody could read.
+/// wrong in other ways, because a message is about one that nobody could read. A password with a `/`, a `?`, or a `#`
+/// that is not written as a `%` code ends the server too early, as in `http://ada:a/b@example.com`, and is left out too.
 pub(pkg) fn without_password(text: String) -> String {
   let (scheme, rest) = match text.split_once("://") {
     Some((scheme, rest)) => ("${scheme}://", rest)
@@ -267,13 +271,22 @@ pub(pkg) fn without_password(text: String) -> String {
   }
 
   let end = rest
-    .to_bytes()
-    .take_while(fn(byte) !"/?#\\".to_bytes().contains(byte))
+    .chars()
+    .take_while(fn(one) !['/', '?', '#', '\\'].contains(one))
     .len()
 
-  match rest.take(end).split("@") {
-    [_] => text
-    parts => "${scheme}***@${parts.last().unwrap_or("")}${rest.skip(end)}"
+  let (server, after) = (rest.take(end), rest.skip(end))
+  if let Some((_, server)) = server.split_last("@") {
+    return "${scheme}***@${server}${after}"
+  }
+
+  // What stands after the `:` of a server is a number, so this is a password that ended too early.
+  let port = server.split_once(":").map(fn(parts) parts.1).unwrap_or("")
+  let is_password = !server.starts_with("[") && !port.chars().all(fn(one) one.is_digit())
+
+  match after.split_last("@") {
+    Some((_, server)) if is_password => "${scheme}***@${server}"
+    _ => text
   }
 }
 

@@ -102,7 +102,7 @@ fn done(request: Request, purpose: Purpose) -> Response does Objects, Fail[Objec
         _ => None
       })
 
-      Response { status: 200, headers, body: object.bytes, url: "" }
+      Response { status: 200, headers, body: object.bytes, url: "", cause: None }
     }
 
     UploadWhole { key, about, only, size } => {

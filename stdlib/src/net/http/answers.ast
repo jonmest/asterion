@@ -44,13 +44,14 @@ fn of_kind(body: Array[u8], kind: String, status: u16) -> Response {
     headers: [Header { name: "content-type", value: kind }],
     body,
     url: "",
+    cause: None,
   }
 }
 
 /// An answer without a body, for something that is done.
 /// also: no_content
 pub(pkg) fn empty(status: u16 = 204) -> Response {
-  Response { status, headers: [], body: [], url: "" }
+  Response { status, headers: [], body: [], url: "", cause: None }
 }
 
 /// An answer that sends the browser to another address. 303 is right after a form, 302 and 307 for an address

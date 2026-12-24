@@ -21,7 +21,6 @@ use super::kept::{self, Keeping};
 use super::outside::Slot;
 use super::scheduler::{self, Place};
 use super::scopes::{Cancel, Code, Outcome, Reason, Scope, State};
-use super::waking::WAITED_ON_CANCELLED;
 use super::{Clock, Id, World, answer, cancelled, with};
 
 /// A task.
@@ -43,8 +42,6 @@ pub(super) struct Cell {
     /// Whether it was ever asked to cancel, which `hot` says more about: most operations of
     /// `Async` look here first, and take the lock only when it was.
     asked: AtomicBool,
-    /// Whether the program stopped it with `cancel`, so that a wait for it has no answer (EFF-36).
-    stopped: AtomicBool,
     /// The nearest task above it that kept something for the tasks below it when it was made.
     pub(super) kept_by: Option<Arc<Cell>>,
     hot: Mutex<Hot>,
@@ -150,8 +147,20 @@ pub(super) struct Hot {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Pending {
     No,
-    /// With `WAITED_ON_CANCELLED`.
+    /// It waited for a task that has no result.
     WaitedOnCancelled,
+    WaitedOnFailed,
+}
+
+impl Pending {
+    /// The message of the panic.
+    pub(super) fn message(self) -> Option<&'static str> {
+        match self {
+            Pending::No => None,
+            Pending::WaitedOnCancelled => Some("waited on a task that was cancelled"),
+            Pending::WaitedOnFailed => Some("waited on a task that failed"),
+        }
+    }
 }
 
 /// Whether the code of a task runs on a thread now.
@@ -196,7 +205,6 @@ impl Cell {
             results: new.results,
             caught: new.caught,
             asked: AtomicBool::new(false),
-            stopped: AtomicBool::new(false),
             kept_by: kept::kept_by_new(),
             hot: Mutex::new(Hot {
                 state: State::Ready,
@@ -249,19 +257,6 @@ impl Cell {
         self.asked.store(true, Ordering::Release);
     }
 
-    /// Notes that the program stops the task.
-    pub(super) fn stop(&self) {
-        self.stopped.store(true, Ordering::Release);
-    }
-
-    /// Whether a task that waits for this one, which ended with `outcome`, panics: the program
-    /// stopped this one, and nothing stops the other.
-    pub(super) fn has_no_answer(&self, outcome: Option<Outcome>, waiter: Cancel) -> bool {
-        matches!(outcome, Some(Outcome::Cancelled))
-            && waiter == Cancel::No
-            && self.stopped.load(Ordering::Acquire)
-    }
-
     /// Stops the task at its next operation of `Async` if it was cancelled: gives back its signal.
     pub(super) fn stop_if_cancelled(&self) -> Option<Pair> {
         // A cancel that comes after this look finds the task waiting, or running until its next
@@ -307,10 +302,34 @@ impl Cell {
         if !matches!(hot.state, State::Waiting(_)) {
             return Err(answer);
         }
+        Ok(self.go_on(&mut hot, answer, results, place))
+    }
+
+    /// Makes the task ready with the answer that `answer` gives, unless it gives none because the task
+    /// waits for something else. For whoever wakes a task without the table: a cancel can have woken
+    /// it since the caller learned that it waits, and its deferred code can wait for something of its
+    /// own by now. So this looks and wakes under one lock.
+    pub(super) fn wake_if(
+        self: &Arc<Cell>,
+        answer: impl FnOnce(&mut Hot) -> Option<(Pair, Results)>,
+    ) -> Option<Woken> {
+        let mut hot = self.hot();
+        let (answer, results) = answer(&mut hot)?;
+        self.go_on(&mut hot, answer, results, Place::Back)
+    }
+
+    /// Makes the task ready, which waits, with an answer.
+    fn go_on(
+        self: &Arc<Cell>,
+        hot: &mut Hot,
+        answer: Pair,
+        results: Results,
+        place: Place,
+    ) -> Option<Woken> {
         hot.state = State::Ready;
         hot.answer = answer;
         hot.answer_results = results;
-        Ok(self.queue(&mut hot, place))
+        self.queue(hot, place)
     }
 
     /// The task, which became ready, if it has to be scheduled. A task of `main` whose code runs
@@ -351,10 +370,7 @@ impl Cell {
         if answer.status != 0 && answer.status == hot.fiber {
             hot.cancel = Cancel::Unwinding;
         }
-        match mem::replace(&mut hot.pending, Pending::No) {
-            Pending::No => None,
-            Pending::WaitedOnCancelled => Some(WAITED_ON_CANCELLED),
-        }
+        mem::replace(&mut hot.pending, Pending::No).message()
     }
 }
 

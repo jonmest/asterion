@@ -1,8 +1,9 @@
 // `remote.unavailable(api, request, problem)` answers a request whose own call of another service
 // did not work: status 503 with the text of the problem, and the headers `api-version` and
-// `request-id` that every other answer of the service has.
+// `request-id` that every other answer of the service has. The address of the other service is only in the
+// cause, which the log of the service gets.
 
-import std/net/http with Request
+import std/net/http with HttpError, Request
 import std/remote with Api, CallProblem
 
 fn api() -> Api { Api { path: "/api/orders", version: "2" } }
@@ -12,13 +13,27 @@ fn incoming() -> Request {
 }
 
 test "the answer 503 has the text of the problem, the version, and the request-id" {
-  let response = remote.unavailable(api(), incoming(), CallProblem.Unreachable("no route"))
+  let cause = CallProblem.Unreachable { address: "http://stock:8090/api", reason: "no route" }
+  let response = remote.unavailable(api(), incoming(), cause)
   assert(response.status == 503)
   assert(response.header("api-version") == Some("2"))
   assert(response.header("request-id") == Some("3fa9c0d2e1b4a7f6"))
   let read = remote.read(api(), Ok(response)).err()
   let message = "The service cannot be reached: no route."
   assert(read == Some(CallProblem.Refused { status: 503, message }))
+  assert(response.cause == Some("`http://stock:8090/api` cannot be reached: no route"))
+}
+
+test "a password in the address of the other service is not in the cause" {
+  let url = "http://ada:secret@stock:8090/api/stock/left"
+  let down = HttpError { url, problem: NotConnected("no route"), repeatable: true }
+  let problem = remote.read(api(), Err(down)).err().expect("the service is down")
+  assert(problem == Unreachable {
+    address: "http://***@stock:8090/api/stock/left",
+    reason: "no route",
+  })
+  let cause = remote.unavailable(api(), incoming(), problem).cause.unwrap_or("")
+  assert(cause == "`http://***@stock:8090/api/stock/left` cannot be reached: no route")
 }
 
 test "a refusal without a reason says its status once" {

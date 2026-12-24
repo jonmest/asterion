@@ -5,7 +5,7 @@ import std/net/http/arrival with Arrival, with_most_bytes
 import std/net/http/headers with Header, is_name, is_value, length_of
 import std/net/http/inner/forwarded with Proxies, from_person, proxies_of
 import std/net/http/open with HttpOpen
-import std/net/http/refusals with answer_of, refusal
+import std/net/http/refusals with answer_of, failed_answer, refusal
 import std/net/http/request with Request
 import std/net/http/response with HttpError, Response
 import std/net/http/route with Route, answered_by, chosen, limit, list, reads_itself
@@ -189,11 +189,6 @@ fn send(request: Request, arrival: Arrival, response: Response) -> Unit does Htt
   }
   http_write_failure("${request.method} ${request.path()}: the answer cannot be sent: ${reason}")
   let _ = HttpServer.send_answer(arrival, failed_answer())
-}
-
-/// The answer to a request whose route failed, which says nothing about why.
-pub(pkg) fn failed_answer() -> Response {
-  answer_of(refusal(500, "the server could not answer this request"))
 }
 
 /// The answer of a server to `request`, whose body is read first if the route wants it.
