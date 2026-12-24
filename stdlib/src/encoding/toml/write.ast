@@ -1,0 +1,233 @@
+/// Writes TOML as people do: the values of a table first, then the tables inside of it, each with a
+/// header.
+
+import std/encoding/base64
+import std/encoding/error with text_of
+import std/encoding/inner/units with Source
+import std/encoding/number with Number
+import std/encoding/toml/lines with is_bare
+import std/encoding/toml/moments with moment_end
+import std/encoding/value as shared with Encode, Value, kind
+
+/// Why a value cannot be written as TOML.
+pub(pkg) type EncodeError = {
+  /// Where the value is, as in a `Mistake`.
+  path: Array[String],
+  problem: String,
+} deriving (Eq, Debug)
+
+impl Display for EncodeError {
+  fn display(self) -> String {
+    let place = text_of(self.path)
+    if place.is_empty() {
+      self.problem
+    } else {
+      "${place}: ${self.problem}"
+    }
+  }
+}
+
+/// The text of a record or a map. A field that is `None` is left out. Fails for a `None` in a list,
+/// which TOML has no text for, and if the value has no names at the top.
+///
+/// ```ml
+/// import std/encoding/toml
+///
+/// let ports = Map.from_array([("http", Some(80)), ("https", None)])
+/// assert(toml.encode(ports)? == "http = 80\n")
+/// ```
+/// also: dumps, stringify, to_toml, marshal
+pub(pkg) fn encode[T: Encode](value: T) -> String does Fail[EncodeError] {
+  match value.encode() {
+    Object(fields) => table(fields, "", [])?
+    other => Fail.raise(EncodeError {
+      path: [],
+      problem: "TOML needs an object with names at the top, and not ${other.kind()}",
+    })
+  }
+}
+
+/// The lines of a table whose header is there already. `above` is that header, with a point at its end.
+fn table(
+  fields: Array[(String, Value)],
+  above: String,
+  path: Array[String],
+) -> String does Fail[EncodeError] {
+  let mut lines: Array[String] = []
+  let mut inner: Array[(String, Value)] = []
+
+  for (name, value) in fields {
+    if is_table(value) || is_tables(value) {
+      inner = inner.push((name, value))
+    } else if value != Null {
+      lines = lines.push("${name_text(name)} = ${inline(value, path.push(name))?}\n")
+    }
+  }
+
+  for (name, value) in inner {
+    let path = path.push(name)
+    let header = "${above}${name_text(name)}"
+
+    match value {
+      Object(fields) => {
+        // A table that has only tables needs no header of its own.
+        let has_values = fields.any(fn(field) {
+          !is_table(field.1) && !is_tables(field.1) && field.1 != Null
+        })
+
+        let is_needed = has_values || fields.all(fn(field) field.1 == Null)
+        let start = if !is_needed {
+          ""
+        } else if lines.is_empty() {
+          "[${header}]\n"
+        } else {
+          "\n[${header}]\n"
+        }
+
+        lines = lines.push("${start}${table(fields, "${header}.", path)?}")
+      }
+
+      List(items) => for (position, item) in items.enumerate() {
+        if let Object(fields) = item {
+          let inside = table(fields, "${header}.", path.push("${position}"))?
+          let space = if lines.is_empty() { "" } else { "\n" }
+          lines = lines.push("${space}[[${header}]]\n${inside}")
+        }
+      }
+
+      _ => ()
+    }
+  }
+
+  lines.join("")
+}
+
+fn is_table(value: Value) -> Bool {
+  match value {
+    Object(_) => true
+    _ => false
+  }
+}
+
+/// Whether a list has only objects, and at least one.
+fn is_tables(value: Value) -> Bool {
+  match value {
+    List(items) => !items.is_empty() && items.all(is_table)
+    _ => false
+  }
+}
+
+/// How long a list can be on one line.
+let longest_line: usize = 90
+
+/// A value after a `=` or in a list.
+fn inline(value: Value, path: Array[String]) -> String does Fail[EncodeError] {
+  match value {
+    Null => Fail.raise(EncodeError {
+      path,
+      problem: "TOML has no null, so a list cannot have a value that is missing",
+    })
+
+    Boolean(value) => "${value}"
+    Number(number) => number_text(number)
+    Text(text) => string(text)
+    Bytes(bytes) => string(base64.encode(bytes))
+    Moment(text) if is_moment(text) => text
+    Moment(text) => string(text)
+
+    List(items) => {
+      let mut texts: Array[String] = []
+      for (position, item) in items.enumerate() {
+        texts = texts.push(inline(item, path.push("${position}"))?)
+      }
+      let line = "[${texts.join(", ")}]"
+      if line.byte_len() <= longest_line && !line.contains("\n") {
+        return line
+      }
+      "[\n${texts.map(fn(text) "  ${text},\n").join("")}]"
+    }
+
+    Object(fields) => {
+      let mut texts: Array[String] = []
+      for (name, field) in fields {
+        if field != Null {
+          texts = texts.push("${name_text(name)} = ${inline_part(field, path.push(name))?}")
+        }
+      }
+      if texts.is_empty() { "{}" } else { "{ ${texts.join(", ")} }" }
+    }
+  }
+}
+
+/// A value inside of `{ .. }`, which TOML wants on one line: only strings could have several.
+fn inline_part(value: Value, path: Array[String]) -> String does Fail[EncodeError] {
+  match value {
+    Text(text) => quoted(text)
+    List(items) => {
+      let mut texts: Array[String] = []
+      for (position, item) in items.enumerate() {
+        texts = texts.push(inline_part(item, path.push("${position}"))?)
+      }
+      "[${texts.join(", ")}]"
+    }
+    other => inline(other, path)?
+  }
+}
+
+/// Whether the text is a date or a time of TOML, and nothing more.
+fn is_moment(text: String) -> Bool {
+  let source = Source.new(text)
+  moment_end(source, 0) == Some(source.units())
+}
+
+fn number_text(number: Number) -> String {
+  match "${number}" {
+    "NaN" => "nan"
+    "Infinity" => "inf"
+    "-Infinity" => "-inf"
+    digits => digits
+  }
+}
+
+fn name_text(name: String) -> String {
+  let source = Source.new(name)
+  let mut at: usize = 0
+  while is_bare(source.unit(at)) { at += 1 }
+  if at > 0 && at == source.units() { name } else { quoted(name) }
+}
+
+/// The text in quotes, over several lines if it has some.
+fn string(text: String) -> String {
+  if !text.contains("\n") { return quoted(text) }
+  let lines = text.split("\n").map(fn(line) line.split("\t").map(escaped).join("\t"))
+  let lines = lines.join("\n").replace("\"\"\"", "\"\"\\\"")
+  match lines.strip_suffix("\"") {
+    Some(rest) => "\"\"\"\n${rest}\\\"\"\"\""
+    None => "\"\"\"\n${lines}\"\"\""
+  }
+}
+
+fn quoted(text: String) -> String {
+  let source = Source.new(text)
+  if source.until(0, "\"\\\u{7f}") == source.units() {
+    return "\"${text}\""
+  }
+  "\"${escaped(text).replace("\"", "\\\"")}\""
+}
+
+/// The text with escapes for `\` and for what nobody sees, but not for quotes.
+fn escaped(text: String) -> String {
+  text
+    .chars()
+    .map(fn(character) match character {
+      '\\' => "\\\\"
+      '\n' => "\\n"
+      '\r' => "\\r"
+      '\t' => "\\t"
+      _ if character.code() < 32 || character.code() == 127 => {
+        "\\u${character.code().to_base(16).pad_start(4, '0')}"
+      }
+      _ => "${character}"
+    })
+    .join("")
+}

@@ -1,9 +1,10 @@
 /// Making and checking tokens, for `std/crypto/jwt`.
 
-import std/crypto/encoding with base64_url, from_base64_url
 import std/crypto/jwt/claims as content with Claims
 import std/crypto/jwt/key with TokenKey
-import std/json with Json
+import std/encoding with Value
+import std/encoding/base64
+import std/encoding/json
 import std/random with Random
 import std/time with Clock, Duration, Time, duration
 
@@ -19,17 +20,17 @@ pub(pkg) fn sign(claims: Claims, key: local TokenKey, kind: String = "JWT") -> S
   }
 
   let mut header = [
-    ("alg", Json.Text(key.algorithm_name())),
-    ("typ", Json.Text(kind)),
+    ("alg", Value.Text(key.algorithm_name())),
+    ("typ", Value.Text(kind)),
   ]
 
   if let Some(id) = key.id() {
-    header = header.push(("kid", Json.Text(id)))
+    header = header.push(("kid", Value.Text(id)))
   }
 
-  let part = fn(json: Json) base64_url(json.to_text().to_bytes())
-  let text = "${part(Json.Object(header))}.${part(content.written({ claims with issuer }))}"
-  "${text}.${base64_url(key.made(text.to_bytes()))}"
+  let part = fn(part: Value) base64.encode_url(json.encode(part).to_bytes())
+  let text = "${part(Value.Object(header))}.${part(content.written({ claims with issuer }))}"
+  "${text}.${base64.encode_url(key.made(text.to_bytes()))}"
 }
 
 /// Why a token was refused. Only a token whose signature is right gives another one than
@@ -95,11 +96,11 @@ pub(pkg) fn check(
     _ => Fail.raise(NotGenuine)
   }
 
-  let signature = from_base64_url(signature).ok_or(NotGenuine)?
+  let signature = canonical(signature).ok_or(NotGenuine)?
   let head = json_of(header).ok_or(NotGenuine)?
 
   // A token that says `crit` asks for something that has to be understood, which is nothing here.
-  if json.field(head, "crit").is_some() { Fail.raise(NotGenuine) }
+  if Value.field(head, "crit").is_some() { Fail.raise(NotGenuine) }
 
   let signed = "${header}.${claims}".to_bytes()
   let signers = keys.filter(fn(key) fits(key, head) && key.is_signed(signed, signature))
@@ -112,14 +113,14 @@ pub(pkg) fn check(
     Fail.raise(WrongIssuer)
   }
 
-  if !is_kind(json.field(head, "typ"), kind) { Fail.raise(WrongKind) }
+  if !is_kind(Value.field(head, "typ"), kind) { Fail.raise(WrongKind) }
   if !claims.audience.contains(audience) { Fail.raise(WrongAudience) }
   claims
 }
 
 /// Whether the `typ` of a header is this kind. It can have `application/` in front (RFC 7515), and one
 /// that is missing is `JWT`.
-fn is_kind(found: local Option[Json], kind: local String) -> Bool {
+fn is_kind(found: local Option[Value], kind: local String) -> Bool {
   let small = kind.to_lower()
   match found {
     None => small == "jwt"
@@ -148,16 +149,16 @@ fn check_times(
 }
 
 /// Whether the header of a token names the algorithm of the key, and no other key.
-fn fits(key: local TokenKey, header: local Json) -> Bool {
-  let name = match json.field(header, "alg") {
+fn fits(key: local TokenKey, header: local Value) -> Bool {
+  let name = match Value.field(header, "alg") {
     // The name of RFC 9864 for the same algorithm.
     Some(Text("Ed25519")) => "EdDSA"
     Some(Text(name)) => name
     _ => return false
   }
 
-  let other_key = match (key.id(), json.field(header, "kid")) {
-    (Some(id), Some(found)) => found != Json.Text(id)
+  let other_key = match (key.id(), Value.field(header, "kid")) {
+    (Some(id), Some(found)) => found != Value.Text(id)
     _ => false
   }
 
@@ -166,18 +167,24 @@ fn fits(key: local TokenKey, header: local Json) -> Bool {
 
 /// What a token says, without any check: anyone can have written it. It is for finding out which
 /// key to check with. `None` if it is not a token.
-pub(pkg) fn read_without_checking(token: local String) -> Option[(Json, Claims)] {
+pub(pkg) fn read_without_checking(token: local String) -> Option[(Value, Claims)] {
   match token.split(".") {
     [header, claims, _] => json_of(header).zip(json_of(claims).and_then(content.read))
     _ => None
   }
 }
 
+/// The bytes of a part of a token. Only one text stands for them, so nobody can write a token in a
+/// second way that is not in a list of ended ones: no `=`, and only the letters for addresses.
+fn canonical(part: local String) -> Option[Array[u8]] {
+  base64.decode(part).filter(fn(bytes) base64.encode_url(bytes) == part)
+}
+
 /// The JSON object in a part of a token.
-fn json_of(part: local String) -> Option[Json] {
-  let text = from_base64_url(part).and_then(fn(bytes) String.from_bytes(bytes))
+fn json_of(part: local String) -> Option[Value] {
+  let text = canonical(part).and_then(fn(bytes) String.from_bytes(bytes))
   match text.and_then(fn(text) json.parse(text).ok()) {
-    Some(Object(fields)) => Some(Json.Object(fields))
+    Some(Object(fields)) => Some(Value.Object(fields))
     _ => None
   }
 }

@@ -1,11 +1,11 @@
 /// The type `PublicKey` of `std/crypto/keys`. Its functions are called with the type or a value before
 /// the dot, as `PublicKey.from_pem(..)` and `key.verify(..)`, without another import.
 
-import std/crypto/encoding with base64_url
 import std/crypto/key with KeyError
 import std/crypto/keys/der
 import std/crypto/keys/kind as kinds with KeyKind, Scheme
 import std/crypto/keys/pem
+import std/encoding/base64
 
 extern "intrinsic" {
   fn crypto_verify(
@@ -22,7 +22,7 @@ pub(pkg) opaque type PublicKey = { kind: KeyKind, bytes: Array[u8] } deriving (E
 
 impl Debug for PublicKey {
   fn debug(self) -> String {
-    "PublicKey(${self.kind.debug()}, ${base64_url(self.bytes)})"
+    "PublicKey(${self.kind.debug()}, ${base64.encode_url(self.bytes)})"
   }
 }
 

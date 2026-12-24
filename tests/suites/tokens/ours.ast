@@ -1,9 +1,10 @@
 //! What the library has for signed tokens, for the harness of the suites.
 
 import std/crypto with Hash
-import std/crypto/encoding with from_base64_url
 import std/crypto/jwt with TokenKey
-import std/json with Json
+import std/encoding with Value
+import std/encoding/base64
+import std/encoding/json
 import std/time with Time
 
 import cases
@@ -28,10 +29,14 @@ fn main() {
 }
 
 /// The keys of the set that both sides have, which a program reads itself.
-fn shared(set: Json) -> Array[TokenKey] {
-  let keys = set.field("keys").and_then(json.as_list).unwrap_or([])
+fn shared(set: Value) -> Array[TokenKey] {
+  let keys: Array[Value] = set.read(["keys"]).unwrap_or([])
   keys.filter_map(fn(key) {
-    let text = fn(name: String) key.field(name).and_then(json.as_text)
+    let text = fn(name: String) match key.at([name]) {
+      Some(Text(text)) => Some(text)
+      _ => None
+    }
+
     if text("kty") != Some("oct") || text("use").unwrap_or("sig") != "sig" {
       return None
     }
@@ -43,7 +48,7 @@ fn shared(set: Json) -> Array[TokenKey] {
       _ => return None
     }
 
-    let secret = text("k").and_then(fn(text) from_base64_url(text)).unwrap_or([])
+    let secret = text("k").and_then(fn(text) base64.decode(text)).unwrap_or([])
     TokenKey.shared(secret, "nobody", id: text("kid"), hash:).ok()
   })
 }

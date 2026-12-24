@@ -7,7 +7,7 @@ import std/crypto/key with KeyError
 import std/crypto/keys/kind with KeyKind, Scheme
 import std/crypto/keys/private with PrivateKey
 import std/crypto/keys/public with PublicKey
-import std/json with Json
+import std/encoding with Value
 import std/random with Random
 
 extern "intrinsic" {
@@ -120,12 +120,12 @@ fn name_of(kind: KeyKind, scheme: Scheme) -> Option[String] {
 /// result can be empty. A key that says itself which issuer it is for, as those of Microsoft do, checks
 /// only the tokens of that one.
 /// also: jwks, key_set
-pub fn from_json(set: Json, issuer: String) -> Array[TokenKey] {
+pub fn from_json(set: Value, issuer: String) -> Array[TokenKey] {
   from_set(set, Some(issuer))
 }
 
 /// The same, also for keys that check the tokens of any issuer, which `std/oauth` compares itself.
-pub(pkg) fn from_set(set: Json, issuer: Option[String]) -> Array[TokenKey] {
+pub(pkg) fn from_set(set: Value, issuer: Option[String]) -> Array[TokenKey] {
   key_set.read(set).map(fn(found) {
     let (name, scheme) = algorithm(found.key.kind(), found.scheme)
     let content = Checking(scheme, found.key)
@@ -135,7 +135,7 @@ pub(pkg) fn from_set(set: Json, issuer: Option[String]) -> Array[TokenKey] {
 
 /// The public halves of these keys as such a set, for others who check the tokens that this program
 /// signs. A secret that both sides have is left out.
-pub fn to_json(keys: Array[TokenKey]) -> Json {
+pub fn to_json(keys: Array[TokenKey]) -> Value {
   key_set.write(keys.filter_map(fn(key) {
     let public = match key.content {
       Shared(_, _) => return None

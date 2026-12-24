@@ -1,8 +1,9 @@
 /// Records payments that arrive through Kafka.
 
 import std/async with Async
+import std/encoding with DecodeError
+import std/encoding/json
 import std/foreign with IO
-import std/json with DecodeError
 import std/observe/log with Log
 
 import app/orders with OrderStore, StoreError
@@ -26,7 +27,7 @@ pub fn consume(consumer: Consumer) -> Unit does IO, Async, Log, OrderStore, Fail
 
 /// Safe to run twice for the same message: a paid order refuses a second payment.
 fn record(message: Message) -> Unit does Log, OrderStore, Fail[StoreError] {
-  let decoded: Result[PaymentMessage, DecodeError] = json.decode_text(message.body)
+  let decoded: Result[PaymentMessage, DecodeError] = json.decode(message.body)
   match decoded {
     Err(problem) => Log.error("ignored a broken payment message: ${problem}")
     Ok({ order, amount }) => {

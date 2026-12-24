@@ -3,7 +3,8 @@
 
 import std/async with Async
 import std/console with StandardError
-import std/json with DecodeError
+import std/encoding with Decode, DecodeError
+import std/encoding/json
 import std/observe/log with Field, Log, LogEntry, LogLevel, LogStyle
 import std/secret with Secret
 import std/time with Clock, Duration, Time, Zone
@@ -144,7 +145,7 @@ test "fields of a block come first, hold in its tasks, and give way to a later o
 type SignIn = { name: String, password: Secret[String] } deriving (Decode, Debug)
 
 test "a secret is read from JSON, shows nothing, and gives its value where it is needed" {
-  let read = json.decode_text("{\"name\":\"ada\",\"password\":\"hunter2\"}")
+  let read = json.decode("{\"name\":\"ada\",\"password\":\"hunter2\"}")
   let found: SignIn = match read {
     Ok(found) => found
     Err(problem) => panic("${problem}")
@@ -168,7 +169,7 @@ type Config = { level: LogLevel } deriving (Decode)
 
 test "a setting can be a level" {
   let read = fn(name: String) {
-    let config: Result[Config, DecodeError] = json.decode_text("{\"level\":\"${name}\"}")
+    let config: Result[Config, DecodeError] = json.decode("{\"level\":\"${name}\"}")
     config.map(fn(config) config.level).map_err(fn(error) "${error}")
   }
   assert(read("debug") == Ok(Debug) && read("Info") == Ok(Info) && read("error") == Ok(Error))

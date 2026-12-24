@@ -19,7 +19,9 @@
 
 import std/console with StandardError
 import std/debug as parts with DebugParts
-import std/json with Decode, DecodeError, Json, Shape
+import std/encoding with Decode, DecodeError, Number, Shape, Shaped, Value
+import std/encoding/inner/reading with checked
+import std/encoding/json
 import std/time with Clock, Duration, Time
 
 /// How much an entry matters. A later one matters more.
@@ -58,10 +60,12 @@ pub fn parse(name: local String) -> LogLevel does Fail[String] {
 
 /// Its name, so that a setting can be a level.
 impl Decode for LogLevel {
-  fn decode(value: Json) -> Self does Fail[DecodeError] {
-    json.checked(String.decode(value)?, fn(name) parse(name)?)?
+  fn decode(value: Value) -> Self does Fail[DecodeError] {
+    checked(String.decode(value)?, fn(name) parse(name)?)?
   }
+}
 
+impl Shaped for LogLevel {
   fn shape() -> Shape { String.shape() }
 }
 
@@ -277,12 +281,12 @@ fn is_of_trace(name: local String) -> Bool {
 
 fn json_line(time: Time, entry: LogEntry) -> String {
   let mut line = [
-    ("time", Json.Text("${time}")),
+    ("time", Value.Text("${time}")),
     ("level", Text("${entry.level}")),
     ("message", Text(entry.message)),
   ]
 
-  let mut inside: Array[(String, Json)] = []
+  let mut inside: Array[(String, Value)] = []
   for position in 0..entry.fields.len() {
     if comes_again(entry.fields, position) { continue }
     let field = entry.fields[position]
@@ -294,12 +298,12 @@ fn json_line(time: Time, entry: LogEntry) -> String {
     }
   }
 
-  Json.Object(line.push(("fields", Object(inside)))).to_text()
+  json.encode(Value.Object(line.push(("fields", Object(inside)))))
 }
 
 fn readable_line(time: Time, entry: LogEntry) -> String {
   let message = if entry.message.chars().any(changes_terminal) {
-    with_codes(json.encode_text(entry.message))
+    with_codes(json.encode(entry.message))
   } else {
     entry.message
   }
@@ -315,11 +319,15 @@ fn readable_line(time: Time, entry: LogEntry) -> String {
 }
 
 /// The value of a field as JSON.
-pub(pkg) fn json_of(parts: DebugParts) -> Json {
+pub(pkg) fn json_of(parts: DebugParts) -> Value {
   match parts {
     Null => Null
     Boolean(value) => Boolean(value)
-    Number(number) => Number(number)
+    // A whole number has no point in a log.
+    Number(number) => match number.try_to_i64() {
+      Some(whole) if whole.to_f64() == number => Number(Number.new(whole))
+      _ => Number(Number.from_f64(number))
+    }
     Text(text) => Text(text)
     List(items) => List(items.map(json_of))
     Object(fields) => Object(fields.map(fn(field) (field.0, json_of(field.1))))
@@ -330,7 +338,7 @@ pub(pkg) fn json_of(parts: DebugParts) -> Json {
 fn readable_value(value: DebugParts) -> String {
   match value {
     Text(text) => readable_text(text)
-    _ => with_codes(json_of(value).to_text())
+    _ => with_codes(json.encode(json_of(value)))
   }
 }
 
@@ -338,7 +346,7 @@ fn readable_text(text: String) -> String {
   if !text.is_empty() && text.chars().all(is_plain) {
     text
   } else {
-    with_codes(json.encode_text(text))
+    with_codes(json.encode(text))
   }
 }
 

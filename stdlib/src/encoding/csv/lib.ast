@@ -1,0 +1,28 @@
+/// Comma-separated values (RFC 4180), as spreadsheets and databases write them.
+///
+/// ```ml
+/// import std/core/decimal with Decimal
+/// import std/encoding/csv
+///
+/// type Sale = { item: String, price: Decimal, note: Option[String] } deriving (Debug, Codec)
+///
+/// fn main() {
+///   let sales: Array[Sale] = csv.decode("item,price,note\ntea,4.50,\n\"cake, big\",12,\n")?
+///   print_line(sales[1].item)   // cake, big
+///   print_line(csv.encode(sales))
+/// }
+/// ```
+///
+/// Fields are found by the names in the first line, so columns can be in any order, and others are
+/// left out. With `header: false` there is no such line, and the fields have the order of the type.
+///
+/// CSV has one text for each field. An empty one is `None` for an `Option`, so an empty text is
+/// read back as `None` too. A list or a record inside of a row is JSON in its field. A row has as
+/// many fields as the header: another number is a mistake, because it moves values to other columns.
+
+/// Rows as types of the program
+pub import std/encoding/csv/read with decode, decode_stream
+pub import std/encoding/csv/write with encode, encode_stream
+
+/// Rows whose columns are known only while the program runs
+pub import std/encoding/csv/rows with CsvRow, parse, parse_stream

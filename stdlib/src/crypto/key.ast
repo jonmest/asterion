@@ -2,9 +2,10 @@
 /// as `Key.new()` and `key.seal(..)`, without another import.
 
 import std/core/stream with Stream
-import std/crypto/encoding with base64_url, from_base64
 import std/crypto/sealing
-import std/json as values with Decode, DecodeError, Json, Shape
+import std/encoding with Decode, DecodeError, Shape, Shaped, Value
+import std/encoding/base64
+import std/encoding/inner/reading with checked
 import std/random with Random
 
 /// A secret key that hides bytes. It never shows itself: its `Debug` is `Key(hidden)`, it has no
@@ -76,7 +77,7 @@ pub fn parse(text: local String) -> Key does Fail[KeyError] {
 /// The 32 bytes of one key in a text.
 fn bytes_of(text: local String) -> Array[u8] does Fail[KeyError] {
   let text = text.trim().replace("-", "+").replace("_", "/")
-  let bytes = from_base64(text).ok_or(NotAKey("this is not base64: a key is 32 bytes in base64"))?
+  let bytes = base64.decode(text).ok_or(NotAKey("this is not base64: a key is 32 bytes in base64"))?
   if bytes.len() != sealing.key_length {
     Fail.raise(WrongLength(bytes.len()))
   }
@@ -88,16 +89,18 @@ fn bytes_of(text: local String) -> Array[u8] does Fail[KeyError] {
 pub fn to_text(key: local Key) -> String {
   [key.secret]
     .concat(key.older)
-    .map(fn(secret) base64_url(secret))
+    .map(fn(secret) base64.encode_url(secret))
     .join(",")
 }
 
 /// Text as `parse` reads it, so a setting can be a key.
 impl Decode for Key {
-  fn decode(json: Json) -> Self does Fail[DecodeError] {
-    values.checked(String.decode(json)?, fn(text) parse(text)?)?
+  fn decode(value: Value) -> Self does Fail[DecodeError] {
+    checked(String.decode(value)?, fn(text) parse(text)?)?
   }
+}
 
+impl Shaped for Key {
   fn shape() -> Shape { FormedText }
 }
 

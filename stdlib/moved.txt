@@ -128,7 +128,6 @@ std/trace.span !> std/observe/trace.span   # `fields:`
 std/trace.request -> std/net/http/observed.traced
 std/trace.passed_on -> std/net/http/observed.calls_traced
 std/trace.sent_to -> std/net/http/observed.traces_sent
-||||||| 6f59090d0
 std/f32.{parse pi smallest largest sqrt pow abs floor ceil trunc round is_nan is_finite sin cos tan exp ln to_bits from_bits to_f64 try_to_i8 try_to_i16 try_to_i32 try_to_i64 try_to_u8 try_to_u16 try_to_u32 try_to_u64 try_to_usize max min clamp} -> std/core.*
 std/f32.with_places -> std/core.to_fixed
 std/f32.checked_clamp -> std/core.try_clamp
@@ -235,3 +234,61 @@ std/zone.at !> std/time.to_local   # `zone.at(time)` is `time.to_local(zone)`
 std/zone.times !> std/time.to_times   # `shown.to_times(zone)`
 std/zone.time !> std/time.to_time   # `shown.to_time(zone)`
 std/zone.start_of_day !> std/time.start_of_day   # `date.start_of_day(zone)`
+std/compress.{Format CompressError pack unpack crc32} -> std/encoding/compress.*
+std/compress.Level -> std/encoding/compress.CompressLevel
+std/compress.name -> -   # no use outside
+std/compress.pack_parts !> std/encoding/compress.writer   # `with packed = compress.writer(Gzip, out)`
+std/compress.unpack_parts !> std/encoding/compress.unpack_stream   # takes and gives a Stream
+std/crypto.hex -> std/encoding/hex.encode
+std/crypto.from_hex -> std/encoding/hex.decode
+std/crypto.base64 -> std/encoding/base64.encode
+std/crypto.base64_url -> std/encoding/base64.encode_url
+std/crypto.from_base64 -> std/encoding/base64.decode
+std/crypto.from_base64_url -> std/encoding/base64.decode
+std/crypto/digest.hex -> std/encoding/hex.encode
+std/crypto/encoding.hex -> std/encoding/hex.encode
+std/crypto/encoding.from_hex -> std/encoding/hex.decode
+std/crypto/encoding.base64 -> std/encoding/base64.encode
+std/crypto/encoding.base64_url -> std/encoding/base64.encode_url
+std/crypto/encoding.from_base64 -> std/encoding/base64.decode
+std/crypto/encoding.from_base64_url -> std/encoding/base64.decode
+std/csv.Row -> std/encoding/csv.CsvRow
+std/csv.{line values} -> std/encoding/csv.*
+std/csv.{Options options} -> -   # parameters
+std/csv.CsvError -> std/encoding.DecodeError
+std/csv.field -> std/encoding/csv.get
+std/csv.FromField !> std/encoding.Decode   # an own type derives `Decode(parse)`
+std/csv.FromCsv !> std/encoding.Decode   # `deriving (FromCsv)` is `deriving (Decode)`
+std/csv.column !> std/encoding/csv.decode   # a record with `Decode`
+std/csv.{Parser parser feed finish} -> -   # `decode_stream`
+std/csv.parse !> std/encoding/csv.parse   # options are parameters
+std/csv.records !> std/encoding/csv.decode   # takes the text and not rows
+std/csv.parse_records !> std/encoding/csv.decode   # options are parameters
+std/csv.write_row !> std/encoding/csv.encode   # `encode([row], header: false)`
+std/csv.write !> std/encoding/csv.encode   # `header: false` for rows that have one already
+std/csv/table.read !> std/encoding/csv.parse_stream   # `for row in csv.parse_stream(Files.parts(path))? { }`
+std/csv/table.read_records !> std/encoding/csv.decode_stream   # `for row in csv.decode_stream(Files.parts(path))? { }`
+std/json.{parse decode_bytes} -> std/encoding/json.*
+std/json.Json -> std/encoding.Value
+std/json.{DecodeError Encode Decode Shape expected at} -> std/encoding.*
+std/json.mistakes !> std/encoding.DecodeError   # the field `mistakes`
+std/json.to_text -> std/encoding/json.encode
+std/json.field !> std/encoding.at   # `value.at(["name"])`
+std/json.as_text !> std/encoding.read   # `let name: String = value.read(["name"])?`, or a `match`
+std/json.as_number !> std/encoding.read   # as `as_text`
+std/json.as_bool !> std/encoding.read   # as `as_text`
+std/json.as_list !> std/encoding.read   # as `as_text`
+std/json.encode_text -> std/encoding/json.encode
+std/json.decode_text -> std/encoding/json.decode
+std/json.encode_bytes !> std/encoding/json.encode   # `json.encode(value).to_bytes()`
+std/json.{inside inside_element} -> -   # only `deriving` needs it
+std/json.decode_field !> std/encoding.read   # `value.read(["name"])?`
+std/toml.parse -> std/encoding/toml.parse
+std/toml.decode_text -> std/encoding/toml.decode
+std/toml.to_text !> std/encoding/toml.encode   # can fail: `?`
+std/toml.encode_text !> std/encoding/toml.encode   # can fail: `?`
+std/yaml.{parse parse_all} -> std/encoding/yaml.*
+std/yaml.decode_text -> std/encoding/yaml.decode
+std/yaml.to_text -> std/encoding/yaml.encode
+std/yaml.encode_text -> std/encoding/yaml.encode
+std/crypto/encoding.is_same -> std/crypto.is_same

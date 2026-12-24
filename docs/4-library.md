@@ -645,7 +645,7 @@ pub type Option[T] =
   /// also: Nothing, Null, Nil
   | None
   deriving (Eq)
-// Traits: Eq, Ord, Debug, Arguments, FromField, ToPart, FromColumn, ToAttribute, FromAttribute, ToHtml, Encode, Decode, Arbitrary, FromReply
+// Traits: Eq, Ord, Debug, Arguments, ToPart, FromColumn, ToAttribute, FromAttribute, Encode, Decode, Shaped, ToHtml, Arbitrary, FromReply
 
 /// The result of something that can fail.
 ///
@@ -1422,90 +1422,6 @@ fn is_ascii_letter(character: Char) -> Bool
 fn to_digit(character: Char) -> Option[u32]
 ```
 
-## `std/compress`
-Making bytes smaller and back: gzip, zlib, deflate, zstd, and brotli, at once or in parts.
-`std/compress/zip` has files with many files in them.
-
-```ml
-/// A form of smaller bytes.
-pub type Format =
-  /// The one that every tool and every browser reads, with a check of the bytes (RFC 1952).
-  | Gzip
-
-  /// The same inside another envelope, which HTTP calls `deflate` (RFC 1950).
-  | Zlib
-
-  /// The inside of both, without an envelope (RFC 1951).
-  | Deflate
-
-  /// Fast, for files and between services (RFC 8878). Packing has one level, whatever `level` says.
-  | Zstd
-
-  /// The smallest for text, for browsers (RFC 7932).
-  | Brotli
-  deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// How much work packing is. More work makes fewer bytes.
-pub type Level =
-  | Fast
-  | Usual
-  /// For bytes that are packed once and read often. It can take a hundred times as long as `Fast`.
-  | Small
-  deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// Why bytes could not be unpacked.
-pub type CompressError =
-  /// They are not whole bytes of this form, with the reason.
-  | Broken { format: Format, reason: String }
-  /// They would become more bytes than the limit.
-  | TooLarge { most: usize }
-  deriving (Eq, Debug)
-// Traits: Eq, Display, Debug
-```
-
-```ml
-/// The name of a form, such as `gzip`.
-fn name(format: Format) -> String
-
-/// The bytes in a smaller form.
-fn pack(format: Format, bytes: local Array[u8], level: Level = Usual) -> Array[u8]
-
-/// The bytes that `pack` or another program made smaller. Fails with `TooLarge` if they become more
-/// than `most`, so that a few bytes from somebody else cannot fill the memory.
-fn unpack(
-  format: Format,
-  bytes: local Array[u8],
-  most: usize = 16777216,
-) -> Array[u8] does Fail[CompressError]
-
-/// Packs bytes that come in parts. `body` gets a function that takes the next part, and `out` gets
-/// the smaller bytes as they are made. It keeps at most about 1 MiB of them in memory:
-/// `with write = compress.pack_parts(Gzip, fn(part) http.write(out, part))`
-fn pack_parts[T, E](
-  format: Format,
-  out: fn(Array[u8]) -> Unit does E,
-  level: Level = Usual,
-  body: fn(fn(Array[u8]) -> Unit does E) -> T does E,
-) -> T does E
-
-/// Unpacks bytes that come in parts, as `pack_parts` packs them. `out` gets at most 64 KiB at once.
-/// Fails with `TooLarge` before `out` gets more than `most` bytes, and with `Broken` when it finds
-/// that the bytes are, which can be after `out` got some of them.
-fn unpack_parts[T, E](
-  format: Format,
-  out: fn(Array[u8]) -> Unit does (Fail[CompressError], E),
-  most: usize = 1073741824,
-  body: fn(fn(Array[u8]) -> Unit does (Fail[CompressError], E)) -> T does (Fail[CompressError], E),
-) -> T does Fail[CompressError], E
-
-/// The CRC-32 of `bytes`, which finds bytes that were changed by accident. It finds nothing that
-/// somebody changed on purpose: `crypto.digest` does. For bytes in parts, `before` is the CRC-32
-/// of those that came first.
-fn crc32(bytes: local Array[u8], before: u32 = 0) -> u32
-```
-
 ## `std/compress/zip`
 Zip files: what is in them, reading and writing one file of them after the other, and unpacking
 them into a folder. A name that leads out of that folder is refused.
@@ -1574,7 +1490,7 @@ fn entries[E](archive: local Archive[E]) -> Array[Entry]
 
 /// The bytes of the file `name`. Fails with `TooLarge` if it has more than `most`.
 fn read[E](
-  archive: local Archive[E],
+  archive: Archive[E],
   name: String,
   most: usize = 16777216,
 ) -> Array[u8] does Fail[ZipError], E
@@ -1582,7 +1498,7 @@ fn read[E](
 /// Gives `out` the bytes of the file `name`, at most 64 KiB at once. `out` can do what reading the zip
 /// file needs. `Damaged` can come after `out` got everything.
 fn read_parts[E](
-  archive: local Archive[E],
+  archive: Archive[E],
   name: String,
   out: fn(Array[u8]) -> Unit does (Fail[ZipError], E),
   most: usize = 1073741824,
@@ -1772,7 +1688,7 @@ fn divide(value: local Decimal, divisor: local Decimal, places: usize) -> Option
 
 ### More
 
-- `Decimal`, an opaque type. A number with decimal places that is exact: `0.1 + 0.2 == 0.3`. It has no largest value. `parts` are the digits without the point, seven in each, the last ones first. The last digit after the point is not 0, no part at the end is 0, and zero is not negative, so each number has one form. Also known as `BigDecimal`, `Money`, `Numeric`. Traits: `Eq`, `Ord`, `Add`, `Mul`, `Neg`, `One`, `Sub`, `Zero`, `Display`, `Debug`, `Arguments`, `FromField`, `ToPart`, `FromColumn`, `ToAttribute`, `FromAttribute`, `ToHtml`, `Encode`, `Decode`, `Arbitrary`.
+- `Decimal`, an opaque type. A number with decimal places that is exact: `0.1 + 0.2 == 0.3`. It has no largest value. `parts` are the digits without the point, seven in each, the last ones first. The last digit after the point is not 0, no part at the end is 0, and zero is not negative, so each number has one form. Also known as `BigDecimal`, `Money`, `Numeric`. Traits: `Eq`, `Ord`, `Add`, `Mul`, `Neg`, `One`, `Sub`, `Zero`, `Display`, `Debug`, `Arguments`, `ToPart`, `FromColumn`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `Shaped`, `ToHtml`, `Arbitrary`.
 
 ```ml
 /// The number in a text of the program. The compiler checks it, so it cannot fail. `Decimal.parse`
@@ -1917,41 +1833,6 @@ fn write_text[E](out: Writer[E], text: String) -> Unit does E
 - `Stream[T, E]`, an opaque type. Values that come one after the other. A `for` loop goes through them and closes the stream, however it ends. Only one of them is in memory at a time, and each comes once. `E` are the effects of reading the next value. If a `Fail` is among them, the loop needs a `?`: `for line in Files.lines("server.log")? { .. }`. Also known as `Iterator`, `Generator`, `Observable`, `AsyncIterable`. Traits: `Debug`.
 - `Writer[E]`, an opaque type. Where bytes are written in parts, such as a file, the answer to a request, or an archive. A function that makes one passes it to a block, and what was written is complete when the block ends. `E` are the effects of writing. Also known as `Sink`, `OutputStream`.
 
-## `std/crypto/encoding`
-Bytes as text, in hexadecimal digits and in base64. This part of `std/crypto` works in a page as
-well.
-
-```ml
-/// Bytes as hexadecimal digits in small letters, two for each.
-///
-/// Also known as `to_hex`, `encode_hex`.
-fn hex(bytes: local Array[u8]) -> String
-
-/// The bytes that the hexadecimal digits of `text` stand for, in small or capital letters, or
-/// `None` if it is not that.
-///
-/// Also known as `decode_hex`.
-fn from_hex(text: local String) -> Option[Array[u8]]
-
-/// Bytes as base64: four characters for each three bytes, with `=` at the end where bytes are
-/// missing.
-///
-/// Also known as `to_base64`, `encode_base64`.
-fn base64(bytes: local Array[u8]) -> String
-
-/// The same with `-` and `_` instead of `+` and `/`, and without `=`, for URLs and names of files.
-fn base64_url(bytes: local Array[u8]) -> String
-
-/// The bytes that `text` in base64 stands for, or `None` if it is not that. The `=` at the end can
-/// be missing.
-///
-/// Also known as `decode_base64`.
-fn from_base64(text: local String) -> Option[Array[u8]]
-
-/// The bytes that text of `base64_url` stands for, or `None` if it is not that.
-fn from_base64_url(text: local String) -> Option[Array[u8]]
-```
-
 ## `std/crypto/jwt`
 Signed tokens (JSON Web Tokens, RFC 7519): short texts that say who someone is and until when,
 which only the holder of a key can make, and everybody can read.
@@ -2026,11 +1907,11 @@ fn checking(
 /// only the tokens of that one.
 ///
 /// Also known as `jwks`, `key_set`.
-fn from_json(set: Json, issuer: String) -> Array[TokenKey]
+fn from_json(set: Value, issuer: String) -> Array[TokenKey]
 
 /// The public halves of these keys as such a set, for others who check the tokens that this program
 /// signs. A secret that both sides have is left out.
-fn to_json(keys: Array[TokenKey]) -> Json
+fn to_json(keys: Array[TokenKey]) -> Value
 ```
 
 ### More
@@ -2064,7 +1945,7 @@ pub type Claims = {
   /// Everything else, in its order. A number is an `f64`, so a token with one from 2^53 on, which
   /// could stand for another one, is `Unreadable`: long numbers are text. `sign` leaves out what has
   /// a field of its own above, and a name that was there before.
-  more: Array[(String, Json)],
+  more: Array[(String, Value)],
 } deriving (Eq, Debug)
 // Traits: Eq, Debug
 
@@ -2385,7 +2266,7 @@ fn open_stream[E](
 
 ### More
 
-- `Key`, an opaque type. A secret key that hides bytes. It never shows itself: its `Debug` is `Key(hidden)`, it has no `Encode`, and its memory is overwritten when it is freed. Changing it needs no other code. The text of a key can have several with a `,` between them: the first one seals, and each of them opens. So a new key goes in front, and the old one goes when nothing that it sealed is left. Traits: `Debug`, `Decode`.
+- `Key`, an opaque type. A secret key that hides bytes. It never shows itself: its `Debug` is `Key(hidden)`, it has no `Encode`, and its memory is overwritten when it is freed. Changing it needs no other code. The text of a key can have several with a `,` between them: the first one seals, and each of them opens. So a new key goes in front, and the old one goes when nothing that it sealed is left. Traits: `Debug`, `Decode`, `Shaped`.
 
 ```ml
 /// What makes a digest.
@@ -2525,109 +2406,6 @@ fn key(
   length: usize,
   method: Option[PasswordMethod] = None,
 ) -> Array[u8] does Async
-```
-
-## `std/csv`
-Comma-separated values: rows from text, records from rows, and writing with quotes where they are
-needed. `std/csv/table` reads them from a file.
-
-- `Row`, an opaque type. One row of CSV, with the line on which it starts, the names of the columns, and its fields. Traits: `Eq`, `Debug`.
-- `Parser`, an opaque type. A parser of CSV that one text part after another can be fed into.
-
-```ml
-/// How to read or write CSV. A separator is one character; `header` says that the first row has
-/// the names of the columns; `guard_formulas` puts `'` before a value that a spreadsheet could
-/// take for a formula.
-pub type Options = {
-  separator: Char,
-  header: Bool,
-  guard_formulas: Bool,
-} deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// Why CSV could not be read or did not fit a record. For a value or a missing column, `column` is
-/// its name; for a field without a column, its number; and for a mistake in the text, the position in
-/// the line. Both are counted from one.
-pub type CsvError = { line: usize, column: String, problem: String } deriving (Eq, Debug)
-// Traits: Eq, Display, Debug
-
-/// Types that a field of CSV can be read as. `deriving (FromField)` writes it for a sum type whose
-/// variants all hold nothing, which is read from the name of the variant.
-pub trait FromField {
-  /// Reads a value of this type from the text of a field.
-  fn from_field(text: String) -> Self does Fail[String]
-}
-
-/// Types that a row of CSV can be read as. `deriving (FromCsv)` writes it for a record: each field
-/// is read from the column with its name.
-pub trait FromCsv {
-  /// Reads a value of this type from a row.
-  fn from_csv(row: Row) -> Self does Fail[CsvError]
-}
-```
-
-```ml
-/// The usual options: a comma, names in the first row, and no change to formulas.
-fn options() -> Options
-
-/// The line on which `row` starts, counted from one.
-fn line(row: local Row) -> usize
-
-/// The fields of `row`, in order.
-fn values(row: local Row) -> Array[String]
-
-/// The first value of the column `name` of `row`, or `None` if there is no such column or the row
-/// is shorter.
-fn field(row: local Row, name: local String) -> Option[String]
-
-/// Reads the column `name` of a row as `T`. Fails if the column is missing, is there twice, or its
-/// value does not fit.
-fn column[T: FromField](row: local Row, name: local String) -> T does Fail[CsvError]
-
-/// A parser with no text yet.
-fn parser(options: Options) -> Parser
-
-/// Feeds text to the parser and gives back the parser and the rows that ended in this text.
-fn feed(parser: local Parser, text: local String) -> (Parser, Array[Row]) does Fail[CsvError]
-
-/// Ends the text. Gives the last row, if the text did not end with a line end.
-fn finish(parser: local Parser) -> Array[Row] does Fail[CsvError]
-
-/// Parses a whole text.
-fn parse(text: String, options: Options) -> Array[Row] does Fail[CsvError]
-
-/// Reads records of `T` from rows.
-fn records[T: FromCsv](rows: Array[Row]) -> Array[T] does Fail[CsvError]
-
-/// Reads records of `T` from a text.
-///
-/// Also known as `read_records`, `decode`.
-fn parse_records[T: FromCsv](text: String, options: Options) -> Array[T] does Fail[CsvError]
-
-/// One row as CSV text, without a line end.
-fn write_row(values: Array[String], options: Options) -> String
-
-/// Rows as CSV text, each on a line with `\r\n` at its end.
-///
-/// Also known as `stringify`, `to_text`.
-fn write(rows: Array[Array[String]], options: Options) -> String
-```
-
-## `std/csv/table`
-Comma-separated values from a file, which is read in parts.
-
-```ml
-/// Reads a file in parts and gives its rows.
-fn read(
-  path: String,
-  options: Options,
-) -> Array[Row] does Files, Fail[FileError], Fail[CsvError]
-
-/// Reads records of `T` from a file read in parts.
-fn read_records[T: FromCsv](
-  path: String,
-  options: Options,
-) -> Array[T] does Files, Fail[FileError], Fail[CsvError]
 ```
 
 ## `std/database`
@@ -2931,7 +2709,7 @@ pub type Value =
   /// `timestamp`, which has no time zone, or `text` such as `2026-12-24 09:30:00.250`.
   | Shown { date: Date, time: TimeOfDay }
   deriving (Eq, Debug)
-// Traits: Eq, Debug, ToPart
+// Traits: Eq, Debug, ToPart, Encode, Decode, Shaped
 
 /// A value in a row, and the name of its type in the database: such as `int4` or `text[]` in
 /// Postgres, and in SQLite `INTEGER`, `REAL`, `TEXT`, or `BLOB`, or `ANY` for a column with several.
@@ -2959,8 +2737,8 @@ fn unfit(cell: local Cell, wanted: local String) -> Never does Fail[String]
 ## `std/debug`
 The value that `Debug` shows as data, of which `std/observe/log` makes the JSON of a log.
 
-The type has the variants of `Json`, and is not `Json` itself, because every program has the
-prelude, and would have all of `std/json` with it.
+The type has the variants of `Value`, and is not `Value` itself, because every program has the
+prelude, and would have all of `std/encoding` with it.
 
 ```ml
 /// A value in the parts that `debug_parts` of `Debug` gives. `deriving (Debug)` writes that function.
@@ -3189,7 +2967,7 @@ pub type Options = {
   /// How long one try of a request can take.
   request_limit: Duration,
 }
-// Traits: Eq, Debug
+// Traits: Eq
 ```
 
 ```ml
@@ -3363,6 +3141,806 @@ fn connect[T, E](
   options: Options,
   body: fn() -> T does (Dynamo, E),
 ) -> T does Http, Async, Clock, Random, E
+```
+
+## `std/encoding/base64`
+Bytes as text in base64 (RFC 4648): four characters for each three bytes.
+
+```ml
+import std/encoding/base64
+
+assert(base64.encode([104, 105]) == "aGk=")
+assert(base64.encode_url([255, 254]) == "__4")
+assert(base64.decode("aGk") == Some([104, 105]))
+assert(base64.decode("not!") == None)
+```
+
+```ml
+/// The bytes with `+` and `/`, and with `=` at the end, so that the text is a multiple of four long.
+///
+/// Also known as `to_base64`, `b64encode`, `btoa`.
+fn encode(bytes: local Array[u8]) -> String
+
+/// The bytes for addresses, names of files, and tokens: with `-` and `_`, and without `=`.
+///
+/// Also known as `urlsafe_b64encode`, `base64url`.
+fn encode_url(bytes: local Array[u8]) -> String
+
+/// The bytes of a text in either alphabet, with or without `=` at its end. `None` for every other
+/// text: one with a space, with letters of both alphabets, or with bits at its end that no byte has.
+///
+/// Also known as `from_base64`, `b64decode`, `atob`.
+fn decode(text: local String) -> Option[Array[u8]]
+```
+
+## `std/encoding/compress`
+Making bytes smaller and back: gzip, zlib, deflate, zstd, and brotli, at once or in parts.
+
+```ml
+import std/encoding/compress
+
+fn main() {
+  let text = "the same words again and again and again and again"
+  let small = compress.pack(Zstd, text.to_bytes())
+  let whole = compress.unpack(Zstd, small)?
+  print_line("${small.len() < whole.len()}")   // true
+}
+```
+
+Works only in native programs.
+
+```ml
+/// A form of smaller bytes.
+pub type Format =
+  /// The one that every tool and every browser reads, with a check of the bytes (RFC 1952).
+  | Gzip
+
+  /// The same inside another envelope, which HTTP calls `deflate` (RFC 1950).
+  | Zlib
+
+  /// The inside of both, without an envelope (RFC 1951).
+  | Deflate
+
+  /// Fast, for files and between services (RFC 8878). Packing has one level, whatever `level` says.
+  | Zstd
+
+  /// The smallest for text, for browsers (RFC 7932).
+  | Brotli
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// How much work packing is. More work makes fewer bytes.
+pub type CompressLevel =
+  | Fast
+  | Usual
+  /// For bytes that are packed once and read often. It can take a hundred times as long as `Fast`.
+  | Small
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// Why bytes could not be unpacked.
+pub type CompressError =
+  /// They are not whole bytes of this form, with the reason.
+  | Broken { format: Format, reason: String }
+  /// They would become more bytes than the limit.
+  | TooLarge { most_bytes: usize }
+  deriving (Eq, Debug)
+// Traits: Eq, Display, Debug
+```
+
+```ml
+/// The bytes in a smaller form.
+fn pack(format: Format, bytes: local Array[u8], level: CompressLevel = Usual) -> Array[u8]
+
+/// The bytes that `pack` or another program made smaller. Fails with `TooLarge` if they become more
+/// than `most_bytes`, so that a few bytes from somebody else cannot fill the memory.
+fn unpack(
+  format: Format,
+  bytes: local Array[u8],
+  most_bytes: usize = 16777216,
+) -> Array[u8] does Fail[CompressError]
+
+/// Packs what `body` writes, and passes it on to `out` as it is made, with about 1 MiB in memory:
+///
+/// ```ml
+/// import std/core/stream with Writer
+/// import std/encoding/compress
+///
+/// fn log_file[E](out: Writer[E], lines: Array[String]) -> Unit does E {
+///   with packed = compress.writer(Gzip, out)
+///   for line in lines { packed.write_text("${line}\n") }
+/// }
+/// ```
+///
+/// Also known as `GzipWriter`, `GZIPOutputStream`, `createGzip`.
+fn writer[T, E](
+  format: Format,
+  out: Writer[E],
+  level: CompressLevel = Usual,
+  body: fn(Writer[E]) -> T does E,
+) -> T does E
+
+/// Unpacks bytes that come one part after the other, such as those of a file, at most 64 KiB at
+/// once. It ends with `TooLarge` before there are more than `most_bytes`, and with `Broken` where it
+/// finds that the bytes are, which can be after it gave some of them.
+///
+/// ```ml
+/// import std/encoding/compress
+/// import std/files with Files
+///
+/// fn main() {
+///   let mut size: usize = 0
+///   for part in compress.unpack_stream(Gzip, Files.parts("log.gz"))? { size += part.len() }
+///   print_line("${size}")
+/// }
+/// ```
+///
+/// Also known as `GzipReader`, `GZIPInputStream`, `createGunzip`.
+fn unpack_stream[E](
+  format: Format,
+  bytes: Stream[Array[u8], E],
+  most_bytes: usize = 1073741824,
+) -> Stream[Array[u8], (Fail[CompressError], E)]
+
+/// The CRC-32 of `bytes`, which finds bytes that were changed by accident. It finds nothing that
+/// somebody changed on purpose: `crypto.digest` does. For bytes in parts, `before` is the CRC-32
+/// of those that came first.
+fn crc32(bytes: local Array[u8], before: u32 = 0) -> u32
+```
+
+## `std/encoding/csv`
+Comma-separated values (RFC 4180), as spreadsheets and databases write them.
+
+```ml
+import std/core/decimal with Decimal
+import std/encoding/csv
+
+type Sale = { item: String, price: Decimal, note: Option[String] } deriving (Debug, Codec)
+
+fn main() {
+  let sales: Array[Sale] = csv.decode("item,price,note\ntea,4.50,\n\"cake, big\",12,\n")?
+  print_line(sales[1].item)   // cake, big
+  print_line(csv.encode(sales))
+}
+```
+
+Fields are found by the names in the first line, so columns can be in any order, and others are
+left out. With `header: false` there is no such line, and the fields have the order of the type.
+
+CSV has one text for each field. An empty one is `None` for an `Option`, so an empty text is
+read back as `None` too. A list or a record inside of a row is JSON in its field. A row has as
+many fields as the header: another number is a mistake, because it moves values to other columns.
+
+### Rows as types of the program
+
+```ml
+/// Reads the rows of a text. All mistakes in all rows are told at once, each with its line. With
+/// `strict`, a column that the type does not have is a mistake too.
+///
+/// Also known as `read_records`, `DictReader`, `from_csv`.
+fn decode[T: Decode](
+  text: local String,
+  separator: Char = ',',
+  header: Bool = true,
+  strict: Bool = false,
+) -> Array[T] does Fail[DecodeError]
+
+/// Reads the rows of a text that comes in parts, one by one, so a file of any size needs little
+/// memory. The stream ends with the first row that has a mistake. A row of more than `most_bytes` is
+/// one.
+///
+/// ```ml
+/// import std/encoding/csv
+/// import std/files with Files
+///
+/// type Visit = { page: String, seconds: i32 } deriving (Codec)
+///
+/// fn main() {
+///   let mut seconds = 0
+///   for visit in csv.decode_stream(Files.parts("visits.csv"))? {
+///     let visit: Visit = visit
+///     seconds += visit.seconds
+///   }
+///   print_line("${seconds}")
+/// }
+/// ```
+fn decode_stream[T: Decode, E](
+  bytes: Stream[Array[u8], E],
+  separator: Char = ',',
+  header: Bool = true,
+  strict: Bool = false,
+  most_bytes: usize = 16777216,
+) -> Stream[T, (Fail[DecodeError], E)]
+
+/// The rows of some records, each line with `\r\n` at its end, as the standard asks. With
+/// `guard_formulas`, a text that a spreadsheet would run as a formula gets a `'` before it, for
+/// values that come from others.
+///
+/// Also known as `write`, `stringify`, `DictWriter`, `to_csv`.
+fn encode[T: Encode](
+  records: Array[T],
+  separator: Char = ',',
+  header: Bool = true,
+  guard_formulas: Bool = false,
+) -> String
+
+/// The bytes of the rows of records that come one after the other, for a file or an answer of any
+/// size. For records without a type, the first one says which columns there are, and a later one with
+/// another name is a panic.
+///
+/// Also known as `to_csv_stream`.
+fn encode_stream[T: Encode, E](
+  records: Stream[T, E],
+  separator: Char = ',',
+  header: Bool = true,
+  guard_formulas: Bool = false,
+) -> Stream[Array[u8], E]
+```
+
+### Rows whose columns are known only while the program runs
+
+- `CsvRow`, an opaque type. One row, with the names of the columns if the text has them. Also known as `Record`, `StringRecord`. Traits: `Eq`, `Debug`.
+
+```ml
+/// The rows of a text, whose fields are read by name: `row.get("price")`. To read them into a type
+/// of the program, use `decode`.
+///
+/// ```ml
+/// import std/encoding/csv
+///
+/// let rows = csv.parse("item;price\ntea;4,50\n", separator: ';')?
+/// assert(rows[0].get("price") == Some("4,50"))
+/// ```
+///
+/// Also known as `reader`, `DictReader`.
+fn parse(
+  text: local String,
+  separator: Char = ',',
+  header: Bool = true,
+) -> Array[CsvRow] does Fail[DecodeError]
+
+/// The rows of a text that comes in parts and need not fit into the memory, such as that of
+/// `Files.parts`. A row of more than `most_bytes` is a mistake.
+///
+/// Also known as `iter`, `reader`.
+fn parse_stream[E](
+  bytes: Stream[Array[u8], E],
+  separator: Char = ',',
+  header: Bool = true,
+  most_bytes: usize = 16777216,
+) -> Stream[CsvRow, (Fail[DecodeError], E)]
+```
+
+### Functions of `CsvRow`
+
+```ml
+/// The line of the text on which the row begins, counted from 1.
+fn line(row: local CsvRow) -> usize
+
+/// The fields in their order.
+///
+/// Also known as `fields`, `columns`.
+fn values(row: local CsvRow) -> Array[String]
+
+/// The field of the column with a name: the first one if there are several, and `None` if there is
+/// none.
+///
+/// Also known as `field`.
+fn get(row: local CsvRow, column: local String) -> Option[String]
+```
+
+## `std/encoding/hex`
+Bytes as hexadecimal digits, two for each.
+
+```ml
+import std/encoding/hex
+
+assert(hex.encode([1, 254]) == "01fe")
+assert(hex.decode("01FE") == Some([1, 254]))
+assert(hex.decode("1fe") == None)
+```
+
+```ml
+/// The bytes in small letters.
+///
+/// Also known as `to_hex`, `hexlify`.
+fn encode(bytes: local Array[u8]) -> String
+
+/// The bytes that the digits stand for, in small or capital letters. `None` for every other text.
+///
+/// Also known as `from_hex`, `unhexlify`.
+fn decode(text: local String) -> Option[Array[u8]]
+```
+
+## `std/encoding/json`
+JSON (RFC 8259): the format of most services.
+
+```ml
+import std/encoding/json
+
+type Item = { name: String, price: f64 } deriving (Eq, Debug, Codec)
+
+fn main() {
+  let items: Array[Item] = json.decode("[{\"name\": \"tea\", \"price\": 4.5}]")?
+  print_line(items.map(fn(item) item.name).join(", "))   // tea
+  print_line(json.encode(items, indent: 2))
+
+  let value = json.parse("{\"shop\": {\"open\": true}}")?
+  let is_open: Bool = value.read(["shop", "open"])?
+  print_line("${is_open}")   // true
+}
+```
+
+A field that is there twice is a mistake, because two programs that take different ones can be
+tricked. JSON has no comments, no `NaN`, and no infinite numbers: the three are written as the
+texts `"NaN"`, `"Infinity"`, and `"-Infinity"`, which an `f64` is read from.
+
+### Reading
+
+```ml
+/// The value of a text, for JSON whose form is not known.
+///
+/// Also known as `loads`.
+fn parse(text: local String) -> Value does Fail[DecodeError]
+
+/// Reads a value of the program. With `strict`, a name that the type does not have is a mistake too.
+///
+/// Also known as `deserialize`, `unmarshal`, `from_text`, `from_json`.
+fn decode[T: Decode](
+  text: local String,
+  strict: Bool = false,
+) -> T does Fail[DecodeError]
+
+/// Reads a value from the bytes of a text in UTF-8, such as the body of a request.
+///
+/// Also known as `from_bytes`.
+fn decode_bytes[T: Decode](
+  bytes: Array[u8],
+  strict: Bool = false,
+) -> T does Fail[DecodeError]
+```
+
+### Writing
+
+```ml
+/// The text of a value: on one line and without spaces, or for people with an `indent`, where each
+/// element and field has its own line with that many spaces for each list or object around it.
+///
+/// ```ml
+/// import std/encoding/json
+///
+/// assert(json.encode([1, 2]) == "[1,2]")
+/// ```
+///
+/// Also known as `stringify`, `dumps`, `serialize`, `marshal`, `to_json`, `to_string`.
+fn encode[T: Encode](value: T, indent: usize = 0) -> String
+```
+
+### Values one after the other
+
+```ml
+/// Reads many values from a file or an answer that need not fit into the memory: lines of JSON, or
+/// any values with space between them. With `in_list`, the text is one list, and its elements come
+/// one by one. The stream ends with the first mistake, whose line is that in the whole text.
+///
+/// A value of more than `most_bytes` is a mistake, so that a text from outside cannot fill the
+/// memory.
+///
+/// ```ml
+/// import std/encoding/json
+/// import std/files with Files
+///
+/// type Visit = { page: String, seconds: i32 } deriving (Codec)
+///
+/// fn main() {
+///   let mut seconds = 0
+///   for visit in json.decode_stream(Files.parts("visits.jsonl"))? {
+///     let visit: Visit = visit
+///     seconds += visit.seconds
+///   }
+///   print_line("${seconds}")
+/// }
+/// ```
+///
+/// Also known as `json_lines`, `ndjson`, `iterparse`.
+fn decode_stream[T: Decode, E](
+  bytes: Stream[Array[u8], E],
+  in_list: Bool = false,
+  strict: Bool = false,
+  most_bytes: usize = 16777216,
+) -> Stream[T, (Fail[DecodeError], E)]
+
+/// Lines of JSON: each value on its own line, for logs and exports, which others read line by line.
+///
+/// ```ml
+/// import std/core/stream with Stream
+/// import std/encoding/json
+///
+/// let bytes = json.encode_stream(Stream.from_items([1, 2])).to_array()
+/// assert(bytes == Some(["1\n".to_bytes(), "2\n".to_bytes()]))
+/// ```
+///
+/// Also known as `to_json_lines`, `ndjson`.
+fn encode_stream[T: Encode, E](values: Stream[T, E]) -> Stream[Array[u8], E]
+```
+
+## `std/encoding`
+What all formats share: the value into which each is read, the traits that a type of the program
+derives, and what is said of a mistake.
+
+```ml
+import std/encoding with DecodeError
+import std/encoding/json
+import std/encoding/yaml
+
+type Service = { name: String, port: u16, tags: Array[String] } deriving (Debug, Codec)
+
+fn main() {
+  let service: Service = yaml.decode("name: shop\nport: 8080\ntags: [a, b]")?
+  print_line(json.encode(service))   // {"name":"shop","port":8080,"tags":["a","b"]}
+
+  let wrong: Result[Service, DecodeError] = json.decode("{\"name\": \"shop\", \"port\": \"80\"}")
+  if let Err(error) = wrong { print_line(error) }
+  // line 1, column 25: port: expected a whole number, found a string
+  // line 1, column 1: tags: the field is missing
+}
+```
+
+Every format has the same words: `parse` reads into a `Value`, `decode` into a type of the
+program, and `encode` writes. All that read fail with a `DecodeError`.
+
+### Values, and types of the program
+
+- `Number`, an opaque type. A number of a file or of another program. It keeps what was written: `19.90`, `1e400`, and `9007199254740993` come out as they went in, and `1.0` is not `1`. Two numbers are equal if they are written the same way, so compare amounts after `to_decimal` or `to_f64`. Also known as `BigDecimal`, `BigInt`. Traits: `Eq`, `Display`, `Debug`, `Encode`, `Decode`, `Shaped`.
+
+```ml
+/// A value of a file, of a request, or of another program, whatever its format is. The fields of an
+/// object keep their order.
+///
+/// Also known as `Json`, `JsonValue`, `JsonNode`.
+pub type Value =
+  /// also: nil, none
+  | Null
+
+  /// also: Bool, true, false
+  | Boolean(Bool)
+  | Number(Number)
+
+  /// also: string, String
+  | Text(String)
+
+  /// JSON, TOML, YAML, and CSV write bytes as a text in base64, so reading gives a `Text`.
+  /// also: Blob
+  | Bytes(Array[u8])
+
+  /// A date or a time in the form of RFC 3339. TOML writes it without quotes, and the others as a
+  /// text, so only TOML gives one when it reads.
+  /// also: Date, Time, DateTime, Timestamp
+  | Moment(String)
+
+  /// also: array
+  | List(Array[Value])
+
+  /// also: object, dict, table
+  | Object(Array[(String, Value)])
+  deriving (Eq)
+// Traits: Eq, Debug, ToPart, Encode, Decode, Shaped
+
+/// Types whose values can be written in every format (TYP-26).
+///
+/// Also known as `Serialize`, `Serializable`, `ToJson`.
+pub trait Encode: Shaped {
+  fn encode(self) -> Value
+
+  /// An array of values of this type. Only bytes have a form of their own.
+  fn encode_many(items: Array[Self]) -> Value
+}
+
+/// Types whose values can be read from every format (TYP-26).
+///
+/// Also known as `Deserialize`, `Deserializable`, `FromJson`.
+pub trait Decode: Shaped {
+  /// Fails if the value is none of this type. `expected` words the failure.
+  fn decode(value: Value) -> Self does Fail[DecodeError]
+
+  /// An array of values of this type. Only bytes have a form of their own.
+  fn decode_many(value: Value) -> Array[Self] does Fail[DecodeError]
+}
+
+/// Types that say what their values look like outside of the program, which `deriving` writes with
+/// `Encode` and with `Decode`. So whoever reads a setting, a column of CSV, or a file knows what fits
+/// before it reads.
+pub trait Shaped {
+  fn shape() -> Shape
+
+  /// The shape of an array of values of this type. Only bytes have one of their own.
+  fn shape_of_many() -> Shape
+}
+
+/// What the values of a type look like outside of the program. The parts are in a function,
+/// because a type can have a part of its own type.
+///
+/// Also known as `Schema`.
+pub type Shape =
+  /// Any text: a `String`, or an opaque type around it. A `Map` with such keys is an object.
+  | AnyText
+
+  /// Text with a form of its own, such as a `Date`.
+  | FormedText
+
+  /// `true` or `false`.
+  | Flag
+  | Numeric
+
+  /// An `Array[u8]`.
+  | Binary
+
+  /// A list, with the shape of its elements.
+  | Elements(fn() -> Shape)
+
+  /// A list of values that are all different: a `Set`.
+  | Distinct(fn() -> Shape)
+
+  /// A list with one value of each of these shapes: a tuple.
+  | Together(fn() -> Array[Shape])
+
+  /// An object with any names, and the shape of its values.
+  | Entries(fn() -> Shape)
+
+  /// `Null`, or a value with this shape.
+  | Nullable(fn() -> Shape)
+
+  /// A record, with the names of its fields.
+  | Fields(fn() -> Array[(String, Shape)])
+
+  /// A sum type, with the names of its variants and the fields of each, and whether it takes every
+  /// other name too, as with `Other as _`.
+  | Variants(fn() -> Array[(String, Array[(String, Shape)])], Bool)
+
+  /// Nothing more is known.
+  | AnyValue
+// Traits: Eq, Debug
+```
+
+```ml
+/// Fails because the value is not what a type needs, for a `Decode` that is written by hand:
+/// `expected("a color", found)` is the failure `expected a color, found a number`.
+fn expected(what: local String, found: local Value) -> Never does Fail[DecodeError]
+```
+
+### Mistakes
+
+```ml
+/// Why a text could not be read, or does not fit a type. It has all mistakes that were found, in
+/// their order, and at most 50. As text, each is on a line of its own.
+///
+/// Also known as `ParseError`, `SyntaxError`, `ValidationError`.
+pub type DecodeError = { mistakes: Array[Mistake] } deriving (Eq, Debug)
+// Traits: Eq, Display, Debug
+
+/// One thing that is wrong, and where. As text, it is such as
+/// `line 12, column 9: services[0].port: expected a number, found a string`.
+pub type Mistake = {
+  /// The names of the fields and the positions in lists, from the outside in, such as
+  /// `["services", "0", "port"]`. Empty for a mistake in the form of the text.
+  path: Array[String],
+
+  /// Where the value or its name is in the text, both beginning with 1. `None` if the value does not come
+  /// from a text.
+  line: Option[usize],
+  column: Option[usize],
+  problem: String,
+
+  /// Whether the value has the form of the type, and the function that checks the values of an
+  /// opaque type refused it (MOD-21). So the value is wrong, and not its form.
+  by_check: Bool,
+} deriving (Eq, Debug)
+// Traits: Eq, Display, Debug
+```
+
+### Functions of `Value`
+
+```ml
+/// The value inside of objects and lists, by the names of the fields and the positions in lists, as
+/// a `Mistake` has them. `None` if there is none.
+///
+/// ```ml
+/// import std/encoding/json
+///
+/// let order = json.parse("{\"items\": [{\"price\": 19.90}]}")?
+/// assert(order.at(["items", "0", "price"]).debug() == "Some(Number(19.90))")
+/// ```
+///
+/// Also known as `get`, `get_in`, `pointer`.
+fn at(value: Value, path: local Array[String]) -> Option[Value]
+
+/// The value at a place inside of another one, as a type of the program:
+///
+/// ```ml
+/// import std/core/decimal with Decimal
+/// import std/encoding/json
+///
+/// let order = json.parse("{\"items\": [{\"price\": 19.99}]}")?
+/// let price: Decimal = order.read(["items", "0", "price"])?
+/// assert(price == decimal"19.99")
+/// ```
+///
+/// What is not there is read as `Null`, so an `Option` is `None` then.
+fn read[T: Decode](value: Value, path: Array[String]) -> T does Fail[DecodeError]
+```
+
+### Functions of `Number`
+
+```ml
+/// A whole number, as in `Number.new(8080)`.
+fn new(value: i64) -> Number
+
+/// A whole number that an `i64` may not have.
+fn from_u64(value: u64) -> Number
+
+/// A number with a point, also for `1.0`. `NaN` and the infinite numbers are kept as well.
+fn from_f64(value: f64) -> Number
+
+/// All digits of a `Decimal`.
+fn from_decimal(value: local Decimal) -> Number
+
+/// The nearest `f64`. It is infinite if the number is larger than each of them.
+///
+/// Also known as `as_number`, `as_f64`, `float`.
+fn to_f64(number: local Number) -> f64
+
+/// The number if it is whole and fits, however it is written: `5`, `5.0`, and `5e0` are 5.
+fn try_to_i64(number: local Number) -> Option[i64]
+
+/// The number if it is whole and fits, as `try_to_i64` does.
+fn try_to_u64(number: local Number) -> Option[u64]
+
+/// The number with all of its digits. `None` for `NaN`, for an infinite number, and for one with
+/// more than a hundred zeros that are not written, such as `1e999`. A list of those would need a
+/// thousand times the memory of its text.
+fn try_to_decimal(number: local Number) -> Option[Decimal]
+```
+
+### Functions of `Mistake`
+
+```ml
+/// The path as people write it, such as `services[0].port`. A name that is no plain word is
+/// `["the name"]`, so that it cannot be taken for several. One of digits looks like a position.
+fn place(mistake: local Mistake) -> String
+```
+
+## `std/encoding/toml`
+TOML 1.0, for settings that people write.
+
+```ml
+import std/encoding/toml
+
+type Database = { url: String, connections: u32 } deriving (Debug, Codec)
+type Config = { name: String, database: Database } deriving (Debug, Codec)
+
+fn main() {
+  let config: Config = toml.decode("""
+    name = "shop"
+
+    [database]
+    url = "postgres://localhost/shop"
+    connections = 20
+    """, strict: true)?
+  print_line(toml.encode(config)?)
+}
+```
+
+Whole numbers and those with a point are two types, and dates and times are values of their own:
+`Value` keeps all of them, so a text that is read and written again says the same. TOML has no
+`null`. A field that is `None` is left out and read back as `None`, and in a list it is a failure.
+
+### Reading
+
+```ml
+/// The value of a text, which is an object.
+///
+/// Also known as `loads`.
+fn parse(text: local String) -> Value does Fail[DecodeError]
+
+/// Reads a value of the program. With `strict`, a name that the type does not have is a mistake too,
+/// as for a file that a person writes.
+///
+/// Also known as `from_toml`, `unmarshal`.
+fn decode[T: Decode](
+  text: local String,
+  strict: Bool = false,
+) -> T does Fail[DecodeError]
+```
+
+### Writing
+
+```ml
+/// Why a value cannot be written as TOML.
+pub type EncodeError = {
+  /// Where the value is, as in a `Mistake`.
+  path: Array[String],
+  problem: String,
+} deriving (Eq, Debug)
+// Traits: Eq, Display, Debug
+```
+
+```ml
+/// The text of a record or a map. A field that is `None` is left out. Fails for a `None` in a list,
+/// which TOML has no text for, and if the value has no names at the top.
+///
+/// ```ml
+/// import std/encoding/toml
+///
+/// let ports = Map.from_array([("http", Some(80)), ("https", None)])
+/// assert(toml.encode(ports)? == "http = 80\n")
+/// ```
+///
+/// Also known as `dumps`, `stringify`, `to_toml`, `marshal`.
+fn encode[T: Encode](value: T) -> String does Fail[EncodeError]
+```
+
+## `std/encoding/yaml`
+YAML 1.2, for files that people write and for those of other programs, such as Kubernetes and CI.
+
+```ml
+import std/encoding/yaml
+
+type Config = { name: String, port: u16, hosts: Array[String] } deriving (Debug, Codec)
+
+fn main() {
+  let config: Config = yaml.decode("""
+    name: shop   # a comment
+    port: 8080
+    hosts: [a.example.com, b.example.com]
+    """)?
+  print_line(yaml.encode(config))
+}
+```
+
+It has all of the syntax of the specification: lists and maps by indent and in brackets, texts
+over several lines, anchors, several documents, and the tags `!!str`, `!!int`, and the others of
+the core schema. The merge key `<<` is that of YAML 1.1. `no` and `on` are texts, as YAML 1.2 says.
+
+A name that is there twice, a list or a map as a name, and a tag of another program are mistakes.
+A text from outside is safe to read: it is at most 128 lists and maps deep, anchors stand for at
+most 10000 values, and the time is in proportion to the text.
+
+### Reading
+
+```ml
+/// The value of a text with one document. A text without any is `Null`.
+///
+/// Also known as `load`, `safe_load`.
+fn parse(text: local String) -> Value does Fail[DecodeError]
+
+/// The values of all documents of a text, which `---` stands between, as in a file for Kubernetes.
+///
+/// Also known as `load_all`, `safe_load_all`.
+fn parse_all(text: local String) -> Array[Value] does Fail[DecodeError]
+
+/// Reads a value of the program. With `strict`, a name that the type does not have is a mistake too,
+/// as for a file that a person writes.
+///
+/// Also known as `from_yaml`, `unmarshal`.
+fn decode[T: Decode](
+  text: local String,
+  strict: Bool = false,
+) -> T does Fail[DecodeError]
+```
+
+### Writing
+
+```ml
+/// The text of a value, which ends with a line end.
+///
+/// ```ml
+/// import std/encoding/yaml
+///
+/// assert(yaml.encode([Some("web"), Some("no"), None]) == "- web\n- \"no\"\n- null\n")
+/// ```
+///
+/// Also known as `dump`, `safe_dump`, `to_yaml`, `marshal`.
+fn encode[T: Encode](value: T) -> String
 ```
 
 ## `std/env`
@@ -5539,7 +6117,7 @@ pub type Refusal = {
   /// What is wrong, for the person who sent the request.
   message: String,
   /// What is wrong with each value of the request.
-  mistakes: Array[DecodeError],
+  mistakes: Array[Mistake],
   headers: Array[Header],
 } deriving (Eq, Debug)
 // Traits: Eq, Display, Debug, HasHeaders
@@ -6230,8 +6808,7 @@ fn next(stream: local Stream) -> Option[Event] does Http, Fail[EventError]
 Records from names and texts, as in a query, a form, headers, or the parts of a path, and back.
 A type needs only `deriving (Decode)`, the same as for JSON.
 
-A text says nothing of its type, so each value is read as what the type asks for: as text, as a
-number, as true or false, as the name of a variant without values, and as a list.
+A text says nothing of its type, so the shape of the type says what each one stands for.
 
 ```ml
 /// Reads a record from names and texts. A name that comes several times is a list, and a list that
@@ -6604,7 +7181,7 @@ pub type Url = {
   /// What comes after `#`, which is never sent.
   fragment: Option[String],
 } deriving (Eq)
-// Traits: Eq, Display, Debug, Encode, Decode
+// Traits: Eq, Display, Debug, Encode, Decode, Shaped
 
 /// Why a text is not a URL.
 pub type UrlError =
@@ -6648,198 +7225,6 @@ fn below(url: Url, steps: Array[String]) -> Url does Fail[HttpError]
 /// The URL with the fields of the record `value` as its query, in place of the one it has. `None` is
 /// left out, and an array is its name several times.
 fn with_query[T: Encode](url: Url, value: T) -> Url
-```
-
-## `std/json`
-JSON values, how they are read from text and written as text, and how values of other types
-become JSON and back.
-
-```ml
-/// A JSON value. The fields of an object keep their order.
-///
-/// Also known as `JsonValue`.
-pub type Json =
-  | Null
-
-  /// also: boolean, Bool
-  | Boolean(Bool)
-
-  /// also: number
-  | Number(f64)
-
-  /// also: string, String
-  | Text(String)
-
-  /// also: array
-  | List(Array[Json])
-
-  /// also: object, dict
-  | Object(Array[(String, Json)])
-  deriving (Eq)
-// Traits: Eq, Debug, ToPart, FromColumn, Encode, Decode
-
-/// Why JSON could not be read, or does not fit a type. It is the first mistake, and has the others
-/// that were found with it: `mistakes` gives all of them.
-pub type DecodeError = {
-  /// Where in the input the problem is, for people, such as `items[3].price` or `character 17`.
-  place: String,
-
-  /// The same place for programs: the names of the fields and the positions of the elements, from
-  /// the outside in, a position as its digits, such as `["items", "3", "price"]`. Empty for a
-  /// place that is not inside a value, such as `character 17`.
-  at: Array[String],
-  problem: String,
-
-  /// Whether the JSON has the form of the type, and the function that checks the values of an
-  /// opaque type refused it (MOD-21), so that the value is wrong rather than its form.
-  by_check: Bool,
-
-  /// The other mistakes in the same value, in their order. Text that is not JSON has only one.
-  others: Array[DecodeError],
-} deriving (Eq, Debug)
-// Traits: Eq, Display, Debug
-
-/// Types whose values can be written as JSON (TYP-26).
-///
-/// Also known as `Serialize`, `Serializable`, `ToJson`.
-pub trait Encode {
-  /// Returns the JSON value of `self`.
-  fn encode(self) -> Json
-
-  /// Whether the type is `String`, an opaque type around it, or a sum type whose variants all hold
-  /// nothing, so that a value can be the name of a field. A `Map` with such keys becomes an object.
-  fn is_text() -> Bool
-
-  /// Whether `null` is the JSON of a value of the type. An `Option` of such a type cannot use
-  /// `null` for `None` alone, so it writes `Some(x)` as `{"some": x}`.
-  fn can_be_null() -> Bool
-}
-
-/// Types whose values can be read from JSON (TYP-26).
-///
-/// Also known as `Deserialize`, `Deserializable`, `FromJson`.
-pub trait Decode {
-  /// Reads a value of this type from `json`. Fails with `DecodeError` if `json` is not a value of
-  /// this type.
-  fn decode(json: Json) -> Self does Fail[DecodeError]
-
-  /// What a value is read from, which `deriving` writes. Without it nothing is known, so that
-  /// `std/settings` cannot find the fields of the type or tell a text from a number.
-  fn shape() -> Shape
-}
-
-/// What the values of a type are read from. The parts are in a function, because a type can have a
-/// part of its own type.
-pub type Shape =
-  /// Any text: a `String`, or an opaque type around it. A `Map` with such keys is an object.
-  | AnyText
-
-  /// Text with a form of its own, such as a `Date` or the digits of an `i64`.
-  | FormedText
-  | Flag
-  | Numeric
-
-  /// A list, with the shape of its elements.
-  | Elements(fn() -> Shape)
-
-  /// An object with any names, and the shape of its values.
-  | Entries(fn() -> Shape)
-
-  /// `null`, or a value with this shape.
-  | Nullable(fn() -> Shape)
-
-  /// A record, with the names of its fields.
-  | Fields(fn() -> Array[(String, Shape)])
-
-  /// A sum type, with the names of its variants and the fields of each, and whether it takes every
-  /// other name too, as with `Other as _`.
-  | Variants(fn() -> Array[(String, Array[(String, Shape)])], Bool)
-
-  /// Nothing more is known than that it is JSON.
-  | AnyValue
-// Traits: Eq, Debug
-```
-
-```ml
-/// All mistakes that were found in a value, as for a form that shows each beside its field.
-fn mistakes(error: DecodeError) -> Array[DecodeError]
-
-/// Reads a JSON value from text.
-///
-/// Also known as `loads`.
-fn parse(text: local String) -> Json does Fail[DecodeError]
-
-/// The value as text: the fields of an object in their order, the escapes `\"`, `\\`, `\n`, `\r`,
-/// `\t`, and `\u00` with two small hex digits for another character before the space in a string,
-/// and a number as `null` if JSON does not have it, a whole number below 10^15 without `.`, and
-/// another one as its text. It has no spaces and is on one line, unless `indent` is above 0: then
-/// each element and field has its own line, with that many spaces for each list or object around
-/// it.
-///
-/// Also known as `dumps`, `stringify`.
-fn to_text(json: local Json, indent: usize = 0) -> String
-
-/// The value of the field `name` of an object.
-fn field(json: local Json, name: local String) -> Option[Json]
-
-/// The value inside of objects and lists, by the names of the fields and the positions in lists:
-/// `json.at(["items", "0", "price"])`. `None` if there is none.
-///
-/// Also known as `get_in`, `pointer`.
-fn at(json: Json, path: local Array[String]) -> Option[Json]
-
-/// The text, if the value is one.
-///
-/// Also known as `as_string`, `as_str`.
-fn as_text(json: local Json) -> Option[String]
-
-/// The number, if the value is one.
-fn as_number(json: local Json) -> Option[f64]
-
-/// The `Bool`, if the value is one.
-fn as_bool(json: local Json) -> Option[Bool]
-
-/// The elements, if the value is a list.
-fn as_list(json: local Json) -> Option[Array[Json]]
-
-/// Writes a value as JSON text, on one line, or with an `indent` for people as `to_text` does.
-///
-/// Also known as `serialize`, `marshal`.
-fn encode_text[T: Encode](value: T, indent: usize = 0) -> String
-
-/// Reads a value from JSON text.
-///
-/// Also known as `deserialize`, `unmarshal`.
-fn decode_text[T: Decode](text: local String) -> T does Fail[DecodeError]
-
-/// Writes a value as the bytes of JSON text in UTF-8.
-fn encode_bytes[T: Encode](value: T) -> Array[u8]
-
-/// Reads a value from the bytes of JSON text in UTF-8.
-///
-/// Also known as `from_bytes`.
-fn decode_bytes[T: Decode](bytes: local Array[u8]) -> T does Fail[DecodeError]
-
-/// Fails because the JSON is not what a type needs.
-fn expected(what: local String, found: local Json) -> Never does Fail[DecodeError]
-
-/// Runs `decode`. If it fails, the place of the failure is inside of the field `name`. A name that
-/// is not a plain word is shown as `["the name"]`, so that it cannot be taken for something else.
-fn inside[T](
-  name: local String,
-  decode: fn() -> T does Fail[DecodeError],
-) -> T does Fail[DecodeError]
-
-/// Runs `decode`. If it fails, the place of the failure is inside of the element at `position` of
-/// a list: `[3]`.
-fn inside_element[T](
-  position: usize,
-  decode: fn() -> T does Fail[DecodeError],
-) -> T does Fail[DecodeError]
-
-/// Reads the field `name` of an object. A field that is not there is read as `null`, which only
-/// fits a type that has `null` (TYP-39).
-fn decode_field[T: Decode](json: Json, name: local String) -> T does Fail[DecodeError]
 ```
 
 ## `std/kafka`
@@ -6969,7 +7354,7 @@ pub type Options = {
   /// How long connecting can take, and how long a message can take until it is kept.
   limit: Duration,
 }
-// Traits: Eq, Debug
+// Traits: Eq
 
 /// The client of Kafka, which only the native target has. `connect` performs its operations.
 pub effect Kafka {
@@ -7093,7 +7478,7 @@ Traits give `List` more functions, which need no import either:
 - `Ord`: `max`, `min`, `clamp`, `try_clamp`
 - `Iter`: `to_array`, `map`, `filter`, `filter_map`, `flat_map`, `fold`, `find`, `find_map`, `any`, `all`, `count`, `sum`, `product`, `min`, `max`
 
-- `List[T]`, an opaque type. A linked list. `[first, ..rest]` creates one and takes it apart. The compiler knows the names of its variants. Traits: `Eq`, `Ord`, `Iter`, `Debug`, `Encode`, `Decode`, `Arbitrary`.
+- `List[T]`, an opaque type. A linked list. `[first, ..rest]` creates one and takes it apart. The compiler knows the names of its variants. Traits: `Eq`, `Ord`, `Iter`, `Debug`, `Encode`, `Decode`, `Shaped`, `Arbitrary`.
 
 ```ml
 /// The number of elements.
@@ -7303,7 +7688,7 @@ Traits give `Map` more functions, which need no import either:
 - `Debug`: `debug_parts`
 - `Iter`: `to_array`, `map`, `filter`, `filter_map`, `flat_map`, `fold`, `find`, `find_map`, `any`, `all`, `count`, `sum`, `product`, `min`, `max`
 
-- `Map[K, V]`, an opaque type. A map from keys to values. Also known as `HashMap`, `Dict`, `Dictionary`, `TreeMap`. Traits: `Eq`, `Iter`, `Debug`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `Arbitrary`.
+- `Map[K, V]`, an opaque type. A map from keys to values. Also known as `HashMap`, `Dict`, `Dictionary`, `TreeMap`. Traits: `Eq`, `Iter`, `Debug`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `Shaped`, `Arbitrary`.
 
 ```ml
 /// An empty map.
@@ -7890,7 +8275,7 @@ pub effect OAuth {
   ) -> Answer does Fail[OAuthError]
 
   /// The JSON at `address` for the one who has `token`.
-  fn read(address: String, token: String) -> Json does Fail[OAuthError]
+  fn read(address: String, token: String) -> Value does Fail[OAuthError]
 }
 
 /// How long an answer is given again for the same question.
@@ -7908,7 +8293,7 @@ pub type Keep =
 
 /// What a provider answered.
 pub type Answer = {
-  json: Json,
+  json: Value,
   /// When it was asked, from which on the times in the answer are counted.
   at: Time,
   /// The same as `Clock.elapsed` counts, to measure how old the answer is.
@@ -8108,7 +8493,7 @@ pub type Access = {
   /// What the token is good for.
   scopes: Array[String],
   /// Everything else that the token says, by the names of the claims.
-  more: Array[(String, Json)],
+  more: Array[(String, Value)],
 } deriving (Eq, Debug)
 // Traits: Eq, Debug
 
@@ -8396,7 +8781,7 @@ pub type Person = {
   picture: Option[String],
 
   /// Everything that the provider says, by the names of its claims.
-  more: Array[(String, Json)],
+  more: Array[(String, Value)],
 } deriving (Eq, Debug, Codec)
 // Traits: Eq, Debug, Encode, Decode
 
@@ -8424,7 +8809,7 @@ fn with_renewing(plan: SignIn) -> SignIn
 fn key(person: Person) -> String
 
 /// What the provider says under this name, such as `hd` of Google.
-fn claim(person: Person, name: String) -> Option[Json]
+fn claim(person: Person, name: String) -> Option[Value]
 
 /// The two routes of a sign-in. `Get` at `path` starts it: a link to `/sign-in/google?to=/orders`
 /// leads to the provider, and after it to `body`, with the person or why there is none, and with
@@ -8882,7 +9267,7 @@ pub type Options = {
   /// How long one try can take.
   request_limit: Duration,
 } deriving (Eq)
-// Traits: Eq, Debug
+// Traits: Eq
 
 /// The effects of the client.
 pub effect Client = AwsKeys, Http, Async, Clock, Random
@@ -9086,7 +9471,7 @@ pub type LogLevel =
   /// Something could not be done.
   | Error
   deriving (Eq, Ord, Debug)
-// Traits: Eq, Ord, Display, Debug, Decode
+// Traits: Eq, Ord, Display, Debug, Decode, Shaped
 
 /// One entry of a log.
 ///
@@ -9686,7 +10071,7 @@ pub type Options = {
   /// How long one statement can take.
   limit: Duration,
 }
-// Traits: Eq, Debug
+// Traits: Eq
 
 /// The client of Postgres, which only the native target has. `connect` performs its operations.
 pub effect Postgres {
@@ -9961,7 +10346,7 @@ Protocol Buffers: messages as records, and as the bytes that programs in other l
 `asterion proto` makes the records, and what is needed here for them, from `.proto` files.
 
 - `Unknown`, an opaque type. The fields of a message that the program does not know, because it was built with an older `.proto` file than whoever sent the message. Traits: `Eq`, `Debug`.
-- `Kind[T]`, an opaque type. How the values of a type go into a field and come back. Each type of a `.proto` file has one, such as `proto.sint32`. Traits: `Eq`.
+- `Kind[T]`, an opaque type. How the values of a type go into a field and come back. Each type of a `.proto` file has one, such as `proto.sint32`.
 - `int32: Kind[i32]`, a value. 
 - `int64: Kind[i64]`, a value. 
 - `uint32: Kind[u32]`, a value. 
@@ -10103,17 +10488,17 @@ languages read. It comes from what the `.proto` file says, so every message has 
 ```ml
 /// The message as JSON. Its fields have the names of the `.proto` file with a capital letter where
 /// a `_` was, and fields that are empty are left out.
-fn to_json[T: Message](message: T) -> Json
+fn to_json[T: Message](message: T) -> Value
 
 /// The message as the text of JSON.
 fn to_text[T: Message](message: T) -> String
 
 /// The message in JSON. Fails with the place of a field that the message does not have, or whose
 /// value does not fit.
-fn from_json[T: Message](json: Json) -> T does Fail[ProtoError]
+fn from_json[T: Message](json: Value) -> T does Fail[ProtoError]
 
 /// The message in the text of JSON.
-fn from_text[T: Message](text: local String) -> T does Fail[ProtoError]
+fn from_text[T: Message](text: String) -> T does Fail[ProtoError]
 ```
 
 ## `std/proto/known`
@@ -10150,7 +10535,7 @@ pub type Duration = {
   /// The fields that the program does not know.
   unknown: proto.Unknown,
 } deriving (Eq, Debug)
-// Traits: Eq, Ord, Add, Sub, Zero, Display, Debug, Arguments, FromField, ToHtml, Encode, Decode, Arbitrary, ToParts
+// Traits: Eq, Ord, Add, Sub, Zero, Display, Debug, Arguments, Encode, Decode, Shaped, ToHtml, Arbitrary, ToParts
 
 /// A message without anything in it.
 pub type Empty = {
@@ -10182,7 +10567,7 @@ pub type Value = {
   /// The fields that the program does not know.
   unknown: proto.Unknown,
 } deriving (Eq, Debug)
-// Traits: Eq, Debug, ToPart
+// Traits: Eq, Debug, ToPart, Encode, Decode, Shaped
 
 /// What `kind` of `Value` can be.
 pub type ValueKind =
@@ -10400,16 +10785,16 @@ plain types, and the messages of `google/protobuf` that have a JSON of their own
 fn is_special(name: local String) -> Bool
 
 /// The JSON of a value of a plain type.
-fn plain_written(kind: String, value: Wire) -> Json
+fn plain_written(kind: String, value: Wire) -> Value
 
 /// The value of a plain type in JSON.
-fn plain_read(kind: String, json: Json) -> Wire does Fail[ProtoError]
+fn plain_read(kind: String, json: Value) -> Wire does Fail[ProtoError]
 
 /// The JSON of a message that is a text or a plain value there.
-fn written(name: String, fields: Array[Field]) -> Option[Json]
+fn message_written(name: String, fields: Array[Field]) -> Option[Value]
 
 /// The fields of a message whose JSON is a text or a plain value.
-fn read(name: String, json: Json) -> Option[Array[Field]] does Fail[ProtoError]
+fn read(name: String, json: Value) -> Option[Array[Field]] does Fail[ProtoError]
 ```
 
 ## `std/proto/wire`
@@ -10614,7 +10999,7 @@ pub type Options = {
   /// The most bytes that the replies to them can have.
   most: usize,
 }
-// Traits: Eq, Debug
+// Traits: Eq
 ```
 
 ```ml
@@ -11294,9 +11679,9 @@ pub type Api = {
 /// What the code of the service gave for one call: the result of the operation, the failure that
 /// its type declares (EFF-44), or the values of an operation that gives a `Feed` (PRG-24).
 pub type Answer =
-  | Value(Json)
-  | Refusal(Json)
-  | Values(Feed[Json])
+  | Value(Value)
+  | Refusal(Value)
+  | Values(Feed[Value])
   deriving (Debug)
 // Traits: Eq, Debug
 
@@ -11943,7 +12328,7 @@ fn or_else[T, E, F, X](
 ## `std/secret`
 A value that must not be seen by accident, such as a password or a key.
 
-- `Secret[T]`, an opaque type. A value that is only seen where the program asks for it with `reveal`. Its `Debug` is `***`, and so a log has `***` in its place, also inside of a record. It has no `Encode` and no `Display`, so a program that puts it into JSON or into a text does not compile, and neither does `deriving (Encode)` for a record that holds one: with `***` in its place, a file or another service would get that as the password. Traits: `Debug`, `Decode`.
+- `Secret[T]`, an opaque type. A value that is only seen where the program asks for it with `reveal`. Its `Debug` is `***`, and so a log has `***` in its place, also inside of a record. It has no `Encode` and no `Display`, so a program that puts it into JSON or into a text does not compile, and neither does `deriving (Encode)` for a record that holds one: with `***` in its place, a file or another service would get that as the password. Traits: `Debug`, `Decode`, `Shaped`.
 
 ```ml
 /// Hides a value.
@@ -12128,7 +12513,7 @@ Traits give `Set` more functions, which need no import either:
 - `Debug`: `debug_parts`
 - `Iter`: `to_array`, `map`, `filter`, `filter_map`, `flat_map`, `fold`, `find`, `find_map`, `any`, `all`, `count`, `sum`, `product`, `min`, `max`
 
-- `Set[T]`, an opaque type. A collection of different values, with no order of adding. Also known as `HashSet`, `TreeSet`. Traits: `Eq`, `Iter`, `Debug`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `Arbitrary`.
+- `Set[T]`, an opaque type. A collection of different values, with no order of adding. Also known as `HashSet`, `TreeSet`. Traits: `Eq`, `Iter`, `Debug`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `Shaped`, `Arbitrary`.
 
 ```ml
 /// An empty set.
@@ -12312,7 +12697,7 @@ pub type Options = {
   /// How long one statement can take.
   limit: Duration,
 }
-// Traits: Eq, Debug
+// Traits: Eq
 
 /// Files with a database, which only the native target has. `connect` performs its operations.
 pub effect Sqlite {
@@ -13166,12 +13551,12 @@ fn all() -> Array[Zone]
 
 ### More
 
-- `Date`, an opaque type. A day in the Gregorian calendar, such as a birthday or the day of an invoice. It is no moment: it starts at another one in each zone. `..` makes a range of days, which a `for` goes through and `to_array` makes a list of. ```ml import std/time with date let days = date"2027-01-30"..=date"2027-02-02" assert(days.map(fn(day) day.day()).to_array() == [30, 31, 1, 2]) ``` Also known as `LocalDate`, `PlainDate`, `Day`. Traits: `Eq`, `Ord`, `Step`, `Display`, `Debug`, `Arguments`, `FromField`, `ToPart`, `FromColumn`, `ToHtml`, `Encode`, `Decode`, `Arbitrary`.
-- `Duration`, an opaque type. A length of time, in microseconds and never negative. The longest one has 292,277 years. Two of them are added with `+` and subtracted with `-`, which is a panic if the second one is longer. ```ml import std/time with duration let lesson = duration"45m" assert("${lesson.times(3) + duration"30s"}" == "2h 15m 30s") ``` Also known as `TimeDelta`, `TimeSpan`, `Interval`. Traits: `Eq`, `Ord`, `Add`, `Sub`, `Zero`, `Display`, `Debug`, `Arguments`, `FromField`, `ToHtml`, `Encode`, `Decode`, `Arbitrary`, `ToParts`.
+- `Date`, an opaque type. A day in the Gregorian calendar, such as a birthday or the day of an invoice. It is no moment: it starts at another one in each zone. `..` makes a range of days, which a `for` goes through and `to_array` makes a list of. ```ml import std/time with date let days = date"2027-01-30"..=date"2027-02-02" assert(days.map(fn(day) day.day()).to_array() == [30, 31, 1, 2]) ``` Also known as `LocalDate`, `PlainDate`, `Day`. Traits: `Eq`, `Ord`, `Step`, `Display`, `Debug`, `Arguments`, `ToPart`, `FromColumn`, `Encode`, `Decode`, `Shaped`, `ToHtml`, `Arbitrary`.
+- `Duration`, an opaque type. A length of time, in microseconds and never negative. The longest one has 292,277 years. Two of them are added with `+` and subtracted with `-`, which is a panic if the second one is longer. ```ml import std/time with duration let lesson = duration"45m" assert("${lesson.times(3) + duration"30s"}" == "2h 15m 30s") ``` Also known as `TimeDelta`, `TimeSpan`, `Interval`. Traits: `Eq`, `Ord`, `Add`, `Sub`, `Zero`, `Display`, `Debug`, `Arguments`, `Encode`, `Decode`, `Shaped`, `ToHtml`, `Arbitrary`, `ToParts`.
 - `Pattern`, an opaque type. How the text of a date or a time looks, for people and for programs that want a form of their own. The tag `pattern` makes one: its parts are variants of `DatePart`, so the compiler finds one that does not exist, and everything between them stays as it is. ```ml import std/time with Time, Zone, pattern let start = Time.parse("2027-01-31T08:30:00Z")? let shown = pattern"${WeekdayName}, ${DayNumber} ${MonthName} ${Year}, ${Hour}:${Minute}" assert(start.format(shown, Zone.parse("Europe/Stockholm")?) == "Sunday, 31 January 2027, 09:30") ``` Names are in English. What people of other countries write with numbers is a pattern as well, such as `pattern"${Day}.${Month}.${Year}"` or `pattern"${Month}/${Day}/${Year}"`. The library has no names of months in other languages: a program that needs them has an array of twelve, and takes the one at `day.month() - 1`. Also known as `DateFormat`, `DateTimeFormatter`, `strftime`. Traits: `Eq`, `Debug`, `ToRegex`.
-- `Time`, an opaque type. A moment, counted in microseconds from the start of 1970 in UTC, up to 292,277 years before and after it. It has no hour and no date: these depend on the zone, as in `time.to_local(zone).time`. ```ml import std/time with Time, duration let start = Time.parse("2027-01-31T09:30:00+01:00")? assert("${start.plus(duration"90m")}" == "2027-01-31T10:00:00.000000Z") ``` Also known as `Instant`, `Timestamp`, `DateTime`. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Arguments`, `FromField`, `ToPart`, `FromColumn`, `ToAttribute`, `FromAttribute`, `ToHtml`, `Encode`, `Decode`, `Arbitrary`, `ToParts`.
-- `TimeOfDay`, an opaque type. What a clock shows, from `00:00:00` to `23:59:59.999999`: the hours at which a shop opens, or the time in a calendar. It is no moment and no length of time. ```ml import std/time with TimeOfDay let opens = TimeOfDay.new(9, 30)? assert(TimeOfDay.parse("08:15")? < opens && "${opens}" == "09:30:00") ``` Also known as `LocalTime`, `PlainTime`, `WallTime`. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Arguments`, `FromField`, `ToPart`, `FromColumn`, `ToHtml`, `Encode`, `Decode`.
-- `Zone`, an opaque type. A time zone of the database of the IANA. A native program brings the database along, so it needs no files of the system, and a page has that of the browser. A file or a table that keeps a time in the future keeps the date, the time, and the name of the zone, because a country can change its clocks until then. ```ml import std/time with Time, Zone let stockholm = Zone.parse("Europe/Stockholm")? let moment = Time.parse("2027-07-01T08:30:00Z")? assert("${moment.to_local(stockholm)}" == "2027-07-01T10:30:00") ``` Also known as `TimeZone`, `Timezone`, `ZoneId`, `Tz`. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Arguments`, `FromField`, `ToPart`, `FromColumn`, `Encode`, `Decode`.
+- `Time`, an opaque type. A moment, counted in microseconds from the start of 1970 in UTC, up to 292,277 years before and after it. It has no hour and no date: these depend on the zone, as in `time.to_local(zone).time`. ```ml import std/time with Time, duration let start = Time.parse("2027-01-31T09:30:00+01:00")? assert("${start.plus(duration"90m")}" == "2027-01-31T10:00:00.000000Z") ``` Also known as `Instant`, `Timestamp`, `DateTime`. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Arguments`, `ToPart`, `FromColumn`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `Shaped`, `ToHtml`, `Arbitrary`, `ToParts`.
+- `TimeOfDay`, an opaque type. What a clock shows, from `00:00:00` to `23:59:59.999999`: the hours at which a shop opens, or the time in a calendar. It is no moment and no length of time. ```ml import std/time with TimeOfDay let opens = TimeOfDay.new(9, 30)? assert(TimeOfDay.parse("08:15")? < opens && "${opens}" == "09:30:00") ``` Also known as `LocalTime`, `PlainTime`, `WallTime`. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Arguments`, `ToPart`, `FromColumn`, `Encode`, `Decode`, `Shaped`, `ToHtml`.
+- `Zone`, an opaque type. A time zone of the database of the IANA. A native program brings the database along, so it needs no files of the system, and a page has that of the browser. A file or a table that keeps a time in the future keeps the date, the time, and the name of the zone, because a country can change its clocks until then. ```ml import std/time with Time, Zone let stockholm = Zone.parse("Europe/Stockholm")? let moment = Time.parse("2027-07-01T08:30:00Z")? assert("${moment.to_local(stockholm)}" == "2027-07-01T10:30:00") ``` Also known as `TimeZone`, `Timezone`, `ZoneId`, `Tz`. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Arguments`, `ToPart`, `FromColumn`, `Encode`, `Decode`, `Shaped`.
 
 ```ml
 /// The clocks of the machine.
@@ -13254,7 +13639,7 @@ pub type TimeProblem =
 ///
 /// Also known as `PlainDateTime`, `NaiveDateTime`, `DateTime`.
 pub type LocalDateTime = { date: Date, time: TimeOfDay } deriving (Eq, Ord)
-// Traits: Eq, Ord, Display, Debug, Arguments, FromField, ToPart, FromColumn, ToHtml, Encode, Decode
+// Traits: Eq, Ord, Display, Debug, Arguments, ToPart, FromColumn, Encode, Decode, Shaped, ToHtml
 
 /// A piece of a date or a time in a pattern.
 pub type DatePart =
@@ -13424,37 +13809,10 @@ fn offset_seconds(zone: local Zone, time: local Time) -> i64
 fn time(text: Array[String], _values: Array[Never]) -> Time
 ```
 
-## `std/toml`
-TOML 1.0: reading text into `Json` or values through `Decode`, and writing `Json` as TOML.
-
-```ml
-/// Reads TOML text into a `Json` value. A table becomes an object, an array of tables a list, and
-/// an integer that does not fit an `f64` exactly a text of its digits. A failure names the line
-/// and column.
-///
-/// Also known as `loads`.
-fn parse(text: local String) -> Json does Fail[DecodeError]
-
-/// Reads a value of a type from TOML text through `Decode`.
-///
-/// Also known as `deserialize`, `unmarshal`.
-fn decode_text[T: Decode](text: local String) -> T does Fail[DecodeError]
-
-/// Writes a JSON value as TOML text. The value at the top has to be an object.
-///
-/// Also known as `dumps`, `stringify`.
-fn to_text(json: local Json) -> String
-
-/// Writes a value of a type as TOML text through `Encode`.
-///
-/// Also known as `serialize`, `marshal`.
-fn encode_text[T: Encode](value: T) -> String
-```
-
 ## `std/uuid`
 UUIDs: 128 bits that name something, such as the row of a table.
 
-- `Uuid`, an opaque type. A UUID, such as `0192f3c1-7c4e-7b0a-9d53-0c6a2b1e4f88`. Also known as `UUID`, `Guid`. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Arguments`, `FromField`, `ToPart`, `FromColumn`, `ToAttribute`, `FromAttribute`, `ToHtml`, `Encode`, `Decode`.
+- `Uuid`, an opaque type. A UUID, such as `0192f3c1-7c4e-7b0a-9d53-0c6a2b1e4f88`. Also known as `UUID`, `Guid`. Traits: `Eq`, `Ord`, `Display`, `Debug`, `Arguments`, `ToPart`, `FromColumn`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `ToHtml`.
 
 ```ml
 /// Text that is not a UUID.
@@ -13473,41 +13831,4 @@ fn parse(text: String) -> Uuid does Fail[UuidError]
 ///
 /// Also known as `v4`, `new_v4`, `random`, `generate`, `new`.
 fn new_random() -> Uuid does Random
-```
-
-## `std/yaml`
-YAML 1.2 as people use it: maps, lists, scalars over several lines, block texts, anchors with
-a limit, several documents, and merge keys from YAML 1.1. Tags and complex keys are a clear
-failure.
-
-### Reading
-
-```ml
-/// Reads YAML text into a `Json` value. `no`, `yes`, `on`, and `off` are text, as YAML 1.2 says.
-/// A text that holds more than one document is a failure; `parse_all` reads all of them.
-///
-/// Also known as `loads`.
-fn parse(text: local String) -> Json does Fail[DecodeError]
-
-/// Reads all documents of a YAML text, in order. An empty text has none.
-fn parse_all(text: local String) -> Array[Json] does Fail[DecodeError]
-
-/// Reads a value of a type from YAML text through `Decode`.
-///
-/// Also known as `deserialize`, `unmarshal`.
-fn decode_text[T: Decode](text: local String) -> T does Fail[DecodeError]
-```
-
-### Writing
-
-```ml
-/// Writes a JSON value as YAML text. Text is in double quotes, so `no` stays text.
-///
-/// Also known as `dumps`, `stringify`.
-fn to_text(json: local Json) -> String
-
-/// Writes a value of a type as YAML text through `Encode`.
-///
-/// Also known as `serialize`, `marshal`.
-fn encode_text[T: Encode](value: T) -> String
 ```

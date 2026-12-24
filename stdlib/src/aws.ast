@@ -2,10 +2,11 @@
 
 import std/async with Async
 import std/crypto with digest, hmac
-import std/crypto/encoding with hex
+import std/encoding with Value
+import std/encoding/hex
+import std/encoding/json
 import std/env with Env
 import std/http with Http, Request
-import std/json with Json
 import std/time with Clock, Duration, Time
 
 /// Keys that requests are signed with. The secret one is in no text that this module makes.
@@ -294,7 +295,7 @@ fn asked(request: Request) -> String does Http, Async, Fail[AwsError] {
 
 /// Reads keys from the JSON that containers and virtual machines give.
 fn read_keys(text: String) -> Loaded does Fail[AwsError] {
-  let json = json.parse(text).unwrap_or(Json.Null)
+  let json = json.parse(text).unwrap_or(Value.Null)
   let field = fn(name: String) match json.field(name) {
     Some(Text(value)) => value
     _ => Fail.raise(NoKeys("the answer with the keys has no `${name}`"))
@@ -325,7 +326,7 @@ pub fn sign(
   service: local String,
   time: Time,
 ) -> Request {
-  let body = hex(digest(Sha256, request.body))
+  let body = hex.encode(digest(Sha256, request.body))
   let dated = request.without_redirects().with_header("x-amz-date", moment(time))
 
   let dated = match keys.session {
@@ -381,7 +382,7 @@ pub fn sign_url(
   let body = if service == "s3" {
     "UNSIGNED-PAYLOAD"
   } else {
-    hex(digest(Sha256, []))
+    hex.encode(digest(Sha256, []))
   }
 
   let (_, signature) = signature({ request with url: url }, keys, place, service, time, body)
@@ -435,14 +436,15 @@ fn signature(
 
   let (path, query) = path_and_query(request.url, service)
   let whole = "${request.method}\n${path}\n${query}\n${lines}\n${names}\n${body}"
-  let text = "AWS4-HMAC-SHA256\n${moment(time)}\n${scope}\n${hex(digest(Sha256, whole.to_bytes()))}"
+  let text =
+    "AWS4-HMAC-SHA256\n${moment(time)}\n${scope}\n${hex.encode(digest(Sha256, whole.to_bytes()))}"
   let steps = scope.split("/").push(text)
 
   let signature = steps.fold("AWS4${keys.secret}".to_bytes(), fn(key, step) {
     hmac(Sha256, key, step.to_bytes())
   })
 
-  (names, hex(signature))
+  (names, hex.encode(signature))
 }
 
 /// The host of a URL as the header `host` has it.

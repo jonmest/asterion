@@ -69,12 +69,14 @@ pub mod paths {
         CHAR = "std/char";
         COMPARE = "std/core/compare";
         CONSOLE = "std/console";
-        CSV = "std/csv";
         DATABASE = "std/database";
         DATABASE_TYPES = "std/database/types";
         DEBUG = "std/debug";
         DECIMAL = "std/core/decimal/number";
         DYNAMO = "std/dynamo";
+        ENCODING = "std/encoding";
+        ENCODING_DERIVED = "std/encoding/inner/derived";
+        ENCODING_READING = "std/encoding/inner/reading";
         ENV = "std/env";
         FILES = "std/files";
         FLOAT = "std/core/float";
@@ -87,7 +89,7 @@ pub mod paths {
         INSPECT = "std/observe/inspect";
         INTEGER = "std/core/integer";
         ITER = "std/core/iter";
-        JSON = "std/json";
+        JSON_READ = "std/encoding/json/read";
         KAFKA = "std/kafka";
         LIST = "std/list";
         MAP = "std/map";
@@ -138,8 +140,8 @@ pub mod names {
         DATE_TAG = TIME "date";
         DECIMAL_TAG = DECIMAL "decimal";
         DURATION_TAG = TIME "duration";
-        DECODE = JSON "Decode";
-        ENCODE = JSON "Encode";
+        DECODE = ENCODING "Decode";
+        ENCODE = ENCODING "Encode";
         ENUMERATE = ARRAY "enumerate";
         ENV = ENV "Env";
         FEED = REMOTE "Feed";
@@ -148,8 +150,6 @@ pub mod names {
         FORALL = PROPERTY "forall";
         FROM_ATTRIBUTE = DYNAMO "FromAttribute";
         FROM_COLUMN = DATABASE_TYPES "FromColumn";
-        FROM_CSV = CSV "FromCsv";
-        FROM_FIELD = CSV "FromField";
         FROM_ROW = DATABASE "FromRow";
         GRPC = GRPC "Grpc";
         HTTP = HTTP "Http";
@@ -179,6 +179,7 @@ pub mod names {
         RESULT_OK_OR = RESULT "ok_or";
         SECRET = SECRET "Secret";
         SET = SET "Set";
+        SHAPED = ENCODING "Shaped";
         SPAWN = ASYNC "spawn";
         SQLITE = SQLITE "Sqlite";
         STANDARD_ERROR = CONSOLE "StandardError";
@@ -251,8 +252,8 @@ pub const ALWAYS: &[&str] = &[
     paths::TESTING,
 ];
 
-/// A module that only says what two others have to do with each other, such as what the JSON of a date
-/// is. No module imports it: a program gets it if it has both of the others, so none of these two brings
+/// A module that only says what two others have to do with each other, such as how a date is
+/// written into JSON. No module imports it: a program gets it if it has both of the others, so none of these two brings
 /// the other one along.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Between {
@@ -264,8 +265,8 @@ pub struct Between {
 
 /// All modules of this kind.
 pub const BETWEEN: &[Between] = &[Between {
-    module: "std/time/json",
-    of: [paths::JSON, paths::TIME],
+    module: "std/encoding/times",
+    of: [paths::ENCODING, paths::TIME],
 }];
 
 /// What a name after `deriving` needs from the library, also without an import.
@@ -276,13 +277,14 @@ pub const DERIVED: &[Known] = &[
     names::ENCODE,
     names::FROM_ATTRIBUTE,
     names::FROM_COLUMN,
-    names::FROM_CSV,
-    names::FROM_FIELD,
     names::FROM_ROW,
     names::TO_ATTRIBUTE,
     names::TO_PART,
     // The names that stand for several declarations.
-    derived("Codec", paths::JSON),
+    derived("Codec", paths::ENCODING),
+    derived("Codec", paths::ENCODING_DERIVED),
+    derived("Decode", paths::ENCODING_DERIVED),
+    derived("Encode", paths::ENCODING_DERIVED),
     derived("Remote", paths::ASYNC),
     derived("Remote", paths::HTTP),
     derived("Remote", paths::REMOTE),
@@ -316,10 +318,6 @@ pub const WRITTEN: &[Written] = &[
         names: &["Async"],
     },
     Written {
-        module: paths::CSV,
-        names: &["CsvError", "Row", "column", "unknown_variant"],
-    },
-    Written {
         module: paths::DATABASE,
         names: &["DatabaseError", "Part", "Row", "column"],
     },
@@ -346,27 +344,33 @@ pub const WRITTEN: &[Written] = &[
         ],
     },
     Written {
-        module: paths::HTTP,
-        names: &["Http", "HttpError", "HttpParts", "Request", "Response"],
+        module: paths::ENCODING,
+        names: &["DecodeError", "Shape", "Value"],
     },
     Written {
-        module: paths::JSON,
+        module: paths::ENCODING_DERIVED,
         names: &[
-            "DecodeError",
-            "Json",
-            "Shape",
             "as_object",
-            "checked",
             "decode_choice",
             "decode_field",
             "decode_value",
             "decode_variant",
-            "mistake",
+            "mistakes_with",
+            "no_mistakes",
             "shape_of",
             "try_field",
+            "try_value",
             "unknown_variant",
             "without",
         ],
+    },
+    Written {
+        module: paths::ENCODING_READING,
+        names: &["checked"],
+    },
+    Written {
+        module: paths::HTTP,
+        names: &["Http", "HttpError", "HttpParts", "Request", "Response"],
     },
     Written {
         module: paths::PROPERTY,

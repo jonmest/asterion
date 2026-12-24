@@ -1,0 +1,123 @@
+/// Anchors, aliases, and tags (6.9 and 7.1): what stands before a node.
+
+import std/encoding/inner/document with Wrong, fail
+import std/encoding/inner/units with Source
+import std/encoding/yaml/space with blanks, is_flow_mark, is_space
+import std/encoding/yaml/tree with Document, Properties, Tag, no_properties
+
+/// What stands before a node on one line, and where the node or the end of the line is.
+pub(pkg) type Given = { properties: Properties, end: usize }
+
+/// Reads the anchor and the tag at `at`, in any order, each at most once.
+pub(pkg) fn read_properties(document: Document, at: usize) -> Given does Fail[Wrong] {
+  let { text, .. } = document
+  let mut found = no_properties
+  let mut at = at
+
+  while true {
+    let code = text.unit(at)
+    if code == 38 && found.anchor.is_none() {
+      let end = name_end(text, at + 1)
+      if end == at + 1 { fail(at, "the name of the anchor is missing") }
+      found = { found with anchor: Some(text.part(at + 1, end)) }
+      at = end
+    } else if code == 33 && found.tag.is_none() {
+      let end = if text.unit(at + 1) == 60 {
+        text.until(at, ">") + 1
+      } else {
+        name_end(text, at)
+      }
+      found = { found with tag: Some(tag(document, at, text.part(at, end))?) }
+      at = end
+    } else if code == 38 || code == 33 {
+      fail(at, "a value has only one anchor and one tag")
+    } else {
+      return Given { properties: found, end: at }
+    }
+
+    if !is_space(text.unit(at)) && !is_flow_mark(text.unit(at)) {
+      fail(at, "expected a space after an anchor or a tag")
+    }
+
+    at = blanks(text, at)
+  }
+
+  Given { properties: found, end: at }
+}
+
+/// The properties of a node whose anchor and tag stand on two lines.
+pub(pkg) fn joined(
+  first: Properties,
+  second: Properties,
+  at: usize,
+) -> Properties does Fail[Wrong] {
+  if first.anchor.is_some() && second.anchor.is_some() ||
+    first.tag.is_some() && second.tag.is_some() {
+    fail(at, "a value has only one anchor and one tag")
+  }
+  Properties {
+    anchor: first.anchor.or(second.anchor),
+    tag: first.tag.or(second.tag),
+  }
+}
+
+/// The end of the name of an anchor, an alias, or a tag.
+pub(pkg) fn name_end(text: local Source, at: usize) -> usize {
+  let mut at = at
+  while !is_space(text.unit(at)) && !is_flow_mark(text.unit(at)) {
+    at += 1
+  }
+  at
+}
+
+/// The tag that is written as `!!str`, `!short!name`, or `!<name>`. Another one is a mistake: it names
+/// a type, and leaving it out would change what the file says.
+fn tag(document: Document, at: usize, written: String) -> Tag does Fail[Wrong] {
+  if written == "!" { return NoType }
+  let name = whole_name(document, at, written)?
+  match names.find(fn(known) name == "${core}${known.0}") {
+    Some((_, tag)) => tag
+    None => fail(
+      at,
+      "the tag `${written.take(40)}` is not known here: only `!!str`, `!!int`, and the others of YAML are",
+    )
+  }
+}
+
+/// The whole name of a tag, for which `%TAG` can give the start.
+fn whole_name(document: Document, at: usize, written: String) -> String does Fail[Wrong] {
+  if let Some(name) = written.strip_prefix("!<") {
+    return name.strip_suffix(">").ok_or(Wrong { at, problem: "the tag is not closed with `>`" })?
+  }
+
+  let (short, name) = match written.skip(1).split_once("!") {
+    Some((short, name)) => ("!${short}!", name)
+    None => ("!", written.skip(1))
+  }
+
+  match document.handles.get(short) {
+    Some(long) => "${long}${name}"
+    None if short == "!!" => "${core}${name}"
+    None if short == "!" => written
+    None => fail(
+      at,
+      "the short form `${short.take(40)}` of a tag needs a line `%TAG` before the document",
+    )
+  }
+}
+
+let core: String = "tag:yaml.org,2002:"
+
+let names: Array[(String, Tag)] = [
+  ("str", Str),
+  ("int", Int),
+  ("float", Float),
+  ("bool", Bool),
+  ("null", Null),
+  ("binary", Binary),
+  ("seq", Seq),
+  ("omap", Omap),
+  ("pairs", Pairs),
+  ("map", Map),
+  ("set", Set),
+]

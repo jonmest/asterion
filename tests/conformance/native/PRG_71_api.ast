@@ -2,10 +2,10 @@
 
 import std/async with Async
 import std/crypto/jwt with Claims
+import std/encoding with Value
 import std/http with Request, Response, Route
 import std/http/route
 import std/http/url
-import std/json with Json
 import std/oauth with App, OAuth, OAuthError
 import std/oauth/access
 import std/oauth/api with Bearer, Guard
@@ -137,7 +137,7 @@ test "a token that does not hold is refused, and the answer says why" {
 
     // A token that belongs to a key of the sender, which is not looked at here.
     let claims = Claims.new("7", name(), Duration.minutes(1))
-    let bound = { claims with more: [("cnf", Json.Object([]))] }
+    let bound = { claims with more: [("cnf", Value.Object([]))] }
     let bound = asked_with(guard, jwt.sign(bound, pretend.signing_key(there())))
     assert(why(bound) == invalid("the token is for another use"))
     Later.pass(Duration.minutes(12))

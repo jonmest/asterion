@@ -6,8 +6,9 @@
 /// it every request that `remote.answer` does not take.
 
 import std/async with Async
+import std/encoding with DecodeError
+import std/encoding/json
 import std/http with Http, Request, Response
-import std/json with DecodeError
 import std/time with Duration
 
 import forms
@@ -24,7 +25,7 @@ fn json_response(status: u16, body: String) -> Response {
 
 /// A JSON answer for a request that went wrong.
 pub fn error_response(status: u16, message: String) -> Response {
-  json_response(status, json.encode_text(forms.ApiError { error: message }))
+  json_response(status, json.encode(forms.ApiError { error: message }))
 }
 
 fn fetch_notes(url: String) -> Result[Array[NoteInput], String] does Http {
@@ -42,7 +43,7 @@ fn fetch_notes(url: String) -> Result[Array[NoteInput], String] does Http {
     Err(error) => return Err("the answer could not be read: ${error.display()}")
   }
 
-  let decoded: Result[Array[NoteInput], DecodeError] = json.decode_text(text)
+  let decoded: Result[Array[NoteInput], DecodeError] = json.decode(text)
   match decoded {
     Ok(items) => Ok(items)
     Err(error) => Err("the other server sent bad JSON: ${error.display()}")
@@ -72,7 +73,7 @@ pub fn answer(request: Request) -> Response does Store, Http, Async {
         let views = Store.create_many(drafts).map(fn(note) forms.view(note))
         json_response(
           200,
-          json.encode_text(forms.ImportResult { imported: views.len(), notes: views }),
+          json.encode(forms.ImportResult { imported: views.len(), notes: views }),
         )
       }
     }

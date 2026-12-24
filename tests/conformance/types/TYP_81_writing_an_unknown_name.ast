@@ -1,10 +1,10 @@
-import std/csv
+import std/encoding/csv
+import std/encoding/json
+import std/encoding/toml
+import std/encoding/yaml
 import std/http/fields
-import std/json
 import std/map with Map
 import std/observe/log with Field
-import std/toml
-import std/yaml
 
 type Status as "snake_case" =
   | Open
@@ -20,53 +20,53 @@ type Ticket = {
 
 test "a name that is kept is written as it came" {
   let text = "{\"status\":\"on hold\",\"before\":[\"open\",\"new\",\"in_progress\"],\"next\":\"\"}"
-  let ticket: Ticket = json.decode_text(text)?
+  let ticket: Ticket = json.decode(text)?
   let wanted = Ticket {
     status: Other("on hold"),
     before: [Open, Other("new"), InProgress],
     next: Some(Other("")),
   }
   assert(ticket == wanted)
-  assert(json.encode_text(ticket) == text)
+  assert(json.encode(ticket) == text)
 }
 
 test "the names of an object are kept, and a name in another form is written as a text" {
   let text = "{\"open\":1,\"later\":2,\"never\":3}"
-  let counts: Map[Status, u8] = json.decode_text(text)?
-  assert(json.encode_text(counts) == text)
-  let status: Status = json.decode_text("{\"type\":\"on hold\",\"since\":3}")?
-  assert(json.encode_text(status) == "\"on hold\"")
+  let counts: Map[Status, u8] = json.decode(text)?
+  assert(json.encode(counts) == text)
+  let status: Status = json.decode("{\"type\":\"on hold\",\"since\":3}")?
+  assert(json.encode(status) == "\"on hold\"")
 }
 
 test "a value that the program made with a known name is that variant when it is read" {
-  let text = json.encode_text(Status.Other("open"))
+  let text = json.encode(Status.Other("open"))
   assert(text == "\"open\"")
-  assert(json.decode_text(text)? == Open)
+  assert(json.decode(text)? == Open)
 }
 
 // [TYP-82]
 test "TOML, YAML, and forms" {
-  let ticket: Ticket = toml.decode_text("status = \"on hold\"\nbefore = [\"open\", \"new\"]\n")?
+  let ticket: Ticket = toml.decode("status = \"on hold\"\nbefore = [\"open\", \"new\"]\n")?
   let wanted = Ticket { status: Other("on hold"), before: [Open, Other("new")], next: None }
   assert(ticket == wanted)
-  assert(toml.decode_text(toml.encode_text(ticket))? == ticket)
-  assert(yaml.decode_text("status: on hold\nbefore: [open, new]\n")? == wanted)
+  assert(toml.decode(toml.encode(ticket)?)? == ticket)
+  assert(yaml.decode("status: on hold\nbefore: [open, new]\n")? == wanted)
   let pairs = [("status", "on hold"), ("before", "open"), ("before", "new")]
   assert(fields.read(pairs)? == wanted)
   assert(fields.write(wanted) == pairs)
   assert(fields.read_one("7")? == Status.Other("7"))
 }
 
-type Row = { item: String, level: Level, more: Option[Rest] } deriving (Eq, Debug, FromCsv)
+type Row = { item: String, level: Level, more: Option[Rest] } deriving (Eq, Debug, Decode)
 
-type Level = High | VeryLow as "very low" | Other(String) as _ deriving (Eq, Debug, FromField)
+type Level = High | VeryLow as "very low" | Other(String) as _ deriving (Eq, Debug, Decode)
 
-type Rest = One | Many as _ deriving (Eq, Debug, FromField)
+type Rest = One | Many as _ deriving (Eq, Debug, Decode)
 
 // [TYP-82]
 test "a field of CSV" {
   let text = "item,level,more\ntea,very low,One\nmilk,low,\ncake,,Two\n"
-  let rows: Array[Row] = csv.parse_records(text, csv.options())?
+  let rows: Array[Row] = csv.decode(text)?
   assert(rows == [
     Row { item: "tea", level: VeryLow, more: Some(One) },
     Row { item: "milk", level: Other("low"), more: None },

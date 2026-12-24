@@ -213,10 +213,10 @@ fn some_tea(quantity: i32) -> String {
 
 test "an order is placed with its number, or refused with the reason" {
   let placed = ordered(some_tea(2)).0
-  assert(placed.status == 201 && text(placed) == "{\"id\":\"7\"}")
+  assert(placed.status == 201 && text(placed) == "{\"id\":7}")
   assert(ordered(some_tea(11)).0.status == 409)
   assert(ordered("{\"lines\":[]}").0.status == 422)
-  assert(text(ordered("{}").0).contains("the field `lines` is missing"))
+  assert(text(ordered("{}").0).contains("\"at\":[\"lines\"],\"problem\":\"the field is missing\""))
 }
 
 test "nobody places an order without signing in" {

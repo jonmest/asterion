@@ -3,8 +3,8 @@
 
 import std/async
 import std/crypto with Hash
-import std/crypto/encoding with from_hex
 import std/crypto/passwords with PasswordMethod
+import std/encoding/hex
 
 test "PBKDF2 makes the keys of Project Wycheproof" {
   for row in rows() {
@@ -39,7 +39,7 @@ fn bytes(field: String) -> Array[u8] {
   if field == "-" {
     []
   } else {
-    from_hex(field).expect("a field is not hexadecimal: ${field}")
+    hex.decode(field).expect("a field is not hexadecimal: ${field}")
   }
 }
 

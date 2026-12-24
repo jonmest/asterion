@@ -1,0 +1,201 @@
+/// The value of a node: what anchors, tags, merge keys, and plain scalars mean.
+
+import std/encoding/base64
+import std/encoding/inner/document with Wrong, fail
+import std/encoding/inner/names with no_names
+import std/encoding/number with Number
+import std/encoding/value with Value
+import std/encoding/yaml/schema with value_of
+import std/encoding/yaml/tree with Content, Node, Pair, Tag
+import std/map with Map
+
+/// How many values all aliases of a document can stand for, so that a text of a few hundred bytes with
+/// anchors inside of anchors cannot fill the memory.
+let most_from_anchors: usize = 10000
+
+/// A value with an anchor, and how many values it has inside.
+type Anchored = { value: Value, count: usize }
+
+/// What was read before a node.
+type Before = {
+  anchors: Map[String, Anchored],
+  /// How many values there are, with those of aliases.
+  count: usize,
+  /// How many of them came from aliases.
+  from_anchors: usize,
+}
+
+type Composed = { value: Value, before: Before }
+
+/// The value of a document.
+pub(pkg) fn value_of_node(node: Node) -> Value does Fail[Wrong] {
+  let before = Before { anchors: Map.new(), count: 0, from_anchors: 0 }
+  read(node, before)?.value
+}
+
+fn read(node: Node, before: Before) -> Composed does Fail[Wrong] {
+  let { at, anchor, tag, content } = node
+  let count = before.count
+  check_tag(at, tag, content)?
+
+  let read = match content {
+    Alias(name) => return aliased(at, name, before)?
+
+    Items(items) => {
+      let mut values: Array[Value] = []
+      let mut before = before
+      for item in items {
+        let read = read(item, before)?
+        values = values.push(read.value)
+        before = read.before
+      }
+      Composed { value: List(values), before }
+    }
+
+    Pairs(pairs) => object(pairs, before)?
+    Empty => Composed { value: scalar(at, tag, "", true)?, before }
+    Plain(text) => Composed { value: scalar(at, tag, text, true)?, before }
+    Quoted(text) => Composed { value: scalar(at, tag, text, false)?, before }
+  }
+
+  let before = { read.before with count: read.before.count + 1 }
+  let before = match anchor {
+    Some(name) => {
+      let anchored = Anchored { value: read.value, count: before.count - count }
+      { before with anchors: before.anchors.insert(name, anchored) }
+    }
+    None => before
+  }
+
+  Composed { value: read.value, before }
+}
+
+fn aliased(at: usize, name: String, before: Before) -> Composed does Fail[Wrong] {
+  let Some(found) = before.anchors.get(name) else {
+    fail(at, "there is no anchor `&${name}` before this")
+  }
+
+  let from_anchors = before.from_anchors + found.count
+  if from_anchors > most_from_anchors {
+    fail(at, "the anchors stand for more than ${most_from_anchors} values")
+  }
+
+  let before = { before with
+    count: before.count + found.count,
+    from_anchors: from_anchors,
+  }
+
+  Composed { value: found.value, before }
+}
+
+/// The fields of a map. Those of a merge key `<<` come after its own, which win.
+fn object(pairs: Array[Pair], before: Before) -> Composed does Fail[Wrong] {
+  let mut before = before
+  let mut fields: Array[(String, Value)] = []
+  let mut names = no_names
+  let mut merged: Array[(String, Value)] = []
+
+  for pair in pairs {
+    if is_merge(pair.name) {
+      let read = read(pair.value, before)?
+      before = read.before
+      merged = merged.concat(fields_of(pair.value.at, read.value)?)
+    } else {
+      let (name, after) = name_of(pair.name, before)?
+      if names.has(fields, name) {
+        fail(pair.name.at, "the name `${name}` is there twice")
+      }
+      let read = read(pair.value, after)?
+      before = read.before
+      fields = fields.push((name, read.value))
+      names = names.with_name(fields, name)
+    }
+  }
+
+  for (name, value) in merged {
+    if !names.has(fields, name) {
+      fields = fields.push((name, value))
+      names = names.with_name(fields, name)
+    }
+  }
+
+  Composed { value: Object(fields), before }
+}
+
+/// Whether a name is `<<` without quotes, which YAML 1.1 has and most files expect.
+pub(pkg) fn is_merge(name: Node) -> Bool {
+  match name.content {
+    Plain("<<") => name.tag.is_none()
+    _ => false
+  }
+}
+
+/// The fields that a merge key brings: those of a map, or of all maps in a list, where the first one
+/// that has a name wins.
+fn fields_of(at: usize, value: Value) -> Array[(String, Value)] does Fail[Wrong] {
+  match value {
+    Object(fields) => fields
+
+    List(items) => {
+      let mut all: Array[(String, Value)] = []
+      for item in items {
+        match item {
+          Object(fields) => all = all.concat(fields)
+          _ => fail(at, "a merge key `<<` needs maps")
+        }
+      }
+      all
+    }
+
+    _ => fail(at, "a merge key `<<` needs a map, or a list of maps")
+  }
+}
+
+/// The name of a field, as it is written: `80: web` has the name `80`.
+fn name_of(node: Node, before: Before) -> (String, Before) does Fail[Wrong] {
+  let read = read(node, before)?
+  let name = match (node.content, read.value) {
+    (Plain(text) | Quoted(text), _) => text
+    (Empty, _) => ""
+    (_, Text(text)) => text
+    (_, Number(number)) => "${number}"
+    _ => fail(node.at, "a list or a map cannot be the name of a field")
+  }
+  (name, read.before)
+}
+
+/// The value of a scalar, which its tag may decide.
+fn scalar(at: usize, tag: Option[Tag], text: String, is_plain: Bool) -> Value does Fail[Wrong] {
+  let Some(tag) = tag else { return if is_plain { value_of(text) } else { Text(text) } }
+
+  match (tag, value_of(text)) {
+    (NoType | Str, _) => Text(text)
+    (Null, Null) => Null
+    (Bool, Boolean(value)) => Boolean(value)
+    (Int, Number(number)) if number.is_written_whole() => Number(number)
+
+    (Float, Number(number)) if number.is_written_whole() => {
+      Number(Number.from_f64(number.to_f64()))
+    }
+
+    (Float, Number(number)) => Number(number)
+
+    (Binary, _) => match base64.decode(text.words().join("")) {
+      Some(bytes) => Bytes(bytes)
+      None => fail(at, "this is not base64, as its tag says")
+    }
+
+    _ => fail(at, "`${text.take(40)}` is not what its tag says")
+  }
+}
+
+/// Fails for the tag of a list at something else, and so on. Scalars were checked when they were read.
+fn check_tag(at: usize, tag: Option[Tag], content: Content) -> Unit does Fail[Wrong] {
+  match (content, tag) {
+    (Items(_), Some(Seq | Omap | Pairs | NoType)) => ()
+    (Pairs(_), Some(Map | Set | NoType)) => ()
+    (Items(_), Some(_)) => fail(at, "this is a list, and its tag says something else")
+    (Pairs(_), Some(_)) => fail(at, "this is a map, and its tag says something else")
+    _ => ()
+  }
+}

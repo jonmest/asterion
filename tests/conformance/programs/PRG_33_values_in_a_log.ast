@@ -3,8 +3,9 @@
 import std/console with StandardError
 import std/core/decimal with Decimal
 import std/debug with DebugParts
+import std/encoding with Number, Value
+import std/encoding/json
 import std/http/url with Url
-import std/json with Json
 import std/observe/log with Field, Log, LogStyle
 import std/secret with Secret
 import std/time with Clock, Date, Duration, Time, Zone
@@ -128,13 +129,20 @@ test "values with a text of their own are that text, and JSON is itself" {
   let id: Uuid = Uuid.parse("0192f3c1-7c4e-7b0a-9d53-0c6a2b1e4f88")?
   assert(logged(id) == "\"0192f3c1-7c4e-7b0a-9d53-0c6a2b1e4f88\"")
   assert(logged(Time.from_unix_millis(0)) == "\"1970-01-01T00:00:00.000000Z\"")
+
   let day: Date = Date.parse("2026-12-22")?
   assert(logged(day) == "\"2026-12-22\"")
   assert(logged(Duration.millis(5405000)) == "\"1h 30m 5s\"")
+
   let url: Url = Url.parse("https://example.com/a?b=c")?
   assert(logged(url) == "\"https://example.com/a?b=c\"")
-  let json = Json.Object([("a", List([Number(1.0), Null, Boolean(true), Text("b")]))])
-  assert(logged(json) == json.to_text())
+
+  let object = Value.Object([(
+    "a",
+    List([Value.Number(Number.new(1)), Null, Boolean(true), Text("b")]),
+  )])
+
+  assert(logged(object) == json.encode(object))
 }
 
 type ByHand = { count: i32 }

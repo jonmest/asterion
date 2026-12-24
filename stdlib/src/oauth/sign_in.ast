@@ -29,11 +29,13 @@
 /// store for it.
 
 import std/crypto with Key, digest, hmac
-import std/crypto/encoding with base64_url, from_base64_url, hex
+import std/encoding with DecodeError, Value
+import std/encoding/base64
+import std/encoding/hex
+import std/encoding/json
 import std/http with Cookie, Refusal, Request, Response, Route
 import std/http/route
 import std/http/url
-import std/json with DecodeError, Json
 import std/oauth with App, OAuth, OAuthError
 import std/oauth/access with Tokens, tokens_of
 import std/oauth/api
@@ -102,7 +104,7 @@ pub type Person = {
   picture: Option[String],
 
   /// Everything that the provider says, by the names of its claims.
-  more: Array[(String, Json)],
+  more: Array[(String, Value)],
 } deriving (Eq, Debug, Codec)
 
 /// The text by which a program knows this person: the subject and the issuer.
@@ -111,7 +113,7 @@ pub fn key(person: Person) -> String {
 }
 
 /// What the provider says under this name, such as `hd` of Google.
-pub fn claim(person: Person, name: String) -> Option[Json] {
+pub fn claim(person: Person, name: String) -> Option[Value] {
   person.more.find(fn(entry) entry.0 == name).map(fn(entry) entry.1)
 }
 
@@ -191,7 +193,7 @@ pub fn start(
   oauth.check_address(plan.back)?
 
   let attempt = Attempt {
-    state: base64_url(Random.bytes(24)),
+    state: base64.encode_url(Random.bytes(24)),
     to: if is_path(to) { to } else { "/" },
     begun: Clock.now(),
   }
@@ -211,7 +213,7 @@ pub fn start(
     ("nonce", secret_of(plan, "nonce", attempt)),
     (
       "code_challenge",
-      base64_url(digest(Sha256, secret_of(plan, "verifier", attempt).to_bytes())),
+      base64.encode_url(digest(Sha256, secret_of(plan, "verifier", attempt).to_bytes())),
     ),
     ("code_challenge_method", "S256"),
   ]
@@ -242,7 +244,7 @@ fn is_path(text: String) -> Bool {
 /// A secret for one use of one attempt, which only who has the key can make.
 fn secret_of(plan: SignIn, purpose: String, attempt: Attempt) -> String {
   let key = plan.key.derive("std/oauth ${purpose}").to_bytes()
-  base64_url(hmac(Sha256, key, attempt.state.to_bytes()))
+  base64.encode_url(hmac(Sha256, key, attempt.state.to_bytes()))
 }
 
 fn is_plain(plan: SignIn) -> Bool { plan.back.starts_with("http://") }
@@ -250,14 +252,14 @@ fn is_plain(plan: SignIn) -> Bool { plan.back.starts_with("http://") }
 /// Each provider has its own cookie. A browser takes a name with `__Host-` only from this host and
 /// over `https`, so that no neighbour can set it.
 fn cookie_name(plan: SignIn) -> String {
-  let name = "oauth-${hex(digest(Sha256, plan.back.to_bytes())).take(8)}"
+  let name = "oauth-${hex.encode(digest(Sha256, plan.back.to_bytes())).take(8)}"
   if is_plain(plan) { name } else { "__Host-${name}" }
 }
 
 fn cookie(plan: SignIn, open: Array[Attempt]) -> Cookie does Random {
   let name = cookie_name(plan)
   let key = plan.key.derive("std/oauth cookie")
-  let value = base64_url(key.seal(json.encode_text(open).to_bytes(), bound: name))
+  let value = base64.encode_url(key.seal(json.encode(open).to_bytes(), bound: name))
   // A form that comes from the provider brings only a cookie that every site may send.
   let posts = plan.app.provider.posts_back
   { http.new_cookie(name, if open.is_empty() { "" } else { value }) with
@@ -273,10 +275,10 @@ fn attempts(plan: SignIn, request: Request, now: Time) -> Array[Attempt] {
   let key = plan.key.derive("std/oauth cookie")
   let text = request
     .cookie(name)
-    .and_then(fn(text) from_base64_url(text))
+    .and_then(fn(text) base64.decode(text))
     .and_then(fn(sealed) key.open(sealed, bound: name))
     .and_then(fn(bytes) String.from_bytes(bytes))
-  let read: Result[Array[Attempt], DecodeError] = json.decode_text(text.unwrap_or("[]"))
+  let read: Result[Array[Attempt], DecodeError] = json.decode(text.unwrap_or("[]"))
   read.unwrap_or([]).filter(fn(attempt) now.since(attempt.begun) < plan.lives)
 }
 
@@ -399,18 +401,18 @@ pub fn check(
   person_from(claims.issuer.unwrap_or(""), subject, claims.more)
 }
 
-fn text_of(claims: Array[(String, Json)], name: String) -> Option[String] {
+fn text_of(claims: Array[(String, Value)], name: String) -> Option[String] {
   match claims.find(fn(entry) entry.0 == name) {
     Some((_, Text(text))) if !text.is_empty() => Some(text)
     _ => None
   }
 }
 
-fn person_from(issuer: String, subject: String, more: Array[(String, Json)]) -> Person {
+fn person_from(issuer: String, subject: String, more: Array[(String, Value)]) -> Person {
   let is_checked = more.any(fn(entry) {
     // Apple writes it as a text.
-    entry == ("email_verified", Json.Boolean(true)) ||
-      entry == ("email_verified", Json.Text("true"))
+    entry == ("email_verified", Value.Boolean(true)) ||
+      entry == ("email_verified", Value.Text("true"))
   })
 
   Person {
@@ -435,7 +437,7 @@ fn with_more(person: Person, asked: Person) -> Person does Fail[OAuthError] {
 fn with_name(person: Person, user: Option[String]) -> Person {
   let Some(said) = user.and_then(fn(text) json.parse(text).ok()) else { return person }
   let part = fn(name: String) {
-    match json.field(said, "name").and_then(fn(names) json.field(names, name)) {
+    match Value.field(said, "name").and_then(fn(names) Value.field(names, name)) {
       Some(Text(text)) => [text]
       _ => []
     }
@@ -467,16 +469,16 @@ pub fn person_of(app: App, tokens: Tokens) -> Person does OAuth, Fail[OAuthError
     return Fail.raise(Unreadable("it names nobody"))
   }
 
-  let person = person_from(addresses.issuer, Json.Number(id).to_text(), said)
+  let person = person_from(addresses.issuer, "${id}", said)
   let named = person.name.or(text_of(said, "login"))
 
   // The address of the profile is any that the person wrote there. This list says which are theirs.
   let main = match OAuth.read("${address}/emails", tokens.access) {
-    Ok(List(all)) => all.find(fn(one) json.field(one, "primary") == Some(Json.Boolean(true)))
+    Ok(List(all)) => all.find(fn(one) Value.field(one, "primary") == Some(Value.Boolean(true)))
     _ => None
   }
 
-  let email = main.and_then(fn(main) match json.field(main, "email") {
+  let email = main.and_then(fn(main) match Value.field(main, "email") {
     Some(Text(email)) => Some(email)
     _ => None
   })
@@ -484,8 +486,8 @@ pub fn person_of(app: App, tokens: Tokens) -> Person does OAuth, Fail[OAuthError
   { person with
     name: named,
     email: email,
-    has_checked_email: main.and_then(fn(main) json.field(main, "verified"))
-      == Some(Json.Boolean(true)),
+    has_checked_email: main.and_then(fn(main) Value.field(main, "verified"))
+      == Some(Value.Boolean(true)),
     picture: text_of(said, "avatar_url"),
   }
 }

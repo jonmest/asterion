@@ -1,0 +1,67 @@
+/// Reads TOML, line by line.
+
+import std/encoding/error with DecodeError
+import std/encoding/inner/document with Window, Wrong, all_of, fail, fitting, reading
+import std/encoding/inner/units with Source, end
+import std/encoding/toml/lines with line_end, name, space
+import std/encoding/toml/tables with Tables, no_tables, places_of, value_of, with_header, with_value
+import std/encoding/toml/values with entry, place, value
+import std/encoding/value as shared with Decode, Value
+
+/// The value of a text, which is an object.
+/// also: loads
+pub(pkg) fn parse(text: local String) -> Value does Fail[DecodeError] {
+  reading(window(text), fn(text) tables_of(text)?.value_of(0))?
+}
+
+/// Reads a value of the program. With `strict`, a name that the type does not have is a mistake too,
+/// as for a file that a person writes.
+/// also: from_toml, unmarshal
+pub(pkg) fn decode[T: Decode](
+  text: local String,
+  strict: Bool = false,
+) -> T does Fail[DecodeError] {
+  let window = window(text)
+  let tables = reading(window, fn(text) tables_of(text)?)?
+  fitting(
+    window,
+    tables.value_of(0),
+    strict,
+    fn() tables.places_of(0, fn(at) place(window.text, at)?.0)?,
+  )?
+}
+
+/// The text with one kind of line end, as TOML allows.
+fn window(text: local String) -> Window {
+  all_of(text.replace("\r\n", "\n"))
+}
+
+fn tables_of(text: Source) -> Tables does Fail[Wrong] {
+  let mut tables = no_tables
+  let mut current: usize = 0
+  let mut at = space(text, 0)?
+
+  while text.unit(at) != end {
+    if text.unit(at) == 91 {
+      let is_array = text.unit(at + 1) == 91
+      let name = name(text, if is_array { at + 2 } else { at + 1 })?
+      let close = if is_array { "]]" } else { "]" }
+      if !text.stands_at(name.end, close) {
+        fail(name.end, "expected `${close}` after the name")
+      }
+      let added = tables.with_header(name.parts, at, is_array)?
+      tables = added.all
+      current = added.table
+      at = line_end(text, name.end + close.byte_len())?
+    } else {
+      let entry = entry(text, at)?
+      let read = value(text, entry.value, tables.depth(current) + entry.name.len())?
+      tables = tables.with_value(current, entry.name, at, entry.value, read.value)?
+      at = line_end(text, read.end)?
+    }
+
+    at = space(text, at)?
+  }
+
+  tables
+}

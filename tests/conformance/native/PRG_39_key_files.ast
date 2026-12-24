@@ -2,8 +2,8 @@
 //! them of the text `tea for two`.
 
 import std/crypto with Hash, KeyError
-import std/crypto/encoding with from_hex
 import std/crypto/keys with PrivateKey, PublicKey, Scheme
+import std/encoding/hex
 import std/random with Random
 import std/testing with assert_panics
 
@@ -20,7 +20,7 @@ fn works(
   let public = PublicKey.from_pem(public).expect("a public key cannot be read")
   let own = private.sign(message(), scheme:)
 
-  let is_right = made.and_then(fn(made) from_hex(made)).map(fn(made) {
+  let is_right = made.and_then(fn(made) hex.decode(made)).map(fn(made) {
     public.verify(message(), made, scheme:)
   })
 

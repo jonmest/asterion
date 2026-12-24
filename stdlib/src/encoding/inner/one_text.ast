@@ -1,0 +1,52 @@
+/// One text as a value of a shape, for what has no types of its own: a field of CSV, or a variable
+/// of the environment.
+
+import std/encoding/inner/units with Source
+import std/encoding/number with written
+import std/encoding/shape with Shape
+import std/encoding/value with Value
+
+/// The value that a text stands for, or what was expected. That does not say what the text is,
+/// because it can be a secret. An empty text is `Null` for a type that has it. `composed` reads a
+/// value that has others inside, such as a list.
+pub(pkg) fn from_text(
+  text: String,
+  shape: Shape,
+  composed: fn(String) -> Result[Value, String],
+) -> Result[Value, String] {
+  match shape {
+    Nullable(_) if text.is_empty() => Ok(Null)
+    Nullable(inside) => from_text(text, inside(), composed)
+    AnyText | FormedText | Binary => Ok(Text(text))
+    Variants(variants, _) if variants().all(fn(variant) variant.1.is_empty()) => Ok(Text(text))
+
+    Flag => match text {
+      "true" | "True" | "TRUE" | "1" => Ok(Boolean(true))
+      "false" | "False" | "FALSE" | "0" => Ok(Boolean(false))
+      _ => Err("expected `true` or `false`")
+    }
+
+    Numeric => match written(without_zeros(text)) {
+      Some(number) => Ok(Number(number))
+      None if text == "NaN" || text == "Infinity" || text == "-Infinity" => Ok(Text(text))
+      None => Err("expected a number")
+    }
+
+    Elements(_) | Distinct(_) | Together(_) | Entries(_) | Fields(_) | Variants(_, _) | AnyValue =>
+      composed(text)
+  }
+}
+
+/// The number without a `+` and without zeros in front, as people and spreadsheets write `007`.
+fn without_zeros(text: String) -> String {
+  let (sign, digits) = match text.strip_prefix("-") {
+    Some(digits) => ("-", digits)
+    None => ("", text.strip_prefix("+").unwrap_or(text))
+  }
+  let digits = Source.new(digits)
+  let mut at: usize = 0
+  while digits.unit(at) == 48 && digits.unit(at + 1) >= 48 && digits.unit(at + 1) <= 57 {
+    at += 1
+  }
+  "${sign}${digits.after(at)}"
+}

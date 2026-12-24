@@ -5,7 +5,7 @@ import std/async with Async
 import std/time with Clock, Duration, Time
 import std/core/decimal with Decimal
 import std/env with Env, EnvError
-import std/json with Json
+import std/encoding with Value
 import std/database with Database, DatabaseError, FromRow, Migration, Query, sql
 import std/postgres with Postgres
 import std/uuid with Uuid
@@ -23,7 +23,7 @@ type Everything = {
   price: Decimal,
   at: Time,
   id: Uuid,
-  data: Json,
+  data: Value,
   raw: Array[u8],
   raws: Array[Array[u8]],
   tags: Array[String],
@@ -90,7 +90,7 @@ fn values() -> Unit does Database, Console, Fail[DatabaseError] {
       Ok(id) => id
       Err(error) => panic("${error}")
     },
-    data: Json.Object([("a", Json.List([Json.Null, Json.Text("b")]))]),
+    data: Value.Object([("a", Value.List([Value.Null, Value.Text("b")]))]),
     raw: [0, 92, 255],
     raws: [[], [92, 34]],
     tags: ["a,b", "c\"d\\", "NULL", ""],

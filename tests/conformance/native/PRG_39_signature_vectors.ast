@@ -1,8 +1,8 @@
 //! Signatures, with rows of Project Wycheproof: a public key as DER, and for it the scheme, the
 //! message, the signature, and whether it is right.
 
-import std/crypto/encoding with from_hex
 import std/crypto/keys with PublicKey, Scheme
+import std/encoding/hex
 
 test "signatures are right where Project Wycheproof says so" {
   let mut key: Option[PublicKey] = None
@@ -39,7 +39,7 @@ fn bytes(field: String) -> Array[u8] {
   if field == "-" {
     []
   } else {
-    from_hex(field).expect("a field is not hexadecimal: ${field}")
+    hex.decode(field).expect("a field is not hexadecimal: ${field}")
   }
 }
 

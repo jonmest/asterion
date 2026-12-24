@@ -11,8 +11,8 @@
 /// The session keeps the log of its changes, which `changes` gives as lines.
 
 import std/async
+import std/encoding with Decode, Encode, Value
 import std/http with Http, HttpError, Request, Response
-import std/json with Decode, Encode, Json
 import std/page/components
 import std/page/data with Listen
 import std/page/find with Spot, Use
@@ -460,7 +460,7 @@ pub fn hear[C: Encode](
   changes: Listen[Versioned[C]],
   heard: Heard[Versioned[C]],
 ) -> Visit does Http {
-  let erased: Heard[Versioned[Json]] = match heard {
+  let erased: Heard[Versioned[Value]] = match heard {
     Opened => Opened
     Next(change) => Next(Versioned { version: change.version, value: change.value.encode() })
     Ended => Ended
@@ -542,7 +542,7 @@ fn short_place(known: Array[String], place: String) -> String {
 
 /// The value of the state at `place`, or `None` while it has its first value.
 pub fn state_at[T: Decode](visit: Visit, place: String) -> Option[T] {
-  visit.current.cells.get(place).map(fn(json: Json) components.decoded(json, place))
+  visit.current.cells.get(place).map(fn(json: Value) components.decoded(json, place))
 }
 
 /// The value of the state of type `T` in the part `part`, such as `/` for the page or `/3` for the

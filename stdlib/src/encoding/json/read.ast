@@ -1,0 +1,253 @@
+/// Reads JSON, going through the text once.
+
+import std/encoding/error with DecodeError
+import std/encoding/inner/document with Wrong, all_of, deepest, fail, fitting, reading, utf_8
+import std/encoding/inner/escapes with escape
+import std/encoding/inner/names with no_names
+import std/encoding/inner/places as spots with Inside, Place, single
+import std/encoding/inner/units with Source, end
+import std/encoding/number with scan
+import std/encoding/value with Decode, Value
+
+/// The value of a text, for JSON whose form is not known.
+/// also: loads
+pub(pkg) fn parse(text: local String) -> Value does Fail[DecodeError] {
+  reading(all_of(text), whole)?
+}
+
+/// Reads a value of the program. With `strict`, a name that the type does not have is a mistake too.
+/// also: deserialize, unmarshal, from_text, from_json
+pub(pkg) fn decode[T: Decode](
+  text: local String,
+  strict: Bool = false,
+) -> T does Fail[DecodeError] {
+  let window = all_of(text)
+  let value = reading(window, whole)?
+  fitting(window, value, strict, fn() places(window.text, 0)?)?
+}
+
+/// Reads a value from the bytes of a text in UTF-8, such as the body of a request.
+/// also: from_bytes
+pub(pkg) fn decode_bytes[T: Decode](
+  bytes: Array[u8],
+  strict: Bool = false,
+) -> T does Fail[DecodeError] {
+  decode(utf_8(bytes)?, strict: strict)?
+}
+
+/// The one value of a text, with space around it.
+fn whole(text: Source) -> Value does Fail[Wrong] {
+  let found = read_value(text, space(text, 0), 0)?
+  let after = space(text, found.end)
+  if after < text.units() {
+    fail(after, "there is more text after the value")
+  }
+  found.value
+}
+
+/// A value that was read, and the position after it.
+pub(pkg) type Read = { value: Value, end: usize }
+
+/// The first position from `at` on that is no space.
+pub(pkg) fn space(text: local Source, at: usize) -> usize {
+  let mut at = at
+  let mut code = text.unit(at)
+  while code == 32 || code == 10 || code == 13 || code == 9 {
+    at += 1
+    code = text.unit(at)
+  }
+  at
+}
+
+/// Reads the value that begins at `at`.
+pub(pkg) fn read_value(text: local Source, at: usize, depth: usize) -> Read does Fail[Wrong] {
+  match text.unit(at) {
+    // `"`
+    34 => {
+      let read = string(text, at + 1)?
+      Read { value: Text(read.text), end: read.end }
+    }
+
+    // `{`
+    123 => object(text, at, depth)?
+
+    // `[`
+    91 => list(text, at, depth)?
+
+    // `t`
+    116 => word(text, at, "true", Boolean(true))?
+
+    // `f`
+    102 => word(text, at, "false", Boolean(false))?
+
+    // `n`
+    110 => word(text, at, "null", Null)?
+    code if code == end => fail(at, "the text ends where a value has to be")
+
+    code if code == 45 || code >= 48 && code <= 57 => match scan(text, at) {
+      Found { number, end } => Read { value: Number(number), end }
+      Malformed { at, problem } => fail(at, problem)
+    }
+
+    _ => fail(at, "this is not a value")
+  }
+}
+
+fn word(text: local Source, at: usize, word: local String, value: Value) -> Read does Fail[Wrong] {
+  if !text.stands_at(at, word) {
+    fail(at, "this is not a value. Did you mean `${word}`?")
+  }
+  Read { value, end: at + word.byte_len() }
+}
+
+/// A string that was read, and the position after it.
+type Characters = { text: String, end: usize }
+
+/// Reads the string whose first character after the `"` is at `at`. Most have no escapes, and are
+/// taken whole.
+fn string(text: local Source, at: usize) -> Characters does Fail[Wrong] {
+  let mut stop = text.until(at, "\"\\")
+  if text.unit(stop) == 34 {
+    return Characters { text: text.part(at, stop), end: stop + 1 }
+  }
+
+  let mut parts = [text.part(at, stop)]
+  while text.unit(stop) != 34 {
+    let from = match text.unit(stop) {
+      92 => {
+        let found = escape(text, stop, "\"\\/bfnrt")?
+        parts = parts.push(found.text)
+        found.end
+      }
+      code if code == end => fail(stop, "the text ends inside of a string")
+      _ => fail(
+        stop,
+        "a string cannot contain this character: write it as `\\u00XX`",
+      )
+    }
+
+    stop = text.until(from, "\"\\")
+    parts = parts.push(text.part(from, stop))
+  }
+
+  Characters { text: parts.join(""), end: stop + 1 }
+}
+
+fn check_depth(at: usize, depth: usize) -> Unit does Fail[Wrong] {
+  if depth >= deepest {
+    fail(at, "lists and objects are more than ${deepest} deep")
+  }
+}
+
+fn list(text: local Source, at: usize, depth: usize) -> Read does Fail[Wrong] {
+  check_depth(at, depth)?
+
+  let mut at = space(text, at + 1)
+  let mut items: Array[Value] = []
+
+  if text.unit(at) == 93 {
+    return Read { value: List(items), end: at + 1 }
+  }
+
+  while true {
+    let item = read_value(text, at, depth + 1)?
+    items = items.push(item.value)
+    at = space(text, item.end)
+    match text.unit(at) {
+      44 => at = space(text, at + 1)
+      93 => break
+      _ => fail(at, "expected `,` or `]`")
+    }
+  }
+
+  Read { value: List(items), end: at + 1 }
+}
+
+fn object(text: local Source, at: usize, depth: usize) -> Read does Fail[Wrong] {
+  check_depth(at, depth)?
+
+  let mut at = space(text, at + 1)
+  let mut fields: Array[(String, Value)] = []
+  let mut names = no_names
+
+  if text.unit(at) == 125 {
+    return Read { value: Object(fields), end: at + 1 }
+  }
+
+  while true {
+    let name = name_at(text, at)?
+    if names.has(fields, name.text) {
+      fail(at, "the field `${name.text}` is there twice")
+    }
+
+    let colon = space(text, name.end)
+    if text.unit(colon) != 58 {
+      fail(colon, "expected `:` after the name of a field")
+    }
+
+    let field = read_value(text, space(text, colon + 1), depth + 1)?
+    fields = fields.push((name.text, field.value))
+    names = names.with_name(fields, name.text)
+
+    at = space(text, field.end)
+    match text.unit(at) {
+      44 => at = space(text, at + 1)
+      125 => break
+      _ => fail(at, "expected `,` or `}`")
+    }
+  }
+
+  Read { value: Object(fields), end: at + 1 }
+}
+
+/// Reads the name of a field, which begins with `"` at `at`.
+fn name_at(text: local Source, at: usize) -> Characters does Fail[Wrong] {
+  if text.unit(at) != 34 {
+    fail(at, "expected the name of a field in `\"`")
+  }
+  string(text, at + 1)?
+}
+
+/// Where the value from `at` on and everything inside of it begin. The text was read already.
+pub(pkg) fn places(text: local Source, at: usize) -> Place does Fail[Wrong] {
+  place(text, space(text, at))?.0
+}
+
+/// Where the value at `at` and everything inside of it begin, and the position after it.
+fn place(text: local Source, at: usize) -> (Place, usize) does Fail[Wrong] {
+  let is_object = text.unit(at) == 123
+  if !is_object && text.unit(at) != 91 {
+    return (single(at), read_value(text, at, 0)?.end)
+  }
+
+  let close: u32 = if is_object { 125 } else { 93 }
+  let mut next = space(text, at + 1)
+  let mut items: Array[Place] = []
+  let mut fields: Array[Inside] = []
+
+  while text.unit(next) != close {
+    let start = next
+    let after = if is_object {
+      let name = name_at(text, next)?
+      let (value, after) = place(text, space(text, space(text, name.end) + 1))?
+      fields = fields.push(Inside { name: name.text, name_at: start, value })
+      after
+    } else {
+      let (value, after) = place(text, next)?
+      items = items.push(value)
+      after
+    }
+
+    next = space(text, after)
+    if text.unit(next) == 44 { next = space(text, next + 1) }
+  }
+
+  (
+    if is_object {
+      Place { at, inside: fields }
+    } else {
+      spots.list(at, items)
+    },
+    next + 1,
+  )
+}

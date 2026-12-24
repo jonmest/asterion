@@ -43,7 +43,7 @@ One `i64` of microseconds is what the databases have that programs store times i
 `a..b` takes two dates (`[TYP-100]`). A function `days_until` would have given a list, and then someone wants it backwards, or each second one, which ranges have already. The trait of ranges stays inside of the library, so no other type gets one.
 
 ## The JSON of times
-`std/json` needed `std/time` for the JSON of a moment, so every program with JSON read all of `std/time`. Now `std/time/json` has it, and a program gets this module if it has both (`BETWEEN` in `asterion-spec`). Nobody can miss it: who has a `Time` has `std/time`, and who writes JSON has `std/json`. A program without tasks does not read `std/async` any more either.
+The module of JSON needed `std/time` for the JSON of a moment, so every program with JSON read all of `std/time`. Now `std/encoding/times` says how these types are written in every format (decision 0081), and a program gets this module if it has both `std/encoding` and `std/time` (`BETWEEN` in `asterion-spec`). Nobody can miss it: who has a `Time` has `std/time`, and who writes JSON has `std/encoding`. A program without tasks does not read `std/async` any more either.
 
 | `asterion check` of a program with | Before | Now |
 |---|---|---|

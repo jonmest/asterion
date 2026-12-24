@@ -1,0 +1,30 @@
+/// YAML 1.2, for files that people write and for those of other programs, such as Kubernetes and CI.
+///
+/// ```ml
+/// import std/encoding/yaml
+///
+/// type Config = { name: String, port: u16, hosts: Array[String] } deriving (Debug, Codec)
+///
+/// fn main() {
+///   let config: Config = yaml.decode("""
+///     name: shop   # a comment
+///     port: 8080
+///     hosts: [a.example.com, b.example.com]
+///     """)?
+///   print_line(yaml.encode(config))
+/// }
+/// ```
+///
+/// It has all of the syntax of the specification: lists and maps by indent and in brackets, texts
+/// over several lines, anchors, several documents, and the tags `!!str`, `!!int`, and the others of
+/// the core schema. The merge key `<<` is that of YAML 1.1. `no` and `on` are texts, as YAML 1.2 says.
+///
+/// A name that is there twice, a list or a map as a name, and a tag of another program are mistakes.
+/// A text from outside is safe to read: it is at most 128 lists and maps deep, anchors stand for at
+/// most 10000 values, and the time is in proportion to the text.
+
+/// Reading
+pub import std/encoding/yaml/read with parse, parse_all, decode
+
+/// Writing
+pub import std/encoding/yaml/write with encode

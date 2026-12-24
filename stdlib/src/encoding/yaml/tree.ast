@@ -1,0 +1,81 @@
+/// What the reader of YAML makes of a text before it knows what anchors, tags, and plain scalars
+/// mean: the syntax of YAML 1.2.2, chapters 6 to 9.
+
+import std/encoding/inner/units with Source
+import std/map with Map
+
+/// A node, with where it begins in the text.
+pub(pkg) type Node = {
+  at: usize,
+  /// The name after `&`.
+  anchor: Option[String],
+  tag: Option[Tag],
+  content: Content,
+}
+
+/// The tags that every reader has: those of the core schema, a few of YAML 1.1, and `!`, which says
+/// that a scalar is a text. Every other tag names a type of another program.
+pub(pkg) type Tag =
+  | NoType
+  | Str
+  | Int
+  | Float
+  | Bool
+  | Null
+  | Binary
+  | Seq
+  | Omap
+  | Pairs
+  | Map
+  | Set
+  deriving (Eq, Debug)
+
+pub(pkg) type Content =
+  /// Nothing is written, as after `port:`.
+  | Empty
+
+  /// A scalar without quotes, whose text says whether it is a number, `null`, or something else.
+  | Plain(String)
+
+  /// A scalar in quotes or a block text, which is always a text.
+  | Quoted(String)
+  | Items(Array[Node])
+  | Pairs(Array[Pair])
+
+  /// The value of the anchor with this name.
+  | Alias(String)
+
+pub(pkg) type Pair = { name: Node, value: Node }
+
+/// Where the reader is: a position, and where its line begins. The indent of what begins at a
+/// position is the way between the two, because only spaces can be an indent.
+pub(pkg) type Spot = { at: usize, line: usize }
+
+pub(pkg) fn column(spot: Spot) -> usize { spot.at - spot.line }
+
+/// The same line, further on.
+pub(pkg) fn at(spot: Spot, at: usize) -> Spot { { spot with at: at } }
+
+/// A node that was read, and what comes after it.
+pub(pkg) type Parsed = { node: Node, after: Spot }
+
+/// What the whole document has: the text, and what its directives say.
+pub(pkg) type Document = {
+  text: Source,
+  /// The short forms of tags and what stands for them, from `%TAG`.
+  handles: Map[String, String],
+}
+
+/// The anchor and the tag that stand before a node.
+pub(pkg) type Properties = { anchor: Option[String], tag: Option[Tag] }
+
+pub(pkg) let no_properties: Properties = Properties { anchor: None, tag: None }
+
+pub(pkg) fn node(at: usize, properties: Properties, content: Content) -> Node {
+  let { anchor, tag } = properties
+  Node { at, anchor, tag, content }
+}
+
+pub(pkg) fn empty(spot: Spot, properties: Properties) -> Parsed {
+  Parsed { node: node(spot.at, properties, Empty), after: spot }
+}

@@ -1,6 +1,6 @@
 /// The requests of a service in logs, numbers, and traces.
 
-import std/crypto/encoding with hex
+import std/encoding/hex
 import std/http with Refusal, Request, Response
 import std/net/http/observed/names with ends
 import std/observe/log with Field, Log
@@ -26,7 +26,7 @@ pub(pkg) fn logged[X: Display, E](
   body: fn() -> Response does (Fail[Refusal], Fail[X], Log, E),
 ) -> Response does Log, Clock, Random, Fail[X], E {
   let start = Clock.elapsed()
-  let id = remote.request_id(request).unwrap_or_else(fn() hex(Random.bytes(8)))
+  let id = remote.request_id(request).unwrap_or_else(fn() hex.encode(Random.bytes(8)))
   with log.fields([Field.new("request_id", id)])
 
   let mut ending: Option[Ending] = None

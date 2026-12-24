@@ -216,15 +216,11 @@ fn a_file_uses_what_another_changed_file_of_the_library_has() {
     let added = format!("{}\npub fn added() -> i32 {{ 1 }}\n", text("std/paths"));
     let user = format!(
         "{}\nfn uses_added() -> String {{ paths.added() }}\n",
-        with(
-            "std/csv/table",
-            "import std/files",
-            "import std/paths\nimport std/files"
-        )
+        with("std/observe/log", "import std/", "import std/paths\nimport std/")
     );
     let messages = [
         open(WORK, "paths.ast", &added),
-        open(WORK, "csv/table.ast", &user),
+        open(WORK, "log.ast", &user),
     ];
     let found = new_ones(&session(&mut Shelf::default(), &messages));
     assert!(
@@ -346,7 +342,7 @@ fn the_folder_of_another_version_is_read_as_what_it_is() {
         other: vec![
             ("std/paths", Some(older.clone())),
             ("std/files", Some(user.clone())),
-            ("std/yaml", None),
+            ("std/encoding/yaml", None),
         ],
         ..Shelf::default()
     };

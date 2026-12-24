@@ -294,12 +294,12 @@ fn a_private_name_becomes_one_of_the_package() {
 // [PKG-24], [ARC-21]
 #[test]
 fn what_is_not_used_is_removed_or_says_so() {
-    let imports = "import std/json\nimport std/list\nimport std/time with ^Clock, Time\n\n\
+    let imports = "import std/encoding\nimport std/list\nimport std/time with ^Clock, Time\n\n\
                    pub fn at(time: Time) -> Time { time }\n\npub fn none() -> usize { list.len([1].to_list()) }\n";
     let one = chosen(&World::file(imports), "Remove `Clock` from the imports");
     assert!(
         one.module("shop", "main")
-            .starts_with("import std/json\nimport std/list\nimport std/time with Time\n")
+            .starts_with("import std/encoding\nimport std/list\nimport std/time with Time\n")
     );
     let all = fixed(imports, "Remove all unused imports");
     assert!(
@@ -434,6 +434,6 @@ fn an_import_has_a_short_name_in_the_menu() {
     let module = World::file("pub fn f() -> Unit { let _ = ^json.parse(\"1\") }\n");
     assert_eq!(
         titles(&module),
-        ["Import `std/json`", "Import `std/proto/json`"]
+        ["Import `std/encoding/json`", "Import `std/proto/json`"]
     );
 }

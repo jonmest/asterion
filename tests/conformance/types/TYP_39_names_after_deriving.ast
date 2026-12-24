@@ -1,4 +1,5 @@
-import std/json
+import std/encoding with DecodeError
+import std/encoding/json
 
 type Item = { name: String, count: i32 } deriving (Eq, Debug, Codec)
 
@@ -29,18 +30,18 @@ fn ordered(range: Range) -> Range does Fail[String] {
 
 test "`Encode`, `Decode`, and `Codec` need no import after `deriving`" {
   let item = Item { name: "a", count: 2 }
-  assert(json.decode_text(json.encode_text(item))? == item)
-  assert(json.decode_text(json.encode_text(Paid(2)))? == Paid(2))
-  assert(json.encode_text(Email("a@b")) == "\"a@b\"")
-  assert(json.decode_text("\"a@b\"")? == Email("a@b"))
-  assert(json.decode_text("{\"low\":1,\"high\":2}")? == Range { low: 1, high: 2 })
+  assert(json.decode(json.encode(item))? == item)
+  assert(json.decode(json.encode(Paid(2)))? == Paid(2))
+  assert(json.encode(Email("a@b")) == "\"a@b\"")
+  assert(json.decode("\"a@b\"")? == Email("a@b"))
+  assert(json.decode("{\"low\":1,\"high\":2}")? == Range { low: 1, high: 2 })
 }
 
 test "`Codec` gives its function to `Decode`" {
-  let wrong: Result[Email, json.DecodeError] = json.decode_text("\"ab\"")
+  let wrong: Result[Email, DecodeError] = json.decode("\"ab\"")
   let problem = match wrong {
     Ok(_) => ""
-    Err(error) => error.problem
+    Err(error) => error.mistakes[0].problem
   }
   assert(problem == "an address needs an `@`")
 }

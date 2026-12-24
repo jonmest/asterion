@@ -2,11 +2,11 @@
 /// makes them itself, and answers those who use them.
 
 import std/crypto with hmac, is_same
-import std/crypto/encoding with base64_url, from_base64_url
+import std/encoding/base64
+import std/encoding/json
 import std/http with Header, Request, Response, Route
 import std/http/route
 import std/http/url
-import std/json
 import std/objects with Link, ObjectError, Objects, Purpose
 import std/time with Clock, Duration, Time
 
@@ -25,7 +25,7 @@ pub fn at(address: String, secret: Array[u8]) -> Links {
 /// Makes a link that `answer` takes until `lasting` is over.
 pub fn make(links: Links, purpose: Purpose, lasting: Duration) -> Link does Clock {
   let promise = Promise { purpose, until: Clock.now().plus(lasting) }
-  let text = base64_url(json.encode_text(promise).to_bytes())
+  let text = base64.encode_url(json.encode(promise).to_bytes())
   let url = "${links.address}?link=${text}.${seal(links, text)}"
 
   match purpose {
@@ -42,7 +42,7 @@ pub fn make(links: Links, purpose: Purpose, lasting: Duration) -> Link does Cloc
 }
 
 fn seal(links: Links, text: String) -> String {
-  base64_url(hmac(Sha256, links.secret, text.to_bytes()))
+  base64.encode_url(hmac(Sha256, links.secret, text.to_bytes()))
 }
 
 /// The routes for the address of the links. An object that somebody writes has at most `most` bytes.
@@ -137,7 +137,7 @@ fn purpose_of(links: Links, request: Request) -> Option[Purpose] does Clock {
   if !is_same(seal(links, text).to_bytes(), sealed.to_bytes()) {
     return None
   }
-  let written = from_base64_url(text).and_then(fn(bytes) String.from_bytes(bytes)).unwrap_or("")
-  let promise: Option[Promise] = json.decode_text(written).ok()
+  let written = base64.decode(text).and_then(fn(bytes) String.from_bytes(bytes)).unwrap_or("")
+  let promise: Option[Promise] = json.decode(written).ok()
   promise.filter(fn(promise) Clock.now() < promise.until).map(fn(promise) promise.purpose)
 }

@@ -2,7 +2,7 @@
 
 import std/core/stream with Stream
 import std/crypto with Key, KeyError
-import std/crypto/encoding with from_hex
+import std/encoding/hex
 import std/random with Random
 
 /// Hears that the source of a stream is closed.
@@ -91,7 +91,7 @@ test "empty parts say nothing about the end" {
 
 /// Made with `tink-go` 2.4.0 of the key 1, 1, .. and what is bound, and opened here.
 test "a stream is that of Tink" {
-  let made = from_hex("2851b7619ef3bc9e832aaf8625975b9ff7f88bac486cecd420f155c1b88dfe67060e2a7bafd1a09b7dd1baf60af95bdf8c706cfe57ddb3dde1996e74b1ef7ec7")
+  let made = hex.decode("2851b7619ef3bc9e832aaf8625975b9ff7f88bac486cecd420f155c1b88dfe67060e2a7bafd1a09b7dd1baf60af95bdf8c706cfe57ddb3dde1996e74b1ef7ec7")
     .expect("hexadecimal digits")
   assert(opened(made, bound: "backup 7") == Ok("a letter".to_bytes()))
   assert(opened(made, bound: "backup 8") == Err(WrongKey))

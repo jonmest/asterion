@@ -67,10 +67,10 @@ fn refused(path: String, body: String) -> Response {
 test "a body that is not a JSON object is refused before the service" {
   assert(
     text(refused("small", "{"))
-      == "{\"problem\":\"character 2: expected the name of a field in `\\\"`\"}",
+      == "{\"problem\":\"line 1, column 2: expected the name of a field in `\\\"`\"}",
   )
   assert(text(refused("small", "[1]")) == "{\"problem\":\"the arguments are not a JSON object\"}")
-  assert(text(refused("small", "{}")) == "{\"problem\":\"the field `n` is missing\"}")
+  assert(text(refused("small", "{}")) == "{\"problem\":\"n: the field is missing\"}")
 }
 
 test "a parameter of the wrong type, or a bad Char, is refused" {
@@ -91,12 +91,12 @@ test "a parameter of the wrong type, or a bad Char, is refused" {
 
   assert(
     text(refused("letter", "{\"ch\":\"ab\"}"))
-      == "{\"problem\":\"ch: expected a string with one character, found a string\"}",
+      == "{\"problem\":\"ch: expected a string with one character, found one with 2\"}",
   )
 
   assert(
     text(refused("title", "{\"text\":\"\\ud800\"}"))
-      == "{\"problem\":\"character 11: half of a character, without its other half\"}",
+      == "{\"problem\":\"line 1, column 10: half of a character, without its other half\"}",
   )
 }
 
@@ -106,17 +106,16 @@ test "a number that does not fit its type is refused" {
   )
   assert(
     text(refused("whole", "{\"n\":1.5}"))
-      == "{\"problem\":\"n: expected a whole number, found a number\"}",
+      == "{\"problem\":\"n: expected a whole number, found one with a fraction\"}",
   )
-  let huge =
-    "{\"problem\":\"n: the number is larger than 2^53 - 1, so it has to be a string of digits\"}"
-  assert(text(refused("big", "{\"n\":9007199254740992}")) == huge)
+  let huge = "{\"problem\":\"n: the number does not fit `i64`\"}"
+  assert(text(refused("big", "{\"n\":9223372036854775808}")) == huge)
 }
 
 test "a record or variant parameter that does not fit is refused" {
   assert(
     text(refused("item", "{\"item\":{\"name\":\"a\"}}"))
-      == "{\"problem\":\"item: the field `count` is missing\"}",
+      == "{\"problem\":\"item.count: the field is missing\"}",
   )
 
   assert(
@@ -158,8 +157,9 @@ test "deep nesting and duplicate keys are refused before the service" {
   let deep = "${"[".repeat(1000)}${"]".repeat(1000)}"
   let nested = refused("list", "{\"values\":${deep}}")
   assert(
-    text(nested) == "{\"problem\":\"character 138: lists and objects are more than 128 deep\"}",
+    text(nested)
+      == "{\"problem\":\"line 1, column 138: lists and objects are more than 128 deep\"}",
   )
   let repeated = refused("whole", "{\"n\":1,\"n\":2}")
-  assert(text(repeated) == "{\"problem\":\"character 8: the field `n` is there twice\"}")
+  assert(text(repeated) == "{\"problem\":\"line 1, column 8: the field `n` is there twice\"}")
 }

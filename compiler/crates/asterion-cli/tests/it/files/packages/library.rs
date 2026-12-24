@@ -65,11 +65,14 @@ fn a_mistake_in_the_standard_library_is_found_where_it_is() {
 fn two_files_of_the_library_that_are_the_same_module_are_a_mistake() {
     let folder = folder::empty("library_twice").join("src");
     copy(&library(), &folder);
-    folder::write(&folder.join("yaml.ast"), "pub fn one() -> i32 { 1 }\n");
+    folder::write(
+        &folder.join("encoding/yaml.ast"),
+        "pub fn one() -> i32 { 1 }\n",
+    );
     let checked = commands::asterion(&["check"], &folder);
     assert_eq!(checked.code, Some(1));
     let errors = checked.errors.replace(folder.to_str().unwrap(), "src");
-    let message = "`src/yaml/lib.ast` and `src/yaml.ast` are both the module `std/yaml`";
+    let message = "`src/encoding/yaml/lib.ast` and `src/encoding/yaml.ast` are both the module `std/encoding/yaml`";
     assert!(errors.contains(message), "{errors}");
 }
 

@@ -1,10 +1,11 @@
 //! Sets of public keys as JSON: the examples of RFC 7517 and RFC 8037, keys that are for something
 //! else, and keys that are written and read again.
 
-import std/crypto/encoding with base64_url
 import std/crypto/jwt with Claims, TokenError, TokenKey
 import std/crypto/keys with PrivateKey, PublicKey
-import std/json
+import std/encoding with Value
+import std/encoding/base64
+import std/encoding/json
 import std/random with Random
 import std/time with Duration, Time
 
@@ -14,12 +15,12 @@ fn read(text: String) -> Array[TokenKey] {
 
 /// The algorithm and the name of each key, as they are written again.
 fn names(keys: Array[TokenKey]) -> Array[String] {
-  let written = TokenKey.to_json(keys)
-    .field("keys")
-    .and_then(json.as_list)
-    .unwrap_or([])
+  let written: Array[Value] = TokenKey.to_json(keys).read(["keys"]).unwrap_or([])
   written.map(fn(key) {
-    let text = fn(name: String) key.field(name).and_then(json.as_text)
+    let text = fn(name: String) match key.at([name]) {
+      Some(Text(text)) => Some(text)
+      _ => None
+    }
     (text("alg").unwrap_or("none"), text("kid")).debug()
   })
 }
@@ -159,7 +160,7 @@ test "a key that is written and read checks what its other half signs, for its o
     for private in [PrivateKey.new(Ed25519), PrivateKey.new(P256), PrivateKey.new(P384)] {
       let signer = TokenKey.signing(private, "https://a.test", id: Some("one"))
       let set = TokenKey.to_json([signer])
-      assert(names([signer]).len() == 1 && !set.to_text().contains("\"d\""))
+      assert(names([signer]).len() == 1 && !json.encode(set).contains("\"d\""))
 
       let check = fn(issuer: String) -> Result[Claims, TokenError] {
         time.clock_at(Time.from_unix_millis(1000)) {
@@ -176,16 +177,16 @@ test "a key that is written and read checks what its other half signs, for its o
 
 test "a secret that both sides have is not published" {
   let key = TokenKey.shared("a secret with thirty-two letters".to_bytes(), "https://a.test")?
-  assert(TokenKey.to_json([key]).to_text() == "{\"keys\":[]}")
+  assert(json.encode(TokenKey.to_json([key])) == "{\"keys\":[]}")
 }
 
 test "an RSA key keeps its numbers, and an algorithm of its own" {
   let modulus = [200].concat("7".repeat(255).to_bytes())
   let key = PublicKey.from_rsa(modulus, [1, 0, 1]).expect("a key")
   let set = TokenKey.to_json([TokenKey.checking(key, "https://a.test")])
-  assert(set.to_text().contains("\"n\":\"${base64_url(modulus)}\",\"e\":\"AQAB\""))
+  assert(json.encode(set).contains("\"n\":\"${base64.encode_url(modulus)}\",\"e\":\"AQAB\""))
 
-  let text = set.to_text().replace("RS256", "PS384")
+  let text = json.encode(set).replace("RS256", "PS384")
   assert(names(read(text)) == ["(\"PS384\", None)"])
   assert(names(read(text.replace("PS384", "RS1"))) == [])
 }

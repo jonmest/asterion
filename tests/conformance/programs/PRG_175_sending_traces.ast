@@ -1,8 +1,9 @@
 //! Sending spans to a collector of OpenTelemetry, which the tests play.
 
 import std/async with Async
+import std/encoding with Value
+import std/encoding/json
 import std/http with Header, Http, HttpError, Request
-import std/json with Json
 import std/net/http/observed
 import std/observe/log with Field, Log, LogEntry
 import std/observe/trace with Trace
@@ -45,7 +46,7 @@ fn sent(
   answer: fn(Request) -> Result[u16, HttpError] does (Async, Clock, Random, Log),
   part: f64 = 1.0,
   body: fn() -> Unit does (Trace, Async, Http, Clock, Random, Log),
-) -> (Array[Json], Array[LogEntry]) {
+) -> (Array[Value], Array[LogEntry]) {
   let mut asked: Array[Request] = []
   let ((), entries) = simulated {
     log.collected {
@@ -75,14 +76,17 @@ fn sent(
 }
 
 /// The names of the spans in a body.
-fn names(body: Json) -> Array[String] {
-  let inside = fn(value: Json, name: String) {
-    value.field(name).and_then(json.as_list).unwrap_or([])
+fn names(body: Value) -> Array[String] {
+  let inside = fn(value: Value, name: String) -> Array[Value] {
+    value.read([name]).unwrap_or([])
   }
   inside(body, "resourceSpans")
     .flat_map(fn(one) inside(one, "scopeSpans"))
     .flat_map(fn(one) inside(one, "spans"))
-    .filter_map(fn(span) span.field("name").and_then(json.as_text))
+    .filter_map(fn(span) match span.at(["name"]) {
+      Some(Text(name)) => Some(name)
+      _ => None
+    })
 }
 
 test "spans are sent as OTLP in JSON" {
@@ -118,7 +122,7 @@ test "spans are sent as OTLP in JSON" {
 
   let scope = "{\"scope\":{\"name\":\"asterion\"},\"spans\":[${span}]}"
   let right = "{\"resourceSpans\":[{\"resource\":${resource},\"scopeSpans\":[${scope}]}]}"
-  assert(bodies.map(fn(body) body.to_text()) == [right])
+  assert(bodies.map(fn(body) json.encode(body)) == [right])
   assert(entries == [])
 }
 
@@ -145,7 +149,7 @@ test "the caller decides whether its trace is kept, whatever part is kept here" 
     assert(answered("00").0 == [])
     let (bodies, _) = answered("01")
     assert(bodies.map(names) == [["GET"]])
-    let text = bodies[0].to_text()
+    let text = json.encode(bodies[0])
     assert(text.contains("\"parentSpanId\":\"00f067aa0ba902b7\""))
     assert(text.contains("\"traceState\":\"congo=1\""))
   }

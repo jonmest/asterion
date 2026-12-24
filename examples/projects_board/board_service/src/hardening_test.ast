@@ -3,7 +3,7 @@
 
 import std/async with Async
 import std/crypto with Key
-import std/crypto/encoding with hex
+import std/encoding/hex
 import std/http with Http, HttpError, HttpParts, Request, Response
 import std/random with Random
 import std/remote with Problem
@@ -111,7 +111,7 @@ test "a session is kept as a hash, not as the token of the cookie" {
 
 /// The digest that the store has of a token.
 fn hashed(token: String) -> String {
-  hex(crypto.digest(Sha256, token.to_bytes()))
+  hex.encode(crypto.digest(Sha256, token.to_bytes()))
 }
 
 fn enter_ada(
@@ -126,7 +126,7 @@ fn enter_ada(
 test "an old hash is made again at the next sign in" {
   board {
     let _ = account("", "Ada", "correct horse")?
-    let old = "pbkdf2-sha512:210000:000102030405060708090a0b0c0d0e0f:978a6aaf4515ab18961276c60c157ffe1cde55c07b660b059ebe59f926582188e15d6084082542fe828cd9658cc01cd018205f7b6c9bfb6d332b746bd6b90f8e"
+    let old = "$pbkdf2-sha512$i=210000,l=64$AAECAwQFBgcICQoLDA0ODw$l4pqr0UVqxiWEnbGDBV//hzeVcB7ZgsFnr5Z+SZYIYjhXWCECCVC/oKM2WWMwBzQGCBfe2yb+20zK3Rr1rkPjg"
     let hashes = fn() Store.now().value.accounts.map(fn(account) account.password)
     Store.change(fn(stored) {
       (store.with_new_hash(stored, "Ada", old), ())

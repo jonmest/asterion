@@ -1,8 +1,10 @@
 //! `Key` of `std/crypto`, where nothing is left to choose.
 
 import std/crypto with Key
-import std/crypto/encoding with base64, base64_url, from_hex, hex
-import std/json with DecodeError
+import std/encoding with Decode, DecodeError
+import std/encoding/base64
+import std/encoding/hex
+import std/encoding/json
 import std/observe/log with Field
 import std/random with Random
 
@@ -54,7 +56,7 @@ test "a changed or a shorter text does not open" {
 /// The sealed bytes are the version, the nonce, and what AES-256-GCM makes. The key, the nonce, the
 /// bound bytes, the text, and the result are those of a case of Project Wycheproof.
 test "a sealed text is AES-256-GCM as others have it" {
-  let bytes = fn(digits: String) from_hex(digits).expect("hexadecimal digits")
+  let bytes = fn(digits: String) hex.decode(digits).expect("hexadecimal digits")
   let secret = bytes("80ba3192c803ce965ea371d5ff073cf0f43b6a2ab576b208426e11409c09b9b0")
   let key = Key.from_bytes(secret).expect("a key")
   let nonce = bytes("4da5bf8dfd5852c1ea12379d")
@@ -98,25 +100,25 @@ fn why(text: String) -> String {
 test "a key is read in each form of base64, and another text says what is wrong" {
   let bytes = "~~~???~~~???~~~???~~~???~~~???~~".to_bytes()
   let written = [
-    base64(bytes),
-    base64_url(bytes),
-    "${base64_url(bytes)}=\n",
+    base64.encode(bytes),
+    base64.encode_url(bytes),
+    "${base64.encode_url(bytes)}=\n",
   ]
   assert(written[0] != written[1])
 
   for text in written {
     assert(Key.parse(text)?.to_bytes() == bytes)
-    let config: Config = json.decode_text("{\"key\":\"${text.trim()}\"}")?
+    let config: Config = json.decode("{\"key\":\"${text.trim()}\"}")?
     assert(config.key.to_bytes() == bytes)
   }
 
-  assert(why(base64(bytes.take(24))) == "this is 24 bytes, and a key has 32")
+  assert(why(base64.encode(bytes.take(24))) == "this is 24 bytes, and a key has 32")
   assert(why("AA==") == "this is 1 byte, and a key has 32")
   assert(why("") == "this is 0 bytes, and a key has 32")
   assert(why("not a key") == "this is not base64: a key is 32 bytes in base64")
   assert(why("${written[0]}=") == "this is not base64: a key is 32 bytes in base64")
 
-  let wrong: Result[Config, DecodeError] = json.decode_text("{\"key\":\"c2VjcmV0\"}")
+  let wrong: Result[Config, DecodeError] = json.decode("{\"key\":\"c2VjcmV0\"}")
   assert(
     wrong.map_err(fn(error) "${error}").err() == Some("key: this is 6 bytes, and a key has 32"),
   )
@@ -124,7 +126,7 @@ test "a key is read in each form of base64, and another text says what is wrong"
 
 test "each purpose has its own key, always the same one" {
   let key = Key.parse("AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8")?
-  let made = fn(purpose: String) hex(key.derive(purpose).to_bytes())
+  let made = fn(purpose: String) hex.encode(key.derive(purpose).to_bytes())
   assert(made("cookies") == made("cookies") && made("cookies") != made("mail"))
   assert(made("cookies") == "b42c8b2f94d7d6a37111908e9c2e504d8c24cfeb12f80aa1f936bdf99e4b6857")
 }

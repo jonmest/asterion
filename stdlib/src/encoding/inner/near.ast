@@ -1,0 +1,39 @@
+/// Finds the name that somebody meant who mistyped it.
+
+/// The name that is most like `name`, if one is like it at all. Both can come from outside, and
+/// comparing takes long, so only short names are compared, and the first thousand of them.
+pub(pkg) fn nearest(name: String, names: Array[String]) -> Option[String] {
+  let length = name.char_count()
+  if length < 2 || length > 40 { return None }
+
+  let most = (length + 2) / 3
+  let like = names.take(1000).filter_map(fn(other) {
+    let size = other.char_count()
+    if size > length + most || size + most < length { return None }
+    Some((distance(name, other), other))
+  })
+  let best = like.min_by(fn(left, right) Ord.compare(left.0, right.0))
+  best.filter(fn(best) best.0 <= most).map(fn(best) best.1)
+}
+
+/// The end of a message about a name that is not known: `. Did you mean `port`?`, or nothing.
+pub(pkg) fn hint(name: String, names: Array[String]) -> String {
+  nearest(name, names).map(fn(near) ". Did you mean `${near}`?").unwrap_or("")
+}
+
+/// How many characters have to be added, removed, or changed to make one text of the other.
+fn distance(left: String, right: String) -> usize {
+  let other = right.chars()
+  let mut row = [0].concat(other.enumerate().map(fn(numbered) numbered.0 + 1))
+
+  for (position, letter) in left.chars().enumerate() {
+    let mut next = [position + 1]
+    for (at, compared) in other.enumerate() {
+      let changed = if letter == compared { row[at] } else { row[at] + 1 }
+      next = next.push(changed.min(row[at + 1] + 1).min(next[at] + 1))
+    }
+    row = next
+  }
+
+  row[other.len()]
+}

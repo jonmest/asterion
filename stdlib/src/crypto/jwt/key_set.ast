@@ -1,9 +1,9 @@
 /// Sets of public keys as JSON (RFC 7517), as those who sign tokens publish them.
 
-import std/crypto/encoding with base64_url, from_base64_url
 import std/crypto/keys/kind with KeyKind, Scheme
 import std/crypto/keys/public with PublicKey
-import std/json with Json
+import std/encoding with Value
+import std/encoding/base64
 
 /// The most keys that `read` takes from a set.
 let most_keys: usize = 100
@@ -17,19 +17,19 @@ pub(pkg) type SetKey = {
 }
 
 /// The keys of a set that check signatures.
-pub(pkg) fn read(set: Json) -> Array[SetKey] {
-  let Some(List(keys)) = json.field(set, "keys") else { return [] }
+pub(pkg) fn read(set: Value) -> Array[SetKey] {
+  let Some(List(keys)) = Value.field(set, "keys") else { return [] }
   keys.take(most_keys).filter_map(read_one)
 }
 
-fn text(key: Json, name: String) -> Option[String] {
-  match json.field(key, name) {
+fn text(key: Value, name: String) -> Option[String] {
+  match Value.field(key, name) {
     Some(Text(text)) => Some(text)
     _ => None
   }
 }
 
-fn read_one(key: Json) -> Option[SetKey] {
+fn read_one(key: Value) -> Option[SetKey] {
   if !is_for_checking(key) { return None }
 
   let public = public_key(key).unwrap_or(None)
@@ -57,14 +57,14 @@ fn read_one(key: Json) -> Option[SetKey] {
 }
 
 /// Whether nothing in the key says that it is for something else than checking signatures.
-fn is_for_checking(key: Json) -> Bool {
-  let is_for_signatures = match json.field(key, "use") {
+fn is_for_checking(key: Value) -> Bool {
+  let is_for_signatures = match Value.field(key, "use") {
     None => true
-    Some(name) => name == Json.Text("sig")
+    Some(name) => name == Value.Text("sig")
   }
-  let can_verify = match json.field(key, "key_ops") {
+  let can_verify = match Value.field(key, "key_ops") {
     None => true
-    Some(List(uses)) => uses.contains(Json.Text("verify"))
+    Some(List(uses)) => uses.contains(Value.Text("verify"))
     Some(_) => false
   }
   is_for_signatures && can_verify
@@ -82,9 +82,9 @@ fn rsa_scheme(name: String) -> Option[Scheme] {
   }
 }
 
-fn public_key(key: Json) -> Option[PublicKey] does Fail[Unit] {
+fn public_key(key: Value) -> Option[PublicKey] does Fail[Unit] {
   let bytes = fn(name: String) {
-    text(key, name).and_then(fn(text) from_base64_url(text)).ok_or(())?
+    text(key, name).and_then(fn(text) base64.decode(text)).ok_or(())?
   }
 
   let point = fn(kind: KeyKind) {
@@ -102,19 +102,30 @@ fn public_key(key: Json) -> Option[PublicKey] does Fail[Unit] {
 }
 
 /// A set of these keys, each with the name of its algorithm.
-pub(pkg) fn write(keys: Array[(String, SetKey)]) -> Json {
-  Json.Object([("keys", Json.List(keys.map(fn(key) write_one(key.0, key.1))))])
+pub(pkg) fn write(keys: Array[(String, SetKey)]) -> Value {
+  Value.Object([("keys", Value.List(keys.map(fn(key) write_one(key.0, key.1))))])
 }
 
-fn write_one(algorithm: String, found: SetKey) -> Json {
+fn write_one(algorithm: String, found: SetKey) -> Value {
   let key = found.key
   let (kind, numbers) = match key.kind() {
-    Ed25519 => ("OKP", [("crv", "Ed25519"), ("x", base64_url(key.to_bytes()))])
+    Ed25519 => (
+      "OKP",
+      [("crv", "Ed25519"), ("x", base64.encode_url(key.to_bytes()))],
+    )
+
     P256 => ("EC", point_of("P-256", key))
     P384 => ("EC", point_of("P-384", key))
+
     Rsa => {
       let (modulus, exponent) = key.rsa_numbers().expect("an RSA key has two numbers")
-      ("RSA", [("n", base64_url(modulus)), ("e", base64_url(exponent))])
+      (
+        "RSA",
+        [
+          ("n", base64.encode_url(modulus)),
+          ("e", base64.encode_url(exponent)),
+        ],
+      )
     }
   }
 
@@ -124,11 +135,11 @@ fn write_one(algorithm: String, found: SetKey) -> Json {
     None => []
   }
 
-  Json.Object(
+  Value.Object(
     about
       .concat(id)
       .concat(numbers)
-      .map(fn(field) (field.0, Json.Text(field.1))),
+      .map(fn(field) (field.0, Value.Text(field.1))),
   )
 }
 
@@ -137,7 +148,7 @@ fn point_of(curve: String, key: PublicKey) -> Array[(String, String)] {
   let half = point.len() / 2
   [
     ("crv", curve),
-    ("x", base64_url(point.take(half))),
-    ("y", base64_url(point.skip(half))),
+    ("x", base64.encode_url(point.take(half))),
+    ("y", base64.encode_url(point.skip(half))),
   ]
 }

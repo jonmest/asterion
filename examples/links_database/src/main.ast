@@ -103,6 +103,6 @@ test "a link leads to its URL, and one that is not there to a 404" {
 test "the links of an owner say where the next ones begin" {
   assert(
     answered(http.request(Get, "/links?owner=ada"))?.text()?
-      == "{\"links\":[{\"code\":\"tea\",\"url\":\"https://example.com\",\"owner\":\"ada\",\"visits\":\"1\",\"ends\":\"99\"}],\"after\":\"tea\"}",
+      == "{\"links\":[{\"code\":\"tea\",\"url\":\"https://example.com\",\"owner\":\"ada\",\"visits\":1,\"ends\":99}],\"after\":\"tea\"}",
   )
 }

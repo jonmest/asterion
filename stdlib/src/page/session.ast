@@ -6,8 +6,9 @@
 /// applies with pure functions and writes into the log of the session. So a test lists the
 /// changes of a session, and the same changes on the same draws give the same session.
 
+import std/encoding with Value
+import std/encoding/json
 import std/http
-import std/json with Json
 import std/map with Map
 import std/page/components
 import std/page/data
@@ -24,7 +25,7 @@ pub type Session = {
   stored: Map[String, String],
 
   /// The states that were changed, by place. A state that is not here has its first value.
-  cells: Map[String, Json],
+  cells: Map[String, Value],
 
   /// What was loaded, by place.
   slots: Map[String, Slot],
@@ -36,7 +37,7 @@ pub type Session = {
   places: Array[String],
 
   /// The first value of each state with a name of its own that the last draw read, by place.
-  named: Map[String, Json],
+  named: Map[String, Value],
 
   /// The keys of the events whose code runs.
   running: Array[String],
@@ -59,13 +60,13 @@ pub type Session = {
 pub type Watch = {
   place: String,
   stream: String,
-  apply: fn(Json, Json) -> Option[Json],
+  apply: fn(Value, Value) -> Option[Value],
 }
 
 /// One change of a session.
 pub type Change =
   /// The state at `place` is now `value`. `named` is the change that was sent, for `state_with`.
-  | Set { place: String, value: Json, named: Option[Json] }
+  | Set { place: String, value: Value, named: Option[Value] }
 
   /// The browser keeps another text as `name`, or none, because another tab changed it.
   | Kept { name: String, text: Option[String] }
@@ -77,7 +78,7 @@ pub type Change =
   | Reload(String)
 
   /// The page heard something on the stream with this key.
-  | Streamed { stream: String, heard: Heard[Versioned[Json]] }
+  | Streamed { stream: String, heard: Heard[Versioned[Value]] }
 
   /// The page listens to the stream with this key again.
   | ListenAgain(String)
@@ -184,20 +185,20 @@ fn gone_to(from: String, address: String) -> String {
 }
 
 /// The value of the state at `place` in `session`, or `None` while it has its first value.
-pub fn value_at(session: Session, place: String) -> Option[Json] {
+pub fn value_at(session: Session, place: String) -> Option[Value] {
   match place_of(place) {
     InPage => session.cells.get(place)
     InAddress(name) => {
       let found = query_of(session.address).find(fn(pair) pair.0 == name)
       found.map(fn(pair) Text(pair.1))
     }
-    InStorage(name) => session.stored.get(name).and_then(fn(text) Json.parse(text).ok())
+    InStorage(name) => session.stored.get(name).and_then(fn(text) json.parse(text).ok())
   }
 }
 
 /// `session` with `value` as the value of the state at `place`. Outside of the page, the first value
 /// of a state is not kept, so that the address says only what differs from it.
-fn with_value(session: Session, place: String, value: Json) -> Session {
+fn with_value(session: Session, place: String, value: Value) -> Session {
   let kept = Some(value).filter(fn(value) session.named.get(place) != Some(value))
   match (place_of(place), kept) {
     (InPage, _) => { session with cells: session.cells.insert(place, value) }
@@ -213,7 +214,7 @@ fn with_value(session: Session, place: String, value: Json) -> Session {
     }
 
     (InStorage(name), Some(value)) => {
-      { session with stored: session.stored.insert(name, json.to_text(value)) }
+      { session with stored: session.stored.insert(name, json.encode(value)) }
     }
 
     (InStorage(name), None) => { session with stored: session.stored.remove(name) }
@@ -254,11 +255,11 @@ fn query_of(address: String) -> Array[(String, String)] {
 
 /// The text of a value in an address: a text and a variant without values as they are, and
 /// everything else as JSON. `components.held` reads it.
-fn text_of(value: Json) -> String {
+fn text_of(value: Value) -> String {
   match value {
     Text(text) => text
     Object([("type", Text(name))]) => name
-    _ => json.to_text(value)
+    _ => json.encode(value)
   }
 }
 
@@ -269,10 +270,10 @@ fn watch_of(session: Session, place: String) -> Option[Watch] {
 
 /// `value` after `changes`, or `None` if one of them needs a new load.
 fn after_all(
-  value: Json,
-  changes: Array[Json],
-  apply: fn(Json, Json) -> Option[Json],
-) -> Option[Json] {
+  value: Value,
+  changes: Array[Value],
+  apply: fn(Value, Value) -> Option[Value],
+) -> Option[Value] {
   let mut current = value
   for change in changes {
     match apply(current, change) {
@@ -306,7 +307,7 @@ fn loaded(session: Session, place: String, slot: Slot, got: Result[Got, CallProb
 }
 
 /// What the stream says for the page as a whole.
-fn updates_after(updates: Updates, heard: Heard[Versioned[Json]]) -> Updates {
+fn updates_after(updates: Updates, heard: Heard[Versioned[Value]]) -> Updates {
   match heard {
     Opened => Listening
     Next(_) => updates
@@ -323,7 +324,7 @@ fn updates_after(updates: Updates, heard: Heard[Versioned[Json]]) -> Updates {
 
 /// The session after something was heard on `stream`: each load that follows it applies the change,
 /// or loads again when the stream opened, because whatever changed before is in the next load.
-fn heard_on(session: Session, stream: String, heard: Heard[Versioned[Json]]) -> Session {
+fn heard_on(session: Session, stream: String, heard: Heard[Versioned[Value]]) -> Session {
   let before = session.streams.get(stream).unwrap_or(Listening)
   let streams = match updates_after(before, heard) {
     Listening => session.streams.remove(stream)
@@ -370,7 +371,7 @@ pub type Drawing = {
   /// The places of the states and loads that the draw made, in their order.
   places: Array[String],
   /// The first values of the states with a name of their own that the draw read, by place.
-  named: Map[String, Json],
+  named: Map[String, Value],
   /// The keys of the buttons, by where they are written.
   keys: Map[String, String],
 }
@@ -386,7 +387,7 @@ pub fn drawn[E](
   let mut parts = [root]
   let mut places: Array[String] = []
   let mut wanted: Array[Wanted] = []
-  let mut named: Map[String, Json] = map.new()
+  let mut named: Map[String, Value] = map.new()
   let mut keys: Map[String, String] = map.new()
   let top = fn() -> String { path.last().unwrap_or(root) }
 
@@ -539,9 +540,9 @@ pub fn paused(session: Session) -> Array[String] {
 /// A change as a line for people, as a test prints the log.
 pub fn said(change: Change) -> String {
   match change {
-    Set { place, value, named: None } => "set ${place} to ${json.to_text(value)}"
-    Set { place, value: _, named: Some(named) } => "send ${place} ${json.to_text(named)}"
-    Loaded { place, asked: _, got: Ok(got) } => "loaded ${place}: ${json.to_text(got.value)}"
+    Set { place, value, named: None } => "set ${place} to ${json.encode(value)}"
+    Set { place, value: _, named: Some(named) } => "send ${place} ${json.encode(named)}"
+    Loaded { place, asked: _, got: Ok(got) } => "loaded ${place}: ${json.encode(got.value)}"
     Loaded { place, asked: _, got: Err(problem) } => "could not load ${place}: ${problem}"
     Reload(place) => "reload ${place}"
     Streamed { stream, heard } => "heard on ${stream}: ${heard.debug()}"

@@ -1,7 +1,7 @@
 // `around.packed` makes answers smaller in the best form that the request takes, and leaves alone
 // what is small, no text, packed already, or could tell a secret.
 
-import std/compress
+import std/encoding/compress
 import std/http with Header, HttpParts, Method, Response, Route
 import std/http/around
 import std/http/route

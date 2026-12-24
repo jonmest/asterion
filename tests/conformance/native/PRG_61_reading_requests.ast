@@ -37,7 +37,7 @@ fn read[T](
   read(request).map_err(fn(refusal) {
     (
       refusal.status,
-      refusal.mistakes.map(fn(one) (one.at.join("."), one.problem)),
+      refusal.mistakes.map(fn(one) (one.path.join("."), one.problem)),
     )
   })
 }
@@ -74,7 +74,7 @@ test "every mistake in a query is told, with the text that is wrong" {
   assert(search("/?page=two&kind=Milk") == Err((
     400,
     [
-      ("text", "the field `text` is missing"),
+      ("text", "the field is missing"),
       ("page", "expected a whole number, found `two`"),
       ("kind", "there is no variant `Milk`"),
     ],
@@ -110,8 +110,11 @@ test "a body in JSON is read into a record, with every mistake at its place" {
     [
       ("customer", "an address needs an `@`"),
       ("lines.0.item", "expected a string, found a number"),
-      ("lines.1.count", "the field `count` is missing"),
-      ("lines.2.count", "expected a whole number, found a number"),
+      ("lines.1.count", "the field is missing"),
+      (
+        "lines.2.count",
+        "expected a whole number, found one with a fraction",
+      ),
     ],
   )))
 }
@@ -148,6 +151,6 @@ test "the answer names the mistakes for a program" {
 
   assert(
     answer.text()?
-      == "{\"title\":\"Unprocessable Content\",\"status\":422,\"detail\":\"the body does not fit\",\"mistakes\":[{\"at\":[\"customer\"],\"problem\":\"the field `customer` is missing\"}]}",
+      == "{\"title\":\"Unprocessable Content\",\"status\":422,\"detail\":\"the body does not fit\",\"mistakes\":[{\"at\":[\"customer\"],\"problem\":\"the field is missing\"}]}",
   )
 }

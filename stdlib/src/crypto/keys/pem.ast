@@ -1,7 +1,7 @@
 /// PEM, the text in which keys are kept in files: DER in base64 between two lines that say what it is.
 
-import std/crypto/encoding with base64, from_base64
 import std/crypto/key with KeyError
+import std/encoding/base64
 
 extern "intrinsic" {
   fn crypto_hide(bytes: local Array[u8]) -> Array[u8] does ()
@@ -26,7 +26,7 @@ pub(pkg) fn read(text: local String, label: local String) -> Array[u8] does Fail
         None => ()
       }
     } else if line == "-----END ${inside}-----" {
-      return crypto_hide(from_base64(lines.join("")).ok_or(damaged())?)
+      return crypto_hide(base64.decode(lines.join("")).ok_or(damaged())?)
     } else {
       lines = lines.push(line)
     }
@@ -65,7 +65,7 @@ fn instead(others: Array[String], label: local String) -> String {
 pub(pkg) fn write(label: local String, der: local Array[u8]) -> String {
   let mut lines = ["-----BEGIN ${label}-----"]
   for start in (0..der.len()).step_by(48) {
-    lines = lines.push(base64(der.skip(start).take(48)))
+    lines = lines.push(base64.encode(der.skip(start).take(48)))
   }
   "${lines.join("\n")}\n-----END ${label}-----\n"
 }

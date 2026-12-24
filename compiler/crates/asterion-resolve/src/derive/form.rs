@@ -104,7 +104,7 @@ pub(super) fn not_with_other_names(syntax: &ast::Item, of: Derivable) -> Option<
     })
 }
 
-/// Why a type cannot be derived as one value of a database or of CSV, if it cannot.
+/// Why a type cannot be derived as one value of a database, if it cannot.
 pub(super) fn not_one_value(syntax: &ast::Item, of: Derivable) -> Option<&'static str> {
     let is_choice = matches!(syntax, ast::Item::TypeDecl(item) if has_only_names(item));
     if is_choice || is_opaque_around(syntax) && of == Derivable::FromColumn {
@@ -119,11 +119,6 @@ pub(super) fn not_one_value(syntax: &ast::Item, of: Derivable) -> Option<&'stati
         Some(
             "a query takes one value, so only an `opaque` type around another type and a sum type \
              whose variants all hold nothing derive `ToPart`",
-        )
-    } else if of == Derivable::FromField {
-        Some(
-            "a field of CSV is one text, so only a sum type whose variants all hold nothing \
-             derives `FromField`",
         )
     } else {
         None
