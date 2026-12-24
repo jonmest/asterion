@@ -190,7 +190,7 @@ pub(pkg) fn target(session: Session, address: String) -> LinkTarget {
   let address = paths.from_here(session.address, address)
   let path = paths.path_of(address)
 
-  if !address.starts_with("/") || address.starts_with("//") {
+  if paths.is_elsewhere(address) {
     Outside
   } else if routes.found(session.app, path).is_none() {
     Outside

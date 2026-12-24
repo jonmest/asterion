@@ -77,6 +77,24 @@ test "an app says itself what stands where nothing is found" {
   }
 }
 
+test "what a browser reads as the address of another server is no page, whatever the routes take" {
+  let all = fn() {
+    link("Path", "/a.example")
+    link("Slashes", "//a.example")
+    link("Backslash", "/\\a.example")
+    link("Tab", "/\t/a.example")
+  }
+
+  visit.without_calls {
+    let page = visit.open([route("/*path", all)])
+    assert(page.click("Path").shows("Path") && page.click("Path").address() == "/a.example")
+    for label in ["Slashes", "Backslash", "Tab"] {
+      let gone = testing.assert_panics { page.click(label).click("Path") }
+      assert(gone.starts_with("the browser left the app"))
+    }
+  }
+}
+
 test "a link goes to a page of the app, and leaves every other address to the browser" {
   visit.without_calls {
     let page = at("/")
