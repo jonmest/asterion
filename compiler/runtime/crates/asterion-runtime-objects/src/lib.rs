@@ -12,5 +12,4 @@ pub mod objects;
 pub mod pair;
 pub mod reuse;
 pub mod samples;
-mod slabs;
 pub mod upward;

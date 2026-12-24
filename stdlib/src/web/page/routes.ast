@@ -1,0 +1,106 @@
+/// The pages of an app and their addresses.
+
+import std/encoding with Decode
+import std/http/fields
+import std/web/page/elements with h1, p, text
+import std/web/page/inner/effects with Drawing, View, wish
+import std/web/page/inner/paths with Step
+
+/// A page and its address.
+pub(pkg) opaque type PageRoute = {
+  path: String,
+
+  /// `None` is the page for every address that no other route has.
+  steps: Option[Array[Step]],
+  view: fn() -> Unit does View,
+}
+
+/// The page `view` at the addresses of `path`, which is written as on a server: `/notes/:id` has a
+/// part with a name, which `param("id")` reads, and `*` at the end stands for all that is left, as in
+/// `/files/*path`. If several routes fit, the one that says most counts, whatever their order.
+///
+/// ```ml
+/// import std/web/page with PageRoute, View, h1, param, route, text
+///
+/// fn notes_page() -> Unit does View { h1 { text("Notes") } }
+///
+/// fn note_page() -> Unit does View {
+///   let id: i32 = param("id")
+///   h1 { text("Note ${id}") }
+/// }
+///
+/// fn app() -> Array[PageRoute] { [route("/", notes_page), route("/notes/:id", note_page)] }
+/// ```
+///
+/// Each address is a part of its own, so the page of another note starts fresh. The path `*` alone is
+/// the page for what is not found; without one, the page says that there is none.
+pub(pkg) fn route(path: String, view: kept fn() -> Unit does View) -> PageRoute {
+  PageRoute {
+    path,
+    steps: if path == "*" { None } else { Some(paths.steps(path)) },
+    view,
+  }
+}
+
+/// The part `name` of the address. If its text is no `T`, as `/notes/tea` for an `i32`, there is no
+/// such page.
+pub(pkg) fn param[T: Decode](name: String) -> T does View {
+  match Drawing.part_of_address(name) {
+    Some(text) => match fields.read_one(text) {
+      Ok(value) => value
+      Err(_) => not_found()
+    }
+    None => panic("the route of this page has no part `:${name}`")
+  }
+}
+
+/// Ends the page: there is none at this address, as for a note that was deleted. A service answers
+/// with status 404.
+pub(pkg) fn not_found() -> Never does View { Drawing.no_page() }
+
+/// The title of the window, which the history and the bookmarks show, and which is read aloud when
+/// the page appears. Without one, it is that of `index.html`.
+pub(pkg) fn title(text: String) -> Unit does View {
+  Drawing.tell(wish(Title(text)))
+}
+
+/// The page of an address: its view, and the parts of its path. `None` if there is no route.
+pub(pkg) fn found(
+  app: Array[PageRoute],
+  path: String,
+) -> Option[(fn() -> Unit does View, Array[(String, String)])] {
+  let mut best: Option[(PageRoute, Array[Step], Array[(String, String)])] = None
+  for route in app {
+    let Some(steps) = route.steps else { continue }
+    let Some(parts) = paths.fitted(steps, path) else { continue }
+    let is_better = match best {
+      Some((_, others, _)) => paths.says_more(steps, others)
+      None => true
+    }
+    if is_better { best = Some((route, steps, parts)) }
+  }
+
+  best.map(fn(best) (best.0.view, best.2))
+}
+
+/// The page for an address that no route has.
+pub(pkg) fn missing(app: Array[PageRoute], path: String) -> fn() -> Unit does View {
+  match app.find(fn(route) route.steps.is_none()) {
+    Some(route) => route.view
+    None => fn() {
+      title("Not found")
+      h1 { text("Not found") }
+      p { text("There is no page at ${path}.") }
+    }
+  }
+}
+
+/// Whether the app has a page of its own for what is not found.
+pub(pkg) fn has_missing(app: Array[PageRoute]) -> Bool {
+  app.any(fn(route) route.steps.is_none())
+}
+
+/// The paths of the pages, as a server writes them too.
+pub(pkg) fn patterns(app: Array[PageRoute]) -> Array[String] {
+  app.filter(fn(route) route.steps.is_some()).map(fn(route) route.path)
+}

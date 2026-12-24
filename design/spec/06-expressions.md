@@ -26,7 +26,7 @@ let Some(user) = find(id) else { Fail.raise(NoUser) }
 - **[EXP-54]** **Assignment with an operator:** `a += b` means `a = a + b`, and `-=`, `*=`, `/=`, and `%=` mean the same with their operator. The place `a` is worked out once, so in `counts[next()] += 1`, `next` is called once. Everything else follows `[EXP-07]` and the operator (`[TYP-23]`): the variable is declared `mut`, other holders of the old value do not see the change, the old value of the place is read before `b` is evaluated, and `a` and `b` have one type, whose trait does the calculation. There is no `++`, `--`, `&&=`, or `||=`: the message says what to write instead.
   ```ml
   state.count += 1
-  counts[word.length()] += 1
+  counts[word.char_len()] += 1
   ```
 
 ## 3. Function Calls, Labeled Arguments & Pipelines
@@ -46,7 +46,7 @@ let Some(user) = find(id) else { Fail.raise(NoUser) }
     ```
   - A parameter with a default value is given only by its name, except for the first one (`[EXP-66]`). Arguments without a name go to the parameters without a default value, in their order, so a reader counts only those, and the meaning of a call does not depend on which parameters with a default it leaves out. A block after a call goes to the last parameter (`[EXP-50]`).
   - A default value SHALL be a value of the type of the parameter. `[EXP-65]` says what can be one.
-  - `caller` is the place of the call as a `String`: the path of the file in its package, its line, and its column, as `src/app.ast:42:15`. The parameter has the type `String`. A library uses it to tell calls apart by where they are written, as `state` of `std/page/components` does (`fn state[T](first: T, at: String = caller)`). A function that passes its own place on writes it as an argument: `state(first, at: at)`.
+  - `caller` is the place of the call as a `String`: the path of the file in its package, its line, and its column, as `src/app.ast:42:15`. The parameter has the type `String`. A library uses it to tell calls apart by where they are written, as `state` of `std/web/page` does (`fn state[T](first: T, at: String = caller)`). A function that passes its own place on writes it as an argument: `state(first, at: at)`.
   - The default values are filled in after the arguments that the call writes, which are evaluated first, in the order of the code (`[EXP-03]`). Only a call by the name of the function, or as a method (`[EXP-39]`), fills them in. A function that has a parameter with a default value SHALL NOT be used as a value, as in `items.map(format)`, because the type of the value would have to say which parameters it can leave out: the error says to write a closure, `items.map(fn(item) format(item))`.
   - Only functions declared with `fn`, also in an `extern` block, have default values. The parameters of an operation of an effect have none, because its handlers get every argument; those of a function of a trait or an implementation have none, because every implementation would have to give the same ones; a closure and a function type have no names for their parameters.
   - The formatter writes `name: Type = value`. Hover and the signature of a function show the default value as it is written. Which changes of default values other packages notice is in `[PKG-14]`.

@@ -99,46 +99,49 @@ const PAGE: &str = r#"/// The page `PACKAGE_NAME`: a list of things to do, which
 /// `asterion build` writes the page into the folder `dist`. With a file `index.html` next to
 /// `asterion.toml`, it has a title and styles of its own.
 
-import std/page/components with Cell, View, checkbox, field, form, state, stored, submit
-import std/page/intent
-import std/page/routes with Routes, route
-import std/page/screen
-import std/page/visit
+import std/web/page with
+  PageRoute, State, View, checkbox, each, field, form, h1, li, route, state, stored, submit, text, ul
+import std/web/page/browser
+import std/web/page/visit
 
 type Task = { title: String, is_done: Bool } deriving (Eq, Codec)
 
 /// The list, and the form that adds a task.
 fn tasks_page() -> Unit does View {
-  let tasks: Cell[Array[Task]] = stored("tasks", [])
+  let tasks: State[Array[Task]] = stored("tasks", [])
   let title = state("")
   let add = fn() {
-    let task = Task { title: title.now(), is_done: false }
-    tasks.change(fn(old) old.push(task))
+    let task = Task { title: title.get(), is_done: false }
+    tasks.update(fn(old) old.push(task))
     title.set("")
   }
-  intent.screen("Things to do") {
-    form(add) {
-      field("New task", title.now(), fn(text) title.set(text))
-      submit("Add", disabled: title.now().is_empty())
-    }
-    for (position, task) in tasks.now().enumerate() {
-      checkbox(task.title, task.is_done, fn(is_done) {
-        tasks.change(fn(old) old.set(position, { task with is_done }))
-      })
-    }
+
+  h1 { text("Things to do") }
+  form(add) {
+    field("New task", title)
+    submit("Add", disabled: title.get().is_empty())
+  }
+  ul {
+    each(0..tasks.get().len(), fn(at) at, fn(at) {
+      let is_done = tasks.piece(
+        fn(tasks) tasks[at].is_done,
+        fn(tasks, is_done) tasks.set(at, { tasks[at] with is_done }),
+      )
+      li { checkbox(tasks.get()[at].title, is_done) }
+    })
   }
 }
 
 /// The pages of the app, each with its address.
-fn app() -> Routes { routes.routes([route("/", tasks_page)]) }
+fn app() -> Array[PageRoute] { [route("/", tasks_page)] }
 
-fn main() { screen.run(app()) }
+fn main() { browser.run(app()) }
 
 test "Enter adds a task, and a click ticks it" {
   visit.without_calls {
-    let page = visit.open(app(), "/").type_into("New task", "Buy tea").press("Enter")
-    assert(page.lines().last() == Some("  [ ] Buy tea"))
-    assert(page.click("Buy tea").lines().last() == Some("  [x] Buy tea"))
+    let page = visit.open(app()).type_into("New task", "Buy tea").press("Enter")
+    assert(page.shows("Buy tea") && !page.html().contains("checked"))
+    assert(page.click("Buy tea").html().contains("checked"))
   }
 }
 "#;

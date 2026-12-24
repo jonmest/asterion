@@ -7,17 +7,13 @@ import std/encoding with DecodeError
 import std/encoding/json
 import std/files with Files
 import std/http with Http, HttpError, HttpParts, Request, Response
-import std/page/answers
-import std/page/render
-import std/page/session
-import std/page/visit
 import std/remote with Answer, CallProblem, Versioned
 import std/time with Duration, Time
+import std/web/page/visit
 
-import components_page
 import forms
+import main
 import notes_components/app
-import notes_components/draft with Draft
 import notes_shared with Change, NoteInput, NoteView, Notes, NotesCall, Stats, api
 import routes with Changes, Requests
 import storage with Store
@@ -115,9 +111,9 @@ fn send(
 
 /// The input of a page with fields that fit.
 fn input(title: String, text: String) -> NoteInput {
-  match draft.checked(Draft { title, text }) {
-    Ok(input) => input
-    Err(errors) => panic(errors.debug())
+  NoteInput {
+    title: notes_shared.title(title).expect("a title"),
+    text: notes_shared.note_text(text).expect("a text"),
   }
 }
 
@@ -162,7 +158,7 @@ test "the same code runs with the real handler directly, without calls" {
 test "the page's components run against the real service in one process" {
   let page = service_alone {
     http.answered(routes.route) {
-      let added = visit.open(app.app(), "/")
+      let added = visit.open(app.app())
         .type_into("Title", "Cake")
         .type_into("Text", "lemon")
         .click("Add")
@@ -174,8 +170,8 @@ test "the page's components run against the real service in one process" {
       added
         .type_into("Title", " ")
         .click("Add")
-        .click_in("1", "Delete")
-        .click_in("1", "Yes, delete")
+        .click("Delete")
+        .click("Yes, delete")
     }
   }
 
@@ -185,46 +181,28 @@ test "the page's components run against the real service in one process" {
   assert(page.shows("1 note,"))
 }
 
-/// The text of `written` between `start` and the next `end`.
-fn between(written: String, start: String, end: String) -> String {
-  let after = written.split(start).get(1).unwrap_or("")
-  after.split(end).first().unwrap_or("")
-}
-
-// [PRG-23]
-test "the first page is the page's own view after its first calls, which it need not send again" {
-  let title = "</script><script>alert(1)</script>"
-  let written = service_alone {
-    let _ = Store.create(title, "<!-- a comment")
-    components_page.for_request(http.request(Get, "/"))
+// [PRG-211]
+test "the first page of each address has the notes in it, whatever is written in them" {
+  let index = "<title>Notes</title><main id=\"app\"></main>"
+  let (all, one, none, script) = service_alone {
+    let _ = Store.create("</script><script>alert(1)</script>", "<!-- a comment")
+    with files.in_memory([("web/index.html", index), ("web/dist/main.js", "run()")])
+    let ask = fn(path: String) {
+      http.answer(main.all_routes(Some("web")), http.request(Get, path)).expect("an answer")
+    }
+    (ask("/"), ask("/notes/1"), ask("/notes/9"), ask("/dist/main.js"))
   }
 
-  let stats = "<p class=\"stats\">1 note, 2 requests since the service started</p>"
-  assert(written.starts_with("<main id=\"app\"><div class=\"screen\"><h1>Notes</h1>${stats}"))
+  let written = all.text().expect("text")
+  assert(written.contains("1 note, 2 requests since the service started"))
   assert(written.contains("<h2>&lt;/script&gt;&lt;script&gt;alert(1)&lt;/script&gt;</h2>"))
-  assert(written.contains("<p>&lt;!-- a comment</p>"))
+  assert(written.contains("<p>&lt;!-- a comment</p>") && !written.contains("<!--"))
 
   // The one `</script>` and the one `<script` are the element with the answers.
   assert(written.split("</script>").len() == 2 && written.split("<script").len() == 2)
-  assert(!written.contains("<!--"))
-
-  // The page plays its start with the answers that are in it, and shows what the server showed.
-  let mut found = answers.read(between(written, "id=\"page-answers\">", "</script>"))
-  assert(
-    found.map(fn(answered) answered.url) == ["/api/notes/list?query=%22%22", "/api/notes/stats"],
-  )
-
-  let mut missing: Array[Request] = []
-  let taken = render.settled(app.app(), session.start("/"), fn(request) {
-    let (response, rest) = answers.take(found, request)
-    found = rest
-    if response.is_none() { missing = missing.push(request) }
-    response
-  })
-  assert(missing.is_empty() && found.is_empty())
-
-  let shown = render.written(app.app(), taken)
-  assert(between(written, "<main id=\"app\">", "</main>") == shown)
+  assert(one.text().expect("text").contains("<h1>Note 1</h1>"))
+  assert((all.status, one.status, none.status) == (200, 200, 404))
+  assert(script.text() == Ok("run()"))
 }
 
 fn status_of(request: Request) -> u16 does Store, Requests, Changes, Http, HttpParts, Async {

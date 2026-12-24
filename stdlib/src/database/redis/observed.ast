@@ -15,7 +15,7 @@ import std/time with Clock, Duration, duration
 /// what `Redis.cached` says to nobody, such as that Redis is away.
 ///
 /// ```ml
-/// import std/database/redis
+/// import std/database/redis with Redis
 /// import std/env with Env
 /// import std/observe/log
 ///

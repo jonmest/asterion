@@ -253,43 +253,63 @@ fn modules_do_what_the_rules_say() {
 }
 
 #[test]
-fn native_1_of_8_do_what_the_rules_say() {
-    programs_say(NATIVE, 0, 8);
+fn native_1_of_12_do_what_the_rules_say() {
+    programs_say(NATIVE, 0, 12);
 }
 
 #[test]
-fn native_2_of_8_do_what_the_rules_say() {
-    programs_say(NATIVE, 1, 8);
+fn native_2_of_12_do_what_the_rules_say() {
+    programs_say(NATIVE, 1, 12);
 }
 
 #[test]
-fn native_3_of_8_do_what_the_rules_say() {
-    programs_say(NATIVE, 2, 8);
+fn native_3_of_12_do_what_the_rules_say() {
+    programs_say(NATIVE, 2, 12);
 }
 
 #[test]
-fn native_4_of_8_do_what_the_rules_say() {
-    programs_say(NATIVE, 3, 8);
+fn native_4_of_12_do_what_the_rules_say() {
+    programs_say(NATIVE, 3, 12);
 }
 
 #[test]
-fn native_5_of_8_do_what_the_rules_say() {
-    programs_say(NATIVE, 4, 8);
+fn native_5_of_12_do_what_the_rules_say() {
+    programs_say(NATIVE, 4, 12);
 }
 
 #[test]
-fn native_6_of_8_do_what_the_rules_say() {
-    programs_say(NATIVE, 5, 8);
+fn native_6_of_12_do_what_the_rules_say() {
+    programs_say(NATIVE, 5, 12);
 }
 
 #[test]
-fn native_7_of_8_do_what_the_rules_say() {
-    programs_say(NATIVE, 6, 8);
+fn native_7_of_12_do_what_the_rules_say() {
+    programs_say(NATIVE, 6, 12);
 }
 
 #[test]
-fn native_8_of_8_do_what_the_rules_say() {
-    programs_say(NATIVE, 7, 8);
+fn native_8_of_12_do_what_the_rules_say() {
+    programs_say(NATIVE, 7, 12);
+}
+
+#[test]
+fn native_9_of_12_do_what_the_rules_say() {
+    programs_say(NATIVE, 8, 12);
+}
+
+#[test]
+fn native_10_of_12_do_what_the_rules_say() {
+    programs_say(NATIVE, 9, 12);
+}
+
+#[test]
+fn native_11_of_12_do_what_the_rules_say() {
+    programs_say(NATIVE, 10, 12);
+}
+
+#[test]
+fn native_12_of_12_do_what_the_rules_say() {
+    programs_say(NATIVE, 11, 12);
 }
 
 #[test]
@@ -298,23 +318,43 @@ fn opaque_types_do_what_the_rules_say() {
 }
 
 #[test]
-fn programs_1_of_4_do_what_the_rules_say() {
-    programs_say("programs", 0, 4);
+fn programs_1_of_8_do_what_the_rules_say() {
+    programs_say("programs", 0, 8);
 }
 
 #[test]
-fn programs_2_of_4_do_what_the_rules_say() {
-    programs_say("programs", 1, 4);
+fn programs_2_of_8_do_what_the_rules_say() {
+    programs_say("programs", 1, 8);
 }
 
 #[test]
-fn programs_3_of_4_do_what_the_rules_say() {
-    programs_say("programs", 2, 4);
+fn programs_3_of_8_do_what_the_rules_say() {
+    programs_say("programs", 2, 8);
 }
 
 #[test]
-fn programs_4_of_4_do_what_the_rules_say() {
-    programs_say("programs", 3, 4);
+fn programs_4_of_8_do_what_the_rules_say() {
+    programs_say("programs", 3, 8);
+}
+
+#[test]
+fn programs_5_of_8_do_what_the_rules_say() {
+    programs_say("programs", 4, 8);
+}
+
+#[test]
+fn programs_6_of_8_do_what_the_rules_say() {
+    programs_say("programs", 5, 8);
+}
+
+#[test]
+fn programs_7_of_8_do_what_the_rules_say() {
+    programs_say("programs", 6, 8);
+}
+
+#[test]
+fn programs_8_of_8_do_what_the_rules_say() {
+    programs_say("programs", 7, 8);
 }
 
 #[test]

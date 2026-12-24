@@ -38,7 +38,7 @@ fn first_page(folder: &Path, port: u16) {
     assert_eq!(root.status, "HTTP/1.1 200 OK");
     assert!(root.body.contains("src=\"/dist/main.js\""), "{}", root.body);
     let page = helpers::get(port, "/dist/");
-    assert!(page.body.contains("src=\"main.js\""), "{}", page.body);
+    assert!(page.body.contains("src=\"/main.js\""), "{}", page.body);
     assert!(page.body.contains("new EventSource"), "{}", page.body);
     // The script is only in what is served.
     let written = fs::read_to_string(folder.join("dist/index.html")).unwrap();

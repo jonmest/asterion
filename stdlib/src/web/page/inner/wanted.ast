@@ -1,0 +1,84 @@
+/// The one element that a step of a test means, or a panic that says which there are.
+
+import std/web/page/inner/find with Spot, Use
+import std/web/page/inner/tree
+
+/// The elements that can be used in one of the ways `uses`, in the row `row` if it has a name.
+fn usable(all: Array[Spot], row: String, uses: Array[Use]) -> Array[Spot] {
+  if row.is_empty() { return find.usable(all, uses) }
+
+  let is_there = all.any(fn(spot) find.key_of(spot.node) == Some(row))
+  if !is_there {
+    let keys = all.filter_map(fn(spot) find.key_of(spot.node))
+    panic("the page has no row `${row}`: ${listed(keys)}")
+  }
+  let inside = all.filter(fn(spot) spot.within.any(fn(node) find.key_of(node) == Some(row)))
+  find.usable(inside, uses)
+}
+
+pub(pkg) fn listed(names: Array[String]) -> String {
+  if names.is_empty() { return "it has none" }
+  "it has ${names.map(fn(name) "`${name}`").join(", ")}"
+}
+
+/// The one element that is called `label` and can be used. A message calls it `what`.
+pub(pkg) fn only(
+  all: Array[Spot],
+  row: String,
+  uses: Array[Use],
+  label: String,
+  what: String,
+) -> Spot {
+  let some = usable(all, row, uses)
+
+  match find.called(all, some, label) {
+    [only] if find.is_off(only.node) => panic("the ${what} `${label}` cannot be used now")
+    [only] => only
+
+    [] => {
+      let place = if row.is_empty() { "the page" } else { "the row `${row}`" }
+      let names = some.map(fn(spot) find.best_name(all, spot))
+      panic("${place} has no ${what} `${label}`: ${listed(names)}")
+    }
+
+    several => {
+      let rows = several.map(fn(spot) find.row_of(spot).unwrap_or("(no row)"))
+      panic("the page has the ${what} `${label}` ${several.len()} times: name its row with `in_row:`, one of ${rows.join(", ")}")
+    }
+  }
+}
+
+pub(pkg) fn everything() -> Array[Use] {
+  [Typed, Ticked, Chosen, Filled, Pressed, Followed]
+}
+
+/// The element `label` that `focus` means: the one that shares most elements around it with `from`, which has
+/// the focus now.
+pub(pkg) fn nearest(all: Array[Spot], from: Option[Spot], label: String) -> Spot {
+  let some = find.usable(all, [Typed, Ticked, Chosen, Filled, Pressed])
+  let named = find.called(all, some, label)
+
+  let Some(first) = named.first() else {
+    let names = some.map(fn(spot) find.best_name(all, spot))
+    return panic("the page has no field or button `${label}` for the focus: ${listed(names)}")
+  }
+
+  let Some(from) = from else { return first }
+  named.fold(first, fn(best, spot) {
+    if find.shared(from, spot) > find.shared(from, best) {
+      spot
+    } else {
+      best
+    }
+  })
+}
+
+/// The field, button, or link after `from`, or the first one after the last.
+pub(pkg) fn next(all: Array[Spot], from: Option[Spot]) -> Spot {
+  let able = find.usable(all, everything()).filter(fn(spot) {
+    tree.value_of(spot.node, "disabled").is_none()
+  })
+  let position = from.and_then(fn(from) able.position(fn(spot) spot.path == from.path))
+  let after = position.and_then(fn(position) able.get(position + 1)).or(able.first())
+  after.expect("a field or a button on the page")
+}

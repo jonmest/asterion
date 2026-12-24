@@ -99,12 +99,23 @@ fn to_digit_at(place: local String, character: Char, base: u32) -> Option[u32] {
 /// assert('ß'.to_upper() == 'ß')
 /// ```
 pub fn to_upper(character: Char) -> Char {
+  // The letters that most texts have need no text of their own.
+  if character >= 'a' && character <= 'z' {
+    return from_code(character.code() - 32).unwrap_or(character)
+  }
+  if character.code() < 128 { return character }
+
   only(String.from_chars([character]).to_upper(), character)
 }
 
 /// The small letter, by the rules of Unicode that do not depend on a language. A character without
 /// one, or with several, stays as it is.
 pub fn to_lower(character: Char) -> Char {
+  if character >= 'A' && character <= 'Z' {
+    return from_code(character.code() + 32).unwrap_or(character)
+  }
+  if character.code() < 128 { return character }
+
   only(String.from_chars([character]).to_lower(), character)
 }
 

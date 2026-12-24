@@ -3,6 +3,7 @@
 import std/async with Async
 import std/database/redis/command with RedisCommand, only_reads, parts
 import std/database/redis/driver with Answers, Redis, Topic, TopicEvent, subscription
+import std/database/redis/error with RedisError
 import std/database/redis/memory/collections
 import std/database/redis/memory/keys
 import std/database/redis/memory/pattern with fits
@@ -12,7 +13,6 @@ import std/database/redis/memory/store with Call, Kept, Store, as_text, ok, refu
 import std/database/redis/memory/streams
 import std/database/redis/memory/waiting with asked_time
 import std/database/redis/reply with Reply
-import std/database/redis/error with RedisError
 import std/time with Clock, Duration, Time, duration
 
 /// How long `redis.connect` waits for a reply if nothing else is said, without what the server waits.
@@ -29,7 +29,7 @@ type Ear = { number: usize, topics: Array[Topic], waiting: Array[TopicEvent] }
 ///
 /// ```ml
 /// import std/async
-/// import std/database/redis
+/// import std/database/redis with Redis
 ///
 /// test "each visit counts" {
 ///   with async.simulate
@@ -103,7 +103,11 @@ pub(pkg) fn in_memory[T, E](body: fn() -> T does (Redis, E)) -> T does Async, Cl
 /// What `redis.connect` says if a command lets the server wait for longer than it said.
 fn cut_off(commands: local Array[RedisCommand], limit: Duration) -> RedisError {
   let text = "no reply came within ${limit}"
-  if commands.all(fn(command) command.only_reads()) { TimedOut(text) } else { ConnectionLost(text) }
+  if commands.all(fn(command) command.only_reads()) {
+    TimedOut(text)
+  } else {
+    ConnectionLost(text)
+  }
 }
 
 fn number(source: driver.Source) -> usize {
