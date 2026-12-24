@@ -33,6 +33,7 @@ fn noted(id: String, record: Kept) -> Unit does Redis, Fail[RedisError] {
 ///
 /// ```ml
 /// import std/database/redis with Redis, RedisError
+/// import std/net/http with Request, Response
 /// import std/session with SessionStore
 ///
 /// fn answered(

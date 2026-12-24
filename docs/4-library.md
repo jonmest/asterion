@@ -4893,6 +4893,7 @@ fn traced[T, E](body: fn() -> T does (Redis, E)) -> T does Redis, Trace, E
 ///
 /// ```ml
 /// import std/database/redis with Redis, RedisError
+/// import std/net/http with Request, Response
 /// import std/session with SessionStore
 ///
 /// fn answered(
@@ -9320,13 +9321,14 @@ What goes around routes, one `with` for each, in the order in which a request me
 
 ```ml
 import std/async with Async
-import std/observe/log with Log
 import std/net/http with HttpStream, Route
 import std/net/http/around
 import std/net/http/observed
+import std/observe/log with Log
+import std/random with Random
 import std/time with Clock, duration
 
-effect App = Async, Clock, Log, HttpStream
+effect App = Async, Clock, Log, Random, HttpStream
 
 fn service() -> Array[Route[App]] {
   let orders = [Route.get("/orders", fn(_) http.text("none"))]

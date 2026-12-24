@@ -1343,7 +1343,7 @@ A text in the query has its quotes, `%22`, because each value is its JSON; `curl
 A call of a page waits at most 30 seconds for its answer. A service that takes the connection and never answers then gives `OnTheWay(Unreachable(...))`, as a service that is not running does, and the notes page says, after 30.2 seconds:
 
 ```text
-The service cannot be reached: `/api/notes/list?query=%22%22`: no answer within 30s, request bdb96a53f2a8e71f.
+The service cannot be reached: no answer within 30s, request bdb96a53f2a8e71f.
 ```
 
 In a browser, each request of a page has a `request-id`, which the text names and the log of the service shows beside the operation, so a person who reports the text gives what finds the call: `GET /api/notes/list 200 1ms list request bdb96a53f2a8e71f`. Nothing is sent again by itself. Data that was loaded is asked for again with `reload`, as the "Try again" of the notes page does. A call that changes something is left to the person, because the service may have done it although no answer came.
@@ -1535,7 +1535,7 @@ POST /api/stock/reserve 200 reserve
 When the stock service is stopped, an order gets 503, and the order service goes on answering, as `curl -s http://127.0.0.1:8091/api/orders/placed` shows:
 
 ```text
-{"problem":"The service cannot be reached: `http://127.0.0.1:8090/api/stock/reserve` cannot be reached: nobody listens there."}
+{"problem":"The service cannot be reached: nobody listens there."}
 ```
 
 ## 9. Traits

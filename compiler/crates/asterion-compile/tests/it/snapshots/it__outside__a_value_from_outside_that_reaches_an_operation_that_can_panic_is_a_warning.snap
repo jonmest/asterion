@@ -41,7 +41,7 @@ fn main() -> Unit does Console, Env {
 }
 => 6 `items[position]` warning[TYP-65] a command-line argument can stop the program here
   6 `position`: `position` comes from a command-line argument and can be outside the array
-  note: `checked_set` gives `None` instead
+  note: compare it with `len()` first
 
 import std/env with Env
 
@@ -65,7 +65,7 @@ fn main() {
 }
 => 6 `"a,b,c".split(separator)` warning[TYP-65] a request can cause a panic here
   6 `separator`: `separator` comes from the request and can be empty
-  note: `checked_split` gives `None` instead
+  note: ask `is_empty()` first
 
 import std/console with Console
 import std/files with FileError, Files
@@ -80,10 +80,10 @@ fn main() -> Unit does Console, Files, Fail[FileError] {
 }
 => 7 `[1, 2, 3, 4].slice(0, to)` warning[TYP-65] the content of a file can stop the program here
   7 `to`: `to` comes from a file and can be outside the array
-  note: `checked_slice` gives `None` instead
+  note: compare it with `len()` first
 => 10 `"ab".repeat(times)` warning[TYP-65] the standard input can stop the program here
   10 `times`: `times` comes from the standard input and can be so large that the text is too long
-  note: `checked_repeat` gives `None` instead
+  note: compare it with a limit first
 
 import std/env with Env
 import std/random with Random
@@ -190,26 +190,26 @@ pub fn fetch(url: String) -> Unit does Console, Http, Fail[HttpError] {
   let response = Http.get(url)?
   let text = response.read_text()?
   let width = usize.parse(text).unwrap_or(4)
-  print_line("ab".pad_start(width, ' '))
+  print_line("ab".pad_start(width))
   print_line("${[1, 2, 3].set(width, 0).len()} ${8.shift_right(width)}")
 }
 
 fn main() -> Unit {}
 => 7 `"a-b".replace(line, "+")` warning[TYP-65] data from the network can stop the program here
   7 `line`: `line` comes from the network and can be empty
-  note: `checked_replace` gives `None` instead
+  note: ask `is_empty()` first
 => 8 `random.text(4, line)` warning[TYP-65] data from the network can stop the program here
   8 `line`: `line` comes from the network and can be empty
   note: `checked_text` gives `None` instead
 => 9 `"a-b".split_once(line)` warning[TYP-65] data from the network can stop the program here
   9 `line`: `line` comes from the network and can be empty
-  note: `checked_split_once` gives `None` instead
-=> 17 `"ab".pad_start(width, ' ')` warning[TYP-65] the answer of another server can stop the program here
+  note: ask `is_empty()` first
+=> 17 `"ab".pad_start(width)` warning[TYP-65] the answer of another server can stop the program here
   17 `width`: `width` comes from the answer of another server and can be so large that the text is too long
-  note: `checked_pad_start` gives `None` instead
+  note: compare it with a limit first
 => 18 `[1, 2, 3].set(width, 0)` warning[TYP-65] the answer of another server can stop the program here
   18 `width`: `width` comes from the answer of another server and can be outside the array
-  note: `checked_set` gives `None` instead
+  note: compare it with `len()` first
 => 18 `8.shift_right(width)` warning[TYP-65] the answer of another server can stop the program here
   18 `width`: `width` comes from the answer of another server and can be as large as the number of bits of the type
   note: `try_shift_right` gives `None` instead
