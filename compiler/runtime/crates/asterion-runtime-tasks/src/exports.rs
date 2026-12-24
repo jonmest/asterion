@@ -20,8 +20,8 @@ use super::scheduler::{self, Timer};
 use super::scopes::{self, Opening, Reason};
 use super::{
     Clock, Native, Running, Target, answer, channel_from, channel_object, closure_target, current,
-    current_of, id_of, innermost, is_innermost_task, native, option, registry, results,
-    stop_results, stopping, suspend, system_target, target_of, with,
+    current_of, id_of, innermost, is_innermost_task, native, option, registry, results, stopping,
+    suspend, system_target, target_of, with,
 };
 
 const OUTSIDE: &str = "code inside `async.simulate` waited on a task or handler from outside";
@@ -436,68 +436,4 @@ pub extern "C" fn ast_async_elapsed() -> u64 {
     running.map_or(0, |running| {
         with(|world| scheduler::time(world, running.scheduler)).cast_unsigned()
     })
-}
-
-/// Deferred code with effects starts to run: the task that runs it is not cancelled
-/// until it ends (EFF-36).
-pub extern "C" fn ast_defer_enter() {
-    defers(1);
-}
-
-/// Deferred code with effects ended, in a block that the stop with `value` and `signal`
-/// leaves, or none if `signal` is 0. Gives back the stop signal of the task if it was
-/// cancelled while the code ran, and then lets go of `value` if it is an object.
-#[must_use]
-pub extern "C" fn ast_defer_leave(value: u64, signal: u64) -> Pair {
-    defers(-1);
-    let stop = match innermost(&|_| true) {
-        Some(running) => running.cell.stop_if_cancelled(),
-        None => stopping::stop_main_here(),
-    };
-    let Some(stop) = stop else {
-        return answer(0);
-    };
-    // The stop of the task goes on in place of the one that left the block.
-    if signal != 0 {
-        ast_stop_replaced(value, signal);
-    }
-    stop
-}
-
-/// Another stop goes on in place of the one with `value` and `signal`: lets go of `value` if it is
-/// an object.
-pub extern "C" fn ast_stop_replaced(value: u64, signal: u64) {
-    let stop = Pair {
-        value,
-        status: signal,
-    };
-    if stop_results(stop) == Results::Objects {
-        objects::release(value);
-    }
-}
-
-/// How much deferred code the innermost task runs now, if a task runs.
-#[must_use]
-pub fn defers_now() -> Option<u32> {
-    let running = innermost(&|_| true)?;
-    Some(running.cell.hot().defers)
-}
-
-/// Sets how much deferred code the innermost task runs back to what `defers_now` gave: a caught
-/// panic leaves deferred code without saying so (MOD-30).
-pub fn restore_defers(depth: Option<u32>) {
-    let (Some(depth), Some(running)) = (depth, innermost(&|_| true)) else {
-        return;
-    };
-    running.cell.hot().defers = depth;
-}
-
-/// Counts the deferred code that the innermost task runs, or `main` outside of every scope.
-fn defers(change: i32) {
-    if let Some(running) = innermost(&|_| true) {
-        let mut hot = running.cell.hot();
-        hot.defers = hot.defers.saturating_add_signed(change);
-    } else {
-        stopping::main_defers(change);
-    }
 }

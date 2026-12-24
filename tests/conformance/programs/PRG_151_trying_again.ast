@@ -185,3 +185,25 @@ test "each try cleans up before the next one" {
   assert(result == Ok(2))
   assert(lines == ["opened 1", "closed 1", "opened 2", "closed 2"])
 }
+
+test "all of the block runs again, and what is not needed twice has an `async.retry` of its own" {
+  let answers = [Ok(7), Err(Away), Ok(8), Ok(9)]
+  let (both, asked) = with_shop(answers) {
+    async.retry { (Shop.sell("tea")?, Shop.sell("bread")?) }
+  }
+  assert(both == Ok((8, 9)) && asked.len() == 4)
+
+  let (both, asked) = with_shop(answers) { (price("tea"), price("bread")) }
+  assert(both == (Ok(7), Ok(8)) && asked.len() == 3)
+}
+
+test "a try that takes too long is tried again if that is made a failure" {
+  let slow = fn() async.timeout(Duration.millis(50)) {
+    let price = Shop.sell("tea")
+    Async.sleep(Duration.seconds(1))
+    price
+  }
+  let answers: Array[Result[i32, ShopError]] = Array.repeat(Ok(7), 3)
+  let (found, asked) = with_shop(answers) { async.retry(tries: 3) { slow().ok_or(Away)?? } }
+  assert(found == Err(Away) && asked == [0, 150, 400])
+}

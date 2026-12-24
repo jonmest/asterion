@@ -40,7 +40,7 @@ turns, and the one way in which work outside of the program waits for a task (de
   next operation that waits or writes (`stop_main_here`, `main_must_stop`, `after_writing`), unless
   it runs deferred code. The start program has the thread that waits for the signals of the system,
   and ends a program that only calculates (`calculates`).
-- **`exports.rs`.** The functions of `Async`, `defer`, and turns that compiled code calls, through
+- **`exports.rs`.** The functions of `Async` that compiled code calls, through
   the table of the start program.
 
 ## What callers rely on
