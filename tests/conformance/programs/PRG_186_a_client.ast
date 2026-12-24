@@ -132,6 +132,16 @@ test "a body that is larger than the limit is refused" {
   assert(problem_of(asking { smaller.get("/large") }) == Some(TooLarge { most_bytes: 999 }))
 }
 
+test "without a client, an answer may have 16 MiB" {
+  let most: usize = 16777216
+  let given = fn(size: usize) {
+    with http.answered(fn(_) http.bytes(Array.repeat(120, size), "text/plain"))
+    Http.get("https://a.test/")
+  }
+  assert(given(most)?.body.len() == most)
+  assert(problem_of(given(most + 1)) == Some(TooLarge { most_bytes: most }))
+}
+
 test "a body is written and read in parts" {
   with http.answered(fn(request) http.bytes(request.body, "text/plain"))
   let client = Client.new("https://a.test")

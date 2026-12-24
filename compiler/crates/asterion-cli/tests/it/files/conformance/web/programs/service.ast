@@ -27,6 +27,7 @@ fn main() {
   request_that_takes_too_long_is_ended(url)?
   events_come_one_by_one_and_a_break_is_no_end(url)?
   large_file_goes_through_in_parts(url)?
+  quiet_stream_ends_when_its_reader_leaves(address)?
   answer_goes_on_after_a_write_that_took_too_long(address)?
   print_line("all of it holds")
 }
@@ -80,6 +81,14 @@ fn routes() -> Array[Route[Here]] {
         for _ in 0..320 { out.write(part) }
       }),
     ),
+    // Nothing happens, and the end of the source leaves a file.
+    Route.get("/quiet-news", fn(_) {
+      let next = fn(_: Unit) {
+        Async.sleep(Duration.days(1))
+        Some((Event.text("too late"), ()))
+      }
+      events.answer(Stream.unfold((), next, fn(_) { let _ = files.save_text("left.txt", "") }))
+    }),
     // Until the client takes nothing more. Then the answer still has its end.
     Route.get(
       "/patient",
@@ -297,4 +306,20 @@ fn answer_goes_on_after_a_write_that_took_too_long(
   }
 
   assert(end.contains("gave up") && end.ends_with("\r\n0\r\n\r\n"))
+}
+
+fn quiet_stream_ends_when_its_reader_leaves(
+  address: String,
+) -> Unit does Tcp, Async, Files, Clock, Fail[TcpError], Fail[FileError] {
+  tcp.connected(address, fn(connection) {
+    connection.write(asking("GET /quiet-news", [], []))?
+    while connection.read_line()? != Some(":") {}
+  })?
+
+  // Long before the next comment, which would find it out as well.
+  let start = Clock.elapsed()
+  while !files.exists("left.txt")? {
+    assert(Clock.elapsed() - start < Duration.seconds(10))
+    Async.sleep(Duration.millis(5))
+  }
 }
