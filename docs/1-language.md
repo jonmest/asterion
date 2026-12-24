@@ -1292,7 +1292,7 @@ In a browser, each request of a page has a `request-id`, which the text names an
 
 A page that is open while the service is updated gets the text "Load the page again", because every call carries the version of `api`. `asterion api check examples/notes_shared` says when that version has to change: it compares the API with `api.lock`, the one that was accepted last, and fails with each change that an older page cannot use if the version stayed the same. `asterion api accept examples/notes_shared` writes `api.lock` once the API is as it should be, and `asterion build` and `asterion test` warn about such a change at once. `asterion test examples/notes_api` runs the page's code against the service's code in one process, with no network and no browser.
 
-An operation can also give values over time: the notes page shows a note that another page adds, without loading again. The shared effect has `fn changes() -> Feed[Versioned[Change]]`. The service makes a publisher in a scope around `http.serve`, publishes a `Change` with the number of the change, its version, whenever the stored notes change, and answers the operation with a subscription, a channel of the publisher that `Changes.subscribe()` gives. `Notes.receive(request, serving)` in `routes.ast` gives each call to `serving`, the handler of `Notes`, and sends a stream as `text/event-stream`, one JSON value for each change:
+An operation can also give values over time: the notes page shows a note that another page adds, without loading again. The shared effect has `fn changes() -> Feed[Versioned[Change]]`. The service makes a publisher in a scope around `HttpServer.serve`, publishes a `Change` with the number of the change, its version, whenever the stored notes change, and answers the operation with a subscription, a channel of the publisher that `Changes.subscribe()` gives. `Notes.receive(request, serving)` in `routes.ast` gives each call to `serving`, the handler of `Notes`, and sends a stream as `text/event-stream`, one JSON value for each change:
 
 <!-- from: examples/notes_api/src/routes.ast -->
 ```ml
@@ -1439,7 +1439,7 @@ pub fn answer(request: Request) -> Response does Http, Async, Env, Book {
 }
 ```
 
-`Stock.at` is inside `answer`, around one request, and not around `http.serve`. A call that does not reach the stock service ends the code under `at` with a `CallProblem`, so here it ends one request, which gets 503 with the reason from `remote.unavailable`, and the service goes on. Around `http.serve`, the same problem would end the server. `at` also waits at most 30 seconds for each answer; another limit is the long form, `Stock.through(fn(call) remote.send_within(stock_api.api(), address, limit, call)) { ... }`.
+`Stock.at` is inside `answer`, around one request, and not around `HttpServer.serve`. A call that does not reach the stock service ends the code under `at` with a `CallProblem`, so here it ends one request, which gets 503 with the reason from `remote.unavailable`, and the service goes on. Around `HttpServer.serve`, the same problem would end the server. `at` also waits at most 30 seconds for each answer; another limit is the long form, `Stock.through(fn(call) remote.send_within(stock_api.api(), address, limit, call)) { ... }`.
 
 A test runs `place` against the real code of the stock service in one process, with no calls at all, because without `at` the effect is handled by the shelf directly:
 

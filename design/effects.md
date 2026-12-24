@@ -49,7 +49,7 @@ The system handles these effects when a program runs. "Yes" means that the effec
 | `Random` | Secure random numbers | yes | yes | yes | done | |
 | `Files` | Files and folders | no | no | yes | done | |
 | `Processes` | Other programs | no | no | yes | done | |
-| `Net` | Network connections | yes | HTTP and WebSocket only | yes | deferred | `Async`, because an answer takes time (`decisions/0014-handlers-in-javascript.md`) |
+| `Tcp` | Network connections | yes | HTTP and WebSocket only | yes | deferred | `Async`, because an answer takes time (`decisions/0014-handlers-in-javascript.md`) |
 | `Postgres` | Connections to a Postgres database | no | no | yes | done | |
 | `Sqlite` | A SQLite database in a file | no | no | yes | done | |
 | `Kafka` | Connections to servers of Kafka | no | no | yes | done | |
@@ -97,16 +97,13 @@ The system handles these effects when a program runs. "Yes" means that the effec
 | | Notice changes to files | `start_watch`, `next_changes`, and `watch` | `PRG-112` | done | |
 | | Files without a disk, one that fails, and a look at each use | `in_memory`, `failing`, `checked`, `only_reading` of `std/files` | `PRG-13` | done | |
 | | A type for paths | | | open | Paths are text, which `std/paths` changes (`PRG-113`) |
-| `Net` | Connect and listen (TCP), and a server with a task for each connection | `listen`, `accept`, `connect`, `read`, `write`, `close`, `stop`, and `serve`, `connected`, `read_line`, `write_text` of `std/net` | `PRG-17` | done | Native programs only |
-| | Encrypted connections (TLS) | | | open | The same |
+| `Tcp` | Connect and listen (TCP), also with TLS, and a server with a task for each connection | `tcp.serve`, `connected`, `open`, and the functions of a `Connection` | `PRG-17`, `PRG-182` | done | Native programs only |
 | | Single messages (UDP) | | | open | The same |
 | | Look up the address of a name | | | open | The same |
-| | WebSocket in a page | | | deferred | Values over time (`PRG-24`) do what most pages need. Servers and native programs have `std/http/socket` (`PRG-63`) |
-| `HttpServer` | Answer requests | `listen`, `next`, `read`, `answer`, `stop`, and `serve` of `std/http` with the routes of `std/http/route` | `PRG-18`, `PRG-61` | done | Native programs only |
-| `HttpsClient` | Send requests that present a certificate | `open`, and `with_certificate` of `std/http` | `PRG-16` | done | Answers are read with `Http` |
-| `HttpSetup` | Answer requests with settings: how many connections, TLS, and certificates of clients | `listen`, and `settings`, `serve_with` of `std/http` | `PRG-18` | done | Servers are used with `HttpServer` |
-| `Http` | Send a request and read the answer, also in parts | `open`, `read`, `close`, and `send`, `get`, `post`, `opened` of `std/http` | `PRG-16` | done | |
-| `HttpStream` | Bodies in parts: a server reads uploads and sends answers in parts, also events over time and web sockets, and the client sends a request body in parts | `read`, `answer`, `send`, `write`, `end`, `reply`, `stop`, and `reading`, `each_part`, `response_stream`, `send_stream`, `write`, `write_text` of `std/http` | `PRG-19`, `PRG-62`, `PRG-63` | done | Native programs only. A browser cannot send a request body in parts |
+| | WebSocket in a page | | | deferred | Values over time (`PRG-24`) do what most pages need. Servers and native programs have `std/net/http/socket` (`PRG-63`) |
+| `HttpServer` | Listen, and answer requests with the routes for them, also over TLS | `HttpServer.serve` | `PRG-18`, `PRG-61`, `PRG-183` | done | Native programs only |
+| `Http` | Send a request and read the answer, also in parts | `Http.get`, `post`, `send`, and the functions of a `Client` | `PRG-16`, `PRG-186` | done | |
+| `HttpStream` | A route reads the body of its request in parts and sends its answer in parts, also events over time and web sockets | `request.body_stream`, `http.stream_answer`, `upload.save`, `events.answer`, `socket.accept` | `PRG-19`, `PRG-62`, `PRG-63` | done | Native programs only |
 | `Postgres` | Ask a Postgres database, with transactions | `open`, `run`, `begin`, `commit`, `finish`, `close`, and `connect`, `connect_with` of `std/postgres`, which handle `Database` | `PRG-28` | done | Machine code only |
 | `Sqlite` | Ask a SQLite database in a file, with transactions | The operations of `Postgres`, and `connect`, `connect_with` of `std/sqlite`, which handle `Database` | `PRG-70` | done | Machine code only |
 | `Kafka` | Send messages, and read them as a member of a group | `open`, `send`, `join`, `next`, `done`, `again`, `problems`, `leave`, `close`, and `connect`, `connect_with` of `std/kafka`, which handle `Messages` | `PRG-31`, `PRG-130` to `PRG-134` | done | Machine code only |

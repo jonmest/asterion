@@ -100,14 +100,14 @@ let Some(user) = find(id) else { Fail.raise(NoUser) }
     with storage.file_notes(folder)
     with routes.counting_requests
     with scope = async.scope
-    http.serve(address(), routes())?
+    HttpServer.serve(address(), routes())?
   }
   // means
   fn main() {
     storage.file_notes(folder) {
       routes.counting_requests {
         async.scope(fn(scope) {
-          http.serve(address(), routes())?
+          HttpServer.serve(address(), routes())?
         })?
       }?
     }?

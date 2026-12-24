@@ -137,7 +137,7 @@ fn main() {
 The type of the cache names what can go wrong. A failure is not kept, so the next one who asks tries again. After a change, `books.remove(7)` takes the old value away, also if somebody loads it at that moment.
 
 ## Answering Requests
-A web server is an array of **routes**. Each says which requests a function answers. `http.serve` runs that function in a task of its own, so a slow request does not hold up the others:
+A web server is an array of **routes**. Each says which requests a function answers. `HttpServer.serve` runs that function in a task of its own, so a slow request does not hold up the others:
 
 ```ml
 import std/net/http with Refusal, Request, Response, Route
@@ -224,7 +224,7 @@ A value is always text, whatever is in it, and an `Html` stays as it is, so a pa
 `http.html` takes nothing but an `Html`. A page that is text already, such as a file, is `html.trusted(text)`: write that only for text that nobody else can change. A page that does something in the browser is made with [`std/page`](6-pages.md).
 
 ### Around Routes
-`route.around` puts a function around routes. `next()` is the answer of the route inside. The function can also handle an effect of the routes, which is how they learn who asks:
+`Route.around` puts a function around routes. `next()` is the answer of the route inside. The function can also handle an effect of the routes, which is how they learn who asks:
 
 ```ml
 import std/net/http with Route
@@ -237,11 +237,11 @@ fn mine() -> Array[Route[Caller]] {
 }
 
 fn service() -> Array[Route[()]] {
-  let signed_in = mine() |> route.around(fn(request, next) {
+  let signed_in = mine() |> Route.around(fn(request, next) {
     let name = request.cookie("session").ok_or(http.refusal(401, "sign in first").with_header("www-authenticate", "Bearer"))?
     handle next()? { Caller.name() => resume(name) }
   })
-  signed_in |> route.around_all(fn(request, next) {
+  signed_in |> Route.around_all(fn(request, next) {
     with around.secure_headers
     with around.cors(request, around.for_pages_of(["https://shop.example.com"]))
     next()?
@@ -249,7 +249,7 @@ fn service() -> Array[Route[()]] {
 }
 ```
 
-`route.around_all` is also around 404 and 405. `around.within` is a time limit, and `around.compressed(request)` sends text in fewer bytes. `Route.group("/api", routes)` puts a path in front, and `static.files("/", folder)` answers with files.
+`Route.around_all` is also around 404 and 405. `around.timeout` is a time limit, and `around.compressed(request)` sends text in fewer bytes. `Route.group("/api", routes)` puts a path in front, and `static.files("/", folder)` answers with files.
 
 ## Keeping Data
 What a server remembers between requests comes from an effect whose handler is around `serve`, so all requests share it. The answers here are `visit 1`, `visit 2`, and so on:
@@ -275,7 +275,7 @@ fn main() {
 ```
 
 ### When Saving Fails
-A clause can fail, for example because the disk is full. Without more, the failure goes to where the handler stands. That is around `http.serve`, so one failed save ends the whole service. Let the operation fail instead: declare the failure in the effect, and resume with the `Result` in the clause. Then only the request that wanted to save gets status 500:
+A clause can fail, for example because the disk is full. Without more, the failure goes to where the handler stands. That is around `HttpServer.serve`, so one failed save ends the whole service. Let the operation fail instead: declare the failure in the effect, and resume with the `Result` in the clause. Then only the request that wanted to save gets status 500:
 
 ```ml
 import std/files with FileError, Files
@@ -321,7 +321,7 @@ test "a failed save is a failure of the one who saves" {
 ## Running a Service
 `asterion build shop` writes one executable, `shop/dist/shop`. Copy it to a server; nothing else has to be installed. In a container or for others, it has to listen at `0.0.0.0:8080`, because `127.0.0.1` is only the machine itself.
 
-**It ends** when it gets `SIGTERM`, as from systemd, Docker, or Kubernetes, or Ctrl-C. `http.serve` then takes no more connections, and the requests that run have up to 10 seconds to end. Web sockets and events over time are ended at once, because their clients connect again. After that, what still runs is cancelled, and all `defer` expressions run, also those of `main`: a transaction is taken back. A second Ctrl-C waits for nothing. `docker stop` ends a program by force after 10 seconds, so give it a little more: `docker stop -t 15 shop`.
+**It ends** when it gets `SIGTERM`, as from systemd, Docker, or Kubernetes, or Ctrl-C. `HttpServer.serve` then takes no more connections, and the requests that run have up to 10 seconds to end. Web sockets and events over time are ended at once, because their clients connect again. After that, what still runs is cancelled, and all `defer` expressions run, also those of `main`: a transaction is taken back. A second Ctrl-C waits for nothing. `docker stop` ends a program by force after 10 seconds, so give it a little more: `docker stop -t 15 shop`.
 
 **A panic ends one request.** If the function of a route runs into a bug, such as `items[9]`, that request gets the status 500 and an empty body. Its `defer` expressions run, its locks are free, and a transaction that it began is taken back. The server goes on, and the standard error says what happened:
 
@@ -621,7 +621,7 @@ fn leave(_request: Request) -> Response does Session[Unit] {
 
 fn service(key: Key) -> Array[Route[(Clock, Random)]] {
   [Route.get("/me", me), Route.post("/leave", leave)]
-  |> route.around(fn(request, next) {
+  |> Route.around(fn(request, next) {
     with session.sealed(session.settings(key), request)?
     next()?
   })
@@ -685,7 +685,7 @@ fn orders() -> Array[Route[(OAuth, Clock)]] {
     "https://orders.example.com",
   )
   [Route.post("/orders", place)]
-  |> route.around(fn(request, next) {
+  |> Route.around(fn(request, next) {
     with api.checked(guard, request)?
     next()?
   })
@@ -758,7 +758,7 @@ Each of the three has a function for the code of one request. This writes a line
 ```ml
 let orders =
   orders_routes(settings)
-  |> route.around_all(fn(request, next) {
+  |> Route.around_all(fn(request, next) {
     with observed.logged(request)
     with observed.measured(request)?
     with observed.traced(request)
@@ -987,7 +987,7 @@ import std/net/http with Route
 fn main() {
   let keys = TlsKeys { certificate: "server.pem", key: "server-key.pem" }
   let hello = Route.get("/", fn(_) http.text("hello over TLS"))
-  http.serve_with("0.0.0.0:8443", http.settings().with_keys(keys), [hello])?
+  HttpServer.serve("0.0.0.0:8443", http.settings().with_keys(keys), [hello])?
 }
 ```
 
