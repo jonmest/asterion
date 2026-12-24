@@ -37,7 +37,8 @@ Some("work")
 None
 n:a: hello n:a
 n:bye: hello n:bye
-[1, 0, 1]
+n:bye: hello n:bye
+[1, 0, 2]
 [1, 2] two is too many
 [1, 2, 2] two is too many
 handled 3

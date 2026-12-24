@@ -67,8 +67,13 @@ pub(pkg) fn read_address(url: local String) -> Target does Fail[RedisError] {
   }
 
   // The colons of an address such as `[::1]` are in brackets.
-  let has_port = host.split("]").last().unwrap_or("").contains(":")
-  Target { address: if has_port { host } else { "${host}:6379" }, tls, login }
+  let address = match host.split("]").last().unwrap_or("").split_once(":") {
+    None => "${host}:6379"
+    Some((_, port)) if u16.parse(port).unwrap_or(0) > 0 => host
+    Some(_) => wrong("the port is a number up to 65535, as in `localhost:6379`")
+  }
+
+  Target { address, tls, login }
 }
 
 /// Fails if there is something after the `?`. `protocol` says how a client talks, which no program sees.

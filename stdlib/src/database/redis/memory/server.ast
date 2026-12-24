@@ -64,6 +64,9 @@ pub(pkg) fn in_memory[T, E](body: fn() -> T does (Redis, E)) -> T does Async, Cl
 
     Redis.subscribe(topics) => {
       last += 1
+      let topics = topics.fold([], fn(all: Array[Topic], topic) {
+        if all.contains(topic) { all } else { all.push(topic) }
+      })
       ears = ears.push(Ear { number: last, topics, waiting: [] })
       resume(Ok(subscription(InMemory(last))))
     }
@@ -141,16 +144,14 @@ fn run(
     }
 
     Store.publish(topic, content) => {
-      let hears = fn(ear: Ear) ear.topics.any(fn(wanted) hears(wanted, topic))
-      let count = listening.count(hears)
       let message = TopicEvent.Message { topic: as_text(topic), content }
+      let mut count: usize = 0
 
+      // Who asked for the name and for a pattern that it fits hears it for each of them.
       listening = listening.map(fn(ear) {
-        if hears(ear) {
-          { ear with waiting: ear.waiting.push(message) }
-        } else {
-          ear
-        }
+        let fitting = ear.topics.filter(fn(wanted) hears(wanted, topic))
+        count += fitting.len()
+        { ear with waiting: ear.waiting.concat(fitting.map(fn(_) message)) }
       })
 
       resume(count)

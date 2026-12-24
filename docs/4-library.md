@@ -3274,8 +3274,9 @@ fn read[T: Decode](bytes: Array[u8]) -> T does Fail[RedisError]
 ```ml
 /// What is published to the topics from now on, and `Listening` before that. If the connection is
 /// lost, it connects again, for as long as that takes, and `Listening` comes once more, because
-/// messages can be missing. It fails if the first connection does, or if the server refuses it. The
-/// `content` is read with `redis.read`.
+/// messages can be missing. It fails if the first connection does, or if the server refuses it. A
+/// message that fits several of the topics comes once for each. The `content` is read with
+/// `redis.read`.
 ///
 /// ```ml
 /// import std/async with Async

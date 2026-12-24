@@ -1880,7 +1880,7 @@ Each effect is in the module of the standard library with its name, such as `std
 - **[PRG-254]** **A cache in Redis:** `redis.cached(key, expires) { ... }` gives the value of a key, or what the function gives, which is then kept under the key.
   - It SHALL NOT fail because of Redis: `RedisError` is not in its effects. If the value cannot be read as the type, as after a new version of the program, it is made again and takes the place of the old one. If Redis is away or refuses, the value is made and not kept.
   - Several who ask at the same time may each make the value.
-- **[PRG-255]** **Listening:** `redis.listen(topics)` is a `Stream` of `TopicEvent` (`[PRG-120]`): `Listening` at first, and then a `Message` for each one that is published to the topics, which are `Named` or `Like` a pattern.
+- **[PRG-255]** **Listening:** `redis.listen(topics)` is a `Stream` of `TopicEvent` (`[PRG-120]`): `Listening` at first, and then a `Message` for each one that is published to the topics, which are `Named` or `Like` a pattern. One that fits several of them comes once for each, as the server sends it.
   - When the connection is lost, or nothing comes for 40 seconds although the server is asked, it connects again for as long as that takes, and `Listening` comes again, because messages from meanwhile are missing. It fails if the first connection does, or if the server refuses it.
   - The end of the loop closes its connection.
 - **[PRG-256]** **Streams of Redis:** `std/database/redis/streams` has a log of entries: `add` puts a value at its end, `entries` reads some of it, `follow` is a `Stream` of what is there after an entry and of everything that comes, and `consume` works on it together with other programs:

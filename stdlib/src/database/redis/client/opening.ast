@@ -7,7 +7,7 @@ import std/database/redis/command with RedisCommand, cmd, parts
 import std/database/redis/error with RedisError
 import std/database/redis/reply with Reply
 import std/net with Connection, Net
-import std/time with Clock, Duration
+import std/time with Clock, Duration, duration
 
 /// A connection that is ready for commands, when it was opened, and when it was used last.
 pub(pkg) type Link = { connection: Connection, opened: Duration, used: Duration }
@@ -19,7 +19,13 @@ pub(pkg) fn opened(
   within: Duration,
 ) -> Link does Net, Async, Clock, Fail[RedisError] {
   let address = target.address
-  let too_late = RedisError.NotConnected("`${address}` did not answer within ${within}")
+  let hint = if target.tls {
+    "; without TLS, the address begins with `redis://`"
+  } else {
+    ""
+  }
+
+  let too_late = RedisError.NotConnected("`${address}` did not answer within ${within.round(duration"1ms")}${hint}")
 
   let connected = async.timeout(within) {
     attempt {
@@ -53,9 +59,6 @@ pub(pkg) fn opened(
       NotConnected("`${address}` closed the connection; if it wants TLS, the address begins with `rediss://`"),
     )
     Some(Err(error)) => Fail.raise(NotConnected("`${address}`: ${reason(error)}"))
-    None if target.tls => Fail.raise(
-      NotConnected("`${address}` did not answer within ${within}; without TLS, the address begins with `redis://`"),
-    )
     None => Fail.raise(too_late)
   }
 

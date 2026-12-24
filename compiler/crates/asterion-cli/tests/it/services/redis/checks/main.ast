@@ -157,7 +157,9 @@ fn topics() -> Unit does Work {
   async.scope(fn(tasks) {
     let began = tasks.channel(1)
     let listening = tasks.spawn {
-      for heard in redis.listen([Named("n:a"), Like("n:b*")]).take(3)? {
+      for heard in redis.listen([Named("n:a"), Like("n:b*"), Like("n:by?"), Named("n:a")]).take(
+        4,
+      )? {
         match heard {
           Listening => { let _ = began.send_now(()) }
           Message { topic, content } => {
