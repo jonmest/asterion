@@ -146,19 +146,27 @@ test "a task that stopped itself goes on to its next operation, also through def
           defer Log.write("a clean up")
           Log.write("a block")
         }
+
         if true {
           defer Async.sleep(Duration.millis(1))
           Log.write("a block with deferred code that waits")
         }
+
         Log.write("after both")
         Async.check()
         Log.write("goes on")
       }
+
       let _ = own.send_now(task)
     })
   }
 
-  assert(lines == ["a block", "a clean up", "a block with deferred code that waits", "after both"])
+  assert(lines == [
+    "a block",
+    "a clean up",
+    "a block with deferred code that waits",
+    "after both",
+  ])
 }
 
 test "a task that is cancelled in its deferred code stops where that ends" {
@@ -173,6 +181,7 @@ test "a task that is cancelled in its deferred code stops where that ends" {
         }
         Log.write("goes on")
       }
+
       Async.sleep(Duration.millis(1))
       task.cancel()
     })
