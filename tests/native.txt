@@ -99,7 +99,6 @@ expressions/EXP_07_assignments.ast
 expressions/EXP_07_changes_in_closures.ast
 expressions/EXP_07_changes_in_place.ast
 expressions/EXP_07_changes_in_branches_and_chains.ast
-expressions/EXP_07_changes_in_closures.ast
 expressions/EXP_07_changes_in_place_by_handlers.ast
 expressions/EXP_07_changes_in_place_in_arrays_of_records.ast
 expressions/EXP_07_changes_in_place_in_records.ast
