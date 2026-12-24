@@ -1315,7 +1315,7 @@ let add = fn() {
 }
 ```
 
-A `Problem` implements `Display` with words for the person at the page, such as "The service was updated. Load the page again." for `OtherVersion`. `examples/notes_shared`, `notes_components`, and `notes_api` are a whole page and service written this way: the shared package declares `Notes` and `api`, the page performs `Notes` and its tests compare the calls, and the service handles `Notes` with the stored notes. Everything else that the service answers is an ordinary route beside `remote.answer`, which gives `None` for a path that is not the API's. `GET /import?url=...` is one: it is not a call of the page, and it reads a list from a server that need not be written in Asterion, with `http.get` and a hand-written decoding, as `examples/web_server` and `examples/fetch_all` also show without `std/remote`. From the root of the repository, to run the example and open the page:
+A `Problem` implements `Display` with words for the person at the page, such as "The service was updated. Load the page again." for `OtherVersion`. `examples/notes_shared`, `notes_components`, and `notes_api` are a whole page and service written this way: the shared package declares `Notes` and `api`, the page performs `Notes` and its tests compare the calls, and the service handles `Notes` with the stored notes. Everything else that the service answers is an ordinary route beside `remote.answer`, which gives `None` for a path that is not the API's. `GET /import?url=...` is one: it is not a call of the page, and it reads a list from a server that need not be written in Asterion, with `Http.get` and a hand-written decoding, as `examples/web_server` and `examples/fetch_all` also show without `std/remote`. From the root of the repository, to run the example and open the page:
 
 ```sh
 asterion build examples/notes_components
@@ -1343,7 +1343,7 @@ A text in the query has its quotes, `%22`, because each value is its JSON; `curl
 A call of a page waits at most 30 seconds for its answer. A service that takes the connection and never answers then gives `OnTheWay(Unreachable(...))`, as a service that is not running does, and the notes page says, after 30.2 seconds:
 
 ```text
-The service cannot be reached: `/api/notes/list?query=%22%22`: the time to wait for an answer ran out (no answer within 30s, request bdb96a53f2a8e71f).
+The service cannot be reached: no answer within 30s, request bdb96a53f2a8e71f.
 ```
 
 In a browser, each request of a page has a `request-id`, which the text names and the log of the service shows beside the operation, so a person who reports the text gives what finds the call: `GET /api/notes/list 200 1ms list request bdb96a53f2a8e71f`. Nothing is sent again by itself. Data that was loaded is asked for again with `reload`, as the "Try again" of the notes page does. A call that changes something is left to the person, because the service may have done it although no answer came.
@@ -1535,7 +1535,7 @@ POST /api/stock/reserve 200 reserve
 When the stock service is stopped, an order gets 503, and the order service goes on answering, as `curl -s http://127.0.0.1:8091/api/orders/placed` shows:
 
 ```text
-{"problem":"The service cannot be reached: `http://127.0.0.1:8090/api/stock/reserve`: the server refused the connection (connect ECONNREFUSED 127.0.0.1:8090)."}
+{"problem":"The service cannot be reached: nobody listens there."}
 ```
 
 ## 9. Traits

@@ -494,9 +494,9 @@ fn main() {
 
 `expires` says when a value is gone by itself. `cmd` writes every command that has no function. With `redis://`, the connection is not encrypted; use `rediss://` between machines. In a test, `with redis.in_memory` needs no server.
 
-**A cache:** `redis.cached("book:${id}", After(Duration.minutes(10))) { load(id)? }` gives the value of a key, or makes it once and keeps it. If Redis is away, or if the value cannot be read because a new version of the program has another type, the value is made. `with redis.logged` after `redis.connect` writes down when that happens, and which commands were slow or failed.
+**A cache:** `Redis.cached("book:${id}", After(Duration.minutes(10))) { load(id)? }` gives the value of a key, or makes it once and keeps it. If Redis is away, or if the value cannot be read because a new version of the program has another type, the value is made. `with redis.logged` after `redis.connect` writes down when that happens, and which commands were slow or failed.
 
-**What a failure says:** After `NotConnected`, `TimedOut`, and `Rejected`, nothing was changed. After `ConnectionLost`, nobody knows, so `async.retry` does not try again by itself. A counter can then have counted.
+**What a failure says:** After `NotConnected`, `TimedOut`, and `Rejected`, nothing was changed, but a script that is refused in the middle keeps what it did before. After `ConnectionLost`, nobody knows, so `async.retry` does not try again by itself. A counter can then have counted.
 
 **Work for several programs** is in a stream, and not in a list, from which it is gone when a program takes it and stops. Everybody with the same group shares the entries, and one is done when the code for it has ended:
 
@@ -519,7 +519,7 @@ An entry can come twice, for example if the program stops after it sent the lett
 
 **One program at a time:** `with number = locks.alone("nightly-report")?` of `std/database/redis/locks` lets the code after it run while no other program runs such code. A lock cannot be safe alone, because a machine that stood still can go on after its lock ended. So what the code writes to should keep the largest `number` that it saw, and refuse a smaller one.
 
-Lists, sets, hashes, and sorted sets have modules below `std/database/redis`, and `redis.publish` and `redis.listen` are for messages to whoever is there now. The client needs a server on its own or the address of a proxy. It does not speak to the servers of a cluster, and does not ask a Sentinel.
+Lists, sets, hashes, and sorted sets have modules below `std/database/redis`, and `Redis.publish` and `Redis.listen` are for messages to whoever is there now. The client needs a server on its own or the address of a proxy. It does not speak to the servers of a cluster, and does not ask a Sentinel.
 
 ## DynamoDB
 `std/dynamo` asks DynamoDB, the database of AWS:
@@ -835,16 +835,14 @@ A label is for something with few values. If it gets more than 2000, the rest is
 
 <!-- from: examples/orders_database/src/main.ast -->
 ```ml
-let orders =
-  orders_routes(settings)
-  |> Route.around_all(fn(request, next) {
-    with observed.traced(request)
-    with observed.logged(request)?
-    with observed.measured(request)?
-    with statements.traced
-    with redis.traced
-    next()?
-  })
+let orders = Route.around_all(orders_routes(settings), fn(request, next) {
+  with observed.traced(request)
+  with observed.logged(request)?
+  with observed.measured(request)?
+  with statements.traced
+  with redis.traced
+  next()?
+})
 ```
 
 All entries of its code have the trace and the number of the request, which is its header `request-id` if it has one. `with observed.calls_traced` does the same for the requests that the program sends, so that the trace goes on in the service that it asks. `statements` is `std/database/observed`, imported with `as` because this program has two modules `observed`; its `traced` makes a part of each statement. Both stand after `observed.traced(request)` and not in `main`, where nothing says which request a call or a statement belongs to.

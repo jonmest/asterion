@@ -1,8 +1,9 @@
 /// Handling `Redis` without a server.
 
-import std/async with Async
-import std/database/redis/command with RedisCommand, parts
+import std/async with Async, Channel
+import std/database/redis/command with RedisCommand, only_reads, parts
 import std/database/redis/driver with Answers, Redis, Topic, TopicEvent, subscription
+import std/database/redis/error with RedisError
 import std/database/redis/memory/collections
 import std/database/redis/memory/keys
 import std/database/redis/memory/pattern with fits
@@ -10,8 +11,12 @@ import std/database/redis/memory/scripted
 import std/database/redis/memory/sorted
 import std/database/redis/memory/store with Call, Kept, Store, as_text, ok, refuse, shown
 import std/database/redis/memory/streams
+import std/database/redis/memory/waiting with asked_time
 import std/database/redis/reply with Reply
-import std/time with Clock, Time, duration
+import std/time with Clock, Duration, Time, duration
+
+/// How long `redis.connect` waits for a reply if nothing else is said, without what the server waits.
+let within: Duration = duration"5s"
 
 /// Somebody who listens, and what they did not take yet.
 type Ear = { number: usize, topics: Array[Topic], waiting: Array[TopicEvent] }
@@ -24,13 +29,13 @@ type Ear = { number: usize, topics: Array[Topic], waiting: Array[TopicEvent] }
 ///
 /// ```ml
 /// import std/async
-/// import std/database/redis
+/// import std/database/redis with Redis
 ///
 /// test "each visit counts" {
 ///   with async.simulate
 ///   with redis.in_memory
-///   let _ = redis.increment("visits:Ada")?
-///   assert(redis.increment("visits:Ada")? == 2)
+///   let _ = Redis.increment("visits:Ada")?
+///   assert(Redis.increment("visits:Ada")? == 2)
 /// }
 /// ```
 pub(pkg) fn in_memory[T, E](body: fn() -> T does (Redis, E)) -> T does Async, Clock, E {
@@ -38,9 +43,18 @@ pub(pkg) fn in_memory[T, E](body: fn() -> T does (Redis, E)) -> T does Async, Cl
   let mut ears: Array[Ear] = []
   let mut last: usize = 0
 
+  // Each task that waits has a bell, which the next change rings.
+  let mut bells: Array[Channel[Unit]] = []
+  let ring = fn() {
+    let rung = bells
+    bells = []
+    for bell in rung { let _ = bell.send_now(()) }
+  }
+
   handle body() {
     Redis.send_commands(commands, wait) => {
-      let mut left = wait
+      let asked = asked_time(commands)
+      let mut left = asked.min(wait + within)
       let mut replies: Array[Reply] = [Nothing]
       let mut is_done = false
 
@@ -50,16 +64,36 @@ pub(pkg) fn in_memory[T, E](body: fn() -> T does (Redis, E)) -> T does Async, Cl
         ears = new_ears
         replies = answers
 
-        // A command that waits looks again until something is there.
+        // A command that waits looks again when somebody changed something.
         is_done = left == duration"0s" || replies != [Nothing]
         if !is_done {
-          let pause = left.min(duration"10ms")
-          left = left - pause
-          Async.sleep(pause)
+          let began = Clock.elapsed()
+          let is_rung = async.scope(fn(scope) {
+            let bell = async.channel(scope, 1)
+            bells = bells.push(bell)
+            async.timeout(left) { bell.receive() }
+          }).is_some()
+
+          left = if is_rung {
+            left - (Clock.elapsed() - began).min(left)
+          } else {
+            duration"0s"
+          }
         }
       }
 
-      resume(Ok(Answers { replies, waited: duration"0s" }))
+      // What waited in vain changed nothing. If it rang, those who wait would wake each other for ever.
+      if (asked == duration"0s" || replies != [Nothing])
+        && !commands.all(fn(one) one.only_reads()) {
+        ring()
+      }
+
+      let is_cut = asked > wait + within && replies == [Nothing]
+      resume(if is_cut {
+        Err(cut_off(commands, wait + within))
+      } else {
+        Ok(Answers { replies, waited: duration"0s" })
+      })
     }
 
     Redis.subscribe(topics) => {
@@ -74,8 +108,13 @@ pub(pkg) fn in_memory[T, E](body: fn() -> T does (Redis, E)) -> T does Async, Cl
     Redis.next_messages(subscription) => {
       let mine = number(subscription.source())
       while waiting_for(ears, mine).is_empty() {
-        Async.sleep(duration"10ms")
+        let _ = async.scope(fn(scope) {
+          let bell = async.channel(scope, 1)
+          bells = bells.push(bell)
+          bell.receive()
+        })
       }
+
       let heard = waiting_for(ears, mine)
       ears = ears.map(fn(ear) if ear.number == mine { { ear with waiting: [] } } else { ear })
       resume(Ok(heard))
@@ -84,8 +123,19 @@ pub(pkg) fn in_memory[T, E](body: fn() -> T does (Redis, E)) -> T does Async, Cl
     Redis.unsubscribe(subscription) => {
       let mine = number(subscription.source())
       ears = ears.filter(fn(ear) ear.number != mine)
+      ring()
       resume(())
     }
+  }
+}
+
+/// What `redis.connect` says if a command lets the server wait for longer than it said.
+fn cut_off(commands: local Array[RedisCommand], limit: Duration) -> RedisError {
+  let text = "no reply came within ${limit}"
+  if commands.all(fn(command) command.only_reads()) {
+    TimedOut(text)
+  } else {
+    ConnectionLost(text)
   }
 }
 

@@ -1,7 +1,7 @@
 //! What `redis.connect` does with a server that a test plays.
 
 import std/async with Async, CanRetry
-import std/database/redis with Redis, RedisError, cmd
+import std/database/redis with Redis, RedisError, Reply, cmd
 import std/net/tcp with Tcp, TcpError
 import std/time with Clock, Duration
 
@@ -64,11 +64,11 @@ let welcome: String = "+OK\r\n+OK\r\n+PONG\r\n"
 
 /// The number under the key `n`, or why there is none.
 fn asked() -> Result[i64, RedisError] does Redis {
-  redis.ask(cmd"get n")
+  Redis.ask(cmd"get n")
 }
 
 fn counted() -> Result[i64, RedisError] does Redis {
-  redis.ask(cmd"incr n")
+  Redis.ask(cmd"incr n")
 }
 
 test "a program logs in, chooses a database, and reads replies that come in pieces" {
@@ -81,6 +81,24 @@ test "a program logs in, chooses a database, and reads replies that come in piec
     "*2 $3 get $1 n",
     "close 1",
   ])
+}
+
+test "every kind of reply is read, and the next one begins where it ends" {
+  let kinds = "+OK\r\n:-7\r\n$-1\r\n*-1\r\n$3\r\na\r\n\r\n*2\r\n:1\r\n*0\r\n$0\r\n\r\n"
+  let (result, _) = scripted([[welcome, kinds]]) {
+    let replies: Result[Array[Reply], RedisError] = Redis.ask_all(Array.repeat(cmd"get n", 7))
+    replies
+  }
+
+  assert(result == Ok(Ok([
+    Data("OK".to_bytes()),
+    Count(-7),
+    Nothing,
+    Nothing,
+    Data("a\r\n".to_bytes()),
+    Several([Count(1), Several([])]),
+    Data([]),
+  ])))
 }
 
 test "reading is tried once more after a connection was lost, and counting is not" {

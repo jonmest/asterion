@@ -27,9 +27,9 @@ impl CanRetry for PostError {
 /// Sends a letter. The first two tries for Ben find a busy office.
 fn send(letter: Letter) -> Unit does Redis, Fail[PostError], Fail[RedisError] {
   if letter.to == "Nobody" { Fail.raise(NoSuchPerson) }
-  let tries = redis.increment("tries:${letter.to}")?
+  let tries = Redis.increment("tries:${letter.to}")?
   if letter.to == "Ben" && tries < 3 { Fail.raise(Busy) }
-  let _ = redis.increment("sent:${letter.to}")?
+  let _ = Redis.increment("sent:${letter.to}")?
 }
 
 fn work() -> Unit does Redis, Async, Clock, Fail[RedisError] {
@@ -50,7 +50,7 @@ pub fn run() -> Unit does Redis, Async, Clock, Console, Fail[RedisError] {
     })?
   }?
 
-  let sent: Array[Option[i32]] = redis.get_all(people.map(fn(to) "sent:${to}"))?
+  let sent: Array[Option[i32]] = Redis.get_all(people.map(fn(to) "sent:${to}"))?
   print_line(sent.debug())
 
   for entry in streams.entries("letters-failed")? {

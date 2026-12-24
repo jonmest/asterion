@@ -29,27 +29,26 @@ effect App = Database, Redis, Random, Log, Metrics, Trace, Clock
 /// The orders, with an entry in the log, a measurement, and a span for every request, and what
 /// Prometheus reads.
 fn service(settings: session.Settings) -> Array[Route[App]] {
-  let orders =
-    orders_routes(settings)
-    |> Route.around_all(fn(request, next) {
-      with observed.traced(request)
-      with observed.logged(request)?
-      with observed.measured(request)?
-      with statements.traced
-      with redis.traced
-      next()?
-    })
+  let orders = Route.around_all(orders_routes(settings), fn(request, next) {
+    with observed.traced(request)
+    with observed.logged(request)?
+    with observed.measured(request)?
+    with statements.traced
+    with redis.traced
+    next()?
+  })
 
   orders.push(Route.get("/metrics", fn(_) http.text(Metrics.text())))
 }
 
 fn orders_routes(settings: session.Settings) -> Array[Route[App]] {
-  [
+  let all = [
     Route.post("/sessions", sign_in),
     Route.post("/orders", place),
     Route.get("/orders/:id", find),
   ]
-  |> Route.around(fn(request, next) {
+
+  Route.around(all, fn(request, next) {
     with asking_redis?
     with redis.session_store?
     with session.stored(settings, request)
@@ -107,7 +106,7 @@ fn refused(problem: OrderError) -> Refusal {
 fn find(request: Request) -> Response does App, Fail[Refusal], Fail[DatabaseError] {
   let id: i64 = request.param("id")?
   let found: Option[Order] =
-    redis.cached("order:${id}", After(Duration.seconds(600))) { orders.find(id)? }?
+    Redis.cached("order:${id}", After(Duration.seconds(600))) { orders.find(id)? }?
   http.json(found.ok_or(http.refusal(404, "there is no order ${id}"))?)
 }
 
@@ -206,11 +205,11 @@ fn text(response: Response) -> String {
 fn ordered(order: String) -> (Response, Array[LogEntry]) {
   let sign_in = Request.new(Post, "/sessions").with_body(
     "{\"customer\":\"Ada\"}".to_bytes(),
-    "text/plain; charset=utf-8",
+    "application/json",
   )
   let (responses, entries) = answered([
     sign_in,
-    Request.new(Post, "/orders").with_body(order.to_bytes(), "text/plain; charset=utf-8"),
+    Request.new(Post, "/orders").with_body(order.to_bytes(), "application/json"),
   ])
   (responses[1], entries)
 }
@@ -228,8 +227,7 @@ test "an order is placed with its number, or refused with the reason" {
 }
 
 test "nobody places an order without signing in" {
-  let order =
-    Request.new(Post, "/orders").with_body(some_tea(2).to_bytes(), "text/plain; charset=utf-8")
+  let order = Request.new(Post, "/orders").with_body(some_tea(2).to_bytes(), "application/json")
   let guessed = order.with_header("cookie", "__Host-session=guessed")
   assert(answered([order, guessed]).0.map(fn(response) response.status) == [401, 401])
 }

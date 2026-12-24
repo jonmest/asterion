@@ -16,6 +16,11 @@ import std/web/page/inner/session with Session
 import std/web/page/inner/shared with Shared
 import std/web/page/inner/window with Browser, Runs, event, happening, screen
 
+extern "intrinsic" {
+  /// Writes a line into the console of the browser.
+  fn write_note(text: local String) -> Unit does ()
+}
+
 /// Something that the last draw wants to run: the load at a place with what it asks for, the code of
 /// a part that appeared, or the stream with a key.
 type What =
@@ -124,12 +129,18 @@ fn called(request: Request) -> Result[Response, HttpError] does Runs, Async {
     longest(),
     fn() exchange(request.add_header("request-id", id), usual_ways()),
   ) {
-    Some(result) => result
+    Some(result) => result.map_err(noted)
     None => {
       let text = "no answer within ${longest().to_seconds()}s, request ${id}"
-      Err(failed(request, Other(text)))
+      Err(noted(failed(request, Other(text))))
     }
   }
+}
+
+/// Writes a failure into the console of the browser, with the address that the page does not show.
+fn noted(error: HttpError) -> HttpError {
+  write_note("${error}")
+  error
 }
 
 fn random_id() -> String does Random {
@@ -149,8 +160,10 @@ fn after_draw(scope: local Scope[Runs], loop: Loop, now: Session) -> Loop does R
 
   let streams = session.streams(now).map(fn(open) {
     let hear = fn(event) {
+      if let remote.Event.Broken(error) = event { let _ = noted(error) }
       Browser.post(happening(Streamed { stream: open.key, heard: (open.stream.heard)(event) }))
     }
+
     let request = open.stream.request
     (
       Heard(open.key),

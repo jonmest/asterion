@@ -3,6 +3,7 @@
 import std/encoding with Decode, DecodeError, Encode, Value
 import std/encoding/json
 import std/net/http with HttpError, Request, Response
+import std/net/http/response with reason
 import std/remote with CallProblem, Heard, Versioned
 import std/web/page/action with Calls
 import std/web/page/controls
@@ -79,7 +80,7 @@ pub(pkg) fn load_from[T: Encode + Decode](
 ) -> Data[T] does View {
   wanted(at, request, fn(result) {
     match result {
-      Err(error) => Err(Unreachable("${error}"))
+      Err(error) => Err(Unreachable(error.reason()))
 
       Ok(response) if response.status >= 400 => {
         Err(Refused {

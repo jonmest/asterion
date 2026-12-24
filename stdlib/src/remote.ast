@@ -16,6 +16,7 @@ import std/net/http/headers as header_values with kind_of
 import std/net/http/inner/event_reading with Reader, next_event, reader
 import std/net/http/inner/origins with is_from_another_site
 import std/net/http/open with made
+import std/net/http/response with reason
 import std/net/http/route as routes with at
 import std/net/http/sending with Ways, body_of, prepared_call, request_of, usual_ways, whole
 import std/net/urls
@@ -288,7 +289,7 @@ fn with_effects[T, E](values: Stream[T, Async]) -> Stream[T, (Async, E)] {
 
 /// The JSON values in the events of a response, which ends when the service has ended it.
 fn events_of(incoming: HttpOpen) -> Stream[Value, (Http, Async, Fail[CallProblem])] {
-  let lost = fn(error: HttpError) unreachable(error)
+  let lost = fn(error: HttpError) Unreachable(error.reason())
   let next = fn(events: Reader) {
     let found = next_event(events).map_err(lost)?
     match found {
@@ -934,19 +935,11 @@ fn invalid_in(parsed: local Result[Value, String]) -> Option[CallProblem] {
   Some(Invalid { at, reason })
 }
 
-/// A service that gave no answer. The text of a `CallProblem` says already that it cannot be reached.
-fn unreachable(error: HttpError) -> CallProblem {
-  Unreachable(match error.problem {
-    NotConnected(reason) => "`${error.url}`: ${reason}"
-    _ => "${error}"
-  })
-}
-
 /// What the response of the service to a call says, or why the caller cannot use it.
 pub fn read(api: Api, response: Result[Response, HttpError]) -> Result[Answer, CallProblem] {
   let response = match response {
     Ok(response) => response
-    Err(error) => return Err(unreachable(error))
+    Err(error) => return Err(Unreachable(error.reason()))
   }
 
   let parsed = match String.from_bytes(response.body) {
@@ -1001,7 +994,7 @@ fn sent[C: Encode + Call](
   let ways: Ways = { usual_ways() with within }
   let request = request(api, address, call)
   let incoming = Http.ask(prepared_call(request, ways, !call.gives_stream()))
-    .map_err(unreachable)?
+    .map_err(fn(error) Unreachable(error.reason()))?
 
   if opens_stream(incoming) {
     return Values(Read { source: Body(events_of(incoming)), decode: fn(json) Ok(json) })
@@ -1030,7 +1023,7 @@ pub fn send_within[C: Encode + Call](
     repeatable: false,
   }
   async.timeout(limit, fn() sent(api, address, limit, call))
-    .unwrap_or(Err(unreachable(late)))?
+    .unwrap_or(Err(Unreachable(late.reason())))?
 }
 
 /// The request for the one call that `ask` makes, and the function that makes a message of its
@@ -1159,7 +1152,7 @@ fn heard[T](api: Api, decode: fn(Value) -> Result[T, String], event: Event) -> H
     }
 
     End => Ended
-    Broken(error) => Lost(unreachable(error))
+    Broken(error) => Lost(Unreachable(error.reason()))
     Garbled(reason) => Lost(Unreadable(reason))
   }
 }

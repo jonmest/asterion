@@ -156,6 +156,23 @@ impl Display for HttpError {
   }
 }
 
+/// What went wrong with a request, as the end of a sentence about the service that was asked. It has no
+/// address, because a person who used a page reads it.
+pub(pkg) fn reason(error: HttpError) -> String {
+  match error.problem {
+    NotConnected(reason) | Other(reason) | Failed(reason) => reason
+    ConnectionLost(reason) => "the connection was lost: ${reason}"
+    TimedOut => "it did not answer in time"
+    Status(response) => "it answered with status ${response.status}"
+    BadUrl => "its address is not a URL that can be asked"
+    TooLarge { most_bytes } => "its answer has more than ${most_bytes} bytes"
+    NotText => "its answer is not text in UTF-8"
+    Unreadable(error) => "its answer does not fit: ${error}"
+    NotAllowed => "its address cannot be used here"
+    InUse => "its address is already in use"
+  }
+}
+
 /// Whether a URL is relative to the address of a page, as `/notes` is.
 pub(pkg) fn is_of_page(url: String) -> Bool {
   ["/", ".", "?", "#"].any(fn(start) url.starts_with(start))

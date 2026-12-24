@@ -3014,8 +3014,34 @@ fn to_digit_at(#0 place: String, #1 character: Char, #2 base: u32) {
     false => Option[u32].None { }
   }
 }
-fn to_upper(#0 character: Char) only(to_upper(from_chars(Array[Char].of(#0))), #0)
-fn to_lower(#0 character: Char) only(to_lower(from_chars(Array[Char].of(#0))), #0)
+fn to_upper(#0 character: Char) {
+  match match Char.greater_or_equal(#0, 'a') {
+    true => Char.less_or_equal(#0, 'z')
+    false => false
+  } {
+    true => return unwrap_or[Char](from_code(u32.subtract(code(#0), 32u32)), #0)
+    false => ()
+  }
+  match u32.less(code(#0), 128u32) {
+    true => return #0
+    false => ()
+  }
+  only(to_upper(from_chars(Array[Char].of(#0))), #0)
+}
+fn to_lower(#0 character: Char) {
+  match match Char.greater_or_equal(#0, 'A') {
+    true => Char.less_or_equal(#0, 'Z')
+    false => false
+  } {
+    true => return unwrap_or[Char](from_code(u32.add(code(#0), 32u32)), #0)
+    false => ()
+  }
+  match u32.less(code(#0), 128u32) {
+    true => return #0
+    false => ()
+  }
+  only(to_lower(from_chars(Array[Char].of(#0))), #0)
+}
 fn only(#0 text: String, #1 other: Char) match chars(#0) {
   [#2 character: Char] => #2
   _ => #1
@@ -9209,7 +9235,6 @@ fn impl ToSql for Option[T].to_sql[T: ToSql](#0 self: Option[T]) match #0 {
   Some{_0: #1 value: T} => to_sql[T] by {#0}(#1)
   None{} => SqlPart.Single { _0: ColumnValue.Null { } }
 }
-fn no_wait() millis(0i64)
 fn ask[T: FromReply](#0 command: RedisCommand, #1 wait: Duration) does (Fail[RedisError], Redis) {
   check(#0)
   match first[Reply](match perform Redis.send_commands(Array[RedisCommand].of(#0), #1) {
@@ -9237,7 +9262,7 @@ fn ask_all(#0 commands: Array[RedisCommand]) does (Fail[RedisError], Redis) {
       _ => break loop0
     }
   }
-  all_done(#0, match perform Redis.send_commands(#0, no_wait) {
+  all_done(#0, match perform Redis.send_commands(#0, impl Zero for Duration.zero()) {
     Ok{_0: #5 value: Answers} => #5
     Err{_0: #6 error: RedisError} => perform Fail[RedisError].raise(#6)
   }.replies)
@@ -9259,7 +9284,7 @@ fn transaction(#0 commands: Array[RedisCommand]) does (Fail[RedisError], Redis) 
     }
   }
   let #5 together: Array[RedisCommand] = array_concat(Array[RedisCommand].of(cmd(Array[String].of("multi"), Array[CommandParts].of())), array_concat(#0, Array[RedisCommand].of(cmd(Array[String].of("exec"), Array[CommandParts].of()))))
-  let #8 replies: Array[Reply] = match perform Redis.send_commands(#5, no_wait) {
+  let #8 replies: Array[Reply] = match perform Redis.send_commands(#5, impl Zero for Duration.zero()) {
     Ok{_0: #6 value: Answers} => #6
     Err{_0: #7 error: RedisError} => perform Fail[RedisError].raise(#7)
   }.replies
@@ -9318,7 +9343,7 @@ fn all_done(#0 commands: Array[RedisCommand], #1 replies: Array[Reply]) does Fai
   }
   #1
 }
-fn script[T: FromReply](#0 text: String, #1 keys: Array[String], #2 values: Array[String]) does (Redis, Fail[RedisError]) ask[T] by {#0}(cmd(Array[String].of("eval ", " ", " ", " ", ""), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#0), embed[usize] by {impl ToParts for usize}(len[String](#1)), embed[Array[String]] by {impl ToParts for Array[T][String] by {impl ToParts for String}}(#1), embed[Array[String]] by {impl ToParts for Array[T][String] by {impl ToParts for String}}(#2))), no_wait)
+fn script[T: FromReply](#0 text: String, #1 keys: Array[String], #2 values: Array[String]) does (Redis, Fail[RedisError]) ask[T] by {#0}(cmd(Array[String].of("eval ", " ", " ", " ", ""), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#0), embed[usize] by {impl ToParts for usize}(len[String](#1)), embed[Array[String]] by {impl ToParts for Array[T][String] by {impl ToParts for String}}(#1), embed[Array[String]] by {impl ToParts for Array[T][String] by {impl ToParts for String}}(#2))), duration(Array[String].of("0s"), Array[Never].of()))
 fn wrong(#0 problem: String) does Fail[RedisError] perform Fail[RedisError].raise(RedisError.BadValue { _0: join("the address of Redis cannot be used: ", #0) })
 fn read_address(#0 url: String) does Fail[RedisError] match split_once(trim(#0), "://") {
   Some{_0: (#1 scheme: String, #2 rest: String)} => {
@@ -10279,9 +10304,9 @@ fn check(#0 command: RedisCommand) does Fail[RedisError] {
   let #1 instead: String = match word(#0, 0usize) {
     "" => perform Fail[RedisError].raise(RedisError.BadValue { _0: "a command needs at least one word" })
     "select" => "the number of the database is in the address, as in `redis://localhost:6379/2`"
-    ("multi" | "exec" | "discard") => "`redis.transaction` runs several commands together"
-    ("watch" | "unwatch") => "`redis.script` decides by what is there, with nothing in between"
-    ("subscribe" | "psubscribe" | "ssubscribe" | "unsubscribe" | "punsubscribe" | "sunsubscribe") => "`redis.listen` gives what is published"
+    ("multi" | "exec" | "discard") => "`Redis.transaction` runs several commands together"
+    ("watch" | "unwatch") => "`Redis.script` decides by what is there, with nothing in between"
+    ("subscribe" | "psubscribe" | "ssubscribe" | "unsubscribe" | "punsubscribe" | "sunsubscribe") => "`Redis.listen` gives what is published"
     ("auth" | "hello") => "the user and the password are in the address"
     ("monitor" | "sync" | "psync" | "replconf" | "quit" | "reset" | "asking" | "readonly" | "readwrite") => "it is for a connection of its own"
     "client" => match word(#0, 1usize) {
@@ -10576,20 +10601,20 @@ fn impl Display for RedisError.display(#0 self: RedisError) match #0 {
   BadValue{_0: #11 message: String} => #11
   Unhandled{entry: #12 entry: String, problem: #13 problem: String} => join("the entry ", #12, " of the stream was not handled: ", #13)
 }
-fn set[T: Encode](#0 key: String, #1 field: String, #2 value: T) does (Redis, Fail[RedisError]) ask[Unit] by {impl FromReply for Unit}(cmd(Array[String].of("hset ", " ", " ", ""), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#0), embed[String] by {impl ToParts for String}(#1), embed[Array[u8]] by {impl ToParts for Array[T][u8] by {impl ToParts for u8}}(stored[T] by {#0}(#2)))), no_wait)
+fn set[T: Encode](#0 key: String, #1 field: String, #2 value: T) does (Redis, Fail[RedisError]) ask[Unit] by {impl FromReply for Unit}(cmd(Array[String].of("hset ", " ", " ", ""), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#0), embed[String] by {impl ToParts for String}(#1), embed[Array[u8]] by {impl ToParts for Array[T][u8] by {impl ToParts for u8}}(stored[T] by {#0}(#2)))), duration(Array[String].of("0s"), Array[Never].of()))
 fn set_all[T: Encode](#0 key: String, #1 fields: Map[String, T]) does (Redis, Fail[RedisError]) {
   match is_empty[String, T](#1) {
     true => return ()
     false => ()
   }
   let #3 pairs: Array[Array[Array[u8]]] = impl Iter for Array[T].map[(String, T), Array[Array[u8]], ()](impl Iter for Map[K,V].to_array[String, T](#1), fn(#2 pair: (String, T)) Array[Array[u8]].of(to_bytes(#2.0), stored[T] by {#0}(#2.1)))
-  ask[Unit] by {impl FromReply for Unit}(cmd(Array[String].of("hset ", " ", ""), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#0), embed[Array[Array[Array[u8]]]] by {impl ToParts for Array[T][Array[Array[u8]]] by {impl ToParts for Array[T][Array[u8]] by {impl ToParts for Array[T][u8] by {impl ToParts for u8}}}}(#3))), no_wait)
+  ask[Unit] by {impl FromReply for Unit}(cmd(Array[String].of("hset ", " ", ""), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#0), embed[Array[Array[Array[u8]]]] by {impl ToParts for Array[T][Array[Array[u8]]] by {impl ToParts for Array[T][Array[u8]] by {impl ToParts for Array[T][u8] by {impl ToParts for u8}}}}(#3))), duration(Array[String].of("0s"), Array[Never].of()))
 }
-fn get[T: Decode](#0 key: String, #1 field: String) does (Fail[RedisError], Redis) read_optional[T] by {#0}(ask[Option[Array[u8]]] by {impl FromReply for Option[T][Array[u8]] by {impl FromReply for Array[T][u8] by {impl FromReply for u8}}}(cmd(Array[String].of("hget ", " ", ""), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#0), embed[String] by {impl ToParts for String}(#1))), no_wait))
+fn get[T: Decode](#0 key: String, #1 field: String) does (Fail[RedisError], Redis) read_optional[T] by {#0}(ask[Option[Array[u8]]] by {impl FromReply for Option[T][Array[u8]] by {impl FromReply for Array[T][u8] by {impl FromReply for u8}}}(cmd(Array[String].of("hget ", " ", ""), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#0), embed[String] by {impl ToParts for String}(#1))), duration(Array[String].of("0s"), Array[Never].of())))
 fn all[T: Decode](#0 key: String) does (Fail[RedisError], Redis) {
   let mut #1 fields: Map[String, T] = new[String, T]()
   {
-    let #2 items: Array[(Reply, Reply)] = pairs(ask[Reply] by {impl FromReply for Reply}(cmd(Array[String].of("hgetall ", ""), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#0))), no_wait))
+    let #2 items: Array[(Reply, Reply)] = pairs(ask[Reply] by {impl FromReply for Reply}(cmd(Array[String].of("hgetall ", ""), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#0))), duration(Array[String].of("0s"), Array[Never].of())))
     let mut #3 state: usize = impl Iter for Array[T].start[(Reply, Reply)](#2)
     loop0 match impl Iter for Array[T].next[(Reply, Reply)](#2, #3) {
       Some{_0: ((#5 field: Reply, #6 value: Reply), #4 next: usize)} => {
@@ -10607,35 +10632,35 @@ fn all[T: Decode](#0 key: String) does (Fail[RedisError], Redis) {
   }
   array_share(#1)
 }
-fn increment(#0 key: String, #1 field: String, #2 by: i64) does (Redis, Fail[RedisError]) ask[i64] by {impl FromReply for i64}(cmd(Array[String].of("hincrby ", " ", " ", ""), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#0), embed[String] by {impl ToParts for String}(#1), embed[i64] by {impl ToParts for i64}(#2))), no_wait)
-fn remove(#0 key: String, #1 field: String) does (Redis, Fail[RedisError]) ask[Bool] by {impl FromReply for Bool}(cmd(Array[String].of("hdel ", " ", ""), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#0), embed[String] by {impl ToParts for String}(#1))), no_wait)
-fn contains(#0 key: String, #1 field: String) does (Redis, Fail[RedisError]) ask[Bool] by {impl FromReply for Bool}(cmd(Array[String].of("hexists ", " ", ""), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#0), embed[String] by {impl ToParts for String}(#1))), no_wait)
-fn len(#0 key: String) does (Redis, Fail[RedisError]) ask[usize] by {impl FromReply for usize}(cmd(Array[String].of("hlen ", ""), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#0))), no_wait)
-fn push[T: Encode](#0 list: String, #1 value: T) does (Redis, Fail[RedisError]) ask[usize] by {impl FromReply for usize}(cmd(Array[String].of("rpush ", " ", ""), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#0), embed[Array[u8]] by {impl ToParts for Array[T][u8] by {impl ToParts for u8}}(stored[T] by {#0}(#1)))), no_wait)
+fn increment(#0 key: String, #1 field: String, #2 by: i64) does (Redis, Fail[RedisError]) ask[i64] by {impl FromReply for i64}(cmd(Array[String].of("hincrby ", " ", " ", ""), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#0), embed[String] by {impl ToParts for String}(#1), embed[i64] by {impl ToParts for i64}(#2))), duration(Array[String].of("0s"), Array[Never].of()))
+fn remove(#0 key: String, #1 field: String) does (Redis, Fail[RedisError]) ask[Bool] by {impl FromReply for Bool}(cmd(Array[String].of("hdel ", " ", ""), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#0), embed[String] by {impl ToParts for String}(#1))), duration(Array[String].of("0s"), Array[Never].of()))
+fn contains(#0 key: String, #1 field: String) does (Redis, Fail[RedisError]) ask[Bool] by {impl FromReply for Bool}(cmd(Array[String].of("hexists ", " ", ""), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#0), embed[String] by {impl ToParts for String}(#1))), duration(Array[String].of("0s"), Array[Never].of()))
+fn len(#0 key: String) does (Redis, Fail[RedisError]) ask[usize] by {impl FromReply for usize}(cmd(Array[String].of("hlen ", ""), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#0))), duration(Array[String].of("0s"), Array[Never].of()))
+fn push[T: Encode](#0 list: String, #1 value: T) does (Redis, Fail[RedisError]) ask[usize] by {impl FromReply for usize}(cmd(Array[String].of("rpush ", " ", ""), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#0), embed[Array[u8]] by {impl ToParts for Array[T][u8] by {impl ToParts for u8}}(stored[T] by {#0}(#1)))), duration(Array[String].of("0s"), Array[Never].of()))
 fn push_all[T: Encode](#0 list: String, #1 values: Array[T]) does (Redis, Fail[RedisError]) {
   match is_empty[T](#1) {
     true => return len(#0)
     false => ()
   }
-  ask[usize] by {impl FromReply for usize}(cmd(Array[String].of("rpush ", " ", ""), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#0), embed[Array[Array[u8]]] by {impl ToParts for Array[T][Array[u8]] by {impl ToParts for Array[T][u8] by {impl ToParts for u8}}}(impl Iter for Array[T].map[T, Array[u8], ()](#1, fn(#2 value: T) stored[T] by {#0}(#2))))), no_wait)
+  ask[usize] by {impl FromReply for usize}(cmd(Array[String].of("rpush ", " ", ""), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#0), embed[Array[Array[u8]]] by {impl ToParts for Array[T][Array[u8]] by {impl ToParts for Array[T][u8] by {impl ToParts for u8}}}(impl Iter for Array[T].map[T, Array[u8], ()](#1, fn(#2 value: T) stored[T] by {#0}(#2))))), duration(Array[String].of("0s"), Array[Never].of()))
 }
-fn push_first[T: Encode](#0 list: String, #1 value: T) does (Redis, Fail[RedisError]) ask[usize] by {impl FromReply for usize}(cmd(Array[String].of("lpush ", " ", ""), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#0), embed[Array[u8]] by {impl ToParts for Array[T][u8] by {impl ToParts for u8}}(stored[T] by {#0}(#1)))), no_wait)
-fn take_first[T: Decode](#0 list: String) does (Fail[RedisError], Redis) read_optional[T] by {#0}(ask[Option[Array[u8]]] by {impl FromReply for Option[T][Array[u8]] by {impl FromReply for Array[T][u8] by {impl FromReply for u8}}}(cmd(Array[String].of("lpop ", ""), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#0))), no_wait))
-fn take_last[T: Decode](#0 list: String) does (Fail[RedisError], Redis) read_optional[T] by {#0}(ask[Option[Array[u8]]] by {impl FromReply for Option[T][Array[u8]] by {impl FromReply for Array[T][u8] by {impl FromReply for u8}}}(cmd(Array[String].of("rpop ", ""), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#0))), no_wait))
+fn push_first[T: Encode](#0 list: String, #1 value: T) does (Redis, Fail[RedisError]) ask[usize] by {impl FromReply for usize}(cmd(Array[String].of("lpush ", " ", ""), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#0), embed[Array[u8]] by {impl ToParts for Array[T][u8] by {impl ToParts for u8}}(stored[T] by {#0}(#1)))), duration(Array[String].of("0s"), Array[Never].of()))
+fn take_first[T: Decode](#0 list: String) does (Fail[RedisError], Redis) read_optional[T] by {#0}(ask[Option[Array[u8]]] by {impl FromReply for Option[T][Array[u8]] by {impl FromReply for Array[T][u8] by {impl FromReply for u8}}}(cmd(Array[String].of("lpop ", ""), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#0))), duration(Array[String].of("0s"), Array[Never].of())))
+fn take_last[T: Decode](#0 list: String) does (Fail[RedisError], Redis) read_optional[T] by {#0}(ask[Option[Array[u8]]] by {impl FromReply for Option[T][Array[u8]] by {impl FromReply for Array[T][u8] by {impl FromReply for u8}}}(cmd(Array[String].of("rpop ", ""), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#0))), duration(Array[String].of("0s"), Array[Never].of())))
 fn wait_for_first[T: Decode](#0 list: String, #1 wait: Duration) does (Redis, Fail[RedisError]) {
   let #2 seconds: f64 = f64.divide(convert_i64_to_f64(impl Ord for i64.max(to_millis(#1), 2i64)), 1000.0f64)
   let #3 found: Option[Array[Array[u8]]] = ask[Option[Array[Array[u8]]]] by {impl FromReply for Option[T][Array[Array[u8]]] by {impl FromReply for Array[T][Array[u8]] by {impl FromReply for Array[T][u8] by {impl FromReply for u8}}}}(cmd(Array[String].of("blpop ", " ", ""), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#0), embed[f64] by {impl ToParts for f64}(#2))), #1)
   read_optional[T] by {#0}(and_then[Array[Array[u8]], Array[u8], ()](#3, fn(#4 pair: Array[Array[u8]]) get[Array[u8]](#4, 1usize)))
 }
 fn items[T: Decode](#0 list: String, #1 from: i64, #2 to: i64) does (Redis, Fail[RedisError]) {
-  let #3 found: Array[Array[u8]] = ask[Array[Array[u8]]] by {impl FromReply for Array[T][Array[u8]] by {impl FromReply for Array[T][u8] by {impl FromReply for u8}}}(cmd(Array[String].of("lrange ", " ", " ", ""), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#0), embed[i64] by {impl ToParts for i64}(#1), embed[i64] by {impl ToParts for i64}(#2))), no_wait)
+  let #3 found: Array[Array[u8]] = ask[Array[Array[u8]]] by {impl FromReply for Array[T][Array[u8]] by {impl FromReply for Array[T][u8] by {impl FromReply for u8}}}(cmd(Array[String].of("lrange ", " ", " ", ""), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#0), embed[i64] by {impl ToParts for i64}(#1), embed[i64] by {impl ToParts for i64}(#2))), duration(Array[String].of("0s"), Array[Never].of()))
   read_all[T] by {#0}(#3)
 }
 fn keep_last(#0 list: String, #1 count: usize) does (Redis, Fail[RedisError]) match usize.equal(#1, 0usize) {
-  true => ask[Unit] by {impl FromReply for Unit}(cmd(Array[String].of("unlink ", ""), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#0))), no_wait)
-  false => ask[Unit] by {impl FromReply for Unit}(cmd(Array[String].of("ltrim ", " -", " -1"), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#0), embed[usize] by {impl ToParts for usize}(#1))), no_wait)
+  true => ask[Unit] by {impl FromReply for Unit}(cmd(Array[String].of("unlink ", ""), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#0))), duration(Array[String].of("0s"), Array[Never].of()))
+  false => ask[Unit] by {impl FromReply for Unit}(cmd(Array[String].of("ltrim ", " -", " -1"), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#0), embed[usize] by {impl ToParts for usize}(#1))), duration(Array[String].of("0s"), Array[Never].of()))
 }
-fn len(#0 list: String) does (Redis, Fail[RedisError]) ask[usize] by {impl FromReply for usize}(cmd(Array[String].of("llen ", ""), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#0))), no_wait)
+fn len(#0 list: String) does (Redis, Fail[RedisError]) ask[usize] by {impl FromReply for usize}(cmd(Array[String].of("llen ", ""), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#0))), duration(Array[String].of("0s"), Array[Never].of()))
 fn impl Eq for LockError.eq(#0 self: LockError, #1 other: LockError) match #0 {
   NotFree{_0: #2 left_0: String} => match #1 {
     NotFree{_0: #3 right_0: String} => String.equal(#2, #3)
@@ -10797,6 +10822,7 @@ fn lists(#0 call: Call) does (Store, Fail[Reply]) Option[Reply].Some { _0: match
   }
   (("lpop" | "rpop"), [_, _]) => unknown(#0)
   ("blpop", [_, _, ..]) => {
+    seconds(unwrap_or[Array[u8]](last[Array[u8]](#0.given), Array[u8].of()))
     {
       let #9 items: Array[Array[u8]] = take[Array[u8]](#0.given, usize.subtract(len[Array[u8]](#0.given), 1usize))
       let mut #10 state: usize = impl Iter for Array[T].start[Array[u8]](#9)
@@ -11518,67 +11544,130 @@ fn held(#0 stream: Array[u8], #1 name: Array[u8], #2 member: Array[u8], #3 silen
   put_group(#0, #1, Group { pending: #14, last: #5.last, members: #5.members })
   Reply.Several { _0: impl Iter for Array[T].map[Id, Reply, ()](impl Iter for Array[T].filter[Id, ()](#8, fn(#15 id: Id) not(contains[Id] by {impl Eq for Id}(#12, #15))), fn(#16 id: Id) shown(text_of(#16))) }
 }
-fn in_memory[T, E](#0 body: fn() -> T does (E, Redis)) does (E, Clock, Async) {
+fn within() duration(Array[String].of("5s"), Array[Never].of())
+fn in_memory[T, E](#0 body: fn() -> T does (E, Redis)) does (Async, E, Clock) {
   let mut #1 table: Map[Array[u8], Kept] = new[Array[u8], Kept]()
   let mut #2 ears: Array[Ear] = Array[Ear].of()
   let mut #3 last: usize = 0usize
-  handle #0() with #13 {
-    #13 handler: Redis
-      send_commands(#4 commands: Array[RedisCommand], #5 wait: Duration) => {
-        let mut #6 left: Duration = #5
-        let mut #7 replies: Array[Reply] = Array[Reply].of(Reply.Nothing { })
-        let mut #8 is_done: Bool = false
-        loop0 match not(#8) {
+  let mut #4 bells: Array[Channel[Unit]] = Array[Channel[Unit]].of()
+  let #10 ring: fn() -> Unit does Async = fn() does Async {
+    let #5 rung: Array[Channel[Unit]] = array_share(#4)
+    #4 = Array[Channel[Unit]].of()
+    {
+      let #6 items: Array[Channel[Unit]] = #5
+      let mut #7 state: usize = impl Iter for Array[T].start[Channel[Unit]](#6)
+      loop0 match impl Iter for Array[T].next[Channel[Unit]](#6, #7) {
+        Some{_0: (#9 bell: Channel[Unit], #8 next: usize)} => {
+          #7 = #8
+          {
+            send_now[Unit](#9, ())
+            ()
+          }
+        }
+        _ => break loop0
+      }
+    }
+  }
+  handle #0() with #26 {
+    #26 handler: Redis
+      send_commands(#11 commands: Array[RedisCommand], #12 wait: Duration) => {
+        let #13 asked: Duration = asked_time(#11)
+        let mut #14 left: Duration = impl Ord for Duration.min(#13, impl Add for Duration.add(#12, within))
+        let mut #15 replies: Array[Reply] = Array[Reply].of(Reply.Nothing { })
+        let mut #16 is_done: Bool = false
+        loop1 match not(#16) {
           true => {
-            let (#9 new_table: Map[Array[u8], Kept], #10 new_ears: Array[Ear], #11 answers: Array[Reply]) = run(#1, array_share(#2), perform Clock.now(), #4)
-            #1 = #9
-            #2 = #10
-            #7 = #11
-            #8 = match i64.equal(#6, duration(Array[String].of("0s"), Array[Never].of())) {
+            let (#17 new_table: Map[Array[u8], Kept], #18 new_ears: Array[Ear], #19 answers: Array[Reply]) = run(#1, array_share(#2), perform Clock.now(), #11)
+            #1 = #17
+            #2 = #18
+            #15 = #19
+            #16 = match i64.equal(#14, duration(Array[String].of("0s"), Array[Never].of())) {
               true => true
-              false => not(impl Eq for Array[T].eq[Reply] by {impl Eq for Reply}(#7, Array[Reply].of(Reply.Nothing { })))
+              false => not(impl Eq for Array[T].eq[Reply] by {impl Eq for Reply}(#15, Array[Reply].of(Reply.Nothing { })))
             }
-            match not(#8) {
+            match not(#16) {
               true => {
-                let #12 pause: Duration = impl Ord for Duration.min(#6, duration(Array[String].of("10ms"), Array[Never].of()))
-                #6 = impl Sub for Duration.sub(#6, #12)
-                perform Async.sleep(#12)
+                let #20 began: Duration = perform Clock.elapsed()
+                let #23 is_rung: Bool = is_some[Option[Unit]](scope[Option[Option[Unit]], ()](fn(#21 scope: Scope[()]) does Async {
+                  let #22 bell: Channel[Unit] = channel[Unit, ()](#21, 1usize)
+                  let #40 item: Channel[Unit] = #22
+                  #4 = array_push_owned(#4, #40)
+                  timeout[Option[Unit], ()](#14, fn() does Async receive[Unit](#22))
+                }))
+                #14 = match #23 {
+                  true => impl Sub for Duration.sub(#14, impl Ord for Duration.min(impl Sub for Duration.sub(perform Clock.elapsed(), #20), #14))
+                  false => duration(Array[String].of("0s"), Array[Never].of())
+                }
+                ()
               }
               false => ()
             }
           }
-          false => break loop0
-        }
-        resume(Result[Answers, RedisError].Ok { _0: Answers { replies: #7, waited: duration(Array[String].of("0s"), Array[Never].of()) } })
-      }
-      subscribe(#14 topics: Array[Topic]) => {
-        #3 = usize.add(#3, 1usize)
-        let #17 topics: Array[Topic] = impl Iter for Array[T].fold[Topic, Array[Topic], ()](#14, Array[Topic].of(), fn(#15 all: Array[Topic], #16 topic: Topic) match contains[Topic] by {impl Eq for Topic}(#15, #16) {
-          true => #15
-          false => push[Topic](#15, #16)
-        })
-        let #25 item: Ear = Ear { number: #3, topics: #17, waiting: Array[TopicEvent].of() }
-        #2 = array_push_owned(#2, #25)
-        resume(Result[Subscription, RedisError].Ok { _0: subscription(Source.InMemory { _0: #3 }) })
-      }
-      next_messages(#18 subscription: Subscription) => {
-        let #19 mine: usize = number(source(#18))
-        loop1 match is_empty[TopicEvent](waiting_for(#2, #19)) {
-          true => perform Async.sleep(duration(Array[String].of("10ms"), Array[Never].of()))
           false => break loop1
         }
-        let #20 heard: Array[TopicEvent] = waiting_for(#2, #19)
-        #2 = impl Iter for Array[T].map[Ear, Ear, ()](#2, fn(#21 ear: Ear) match usize.equal(#21.number, #19) {
-          true => Ear { waiting: Array[TopicEvent].of(), number: #21.number, topics: #21.topics }
-          false => #21
+        match match match i64.equal(#13, duration(Array[String].of("0s"), Array[Never].of())) {
+          true => true
+          false => not(impl Eq for Array[T].eq[Reply] by {impl Eq for Reply}(#15, Array[Reply].of(Reply.Nothing { })))
+        } {
+          true => not(impl Iter for Array[T].all[RedisCommand, ()](#11, fn(#24 one: RedisCommand) only_reads(#24)))
+          false => false
+        } {
+          true => #10()
+          false => ()
+        }
+        let #25 is_cut: Bool = match i64.greater(#13, impl Add for Duration.add(#12, within)) {
+          true => impl Eq for Array[T].eq[Reply] by {impl Eq for Reply}(#15, Array[Reply].of(Reply.Nothing { }))
+          false => false
+        }
+        resume(match #25 {
+          true => Result[Answers, RedisError].Err { _0: cut_off(#11, impl Add for Duration.add(#12, within)) }
+          false => Result[Answers, RedisError].Ok { _0: Answers { replies: #15, waited: duration(Array[String].of("0s"), Array[Never].of()) } }
         })
-        resume(Result[Array[TopicEvent], RedisError].Ok { _0: #20 })
       }
-      unsubscribe(#22 subscription: Subscription) => {
-        let #23 mine: usize = number(source(#22))
-        #2 = impl Iter for Array[T].filter[Ear, ()](#2, fn(#24 ear: Ear) usize.not_equal(#24.number, #23))
+      subscribe(#27 topics: Array[Topic]) => {
+        #3 = usize.add(#3, 1usize)
+        let #30 topics: Array[Topic] = impl Iter for Array[T].fold[Topic, Array[Topic], ()](#27, Array[Topic].of(), fn(#28 all: Array[Topic], #29 topic: Topic) match contains[Topic] by {impl Eq for Topic}(#28, #29) {
+          true => #28
+          false => push[Topic](#28, #29)
+        })
+        let #41 item: Ear = Ear { number: #3, topics: #30, waiting: Array[TopicEvent].of() }
+        #2 = array_push_owned(#2, #41)
+        resume(Result[Subscription, RedisError].Ok { _0: subscription(Source.InMemory { _0: #3 }) })
+      }
+      next_messages(#31 subscription: Subscription) => {
+        let #32 mine: usize = number(source(#31))
+        loop2 match is_empty[TopicEvent](waiting_for(#2, #32)) {
+          true => {
+            scope[Option[Unit], ()](fn(#33 scope: Scope[()]) does Async {
+              let #34 bell: Channel[Unit] = channel[Unit, ()](#33, 1usize)
+              let #42 item: Channel[Unit] = #34
+              #4 = array_push_owned(#4, #42)
+              receive[Unit](#34)
+            })
+            ()
+          }
+          false => break loop2
+        }
+        let #35 heard: Array[TopicEvent] = waiting_for(#2, #32)
+        #2 = impl Iter for Array[T].map[Ear, Ear, ()](#2, fn(#36 ear: Ear) match usize.equal(#36.number, #32) {
+          true => Ear { waiting: Array[TopicEvent].of(), number: #36.number, topics: #36.topics }
+          false => #36
+        })
+        resume(Result[Array[TopicEvent], RedisError].Ok { _0: #35 })
+      }
+      unsubscribe(#37 subscription: Subscription) => {
+        let #38 mine: usize = number(source(#37))
+        #2 = impl Iter for Array[T].filter[Ear, ()](#2, fn(#39 ear: Ear) usize.not_equal(#39.number, #38))
+        #10()
         resume(())
       }
+  }
+}
+fn cut_off(#0 commands: Array[RedisCommand], #1 limit: Duration) {
+  let #2 text: String = join("no reply came within ", impl Display for Duration.display(#1))
+  match impl Iter for Array[T].all[RedisCommand, ()](#0, fn(#3 command: RedisCommand) only_reads(#3)) {
+    true => RedisError.TimedOut { _0: #2 }
+    false => RedisError.ConnectionLost { _0: #2 }
   }
 }
 fn number(#0 source: Source) match #0 {
@@ -12133,7 +12222,10 @@ fn question(#0 call: Call, #1 start: usize) does Fail[Reply] {
     true => {
       match array_element(#3, #5) {
         "count" if usize.less(usize.add(#5, 1usize), len[String](#3)) => #4 = count_of(array_element(#0.given, usize.add(#5, 1usize)))
-        "block" => ()
+        "block" if usize.less(usize.add(#5, 1usize), len[String](#3)) => {
+          millis(array_element(#0.given, usize.add(#5, 1usize)))
+          ()
+        }
         _ => syntax_error()
       }
       #5 = usize.add(#5, 2usize)
@@ -12248,6 +12340,42 @@ fn pending(#0 call: Call, #1 key: Array[u8], #2 name: Array[u8], #3 options: Arr
   }
 }
 fn left_since(#0 group: Group, #1 idle: Duration, #2 now: Time) sort_by[Pending, Id, ()] by {impl Ord for Id}(impl Iter for Array[T].filter[Pending, ()](#0.pending, fn(#3 one: Pending) i64.greater_or_equal(since(#2, #3.since), #1)), fn(#4 one: Pending) #4.id, false)
+fn for_ever() days(365i64)
+fn asked_time(#0 commands: Array[RedisCommand]) match #0 {
+  [#1 command: RedisCommand] => {
+    let #2 given: Array[Array[u8]] = parts(#1)
+    let #5 asked: Result[Duration, Reply] = match to_lower(as_text(unwrap_or[Array[u8]](first[Array[u8]](#2), Array[u8].of()))) {
+      "blpop" => try #3 handler: Fail[Reply] seconds(unwrap_or[Array[u8]](last[Array[u8]](#2), Array[u8].of())) with #3
+      ("xread" | "xreadgroup") => try #4 handler: Fail[Reply] of_stream(#2) with #4
+      _ => Result[Duration, Reply].Ok { _0: duration(Array[String].of("0s"), Array[Never].of()) }
+    }
+    unwrap_or[Duration, Reply](#5, duration(Array[String].of("0s"), Array[Never].of()))
+  }
+  _ => return duration(Array[String].of("0s"), Array[Never].of())
+}
+fn of_stream(#0 given: Array[Array[u8]]) does Fail[Reply] {
+  let #2 words: Array[String] = impl Iter for Array[T].map[Array[u8], String, ()](#0, fn(#1 part: Array[u8]) to_lower(as_text(#1)))
+  let #4 options: Array[String] = take_while[String, ()](#2, fn(#3 word: String) String.not_equal(#3, "streams"))
+  match position[String, ()](#4, fn(#5 word: String) String.equal(#5, "block")) {
+    Some{_0: #6 place: usize} => millis(unwrap_or[Array[u8]](get[Array[u8]](#0, usize.add(#6, 1usize)), Array[u8].of()))
+    None{} => duration(Array[String].of("0s"), Array[Never].of())
+  }
+}
+fn millis(#0 digits: Array[u8]) does Fail[Reply] match try #1 handler: Fail[NumberError] impl Integer for i64.parse(as_text(#0)) with #1 {
+  Err{_0: _} => refuse("ERR", "timeout is not an integer or out of range")
+  Ok{_0: #2 count: i64} if i64.less(#2, 0i64) => refuse("ERR", "timeout is negative")
+  Ok{_0: 0i64} => for_ever
+  Ok{_0: #3 count: i64} => millis(impl Ord for i64.min(#3, to_millis(for_ever)))
+}
+fn seconds(#0 digits: Array[u8]) does Fail[Reply] match try #1 handler: Fail[NumberError] impl Float for f64.parse(as_text(#0)) with #1 {
+  Err{_0: _} => refuse("ERR", "timeout is not a float or out of range")
+  Ok{_0: #2 count: f64} if f64.less(#2, 0.0f64) => refuse("ERR", "timeout is negative")
+  Ok{_0: #3 count: f64} if f64.equal(#3, 0.0f64) => for_ever
+  Ok{_0: #4 count: f64} => {
+    let #5 most: i64 = to_millis(for_ever)
+    millis(unwrap_or[i64](impl Numeric for f64.try_to_i64(f64.multiply(impl Ord for f64.min(#4, f64.divide(convert_i64_to_f64(#5), 1000.0f64)), 1000.0f64)), #5))
+  }
+}
 fn logged[T, E](#0 longest: Duration, #1 body: fn() -> T does (Redis, E)) does (Redis, E, Clock, Log) handle watched[T, E](#1) with #16 {
   #16 handler: Seen
     see(#2 commands: Array[RedisCommand], #3 wait: Duration, #4 millis: f64, #5 ended: Result[Answers, RedisError]) => {
@@ -12572,7 +12700,7 @@ fn session_store[T, E](#0 body: fn() -> T does (E, SessionStore)) does (E, Redis
       resume(())
     }
     change(#10 id: String, #11 value: String) => {
-      ask[Unit] by {impl FromReply for Unit}(cmd(Array[String].of("set ", " ", " xx keepttl"), Array[CommandParts].of(embed[String] by {impl ToParts for String}(value_of(#10)), embed[String] by {impl ToParts for String}(#11))), no_wait)
+      ask[Unit] by {impl FromReply for Unit}(cmd(Array[String].of("set ", " ", " xx keepttl"), Array[CommandParts].of(embed[String] by {impl ToParts for String}(value_of(#10)), embed[String] by {impl ToParts for String}(#11))), duration(Array[String].of("0s"), Array[Never].of()))
       resume(())
     }
     renew(#12 id: String, #13 used: Time, #14 ends: Time) => {
@@ -12593,7 +12721,7 @@ fn session_store[T, E](#0 body: fn() -> T does (E, SessionStore)) does (E, Redis
       resume(())
     }
     delete_all(#20 person: String) => {
-      let #21 ids: Array[String] = ask[Array[String]] by {impl FromReply for Array[T][String] by {impl FromReply for String}}(cmd(Array[String].of("zrange ", " 0 -1"), Array[CommandParts].of(embed[String] by {impl ToParts for String}(all_of(#20)))), no_wait)
+      let #21 ids: Array[String] = ask[Array[String]] by {impl FromReply for Array[T][String] by {impl FromReply for String}}(cmd(Array[String].of("zrange ", " 0 -1"), Array[CommandParts].of(embed[String] by {impl ToParts for String}(all_of(#20)))), duration(Array[String].of("0s"), Array[Never].of()))
       let #23 keys: Array[String] = flatten[String](impl Iter for Array[T].map[String, Array[String], ()](#21, fn(#22 id: String) Array[String].of(about(#22), value_of(#22))))
       match not(is_empty[String](#21)) {
         true => done(Array[RedisCommand].of(cmd(Array[String].of("unlink ", ""), Array[CommandParts].of(embed[Array[String]] by {impl ToParts for Array[T][String] by {impl ToParts for String}}(#23))), cmd(Array[String].of("zrem ", " ", ""), Array[CommandParts].of(embed[String] by {impl ToParts for String}(all_of(#20)), embed[Array[String]] by {impl ToParts for Array[T][String] by {impl ToParts for String}}(#21)))))
@@ -12606,39 +12734,39 @@ fn done(#0 commands: Array[RedisCommand]) does (Redis, Fail[RedisError]) {
   transaction(#0)
   ()
 }
-fn add[T: Encode](#0 set: String, #1 value: T) does (Redis, Fail[RedisError]) ask[Bool] by {impl FromReply for Bool}(cmd(Array[String].of("sadd ", " ", ""), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#0), embed[Array[u8]] by {impl ToParts for Array[T][u8] by {impl ToParts for u8}}(stored[T] by {#0}(#1)))), no_wait)
-fn remove[T: Encode](#0 set: String, #1 value: T) does (Redis, Fail[RedisError]) ask[Bool] by {impl FromReply for Bool}(cmd(Array[String].of("srem ", " ", ""), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#0), embed[Array[u8]] by {impl ToParts for Array[T][u8] by {impl ToParts for u8}}(stored[T] by {#0}(#1)))), no_wait)
-fn contains[T: Encode](#0 set: String, #1 value: T) does (Redis, Fail[RedisError]) ask[Bool] by {impl FromReply for Bool}(cmd(Array[String].of("sismember ", " ", ""), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#0), embed[Array[u8]] by {impl ToParts for Array[T][u8] by {impl ToParts for u8}}(stored[T] by {#0}(#1)))), no_wait)
-fn take[T: Decode](#0 set: String) does (Fail[RedisError], Redis) read_optional[T] by {#0}(ask[Option[Array[u8]]] by {impl FromReply for Option[T][Array[u8]] by {impl FromReply for Array[T][u8] by {impl FromReply for u8}}}(cmd(Array[String].of("spop ", ""), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#0))), no_wait))
-fn items[T: Decode](#0 set: String) does (Fail[RedisError], Redis) read_all[T] by {#0}(ask[Array[Array[u8]]] by {impl FromReply for Array[T][Array[u8]] by {impl FromReply for Array[T][u8] by {impl FromReply for u8}}}(cmd(Array[String].of("smembers ", ""), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#0))), no_wait))
+fn add[T: Encode](#0 set: String, #1 value: T) does (Redis, Fail[RedisError]) ask[Bool] by {impl FromReply for Bool}(cmd(Array[String].of("sadd ", " ", ""), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#0), embed[Array[u8]] by {impl ToParts for Array[T][u8] by {impl ToParts for u8}}(stored[T] by {#0}(#1)))), duration(Array[String].of("0s"), Array[Never].of()))
+fn remove[T: Encode](#0 set: String, #1 value: T) does (Redis, Fail[RedisError]) ask[Bool] by {impl FromReply for Bool}(cmd(Array[String].of("srem ", " ", ""), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#0), embed[Array[u8]] by {impl ToParts for Array[T][u8] by {impl ToParts for u8}}(stored[T] by {#0}(#1)))), duration(Array[String].of("0s"), Array[Never].of()))
+fn contains[T: Encode](#0 set: String, #1 value: T) does (Redis, Fail[RedisError]) ask[Bool] by {impl FromReply for Bool}(cmd(Array[String].of("sismember ", " ", ""), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#0), embed[Array[u8]] by {impl ToParts for Array[T][u8] by {impl ToParts for u8}}(stored[T] by {#0}(#1)))), duration(Array[String].of("0s"), Array[Never].of()))
+fn take[T: Decode](#0 set: String) does (Fail[RedisError], Redis) read_optional[T] by {#0}(ask[Option[Array[u8]]] by {impl FromReply for Option[T][Array[u8]] by {impl FromReply for Array[T][u8] by {impl FromReply for u8}}}(cmd(Array[String].of("spop ", ""), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#0))), duration(Array[String].of("0s"), Array[Never].of())))
+fn items[T: Decode](#0 set: String) does (Fail[RedisError], Redis) read_all[T] by {#0}(ask[Array[Array[u8]]] by {impl FromReply for Array[T][Array[u8]] by {impl FromReply for Array[T][u8] by {impl FromReply for u8}}}(cmd(Array[String].of("smembers ", ""), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#0))), duration(Array[String].of("0s"), Array[Never].of())))
 fn in_all[T: Decode](#0 keys: Array[String]) does (Fail[RedisError], Redis) match is_empty[String](#0) {
   true => Array[T].of()
-  false => read_all[T] by {#0}(ask[Array[Array[u8]]] by {impl FromReply for Array[T][Array[u8]] by {impl FromReply for Array[T][u8] by {impl FromReply for u8}}}(cmd(Array[String].of("sinter ", ""), Array[CommandParts].of(embed[Array[String]] by {impl ToParts for Array[T][String] by {impl ToParts for String}}(#0))), no_wait))
+  false => read_all[T] by {#0}(ask[Array[Array[u8]]] by {impl FromReply for Array[T][Array[u8]] by {impl FromReply for Array[T][u8] by {impl FromReply for u8}}}(cmd(Array[String].of("sinter ", ""), Array[CommandParts].of(embed[Array[String]] by {impl ToParts for Array[T][String] by {impl ToParts for String}}(#0))), duration(Array[String].of("0s"), Array[Never].of())))
 }
 fn in_any[T: Decode](#0 keys: Array[String]) does (Fail[RedisError], Redis) match is_empty[String](#0) {
   true => Array[T].of()
-  false => read_all[T] by {#0}(ask[Array[Array[u8]]] by {impl FromReply for Array[T][Array[u8]] by {impl FromReply for Array[T][u8] by {impl FromReply for u8}}}(cmd(Array[String].of("sunion ", ""), Array[CommandParts].of(embed[Array[String]] by {impl ToParts for Array[T][String] by {impl ToParts for String}}(#0))), no_wait))
+  false => read_all[T] by {#0}(ask[Array[Array[u8]]] by {impl FromReply for Array[T][Array[u8]] by {impl FromReply for Array[T][u8] by {impl FromReply for u8}}}(cmd(Array[String].of("sunion ", ""), Array[CommandParts].of(embed[Array[String]] by {impl ToParts for Array[T][String] by {impl ToParts for String}}(#0))), duration(Array[String].of("0s"), Array[Never].of())))
 }
-fn len(#0 set: String) does (Redis, Fail[RedisError]) ask[usize] by {impl FromReply for usize}(cmd(Array[String].of("scard ", ""), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#0))), no_wait)
-fn set[T: Encode](#0 set: String, #1 value: T, #2 score: f64) does (Redis, Fail[RedisError]) ask[Bool] by {impl FromReply for Bool}(cmd(Array[String].of("zadd ", " ", " ", ""), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#0), embed[f64] by {impl ToParts for f64}(#2), embed[Array[u8]] by {impl ToParts for Array[T][u8] by {impl ToParts for u8}}(stored[T] by {#0}(#1)))), no_wait)
-fn increment[T: Encode](#0 set: String, #1 value: T, #2 by: f64) does (Redis, Fail[RedisError]) ask[f64] by {impl FromReply for f64}(cmd(Array[String].of("zincrby ", " ", " ", ""), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#0), embed[f64] by {impl ToParts for f64}(#2), embed[Array[u8]] by {impl ToParts for Array[T][u8] by {impl ToParts for u8}}(stored[T] by {#0}(#1)))), no_wait)
-fn get[T: Encode](#0 set: String, #1 value: T) does (Redis, Fail[RedisError]) ask[Option[f64]] by {impl FromReply for Option[T][f64] by {impl FromReply for f64}}(cmd(Array[String].of("zscore ", " ", ""), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#0), embed[Array[u8]] by {impl ToParts for Array[T][u8] by {impl ToParts for u8}}(stored[T] by {#0}(#1)))), no_wait)
-fn rank[T: Encode](#0 set: String, #1 value: T) does (Redis, Fail[RedisError]) ask[Option[usize]] by {impl FromReply for Option[T][usize] by {impl FromReply for usize}}(cmd(Array[String].of("zrevrank ", " ", ""), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#0), embed[Array[u8]] by {impl ToParts for Array[T][u8] by {impl ToParts for u8}}(stored[T] by {#0}(#1)))), no_wait)
+fn len(#0 set: String) does (Redis, Fail[RedisError]) ask[usize] by {impl FromReply for usize}(cmd(Array[String].of("scard ", ""), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#0))), duration(Array[String].of("0s"), Array[Never].of()))
+fn set[T: Encode](#0 set: String, #1 value: T, #2 score: f64) does (Redis, Fail[RedisError]) ask[Bool] by {impl FromReply for Bool}(cmd(Array[String].of("zadd ", " ", " ", ""), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#0), embed[f64] by {impl ToParts for f64}(#2), embed[Array[u8]] by {impl ToParts for Array[T][u8] by {impl ToParts for u8}}(stored[T] by {#0}(#1)))), duration(Array[String].of("0s"), Array[Never].of()))
+fn increment[T: Encode](#0 set: String, #1 value: T, #2 by: f64) does (Redis, Fail[RedisError]) ask[f64] by {impl FromReply for f64}(cmd(Array[String].of("zincrby ", " ", " ", ""), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#0), embed[f64] by {impl ToParts for f64}(#2), embed[Array[u8]] by {impl ToParts for Array[T][u8] by {impl ToParts for u8}}(stored[T] by {#0}(#1)))), duration(Array[String].of("0s"), Array[Never].of()))
+fn get[T: Encode](#0 set: String, #1 value: T) does (Redis, Fail[RedisError]) ask[Option[f64]] by {impl FromReply for Option[T][f64] by {impl FromReply for f64}}(cmd(Array[String].of("zscore ", " ", ""), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#0), embed[Array[u8]] by {impl ToParts for Array[T][u8] by {impl ToParts for u8}}(stored[T] by {#0}(#1)))), duration(Array[String].of("0s"), Array[Never].of()))
+fn rank[T: Encode](#0 set: String, #1 value: T) does (Redis, Fail[RedisError]) ask[Option[usize]] by {impl FromReply for Option[T][usize] by {impl FromReply for usize}}(cmd(Array[String].of("zrevrank ", " ", ""), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#0), embed[Array[u8]] by {impl ToParts for Array[T][u8] by {impl ToParts for u8}}(stored[T] by {#0}(#1)))), duration(Array[String].of("0s"), Array[Never].of()))
 fn top[T: Decode](#0 set: String, #1 count: usize) does (Fail[RedisError], Redis) {
   match usize.equal(#1, 0usize) {
     true => return Array[(T, f64)].of()
     false => ()
   }
-  read_scores[T] by {#0}(ask[Reply] by {impl FromReply for Reply}(cmd(Array[String].of("zrevrange ", " 0 ", " withscores"), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#0), embed[usize] by {impl ToParts for usize}(usize.subtract(#1, 1usize)))), no_wait))
+  read_scores[T] by {#0}(ask[Reply] by {impl FromReply for Reply}(cmd(Array[String].of("zrevrange ", " 0 ", " withscores"), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#0), embed[usize] by {impl ToParts for usize}(usize.subtract(#1, 1usize)))), duration(Array[String].of("0s"), Array[Never].of())))
 }
-fn between[T: Decode](#0 set: String, #1 low: f64, #2 high: f64, #3 most: usize) does (Fail[RedisError], Redis) read_scores[T] by {#0}(ask[Reply] by {impl FromReply for Reply}(cmd(Array[String].of("zrangebyscore ", " ", " ", " withscores limit 0 ", ""), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#0), embed[f64] by {impl ToParts for f64}(#1), embed[f64] by {impl ToParts for f64}(#2), embed[usize] by {impl ToParts for usize}(#3))), no_wait))
+fn between[T: Decode](#0 set: String, #1 low: f64, #2 high: f64, #3 most: usize) does (Fail[RedisError], Redis) read_scores[T] by {#0}(ask[Reply] by {impl FromReply for Reply}(cmd(Array[String].of("zrangebyscore ", " ", " ", " withscores limit 0 ", ""), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#0), embed[f64] by {impl ToParts for f64}(#1), embed[f64] by {impl ToParts for f64}(#2), embed[usize] by {impl ToParts for usize}(#3))), duration(Array[String].of("0s"), Array[Never].of())))
 fn read_scores[T: Decode](#0 reply: Reply) does Fail[RedisError] impl Iter for Array[T].map[(Reply, Reply), (T, f64), Fail[RedisError]](pairs(#0), fn(#1 pair: (Reply, Reply)) does Fail[RedisError] {
   let (#2 value: Reply, #3 score: Reply) = #1
   (read[T] by {#0}(impl FromReply for Array[T].from_reply[u8] by {impl FromReply for u8}(#2)), impl FromReply for f64.from_reply(#3))
 })
-fn remove[T: Encode](#0 set: String, #1 value: T) does (Redis, Fail[RedisError]) ask[Bool] by {impl FromReply for Bool}(cmd(Array[String].of("zrem ", " ", ""), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#0), embed[Array[u8]] by {impl ToParts for Array[T][u8] by {impl ToParts for u8}}(stored[T] by {#0}(#1)))), no_wait)
-fn remove_between(#0 set: String, #1 low: f64, #2 high: f64) does (Redis, Fail[RedisError]) ask[usize] by {impl FromReply for usize}(cmd(Array[String].of("zremrangebyscore ", " ", " ", ""), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#0), embed[f64] by {impl ToParts for f64}(#1), embed[f64] by {impl ToParts for f64}(#2))), no_wait)
-fn len(#0 set: String) does (Redis, Fail[RedisError]) ask[usize] by {impl FromReply for usize}(cmd(Array[String].of("zcard ", ""), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#0))), no_wait)
+fn remove[T: Encode](#0 set: String, #1 value: T) does (Redis, Fail[RedisError]) ask[Bool] by {impl FromReply for Bool}(cmd(Array[String].of("zrem ", " ", ""), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#0), embed[Array[u8]] by {impl ToParts for Array[T][u8] by {impl ToParts for u8}}(stored[T] by {#0}(#1)))), duration(Array[String].of("0s"), Array[Never].of()))
+fn remove_between(#0 set: String, #1 low: f64, #2 high: f64) does (Redis, Fail[RedisError]) ask[usize] by {impl FromReply for usize}(cmd(Array[String].of("zremrangebyscore ", " ", " ", ""), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#0), embed[f64] by {impl ToParts for f64}(#1), embed[f64] by {impl ToParts for f64}(#2))), duration(Array[String].of("0s"), Array[Never].of()))
+fn len(#0 set: String) does (Redis, Fail[RedisError]) ask[usize] by {impl FromReply for usize}(cmd(Array[String].of("zcard ", ""), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#0))), duration(Array[String].of("0s"), Array[Never].of()))
 fn impl Eq for GroupStart.eq(#0 self: GroupStart, #1 other: GroupStart) match #0 {
   Oldest{} => match #1 {
     Oldest{} => true
@@ -12839,7 +12967,7 @@ fn give_back(#0 place: Place, #1 member: String, #2 id: String) does (Async, Red
 }
 fn done(#0 place: Place, #1 member: Cell[Member], #2 entry: StreamEntry) does (Redis, Fail[RedisError], Async) {
   insisted(fn() does (Redis, Fail[RedisError]) {
-    ask[Unit] by {impl FromReply for Unit}(cmd(Array[String].of("xack ", " ", " ", ""), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#0.stream), embed[String] by {impl ToParts for String}(#0.group), embed[String] by {impl ToParts for String}(#2.id))), no_wait)
+    ask[Unit] by {impl FromReply for Unit}(cmd(Array[String].of("xack ", " ", " ", ""), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#0.stream), embed[String] by {impl ToParts for String}(#0.group), embed[String] by {impl ToParts for String}(#2.id))), duration(Array[String].of("0s"), Array[Never].of()))
     ()
   })
   change[Member, Unit](#1, fn(#3 now: Member) (Member { aside: 0usize, name: #3.name, working: #3.working }, ()))
@@ -12854,11 +12982,11 @@ fn put_aside(#0 place: Place, #1 member: Cell[Member], #2 entry: StreamEntry, #3
     let #8 fields: Array[Array[u8]] = impl Iter for Array[T].flat_map[(String, Array[u8]), Array[u8], ()](impl Iter for Map[K,V].to_array[String, Array[u8]](#2.fields), fn(#7 field: (String, Array[u8])) Array[Array[u8]].of(to_bytes(#7.0), #7.1))
     let #9 why: String = take(#3, 1000usize)
     insisted(fn() does (Fail[RedisError], Redis) {
-      ask[Unit] by {impl FromReply for Unit}(cmd(Array[String].of("xadd ", " * ", " failed-stream ", " failed-id ", " failed-problem ", ""), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#4), embed[Array[Array[u8]]] by {impl ToParts for Array[T][Array[u8]] by {impl ToParts for Array[T][u8] by {impl ToParts for u8}}}(#8), embed[String] by {impl ToParts for String}(#0.stream), embed[String] by {impl ToParts for String}(#2.id), embed[String] by {impl ToParts for String}(#9))), no_wait)
+      ask[Unit] by {impl FromReply for Unit}(cmd(Array[String].of("xadd ", " * ", " failed-stream ", " failed-id ", " failed-problem ", ""), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#4), embed[Array[Array[u8]]] by {impl ToParts for Array[T][Array[u8]] by {impl ToParts for Array[T][u8] by {impl ToParts for u8}}}(#8), embed[String] by {impl ToParts for String}(#0.stream), embed[String] by {impl ToParts for String}(#2.id), embed[String] by {impl ToParts for String}(#9))), duration(Array[String].of("0s"), Array[Never].of()))
       ()
     })
     insisted(fn() does (Fail[RedisError], Redis) {
-      ask[Unit] by {impl FromReply for Unit}(cmd(Array[String].of("xack ", " ", " ", ""), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#0.stream), embed[String] by {impl ToParts for String}(#0.group), embed[String] by {impl ToParts for String}(#2.id))), no_wait)
+      ask[Unit] by {impl FromReply for Unit}(cmd(Array[String].of("xack ", " ", " ", ""), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#0.stream), embed[String] by {impl ToParts for String}(#0.group), embed[String] by {impl ToParts for String}(#2.id))), duration(Array[String].of("0s"), Array[Never].of()))
       ()
     })
   }
@@ -12880,15 +13008,15 @@ fn add[T: Encode](#0 stream: String, #1 value: T, #2 most: Option[usize]) does (
     Some{_0: #3 most: usize} => Array[String].of("maxlen", "~", join(usize.text(#3)))
     None{} => Array[String].of()
   }
-  ask[String] by {impl FromReply for String}(cmd(Array[String].of("xadd ", " ", " * value ", ""), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#0), embed[Array[String]] by {impl ToParts for Array[T][String] by {impl ToParts for String}}(#4), embed[Array[u8]] by {impl ToParts for Array[T][u8] by {impl ToParts for u8}}(stored[T] by {#0}(#1)))), no_wait)
+  ask[String] by {impl FromReply for String}(cmd(Array[String].of("xadd ", " ", " * value ", ""), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#0), embed[Array[String]] by {impl ToParts for Array[T][String] by {impl ToParts for String}}(#4), embed[Array[u8]] by {impl ToParts for Array[T][u8] by {impl ToParts for u8}}(stored[T] by {#0}(#1)))), duration(Array[String].of("0s"), Array[Never].of()))
 }
-fn len(#0 stream: String) does (Redis, Fail[RedisError]) ask[usize] by {impl FromReply for usize}(cmd(Array[String].of("xlen ", ""), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#0))), no_wait)
+fn len(#0 stream: String) does (Redis, Fail[RedisError]) ask[usize] by {impl FromReply for usize}(cmd(Array[String].of("xlen ", ""), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#0))), duration(Array[String].of("0s"), Array[Never].of()))
 fn entries(#0 stream: String, #1 after: Option[String], #2 most: usize) does (Fail[RedisError], Redis) {
   let #4 from: String = match #1 {
     Some{_0: #3 id: String} => join("(", #3)
     None{} => "-"
   }
-  entries_of(ask[Reply] by {impl FromReply for Reply}(cmd(Array[String].of("xrange ", " ", " + count ", ""), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#0), embed[String] by {impl ToParts for String}(#4), embed[usize] by {impl ToParts for usize}(#2))), no_wait))
+  entries_of(ask[Reply] by {impl FromReply for Reply}(cmd(Array[String].of("xrange ", " ", " + count ", ""), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#0), embed[String] by {impl ToParts for String}(#4), embed[usize] by {impl ToParts for usize}(#2))), duration(Array[String].of("0s"), Array[Never].of())))
 }
 fn follow(#0 stream: String, #1 after: Option[String]) {
   let #2 line: Cell[Line] = Cell[Line] { value: Line { after: #1, waiting: Array[StreamEntry].of(), was_there: false } }
@@ -12934,7 +13062,7 @@ fn more(#0 stream: String, #1 after: Option[String]) does (Redis, Fail[RedisErro
     (#2, entries_of_one(#3))
   }
   _ => {
-    let #4 last: Array[(String, Reply)] = ask[Array[(String, Reply)]] by {impl FromReply for Array[T][(String, Reply)] by {impl FromReply for (A,B)[String, Reply] by {impl FromReply for String, impl FromReply for Reply}}}(cmd(Array[String].of("xrevrange ", " + - count 1"), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#0))), no_wait)
+    let #4 last: Array[(String, Reply)] = ask[Array[(String, Reply)]] by {impl FromReply for Array[T][(String, Reply)] by {impl FromReply for (A,B)[String, Reply] by {impl FromReply for String, impl FromReply for Reply}}}(cmd(Array[String].of("xrevrange ", " + - count 1"), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#0))), duration(Array[String].of("0s"), Array[Never].of()))
     return (unwrap_or[String](map[(String, Reply), String, ()](first[(String, Reply)](#4), fn(#5 entry: (String, Reply)) #5.0), "0-0"), Array[StreamEntry].of())
   }
 }
@@ -12990,7 +13118,7 @@ fn tried[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E]
   }
   Option[String].None { }
 }
-fn publish[T: Encode](#0 topic: String, #1 message: T) does (Redis, Fail[RedisError]) ask[usize] by {impl FromReply for usize}(cmd(Array[String].of("publish ", " ", ""), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#0), embed[Array[u8]] by {impl ToParts for Array[T][u8] by {impl ToParts for u8}}(stored[T] by {#0}(#1)))), no_wait)
+fn publish[T: Encode](#0 topic: String, #1 message: T) does (Redis, Fail[RedisError]) ask[usize] by {impl FromReply for usize}(cmd(Array[String].of("publish ", " ", ""), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#0), embed[Array[u8]] by {impl ToParts for Array[T][u8] by {impl ToParts for u8}}(stored[T] by {#0}(#1)))), duration(Array[String].of("0s"), Array[Never].of()))
 fn listen(#0 topics: Array[Topic]) {
   match is_empty[Topic](#0) {
     true => panic("there is nothing to listen to")
@@ -13083,42 +13211,42 @@ fn impl Debug for Expiry.debug_parts(#0 self: Expiry) match #0 {
   At{_0: #2 part_0: Time} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "At" }), ("values", DebugParts.List { _0: Array[DebugParts].of(impl Debug for Time.debug_parts(#2)) })) }
   Unchanged{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Unchanged" })) }
 }
-fn get[T: Decode](#0 key: String) does (Fail[RedisError], Redis) read_optional[T] by {#0}(ask[Option[Array[u8]]] by {impl FromReply for Option[T][Array[u8]] by {impl FromReply for Array[T][u8] by {impl FromReply for u8}}}(cmd(Array[String].of("get ", ""), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#0))), no_wait))
+fn get[T: Decode](#0 key: String) does (Fail[RedisError], Redis) read_optional[T] by {#0}(ask[Option[Array[u8]]] by {impl FromReply for Option[T][Array[u8]] by {impl FromReply for Array[T][u8] by {impl FromReply for u8}}}(cmd(Array[String].of("get ", ""), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#0))), duration(Array[String].of("0s"), Array[Never].of())))
 fn get_all[T: Decode](#0 keys: Array[String]) does (Redis, Fail[RedisError]) {
   match is_empty[String](#0) {
     true => return Array[Option[T]].of()
     false => ()
   }
-  let #1 found: Array[Option[Array[u8]]] = ask[Array[Option[Array[u8]]]] by {impl FromReply for Array[T][Option[Array[u8]]] by {impl FromReply for Option[T][Array[u8]] by {impl FromReply for Array[T][u8] by {impl FromReply for u8}}}}(cmd(Array[String].of("mget ", ""), Array[CommandParts].of(embed[Array[String]] by {impl ToParts for Array[T][String] by {impl ToParts for String}}(#0))), no_wait)
+  let #1 found: Array[Option[Array[u8]]] = ask[Array[Option[Array[u8]]]] by {impl FromReply for Array[T][Option[Array[u8]]] by {impl FromReply for Option[T][Array[u8]] by {impl FromReply for Array[T][u8] by {impl FromReply for u8}}}}(cmd(Array[String].of("mget ", ""), Array[CommandParts].of(embed[Array[String]] by {impl ToParts for Array[T][String] by {impl ToParts for String}}(#0))), duration(Array[String].of("0s"), Array[Never].of()))
   impl Iter for Array[T].map[Option[Array[u8]], Option[T], Fail[RedisError]](#1, fn(#2 bytes: Option[Array[u8]]) does Fail[RedisError] read_optional[T] by {#0}(#2))
 }
-fn set[T: Encode](#0 key: String, #1 value: T, #2 expires: Expiry) does (Redis, Fail[RedisError]) ask[Unit] by {impl FromReply for Unit}(cmd(Array[String].of("set ", " ", " ", ""), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#0), embed[Array[u8]] by {impl ToParts for Array[T][u8] by {impl ToParts for u8}}(stored[T] by {#0}(#1)), embed[Array[String]] by {impl ToParts for Array[T][String] by {impl ToParts for String}}(ending(#2)))), no_wait)
-fn set_if_absent[T: Encode](#0 key: String, #1 value: T, #2 expires: Expiry) does (Redis, Fail[RedisError]) ask[Bool] by {impl FromReply for Bool}(cmd(Array[String].of("set ", " ", " nx ", ""), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#0), embed[Array[u8]] by {impl ToParts for Array[T][u8] by {impl ToParts for u8}}(stored[T] by {#0}(#1)), embed[Array[String]] by {impl ToParts for Array[T][String] by {impl ToParts for String}}(ending(#2)))), no_wait)
+fn set[T: Encode](#0 key: String, #1 value: T, #2 expires: Expiry) does (Redis, Fail[RedisError]) ask[Unit] by {impl FromReply for Unit}(cmd(Array[String].of("set ", " ", " ", ""), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#0), embed[Array[u8]] by {impl ToParts for Array[T][u8] by {impl ToParts for u8}}(stored[T] by {#0}(#1)), embed[Array[String]] by {impl ToParts for Array[T][String] by {impl ToParts for String}}(ending(#2)))), duration(Array[String].of("0s"), Array[Never].of()))
+fn set_if_absent[T: Encode](#0 key: String, #1 value: T, #2 expires: Expiry) does (Redis, Fail[RedisError]) ask[Bool] by {impl FromReply for Bool}(cmd(Array[String].of("set ", " ", " nx ", ""), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#0), embed[Array[u8]] by {impl ToParts for Array[T][u8] by {impl ToParts for u8}}(stored[T] by {#0}(#1)), embed[Array[String]] by {impl ToParts for Array[T][String] by {impl ToParts for String}}(ending(#2)))), duration(Array[String].of("0s"), Array[Never].of()))
 fn ending(#0 expires: Expiry) match #0 {
   Never{} => Array[String].of()
   After{_0: #1 duration: Duration} => Array[String].of("px", join(i64.text(impl Ord for i64.max(to_millis(#1), 1i64))))
   At{_0: #2 time: Time} => Array[String].of("pxat", join(i64.text(impl Ord for i64.max(to_unix_millis(#2), 1i64))))
   Unchanged{} => Array[String].of("keepttl")
 }
-fn take[T: Decode](#0 key: String) does (Fail[RedisError], Redis) read_optional[T] by {#0}(ask[Option[Array[u8]]] by {impl FromReply for Option[T][Array[u8]] by {impl FromReply for Array[T][u8] by {impl FromReply for u8}}}(cmd(Array[String].of("getdel ", ""), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#0))), no_wait))
-fn increment(#0 key: String, #1 by: i64) does (Redis, Fail[RedisError]) ask[i64] by {impl FromReply for i64}(cmd(Array[String].of("incrby ", " ", ""), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#0), embed[i64] by {impl ToParts for i64}(#1))), no_wait)
-fn remove(#0 key: String) does (Redis, Fail[RedisError]) ask[Bool] by {impl FromReply for Bool}(cmd(Array[String].of("unlink ", ""), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#0))), no_wait)
+fn take[T: Decode](#0 key: String) does (Fail[RedisError], Redis) read_optional[T] by {#0}(ask[Option[Array[u8]]] by {impl FromReply for Option[T][Array[u8]] by {impl FromReply for Array[T][u8] by {impl FromReply for u8}}}(cmd(Array[String].of("getdel ", ""), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#0))), duration(Array[String].of("0s"), Array[Never].of())))
+fn increment(#0 key: String, #1 by: i64) does (Redis, Fail[RedisError]) ask[i64] by {impl FromReply for i64}(cmd(Array[String].of("incrby ", " ", ""), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#0), embed[i64] by {impl ToParts for i64}(#1))), duration(Array[String].of("0s"), Array[Never].of()))
+fn remove(#0 key: String) does (Redis, Fail[RedisError]) ask[Bool] by {impl FromReply for Bool}(cmd(Array[String].of("unlink ", ""), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#0))), duration(Array[String].of("0s"), Array[Never].of()))
 fn remove_all(#0 keys: Array[String]) does (Redis, Fail[RedisError]) match is_empty[String](#0) {
   true => 0usize
-  false => ask[usize] by {impl FromReply for usize}(cmd(Array[String].of("unlink ", ""), Array[CommandParts].of(embed[Array[String]] by {impl ToParts for Array[T][String] by {impl ToParts for String}}(#0))), no_wait)
+  false => ask[usize] by {impl FromReply for usize}(cmd(Array[String].of("unlink ", ""), Array[CommandParts].of(embed[Array[String]] by {impl ToParts for Array[T][String] by {impl ToParts for String}}(#0))), duration(Array[String].of("0s"), Array[Never].of()))
 }
-fn contains(#0 key: String) does (Redis, Fail[RedisError]) ask[Bool] by {impl FromReply for Bool}(cmd(Array[String].of("exists ", ""), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#0))), no_wait)
+fn contains(#0 key: String) does (Redis, Fail[RedisError]) ask[Bool] by {impl FromReply for Bool}(cmd(Array[String].of("exists ", ""), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#0))), duration(Array[String].of("0s"), Array[Never].of()))
 fn expire(#0 key: String, #1 expires: Expiry) does (Redis, Fail[RedisError]) match #1 {
-  Never{} => match ask[Bool] by {impl FromReply for Bool}(cmd(Array[String].of("persist ", ""), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#0))), no_wait) {
+  Never{} => match ask[Bool] by {impl FromReply for Bool}(cmd(Array[String].of("persist ", ""), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#0))), duration(Array[String].of("0s"), Array[Never].of())) {
     true => true
     false => contains(#0)
   }
   Unchanged{} => contains(#0)
-  After{_0: #2 duration: Duration} => ask[Bool] by {impl FromReply for Bool}(cmd(Array[String].of("pexpire ", " ", ""), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#0), embed[Duration] by {impl ToParts for Duration}(#2))), no_wait)
-  At{_0: #3 time: Time} => ask[Bool] by {impl FromReply for Bool}(cmd(Array[String].of("pexpireat ", " ", ""), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#0), embed[Time] by {impl ToParts for Time}(#3))), no_wait)
+  After{_0: #2 duration: Duration} => ask[Bool] by {impl FromReply for Bool}(cmd(Array[String].of("pexpire ", " ", ""), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#0), embed[Duration] by {impl ToParts for Duration}(#2))), duration(Array[String].of("0s"), Array[Never].of()))
+  At{_0: #3 time: Time} => ask[Bool] by {impl FromReply for Bool}(cmd(Array[String].of("pexpireat ", " ", ""), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#0), embed[Time] by {impl ToParts for Time}(#3))), duration(Array[String].of("0s"), Array[Never].of()))
 }
 fn time_left(#0 key: String) does (Redis, Fail[RedisError]) {
-  let #1 millis: i64 = ask[i64] by {impl FromReply for i64}(cmd(Array[String].of("pttl ", ""), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#0))), no_wait)
+  let #1 millis: i64 = ask[i64] by {impl FromReply for i64}(cmd(Array[String].of("pttl ", ""), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#0))), duration(Array[String].of("0s"), Array[Never].of()))
   match i64.less(#1, 0i64) {
     true => Option[Duration].None { }
     false => Option[Duration].Some { _0: millis(#1) }
@@ -13136,7 +13264,7 @@ fn keys(#0 pattern: String) {
         }
         match #2 {
           Some{_0: #5 from: String} => {
-            let (#6 after: String, #7 keys: Array[String]) = ask[(String, Array[String])] by {impl FromReply for (A,B)[String, Array[String]] by {impl FromReply for String, impl FromReply for Array[T][String] by {impl FromReply for String}}}(cmd(Array[String].of("scan ", " match ", " count 500"), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#5), embed[String] by {impl ToParts for String}(#0))), no_wait)
+            let (#6 after: String, #7 keys: Array[String]) = ask[(String, Array[String])] by {impl FromReply for (A,B)[String, Array[String]] by {impl FromReply for String, impl FromReply for Array[T][String] by {impl FromReply for String}}}(cmd(Array[String].of("scan ", " match ", " count 500"), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#5), embed[String] by {impl ToParts for String}(#0))), duration(Array[String].of("0s"), Array[Never].of()))
             #2 = match String.equal(#6, "0") {
               true => Option[String].None { }
               false => Option[String].Some { _0: #6 }
@@ -27738,6 +27866,18 @@ fn impl Display for HttpError.display(#0 self: HttpError) {
     Failed{_0: #11 reason: String} => #11
   }
 }
+fn reason(#0 error: HttpError) match #0.problem {
+  (NotConnected{_0: #1 reason: String} | Other{_0: #1 reason: String} | Failed{_0: #1 reason: String}) => #1
+  ConnectionLost{_0: #2 reason: String} => join("the connection was lost: ", #2)
+  TimedOut{} => "it did not answer in time"
+  Status{_0: #3 response: Response} => join("it answered with status ", u16.text(#3.status))
+  BadUrl{} => "its address is not a URL that can be asked"
+  TooLarge{most_bytes: #4 most_bytes: usize} => join("its answer has more than ", usize.text(#4), " bytes")
+  NotText{} => "its answer is not text in UTF-8"
+  Unreadable{_0: #5 error: DecodeError} => join("its answer does not fit: ", impl Display for DecodeError.display(#5))
+  NotAllowed{} => "its address cannot be used here"
+  InUse{} => "its address is already in use"
+}
 fn is_of_page(#0 url: String) impl Iter for Array[T].any[String, ()](Array[String].of("/", ".", "?", "#"), fn(#1 start: String) starts_with(#0, #1))
 fn impl CanRetry for HttpError.can_retry(#0 self: HttpError) match #0.problem {
   (NotConnected{_0: _} | InUse{}) => true
@@ -40195,7 +40335,7 @@ fn with_effects[T, E](#0 values: Stream[T, Async]) {
   unfold[Unit, T, (E, Async)]((), #3, fn(#4 value: Unit) does (E, Async) close[T, Async](#0))
 }
 fn events_of(#0 incoming: HttpOpen) {
-  let #2 lost: fn(HttpError) -> CallProblem = fn(#1 error: HttpError) unreachable(#1)
+  let #2 lost: fn(HttpError) -> CallProblem = fn(#1 error: HttpError) CallProblem.Unreachable { _0: reason(#1) }
   let #14 next: fn(Reader) -> Option[(Value, Reader)] does (Http, Fail[CallProblem]) = fn(#3 events: Reader) does (Http, Fail[CallProblem]) {
     let #7 found: Found = match map_err[Found, HttpError, CallProblem, ()](try #4 handler: Fail[HttpError] next_event(#3) with #4, #2) {
       Ok{_0: #5 value: Found} => #5
@@ -40633,14 +40773,10 @@ fn invalid_in(#0 parsed: Result[Value, String]) {
     _ => return Option[CallProblem].None { }
   }
 }
-fn unreachable(#0 error: HttpError) CallProblem.Unreachable { _0: match #0.problem {
-  NotConnected{_0: #1 reason: String} => join("`", #0.url, "`: ", #1)
-  _ => join(impl Display for HttpError.display(#0))
-} }
 fn read(#0 api: Api, #1 response: Result[Response, HttpError]) {
   let #4 response: Response = match #1 {
     Ok{_0: #2 response: Response} => #2
-    Err{_0: #3 error: HttpError} => return Result[Answer, CallProblem].Err { _0: unreachable(#3) }
+    Err{_0: #3 error: HttpError} => return Result[Answer, CallProblem].Err { _0: CallProblem.Unreachable { _0: reason(#3) } }
   }
   let #8 parsed: Result[Value, String] = match from_bytes(#4.body) {
     Some{_0: #5 text: String} => map_err[Value, DecodeError, String, ()](try #6 handler: Fail[DecodeError] parse(#5) with #6, fn(#7 error: DecodeError) impl Display for DecodeError.display(#7))
@@ -40677,24 +40813,24 @@ fn sent[C: Encode + Call](#0 api: Api, #1 address: String, #2 within: Duration, 
     Ways { within: #4, most_bytes: #5.most_bytes, follows_redirects: #5.follows_redirects, certificate: #5.certificate, roots: #5.roots, proxy: #5.proxy }
   }
   let #7 request: Request = request[C] by {#0, #1}(#0, #1, #3)
-  let #10 incoming: HttpOpen = match perform Http.ask(prepared_call(#7, #6, not(gives_stream[C] by {#1}(#3)))) {
+  let #11 incoming: HttpOpen = match perform Http.ask(prepared_call(#7, #6, not(gives_stream[C] by {#1}(#3)))) {
     Ok{_0: #8 value: HttpOpen} => #8
-    Err{_0: #9 error: HttpError} => perform Fail[CallProblem].raise(unreachable(#9))
+    Err{_0: #9 error: HttpError} => perform Fail[CallProblem].raise(fn(#10 error: HttpError) CallProblem.Unreachable { _0: reason(#10) }(#9))
   }
-  match opens_stream(#10) {
-    true => return Answer.Values { _0: Feed[Value].Read { source: Source.Body { _0: events_of(#10) }, decode: fn(#11 json: Value) Result[Value, String].Ok { _0: #11 } } }
+  match opens_stream(#11) {
+    true => return Answer.Values { _0: Feed[Value].Read { source: Source.Body { _0: events_of(#11) }, decode: fn(#12 json: Value) Result[Value, String].Ok { _0: #12 } } }
     false => ()
   }
-  defer perform Http.drop_answer(#10)
-  match read(#0, try #12 handler: Fail[HttpError] whole(#7, #10, #6.most_bytes) with #12) {
-    Ok{_0: #13 value: Answer} => #13
-    Err{_0: #14 error: CallProblem} => perform Fail[CallProblem].raise(#14)
+  defer perform Http.drop_answer(#11)
+  match read(#0, try #13 handler: Fail[HttpError] whole(#7, #11, #6.most_bytes) with #13) {
+    Ok{_0: #14 value: Answer} => #14
+    Err{_0: #15 error: CallProblem} => perform Fail[CallProblem].raise(#15)
   }
 }
 fn waiting_time() seconds(30i64)
 fn send_within[C: Encode + Call](#0 api: Api, #1 address: String, #2 limit: Duration, #3 call: C) does (Async, Http, Fail[CallProblem]) {
   let #4 late: HttpError = HttpError { url: request[C] by {#0, #1}(#0, #1, #3).url, problem: HttpProblem.TimedOut { }, repeatable: false }
-  match unwrap_or[Result[Answer, CallProblem]](timeout[Result[Answer, CallProblem], Http](#2, fn() does (Async, Http) try #5 handler: Fail[CallProblem] sent[C] by {#0, #1}(#0, #1, #2, #3) with #5), Result[Answer, CallProblem].Err { _0: unreachable(#4) }) {
+  match unwrap_or[Result[Answer, CallProblem]](timeout[Result[Answer, CallProblem], Http](#2, fn() does (Async, Http) try #5 handler: Fail[CallProblem] sent[C] by {#0, #1}(#0, #1, #2, #3) with #5), Result[Answer, CallProblem].Err { _0: CallProblem.Unreachable { _0: reason(#4) } }) {
     Ok{_0: #6 value: Answer} => #6
     Err{_0: #7 error: CallProblem} => perform Fail[CallProblem].raise(#7)
   }
@@ -40761,7 +40897,7 @@ fn heard[T](#0 api: Api, #1 decode: fn(Value) -> Result[T, String], #2 event: Ev
     }
   }
   End{} => Heard[T].Ended { }
-  Broken{_0: #11 error: HttpError} => Heard[T].Lost { _0: unreachable(#11) }
+  Broken{_0: #11 error: HttpError} => Heard[T].Lost { _0: CallProblem.Unreachable { _0: reason(#11) } }
   Garbled{_0: #12 reason: String} => Heard[T].Lost { _0: CallProblem.Unreadable { _0: #12 } }
 }
 fn follow[E](#0 request: Request, #1 each: fn(Event) -> Unit does E) does (Http, E) {
@@ -42157,11 +42293,16 @@ fn html(#0 fragments: Array[String], #1 values: Array[HtmlPart]) {
               let #10 text: String = placed(#3, #9)
               let #13 item: String = #10
               #2 = array_push_owned(#2, #13)
-              #3 = {
-                let #11 record: At = #3
-                At { so_far: text_append_owned(#3.so_far, #10), place: #11.place, tag: #11.tag, attribute: #11.attribute, is_named: #11.is_named }
+              match not(impl Eq for Place.eq(#3.place, Place.Content { })) {
+                true => {
+                  #3 = {
+                    let #11 record: At = #3
+                    At { so_far: text_append_owned(#3.so_far, #10), place: #11.place, tag: #11.tag, attribute: #11.attribute }
+                  }
+                  ()
+                }
+                false => ()
               }
-              ()
             }
             _ => ()
           }
@@ -42210,9 +42351,16 @@ fn impl Eq for Place.eq(#0 self: Place, #1 other: Place) match #0 {
     _ => false
   }
 }
-fn start() At { place: Place.Content { }, tag: "", attribute: "", is_named: false, so_far: "" }
+fn start() At { place: Place.Content { }, tag: "", attribute: "", so_far: "" }
 fn after(#0 at: At, #1 text: String) {
-  let #2 bytes: Array[u8] = to_bytes(#1)
+  match match impl Eq for Place.eq(#0.place, Place.Content { }) {
+    true => not(contains(#1, "<"))
+    false => false
+  } {
+    true => return #0
+    false => ()
+  }
+  let #2 bytes: Array[u8] = to_bytes(to_lower(#1))
   let mut #3 at: At = #0
   let mut #4 index: usize = 0usize
   loop0 match usize.less(#4, len[u8](#2)) {
@@ -42228,7 +42376,7 @@ fn after(#0 at: At, #1 text: String) {
               #4 = usize.add(#4, 3usize)
               #3 = {
                 let #8 record: At = #3
-                At { place: Place.Comment { }, tag: #8.tag, attribute: #8.attribute, is_named: #8.is_named, so_far: #8.so_far }
+                At { place: Place.Comment { }, tag: #8.tag, attribute: #8.attribute, so_far: #8.so_far }
               }
               ()
             }
@@ -42239,7 +42387,7 @@ fn after(#0 at: At, #1 text: String) {
               true => {
                 #3 = {
                   let #9 record: At = #3
-                  At { place: Place.Name { }, tag: "", attribute: #9.attribute, is_named: #9.is_named, so_far: #9.so_far }
+                  At { place: Place.Name { }, tag: "", attribute: #9.attribute, so_far: #9.so_far }
                 }
                 ()
               }
@@ -42254,7 +42402,7 @@ fn after(#0 at: At, #1 text: String) {
           #4 = usize.add(#4, 2usize)
           #3 = {
             let #10 record: At = #3
-            At { place: Place.Content { }, tag: #10.tag, attribute: #10.attribute, is_named: #10.is_named, so_far: #10.so_far }
+            At { place: Place.Content { }, tag: #10.tag, attribute: #10.attribute, so_far: #10.so_far }
           }
           ()
         }
@@ -42265,20 +42413,20 @@ fn after(#0 at: At, #1 text: String) {
           #4 = usize.add(#4, usize.add(byte_len(#3.tag), 1usize))
           #3 = {
             let #11 record: At = #3
-            At { place: Place.Tag { }, tag: join("/", #3.tag), attribute: "", is_named: #11.is_named, so_far: #11.so_far }
+            At { place: Place.Tag { }, tag: join("/", #3.tag), attribute: "", so_far: #11.so_far }
           }
           ()
         }
         (Comment{} | Code{}) => ()
         Quoted{_0: #12 quote: u8} if u8.equal(#6, #12) => #3 = {
           let #13 record: At = #3
-          At { place: Place.Tag { }, attribute: "", tag: #13.tag, is_named: #13.is_named, so_far: #13.so_far }
+          At { place: Place.Tag { }, attribute: "", tag: #13.tag, so_far: #13.so_far }
         }
         Quoted{_0: #14 quote: u8} => {
           #4 = until(#2, #4, fn(#15 byte: u8) u8.equal(#15, #14))
           #3 = {
             let #16 record: At = #3
-            At { so_far: text_append_owned(#3.so_far, small(#2, #5, #4)), place: #16.place, tag: #16.tag, attribute: #16.attribute, is_named: #16.is_named }
+            At { so_far: text_append_owned(#3.so_far, part(#2, #5, #4)), place: #16.place, tag: #16.tag, attribute: #16.attribute }
           }
           ()
         }
@@ -42292,7 +42440,7 @@ fn after(#0 at: At, #1 text: String) {
         } => {
           #3 = {
             let #17 record: At = #3
-            At { place: Place.Tag { }, attribute: "", tag: #17.tag, is_named: #17.is_named, so_far: #17.so_far }
+            At { place: Place.Tag { }, attribute: "", tag: #17.tag, so_far: #17.so_far }
           }
           ()
         }
@@ -42300,40 +42448,38 @@ fn after(#0 at: At, #1 text: String) {
           #4 = until(#2, #4, ends_name)
           #3 = {
             let #18 record: At = #3
-            At { tag: text_append_owned(#3.tag, small(#2, #5, #4)), place: #18.place, attribute: #18.attribute, is_named: #18.is_named, so_far: #18.so_far }
+            At { tag: text_append_owned(#3.tag, part(#2, #5, #4)), place: #18.place, attribute: #18.attribute, so_far: #18.so_far }
           }
           ()
         }
         Tag{} if u8.equal(#6, 61u8) => #3 = {
           let #19 record: At = #3
-          At { place: Place.Before { }, tag: #19.tag, attribute: #19.attribute, is_named: #19.is_named, so_far: #19.so_far }
+          At { place: Place.Before { }, tag: #19.tag, attribute: #19.attribute, so_far: #19.so_far }
         }
         Tag{} if match is_space(#6) {
           true => true
           false => u8.equal(#6, 47u8)
-        } => #3 = At { is_named: true, place: #3.place, tag: #3.tag, attribute: #3.attribute, so_far: #3.so_far }
+        } => ()
         Tag{} => {
           #4 = until(#2, #4, ends_name)
-          let #20 before: String = match #3.is_named {
-            true => ""
-            false => #3.attribute
+          #3 = {
+            let #20 record: At = #3
+            At { attribute: part(#2, #5, #4), place: #20.place, tag: #20.tag, so_far: #20.so_far }
           }
-          let #21 attribute: String = join(#20, small(#2, #5, #4))
-          #3 = At { attribute: #21, is_named: false, place: #3.place, tag: #3.tag, so_far: #3.so_far }
           ()
         }
         Before{} if match u8.equal(#6, 34u8) {
           true => true
           false => u8.equal(#6, 39u8)
         } => #3 = {
-          let #22 record: At = #3
-          At { place: Place.Quoted { _0: #6 }, so_far: "", tag: #22.tag, attribute: #22.attribute, is_named: #22.is_named }
+          let #21 record: At = #3
+          At { place: Place.Quoted { _0: #6 }, so_far: "", tag: #21.tag, attribute: #21.attribute }
         }
         Before{} => match not(is_space(#6)) {
           true => {
             #3 = {
-              let #23 record: At = #3
-              At { place: Place.Bare { }, tag: #23.tag, attribute: #23.attribute, is_named: #23.is_named, so_far: #23.so_far }
+              let #22 record: At = #3
+              At { place: Place.Bare { }, tag: #22.tag, attribute: #22.attribute, so_far: #22.so_far }
             }
             ()
           }
@@ -42342,8 +42488,8 @@ fn after(#0 at: At, #1 text: String) {
         Bare{} => match is_space(#6) {
           true => {
             #3 = {
-              let #24 record: At = #3
-              At { place: Place.Tag { }, attribute: "", tag: #24.tag, is_named: #24.is_named, so_far: #24.so_far }
+              let #23 record: At = #3
+              At { place: Place.Tag { }, attribute: "", tag: #23.tag, so_far: #23.so_far }
             }
             ()
           }
@@ -42389,7 +42535,7 @@ fn ends_name(#0 byte: u8) match match match is_space(#0) {
   true => true
   false => u8.equal(#0, 62u8)
 }
-fn small(#0 bytes: Array[u8], #1 from: usize, #2 to: usize) to_lower(unwrap_or[String](from_bytes(slice[u8](#0, #1, #2)), ""))
+fn part(#0 bytes: Array[u8], #1 from: usize, #2 to: usize) unwrap_or[String](from_bytes(slice[u8](#0, #1, #2)), "")
 fn opened(#0 at: At) {
   let #1 has_code: Bool = match String.equal(#0.tag, "script") {
     true => true
@@ -42398,7 +42544,7 @@ fn opened(#0 at: At) {
   At { place: match #1 {
     true => Place.Code { }
     false => Place.Content { }
-  }, tag: #0.tag, attribute: #0.attribute, is_named: #0.is_named, so_far: #0.so_far }
+  }, tag: #0.tag, attribute: #0.attribute, so_far: #0.so_far }
 }
 fn ends_element(#0 bytes: Array[u8], #1 index: usize, #2 tag: String) {
   let #3 after: usize = usize.add(usize.add(#1, byte_len(#2)), 1usize)
@@ -42408,9 +42554,9 @@ fn ends_element(#0 bytes: Array[u8], #1 index: usize, #2 tag: String) {
   }
 }
 fn follows(#0 bytes: Array[u8], #1 index: usize, #2 text: String) {
-  let #3 end: usize = usize.add(#1, byte_len(#2))
-  match usize.less_or_equal(#3, len[u8](#0)) {
-    true => String.equal(small(#0, #1, #3), #2)
+  let #3 wanted: Array[u8] = to_bytes(#2)
+  match usize.less_or_equal(usize.add(#1, len[u8](#3)), len[u8](#0)) {
+    true => impl Iter for Range[usize].all[()](range[usize] by {impl Step for usize}(0usize, len[u8](#3)), fn(#4 at: usize) u8.equal(array_element(#0, usize.add(#1, #4)), array_element(#3, #4)))
     false => false
   }
 }
@@ -42490,24 +42636,16 @@ fn is_harmless(#0 address: String) match scheme(#0) {
   Some{_0: #1 scheme: String} => contains[String] by {impl Eq for String}(Array[String].of("http", "https", "mailto", "tel"), #1)
   None{} => true
 }
-fn scheme(#0 address: String) {
-  let #2 seen: Array[Char] = impl Iter for Array[T].filter[Char, ()](chars(#0), fn(#1 character: Char) Char.greater(#1, ' '))
-  let #4 before: Array[Char] = take_while[Char, ()](#2, fn(#3 character: Char) Char.not_equal(#3, ':'))
-  let #6 is_part: fn(Char) -> Bool = fn(#5 character: Char) match match Char.equal(#5, '/') {
-    true => true
-    false => Char.equal(#5, '?')
-  } {
-    true => true
-    false => Char.equal(#5, '#')
+fn scheme(#0 address: String) match split_once(#0, ":") {
+  Some{_0: (#1 before: String, _)} => {
+    match impl Iter for Array[T].any[String, ()](Array[String].of("/", "?", "#"), fn(#2 end: String) contains(#1, #2)) {
+      true => return Option[String].None { }
+      false => ()
+    }
+    let #4 seen: Array[Char] = impl Iter for Array[T].filter[Char, ()](chars(#1), fn(#3 character: Char) Char.greater(#3, ' '))
+    Option[String].Some { _0: to_lower(from_chars(#4)) }
   }
-  match match usize.equal(len[Char](#4), len[Char](#2)) {
-    true => true
-    false => impl Iter for Array[T].any[Char, ()](#4, #6)
-  } {
-    true => return Option[String].None { }
-    false => ()
-  }
-  Option[String].Some { _0: to_lower(from_chars(#4)) }
+  _ => return Option[String].None { }
 }
 fn impl Debug for Regex.debug(#0 self: Regex) {
   let wrapped(#1 pattern: String) = #0
@@ -44663,7 +44801,7 @@ fn load[T: Encode + Decode, R](#0 api: fn(fn() -> T does (R, Fail[Never]), fn(Re
   })
 }
 fn load_from[T: Encode + Decode](#0 request: Request, #1 at: String) does (Drawing, Reading) wanted[T](#1, #0, fn(#2 result: Result[Response, HttpError]) match #2 {
-  Err{_0: #3 error: HttpError} => Result[Got, CallProblem].Err { _0: CallProblem.Unreachable { _0: join(impl Display for HttpError.display(#3)) } }
+  Err{_0: #3 error: HttpError} => Result[Got, CallProblem].Err { _0: CallProblem.Unreachable { _0: reason(#3) } }
   Ok{_0: #4 response: Response} if u16.greater_or_equal(#4.status, 400u16) => Result[Got, CallProblem].Err { _0: CallProblem.Refused { status: #4.status, message: unwrap_or[String, HttpError](try #5 handler: Fail[HttpError] read_text(#4) with #5, "") } }
   Ok{_0: #6 response: Response} => {
     let #8 value: Result[T, DecodeError] = try #7 handler: Fail[DecodeError] decode_bytes[T] by {#1}(#6.body, false) with #7
@@ -45923,12 +46061,16 @@ fn longest() seconds(30i64)
 fn called(#0 request: Request) does (Random, Async, Http, Browser, Clock) {
   let #1 id: String = random_id()
   match timeout[Result[Response, HttpError], Http](longest(), fn() does (Async, Http) try #2 handler: Fail[HttpError] exchange(add_header(#0, "request-id", #1), usual_ways()) with #2) {
-    Some{_0: #3 result: Result[Response, HttpError]} => #3
+    Some{_0: #3 result: Result[Response, HttpError]} => map_err[Response, HttpError, HttpError, ()](#3, noted)
     None{} => {
       let #4 text: String = join("no answer within ", i64.text(to_seconds(longest())), "s, request ", #1)
-      Result[Response, HttpError].Err { _0: failed(#0, HttpProblem.Other { _0: #4 }) }
+      Result[Response, HttpError].Err { _0: noted(failed(#0, HttpProblem.Other { _0: #4 })) }
     }
   }
+}
+fn noted(#0 error: HttpError) {
+  write_note(join(impl Display for HttpError.display(#0)))
+  #0
 }
 fn random_id() does Random text(16usize, "0123456789abcdef")
 fn after_draw(#0 scope: Scope[(Http, Clock, Random, Browser)], #1 loop: Loop, #2 now: Session) does (Http, Clock, Random, Async, Browser) {
@@ -45937,35 +46079,44 @@ fn after_draw(#0 scope: Scope[(Http, Clock, Random, Browser)], #1 loop: Loop, #2
     (#4, fn() does (Http, Clock, Random, Async, Browser) told(#1.shared, of_load(#3)))
   })
   let #7 parts: Array[(What, fn() -> Unit does (Http, Clock, Random, Async, Browser))] = impl Iter for Array[T].map[Appears, (What, fn() -> Unit does (Http, Clock, Random, Async, Browser)), ()](#2.drawn.appears, fn(#6 part: Appears) (What.Part { _0: #6.place }, fn() does (Http, Clock, Random, Async, Browser) told(#1.shared, of_code(#6.run))))
-  let #12 streams: Array[(What, fn() -> Unit does (Http, Clock, Random, Async, Browser))] = impl Iter for Array[T].map[Open, (What, fn() -> Unit does (Http, Clock, Random, Async, Browser)), ()](streams(#2), fn(#8 open: Open) {
-    let #10 hear: fn(Event) -> Unit does Browser = fn(#9 event: Event) does Browser perform Browser.post(happening(Event.Streamed { stream: #8.key, heard: #8.stream.heard(#9) }))
-    let #11 request: Request = #8.stream.request
-    (What.Heard { _0: #8.key }, fn() does (Http, Clock, Random, Async, Browser) follow[Browser](add_header(#11, "request-id", random_id()), #10))
+  let #13 streams: Array[(What, fn() -> Unit does (Http, Clock, Random, Async, Browser))] = impl Iter for Array[T].map[Open, (What, fn() -> Unit does (Http, Clock, Random, Async, Browser)), ()](streams(#2), fn(#8 open: Open) {
+    let #11 hear: fn(Event) -> Unit does Browser = fn(#9 event: Event) does Browser {
+      match #9 {
+        Broken{_0: #10 error: HttpError} => {
+          noted(#10)
+          ()
+        }
+        _ => ()
+      }
+      perform Browser.post(happening(Event.Streamed { stream: #8.key, heard: #8.stream.heard(#9) }))
+    }
+    let #12 request: Request = #8.stream.request
+    (What.Heard { _0: #8.key }, fn() does (Http, Clock, Random, Async, Browser) follow[Browser](add_header(#12, "request-id", random_id()), #11))
   })
-  let #13 wanted: Array[(What, fn() -> Unit does (Http, Clock, Random, Async, Browser))] = array_concat(#5, array_concat(#7, #12))
-  let (#16 still: Array[(What, Task[Unit])], #17 over: Array[(What, Task[Unit])]) = partition[(What, Task[Unit]), ()](#1.running, fn(#14 running: (What, Task[Unit])) impl Iter for Array[T].any[(What, fn() -> Unit does (Http, Clock, Random, Async, Browser)), ()](#13, fn(#15 want: (What, fn() -> Unit does (Http, Clock, Random, Async, Browser))) impl Eq for What.eq(#15.0, #14.0)))
+  let #14 wanted: Array[(What, fn() -> Unit does (Http, Clock, Random, Async, Browser))] = array_concat(#5, array_concat(#7, #13))
+  let (#17 still: Array[(What, Task[Unit])], #18 over: Array[(What, Task[Unit])]) = partition[(What, Task[Unit]), ()](#1.running, fn(#15 running: (What, Task[Unit])) impl Iter for Array[T].any[(What, fn() -> Unit does (Http, Clock, Random, Async, Browser)), ()](#14, fn(#16 want: (What, fn() -> Unit does (Http, Clock, Random, Async, Browser))) impl Eq for What.eq(#16.0, #15.0)))
   {
-    let #18 items: Array[(What, Task[Unit])] = #17
-    let mut #19 state: usize = impl Iter for Array[T].start[(What, Task[Unit])](#18)
-    loop0 match impl Iter for Array[T].next[(What, Task[Unit])](#18, #19) {
-      Some{_0: ((_, #21 task: Task[Unit]), #20 next: usize)} => {
-        #19 = #20
-        cancel[Unit](#21)
+    let #19 items: Array[(What, Task[Unit])] = #18
+    let mut #20 state: usize = impl Iter for Array[T].start[(What, Task[Unit])](#19)
+    loop0 match impl Iter for Array[T].next[(What, Task[Unit])](#19, #20) {
+      Some{_0: ((_, #22 task: Task[Unit]), #21 next: usize)} => {
+        #20 = #21
+        cancel[Unit](#22)
       }
       _ => break loop0
     }
   }
-  let mut #22 running: Array[(What, Task[Unit])] = #16
+  let mut #23 running: Array[(What, Task[Unit])] = #17
   {
-    let #23 items: Array[(What, fn() -> Unit does (Http, Clock, Random, Async, Browser))] = #13
-    let mut #24 state: usize = impl Iter for Array[T].start[(What, fn() -> Unit does (Http, Clock, Random, Async, Browser))](#23)
-    loop1 match impl Iter for Array[T].next[(What, fn() -> Unit does (Http, Clock, Random, Async, Browser))](#23, #24) {
-      Some{_0: ((#26 what: What, #27 run: fn() -> Unit does (Http, Clock, Random, Async, Browser)), #25 next: usize)} => {
-        #24 = #25
-        match not(impl Iter for Array[T].any[(What, Task[Unit]), ()](#22, fn(#28 running: (What, Task[Unit])) impl Eq for What.eq(#28.0, #26))) {
+    let #24 items: Array[(What, fn() -> Unit does (Http, Clock, Random, Async, Browser))] = #14
+    let mut #25 state: usize = impl Iter for Array[T].start[(What, fn() -> Unit does (Http, Clock, Random, Async, Browser))](#24)
+    loop1 match impl Iter for Array[T].next[(What, fn() -> Unit does (Http, Clock, Random, Async, Browser))](#24, #25) {
+      Some{_0: ((#27 what: What, #28 run: fn() -> Unit does (Http, Clock, Random, Async, Browser)), #26 next: usize)} => {
+        #25 = #26
+        match not(impl Iter for Array[T].any[(What, Task[Unit]), ()](#23, fn(#29 running: (What, Task[Unit])) impl Eq for What.eq(#29.0, #27))) {
           true => {
-            let #29 item: (What, Task[Unit]) = (#26, spawn[Unit, (Http, Clock, Random, Browser)](#0, #27))
-            #22 = array_push_owned(#22, #29)
+            let #30 item: (What, Task[Unit]) = (#27, spawn[Unit, (Http, Clock, Random, Browser)](#0, #28))
+            #23 = array_push_owned(#23, #30)
             ()
           }
           false => ()
@@ -45974,7 +46125,7 @@ fn after_draw(#0 scope: Scope[(Http, Clock, Random, Browser)], #1 loop: Loop, #2
       _ => break loop1
     }
   }
-  heard_again(#0, Loop { running: array_share(#22), shared: #1.shared, breaks: #1.breaks, waiting: #1.waiting }, #2)
+  heard_again(#0, Loop { running: array_share(#23), shared: #1.shared, breaks: #1.breaks, waiting: #1.waiting }, #2)
 }
 fn heard_again(#0 scope: Scope[(Random, Browser, Http, Clock)], #1 loop: Loop, #2 now: Session) does (Random, Browser, Http, Clock, Async) {
   let mut #3 next: Loop = #1
@@ -48503,6 +48654,10 @@ fn max(#0 items: Array[Id]) {
   }
   #1
 }
+fn impl Ord for f64.min(#0 self: f64, #1 other: f64) match f64.less(#0, #1) {
+  true => #0
+  false => #1
+}
 fn impl Debug for Date.debug_parts(#0 self: Date) DebugParts.Text { _0: impl Debug for Date.debug(#0) }
 fn impl Debug for TimeOfDay.debug_parts(#0 self: TimeOfDay) DebugParts.Text { _0: impl Debug for TimeOfDay.debug(#0) }
 fn impl Debug for LocalDateTime.debug_parts(#0 self: LocalDateTime) DebugParts.Text { _0: impl Debug for LocalDateTime.debug(#0) }
@@ -48869,10 +49024,6 @@ fn impl Eq for Option[T].eq(#0 self: Option[u16], #1 other: Option[u16]) match #
   }
 }
 fn impl Debug for Proof.debug_parts(#0 self: Proof) DebugParts.Text { _0: impl Debug for Proof.debug(#0) }
-fn impl Ord for f64.min(#0 self: f64, #1 other: f64) match f64.less(#0, #1) {
-  true => #0
-  false => #1
-}
 fn impl Debug for Key.debug_parts(#0 self: Key) DebugParts.Text { _0: impl Debug for Key.debug(#0) }
 fn impl Debug for Tokens.debug_parts(#0 self: Tokens) DebugParts.Text { _0: impl Debug for Tokens.debug(#0) }
 fn impl Eq for Option[T].eq(#0 self: Option[u64], #1 other: Option[u64]) match #0 {
@@ -49790,13 +49941,14 @@ let version
 let segment_length
 let prefix_length
 let start_length
-let no_wait
 let trusted
 let lifetime
 let no_rest
 let deepest
 let longest_line
 let lowest
+let within
+let for_ever
 let ends
 let drawing
 let taking

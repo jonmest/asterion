@@ -107,5 +107,5 @@ fn main() {
   with scope = async.scope
   let changes: Publisher[Versioned[Change]] = scope.publisher()
   with routes.publishing(changes)
-  HttpServer.serve(address(), all_routes(page_folder) |> Route.around_all(logged))?
+  HttpServer.serve(address(), Route.around_all(all_routes(page_folder), logged))?
 }
