@@ -153,7 +153,7 @@ pub fn html(fragments: Array[String], values: Array[HtmlPart]) -> Html {
     if let Some(value) = values.get(index) {
       let text = placed(at, value)
       written = written.push(text)
-      at = { at with so_far: "${at.so_far}${text}" }
+      if at.place != Content { at = { at with so_far: "${at.so_far}${text}" } }
     }
   }
 
@@ -195,8 +195,6 @@ type At = {
   tag: String,
   /// The name of the attribute, in small letters.
   attribute: String,
-  /// Whether the name of the attribute has ended.
-  is_named: Bool,
   /// The value of the attribute up to here, in small letters.
   so_far: String,
 }
@@ -206,14 +204,17 @@ fn start() -> At {
     place: Content,
     tag: "",
     attribute: "",
-    is_named: false,
     so_far: "",
   }
 }
 
 /// Where a text is after `text`, which begins at `at`.
 fn after(at: At, text: String) -> At {
-  let bytes = text.to_bytes()
+  // Nothing begins in it.
+  if at.place == Content && !text.contains("<") { return at }
+
+  // Names are the same in large and in small letters.
+  let bytes = text.to_lower().to_bytes()
   let mut at = at
   let mut index = 0
 
@@ -248,7 +249,7 @@ fn after(at: At, text: String) -> At {
 
       Quoted(quote) => {
         index = until(bytes, index, fn(byte) byte == quote)
-        at = { at with so_far: "${at.so_far}${small(bytes, from, index)}" }
+        at = { at with so_far: "${at.so_far}${part(bytes, from, index)}" }
       }
 
       _ if byte == 62 => at = opened(at)
@@ -260,19 +261,17 @@ fn after(at: At, text: String) -> At {
 
       Name => {
         index = until(bytes, index, ends_name)
-        at = { at with tag: "${at.tag}${small(bytes, from, index)}" }
+        at = { at with tag: "${at.tag}${part(bytes, from, index)}" }
       }
 
       Tag if byte == 61 => at = { at with place: Before }
 
-      // A space can come before the `=`, so the name goes only when another one begins.
-      Tag if is_space(byte) || byte == 47 => at = { at with is_named: true }
+      // A space can come before the `=`, so the name stays until another one begins.
+      Tag if is_space(byte) || byte == 47 => ()
 
       Tag => {
         index = until(bytes, index, ends_name)
-        let before = if at.is_named { "" } else { at.attribute }
-        let attribute = "${before}${small(bytes, from, index)}"
-        at = { at with attribute, is_named: false }
+        at = { at with attribute: part(bytes, from, index) }
       }
 
       Before if byte == 34 || byte == 39 => at = { at with place: Quoted(byte), so_far: "" }
@@ -304,9 +303,9 @@ fn ends_name(byte: u8) -> Bool {
   is_space(byte) || byte == 47 || byte == 61 || byte == 62
 }
 
-/// A part of a text in small letters. Its ends are never inside of a character.
-fn small(bytes: Array[u8], from: usize, to: usize) -> String {
-  String.from_bytes(bytes.slice(from, to)).unwrap_or("").to_lower()
+/// A part of a text. Its ends are never inside of a character.
+fn part(bytes: Array[u8], from: usize, to: usize) -> String {
+  String.from_bytes(bytes.slice(from, to)).unwrap_or("")
 }
 
 /// Where a text is after the `>` of a tag.
@@ -322,10 +321,11 @@ fn ends_element(bytes: Array[u8], index: usize, tag: String) -> Bool {
   follows(bytes, index, "/${tag}") && bytes.get(after).map(ends_name).unwrap_or(false)
 }
 
-/// Whether `text` comes in `bytes` from `index` on, in small or in large letters.
+/// Whether `text` comes in `bytes` from `index` on.
 fn follows(bytes: Array[u8], index: usize, text: String) -> Bool {
-  let end = index + text.byte_len()
-  end <= bytes.len() && small(bytes, index, end) == text
+  let wanted = text.to_bytes()
+  index + wanted.len() <= bytes.len() &&
+    (0..wanted.len()).all(fn(at) bytes[index + at] == wanted[at])
 }
 
 fn is_letter(byte: u8) -> Bool {
@@ -411,10 +411,10 @@ fn is_harmless(address: String) -> Bool {
 
 /// What stands before the `:` of an address, in small letters, if that is a scheme.
 fn scheme(address: String) -> Option[String] {
+  let Some((before, _)) = address.split_once(":") else { return None }
+  if ["/", "?", "#"].any(fn(end) before.contains(end)) { return None }
+
   // A browser leaves these out, also inside of the scheme.
-  let seen = address.chars().filter(fn(character) character > ' ')
-  let before = seen.take_while(fn(character) character != ':')
-  let is_part = fn(character: Char) character == '/' || character == '?' || character == '#'
-  if before.len() == seen.len() || before.any(is_part) { return None }
-  Some(String.from_chars(before).to_lower())
+  let seen = before.chars().filter(fn(character) character > ' ')
+  Some(String.from_chars(seen).to_lower())
 }
