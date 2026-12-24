@@ -1,7 +1,7 @@
 //! The typed view of the tree, and where comments go.
 
 use asterion_syntax::ast::{AstNode, Expr, Item, SourceFile, Statement};
-use asterion_syntax::{SyntaxElement, SyntaxKind};
+use asterion_syntax::{Identity, SyntaxKind, Walk};
 
 const CODE: &str = "\
 /// About the module.
@@ -98,17 +98,16 @@ fn a_closure_parameter_is_a_pattern_with_alternatives() {
 
 // [ARC-05]
 #[test]
-fn the_parts_inside_of_a_node_are_counted_without_reading_them() {
+fn a_walk_comes_to_the_same_elements_as_the_tree() {
     let file = file();
-    let is_name = |kind| matches!(kind, SyntaxKind::LowerIdent | SyntaxKind::UpperIdent);
-    for item in file.items() {
-        let inside = item.syntax().descendants_with_tokens().skip(1);
-        let is_counted = |element: &SyntaxElement| match element {
-            SyntaxElement::Node(_) => true,
-            SyntaxElement::Token(token) => is_name(token.kind()),
-        };
-        let count = inside.filter(is_counted).count();
-        assert!(count > 0);
-        assert_eq!(asterion_syntax::count_inside(item.syntax(), is_name), count);
+    let elements = file.syntax().descendants_with_tokens();
+    let mut walk = Walk::new(file.syntax());
+    for element in elements {
+        let step = walk.next().unwrap();
+        assert_eq!(step.identity, Identity::of(&element));
+        assert_eq!(step.range, element.text_range());
+        assert_eq!(step.kind, element.kind());
+        assert_eq!(step.is_node, element.as_node().is_some());
     }
+    assert!(walk.next().is_none());
 }

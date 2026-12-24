@@ -76,10 +76,17 @@ pub struct Row {
 pub struct Types {
     all: Arena<Ty>,
     known: UnorderedMap<Ty, TyId>,
-    /// How many types are inside of each other in each type, without looking into variables.
-    depths: UnorderedMap<TyId, usize>,
-    /// How many types each type consists of when it is written out.
-    sizes: UnorderedMap<TyId, usize>,
+    /// How large each type is, in the same order.
+    sizes: Vec<Size>,
+}
+
+/// How large a type is, without looking into variables.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Size {
+    /// How many types are inside of each other.
+    depth: usize,
+    /// How many types it consists of when it is written out.
+    count: usize,
 }
 
 impl Types {
@@ -90,10 +97,11 @@ impl Types {
         }
         let inside = ty.parts().map(|part| self.depth(part)).max();
         let parts = ty.parts().map(|part| self.size(part));
-        let size = parts.fold(1_usize, usize::saturating_add);
+        self.sizes.push(Size {
+            depth: inside.unwrap_or(0) + 1,
+            count: parts.fold(1_usize, usize::saturating_add),
+        });
         let id = self.all.alloc(ty.clone());
-        self.depths.insert(id, inside.unwrap_or(0) + 1);
-        self.sizes.insert(id, size);
         self.known.insert(ty, id);
         id
     }
@@ -136,11 +144,11 @@ impl Types {
     }
 
     pub(crate) fn depth(&self, id: TyId) -> usize {
-        self.depths.get(&id).copied().unwrap_or(0)
+        self.sizes.get(id.position()).map_or(0, |size| size.depth)
     }
 
     pub(crate) fn size(&self, id: TyId) -> usize {
-        self.sizes.get(&id).copied().unwrap_or(1)
+        self.sizes.get(id.position()).map_or(1, |size| size.count)
     }
 
     pub(crate) fn primitive(&mut self, primitive: Primitive) -> TyId {

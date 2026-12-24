@@ -293,9 +293,8 @@ pub fn item_tree_with(
     file: FileId,
     symbols: &SymbolTable,
 ) -> ItemTree {
-    let imports = source.imports();
-    let imports = imports.flat_map(|import| import.syntax().descendants_with_tokens());
-    let numbers = Numbers::new(imports);
+    let nodes: Vec<_> = source.imports().collect();
+    let numbers = Numbers::of_all(nodes.iter().map(AstNode::syntax));
     let imports = source
         .imports()
         .map(|import| lower_import(&import, &numbers, symbols));

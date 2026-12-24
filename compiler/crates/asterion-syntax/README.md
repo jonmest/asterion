@@ -44,6 +44,7 @@ generated from `syntax.toml`.
 | `src/grammar/` | One function per grammar production; writes events |
 | `src/parser/` | Parser state, events, error recovery, and building the tree |
 | `src/tree.rs` | The lossless `rowan` tree and token helpers |
+| `src/walk.rs` | Going through a tree without making its nodes, which takes a fraction of the time |
 | `src/ast/` | Typed accessors for nodes; `generated.rs` is written by `xtask` |
 | `src/parse.rs`, `src/error.rs` | The public parse result and syntax errors |
 | `syntax.toml` | The source of truth for token and node kinds |
