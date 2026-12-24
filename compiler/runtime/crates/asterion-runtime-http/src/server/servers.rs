@@ -168,11 +168,11 @@ impl Taking {
         let last = ending::last_connections(listener).into_iter();
         let last: Vec<_> = last.map(|one| (one, finishing.opened())).collect();
         finishing.end().has_left();
-        for ((stream, peer), open) in last {
+        for (one, open) in last {
             let Ok(place) = Arc::clone(&places).acquire_owned().await else {
                 return;
             };
-            self.begin(stream, peer, (place, open));
+            self.begin(one.stream, one.peer, (place, open));
         }
     }
 

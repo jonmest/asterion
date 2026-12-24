@@ -95,11 +95,20 @@ pub fn ask(ends: &[&End]) {
     }
 }
 
+/// A connection that the system took for a server.
+#[derive(Debug)]
+pub struct Taken {
+    /// The connection.
+    pub stream: TcpStream,
+    /// The address of its other side.
+    pub peer: SocketAddr,
+}
+
 /// Closes a listener, and gives back the connections that the system took for it and nobody has yet. Closed as they
 /// are, they would be reset, and their clients could not know whether their requests were read. One whose beginning is
 /// still on its way is reset, because it is no connection yet.
 #[must_use]
-pub fn last_connections(listener: TcpListener) -> Vec<(TcpStream, SocketAddr)> {
+pub fn last_connections(listener: TcpListener) -> Vec<Taken> {
     let mut found = Vec::new();
     // It does not wait: tokio made it so.
     let Ok(listener) = listener.into_std() else {
@@ -108,7 +117,7 @@ pub fn last_connections(listener: TcpListener) -> Vec<(TcpStream, SocketAddr)> {
     while let (true, Ok((stream, peer))) = (found.len() < WAITING, listener.accept()) {
         let is_ready = stream.set_nonblocking(true);
         if let Ok(stream) = is_ready.and_then(|()| TcpStream::from_std(stream)) {
-            found.push((stream, peer));
+            found.push(Taken { stream, peer });
         }
     }
     found

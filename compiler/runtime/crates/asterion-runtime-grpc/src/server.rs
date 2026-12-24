@@ -169,11 +169,11 @@ impl Taking {
             }
         };
         race::unless(coming, ending.end.leaves()).await;
-        for ((stream, peer), open) in ending::last_connections(ending, listener) {
+        for (one, open) in ending::last_connections(ending, listener) {
             let Ok(place) = Arc::clone(&places).acquire_owned().await else {
                 return;
             };
-            self.begin(stream, peer, (place, open));
+            self.begin(one.stream, one.peer, (place, open));
         }
     }
 

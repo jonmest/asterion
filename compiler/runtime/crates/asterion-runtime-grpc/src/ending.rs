@@ -2,15 +2,14 @@
 //! connections, their clients hear that they should begin no more calls, and the calls that run have
 //! some time to end.
 
-use std::net::SocketAddr;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use asterion_runtime_io::ending::{self, End};
+use asterion_runtime_io::ending::{self, End, Taken};
 use asterion_runtime_io::reactor;
 use asterion_runtime_panics::console;
-use tokio::net::{TcpListener, TcpStream};
+use tokio::net::TcpListener;
 use tokio::sync::watch;
 use tokio::time;
 
@@ -58,12 +57,9 @@ pub(crate) fn opened(ending: &Arc<Ending>) -> Open {
     Open(Arc::clone(ending))
 }
 
-/// A connection that came, and the address of its other side.
-type Came = (TcpStream, SocketAddr);
-
 /// Closes the listener of a server, and gives back the connections that the system took for it and nobody has yet, each
 /// counted as open.
-pub(crate) fn last_connections(server: &Arc<Ending>, listener: TcpListener) -> Vec<(Came, Open)> {
+pub(crate) fn last_connections(server: &Arc<Ending>, listener: TcpListener) -> Vec<(Taken, Open)> {
     let last = ending::last_connections(listener).into_iter();
     let last = last.map(|one| (one, opened(server))).collect();
     server.end.has_left();
