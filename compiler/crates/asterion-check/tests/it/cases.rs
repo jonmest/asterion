@@ -914,6 +914,16 @@ fn what_other_languages_do_with_collections_is_answered() {
             "Map.from_array([(1, 2)]).map_keys(fn(key) key)",
             "`Map.from_array(map.map(fn((key, value)) ...))`",
         ),
+        (
+            "Map.from_array([(1, 2)]).contains_value(2)",
+            "`map.any(fn((_, value)) value == wanted)`",
+        ),
+        ("Map.from_array([(1, 2)]).pop_first()", "`map.first()`"),
+        (
+            "[1].last_index_of(1)",
+            "`items.reverse().find(fn(item) ...)`",
+        ),
+        ("[1].shuffle()", "`items.sort_by(fn(_) random.float())`"),
         ("String.new()", "an empty text is `\"\"`"),
         ("let _ = 'a' + 'b'", "`character.code()`"),
     ] {

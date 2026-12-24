@@ -14017,6 +14017,8 @@ fn embed[T: ToHtml](value: T) -> HtmlPart
 ///
 /// A value cannot make an address, such as that of `href`, lead anywhere but to the web, to `mailto:`,
 /// or to `tel:`. If it begins with another scheme, such as `javascript:`, it becomes `about:invalid`.
+/// In `style`, a value is a word or a number, such as `red` or `12`. One with other characters, such as
+/// `;` or `(`, could add a rule, and becomes `invalid`.
 ///
 /// A template ends where text can go on, so that it can stand in another one.
 fn html(fragments: Array[String], values: Array[HtmlPart]) -> Html
@@ -14038,8 +14040,11 @@ assert(date.replace(log, fn(found) found.group(2).unwrap_or("")) == "12 start, 0
 The syntax is that of the Rust crate `regex`. A search takes a time that grows with the length of the
 text and never faster, whatever the pattern and the text are. `find_all`, `replace`, and `split` search
 again after each match, so for a few unusual patterns, such as `.*[^A-Z]|[A-Z]`, their time grows with
-the square of it. In a browser only the simple part works that means the same there; another pattern
-stops the program when it is made, and says that only the native target has it.
+the square of it.
+
+In a browser, only patterns work that have to fit a whole text, as for checking a field: they start
+with `^`, end with `$`, and have between them characters, classes such as `[0-9]`, `.`, groups, and one
+`*`, `+`, or `?` at most. Another pattern stops the program when it is made, and says so.
 
 - `Regex`, an opaque type. A pattern. `regex"..."` makes one, and `Regex.parse` makes one of a text that is not in the code. Also known as `Pattern`, `RegExp`, `Re`. Traits: `Eq`, `Debug`, `ToRegex`.
 - `RegexPart`, an opaque type. What stands in a `${}` of `regex"..."`.
