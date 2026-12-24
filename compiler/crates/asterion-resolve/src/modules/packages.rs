@@ -33,10 +33,51 @@ impl PackageId {
     }
 }
 
+/// The path of each module in its package.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+struct Paths {
+    files: BTreeMap<PackageId, BTreeMap<String, FileId>>,
+    /// The path of each file, which another file can have by now.
+    paths: UnorderedMap<FileId, String>,
+}
+
+impl Paths {
+    /// Gives a file its path. Returns the file that had it before.
+    fn insert(&mut self, package: PackageId, path: String, file: FileId) -> Option<FileId> {
+        self.paths.insert(file, path.clone());
+        self.files.entry(package).or_default().insert(path, file)
+    }
+
+    fn remove(&mut self, package: PackageId, path: &str) {
+        if let Some(files) = self.files.get_mut(&package) {
+            files.remove(path);
+        }
+    }
+
+    fn find(&self, package: PackageId, path: &str) -> Option<FileId> {
+        self.files.get(&package)?.get(path).copied()
+    }
+
+    /// The path of a file in this package.
+    fn of(&self, package: PackageId, file: FileId) -> Option<&str> {
+        let path = self.paths.get(&file)?;
+        (self.find(package, path) == Some(file)).then_some(path)
+    }
+
+    /// All modules, sorted by package and path.
+    fn iter(&self) -> impl Iterator<Item = (PackageId, &str, FileId)> {
+        let packages = self.files.iter();
+        packages.flat_map(|(package, files)| {
+            let files = files.iter();
+            files.map(|(path, file)| (*package, path.as_str(), *file))
+        })
+    }
+}
+
 /// The modules of a program, by package and path.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Modules {
-    files: BTreeMap<(PackageId, String), FileId>,
+    files: Paths,
     owners: UnorderedMap<FileId, PackageId>,
     /// The modules of the standard library that the program does not reach. Nothing in it means one
     /// of them, but a message can name them.
@@ -125,7 +166,7 @@ impl Modules {
         file: FileId,
     ) -> Option<FileId> {
         self.owners.insert(file, package);
-        self.files.insert((package, path.into()), file)
+        self.files.insert(package, path.into(), file)
     }
 
     /// Adds a module in the `tests/` folder next to `src/` to a package. Returns the file it had
@@ -186,10 +227,7 @@ impl Modules {
         if self.tests.get(&file).is_some() {
             return true;
         }
-        let package = self.package_of(file);
-        let files = self.files.iter();
-        let mut files = files.filter(|((other, _), found)| *other == package && **found == file);
-        files.any(|((_, path), _)| has_test_name(path))
+        self.module_path(file).is_some_and(has_test_name)
     }
 
     /// Why the file `from` cannot use `import path`, although the module exists: only test files
@@ -243,7 +281,7 @@ impl Modules {
     }
 
     fn find_in(&self, package: PackageId, path: &str) -> Option<FileId> {
-        self.files.get(&(package, path.to_owned())).copied()
+        self.files.find(package, path)
     }
 
     /// The package of a file. A file that was never added belongs to the program itself.
@@ -267,18 +305,14 @@ impl Modules {
     /// compiled.
     pub fn add_to_library(&mut self, file: FileId) {
         let before = self.owners.insert(file, PackageId::LIBRARY);
-        if !self.files.values().any(|other| *other == file) {
+        let before = before.unwrap_or(PackageId::LIBRARY);
+        let Some(path) = self.files.of(before, file).map(str::to_owned) else {
             self.prelude = Some(file);
-        }
-        let Some(before) = before.filter(|before| *before != PackageId::LIBRARY) else {
             return;
         };
-        let paths = self.files.iter();
-        let mut paths = paths.filter(|((package, _), other)| *package == before && **other == file);
-        if let Some(((_, path), _)) = paths.next() {
-            let path = path.clone();
-            self.files.remove(&(before, path.clone()));
-            self.files.insert((PackageId::LIBRARY, path), file);
+        if before != PackageId::LIBRARY {
+            self.files.remove(before, &path);
+            self.files.insert(PackageId::LIBRARY, path, file);
         }
     }
 
@@ -296,9 +330,8 @@ impl Modules {
     /// The modules of a package without its test files, with the paths that they have there.
     pub(crate) fn files_of(&self, package: PackageId) -> impl Iterator<Item = (String, FileId)> {
         let files = self.files.iter();
-        let files =
-            files.filter(move |((of, _), file)| *of == package && !self.is_test_file(**file));
-        files.map(|((_, path), file)| (path.clone(), *file))
+        let files = files.filter(move |(of, _, file)| *of == package && !self.is_test_file(*file));
+        files.map(|(_, path, file)| (path.to_owned(), file))
     }
 
     /// The modules of its own that a type of the standard library can have for its functions, the one
@@ -326,7 +359,7 @@ impl Modules {
     /// All modules with the path that messages show, sorted by package and path.
     pub fn iter(&self) -> impl Iterator<Item = (String, FileId)> {
         let files = self.files.iter();
-        files.map(|((package, path), file)| (self.shown(*package, path), *file))
+        files.map(|(package, path, file)| (self.shown(package, path), file))
     }
 
     /// The paths that the file `from` can import.
@@ -360,16 +393,16 @@ impl Modules {
             }
         }
         let files = self.files.iter();
-        let files = files.filter(move |((other, _), file)| {
+        let files = files.filter(move |(other, _, file)| {
             let visible =
                 *other == package || *other == PackageId::LIBRARY || usable.contains(other);
-            visible && (is_test || !self.is_test_file(**file))
+            visible && (is_test || !self.is_test_file(*file))
         });
-        files.map(move |((other, path), _)| {
-            if *other == package {
-                path.clone()
+        files.map(move |(other, path, _)| {
+            if other == package {
+                path.to_owned()
             } else {
-                self.shown(*other, path)
+                self.shown(other, path)
             }
         })
     }
@@ -403,19 +436,15 @@ impl Modules {
 
     /// The path of the module in `file`, as imports write it.
     pub(super) fn module_path(&self, file: FileId) -> Option<&str> {
-        let package = self.package_of(file);
-        let files = self.files.iter();
-        let mut files = files.filter(|((other, _), found)| *other == package && **found == file);
-        files.next().map(|((_, path), _)| path.as_str())
+        self.files.of(self.package_of(file), file)
     }
 
     /// The path of the module in `file`, as messages show it.
     #[must_use]
     pub fn path_of(&self, file: FileId) -> Option<String> {
         let package = self.package_of(file);
-        let files = self.files.iter();
-        let mut files = files.filter(|((other, _), found)| *other == package && **found == file);
-        files.next().map(|((_, path), _)| self.shown(package, path))
+        let path = self.files.of(package, file)?;
+        Some(self.shown(package, path))
     }
 
     /// The path that the file `from` imports the module in `file` by.

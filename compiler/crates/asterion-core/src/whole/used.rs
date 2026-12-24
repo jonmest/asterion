@@ -145,6 +145,15 @@ impl Program {
         search.finish_with_ways()
     }
 
+    /// What only the functions `starts` of this program can reach, in it and in `library`.
+    #[must_use]
+    pub fn reach_of_some(&self, starts: &[ItemId], library: &dyn LibraryCode) -> Reach {
+        let mut search = Search::new(self);
+        search.library = Some(library);
+        search.left.extend(starts);
+        search.finish_with_ways()
+    }
+
     /// This program with what it can reach of `library`. The declarations of the library stay as well:
     /// they only describe.
     #[must_use]

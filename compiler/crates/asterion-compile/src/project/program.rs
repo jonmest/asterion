@@ -11,7 +11,7 @@ use asterion_resolve::{
 use asterion_span::{Anchor, FileId, ItemId, Symbol, SymbolTable, UnorderedSet};
 
 use crate::code::text::packed::ReadPacked;
-use crate::compilation::Unfinished;
+use crate::compilation::{Unfinished, Wanted};
 use crate::files::{Dependency, File, Origin, Used};
 use crate::library::LeftOut;
 use crate::project::checking::{self, FindChecked, Known};
@@ -32,8 +32,7 @@ pub(crate) struct Project<'program> {
     pub(crate) packages: Vec<Link>,
     /// Reads the files that `std/system/embed` puts into the program (PRG-54).
     pub(crate) packed: &'program ReadPacked<'program>,
-    /// Whether its code notes where the program was (CMD-03).
-    pub(crate) has_coverage: bool,
+    pub(crate) wanted: Wanted,
     /// The modules of the standard library that are only there for messages.
     pub(crate) left_out: &'program [LeftOut],
     pub(crate) looked_at: LookedAt,

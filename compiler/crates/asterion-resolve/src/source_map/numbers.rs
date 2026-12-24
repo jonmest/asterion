@@ -5,9 +5,11 @@
 
 use std::iter;
 
-use asterion_span::{Anchor, FileId, ItemId, NodeId, SymbolTable, TextRange, UnorderedMap};
+use asterion_span::{
+    Anchor, FileId, ItemId, NodeId, SymbolTable, TextRange, TextSize, UnorderedMap,
+};
 use asterion_syntax::ast::{self, AstNode, Item};
-use asterion_syntax::{SyntaxElement, SyntaxKind, SyntaxNode, SyntaxToken, WalkEvent};
+use asterion_syntax::{Identity, Step, SyntaxElement, SyntaxKind, SyntaxNode, Walk};
 
 use super::{Declaration, Parent, declarations, imports_id};
 
@@ -64,102 +66,96 @@ impl Declaration {
     /// The places of its nodes in the file, by their numbers.
     #[must_use]
     pub fn places(&self) -> Vec<TextRange> {
-        let elements = self.roots().into_iter().flat_map(|root| {
-            let elements = root.node.descendants_with_tokens();
-            elements.filter(move |element| !root.leaves_out(element))
-        });
-        let ranges = numbered(elements).map(|(_, element)| trimmed(&element));
+        let roots = self.roots();
+        let places = roots.iter().flat_map(Root::places);
         match &self.origin {
-            Some(origin) => ranges.map(|range| origin.source_of(range)).collect(),
-            None => ranges.collect(),
+            Some(origin) => places.map(|range| origin.source_of(range)).collect(),
+            None => places.collect(),
         }
     }
 }
 
 impl Root {
-    fn leaves_out(&self, element: &SyntaxElement) -> bool {
-        let range = element.text_range();
-        self.without.is_some_and(|code| code.contains_range(range))
+    fn leaves_out(&self, step: &Step) -> bool {
+        let without = self.without;
+        without.is_some_and(|code| code.contains_range(step.range))
+    }
+
+    fn places(&self) -> Vec<TextRange> {
+        let all: Vec<Step> = Walk::new(&self.node).collect();
+        let tokens = all.iter().filter(|step| !step.is_node);
+        let tokens = tokens.filter(|token| !token.kind.is_trivia());
+        let tokens: Vec<TextRange> = tokens.map(|token| token.range).collect();
+        let numbered = all.iter().filter(|step| has_number(step));
+        let numbered = numbered.filter(|step| !self.leaves_out(step));
+        numbered.map(|step| trimmed(step, &tokens)).collect()
     }
 }
 
 /// Whether a node or token has a number: all nodes and names do.
-fn has_number(element: &SyntaxElement) -> bool {
-    match element {
-        SyntaxElement::Node(_) => true,
-        SyntaxElement::Token(token) => is_name(token.kind()),
-    }
-}
-
-fn is_name(kind: SyntaxKind) -> bool {
-    matches!(
-        kind,
+fn has_number(step: &Step) -> bool {
+    let is_name = matches!(
+        step.kind,
         SyntaxKind::LowerIdent | SyntaxKind::UpperIdent | SyntaxKind::SelfTypeKw
-    )
-}
-
-/// Those of the elements that have a number.
-fn numbered(
-    elements: impl Iterator<Item = SyntaxElement>,
-) -> impl Iterator<Item = (NodeId, SyntaxElement)> {
-    let numbers = iter::successors(Some(NodeId::ROOT), |node| node.next());
-    numbers.zip(elements.filter(has_number))
+    );
+    step.is_node || is_name
 }
 
 /// The number of one element of a declaration. Reads the declaration only up to there.
 pub(crate) fn number_in(root: &SyntaxNode, element: &SyntaxElement) -> NodeId {
-    let found = numbered(root.descendants_with_tokens()).find(|(_, other)| other == element);
-    found.map_or(NodeId::ROOT, |(node, _)| node)
+    let wanted = Identity::of(element);
+    let mut numbered = Walk::new(root).filter(has_number);
+    let position = numbered.position(|step| step.identity == wanted);
+    let number = position.and_then(|position| NodeId::ROOT.after(position));
+    number.unwrap_or(NodeId::ROOT)
 }
 
-/// The numbers of the nodes in one declaration.
+/// The numbers of the nodes in one declaration, which has to be there as long as this is.
 #[derive(Debug, Default)]
 pub(crate) struct Numbers {
-    nodes: UnorderedMap<SyntaxElement, NodeId>,
+    nodes: UnorderedMap<Identity, NodeId>,
 }
 
 impl Numbers {
-    pub(crate) fn new(elements: impl Iterator<Item = SyntaxElement>) -> Self {
-        let mut nodes = UnorderedMap::default();
-        for (node, element) in numbered(elements) {
-            nodes.insert(element, node);
+    /// The numbers of the nodes in several declarations after each other.
+    pub(crate) fn of_all<'tree>(nodes: impl Iterator<Item = &'tree SyntaxNode>) -> Self {
+        let mut numbers = Self::default();
+        let mut next = Some(NodeId::ROOT);
+        for node in nodes {
+            let root = Root {
+                node: node.clone(),
+                without: None,
+            };
+            next = numbers.add(&root, Read::Everything, next);
         }
-        Self { nodes }
+        numbers
     }
 
     /// Adds the nodes of `root`, the first one with the number `next`. Returns the number that comes
     /// after them.
     fn add(&mut self, root: &Root, read: Read, mut next: Option<NodeId>) -> Option<NodeId> {
-        let mut steps = root.node.preorder_with_tokens();
-        while let Some(step) = steps.next() {
-            let WalkEvent::Enter(element) = step else {
-                continue;
-            };
-            if root.leaves_out(&element) {
-                steps.skip_subtree();
-                continue;
-            }
-            if !has_number(&element) {
+        // The end of the code whose nodes get no entry.
+        let mut unread = TextSize::default();
+        for step in Walk::new(&root.node) {
+            if !has_number(&step) || root.leaves_out(&step) {
                 continue;
             }
             let number = next?;
             next = number.next();
-            if let SyntaxElement::Node(node) = &element
-                && node.kind() == SyntaxKind::Block
-                && read == Read::WithoutCode
-            {
-                let inside = asterion_syntax::count_inside(node, is_name);
-                next = number.after(inside.saturating_add(1));
-                steps.skip_subtree();
+            if step.range.start() < unread {
+                continue;
             }
-            self.nodes.insert(element, number);
+            if step.kind == SyntaxKind::Block && read == Read::WithoutCode {
+                unread = step.range.end();
+            }
+            self.nodes.insert(step.identity, number);
         }
         next
     }
 
     /// The number of a node or name. Anything else counts as the declaration itself.
     pub(crate) fn of(&self, element: impl Into<SyntaxElement>) -> NodeId {
-        let number = self.nodes.get(&element.into());
+        let number = self.nodes.get(&Identity::of(&element.into()));
         number.copied().unwrap_or(NodeId::ROOT)
     }
 }
@@ -193,26 +189,27 @@ impl SourceMap {
 /// The places of the nodes in the imports of a file, by their numbers.
 #[must_use]
 pub fn places_of_imports(source: &ast::SourceFile) -> Vec<TextRange> {
-    let imports = source.imports();
-    let elements = imports.flat_map(|import| import.syntax().descendants_with_tokens());
-    let places = numbered(elements).map(|(_, element)| trimmed(&element));
-    places.collect()
+    let imports = source.imports().map(|import| Root {
+        node: import.syntax().clone(),
+        without: None,
+    });
+    imports.flat_map(|import| import.places()).collect()
 }
 
-/// The range of an element without whitespace and comments around it.
-fn trimmed(element: &SyntaxElement) -> TextRange {
-    let SyntaxElement::Node(node) = element else {
-        return element.text_range();
-    };
-    let mut tokens =
-        asterion_syntax::descendant_tokens(node).filter(|token| !token.kind().is_trivia());
-    let Some(first) = tokens.next() else {
-        return TextRange::empty(node.text_range().start());
-    };
-    let last = iter::successors(node.last_token(), SyntaxToken::prev_token)
-        .find(|token| !token.kind().is_trivia());
-    let end = last.map_or(first.text_range().end(), |last| last.text_range().end());
-    TextRange::new(first.text_range().start(), end)
+/// The range of an element without whitespace and comments around it. `tokens` are the places of the
+/// other tokens around it, in the order of the text.
+fn trimmed(step: &Step, tokens: &[TextRange]) -> TextRange {
+    if !step.is_node {
+        return step.range;
+    }
+    let (start, end) = (step.range.start(), step.range.end());
+    let first = tokens.partition_point(|token| token.start() < start);
+    let after = tokens.partition_point(|token| token.end() <= end);
+    match tokens.get(first..after) {
+        Some([only]) => *only,
+        Some([first, .., last]) => TextRange::new(first.start(), last.end()),
+        Some([]) | None => TextRange::empty(start),
+    }
 }
 
 #[cfg(test)]
@@ -220,7 +217,7 @@ mod tests {
     use asterion_span::{SourceFiles, SymbolTable};
     use asterion_syntax::ast::{AstNode, SourceFile};
 
-    use super::{Read, declarations, numbered};
+    use super::{Read, Walk, declarations};
 
     const TEXT: &str = r"
 trait Shape {
@@ -248,12 +245,12 @@ fn twice[T](value: T, by: fn(T) -> T) -> T { by(by(value)) }
         for declaration in declarations(&source, file, &symbols) {
             let all = declaration.numbers(Read::Everything);
             let outside = declaration.numbers(Read::WithoutCode);
-            let elements = declaration.roots().into_iter();
-            let elements = elements.flat_map(|root| root.node.descendants_with_tokens());
+            let roots = declaration.roots();
+            let steps = roots.iter().flat_map(|root| Walk::new(&root.node));
             let mut count = 0;
-            for (_, element) in numbered(elements) {
-                if let Some(number) = outside.nodes.get(&element) {
-                    assert_eq!(all.nodes.get(&element), Some(number), "{element:?}");
+            for step in steps {
+                if let Some(number) = outside.nodes.get(&step.identity) {
+                    assert_eq!(all.nodes.get(&step.identity), Some(number), "{step:?}");
                     count += 1;
                 }
             }

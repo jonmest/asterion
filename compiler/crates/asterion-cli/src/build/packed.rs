@@ -35,6 +35,7 @@ pub(crate) fn compile(
     };
     let compile = match request.code {
         Code::Plain => asterion_compile::compile_with,
+        Code::Unused => asterion_compile::check_with,
         Code::Covered => asterion_compile::compile_with_coverage,
     };
     let compilation = compile(request.library, packages, &packed);
