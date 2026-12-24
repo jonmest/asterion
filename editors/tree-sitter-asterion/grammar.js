@@ -760,6 +760,7 @@ module.exports = grammar({
       seq(
         'for',
         field('pattern', $._pattern),
+        optional(seq(':', field('type', $._type))),
         'in',
         field('iterable', $._expression),
         field('body', $.block),

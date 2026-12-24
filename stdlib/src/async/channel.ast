@@ -24,8 +24,9 @@ extern "intrinsic" {
   fn async_close[T](channel: Channel[T]) -> Unit does Async
 }
 
-/// Makes a channel in `scope` in which up to `capacity` values can wait. The channel is closed
-/// when the scope ends. Panics if `capacity` is zero.
+/// Makes a channel in `scope` in which up to `capacity` values can wait. The channel is closed when
+/// the scope ends, and a scope that goes on, such as that of a service, keeps it until somebody closes
+/// it. Panics if `capacity` is zero.
 pub(pkg) fn channel[T, E](scope: local Scope[E], capacity: usize) -> Channel[T] does Async {
   async_channel(scope, capacity)
 }

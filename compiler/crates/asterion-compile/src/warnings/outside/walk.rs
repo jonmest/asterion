@@ -245,6 +245,7 @@ impl<'code, 'program> Walk<'code, 'program> {
             pattern,
             items,
             body,
+            ..
         } = content
         {
             let items = self.expr(*items);

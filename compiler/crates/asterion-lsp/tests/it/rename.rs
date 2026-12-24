@@ -488,3 +488,30 @@ fn a_name_for_the_outside_stays_when_the_name_in_the_code_changes() {
     assert_eq!(kind, [("src/main.ast".to_owned(), renamed)]);
     compiles_clean(&files, &number);
 }
+
+// [PKG-24], [EXP-19]
+#[test]
+fn renaming_a_type_changes_it_in_a_for() {
+    let main = "import shapes with Shape\n\nfn main() -> Unit {\n  let shapes = []\n  \
+                for shape: Shape in shapes { echo shape }\n}\n";
+    let messages = [
+        memory::initialize(&[]),
+        memory::open("src/main.ast", main),
+        memory::open("src/shapes.ast", SHAPES),
+        rename_request(1, "src/shapes.ast", 0, 10, "Form"),
+        memory::at(2, "textDocument/hover", "src/main.ast", 4, 14),
+        memory::at(3, "textDocument/hover", "src/main.ast", 4, 7),
+    ];
+    let files = [("src/main.ast", main), ("src/shapes.ast", SHAPES)];
+    let (answers, _) = memory::session(&mut Memory::new(&files), &messages);
+    let changed_files = changed(&files, memory::answer(&answers, 1));
+    let line = "for shape: Form in shapes { echo shape }";
+    assert!(
+        changed_files.iter().any(|(_, text)| text.contains(line)),
+        "{changed_files:?}"
+    );
+    for (id, shown) in [(2, "pub type Shape"), (3, "shape: Shape")] {
+        let hover = &memory::answer(&answers, id)["result"]["contents"]["value"];
+        assert!(hover.as_str().unwrap().contains(shown), "{hover}");
+    }
+}

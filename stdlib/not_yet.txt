@@ -24,7 +24,6 @@ std/core/range.Step: another module has a type of this name
 std/core/stream/stream.Stream: another module has a type of this name
 std/core/stream: another module ends with the same word
 std/crypto/keys: another module ends with the same word
-std/database/observed: another module ends with the same word
 std/debug: it begins without an example
 std/debug: it is in none of the folders of the library
 std/dynamo.Action: another module has a type of this name
@@ -158,7 +157,6 @@ std/grpc: it is in none of the folders of the library
 std/grpc: the file has more than 500 lines
 std/net/http/client.Client: another module has a type of this name
 std/net/http/events.Event: another module has a type of this name
-std/net/http/observed: another module ends with the same word
 std/net/http/request.Request: another module has a type of this name
 std/net/http/route.Route: another module has a type of this name
 std/net/kafka/message.Message: another module has a type of this name

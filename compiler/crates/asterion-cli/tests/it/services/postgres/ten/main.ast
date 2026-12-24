@@ -2,7 +2,6 @@
 /// listens, a stream of many rows in little memory, and what the log and the measurements say.
 
 import std/async with Async
-import std/core/stream with Stream
 import std/database with Database, DatabaseError, sql
 import std/database/observed
 import std/database/postgres with Postgres
@@ -62,15 +61,11 @@ fn listening(url: String) -> Unit does Postgres, Database, Console, Async, Fail[
 /// A million rows, of which only a few are in memory.
 fn large() -> Unit does Database, Console, Inspect, Fail[DatabaseError] {
   let before = Inspect.usage().memory
-  let rows: Stream[
-    (i64, String),
-    (Database, Fail[DatabaseError]),
-  ] = Database.query_stream(sql"select n::int8, repeat('x', 100) from generate_series(1, 1000000) as n")
-
+  let rows = Database.query_stream(sql"select n::int8, repeat('x', 100) from generate_series(1, 1000000) as n")
   let mut count = 0
   let mut most: u64 = 0
 
-  for _ in rows? {
+  for _: (i64, String) in rows? {
     count += 1
     if count % 50000 == 0 { most = most.max(Inspect.usage().memory) }
   }

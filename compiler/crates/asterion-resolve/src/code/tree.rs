@@ -206,10 +206,12 @@ pub enum Expr {
         /// The `return` clause.
         on_return: Option<ReturnClause>,
     },
-    /// `for a in b { c }`
+    /// `for a: A in b { c }`
     For {
         /// The variable for each item.
         pattern: PatternId,
+        /// The type of each item, if it is written.
+        annotation: Option<TypeId>,
         /// The items.
         items: ExprId,
         /// The block.

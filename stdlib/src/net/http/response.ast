@@ -129,6 +129,8 @@ let shown: usize = 200
 impl Display for HttpError {
   fn display(self) -> String {
     let url = if self.url.is_empty() { "the address" } else { "`${self.url}`" }
+    let is_short = is_of_page(self.url)
+
     match self.problem {
       NotConnected(reason) => "${url} cannot be reached: ${reason}"
       ConnectionLost(reason) => "the connection to ${url} was lost: ${reason}"
@@ -140,9 +142,7 @@ impl Display for HttpError {
         if body.is_empty() { start } else { "${start}: ${body}" }
       }
 
-      BadUrl if is_of_page(
-        self.url,
-      ) => "${url} is not a whole URL: only a page in a browser can leave out `https://` and the server"
+      BadUrl if is_short => "${url} is not a whole URL: only a page in a browser can leave out `https://` and the server"
 
       BadUrl => "${url} is not a URL that can be asked"
       TooLarge { most_bytes } => "the answer of ${url} has more than ${most_bytes} bytes"

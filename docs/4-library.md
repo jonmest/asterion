@@ -1299,7 +1299,8 @@ fn new[K: Ord, V, X](most: usize, lives: Duration) -> Cache[K, V, X] does Async
 
 /// The value under `key`. If there is none, `make` makes it, once for all tasks that ask at the same
 /// time: the others wait, and get the same value or the same failure. A failure is not kept, so
-/// whoever asks later tries again.
+/// whoever asks later tries again. A `make` that asks for the same key would wait for itself, and is a
+/// panic.
 ///
 /// Also known as `get_or_compute`, `get_or_insert_with`, `fetch`, `memoize`.
 fn get[K: Ord, V, X, E](
@@ -1544,8 +1545,9 @@ pub effect Async {
 ```
 
 ```ml
-/// Makes a channel in `scope` in which up to `capacity` values can wait. The channel is closed
-/// when the scope ends. Panics if `capacity` is zero.
+/// Makes a channel in `scope` in which up to `capacity` values can wait. The channel is closed when
+/// the scope ends, and a scope that goes on, such as that of a service, keeps it until somebody closes
+/// it. Panics if `capacity` is zero.
 fn channel[T, E](scope: local Scope[E], capacity: usize) -> Channel[T] does Async
 
 /// Makes a publisher in `scope`. When the scope ends, the channels of its subscribers are closed.
@@ -3780,16 +3782,15 @@ fn query_optional[T: FromRow](query: Query) -> Option[T] does Database, Fail[Dat
 /// They are all as they were when the first one was read.
 ///
 /// ```ml
-/// import std/core/stream with Stream
 /// import std/database with Database, DatabaseError, sql
 ///
 /// type Sale = { item: String, cents: i64 } deriving (FromRow)
 ///
 /// fn total() -> i64 does Database, Fail[DatabaseError] {
-///   let sales: Stream[Sale, (Database, Fail[DatabaseError])] =
-///     Database.query_stream(sql"select item, cents from sales order by id")
-///   let mut cents: i64 = 0
-///   for sale in sales? { cents += sale.cents }
+///   let mut cents = 0
+///   for sale: Sale in Database.query_stream(sql"select item, cents from sales order by id")? {
+///     cents += sale.cents
+///   }
 ///   cents
 /// }
 /// ```
@@ -5172,8 +5173,7 @@ fn decode[T: Decode](
 ///
 /// fn main() {
 ///   let mut seconds = 0
-///   for visit in csv.decode_stream(Files.parts("visits.csv"))? {
-///     let visit: Visit = visit
+///   for visit: Visit in csv.decode_stream(Files.parts("visits.csv"))? {
 ///     seconds += visit.seconds
 ///   }
 ///   print_line("${seconds}")
@@ -5369,8 +5369,7 @@ fn encode[T: Encode](value: T, indent: usize = 0) -> String
 ///
 /// fn main() {
 ///   let mut seconds = 0
-///   for visit in json.decode_stream(Files.parts("visits.jsonl"))? {
-///     let visit: Visit = visit
+///   for visit: Visit in json.decode_stream(Files.parts("visits.jsonl"))? {
 ///     seconds += visit.seconds
 ///   }
 ///   print_line("${seconds}")
@@ -7687,8 +7686,6 @@ fn service() -> Array[Route[App]] {
 }
 ```
 
-Works only in native programs.
-
 ```ml
 /// Lets the pages of other sites read the answers, and answers the question that browsers ask before a request
 /// (CORS). A request from elsewhere goes on without this, so its browser keeps the answer from the page. It
@@ -7867,8 +7864,6 @@ test "a note is found" {
 A client is `Client.new("https://shop.example.com/api")`, and `Http.get(url)?` asks one address. What goes around
 routes is in `std/net/http/around` and `std/net/http/observed`; files, forms with files, events, and web
 sockets are in `static`, `upload`, `events`, and `socket` below this module.
-
-`HttpServer`, and `HttpStream` work only in native programs.
 
 ### Requests and answers
 
@@ -8812,8 +8807,6 @@ fn echo() -> Route[(HttpStream, Async)] {
 }
 ```
 
-Works only in native programs.
-
 - `Socket`, an opaque type. A web socket that is open. Tasks can share it: one waits for messages, and others send some. Also known as `WebSocket`, `ws`.
 
 ```ml
@@ -8912,8 +8905,6 @@ fn routes() -> Array[Route[(Files, HttpStream)]] {
 }
 ```
 
-Works only in native programs.
-
 ```ml
 /// Answers `Get` below `path` with the files in `folder`. The type of a file comes from its extension, and a path that
 /// ends with `/` is the file `index.html` there. A path that names no file, leaves the folder, has a step that starts
@@ -8949,8 +8940,6 @@ fn routes() -> Array[Route[(HttpStream, Files, Random)]] {
   [Route.post("/photos", add).streamed()]
 }
 ```
-
-Works only in native programs.
 
 ```ml
 /// A form whose files are in a folder.
@@ -9603,8 +9592,6 @@ fn main() {
   assert(connection.read_line()? == Some("hello"))
 }
 ```
-
-Works only in native programs.
 
 - `Listener`, an opaque type. What takes connections at an address.
 - `Connection`, an opaque type. A connection to another program. Several tasks can share it: one reads, and others write. Also known as `Socket`, `Stream`.

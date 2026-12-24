@@ -102,8 +102,15 @@ fn open(target: Target, opening: Opening) -> Pair {
     if let Some(fiber) = fiber_for_body(&running) {
         return scopes::open_on_fiber(&running, &opening, fiber);
     }
-    with(|world| scopes::open(world, &running, &opening));
-    suspend(&running)
+    // A cancel after the look above came before the table was locked.
+    let stopped = with(|world| {
+        let stopped = running.cell.stop_if_cancelled();
+        if stopped.is_none() {
+            scopes::open(world, &running, &opening);
+        }
+        stopped
+    });
+    stopped.unwrap_or_else(|| suspend(&running))
 }
 
 /// The fiber of `running`, if the body of a scope that it opens can run on it. Only tasks of
