@@ -222,6 +222,15 @@ mod tests {
     }
 
     #[test]
+    fn modules_that_show_a_part_have_the_same_word() {
+        let modules = [
+            ("std/database/observed", EXAMPLE),
+            ("std/net/http/observed", EXAMPLE),
+        ];
+        assert_eq!(found(&modules), [""; 0]);
+    }
+
+    #[test]
     fn what_signatures_show() {
         let text = format!(
             "{EXAMPLE}pub type Options = {{ size: i32 }}\n\

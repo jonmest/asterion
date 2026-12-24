@@ -3,7 +3,7 @@
 
 use super::steps::{
     ATTEMPT, CANCEL, CHECK, CLOSE, FAIL, GROUP, GUARDED, LIMIT, LOCKED, LOCKED_NOW, RECEIVE, SAY,
-    SEND, SEND_NOW, SLEEP, WAIT,
+    SEND, SEND_NOW, SLEEP, STOP, WAIT,
 };
 
 /// The channels, with room for one and for two values.
@@ -26,6 +26,10 @@ struct Around {
     /// Whether its body waits for them or cancels them: `WAIT` or `CANCEL`. A task that `cancel`
     /// stopped has no result, so waiting for it is a panic.
     kind: i64,
+    /// How many tasks of groups it is in, and which of them it may cancel, as bits: not those that
+    /// somebody waits for.
+    inside: u32,
+    stops: u32,
     /// Whether it is deferred code, which nothing cancels.
     deferred: bool,
 }
@@ -101,6 +105,7 @@ impl Random {
                 out.extend([around.kind, i64::try_from(task).unwrap()]);
             }
             11 if self.below(3) == 0 => out.push(FAIL),
+            11 if around.stops != 0 => self.stop(out, around.stops),
             12..=14 => self.locked(out, inner),
             15 | 16 => {
                 let millis = self.millis();
@@ -126,6 +131,16 @@ impl Random {
         }
     }
 
+    /// Cancels this task, or the outermost one around it that it may cancel.
+    fn stop(&mut self, out: &mut Vec<i64>, stops: u32) {
+        let task = if self.below(2) == 0 {
+            stops.ilog2()
+        } else {
+            stops.trailing_zeros()
+        };
+        out.extend([STOP, i64::from(task)]);
+    }
+
     /// A block with a place of a lock that this task does not have yet.
     fn locked(&mut self, out: &mut Vec<i64>, around: Around) {
         let lock = self.number(2);
@@ -147,19 +162,22 @@ impl Random {
     fn group(&mut self, out: &mut Vec<i64>, around: Around) {
         let tasks = 1 + self.below(3);
         out.extend([GROUP, i64::try_from(tasks).unwrap()]);
-        let task = Around {
-            locks: 0,
-            tasks: 0,
-            ..around
-        };
-        for _ in 0..tasks {
-            self.block(out, 4, task);
-        }
         let kind = if around.deferred || self.below(2) != 0 {
             CANCEL
         } else {
             WAIT
         };
+        let own = u32::from(kind == CANCEL) << around.inside;
+        let task = Around {
+            locks: 0,
+            tasks: 0,
+            inside: around.inside + 1,
+            stops: around.stops | own,
+            ..around
+        };
+        for _ in 0..tasks {
+            self.block(out, 4, task);
+        }
         let body = Around {
             tasks,
             kind,
@@ -181,6 +199,8 @@ pub(super) fn program(seed: u64, number: u64) -> Vec<i64> {
         locks: 0,
         tasks: 0,
         kind: CANCEL,
+        inside: 0,
+        stops: 0,
         deferred: false,
     };
     random.block(&mut out, 5, around);

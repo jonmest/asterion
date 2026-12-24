@@ -185,26 +185,29 @@ pub fn to_standard_error[T, E](
     ByTerminal => StandardError.is_terminal()
   }
 
-  let write = fn(entry: LogEntry) {
-    let time = Clock.now()
-    StandardError.print_line(if is_readable {
-      readable_line(time, entry)
-    } else {
-      json_line(time, entry)
-    })
-  }
-
-  with counted(most, write)
+  with counted(most, is_readable)
   handle body() {
     Log.write(entry) => {
       if entry.level >= least {
         let (is_written, left_out) = Repeated.count(entry, Clock.elapsed())
-        for entry in left_out { write(entry) }
-        if is_written { write(entry) }
+        for entry in left_out { write(entry, is_readable) }
+        if is_written { write(entry, is_readable) }
       }
       resume(())
     }
   }
+}
+
+/// Writes one entry. It is a function and not a closure in `to_standard_error`: a clause that calls a
+/// closure takes turns with itself (`[EFF-33]`), and then entries below the level would wait for a reader
+/// that is slow.
+fn write(entry: LogEntry, is_readable: Bool) -> Unit does StandardError, Clock {
+  let time = Clock.now()
+  StandardError.print_line(if is_readable {
+    readable_line(time, entry)
+  } else {
+    json_line(time, entry)
+  })
 }
 
 /// Which entries come so often that they are left out. It is an effect of its own, so that tasks
@@ -217,15 +220,15 @@ effect Repeated {
 /// The entries of this second with one level and one message.
 type Same = { count: usize, left_out: usize, last: LogEntry }
 
-/// Runs `body`, and gives `write` what is left to say at its end.
+/// Runs `body`, and writes what is left to say at its end.
 fn counted[T, E](
   most: usize,
-  write: fn(LogEntry) -> Unit does (StandardError, Clock),
+  is_readable: Bool,
   body: fn() -> T does (Repeated, E),
 ) -> T does StandardError, Clock, E {
   let mut start = Duration.zero()
   let mut seen: Map[(String, LogLevel), Same] = Map.new()
-  defer for entry in left_out(seen) { write(entry) }
+  defer for entry in left_out(seen) { write(entry, is_readable) }
 
   handle body() {
     Repeated.count(entry, now) => {

@@ -25,7 +25,6 @@ std/core/stream/stream.Stream: another module has a type of this name
 std/core/stream/writer.Writer: another module has a type of this name
 std/core/stream: another module ends with the same word
 std/crypto/keys: another module ends with the same word
-std/database/observed: another module ends with the same word
 std/debug: it begins without an example
 std/debug: it is in none of the folders of the library
 std/dynamo.Action: another module has a type of this name
@@ -199,7 +198,6 @@ std/http: it begins without an example
 std/http: it is in none of the folders of the library
 std/http: the file has more than 500 lines
 std/net.Listener: another module has a type of this name
-std/net/http/observed: another module ends with the same word
 std/net/kafka/message.Message: another module has a type of this name
 std/net: it begins without an example
 std/oauth.Answer: another module has a type of this name

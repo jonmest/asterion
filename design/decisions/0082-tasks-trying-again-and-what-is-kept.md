@@ -16,10 +16,11 @@ Scopes, tasks, channels, publishers, and `simulate` were good, and stay with the
 
 **`HttpError` has a third field, `repeatable`.** After a request without an answer, everything depends on the method, and the failure did not know it. The first design sent a `post` again and said so in a comment. We did not take this: `async.retry` around a payment looks right to everybody who reads it. The field also knows `idempotency-key`, the header that services use for this. It costs one more field in tests that make an `HttpError` by hand.
 
-**A code that sounds safe is not enough.** We went through all failures and asked for each one: can the work be done already? Four that others call safe are not:
+**A code that sounds safe is not enough.** We went through all failures and asked for each one: can the work be done already? Five that others call safe are not:
 - **503.** Envoy, Varnish, and others also give it when the server behind them breaks off in the middle of a request. A `retry-after` does not change that: Varnish writes `retry-after: 5` on every such answer of its own.
 - **`Unavailable` of gRPC.** A connection that is lost during a call gives it too, and the documents of gRPC say that trying again is not always safe. So our client notes in `Status.repeatable` whether a server began the call. `ResourceExhausted` is the same: our own client gives it for an answer that is too large, which comes after the work.
 - **What comes after an answer that points elsewhere.** A server that answers a payment with 303 has done it. If the next address then refuses the connection or says 429, that is about the second request. The failure is `NoAnswer` then.
+- **What comes after the code of a sign-in.** The provider takes the code once, and may end the tokens if it comes again. Asking for its keys after that is harmless on its own, so its failure said "again" for the whole sign-in. It is a `NoAnswer` now, as after an answer that points elsewhere.
 - **`TimedOut` of Kafka.** The message can be there already. Sending it again is usual, but only right if those who read it know it again, so the program says it with `repeatable: true`.
 
 The price is that a program waits for a person, or for a consumer that comes back to it, where another try would have been fine. The other mistake charges a card twice.
@@ -39,7 +40,7 @@ The price is that a program waits for a person, or for a consumer that comes bac
 ## A question ends with the scope of its inbox
 `inbox.ask(...)` waits for a channel that another task answers. The first form made this channel in a scope of its own, so a task that asked from outside waited forever when the scope of the inbox had ended, with the question in it. Now the channel is in the scope of the inbox, and `ask` gives `None` when that scope ends. A task that takes a question and forgets it, while its scope goes on, still leaves the one who asked waiting: to see that, the compiler has to know when an answer goes away unused (`design/later/tasks.md`).
 
-A scope that goes on for as long as a service forgets a channel that is over. It kept all of them before, and grew with each request that made one.
+A scope that goes on for as long as a service forgets a channel that is over. It kept all of them before, and grew with each request that made one. The native target knows when nothing refers to a channel any more. JavaScript does not, so there it is over when it is closed and empty: whoever makes a channel in the scope of a whole service closes it.
 
 ## `Rate` and `Cache` are values
 They are made where the program starts, and passed to who needs them, as a lock is. **They need no scope**, other than in the design: nothing in them is a task. The time comes from the clock that never goes back.
@@ -65,6 +66,17 @@ A cache whose values cannot fail is a `Cache[String, Html, Never]`, and `get` ga
 - On the native target, cancelling a task at its `Async.check()` freed a value a second time, which could end the program with a memory error.
 - On the native target, the text of a failure was never freed if another failure of the scope around it came first.
 - After a scope that failed at once, the two targets went on in another order.
+
+The first programs only cancelled other tasks. When tasks also cancelled themselves and the tasks around them, which a task can do that got its own `Task` through a channel, three more came out:
+- On JavaScript, a panic of such a task was lost if deferred code that waits was on its way.
+- On JavaScript, its `run_now` said that a lock had no place, where the native target stopped it.
+- Deferred code stopped it on its way, any on the native target, and only such that waits on JavaScript. Now it goes on to its next operation. Only a task that was cancelled while its deferred code ran stops where that code ends (`[EFF-36]`), because nothing in there could stop it.
+
+Two mistakes need real cores, because in a simulation tasks take turns. Both are of the native target, and in both a task that another core cancelled went on. Then the scope around it waited for it, also after its own time was up, and so did the end of the whole program:
+- The task was cancelled at the moment at which it opened a scope or a time limit. Nobody told the body in there.
+- It was cancelled just after it got the turn of a handler (`[EFF-33]`). It got its stop signal there, where nothing can stop, and nobody gave it another one.
+
+Random programs that run at the same time found them once they also had `async.first`, `async.both`, tasks that start in the middle of a scope, and a handler that all of them share.
 
 ## Costs
 - A `Result` that is declared, `let ended: Result[Unit, String] = async.scope(fn(s) { s.spawn { ... } })`, is an error if the last task gives something other than `Unit`: `start` gave nothing, and `spawn` gives a `Task`. The message says so, and `()` at the end helps.

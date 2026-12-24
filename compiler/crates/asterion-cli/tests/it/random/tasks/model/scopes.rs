@@ -26,6 +26,7 @@ impl Model {
             ending: Ending::Whole,
             has_waited: false,
         });
+        self.tasks[first].inside = self.tasks[parent].inside.clone();
         self.wait(parent, Waits::Scope(name, scope));
         if let Kind::Limit(millis) = kind {
             self.timer(millis, Timer::Late(scope));
@@ -35,6 +36,8 @@ impl Model {
             let task = self.task_of(scope, steps);
             self.scopes[scope].tasks.push(task);
             self.tasks[first].group.push(task);
+            self.tasks[task].inside = self.tasks[first].inside.clone();
+            self.tasks[task].inside.push(task);
             self.ready.push_back(task);
         }
         // The body is the task that opened the scope, so it goes on at once.
@@ -104,6 +107,7 @@ impl Model {
         }
         found.cancel = Cancel::Asked;
         if found.deferred > 0 {
+            found.stops_after = true;
             return;
         }
         match found.state.clone() {
@@ -123,7 +127,7 @@ impl Model {
                 }
                 self.tasks[task].state = State::Ready(Input::Ends(Exit::Cancelled));
             }
-            State::Done(_) => {}
+            State::Runs | State::Done(_) => {}
         }
     }
 
