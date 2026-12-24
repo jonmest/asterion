@@ -220,7 +220,7 @@ test "events and sockets that broke" {
 test "the machine of the program" {
   let problems: Array[ProcessProblem] = [
     NotFound,
-    TookTooLong(Duration.seconds(1)),
+    TimedOut(Duration.seconds(1)),
     Failed { exit: Code(1), errors: "no" },
     NotText,
   ]

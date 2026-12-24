@@ -2,8 +2,7 @@
 
 import std/async with Async
 import std/async/cache with Cache
-import std/testing with forall
-import std/testing with assert_panics
+import std/testing with assert_panics, forall
 import std/time with Clock, Duration
 
 effect Shop {

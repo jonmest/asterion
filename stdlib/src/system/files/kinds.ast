@@ -127,17 +127,6 @@ pub(pkg) type FileProblem =
   deriving (Eq, Debug)
 
 /// The text says what was tried, with which path, and why it failed.
-/// Another try a moment later frees no disk and gives no right, and part of what was written can be
-/// there already. Later it can work if somebody makes room or gives the right.
-impl CanRetry for FileError {
-  fn is_temporary(self) -> Bool {
-    match self.problem {
-      NoSpace | NotAllowed | Other(_) => true
-      _ => false
-    }
-  }
-}
-
 impl Display for FileError {
   fn display(self) -> String {
     let why = match self.problem {
