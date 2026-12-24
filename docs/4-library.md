@@ -12263,7 +12263,7 @@ fn main() -> Unit does Processes, Fail[ProcessError] {
 
 Works only in native programs.
 
-### Functions of `ProcessInput`
+### Functions of `Command`
 
 ```ml
 /// A program and its arguments. `program` is a name, which is looked for in the folders of `PATH`,
@@ -12286,11 +12286,7 @@ fn new(
   most_bytes: usize = 16777216,
   within: Option[Duration] = None,
 ) -> Command
-```
 
-### Functions of `Command`
-
-```ml
 /// `next`, which reads what `command` writes, as `command | next` in a shell. The system passes the
 /// bytes on, so none of them come through this program. `next` says what is done with the output
 /// and how long all of them may take.

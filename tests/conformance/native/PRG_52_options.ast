@@ -266,3 +266,11 @@ test "`run` writes help to the output, and what is wrong to the standard error" 
   let wrong = "error: `<folder>` is missing\n`copy --help` shows what can be given\n"
   assert(started([]) == (true, "", wrong))
 }
+
+type Listed = { files: Array[String] } deriving (Arguments)
+
+test "as many arguments as `*` gives in a large folder" {
+  let names = (0..20000).to_array().map(fn(number) "photo ${number}.jpg")
+  let found: Result[Listed, Stop] = args.parse(Program.new("list").positional("files"), names)
+  assert(found.map(fn(found) found.files) == Ok(names))
+}

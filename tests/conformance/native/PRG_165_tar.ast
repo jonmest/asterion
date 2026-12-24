@@ -173,3 +173,13 @@ test "a wrong check at the end of a packed one is found" {
   let found: Result[i32, CompressError] = read()?
   assert(found.is_err())
 }
+
+// Each of them copied all that were there already once, which took minutes.
+test "many small files" {
+  let packed = tar.pack((0..5000).to_array().map(fn(number) ("files/${number}", [1])))?
+  let mut count: usize = 0
+  for (entry, _) in tar.read(in_parts(packed))? {
+    count += entry.size.to_usize()
+  }
+  assert(count == 5000)
+}

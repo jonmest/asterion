@@ -18,9 +18,10 @@ pub fn new[E](write: kept fn(Array[u8]) -> Unit does E) -> Writer[E] {
 pub fn in_memory[E](body: fn(Writer[E]) -> Unit does E) -> Array[u8] does E {
   let cell: Cell[Array[u8]] = Cell { value: [] }
   body(Writer(fn(bytes) {
-    // Nobody else has the bytes meanwhile, so the ones before are not copied.
-    let before = cell_swap(cell, [])
-    let _ = cell_swap(cell, before.concat(bytes))
+    // Nobody else has the bytes meanwhile, so an assignment does not copy the ones before.
+    let mut all = cell_swap(cell, [])
+    all = all.concat(bytes)
+    let _ = cell_swap(cell, all)
   }))
   cell_swap(cell, [])
 }

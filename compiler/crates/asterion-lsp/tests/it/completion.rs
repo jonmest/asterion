@@ -177,14 +177,23 @@ fn a_dot_after_a_module_an_effect_or_a_type_offers_what_it_has() {
     assert_eq!(
         effect,
         [
+            "write",
+            "write_bytes",
+            "write_error",
+            "read_line",
+            "read_bytes",
+            "read_secret",
+            "terminal",
             "print",
             "print_line",
-            "is_terminal",
-            "read_line",
-            "read_all"
+            "print_error",
+            "read_all",
+            "styled",
+            "ask",
+            "ask_secret"
         ]
     );
-    assert_eq!(item(memory::answer(&answers, 2), "print")["kind"], 2);
+    assert_eq!(item(memory::answer(&answers, 2), "write")["kind"], 2);
     // `Point.` offers every function of its module, as `Point.origin()` calls it as well.
     let ty = labels(memory::answer(&answers, 3));
     assert_eq!(ty[..2], ["length", "origin"]);

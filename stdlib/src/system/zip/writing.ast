@@ -307,8 +307,9 @@ fn finish[E](archive: ZipWriter[E], head: Head, sizes: Sizes, is_later: Bool) ->
     extra,
   ]
 
-  let state = archive.state.take()
-  archive.state.put({ state with list: state.list.push(line.flatten()) })
+  let mut state = archive.state.take()
+  state.list = state.list.push(line.flatten())
+  archive.state.put(state)
 }
 
 /// The end of a zip file with `count` files, whose list has `size` bytes from `start` on.

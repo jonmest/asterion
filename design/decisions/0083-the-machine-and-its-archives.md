@@ -15,10 +15,15 @@ What a program needs of its machine was in thirteen modules at the top of the li
 - **`wait` keeps what nobody reads,** up to the limit of the command. A program that waits for a reader who waits for the program is the best-known mistake with `subprocess` of Python, and now it cannot happen.
 - **An archive is refused if two programs could see two things in it:** two files with one name or in the same bytes, another name before a file than in the list, two lists, another number of files than the end says. Most tools take these and guess.
 - **Links in a tar file** are made after all files, and may lead only to something in the folder, with `..` only at their start. So a link that leads through another link cannot leave the folder, which looking at the text of a path would miss.
+- **What two modules have to do with each other is in a file of its own** that no module imports, as decision 0080 has it for dates in JSON: `Uuid` in JSON, and dates, UUIDs, and secrets as options. So a small command does not read the formats, and is checked faster than before.
+- **An option can be a `Secret`,** such as a token from a variable. What is wrong with it is told without its text.
+- **A mistake in the settings has its line and column.** Each file is read a second time as the record of the program, only to learn where each mistake is; what the sources say together decides whether it is one.
 - **The shell asks the program** what can come next, with the variable `ASTERION_COMPLETE`. A file with all options for each shell would be wrong after each update.
 - **Bytes that are no UTF-8** in arguments and variables are written as in the paths of `Files`. So the name of a file stays that of the file, also for a program that gets it. Before, they became `U+FFFD`, and the name was that of no file.
 
 ## What we did not choose
+- **`random.checked_between` and `checked_text`.** They are an `if` before the call, and the warning about a value from outside says so.
+- **Names that several modules have:** `Place` is that of a message in Kafka, and `Input` that of a page. So a folder that each user has is a `UserFolder`, and what a program reads a `ProcessInput`.
 - **`tar` and `zip` as one module** with a form as a parameter. A tar file has no list, so nobody can ask it for one file by its name.
 - **`Decode` for `args`.** An option is read from one text, and its message has to say what was typed where; a type of a program says how with one line, `args.value(parse)`.
 - **Holes in files of a tar file.** GNU `tar` and `pax` have five forms for them. They are refused, not read as zeros without a word.
@@ -28,8 +33,10 @@ What a program needs of its machine was in thirteen modules at the top of the li
 ## Consequences
 - 13 modules at the top are gone. `stdlib/moved.txt` says where each name is now.
 - Two public suites pass whole: those of Go for zip and for tar, and files that Info-ZIP, 7-Zip, `jar`, GNU tar, and Python made.
+- Copying a file takes a quarter of the processor time that it took, because bytes are read as whole words. An array still has eight bytes for each byte, so `tar` of 1.4 GB takes 14 s and GNU `tar` 2 s. Compression takes most of the time for `.tar.gz` and zip.
 - The runtime library passes on `PATH`, folders, and arguments as bytes, and has new operations for `Console`, `Env`, and replacing a file.
 
 ## Reconsider if
+- `Array[u8]` gets a form of its own with one byte for each element. Then parts of files cost nothing worth looking at.
 - Somebody needs the holes, or a file of a tar file that is written while it grows.
 - Programs for Windows are built: it has no process groups, no `SIGHUP`, and other names for files.
