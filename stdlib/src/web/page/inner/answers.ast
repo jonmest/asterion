@@ -86,6 +86,7 @@ pub(pkg) fn take(
         headers,
         body: found.answer.to_bytes(),
         url: "",
+        cause: None,
       }
 
       let rest = answers.take(position).concat(answers.skip(position + 1))
@@ -152,6 +153,6 @@ test "the script element cannot be ended or changed by what the answers hold" {
 }
 
 test "a body that is not text in UTF-8 is not recorded" {
-  let bytes = Response { status: 200, headers: [], body: [255, 254], url: "" }
+  let bytes = Response { status: 200, headers: [], body: [255, 254], url: "", cause: None }
   assert(recorded(get("/api/list"), bytes) == None)
 }

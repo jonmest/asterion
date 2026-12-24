@@ -78,7 +78,7 @@ fn refused_value(value: Value) -> Mistake does Fail[DecodeError] {
 pub(pkg) fn lost(error: HttpError) -> CallProblem {
   match error.problem {
     TooLarge { most_bytes } => Unreadable("it has more than ${most_bytes} bytes")
-    _ => Unreachable(error.reason())
+    _ => Unreachable { address: error.url, reason: error.reason() }
   }
 }
 

@@ -197,6 +197,13 @@ fn lines(compilation: &Compilation) -> BTreeSet<String> {
     text.lines().map(ToOwned::to_owned).collect()
 }
 
+/// How many modules of the standard library a compilation had.
+fn modules(compilation: &Compilation) -> usize {
+    let files = compilation.files.iter();
+    let modules = files.filter(|(file, _)| compilation.library_module(*file).is_some());
+    modules.count()
+}
+
 /// Compiles each program with the modules that it can reach, and with all of them. Both say the same,
 /// and make the same code. Gives back how many got fewer modules, which are those without an error.
 fn smaller(programs: &[&str]) -> usize {
@@ -206,12 +213,6 @@ fn smaller(programs: &[&str]) -> usize {
         let few = compile(&Library::for_few(), text);
         let all = compile(&whole, text);
         assert_eq!(said(&few), said(&all), "{text}");
-        let modules = |compilation: &Compilation| {
-            let files = compilation.files.iter();
-            files
-                .filter(|(file, _)| compilation.library_module(*file).is_some())
-                .count()
-        };
         let has_fewer = few.program.is_some() && modules(&few) < modules(&all);
         smaller += usize::from(has_fewer);
         let (few, all) = (lines(&few), lines(&all));
@@ -236,6 +237,21 @@ fn a_program_with_effects_and_traits_that_gets_few_modules_becomes_the_same() {
 #[test]
 fn a_program_that_reaches_modules_without_an_import_becomes_the_same() {
     assert_eq!(smaller(&REACHING), 4);
+}
+
+// [STD-14]
+#[test]
+fn several_programs_share_what_any_of_them_can_reach() {
+    let first = "import std/time with Duration\nfn a() -> Duration { Duration.seconds(1) }\n";
+    let second = "import std/random with Random\nfn b() -> i32 does Random { Random.int(0..6) }\n";
+    let whole = Library::new();
+    let shared = Library::for_texts([first, second].into_iter());
+    for text in [first, second] {
+        let (few, all) = (compile(&shared, text), compile(&whole, text));
+        assert_eq!(said(&few), said(&all), "{text}");
+        assert_eq!(lines(&few), lines(&all), "{text}");
+        assert!(modules(&few) < modules(&all), "{text}");
+    }
 }
 
 /// Programs with a mistake whose message names a module that the program does not reach.

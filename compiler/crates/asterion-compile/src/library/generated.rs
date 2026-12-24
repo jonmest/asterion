@@ -7,6 +7,7 @@ pub(super) const FILES: &[(&str, &str)] = &[
     ("std/async/channel", include_str!("../../../../../stdlib/src/async/channel.ast")),
     ("std/async/lib", include_str!("../../../../../stdlib/src/async/lib.ast")),
     ("std/async/lock", include_str!("../../../../../stdlib/src/async/lock.ast")),
+    ("std/async/patterns", include_str!("../../../../../stdlib/src/async/patterns.ast")),
     ("std/async/publisher", include_str!("../../../../../stdlib/src/async/publisher.ast")),
     ("std/async/rate", include_str!("../../../../../stdlib/src/async/rate.ast")),
     ("std/async/recent", include_str!("../../../../../stdlib/src/async/recent.ast")),

@@ -199,7 +199,7 @@ pub(pkg) fn follow[E](request: Request, each: fn(Event) -> Unit does E) -> Unit 
   }
 
   let (status, headers) = (incoming.status(), incoming.headers())
-  each(Answered(Response { status, headers, body: [], url: request.url }))
+  each(Answered(Response { status, headers, body: [], url: request.url, cause: None }))
 
   let events = reader(body_of(incoming))
   defer { let _ = events.close() }

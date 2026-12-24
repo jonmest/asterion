@@ -28,7 +28,7 @@ fn service() -> Array[Route[App]] {
   [Route.get("/slow", slow), Route.post("/slow", slow)]
   |> Route.around_all(fn(request, next) {
     with observed.traced(request)
-    with observed.logged(request)?
+    with observed.logged(request)
     with observed.measured(request)?
     next()?
   })

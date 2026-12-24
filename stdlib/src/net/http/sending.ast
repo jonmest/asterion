@@ -192,7 +192,7 @@ pub(pkg) fn whole(
     body = body.concat(part)
   }
 
-  Response { status, headers, body, url: request.url }
+  Response { status, headers, body, url: request.url, cause: None }
 }
 
 /// The body of an answer in parts. The answer is closed at the end of the stream.

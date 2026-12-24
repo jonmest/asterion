@@ -272,14 +272,14 @@ fn allow_text(methods: Array[Method]) -> String {
 /// does not have, both with the header `allow`, and otherwise 404.
 fn on_its_own(request: Request) -> Response {
   let refused = fn(status: u16, message: String) {
-    answer_of(Refusal { status, message, mistakes: [], headers: [] })
+    answer_of(Refusal { status, message, mistakes: [], headers: [], cause: None })
   }
 
   match request.params {
     [("allow", allow)] => {
       let header = Header { name: "allow", value: allow }
       if request.method == Options {
-        Response { status: 204, headers: [header], body: [], url: "" }
+        Response { status: 204, headers: [header], body: [], url: "", cause: None }
       } else {
         refused(405, "`${request.method}` is not a method of this address")
           .with_header("allow", allow)
@@ -288,7 +288,7 @@ fn on_its_own(request: Request) -> Response {
 
     // A question about the whole server.
     _ if request.method == Options && request.url == "*" =>
-      Response { status: 204, headers: [], body: [], url: "" }
+      Response { status: 204, headers: [], body: [], url: "", cause: None }
     _ => refused(404, "there is nothing at this address")
   }
 }

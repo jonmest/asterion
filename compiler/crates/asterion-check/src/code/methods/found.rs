@@ -143,25 +143,29 @@ impl<'program> Checker<'program, '_> {
 
     /// What to write when an expression that gives back a new value is ignored (EXP-45).
     pub(crate) fn ignored_advice(&self, value: ExprId, ty: TyId) -> String {
-        if let Some((variable, kind)) = self.changed_variable(value, ty)
-            && let Expr::MethodCall { name, .. } = self.body.expressions[value].content
-        {
-            let function = self.text(name);
-            return format!(
-                "the function gives back a new {kind}; write `{variable} = {variable}.{function}(...)`"
-            );
-        }
-        "write `let _ = ...` to ignore it on purpose".to_owned()
+        self.change_advice(value, ty)
+            .unwrap_or_else(|| "write `let _ = ...` to ignore it on purpose".to_owned())
     }
 
-    /// The variable for whose value a call such as `items.push(1)` gives a new one, and what it is.
+    /// The same for a call such as `items.push(1)`, which changes something in other languages.
+    pub(crate) fn change_advice(&self, value: ExprId, ty: TyId) -> Option<String> {
+        let (variable, kind) = self.changed_variable(value, ty)?;
+        let Expr::MethodCall { name, .. } = self.body.expressions[value].content else {
+            return None;
+        };
+        let function = self.text(name);
+        Some(format!(
+            "the function gives back a new {kind}; write `{variable} = {variable}.{function}(...)`"
+        ))
+    }
+
+    /// The variable or the field of one for whose value a call such as `items.push(1)` gives a new one,
+    /// and what it is.
     pub(crate) fn changed_variable(&self, value: ExprId, ty: TyId) -> Option<(String, String)> {
         let Expr::MethodCall { receiver, .. } = self.body.expressions[value].content else {
             return None;
         };
-        let Expr::Local(local) = self.body.expressions[receiver].content else {
-            return None;
-        };
+        let place = self.written_place(receiver)?;
         let before = self.found.type_of(receiver)?;
         let kind = match (self.unifier.get(before), self.unifier.get(ty)) {
             (Ty::Array(_), Ty::Array(_)) => "array".to_owned(),
@@ -173,7 +177,7 @@ impl<'program> Checker<'program, '_> {
             }
             _ => return None,
         };
-        Some((self.text(self.body.locals[local].name), kind))
+        Some((place, kind))
     }
 
     /// `sql"a ${x}"`, which calls `sql` with the pieces of text and the values.

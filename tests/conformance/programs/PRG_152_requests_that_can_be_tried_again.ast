@@ -20,7 +20,7 @@ fn http_error(problem: HttpProblem, repeatable: Bool) -> HttpError {
 }
 
 fn answered(status: u16, headers: Array[Header] = []) -> HttpProblem {
-  Status(Response { status, headers, body: [], url: "" })
+  Status(Response { status, headers, body: [], url: "", cause: None })
 }
 
 test "a request that the server did not take" {

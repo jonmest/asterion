@@ -29,7 +29,7 @@ pub(pkg) fn packed[E](
 
   let response = handle adding_headers([vary], body) {
     HttpStream.begin(arrival, status, headers) => {
-      let answer = Response { status, headers, body: [], url: "" }
+      let answer = Response { status, headers, body: [], url: "", cause: None }
       let size = length_of(answer.headers).unwrap_or(0)
       if waiting.is_none() && can_shrink(answer) && fits(size) {
         waiting = Some(Waiting { arrival, answer })
