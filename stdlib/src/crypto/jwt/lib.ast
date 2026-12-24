@@ -1,0 +1,25 @@
+/// Signed tokens (JSON Web Tokens, RFC 7519): short texts that say who someone is and until when,
+/// which only the holder of a key can make, and everybody can read.
+///
+/// ```ml
+/// import std/time with Clock, Duration
+/// import std/crypto/jwt with Claims, TokenKey
+/// import std/crypto/keys with PrivateKey
+/// import std/random with Random
+///
+/// fn main() -> Unit does Clock, Random, Console {
+///   let key = TokenKey.signing(PrivateKey.new(Ed25519), "https://board.example.com")
+///   let token = jwt.sign(Claims.new("ada", "orders", Duration.hours(1)), key)
+///   print_line("${jwt.check(token, [key], "orders").map(fn(claims) claims.subject).debug()}")
+///   print_line("${jwt.check(token, [key], "photos").is_err()}")
+/// }
+/// ```
+///
+/// Encrypted tokens are not there: what nobody should read stays on the server, or is sealed with a
+/// `Key` of `std/crypto`. For the tokens of a provider of accounts, `std/oauth/api` asks for its keys.
+
+pub import std/crypto/jwt/claims with Claims
+
+pub import std/crypto/jwt/key with TokenKey
+
+pub import std/crypto/jwt/token with TokenError, check, sign

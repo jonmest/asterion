@@ -16,7 +16,7 @@ struct Hole {
     why: &'static str,
 }
 
-const HOLES: [Hole; 7] = [
+const HOLES: [Hole; 8] = [
     Hole {
         ty: "ColumnValue",
         lacks: &["Encode", "Decode", "Arguments", "FromColumn"],
@@ -25,7 +25,13 @@ const HOLES: [Hole; 7] = [
     Hole {
         ty: "Key",
         lacks: &["Encode", "Arguments", "FromColumn", "ToSql"],
-        why: "a service reads its secret from its settings, and `key_to_text` writes one on purpose",
+        why: "a service reads its secret from its settings, and `key.to_text()` writes one on purpose",
+    },
+    Hole {
+        ty: "LogLevel",
+        lacks: &["Arguments", "FromColumn", "ToSql"],
+        why: "every program has a log, and the modules of the traits are for native programs or \
+              large; `LogLevel.parse` reads the text of an option",
     },
     Hole {
         ty: "Query",

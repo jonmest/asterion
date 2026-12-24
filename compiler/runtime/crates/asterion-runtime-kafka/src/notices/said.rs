@@ -22,7 +22,7 @@ const MOST: usize = 30;
 /// How many notices wait for a program that takes them. The oldest ones go for new ones.
 const WAITING: usize = 1000;
 
-/// How much a notice matters, in the order of the variants of `Level` of `std/log`.
+/// How much a notice matters, in the order of the variants of `LogLevel` of `std/observe/log`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Level {
     Debug,

@@ -1660,7 +1660,7 @@ fn to_json(attribute: Attribute) -> Value {
 }
 
 /// The bytes that text in base64 stands for.
-fn bytes_of(text: String) -> Array[u8] {
+fn bytes_of(text: local String) -> Array[u8] {
   base64.decode(text).unwrap_or([])
 }
 
