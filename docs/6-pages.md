@@ -809,7 +809,8 @@ pub type Calls[T, X, R] = fn(
 /// Calls the service of an API and waits for the answer: `ask(Notes.exchange) { Notes.add(input)? }?`
 /// gives the note. Without the last `?`, it gives a `Result` that says why there is none, and with it
 /// the button or the form says so. What the call needs is read before it, as in
-/// `let written = title.get()`. `Http` calls other services.
+/// `let written = title.get()`. An answer has 30 seconds to come. `Http` calls other services, and a
+/// `Client` of it waits longer, as for a large file.
 fn ask[T, X, R](
   api: Calls[T, X, R],
   call: kept fn() -> T does (Fail[X], R),
