@@ -242,6 +242,22 @@ test "the trace of the caller goes on through a service to the next one, and int
   assert(entries[0].fields == [Field.new("trace_id", trace_id)])
 }
 
+test "a call around which nothing says the request has a trace of its own" {
+  let (((_, _), spans), _) = log.collected {
+    trace.collected {
+      against(fn(_) Ok(200)) {
+        with observed.calls_traced
+        with observed.traced(http.request(Get, "/"))
+        let answer = http.get("http://stock.test/")
+        http.response(if answer.is_ok() { 200 } else { 503 }, "")
+      }
+    }
+  }
+
+  let [call, answer] = spans else { return panic("two spans") }
+  assert(call.parent == None && call.context.trace != answer.context.trace)
+}
+
 test "a call without a good answer has failed, and so has an answer from status 500 on" {
   for (given, problem) in [
     (Ok(200), None),
