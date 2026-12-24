@@ -249,7 +249,7 @@ async fn reach(host: &str, port: u16) -> Result<TcpStream, HttpProblem> {
         if has_more {
             match addresses.next() {
                 Some(address) => {
-                    drop(trying.spawn_on(TcpStream::connect(address), reactor::tokio().handle()))
+                    drop(trying.spawn_on(TcpStream::connect(address), reactor::tokio().handle()));
                 }
                 None => has_more = false,
             }

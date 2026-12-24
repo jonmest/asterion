@@ -23,11 +23,11 @@ use super::target::{Scheme, Target};
 use super::tls::Identity;
 
 /// How long a connection is kept without a request. Most servers wait for 60 seconds or more.
-const IDLE_TIME: Duration = Duration::from_secs(50);
+pub(super) const IDLE_TIME: Duration = Duration::from_secs(50);
 
 /// How long a connection was idle at most for a request that must not be sent twice. If the server closes it in the
 /// same moment, nobody knows whether it took the request. Some servers close one after 5 seconds.
-const FRESH: Duration = Duration::from_secs(4);
+pub(super) const FRESH: Duration = Duration::from_secs(4);
 
 /// How long a request waits for a connection that comes back.
 const COMING_BACK: Duration = Duration::from_millis(20);
@@ -112,11 +112,11 @@ impl Coming {
 }
 
 /// `take`, which first waits for a moment for a connection that comes back, if one does.
-pub(super) async fn take_soon(origin: &Origin, may_repeat: bool) -> Option<Connection> {
+pub(super) async fn take_soon(origin: &Origin, oldest: Duration) -> Option<Connection> {
     let found = async {
         loop {
             let came = CAME.notified();
-            let taken = take(origin, may_repeat);
+            let taken = take(origin, oldest);
             let is_coming = || {
                 let coming = COMING.lock().unwrap_or_else(PoisonError::into_inner);
                 coming.contains_key(origin)
@@ -133,10 +133,9 @@ pub(super) async fn take_soon(origin: &Origin, may_repeat: bool) -> Option<Conne
 /// Whether the task that closes old idle connections runs.
 static SWEEPING: AtomicBool = AtomicBool::new(false);
 
-/// A kept connection to `origin` that is still open, if there is one. A connection of HTTP/2 stays
+/// A kept connection to `origin` that is still open and was idle for at most `oldest`, if there is one. A connection of HTTP/2 stays
 /// kept for other requests.
-fn take(origin: &Origin, may_repeat: bool) -> Option<Connection> {
-    let oldest = if may_repeat { IDLE_TIME } else { FRESH };
+fn take(origin: &Origin, oldest: Duration) -> Option<Connection> {
     let mut kept = KEPT.lock().unwrap_or_else(PoisonError::into_inner);
     let idle = kept.get_mut(origin)?;
     let mut found = None;

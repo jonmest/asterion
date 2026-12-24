@@ -193,7 +193,7 @@ pub fn begin(arrival: u64, status: u64, headers: u64) -> Pair {
     if finishing::is_endless(status, &headers) {
         finishing::begins(objects::field(arrival, 0), &waiting.gone);
     }
-    let (body, writer) = writers::for_server(&waiting.peer.from, Arc::clone(&waiting.gone));
+    let (body, writer) = writers::for_server(&waiting.peer.from, &waiting.gone);
     let Some(made) = response(status, &headers, body) else {
         writers::forget(writer);
         return unsent(arrival, waiting);

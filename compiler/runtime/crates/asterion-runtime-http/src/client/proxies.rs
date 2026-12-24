@@ -3,6 +3,7 @@
 //! of what goes through.
 
 use std::env;
+use std::net::IpAddr;
 use std::sync::{Arc, OnceLock};
 
 use hyper::header::HeaderValue;
@@ -111,7 +112,7 @@ impl Environment {
             || host.ends_with(".localhost")
             || host
                 .parse()
-                .is_ok_and(|address: std::net::IpAddr| address.is_loopback());
+                .is_ok_and(|address: IpAddr| address.is_loopback());
         is_here || self.without.iter().any(|entry| fits(entry, host, port))
     }
 }
@@ -147,7 +148,9 @@ pub(super) async fn tunnel(
     let place = place.text(0);
     let mut asked = format!("CONNECT {place} HTTP/1.1\r\nhost: {place}\r\n");
     if let Some(login) = &proxy.login {
-        asked.push_str(&format!("proxy-authorization: {login}\r\n"));
+        asked.push_str("proxy-authorization: ");
+        asked.push_str(login);
+        asked.push_str("\r\n");
     }
     asked.push_str("\r\n");
     let lost = |_| HttpProblem::NotConnected("the proxy closed the connection".to_owned());

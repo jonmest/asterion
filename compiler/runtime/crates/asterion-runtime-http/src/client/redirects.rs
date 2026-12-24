@@ -223,7 +223,7 @@ pub(super) fn next(
     next.proxy = proxies::of(&next, asked.proxy.as_deref())?;
     next.identity.clone_from(&asked.target.identity);
     if Origin::of(&next) != Origin::of(&asked.target) {
-        next.identity = asked.elsewhere.clone();
+        next.identity.clone_from(&asked.elsewhere);
         asked
             .headers
             .retain(|header| is_one_of(header, &FOR_EVERYBODY));

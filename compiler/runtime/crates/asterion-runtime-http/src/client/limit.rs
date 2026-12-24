@@ -18,17 +18,16 @@ pub(crate) enum Limit {
 }
 
 impl Limit {
-    /// The limit of a request that begins now.
-    pub(crate) fn new(within: Option<Duration>, is_whole: bool) -> Limit {
-        match within {
-            None => Limit::None,
-            Some(within) if is_whole => Limit::Whole(within, Instant::now()),
-            Some(within) => Limit::Each(within),
+    /// How long it is, or `None` for one that has no end.
+    pub(crate) fn length(self) -> Option<Duration> {
+        match self {
+            Limit::None => None,
+            Limit::Whole(within, _) | Limit::Each(within) => Some(within),
         }
     }
 
     /// The same limit, for a request whose body was sent now.
-    pub(crate) fn from_now(self) -> Limit {
+    pub(crate) fn begun_now(self) -> Limit {
         match self {
             Limit::Whole(within, _) => Limit::Whole(within, Instant::now()),
             Limit::None | Limit::Each(_) => self,

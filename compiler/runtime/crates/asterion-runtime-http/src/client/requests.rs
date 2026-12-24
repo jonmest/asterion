@@ -74,7 +74,12 @@ async fn exchange(mut asked: Asked, about: About) -> Result<Response<Incoming>, 
 async fn send_once(asked: &mut Asked) -> Result<Response<Incoming>, HttpProblem> {
     let origin = Origin::of(&asked.target);
     let mut request = asked.request()?;
-    if let Some(mut kept) = pool::take_soon(&origin, asked.can_repeat()).await {
+    let oldest = if asked.can_repeat() {
+        pool::IDLE_TIME
+    } else {
+        pool::FRESH
+    };
+    if let Some(mut kept) = pool::take_soon(&origin, oldest).await {
         asked.is_sent.store(true, Ordering::SeqCst);
         match kept.send(request).await {
             Ok(response) => return Ok(carried(origin, kept, response)),
@@ -180,6 +185,7 @@ fn fails(problem: &HttpProblem, about: &About) -> Pair {
 #[must_use]
 pub fn ask(call: u64) -> Pair {
     let mut call = shapes::call(call);
+    let limit = call.limit;
     let mut about = About::call(&call);
     let prepared = prepared(&call).and_then(|target| Ok((target, elsewhere(&call)?)));
     let (target, elsewhere) = match prepared {
@@ -200,10 +206,9 @@ pub fn ask(call: u64) -> Pair {
         proxy: call.proxy,
         is_sent: Arc::clone(&is_sent),
     };
-    let limit = Limit::new(call.within, call.is_whole);
     let of_exchange = about.clone();
     let waited = reactor::wait(Work::Answer, async move {
-        limit.of(exchange(asked, of_exchange)).await
+        limit.of(Box::pin(exchange(asked, of_exchange))).await
     });
     results::answer(waited, |answered| match answered {
         Ok(response) => stream_of(response, about, limit),
@@ -219,6 +224,7 @@ pub fn ask(call: u64) -> Pair {
 #[must_use]
 pub fn begin(call: u64) -> Pair {
     let call = shapes::call(call);
+    let limit = call.limit;
     let about = About::call(&call);
     let mut named = call.headers.iter();
     let goes_on = named.any(|header| header.name.eq_ignore_ascii_case(UPGRADE.as_str()));
@@ -270,10 +276,10 @@ pub fn begin(call: u64) -> Pair {
         failure,
         reply: Some(reply),
         abort: sending.abort_handle(),
-        limit: Limit::new(call.within, call.is_whole),
+        limit,
         goes_on,
     };
-    let number = writers::keep_client(writer, client, call.within);
+    let number = writers::keep_client(writer, client, limit.length());
     results::answer(Waited::Done(()), |()| {
         results::ok_object(shapes::outgoing(number))
     })

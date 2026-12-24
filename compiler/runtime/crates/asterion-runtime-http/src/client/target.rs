@@ -2,6 +2,7 @@
 //! for (PRG-16). `std/net/urls` read the URL of the program before and wrote it in its one form. The addresses that
 //! answers point to come here as they are, and one that two programs could read in two ways is refused.
 
+use std::fmt::Write as _;
 use std::net::{Ipv4Addr, Ipv6Addr};
 use std::sync::Arc;
 
@@ -162,7 +163,7 @@ fn encoded(text: &str) -> String {
         if byte > b' ' && byte < 0x7f && !b"\"<>`{}".contains(&byte) {
             out.push(char::from(byte));
         } else {
-            out.push_str(&format!("%{byte:02X}"));
+            write!(out, "%{byte:02X}").ok();
         }
     }
     out
@@ -194,39 +195,32 @@ mod tests {
     use super::{Scheme, target};
 
     /// The scheme, the host, the port, the header `host`, and the path for a URL.
-    fn read(url: &str) -> Option<(Scheme, String, u16, String, String)> {
+    fn read(url: &str) -> Option<String> {
         let found = target(url).ok()?;
-        let host = (found.scheme, found.host, found.port);
-        Some((host.0, host.1, host.2, found.authority, found.path))
-    }
-
-    fn right(
-        host: &str,
-        port: u16,
-        authority: &str,
-        path: &str,
-    ) -> Option<(String, u16, String, String)> {
-        Some((host.to_owned(), port, authority.to_owned(), path.to_owned()))
+        let scheme = match found.scheme {
+            Scheme::Plain => "plain",
+            Scheme::Tls => "tls",
+        };
+        let place = format!("{scheme} {} {}", found.host, found.port);
+        Some(format!("{place} {} {}", found.authority, found.path))
     }
 
     // [PRG-16]
     #[test]
     fn urls_give_their_target() {
-        let without_scheme =
-            |url: &str| read(url).map(|found| (found.1, found.2, found.3, found.4));
+        let right = |text: &str| Some(text.to_owned());
         assert_eq!(
-            without_scheme("http://[::1]:8080/a?b=1"),
-            right("::1", 8080, "[::1]:8080", "/a?b=1")
+            read("http://[::1]:8080/a?b=1"),
+            right("plain ::1 8080 [::1]:8080 /a?b=1")
         );
         assert_eq!(
-            without_scheme("https://Example.COM:443"),
-            right("example.com", 443, "example.com", "/")
+            read("https://Example.COM:443"),
+            right("tls example.com 443 example.com /")
         );
         assert_eq!(
-            without_scheme("http://127.0.0.1:80/../x/%2e/\u{e9}?q=\u{e9}#x"),
-            right("127.0.0.1", 80, "127.0.0.1", "/x/%C3%A9?q=%C3%A9")
+            read("http://127.0.0.1:80/../x/%2e/\u{e9}?q=\u{e9}#x"),
+            right("plain 127.0.0.1 80 127.0.0.1 /x/%C3%A9?q=%C3%A9")
         );
-        assert_eq!(read("https://a").map(|found| found.0), Some(Scheme::Tls));
     }
 
     // [PRG-181]

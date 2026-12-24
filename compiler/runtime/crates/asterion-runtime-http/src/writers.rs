@@ -91,8 +91,8 @@ fn keep(writer: Writer) -> u64 {
 }
 
 /// A body in parts that a server answers the client at `from` with, and the number of its writer.
-pub(super) fn for_server(from: &str, gone: Arc<Gone>) -> (Outgoing, u64) {
-    let (body, writer) = writer(About::server(from), Some(&gone));
+pub(super) fn for_server(from: &str, gone: &Arc<Gone>) -> (Outgoing, u64) {
+    let (body, writer) = writer(About::server(from), Some(gone));
     (body, keep(writer))
 }
 
@@ -266,7 +266,7 @@ pub fn reply(writer: u64) -> Pair {
         Ok(taken) => taken,
         Err(misused) => return failure::raised(misused.message()),
     };
-    let limit = limit.from_now();
+    let limit = limit.begun_now();
     let waited = reactor::wait(Work::Answer, limit.of(async { Ok(answer.await) }));
     results::answer(waited, |answered| match answered {
         Err(problem) => problem.failure(&about),
@@ -318,7 +318,7 @@ mod tests {
 
     #[test]
     fn a_writer_that_is_forgotten_is_gone() {
-        let (_, number) = for_server("a:1", Gone::new());
+        let (_, number) = for_server("a:1", &Gone::new());
         forget(number);
         assert!(
             super::OPEN

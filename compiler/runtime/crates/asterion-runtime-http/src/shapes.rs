@@ -2,7 +2,7 @@
 //! answers, and what an operation holds open.
 
 use std::sync::OnceLock;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use asterion_abi::{Kind, SHAPE, Shape};
 use asterion_runtime_io::handles::{self, Handle};
@@ -11,6 +11,7 @@ use asterion_runtime_values::bytes;
 use asterion_runtime_values::{arrays, text, values};
 use hyper::header::{HeaderMap, HeaderName, HeaderValue};
 
+use crate::client::Limit;
 use crate::server::arrived::Peer;
 
 /// The names of the variants of `Method`, in the order of its declaration.
@@ -32,10 +33,8 @@ pub(super) struct Call {
     pub(super) url: String,
     pub(super) headers: Vec<Header>,
     pub(super) body: Vec<u8>,
-    /// How long the answer may take.
-    pub(super) within: Option<Duration>,
-    /// Whether that is until its end, and not until its start and between two parts.
-    pub(super) is_whole: bool,
+    /// How long the answer may take, from now on.
+    pub(super) limit: Limit,
     pub(super) follows_redirects: bool,
     /// The certificate that the client presents, and the roots that it trusts.
     pub(super) trust: Trust,
@@ -359,14 +358,20 @@ const ARRIVAL: u32 = 5;
 
 /// An `HttpCall` as Rust values.
 pub(super) fn call(call: u64) -> Call {
-    let within = objects::field(call, 4);
+    let within = Duration::from_millis(objects::field(call, 4));
+    let limit = if within.is_zero() {
+        Limit::None
+    } else if objects::field(call, 5) != 0 {
+        Limit::Whole(within, Instant::now())
+    } else {
+        Limit::Each(within)
+    };
     Call {
         method: method(objects::field(call, 0)),
         url: text::string(objects::field(call, 1)),
         headers: header_list(objects::field(call, 2)),
         body: bytes::to_vec(objects::field(call, 3)),
-        within: (within != 0).then(|| Duration::from_millis(within)),
-        is_whole: objects::field(call, 5) != 0,
+        limit,
         follows_redirects: objects::field(call, 6) != 0,
         trust: Trust {
             keys: some(objects::field(call, 7)).map(tls_keys),
