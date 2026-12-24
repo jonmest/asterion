@@ -54,7 +54,7 @@ We tried `std/redis` against Redis 8.12, 7.2, and 6.2 and Valkey 9.2, with a net
 
 ## What it costs
 - About 3,800 lines of Asterion without comments, instead of 2,100. The server in memory has 1,400 of them, and streams and the pool most of the others.
-- A program that imports `std/database/redis` also reads `std/log`, `std/metrics`, `std/trace`, and `std/session`, for `logged`, `measured`, `traced`, and `session_store`. `asterion check` of a program that uses only Redis takes 1.1 seconds instead of 0.75, half of it for them. A service has most of them anyway: `examples/orders_database` takes 1.7 seconds instead of 1.6.
+- A program that imports `std/database/redis` also reads `std/log`, `std/metrics`, `std/trace`, and `std/session`, for `logged`, `measured`, `traced`, and `session_store`. `asterion check` of a program that uses only Redis takes 1.3 seconds instead of 0.95, half of it for them. A service has most of them anyway: `examples/orders_database` takes 1.7 seconds instead of 1.6.
 - One `get` takes as long as before.
 
 ## Reconsider if
