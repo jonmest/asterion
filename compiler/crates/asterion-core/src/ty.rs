@@ -335,6 +335,16 @@ pub struct Declared {
     pub choices: Vec<Choice>,
 }
 
+impl Declared {
+    /// Adds what comes after it in the program.
+    pub(crate) fn extend(&mut self, more: Self) {
+        self.functions.extend(more.functions);
+        self.types.extend(more.types);
+        self.effects.extend(more.effects);
+        self.choices.extend(more.choices);
+    }
+}
+
 /// The types that an implementation chooses (TYP-34).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Choice {

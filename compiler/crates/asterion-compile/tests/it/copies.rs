@@ -1,6 +1,6 @@
 //! Warnings about changes of arrays that copy the whole array in a loop or a clause.
 
-use asterion_core::Reason;
+use asterion_core::{InPlace, Reason};
 use asterion_diag::Location;
 use insta::assert_snapshot;
 
@@ -134,20 +134,27 @@ fn the_library_copies_no_array_in_a_loop() {
     // One function that copies shows that the others would be found.
     let copying = "pub fn g(n: i32) -> Array[i32] {\n  let mut out: Array[i32] = []\n  \
                    for i in 0..n { out = out.push(i).set(0, i) }\n  out\n}\n";
-    let compilation = program::compile(copying);
-    let library = compilation.program.unwrap().arrays_changed_in_place();
-    let copies = library.refusals.iter().filter(|refusal| {
+    let own = program::compile(copying).program.unwrap();
+    assert_eq!(copies(&own.arrays_changed_in_place()), ["g: out, Chained"]);
+    let library = program::library().program;
+    assert_eq!(
+        copies(&library.arrays_changed_in_place()),
+        Vec::<String>::new()
+    );
+}
+
+/// The arrays that loops copy, with the functions around them and the reasons.
+fn copies(looked_at: &InPlace) -> Vec<String> {
+    let copies = looked_at.refusals.iter().filter(|refusal| {
         let grows = refusal.around.is_some_and(|around| around.grows);
         grows && refusal.reason != Reason::Other
     });
-    let copies: Vec<String> = copies
-        .map(|refusal| {
-            let mut functions = library.program.functions.iter();
-            let function = functions.find(|function| function.id == refusal.function);
-            let function = function.unwrap();
-            let array = &function.body.variables[refusal.variable].name;
-            format!("{}: {array}, {:?}", function.name, refusal.reason)
-        })
-        .collect();
-    assert_eq!(copies, ["g: out, Chained"]);
+    let copies = copies.map(|refusal| {
+        let mut functions = looked_at.program.functions.iter();
+        let function = functions.find(|function| function.id == refusal.function);
+        let function = function.unwrap();
+        let array = &function.body.variables[refusal.variable].name;
+        format!("{}: {array}, {:?}", function.name, refusal.reason)
+    });
+    copies.collect()
 }

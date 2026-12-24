@@ -1,7 +1,7 @@
 //! Turns the checked declarations into Core.
 
 use asterion_check::{ClauseTypes, Context, Need};
-use asterion_core::{Foreign, Function, Point, Program, Test};
+use asterion_core::{Foreign, Function, InPlace, Point, Program, Start, Test};
 use asterion_diag::{Diagnostics, Location, ice};
 use asterion_resolve as resolve;
 use asterion_resolve::{Generic, ItemKind, PackageId, Signature, SignatureKind};
@@ -9,14 +9,70 @@ use asterion_span::{Anchor, ItemId, NodeId, UnorderedMap};
 
 use crate::code::lowering;
 use crate::code::lowering::{Code, Lowered, Places};
+use crate::code::scans::known;
 use crate::code::types::Translation;
 use crate::code::{traits, types};
 use crate::project::checking::{FindChecked, Known};
 use crate::project::declared;
+use crate::project::program::Whole;
+use crate::project::reuse::Reuse;
 use crate::project::{Project, Resolved};
 use crate::start;
+use crate::warnings::copies;
+
+/// The steps that look at all of the Core of a program.
+pub(crate) fn with_steps_for_all(program: Program) -> InPlace {
+    program
+        .with_functions_for_types()
+        .with_loops_over_leaves()
+        .with_ordered_values()
+        .arrays_changed_in_place()
+}
 
 impl Project<'_> {
+    /// Turns the program into Core, with what it reaches of the standard library, and runs the steps
+    /// that look at all of it.
+    pub(super) fn lower_all(
+        &self,
+        whole: &Whole<'_>,
+        main: Option<Start>,
+        context: &Context<'_>,
+        found: &mut Vec<Diagnostics>,
+    ) -> Program {
+        let mut again = Program::default();
+        let library = match whole.reuse {
+            Reuse::Checked => {
+                found.extend(whole.library.found.lower.iter().cloned());
+                &whole.library.program
+            }
+            Reuse::Again => {
+                let own = whole.declarations.len().saturating_sub(whole.own.len());
+                let library = whole.declarations.get(..own).unwrap_or_default();
+                let lowered = self.lower(whole.known, library, whole.checked, &mut again);
+                found.extend(lowered.found);
+                &again
+            }
+        };
+        let mut own = Program::default();
+        let lowered = self.lower(whole.known, whole.own, whole.checked, &mut own);
+        found.extend(lowered.found);
+        own.main = main;
+        let implementations = library.implementations.iter().chain(&own.implementations);
+        let known = known::find(implementations, context);
+        // The steps below take longer than all others together if they look at the whole library.
+        let mut program = own.after(library);
+        program.known = known;
+        let changed = with_steps_for_all(program);
+        let is_test_file = |file| whole.known.program.modules.is_test_file(file);
+        found.push(copies::warnings(
+            self,
+            &changed,
+            &lowered.places,
+            &is_test_file,
+        ));
+        changed.program
+    }
+
     /// Turns declarations into Core, and adds them to `program`. Returns the problems with them.
     pub(crate) fn lower<'program>(
         &self,
