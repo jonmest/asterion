@@ -153,7 +153,9 @@ pub fn html(fragments: Array[String], values: Array[HtmlPart]) -> Html {
     if let Some(value) = values.get(index) {
       let text = placed(at, value)
       written = written.push(text)
-      if at.place != Content { at = { at with so_far: "${at.so_far}${text}" } }
+      if at.place != Content {
+        at = { at with so_far: "${at.so_far}${text}" }
+      }
     }
   }
 
@@ -324,8 +326,8 @@ fn ends_element(bytes: Array[u8], index: usize, tag: String) -> Bool {
 /// Whether `text` comes in `bytes` from `index` on.
 fn follows(bytes: Array[u8], index: usize, text: String) -> Bool {
   let wanted = text.to_bytes()
-  index + wanted.len() <= bytes.len() &&
-    (0..wanted.len()).all(fn(at) bytes[index + at] == wanted[at])
+  index + wanted.len() <= bytes.len()
+    && (0..wanted.len()).all(fn(at) bytes[index + at] == wanted[at])
 }
 
 fn is_letter(byte: u8) -> Bool {

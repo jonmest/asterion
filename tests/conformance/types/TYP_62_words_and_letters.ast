@@ -16,6 +16,7 @@ test "capital and small letters of a character" {
   assert('a'.to_upper() == 'A' && 'é'.to_upper() == 'É' && 'я'.to_upper() == 'Я')
   assert('A'.to_lower() == 'a' && 'É'.to_lower() == 'é' && 'Ω'.to_lower() == 'ω')
   assert('1'.to_upper() == '1' && '日'.to_lower() == '日' && 'A'.to_upper() == 'A')
+
   // They would become two characters.
   assert('ß'.to_upper() == 'ß' && 'ß'.to_lower() == 'ß')
   assert('\u{130}'.to_lower() == '\u{130}')
