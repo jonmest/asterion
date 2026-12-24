@@ -21,7 +21,6 @@ use super::kept::{self, Keeping};
 use super::outside::Slot;
 use super::scheduler::{self, Place};
 use super::scopes::{Cancel, Code, Outcome, Reason, Scope, State};
-use super::turns::Held;
 use super::waking::WAITED_ON_CANCELLED;
 use super::{Clock, Id, World, answer, cancelled, with};
 
@@ -48,6 +47,8 @@ pub(super) struct Cell {
     stopped: AtomicBool,
     /// The nearest task above it that kept something for the tasks below it when it was made.
     pub(super) kept_by: Option<Arc<Cell>>,
+    /// The turn that its code took last, or 0 (EFF-33). Only the task itself uses it.
+    pub(super) turns: AtomicU64,
     hot: Mutex<Hot>,
 }
 
@@ -144,8 +145,6 @@ pub(super) struct Hot {
     pub(super) outside: Option<Arc<Slot>>,
     /// What the runtime library keeps with it (`kept`).
     pub(super) kept: Keeping,
-    /// The turns of the clauses that its code is in, the innermost last (EFF-33).
-    pub(super) turns: Vec<Held>,
 }
 
 /// Whether a task panics when it goes on. One word less than the message, which keeps a task in the
@@ -201,6 +200,7 @@ impl Cell {
             asked: AtomicBool::new(false),
             stopped: AtomicBool::new(false),
             kept_by: kept::kept_by_new(),
+            turns: AtomicU64::new(0),
             hot: Mutex::new(Hot {
                 state: State::Ready,
                 answer: answer(0),
@@ -219,7 +219,6 @@ impl Cell {
                 held: new.held,
                 outside: None,
                 kept: Keeping::default(),
-                turns: Vec::new(),
             }),
         })
     }
