@@ -1,0 +1,110 @@
+/// Why something with a provider did not work.
+
+import std/async with CanRetry
+import std/crypto/jwt with TokenError
+import std/net/http with HttpError
+import std/time with Duration
+
+/// Why something with a provider did not work. No text of it has a secret or a token.
+pub(pkg) type OAuthError =
+  /// The person said no, or went back.
+  | Cancelled
+
+  /// The browser came back without having started here, or too late, or twice.
+  | NotStarted
+
+  /// Another provider answered than the one that was asked: this one was expected, and that one came.
+  | WrongIssuer(String, String)
+
+  /// The provider refused, with a code such as `invalid_grant` and its words.
+  | Refused(String, String)
+
+  /// The ID token does not hold.
+  | BadToken(TokenError)
+
+  /// The ID token belongs to another attempt, or the answers of the provider are about two people.
+  | WrongPerson
+
+  /// The person signed in at the provider longer ago than `max_age` allows.
+  | TooLongAgo
+
+  /// The provider was not reached, or answered with something that is no answer.
+  | NoAnswer(HttpError)
+
+  /// The provider answered, but this is missing or wrong.
+  | Unreadable(String)
+
+  /// The provider has no address for this.
+  | NotOffered(String)
+
+  /// This address does not start with `https://`, so others could read what goes there, or it has a password in it.
+  | NotSecure(String)
+
+  /// The person did not say yes in time.
+  | TooLate
+  deriving (Eq, Debug)
+
+/// As for the request to the provider. A code is good for one answer only, so a sign-in whose answer was lost begins
+/// anew.
+impl CanRetry for OAuthError {
+  fn can_retry(self) -> Bool {
+    match self {
+      NoAnswer(error) => error.can_retry()
+      _ => false
+    }
+  }
+
+  /// Also a provider that is busy, and the name or the secret of this program that it does not take, which Keycloak
+  /// calls `unauthorized_client`: somebody has to change it here, and the person at the browser cannot.
+  fn is_temporary(self) -> Bool {
+    match self {
+      NoAnswer(error) => error.is_temporary()
+      Refused(code, _) => [
+        "server_error",
+        "temporarily_unavailable",
+        "invalid_client",
+        "unauthorized_client",
+      ]
+      .contains(code)
+      _ => false
+    }
+  }
+
+  fn retry_after(self) -> Option[Duration] {
+    match self {
+      NoAnswer(error) => error.retry_after()
+      _ => None
+    }
+  }
+}
+
+impl Display for OAuthError {
+  fn display(self) -> String {
+    match self {
+      Cancelled => "the person did not agree"
+      NotStarted => "this browser started no sign-in here, or it is over already"
+      WrongIssuer(expected, found) => "the answer is from `${found}`, and not from `${expected}`"
+      Refused(code, "") => "the provider refused: ${code}"
+      Refused(code, words) => "the provider refused: ${code} (${words})"
+      BadToken(error) => "the ID token does not hold: ${error}"
+      WrongPerson => "the ID token is for somebody else or for another sign-in"
+      TooLongAgo => "the person signed in at the provider too long ago"
+      NoAnswer(error) => "the provider gave no answer: ${error}"
+      Unreadable(what) => "the provider did not answer as the rules say: ${what}"
+      NotOffered(what) => "the provider has no address for ${what}"
+      NotSecure(address) =>
+        "`${address}` has to start with `https://` and to have no password in it"
+      TooLate => "nobody agreed in time"
+    }
+  }
+}
+
+/// A text from outside that a person or a log can be shown.
+pub(pkg) fn shown(text: String) -> String {
+  let characters = text.chars().take(200)
+  String.from_chars(characters.map(fn(one) if one.code() < 32 || one.code() == 127 {
+    ' '
+  } else {
+    one
+  }))
+}

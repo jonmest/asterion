@@ -43,5 +43,3 @@ pub import std/database/redis/driver with Answers, TopicEvent, Redis, Subscripti
 
 /// Seeing what happens.
 pub import std/database/redis/observed with logged, measured, traced
-
-pub import std/database/redis/sessions with session_store

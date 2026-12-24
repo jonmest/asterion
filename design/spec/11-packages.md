@@ -54,8 +54,6 @@
     | `std/net/tcp` | `native` |
     | `std/objects` | `native` |
     | `std/observe/inspect` | `native` |
-    | `std/oauth` | `native` |
-    | `std/session` | `native` |
     | `std/system/args` | `native` |
     | `std/system/env` | `native` |
     | `std/system/files` | `native` |
@@ -66,6 +64,8 @@
     | `std/system/zip` | `native` |
     | `std/web/page/browser` | `browser` |
     | `std/web/page/server` | `native` |
+    | `std/web/oauth` | `native` |
+    | `std/web/sessions` | `native` |
     | Functions in `extern "js"` blocks (`[FFI-01]`) | `browser` |
 
     What `deriving (Remote)` writes for a service may use `HttpStream` in a package for both, because a page does not call it.

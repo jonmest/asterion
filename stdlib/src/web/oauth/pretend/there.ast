@@ -1,0 +1,117 @@
+/// The type `Pretend` of `std/web/oauth/pretend`, and its people and its key.
+
+import std/crypto with digest
+import std/crypto/jwt with Claims, TokenKey
+import std/crypto/keys with PrivateKey
+import std/encoding with Value
+import std/system/random with Random
+import std/time with Clock, Duration, duration
+import std/web/oauth with App
+import std/web/oauth/provider with Addresses, Source
+import std/web/oauth/sign_in with Person
+
+/// A provider that knows one app and some people.
+pub(pkg) opaque type Pretend = Known deriving (Debug)
+
+/// What it knows, for the other parts.
+pub(pkg) type Known = {
+  app: App,
+  backs: Array[String],
+  people: Array[Person],
+  lives: Duration,
+} deriving (Debug)
+
+/// The provider of `app`, which sends browsers back to the addresses `backs` and nowhere else. Its tokens are good for
+/// `lives`.
+pub fn new(
+  app: App,
+  backs: Array[String],
+  people: Array[Person],
+  lives: Duration = duration"10m",
+) -> Pretend {
+  Pretend(Known { app, backs, people, lives })
+}
+
+pub(pkg) fn content(there: Pretend) -> Known {
+  let Pretend(known) = there
+  known
+}
+
+/// Somebody with an account, whose address for e-mail was checked. At GitHub, `subject` is a number.
+pub(pkg) fn person(subject: String, name: String, email: String) -> Person {
+  Person {
+    issuer: "",
+    subject,
+    name: Some(name),
+    email: Some(email),
+    has_checked_email: true,
+    picture: None,
+    more: [],
+  }
+}
+
+pub(pkg) fn issuer_of(there: Known) -> String {
+  there.app.content().provider.content().issuer
+}
+
+/// A token of `there` for an API, as `bearer.required` takes it: for `subject`, for the API with the name `audience`, and
+/// good for `scopes`.
+pub(pkg) fn token_for(
+  there: Pretend,
+  subject: String,
+  audience: String,
+  scopes: Array[String],
+) -> String does Clock, Random {
+  access_token(there.content(), subject, audience, scopes)
+}
+
+pub(pkg) fn access_token(
+  there: Known,
+  subject: String,
+  audience: String,
+  scopes: Array[String],
+) -> String does Clock, Random {
+  let claims = { Claims.new(subject, audience, there.lives) with
+    more: [
+      ("client_id", Value.Text(there.app.content().id)),
+      ("scope", Value.Text(scopes.join(" "))),
+    ],
+  }
+  jwt.sign(claims, key_of(there), kind: "at+jwt")
+}
+
+/// The key of `there`, for tokens that a test makes itself.
+pub fn signing_key(there: Pretend) -> TokenKey {
+  key_of(there.content())
+}
+
+pub(pkg) fn key_of(there: Known) -> TokenKey {
+  let bytes = digest(Sha256, "the key of a provider for tests".to_bytes())
+  let key = PrivateKey.from_bytes(P256, bytes).expect("these bytes are a key")
+  TokenKey.signing(key, issuer_of(there), id: Some("pretend"))
+}
+
+/// Where it is asked for what.
+pub(pkg) fn addresses_of(there: Known) -> Addresses {
+  let issuer = issuer_of(there)
+  let at = fn(name: String) Some("${issuer.strip_suffix("/").unwrap_or(issuer)}/pretend/${name}")
+
+  match there.app.content().provider.content().addresses {
+    Source.Known(addresses) => addresses
+
+    Told | ToldWithIssuer => Addresses {
+      issuer,
+      start: at("start"),
+      tokens: at("tokens"),
+      keys: at("keys"),
+      user: at("user"),
+      sign_out: at("sign_out"),
+      revoke: at("revoke"),
+      introspect: at("introspect"),
+      device: at("device"),
+      push: at("push"),
+      needs_push: false,
+      names_issuer: true,
+    }
+  }
+}

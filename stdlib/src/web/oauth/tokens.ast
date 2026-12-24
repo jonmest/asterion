@@ -1,0 +1,363 @@
+/// Tokens for requests to other services: in the name of this program, in that of a person who signed in, and for a
+/// program that has no browser.
+///
+/// ```ml
+/// import std/async with Async
+/// import std/net/http with Client, Http, HttpError
+/// import std/time with Clock
+/// import std/web/oauth with App, OAuth
+/// import std/web/oauth/tokens with TokenService
+///
+/// fn waiting(app: App) -> Array[String] does Http, OAuth, Clock, Async, Fail[HttpError] {
+///   let address = "https://parcels.example.com"
+///   with tokens.sent_to(TokenService.new(app, address, scopes: ["parcels:read"]))
+///   Client.new(address).get("/waiting")?.read_json()?
+/// }
+/// ```
+///
+/// A provider says which service a token is for if it is asked in its own way: `more: [("resource", address)]` by
+/// RFC 8707, and `more: [("audience", name)]` for Auth0 and Keycloak.
+
+import std/async with Async
+import std/core/secret with Secret
+import std/crypto with Key
+import std/encoding with Value
+import std/encoding/base64
+import std/encoding/json
+import std/net/http with Http, HttpCall, HttpError, HttpOpen
+import std/net/http/sending with failed, request_of, url_of, with_call_header, without_redirects
+import std/net/urls with Url
+import std/system/random with Random
+import std/time with Clock, Duration, Time, duration
+import std/web/oauth with App, OAuth, OAuthError
+import std/web/oauth/asking with Answer, Keep, is_secure, not_secure, offered
+import std/web/oauth/error with shown
+import std/web/oauth/provider with Addresses
+
+/// What a provider gives for an account. The tokens are secrets: `tokens.access.reveal()` is for the one header that
+/// needs it, and `seal` makes a text to keep.
+pub type Tokens = {
+  /// What requests to an API have in their header `authorization`. Only the API can read it.
+  access: Secret[String],
+  /// When `access` ends, if the provider says it.
+  ends: Option[Time],
+  /// What new tokens are asked for with, if the provider gave it.
+  refresh: Option[Secret[String]],
+  /// The ID token of OpenID Connect, which signing out at the provider needs.
+  id: Option[Secret[String]],
+  /// What the tokens are good for.
+  scopes: Array[String],
+} deriving (Eq, Debug)
+
+/// Tokens as `seal` writes them.
+type Plain = {
+  access: String,
+  ends: Option[Time],
+  refresh: Option[String],
+  id: Option[String],
+  scopes: Array[String],
+} deriving (Codec)
+
+let purpose: String = "std/web/oauth tokens"
+
+/// The tokens as a text for a session in a store or for a column of a table, which only `Tokens.open` with the same key
+/// reads.
+/// also: encrypt, serialize
+pub fn seal(tokens: Tokens, key: Key) -> String does Random {
+  let { access, ends, refresh, id, scopes } = tokens
+  let plain = Plain {
+    access: access.reveal(),
+    ends,
+    refresh: refresh.map(fn(secret) secret.reveal()),
+    id: id.map(fn(secret) secret.reveal()),
+    scopes,
+  }
+  base64.encode_url(key.derive(purpose).seal(json.encode(plain).to_bytes()))
+}
+
+/// The tokens in a text of `seal`, or `None` if another key sealed it or somebody changed it.
+/// also: decrypt, deserialize
+pub fn open(text: String, key: Key) -> Option[Tokens] {
+  let bytes = base64.decode(text).and_then(fn(sealed) key.derive(purpose).open(sealed))
+  let plain: Option[Plain] = bytes
+    .and_then(fn(bytes) String.from_bytes(bytes))
+    .and_then(fn(text) json.decode(text).ok())
+
+  plain.map(fn(plain) Tokens {
+    access: Secret.new(plain.access),
+    ends: plain.ends,
+    refresh: plain.refresh.map(fn(text) Secret.new(text)),
+    id: plain.id.map(fn(text) Secret.new(text)),
+    scopes: plain.scopes,
+  })
+}
+
+/// The tokens in an answer to a request for tokens. `scopes` are those that were asked for, which the answer names only
+/// if it gives others.
+pub(pkg) fn tokens_of(answer: Answer, scopes: Array[String]) -> Tokens does Fail[OAuthError] {
+  let text = fn(name: String) match Value.field(answer.json, name) {
+    Some(Text(text)) if !text.is_empty() => Some(text)
+    _ => None
+  }
+
+  let access = text("access_token").ok_or(Unreadable("it has no `access_token`"))?
+  if text("token_type").unwrap_or("bearer").to_lower() != "bearer" {
+    Fail.raise(Unreadable("its token is not of the type `Bearer`"))
+  }
+
+  let ends = match Value.field(answer.json, "expires_in") {
+    Some(Number(seconds)) if seconds.to_f64() >= 0.0 && seconds.to_f64() < 3155760000.0 => seconds
+      .to_f64()
+      .floor()
+      .try_to_i64()
+      .map(fn(whole) answer.at.plus(Duration.seconds(whole)))
+    _ => None
+  }
+
+  // GitHub puts commas between them.
+  let given = text("scope").map(fn(text) {
+    text.replace(",", " ").split(" ").filter(fn(one) !one.is_empty())
+  })
+
+  Tokens {
+    access: Secret.new(access),
+    ends,
+    refresh: text("refresh_token").map(fn(text) Secret.new(text)),
+    id: text("id_token").map(fn(text) Secret.new(text)),
+    scopes: given.unwrap_or(scopes),
+  }
+}
+
+/// The addresses of the provider of `app`, and that for tokens.
+fn address_of(app: App) -> (Addresses, String) does OAuth, Fail[OAuthError] {
+  let addresses = OAuth.addresses(app.content().provider)?
+  (addresses, offered(addresses.tokens, "tokens")?)
+}
+
+/// Another service that this program asks in its own name.
+/// also: ClientCredentials, ServiceAccount
+pub opaque type TokenService = {
+  app: App,
+  address: String,
+  scopes: Array[String],
+  more: Array[(String, String)],
+} deriving (Debug)
+
+/// The service at `address`, for which `app` gets tokens with `scopes`. Requests to this address and below it get one,
+/// and nobody else. `more` are names and values that the provider wants besides.
+pub fn new(
+  app: App,
+  address: String,
+  scopes: Array[String] = [],
+  more: Array[(String, String)] = [],
+) -> TokenService {
+  TokenService { app, address, scopes, more }
+}
+
+/// A token for a service in the name of this program (`client_credentials`). It is kept, and the next one comes a little
+/// before its end, while the old one still works. All tasks that need one share one request.
+pub fn token(service: TokenService) -> Tokens does OAuth, Fail[OAuthError] {
+  tokens_of(asked(service, UntilEnd)?, service.scopes)?
+}
+
+fn asked(service: TokenService, keep: Keep) -> Answer does OAuth, Fail[OAuthError] {
+  let { app, scopes, more, .. } = service
+  let scope = if scopes.is_empty() { [] } else { [("scope", scopes.join(" "))] }
+  let form = [("grant_type", "client_credentials")].concat(scope).concat(more)
+  OAuth.send(app, address_of(app)?.1, form, keep)?
+}
+
+/// Runs `body`, in which each request to the service has a token of `token`, unless it has the header `authorization`
+/// already. If the service does not take a token that was good for a while, the request is sent once more with a new one.
+/// A request that gets no token fails as if the service gave no answer.
+/// also: with_client_credentials, authorized
+pub fn sent_to[T, E](
+  service: TokenService,
+  body: fn() -> T does (Http, E),
+) -> T does Http, OAuth, Clock, E {
+  handle body() {
+    Http.ask(call) => resume(if needs_token(service, call) {
+      opened(service, call)
+    } else {
+      Http.ask(call)
+    })
+
+    // A body in parts cannot be sent again with a newer token.
+    Http.begin_call(call) => resume(if needs_token(service, call) {
+      begun(service, call)
+    } else {
+      Http.begin_call(call)
+    })
+
+    Http.upload(upload, bytes) => resume(Http.upload(upload, bytes))
+    Http.reply(upload) => resume(Http.reply(upload))
+    Http.drop_call(upload) => resume(Http.drop_call(upload))
+    Http.download(incoming, count) => resume(Http.download(incoming, count))
+    Http.drop_answer(incoming) => resume(Http.drop_answer(incoming))
+  }
+}
+
+fn begun(service: TokenService, call: HttpCall) -> HttpOpen does Http, OAuth, Fail[HttpError] {
+  Http.begin_call(signed(service, call, first_token(service, call)?)?)?
+}
+
+fn needs_token(service: TokenService, call: HttpCall) -> Bool {
+  is_below(service.address, call.url_of()) && request_of(call).header("authorization") == None
+}
+
+fn no_token(call: HttpCall, error: OAuthError) -> HttpError {
+  failed(request_of(call), Other("there is no token for it: ${error}"))
+}
+
+fn first_token(service: TokenService, call: HttpCall) -> Answer does OAuth, Fail[HttpError] {
+  if !is_secure(service.address) {
+    Fail.raise(no_token(call, not_secure(service.address)))
+  }
+  asked(service, UntilEnd).map_err(fn(error) no_token(call, error))?
+}
+
+/// The call with the token of `answer`. An answer that points elsewhere would take the token along.
+fn signed(service: TokenService, call: HttpCall, answer: Answer) -> HttpCall does Fail[HttpError] {
+  let tokens = tokens_of(answer, service.scopes).map_err(fn(error) no_token(call, error))?
+  call.without_redirects().with_call_header("authorization", "Bearer ${tokens.access.reveal()}")
+}
+
+/// Whether a request to `url` goes to `address` or below it. Both are compared as they are sent: `/api/../admin` is not
+/// below `/api`, and `https://a.example.org` only starts with the same letters as `https://a.example`.
+fn is_below(address: String, url: String) -> Bool {
+  // Such an address gets no token, which `first_token` says.
+  let Ok(top) = Url.parse(address) else { return url.starts_with(address) }
+  let Ok(url) = Url.parse(url) else { return false }
+
+  let start = top.path_text().strip_suffix("/").unwrap_or(top.path_text())
+  let rest = url.path_text().strip_prefix(start)
+  let is_inside = rest.map(fn(rest) rest.is_empty() || rest.starts_with("/")).unwrap_or(false)
+  is_inside && url.origin() == top.origin()
+}
+
+fn opened(
+  service: TokenService,
+  call: HttpCall,
+) -> HttpOpen does Http, OAuth, Clock, Fail[HttpError] {
+  let first = first_token(service, call)?
+  let incoming = Http.ask(signed(service, call, first)?)?
+  let is_old = Clock.elapsed() - first.asked_at > duration"10s"
+  if incoming.status() != 401 || !is_old { return incoming }
+  Http.drop_answer(incoming)
+  let second = asked(service, After(first.asked_at)).map_err(fn(error) no_token(call, error))?
+  Http.ask(signed(service, call, second)?)?
+}
+
+/// The tokens of a person, renewed if they end within half a minute. Tasks of this program that do this at the same time
+/// share one request and get the same tokens, also for providers that take each `refresh` only once. Keep what comes
+/// back in place of the old ones. `Refused("invalid_grant", _)` says that the person has to sign in again.
+///
+/// If a service has several machines, two of them can renew the same tokens, and some providers then end all tokens of
+/// the person, because one of the two could be a thief. A lock that they share is around this then, as
+/// `locks.run` of `std/database/redis/locks`, with reading the tokens inside of it.
+/// also: refresh
+pub fn renewed(tokens: Tokens, app: App) -> Tokens does OAuth, Clock, Fail[OAuthError] {
+  let soon = Clock.now().plus(duration"30s")
+  if tokens.ends.map(fn(end) end > soon).unwrap_or(true) {
+    return tokens
+  }
+
+  let refresh = tokens.refresh.ok_or(OAuthError.NotOffered("renewing these tokens"))?
+  let form = [("grant_type", "refresh_token"), ("refresh_token", refresh.reveal())]
+  let (_, address) = address_of(app)?
+  let new = tokens_of(OAuth.send(app, address, form, For(duration"1m"))?, tokens.scopes)?
+
+  { new with
+    refresh: new.refresh.or(tokens.refresh),
+    id: new.id.or(tokens.id),
+  }
+}
+
+/// Ends tokens before their time at the provider (RFC 7009), as when somebody takes a connection away.
+pub fn revoke(tokens: Tokens, app: App) -> Unit does OAuth, Fail[OAuthError] {
+  let (addresses, _) = address_of(app)?
+  let address = offered(addresses.revoke, "ending tokens")?
+  // The end of `refresh` is that of all tokens that came from it.
+  let (kind, token) = match tokens.refresh {
+    Some(refresh) => ("refresh_token", refresh)
+    None => ("access_token", tokens.access)
+  }
+  let form = [("token", token.reveal()), ("token_type_hint", kind)]
+  let _ = OAuth.send(app, address, form, Not)?
+}
+
+/// What a person needs to say yes on another machine.
+pub type DeviceCode = {
+  /// What they type there.
+  code: String,
+  /// Where they go.
+  address: String,
+  /// An address that has the code already, for a QR code or a link.
+  link: Option[String],
+  /// Until when.
+  ends: Time,
+} deriving (Eq, Debug)
+
+/// Tokens of a person for a program without a browser, as one for the command line (RFC 8628). `show` tells them where to
+/// go and which code to type, and then the provider is asked until they agreed. Fails with `Cancelled` if they say no,
+/// and with `TooLate`.
+/// also: device_flow
+pub fn on_device[E](
+  app: App,
+  scopes: Array[String],
+  show: fn(DeviceCode) -> Unit does E,
+) -> Tokens does OAuth, Async, Clock, Fail[OAuthError], E {
+  let (addresses, address) = address_of(app)?
+  let start = offered(addresses.device, "signing in on another machine")?
+  let answer = OAuth.send(app, start, [("scope", scopes.join(" "))], Not)?
+
+  let text = fn(name: String) match Value.field(answer.json, name) {
+    Some(Text(text)) => Some(text)
+    _ => None
+  }
+
+  let needed = fn(name: String) text(name).ok_or(OAuthError.Unreadable("it has no `${name}`"))?
+  let lasts = Duration.seconds(seconds_of(answer.json, "expires_in", 600, 3600))
+
+  show(DeviceCode {
+    code: shown(needed("user_code")?),
+    address: shown(needed("verification_uri")?),
+    link: text("verification_uri_complete").map(shown),
+    ends: answer.at.plus(lasts),
+  })
+
+  let form = [
+    ("grant_type", "urn:ietf:params:oauth:grant-type:device_code"),
+    ("device_code", needed("device_code")?),
+  ]
+
+  let mut wait = seconds_of(answer.json, "interval", 5, 60)
+  while Clock.elapsed() - answer.asked_at < lasts {
+    Async.sleep(Duration.seconds(wait))
+    match OAuth.send(app, address, form, Not) {
+      Ok(answer) => return tokens_of(answer, scopes)?
+      Err(Refused("authorization_pending", _)) => ()
+      // A provider that is away for a moment is asked less often, too.
+      Err(Refused("slow_down", _)) | Err(NoAnswer(_)) => { wait += 5 }
+      Err(Refused("access_denied", _)) => Fail.raise(Cancelled)
+      Err(Refused("expired_token", _)) => Fail.raise(TooLate)
+      Err(error) => Fail.raise(error)
+    }
+  }
+
+  Fail.raise(TooLate)
+}
+
+/// Whole seconds in an answer, from 1 to `most`, or `usual` if it says nothing.
+fn seconds_of(answer: Value, name: String, usual: i64, most: i64) -> i64 {
+  match Value.field(answer, name) {
+    Some(Number(given)) => given
+      .to_f64()
+      .max(1.0)
+      .min(most.to_f64())
+      .floor()
+      .try_to_i64()
+      .unwrap_or(usual)
+    _ => usual
+  }
+}

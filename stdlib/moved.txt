@@ -508,7 +508,7 @@ std/redis/locks.alone !> std/database/redis/locks.alone   # `lives:` and `wait:`
 std/redis/memory.keep -> std/database/redis.in_memory
 std/redis/scores.{set get rank top between remove remove_between len} -> std/database/redis/sorted_sets.*
 std/redis/scores.increase -> std/database/redis/sorted_sets.increment
-std/redis/sessions.keep -> std/database/redis.session_store
+std/redis/sessions.keep !> std/web/sessions.in_redis   # without `?`
 std/redis/sets.{add remove take items in_all in_any len} -> std/database/redis/sets.*
 std/redis/sets.has -> std/database/redis/sets.contains
 std/redis/stock.* -> -   # inside now
@@ -821,6 +821,66 @@ std/sqlite.{Sqlite connect in_memory} -> std/database/sqlite.*
 std/sqlite.{Options options} -> -   # parameters
 std/sqlite.Pool -> std/database/sqlite.SqlitePool
 std/sqlite.connect_with !> std/database/sqlite.connect   # parameters
+std/session.Session.change -> std/web/sessions.Session.keep
+std/session.Session.start !> std/web/sessions.Session.start   # without the value: `Session.keep(value)` after it
+std/session.{Session check_form SessionStore} -> std/web/sessions.*
+std/session.SessionStore.{find add renew} !> std/web/sessions.SessionStore.*   # can fail: `Result`
+std/session.SessionStore.change !> std/web/sessions.SessionStore.change   # `(id, before, after)`, and gives whether it was `before`
+std/session.SessionStore.delete !> std/web/sessions.SessionStore.remove   # can fail: `Result`
+std/session.SessionStore.delete_all !> std/web/sessions.SessionStore.remove_all   # can fail: `Result`
+std/session.Settings !> std/web/sessions.SessionSettings   # opaque: `SessionSettings.new(key, idle: ..)`
+std/session.Settings.* !> std/web/sessions.SessionSettings   # opaque: the parameters of `SessionSettings.new`; `is_secure` is `https_only`, and `older_keys` are in the text of the key
+std/session.settings !> std/web/sessions.new   # `SessionSettings.new(key)`: 7 days without use and 30 in all
+std/session.SignedIn !> std/web/sessions.SignedIn   # has no `value`: `Session.data()`
+std/session.SignedIn.value !> std/web/sessions.Session.data   # `Session.data()`
+std/session.Kept -> std/web/sessions.StoredSession
+std/session.sealed !> std/web/sessions.in_cookie   # (settings, request)
+std/session.sealed_since !> std/web/sessions.in_cookie   # `since: Some(..)`
+std/session.stored !> std/web/sessions.in_store   # can fail with `TooLarge`: `?`
+std/session.in_memory !> std/web/sessions.in_memory   # `most:`
+std/database/redis.session_store !> std/web/sessions.in_redis   # without `?`
+std/oauth.{OAuthError OAuth connect} -> std/web/oauth.*
+std/oauth.OAuth.* !> std/web/oauth/pretend.in_memory   # a handler by hand: `instead:`
+std/oauth.Provider !> std/web/oauth.Provider   # opaque: `Provider.openid`, `Provider.new`
+std/oauth.Provider.* !> std/web/oauth.Provider   # opaque: the parameters of `Provider.new`; a provider has no name for people
+std/oauth.App -> std/web/oauth.App
+std/oauth.App.* -> -   # opaque
+std/oauth.app !> std/web/oauth.new   # `App.new(provider, id, secret: Some(secret))` with a `Secret`
+std/oauth.public_app !> std/web/oauth.new   # `App.new(provider, id)`
+std/oauth.app_with_key !> std/web/oauth.with_key   # `App.new(provider, id).with_key(key)`
+std/oauth.{PersonSource Renewing Source SecretPlace Addresses Proof Keep Answer shown check_address} -> -   # inside
+std/oauth/providers.{openid google microsoft github apple keycloak auth0} !> std/web/oauth.Provider   # `Provider.google()`
+std/oauth/providers.apple_app !> std/web/oauth.App   # `App.apple_app(..)`
+std/oauth/access.{Tokens token DeviceCode on_device} -> std/web/oauth/tokens.*
+std/oauth/access.Tokens.{access refresh id} !> std/web/oauth/tokens.*   # a `Secret`
+std/oauth/access.Service !> std/web/oauth/tokens.TokenService   # opaque: `TokenService.new`
+std/oauth/access.Service.* !> std/web/oauth/tokens.TokenService   # opaque: the parameters of `TokenService.new`
+std/oauth/access.service !> std/web/oauth/tokens.new   # `TokenService.new(app, address, scopes: ..)`
+std/oauth/access.renewed !> std/web/oauth/tokens.renewed   # `tokens.renewed(app)?`
+std/oauth/access.revoke !> std/web/oauth/tokens.revoke   # `tokens.revoke(app)?`
+std/oauth/access.tokens_of -> -   # inside
+std/oauth/access.to -> std/web/oauth/tokens.sent_to
+std/oauth/api.Guard -> std/web/oauth/bearer.Guard
+std/oauth/api.Guard.* !> std/web/oauth/bearer.Guard   # opaque: the parameters of `Guard.new`
+std/oauth/api.Way -> -   # inside; `Guard.asking`
+std/oauth/api.guard !> std/web/oauth/bearer.new   # `Guard.new(provider, audience)`
+std/oauth/api.asking !> std/web/oauth/bearer.asking   # `Guard.asking(app, audience)`
+std/oauth/api.Access -> std/web/oauth/bearer.TokenAccess
+std/oauth/api.{Bearer needs access_of} -> std/web/oauth/bearer.*
+std/oauth/api.checked -> std/web/oauth/bearer.required
+std/oauth/api.check !> std/web/oauth/bearer.access_of   # or `jwt.check`
+std/oauth/pretend.Pretend -> std/web/oauth/pretend.Pretend
+std/oauth/pretend.Pretend.* !> std/web/oauth/pretend.Pretend   # opaque: the parameters of `Pretend.new`
+std/oauth/pretend.provider !> std/web/oauth/pretend.new   # `Pretend.new(app, [back], people)`
+std/oauth/pretend.{person agree decline with_cookies_of token_for} -> std/web/oauth/pretend.*
+std/oauth/pretend.signing_key !> std/web/oauth/pretend.signing_key   # `there.signing_key()`
+std/oauth/pretend.connect !> std/web/oauth/pretend.in_memory   # `pretend.in_memory([there])`
+std/oauth/sign_in.SignIn !> std/web/oauth/sign_in.SignIn   # opaque: `SignIn.new`
+std/oauth/sign_in.SignIn.* !> std/web/oauth/sign_in.SignIn   # opaque: the parameters of `SignIn.new`
+std/oauth/sign_in.{Person key claim routes refusal sign_out check person_of} -> std/web/oauth/sign_in.*
+std/oauth/sign_in.{at with_renewing} !> std/web/oauth/sign_in.new   # `SignIn.new(app, back, key, renewing: ..)`
+std/oauth/sign_in.SignedIn -> std/web/oauth/sign_in.Returned
+std/oauth/sign_in.{start finish} -> -   # inside; `routes` does it
 std/console.{Console print print_line} -> std/core.*
 std/console.Console.{print print_line} -> std/core/output.*
 std/console.Console.read_all -> std/core/output.read_all

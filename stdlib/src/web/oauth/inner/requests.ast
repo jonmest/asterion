@@ -1,0 +1,194 @@
+/// Single requests to providers, for `connect` of `std/web/oauth`, which keeps their answers.
+
+import std/async with Async
+import std/core/secret with Secret
+import std/crypto/jwt with Claims, TokenKey
+import std/encoding with Decode, Value
+import std/encoding/base64
+import std/encoding/json
+import std/net/http with Header, Http, Request, Response
+import std/net/http/sending with exchange, failed, only_here
+import std/net/urls with Url
+import std/system/random with Random
+import std/system/uuid
+import std/time with Clock, Duration, duration
+import std/web/oauth/app with App
+import std/web/oauth/asking with Answer, check_address, not_secure, wrong_issuer
+import std/web/oauth/error with OAuthError, shown
+import std/web/oauth/provider with Addresses, Provider
+
+/// How long an answer may take, and how many bytes it may have.
+let longest: Duration = duration"10s"
+let most_bytes: usize = 1048576
+
+/// The answer to one request, which goes to no other address and is not waited for without end.
+fn asked(request: Request) -> Response does Http, Async, Fail[OAuthError] {
+  check_address(request.url)?
+  // GitHub answers in JSON only if it is asked for, and wants to know the name of a program.
+  let request = request
+    .with_header("accept", "application/json")
+    .with_header("user-agent", "asterion")
+  let answered = async.timeout(longest, fn() exchange(request, only_here(longest, most_bytes)))
+  answered.unwrap_or(Err(failed(request, TimedOut))).map_err(NoAnswer)?
+}
+
+/// The JSON of an answer. A failure of OAuth in it, which can come with any status, is one here.
+fn json_of(request: Request, response: Response) -> Value does Fail[OAuthError] {
+  let read = response.read_text().ok().and_then(fn(text) json.parse(text).ok())
+  let text = fn(name: String) match read.and_then(fn(value) Value.field(value, name)) {
+    Some(Text(text)) => Some(text)
+    _ => None
+  }
+
+  if let Some(code) = text("error") {
+    let words = text("error_description").unwrap_or("")
+    Fail.raise(Refused(shown(code), shown(words)))
+  }
+
+  if response.status >= 300 {
+    // Without its body, which can have a token in it.
+    let response = { response with body: [] }
+    Fail.raise(NoAnswer(failed(request, Status(response))))
+  }
+
+  read.ok_or(Unreadable("the answer is not JSON"))?
+}
+
+/// The JSON at an address that everybody can read.
+pub(pkg) fn read_json(address: String) -> Value does Http, Async, Fail[OAuthError] {
+  let request = Request.new(Get, address)
+  json_of(request, asked(request)?)?
+}
+
+/// The JSON at an address for the one who has a token.
+pub(pkg) fn read_with(
+  address: String,
+  token: Secret[String],
+) -> Value does Http, Async, Fail[OAuthError] {
+  let request = Request.new(Get, address).with_header("authorization", "Bearer ${token.reveal()}")
+  json_of(request, asked(request)?)?
+}
+
+/// What a provider says of itself (OpenID Connect Discovery, RFC 8414).
+type Told = {
+  issuer: String,
+  authorization_endpoint: Option[String],
+  token_endpoint: Option[String],
+  jwks_uri: Option[String],
+  userinfo_endpoint: Option[String],
+  end_session_endpoint: Option[String],
+  revocation_endpoint: Option[String],
+  introspection_endpoint: Option[String],
+  device_authorization_endpoint: Option[String],
+  pushed_authorization_request_endpoint: Option[String],
+  require_pushed_authorization_requests: Option[Bool],
+  authorization_response_iss_parameter_supported: Option[Bool],
+} deriving (Decode)
+
+/// The addresses that a provider tells.
+pub(pkg) fn told_by(provider: Provider) -> Addresses does Http, Async, Fail[OAuthError] {
+  let { issuer: named, addresses, .. } = provider.content()
+  let issuer = named.strip_suffix("/").unwrap_or(named)
+  let request = Request.new(Get, "${issuer}/.well-known/openid-configuration")
+  let first = asked(request)?
+
+  let said = if first.status == 404 {
+    let place = Url.parse(issuer).ok_or(not_secure(issuer))?
+    let path = place.path_text().strip_suffix("/").unwrap_or(place.path_text())
+    read_json("${place.origin()}/.well-known/oauth-authorization-server${path}")?
+  } else {
+    json_of(request, first)?
+  }
+
+  let told: Told = Told.decode(said).map_err(fn(error) Unreadable("${error}"))?
+
+  // Who can change this answer could send people elsewhere, so it is for this issuer or for nobody.
+  if addresses != ToldWithIssuer && told.issuer != named {
+    Fail.raise(wrong_issuer(named, told.issuer))
+  }
+
+  Addresses {
+    issuer: told.issuer,
+    start: told.authorization_endpoint,
+    tokens: told.token_endpoint,
+    keys: told.jwks_uri,
+    user: told.userinfo_endpoint,
+    sign_out: told.end_session_endpoint,
+    revoke: told.revocation_endpoint,
+    introspect: told.introspection_endpoint,
+    device: told.device_authorization_endpoint,
+    push: told.pushed_authorization_request_endpoint,
+    needs_push: told.require_pushed_authorization_requests == Some(true),
+    names_issuer: told.authorization_response_iss_parameter_supported == Some(true),
+  }
+}
+
+/// Sends a form with the proof of the app, and gives the answer.
+pub(pkg) fn send_form(
+  app: App,
+  address: String,
+  form: Array[(String, String)],
+) -> Answer does Http, Async, Clock, Random, Fail[OAuthError] {
+  let (headers, more) = proof_of(app, address)
+
+  // Twice the same name is refused by some, as `client_id` is.
+  let more = more.filter(fn(pair) !form.any(fn(other) other.0 == pair.0))
+  let request = Request.new(Post, address).with_body(
+    urls.encode_query(form.concat(more)).to_bytes(),
+    "application/x-www-form-urlencoded",
+  )
+
+  let request = { request with headers: request.headers.concat(headers) }
+  let (at, asked_at) = (Clock.now(), Clock.elapsed())
+  let response = asked(request)?
+
+  // Ending a token is answered without a body.
+  let is_empty = response.status < 300 && response.body.is_empty()
+  Answer {
+    json: if is_empty { Value.Null } else { json_of(request, response)? },
+    at,
+    asked_at,
+  }
+}
+
+/// What shows that a request comes from the app: headers, and more of the form.
+fn proof_of(
+  app: App,
+  address: String,
+) -> (Array[Header], Array[(String, String)]) does Clock, Random {
+  let { provider, id: app_id, proof } = app.content()
+  let { issuer, addresses, secret_in_form, .. } = provider.content()
+  let id = ("client_id", app_id)
+
+  match proof {
+    Nothing => ([], [id])
+
+    Shared(secret) if secret_in_form => ([], [id, ("client_secret", secret.reveal())])
+
+    Shared(secret) => {
+      let both = "${urls.encode(app_id)}:${urls.encode(secret.reveal())}"
+      let value = "Basic ${base64.encode(both.to_bytes())}"
+      ([Header { name: "authorization", value }], [])
+    }
+
+    Signed(key) => {
+      let kind = "urn:ietf:params:oauth:client-assertion-type:jwt-bearer"
+      // The issuer, so that no provider can use it at another one that has the same address in its list. Microsoft
+      // takes only the address.
+      let audience = if addresses == ToldWithIssuer { address } else { issuer }
+      let made = signed(key, app_id, audience)
+      (
+        [],
+        [id, ("client_assertion_type", kind), ("client_assertion", made)],
+      )
+    }
+
+    SignedForTeam(key) => ([], [id, ("client_secret", signed(key, app_id, issuer))])
+  }
+}
+
+/// A token that says who asks, for one minute.
+fn signed(key: TokenKey, subject: String, audience: String) -> String does Clock, Random {
+  let claims = Claims.new(subject, audience, duration"1m")
+  jwt.sign({ claims with id: Some("${uuid.new()}") }, key)
+}

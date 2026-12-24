@@ -1,6 +1,5 @@
 # What in the standard library breaks a principle and is not repaired yet, checked by
 # `cargo xtask library`. No line may be added: `cargo xtask library --shorten` takes out what is right by now.
-std/aws.Source: another module has a type of this name
 std/aws.with_keys: what runs a block has no `with_` in its name
 std/aws: it begins without an example
 std/aws: it is in none of the folders of the library
@@ -27,7 +26,6 @@ std/foreign: it is in none of the folders of the library
 std/net/grpc/inner/link.Link: another module has a type of this name
 std/net/grpc/network.Settings: another module has a type of this name
 std/net/grpc/service.Call: another module has a type of this name
-std/net/grpc/service.Service: another module has a type of this name
 std/net/http/client.Client: another module has a type of this name
 std/net/http/events.Event: another module has a type of this name
 std/net/http/request.Request: another module has a type of this name
@@ -35,20 +33,6 @@ std/net/remote/answer.Answer: another module has a type of this name
 std/net/remote/caller.Call: another module has a type of this name
 std/net/remote/live.Load: another module has a type of this name
 std/net/remote/page.Event: another module has a type of this name
-std/oauth.Answer: another module has a type of this name
-std/oauth.Source: another module has a type of this name
-std/oauth/access.Service: another module has a type of this name
-std/oauth/access: it is in none of the folders of the library
-std/oauth/api: it is in none of the folders of the library
-std/oauth/pretend: it is in none of the folders of the library
-std/oauth/pretend: the file has more than 500 lines
-std/oauth/providers: it begins without an example
-std/oauth/providers: it is in none of the folders of the library
-std/oauth/sign_in.SignedIn: another module has a type of this name
-std/oauth/sign_in: it is in none of the folders of the library
-std/oauth/sign_in: the file has more than 500 lines
-std/oauth: it is in none of the folders of the library
-std/oauth: the file has more than 500 lines
 std/objects.Link: another module has a type of this name
 std/objects.Objects.copy: a function has the name of this operation
 std/objects.Objects.delete: a function has the name of this operation
@@ -79,9 +63,6 @@ std/objects: it begins without an example
 std/objects: it is in none of the folders of the library
 std/objects: the file has more than 500 lines
 std/observe/log.Field: another module has a type of this name
-std/session.Settings: another module has a type of this name
-std/session.SignedIn: another module has a type of this name
-std/session: it is in none of the folders of the library
 std/system/files/file.File: another module has a type of this name
 std/system/settings/sources.Settings: another module has a type of this name
 std/time/duration.Duration: another module has a type of this name

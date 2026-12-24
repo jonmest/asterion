@@ -121,7 +121,7 @@ pub fn from_json(set: Value, issuer: String) -> Array[TokenKey] {
   from_set(set, Some(issuer))
 }
 
-/// The same, also for keys that check the tokens of any issuer, which `std/oauth` compares itself.
+/// The same, also for keys that check the tokens of any issuer, which `std/web/oauth` compares itself.
 pub(pkg) fn from_set(set: Value, issuer: Option[String]) -> Array[TokenKey] {
   key_set.read(set).map(fn(found) {
     let (name, scheme) = algorithm(found.key.kind(), found.scheme)

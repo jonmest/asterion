@@ -1,0 +1,40 @@
+/// OAuth 2 and OpenID Connect: signing in with an account elsewhere, taking tokens as an API, and asking other services
+/// in the name of a program or of a person.
+///
+/// This module has what the ones below it share: a `Provider`, which has the accounts, an `App`, which is this program as
+/// the provider knows it, and `connect`, which asks providers and keeps what they say.
+///
+/// | Module | For |
+/// |---|---|
+/// | `std/web/oauth/sign_in` | People who sign in with an account at Google, Microsoft, or a Keycloak of your own |
+/// | `std/web/oauth/bearer` | An API whose requests bring a token |
+/// | `std/web/oauth/tokens` | Requests to other services that want a token |
+/// | `std/web/oauth/pretend` | Tests, with a provider in memory |
+///
+/// ```ml
+/// import std/core/secret with Secret
+/// import std/crypto with Key
+/// import std/net/http with HttpServer
+/// import std/web/oauth with App, Provider
+/// import std/web/oauth/sign_in with SignIn
+///
+/// fn main() {
+///   let app = App.new(Provider.google(), "id", secret: Some(Secret.new("from Google")))
+///   let google = SignIn.new(app, "https://shop.example.com/sign-in/back", Key.new())
+///   with oauth.connect
+///   HttpServer.serve("127.0.0.1:8080", sign_in.routes(google, "/sign-in", fn(_, found) match found {
+///     Ok(found) => http.text("hello ${found.person.name.unwrap_or("you")}")
+///     Err(problem) => Fail.raise(sign_in.refusal(problem))
+///   }))?
+/// }
+/// ```
+
+pub import std/web/oauth/provider with Provider
+
+pub import std/web/oauth/app with App
+
+pub import std/web/oauth/error with OAuthError
+
+pub import std/web/oauth/asking with OAuth, ProviderAnswer, ProviderQuestion
+
+pub import std/web/oauth/connect with connect

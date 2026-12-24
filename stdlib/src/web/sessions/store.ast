@@ -1,0 +1,57 @@
+/// The effect `SessionStore` of `std/web/sessions`, and what goes wrong with sessions.
+
+import std/async with CanRetry
+import std/time with Time
+
+/// Why a session was not kept or not found.
+pub(pkg) type SessionError =
+  /// The store does not answer, for this reason.
+  | NoStore(String)
+  deriving (Eq, Debug)
+
+impl CanRetry for SessionError {
+  fn can_retry(self) -> Bool { false }
+  fn is_temporary(self) -> Bool { true }
+}
+
+impl Display for SessionError {
+  fn display(self) -> String {
+    let NoStore(reason) = self
+    "the store of the sessions does not answer: ${reason}"
+  }
+}
+
+/// A session as a store keeps it.
+pub(pkg) type StoredSession = {
+  /// Who is signed in, or `None` for a visitor.
+  person: Option[String],
+  /// What the program and this module keep in it, as JSON.
+  value: String,
+  started: Time,
+  used: Time,
+  /// From when on it does not count and can be removed.
+  ends: Time,
+} deriving (Eq, Debug, Codec)
+
+/// Where `in_store` keeps sessions. `in_database`, `in_redis`, and `in_memory` are its handlers, and a program can
+/// have its own. It stands in `main`: each operation can fail, so a store that is away ends one request, and
+/// not the service.
+///
+/// `id` is a digest of what the browser has, so that whoever reads the store cannot sign in with it.
+pub(pkg) effect SessionStore {
+  fn find(id: String) -> Option[StoredSession] does Fail[SessionError]
+
+  fn add(id: String, session: StoredSession) -> Unit does Fail[SessionError]
+
+  /// Puts `after` in place of the value, if that is `before`, and says whether it was. So nobody writes over
+  /// what somebody else wrote meanwhile. It is `false` for a session that is not there.
+  fn change(id: String, before: String, after: String) -> Bool does Fail[SessionError]
+
+  /// Notes that a session was used, if it is still there. It does not change the value.
+  fn renew(id: String, used: Time, ends: Time) -> Unit does Fail[SessionError]
+
+  fn remove(id: String) -> Unit does Fail[SessionError]
+
+  /// Signs a person out everywhere, as after a new password.
+  fn remove_all(person: String) -> Unit does Fail[SessionError]
+}

@@ -1,0 +1,146 @@
+/// Sessions that are in a store, by a random name in the cookie.
+
+import std/crypto with digest
+import std/encoding with Decode, Encode
+import std/encoding/hex
+import std/encoding/json
+import std/net/http with Request, Response
+import std/net/http/refusals with answer_of
+import std/system/random with Random
+import std/time with Clock
+import std/web/sessions/running with Changed, Content, Current, Place, nothing, run, too_large
+import std/web/sessions/session with Session
+import std/web/sessions/settings with SessionSettings
+import std/web/sessions/store with SessionError, SessionStore, StoredSession
+
+/// The most bytes of a session, which is read for each request.
+let most_bytes: usize = 65536
+
+/// How often a change begins again because another request was faster.
+let most_tries: i32 = 50
+
+/// Why a request cannot go on.
+type Problem =
+  | Away(SessionError)
+  /// The session has this many bytes.
+  | Large(usize)
+
+/// Runs `body` with the session in the `SessionStore` of the program, by 32 random bytes in the cookie. A session
+/// that is removed there is over at once.
+///
+/// If the store does not answer, the request gets 503, which is neither the answer to somebody who is not signed in, nor
+/// the end of the service. If a session has more than 64 KiB, it gets 500. `observed.logged` around this writes why.
+///
+/// What a request keeps in a session that another one ended meanwhile is gone with it.
+pub(pkg) fn in_store[T: Encode + Decode, E](
+  settings: SessionSettings,
+  request: Request,
+  body: fn() -> Response does (Session[T], E),
+) -> Response does SessionStore, Clock, Random, E {
+  // It does not go on with the request: its clauses do not resume.
+  let away = fn(problem: Problem) match problem {
+    Away(error) => {
+      let refusal = http.refusal(503, "nobody can be recognized at the moment: try again")
+      answer_of(refusal.with_cause("${error}"))
+    }
+    Large(bytes) => too_large(bytes, most_bytes)
+  }
+
+  handle run(settings, request, fn(_) None, body) {
+    Place.find(cookie) => {
+      // Nobody else has such a cookie, and the store need not look for it.
+      let found = if cookie.byte_len() == 43 {
+        SessionStore.find(name_of(cookie))
+      } else {
+        Ok(None)
+      }
+      match found {
+        Ok(found) => resume(found.map(fn(stored) current(cookie, stored)))
+        Err(error) => away(Away(error))
+      }
+    }
+
+    Place.add(session) => match added(session) {
+      Ok(_) => resume(session.id)
+      Err(error) => away(error)
+    }
+
+    Place.change(session, next) => match changed(session, next) {
+      Ok(changed) => resume(changed)
+      Err(error) => away(error)
+    }
+
+    Place.renew(session) => match SessionStore.renew(
+      name_of(session.id),
+      session.used,
+      session.ends,
+    ) {
+      Ok(_) => resume(session.id)
+      Err(error) => away(Away(error))
+    }
+
+    Place.remove(session) => match SessionStore.remove(name_of(session.id)) {
+      Ok(_) => resume(())
+      Err(error) => away(Away(error))
+    }
+
+    Place.name_of(session) => resume(name_of(session.id))
+  }
+}
+
+/// What the store has as the name of a session.
+fn name_of(id: String) -> String {
+  hex.encode(digest(Sha256, id.to_bytes()))
+}
+
+/// What a session holds. A value that this version cannot read is nothing, and the person stays signed in.
+fn content_of(value: String) -> Content {
+  json.decode(value).unwrap_or(nothing)
+}
+
+fn current(id: String, stored: StoredSession) -> Current {
+  let { person, value, started, used, ends } = stored
+  Current { id, person, content: content_of(value), started, used, ends }
+}
+
+fn value_of(content: Content) -> String does Fail[Problem] {
+  let value = json.encode(content)
+  if value.byte_len() > most_bytes {
+    Fail.raise(Large(value.byte_len()))
+  }
+  value
+}
+
+fn added(session: Current) -> Unit does SessionStore, Fail[Problem] {
+  let { id, person, content, started, used, ends } = session
+  let stored = StoredSession { person, value: value_of(content)?, started, used, ends }
+  SessionStore.add(name_of(id), stored).map_err(Away)?
+}
+
+/// Changes what the store has at this moment, and not what this request read at its start.
+fn changed(
+  session: Current,
+  next: fn(Content) -> Content,
+) -> Changed does SessionStore, Fail[Problem] {
+  let name = name_of(session.id)
+
+  for _ in 0..most_tries {
+    let Some(found) = SessionStore.find(name).map_err(Away)? else {
+      // It is over, and nobody may bring it back. This request goes on as if it was there.
+      let after = { session with content: next(session.content) }
+      return Changed { before: session.content, after, cookie: None }
+    }
+
+    let before = content_of(found.value)
+    let after = next(before)
+    let is_kept =
+      after == before || SessionStore.change(name, found.value, value_of(after)?).map_err(Away)?
+
+    if is_kept {
+      return Changed { before, after: { session with content: after }, cookie: None }
+    }
+  }
+
+  let words = "${most_tries} other requests changed the session at the same time"
+  Fail.raise(Away(NoStore(words)))
+}

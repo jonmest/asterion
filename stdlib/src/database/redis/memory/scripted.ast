@@ -77,6 +77,12 @@ fn run(
       Count(1)
     }
 
+    ([value], [before, after]) if script == scripts.swapping => {
+      let is_same = text(value)? == Some(before)
+      if is_same { store.change(value, Text(after)) }
+      yes(is_same)
+    }
+
     _ => refuse(
       "ERR",
       "the server in memory cannot run a script in Lua; ask a real one",

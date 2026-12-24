@@ -1,0 +1,38 @@
+/// A provider for tests, which runs in the test and needs no network: it signs in whoever the test says, and checks what a
+/// real one checks. It takes the place of any `Provider`, at the same addresses.
+///
+/// ```ml
+/// import std/async
+/// import std/core/secret with Secret
+/// import std/crypto with Key
+/// import std/net/http with Request
+/// import std/system/random
+/// import std/web/oauth with App, Provider
+/// import std/web/oauth/pretend with Pretend
+/// import std/web/oauth/sign_in with SignIn
+///
+/// test "somebody signs in" {
+///   with random.seeded(7)
+///   with async.simulate
+///
+///   let app = App.new(Provider.google(), "id", secret: Some(Secret.new("a secret")))
+///   let back = "https://shop.test/in/back"
+///   let google = SignIn.new(app, back, Key.new())
+///   let routes = sign_in.routes(google, "/in", fn(_, found) match found {
+///     Ok(found) => http.text("hello ${found.person.name.unwrap_or("you")}")
+///     Err(problem) => Fail.raise(sign_in.refusal(problem))
+///   })
+///
+///   let ada = pretend.person("7", "Ada", "ada@shop.test")
+///   with pretend.in_memory([Pretend.new(app, [back], [ada])])
+///   let started = http.answer(routes, Request.new(Get, "/in"))?
+///   let answer = http.answer(routes, pretend.agree(started, "7"))?
+///   assert(answer.read_text()? == "hello Ada")
+/// }
+/// ```
+
+pub import std/web/oauth/pretend/there with Pretend, person, token_for
+
+pub import std/web/oauth/pretend/in_memory with in_memory
+
+pub import std/web/oauth/pretend/browser with agree, decline, with_cookies_of

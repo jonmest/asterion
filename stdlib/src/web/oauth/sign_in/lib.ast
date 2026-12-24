@@ -1,0 +1,34 @@
+/// Signing people in with their account at a provider (OpenID Connect, and OAuth 2 for GitHub), with the code flow, PKCE,
+/// `state`, and `nonce`, as RFC 9700 asks for.
+///
+/// ```ml
+/// import std/core/secret with Secret
+/// import std/crypto with Key
+/// import std/net/http with Route
+/// import std/system/random with Random
+/// import std/time with Clock
+/// import std/web/oauth with App, OAuth, Provider
+/// import std/web/oauth/sign_in with SignIn
+/// import std/web/sessions with Session
+///
+/// fn service(key: Key, secret: Secret[String]) -> Array[Route[(OAuth, Clock, Random, Session[Unit])]] {
+///   let app = App.new(Provider.google(), "id", secret: Some(secret))
+///   let google = SignIn.new(app, "https://shop.example.com/sign-in/google/back", key)
+///   sign_in.routes(google, "/sign-in/google", fn(_, found) match found {
+///     Ok(found) => {
+///       Session.start(found.person.key())
+///       http.redirect(found.to)
+///     }
+///     Err(Cancelled) => http.redirect("/")
+///     Err(problem) => Fail.raise(sign_in.refusal(problem))
+///   })
+/// }
+/// ```
+///
+/// What has to be known between the two requests is sealed in a cookie, so that a service needs no store for it.
+
+pub import std/web/oauth/sign_in/plan with SignIn
+
+pub import std/web/oauth/sign_in/person with Person, check, person_of
+
+pub import std/web/oauth/sign_in/routes with Returned, refusal, routes, sign_out

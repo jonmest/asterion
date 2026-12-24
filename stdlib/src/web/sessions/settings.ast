@@ -1,0 +1,86 @@
+/// The type `SessionSettings` of `std/web/sessions`.
+
+import std/crypto with Key
+import std/net/http with Cookie, SameSite
+import std/time with Duration, Time, duration
+
+/// How long sessions live, and what their cookie is like.
+pub(pkg) opaque type SessionSettings = {
+  key: Key,
+  name: String,
+  idle: Duration,
+  longest: Duration,
+  https_only: Bool,
+  same_site: SameSite,
+} deriving (Debug)
+
+/// Sessions that end when nobody used them for `idle`, and `longest` after somebody signed in, however often
+/// they are used. Panics if one of the two is no time at all.
+///
+/// - `key` is the secret of the service, as `Key.parse` reads it. With an old one behind a new one in its text,
+///   everybody stays signed in while it is changed.
+/// - `name` is that of the cookie. Over `https` it has `__Host-` in front, with which a browser takes it only
+///   from this host.
+/// - `https_only: false` is for a service that people reach with `http`, as during development.
+/// - With `same_site: Strict`, somebody who follows a link from another site, or comes back from signing in
+///   there, is not signed in on the first page.
+pub fn new(
+  key: Key,
+  name: String = "session",
+  idle: Duration = duration"7d",
+  longest: Duration = duration"30d",
+  https_only: Bool = true,
+  same_site: SameSite = Lax,
+) -> SessionSettings {
+  if idle <= Duration.zero() || longest <= Duration.zero() {
+    panic("sessions that live for no time are none")
+  }
+  SessionSettings { key, name, idle, longest, https_only, same_site }
+}
+
+/// Another key for each use of the one of the service.
+pub(pkg) fn key_for(settings: SessionSettings, purpose: String) -> Key {
+  settings.key.derive("std/web/sessions ${purpose}")
+}
+
+pub(pkg) fn cookie_name(settings: SessionSettings) -> String {
+  if settings.https_only {
+    "__Host-${settings.name}"
+  } else {
+    settings.name
+  }
+}
+
+/// The cookie of the session, or with the name `visitor` that of somebody who has none.
+pub(pkg) fn cookie(
+  settings: SessionSettings,
+  name: String,
+  value: String,
+  lives: Option[Duration],
+) -> Cookie {
+  let { same_site, https_only, .. } = settings
+  Cookie.new(name, value, lives:, same_site:, https_only:)
+}
+
+/// When a session ends that is used now.
+pub(pkg) fn end_of(settings: SessionSettings, started: Time, used: Time) -> Time {
+  let (idle, last) = (used.plus(settings.idle), started.plus(settings.longest))
+  if idle < last { idle } else { last }
+}
+
+/// Whether a session has not ended. The settings can have become shorter since it was kept.
+pub(pkg) fn is_there(
+  settings: SessionSettings,
+  started: Time,
+  used: Time,
+  ends: Time,
+  now: Time,
+) -> Bool {
+  now < ends && now < end_of(settings, started, used)
+}
+
+/// Whether it is time to note that a session is used: not for each request, so that most answers have no
+/// cookie, and most requests write nothing.
+pub(pkg) fn needs_renewal(settings: SessionSettings, used: Time, now: Time) -> Bool {
+  now.since(used) >= settings.idle.divided_by(24)
+}

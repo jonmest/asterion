@@ -1,0 +1,112 @@
+/// What has to be known between the two requests of a sign-in: a cookie that only this service can read, so that it needs
+/// no store for it.
+
+import std/crypto with Key, digest
+import std/encoding with DecodeError
+import std/encoding/base64
+import std/encoding/hex
+import std/encoding/json
+import std/net/http with Cookie, Request
+import std/system/random with Random
+import std/time with Duration, Time
+
+/// The cookie of the sign-ins with one address to come back to.
+pub(pkg) type Jar = {
+  back: String,
+  /// The provider that the browser is sent to. No answer of another one opens the cookie (RFC 9700, 4.4.2).
+  issuer: String,
+  key: Key,
+  lives: Duration,
+  /// Whether the provider sends a form, which brings only a cookie that every site may send.
+  posts_back: Bool,
+}
+
+/// One way to the provider that has begun. `secret` never leaves the cookie, and the two texts that the provider gets are
+/// made of it.
+pub(pkg) type Attempt = {
+  state: String,
+  secret: String,
+  to: String,
+  begun: Time,
+} deriving (Eq, Codec)
+
+/// How many ways can be open in one browser, as in several of its tabs. More end the oldest.
+let most_attempts: usize = 4
+
+pub(pkg) fn new_attempt(to: String, begun: Time) -> Attempt does Random {
+  let text = fn() base64.encode_url(Random.bytes(32))
+  Attempt {
+    state: text(),
+    secret: text(),
+    to: if is_path(to) { to } else { "/" },
+    begun,
+  }
+}
+
+/// The text for one use of an attempt: the `nonce`, or the `verifier` of PKCE.
+pub(pkg) fn text_for(attempt: Attempt, use_of_it: String) -> String {
+  base64.encode_url(digest(Sha256, "${use_of_it} ${attempt.secret}".to_bytes()))
+}
+
+/// Whether `text` is a path of this service, and not the address of another one.
+fn is_path(text: String) -> Bool {
+  text.starts_with("/")
+    && !text.starts_with("//")
+    && text.byte_len() <= 400
+    && !text.chars().any(fn(one) one == '\\' || one.code() <= 32 || one.code() == 127)
+}
+
+fn is_plain(jar: Jar) -> Bool { jar.back.starts_with("http://") }
+
+/// Each provider has its own cookie. A browser takes a name with `__Host-` only from this host and over `https`, so that
+/// no neighbour can set it.
+fn cookie_name(jar: Jar) -> String {
+  let name = "oauth-${hex.encode(digest(Sha256, jar.back.to_bytes())).take(8)}"
+  if is_plain(jar) { name } else { "__Host-${name}" }
+}
+
+/// What the cookie is sealed for.
+fn bound(jar: Jar) -> String { "${cookie_name(jar)} ${jar.issuer}" }
+
+fn key_of(jar: Jar) -> Key { jar.key.derive("std/web/oauth cookie") }
+
+fn cookie(jar: Jar, open: Array[Attempt]) -> Cookie does Random {
+  let name = cookie_name(jar)
+  let sealed = key_of(jar).seal(json.encode(open).to_bytes(), bound: bound(jar))
+  let is_over = open.is_empty()
+
+  Cookie.new(
+    name,
+    if is_over { "" } else { base64.encode_url(sealed) },
+    lives: Some(if is_over { Duration.zero() } else { jar.lives }),
+    same_site: if jar.posts_back {
+      http.SameSite.Anywhere
+    } else {
+      http.SameSite.Lax
+    },
+    https_only: !is_plain(jar),
+  )
+}
+
+/// The open attempts in the cookie of a request.
+pub(pkg) fn open_in(jar: Jar, request: Request, now: Time) -> Array[Attempt] {
+  let name = cookie_name(jar)
+  let text = request
+    .cookie(name)
+    .and_then(fn(text) base64.decode(text))
+    .and_then(fn(sealed) key_of(jar).open(sealed, bound: bound(jar)))
+    .and_then(fn(bytes) String.from_bytes(bytes))
+  let read: Result[Array[Attempt], DecodeError] = json.decode(text.unwrap_or("[]"))
+  read.unwrap_or([]).filter(fn(attempt) now.since(attempt.begun) < jar.lives)
+}
+
+/// The cookie with one attempt more.
+pub(pkg) fn with_one(jar: Jar, open: Array[Attempt], attempt: Attempt) -> Cookie does Random {
+  let all = open.push(attempt)
+  cookie(jar, all.skip(all.len().max(most_attempts) - most_attempts))
+}
+
+/// The cookie without the attempt with this state, so that each works only once.
+pub(pkg) fn without(jar: Jar, open: Array[Attempt], state: Option[String]) -> Cookie does Random {
+  cookie(jar, open.filter(fn(attempt) Some(attempt.state) != state))
+}

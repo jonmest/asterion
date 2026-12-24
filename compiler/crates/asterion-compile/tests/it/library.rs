@@ -354,6 +354,8 @@ fn a_function_that_the_library_runs_as_a_body_is_the_last_argument() {
     };
     let mut bodies = 0;
     for (module, text) in asterion_compile::library() {
+        // What a part has for its folder is `pub(pkg)`.
+        let text = text.replace("\npub(pkg) fn ", "\npub fn ");
         for function in text.split("\npub fn ").skip(1) {
             let name = function.split(['(', '[']).next().unwrap_or("");
             let Some((_, rest)) = function.split_once('(') else {

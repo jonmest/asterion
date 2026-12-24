@@ -1,0 +1,251 @@
+/// The type `Provider` of `std/web/oauth`. Its functions are called with the type before the dot, as
+/// `Provider.google()`.
+
+/// A service that has the accounts of people or of programs and gives tokens for them. What each does in its own
+/// way is inside.
+/// also: IdentityProvider, Issuer, AuthorizationServer
+pub(pkg) opaque type Provider = Facts deriving (Eq, Debug)
+
+/// What is known of a provider.
+pub(pkg) type Facts = {
+  /// Its address, which its tokens name (`iss`), such as `https://accounts.google.com`.
+  issuer: String,
+
+  /// Where it is asked for what.
+  addresses: Source,
+
+  /// How it says who somebody is.
+  person: PersonSource,
+
+  /// What a program asks for to sign people in.
+  scopes: Array[String],
+
+  /// What it wants for tokens that can be renewed while the person is away.
+  renewing: Renewing,
+
+  /// Whether the secret of an app goes into the form. The header `authorization` is what every provider has to
+  /// take, but some do not.
+  secret_in_form: Bool,
+
+  /// Whether the browser comes back with a form, as from Apple, and not with a link.
+  posts_back: Bool,
+} deriving (Eq, Debug)
+
+/// Where the addresses of a provider come from.
+pub(pkg) type Source =
+  /// The provider tells them, and has to tell the same issuer.
+  | Told
+  /// The same, but it names the issuer of its tokens itself, as Microsoft does, which has one for each
+  /// organization. `{tenantid}` in it stands for the claim `tid` of a token.
+  | ToldWithIssuer
+  /// The program knows them.
+  | Known(Addresses)
+  deriving (Eq, Debug)
+
+/// How a provider says who somebody is.
+pub(pkg) type PersonSource =
+  /// In the ID token of OpenID Connect.
+  | InToken
+  /// In the ID token, and the name and the address for e-mail where it is asked with a token.
+  | InTokenAndAnswer
+  /// Only where it is asked with a token, as `sub` or `id`, because it has no ID token.
+  | InAnswer
+  /// The same as GitHub does it, which has the addresses for e-mail elsewhere.
+  | FromGitHub
+  deriving (Eq, Debug)
+
+/// What a provider wants for tokens that can be renewed.
+pub(pkg) type Renewing = {
+  scopes: Array[String],
+  more: Array[(String, String)],
+} deriving (Eq, Debug)
+
+/// Where a provider is asked for what.
+pub(pkg) type Addresses = {
+  issuer: String,
+
+  /// Where people sign in.
+  start: Option[String],
+
+  /// Where tokens come from.
+  tokens: Option[String],
+
+  /// Where its public keys are.
+  keys: Option[String],
+
+  /// Where it says who has a token.
+  user: Option[String],
+
+  /// Where people sign out.
+  sign_out: Option[String],
+
+  /// Where a token is ended before its time.
+  revoke: Option[String],
+
+  /// Where it says whether a token holds.
+  introspect: Option[String],
+
+  /// Where a program without a browser starts.
+  device: Option[String],
+
+  /// Where the start of a sign-in is sent before the browser goes there (RFC 9126).
+  push: Option[String],
+
+  /// Whether it takes no other start than one that was sent there.
+  needs_push: Bool,
+
+  /// Whether a browser that comes back always says which provider it comes from (RFC 9207).
+  names_issuer: Bool,
+} deriving (Eq, Debug)
+
+/// What is known of the provider, for the parts of `std/web/oauth`.
+pub(pkg) fn content(provider: Provider) -> Facts {
+  let Provider(facts) = provider
+  facts
+}
+
+/// A provider that follows OpenID Connect, by its issuer: the address below which it has
+/// `.well-known/openid-configuration`, written as the provider itself writes it. For an API that only checks
+/// tokens, a provider of OAuth 2 that tells its addresses is enough (RFC 8414).
+/// also: oidc, discover
+pub fn openid(issuer: String) -> Provider {
+  Provider(facts_of(issuer))
+}
+
+fn facts_of(issuer: String) -> Facts {
+  Facts {
+    issuer,
+    addresses: Told,
+    person: InTokenAndAnswer,
+    scopes: ["openid", "profile", "email"],
+    renewing: Renewing { scopes: ["offline_access"], more: [("prompt", "consent")] },
+    secret_in_form: false,
+    posts_back: false,
+  }
+}
+
+/// Accounts of Google. The claim `hd` of a person is the domain of their organization: compare it if only one
+/// organization may sign in, because everybody has an account at Google.
+pub fn google() -> Provider {
+  Provider({ facts_of("https://accounts.google.com") with
+    person: InToken,
+    renewing: Renewing {
+      scopes: [],
+      more: [("access_type", "offline"), ("prompt", "consent")],
+    },
+  })
+}
+
+/// Accounts of Microsoft in the organization `tenant`, which is its id or its domain. `common` is every account,
+/// `organizations` those of every organization, and `consumers` those of private people. With one of these three,
+/// anybody can make an account that says any address for e-mail, so `has_checked_email` is false, and only
+/// `person.key()` says who somebody is.
+/// also: azure, entra
+pub fn microsoft(tenant: String) -> Provider {
+  Provider({ facts_of("https://login.microsoftonline.com/${tenant}/v2.0") with
+    addresses: ToldWithIssuer,
+    person: InToken,
+    renewing: Renewing { scopes: ["offline_access"], more: [] },
+    secret_in_form: true,
+  })
+}
+
+/// Accounts of GitHub, which has OAuth 2 and no OpenID Connect: the person comes from its API. The tokens of an app
+/// of the kind `OAuth App` have no end.
+pub fn github() -> Provider {
+  let start = "https://github.com/login"
+  let addresses = { nowhere("https://github.com/login/oauth") with
+    start: Some("${start}/oauth/authorize"),
+    tokens: Some("${start}/oauth/access_token"),
+    user: Some("https://api.github.com/user"),
+    device: Some("${start}/device/code"),
+  }
+
+  Provider({ facts_of(addresses.issuer) with
+    addresses: Known(addresses),
+    person: FromGitHub,
+    scopes: ["read:user", "user:email"],
+    renewing: Renewing { scopes: [], more: [] },
+    secret_in_form: true,
+  })
+}
+
+/// Accounts of Apple. It says the name of a person only the first time that they sign in, and `App.apple_app` makes
+/// its app. Its browser comes back with a form, so if `around.same_site` is around the routes,
+/// `https://appleid.apple.com` has to be in its list.
+pub fn apple() -> Provider {
+  Provider({ facts_of("https://appleid.apple.com") with
+    person: InToken,
+    scopes: ["openid", "name", "email"],
+    renewing: Renewing { scopes: [], more: [] },
+    secret_in_form: true,
+    posts_back: true,
+  })
+}
+
+/// The accounts of `realm` on a server with Keycloak, such as `https://id.example.com`. Its tokens for an API name
+/// the API in `aud` only if the client has a mapper for its audience.
+pub fn keycloak(address: String, realm: String) -> Provider {
+  let address = address.strip_suffix("/").unwrap_or(address)
+  Provider({ facts_of("${address}/realms/${realm}") with
+    person: InToken,
+    renewing: Renewing { scopes: ["offline_access"], more: [] },
+  })
+}
+
+/// The accounts of a tenant of Auth0, by its domain, such as `shop.eu.auth0.com`. Its tokens are for an API only if
+/// the sign-in asks for one, with `more: [("audience", api)]`.
+pub fn auth0(domain: String) -> Provider {
+  Provider({ facts_of("https://${domain}/") with
+    person: InToken,
+    renewing: Renewing { scopes: ["offline_access"], more: [] },
+    secret_in_form: true,
+  })
+}
+
+/// A provider with OAuth 2 that has no OpenID Connect and does not tell its addresses: `start` is where people sign
+/// in, `tokens` where tokens come from, `keys` where its public keys are, and `user` where it says who has a token, as
+/// `sub` or `id` beside `name`, `email`, and `picture`. `name` stands for its issuer, so it stays the same for ever:
+/// `person.key()` has it.
+pub fn new(
+  name: String,
+  start: String,
+  tokens: String,
+  keys: Option[String] = None,
+  user: Option[String] = None,
+  scopes: Array[String] = [],
+  secret_in_form: Bool = false,
+) -> Provider {
+  let addresses = { nowhere(name) with
+    start: Some(start),
+    tokens: Some(tokens),
+    keys,
+    user,
+  }
+
+  Provider({ facts_of(name) with
+    addresses: Known(addresses),
+    person: InAnswer,
+    scopes,
+    renewing: Renewing { scopes: [], more: [] },
+    secret_in_form,
+  })
+}
+
+/// The addresses of a provider that offers nothing.
+pub(pkg) fn nowhere(issuer: String) -> Addresses {
+  Addresses {
+    issuer,
+    start: None,
+    tokens: None,
+    keys: None,
+    user: None,
+    sign_out: None,
+    revoke: None,
+    introspect: None,
+    device: None,
+    push: None,
+    needs_push: false,
+    names_issuer: false,
+  }
+}

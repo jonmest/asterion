@@ -1,0 +1,61 @@
+/// The type `App` of `std/web/oauth`. Its functions are called with the type or a value before the dot, as
+/// `App.new(Provider.google(), id)`.
+
+import std/core/secret with Secret
+import std/crypto/jwt with TokenKey
+import std/crypto/keys with PrivateKey
+import std/web/oauth/provider with Provider
+
+/// This program as a provider knows it. It never shows its secret.
+/// also: Client, ClientCredentials
+pub(pkg) opaque type App = Registered deriving (Debug)
+
+pub(pkg) type Registered = { provider: Provider, id: String, proof: Proof } deriving (Debug)
+
+/// How an app shows that it is the one.
+pub(pkg) type Proof =
+  /// It cannot, because people have the program on their machines, where nothing stays secret.
+  | Nothing
+  /// With a secret that both know.
+  | Shared(Secret[String])
+  /// With a short token that it signs (`private_key_jwt`, RFC 7523).
+  | Signed(TokenKey)
+  /// With such a token as Apple wants it: in place of a secret, from the team of the key.
+  | SignedForTeam(TokenKey)
+  deriving (Debug)
+
+/// What an app is, for the parts of `std/web/oauth`.
+pub(pkg) fn content(app: App) -> Registered {
+  let App(registered) = app
+  registered
+}
+
+/// The app with the id and the secret that the provider gave it. Without a secret it is one that people have on
+/// their machines, as for the command line.
+pub fn new(provider: Provider, id: String, secret: Option[Secret[String]] = None) -> App {
+  let proof = match secret {
+    Some(secret) => Shared(secret)
+    None => Nothing
+  }
+  App(Registered { provider, id, proof })
+}
+
+/// The app that signs with its own key in place of a secret, whose public half the provider has: nobody can take it
+/// from the provider, and it is never sent. `key` is `TokenKey.signing(key, id)` of `std/crypto/jwt`, with the id of the
+/// app as the issuer and with the name that the provider knows the key by. Panics for another issuer.
+/// also: private_key_jwt
+pub fn with_key(app: App, key: TokenKey) -> App {
+  let App(registered) = app
+  if key.issuer() != Some(registered.id) {
+    panic("the key of an app signs for the app: its issuer is `${registered.id}`")
+  }
+  App({ registered with proof: Signed(key) })
+}
+
+/// The app with this id (`Services ID`) of a team at Apple, which has no secret but a key: the file that Apple gives
+/// once, read with `PrivateKey.from_pem`, and its id. `None` if it is a key of another kind than Apple has.
+pub fn apple_app(id: String, team: String, key: PrivateKey, key_id: String) -> Option[App] {
+  if key.kind() != P256 { return None }
+  let signing = TokenKey.signing(key, team, id: Some(key_id))
+  Some(App(Registered { provider: Provider.apple(), id, proof: SignedForTeam(signing) }))
+}

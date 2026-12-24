@@ -1,0 +1,73 @@
+/// What a provider for tests remembers: what people agreed to, by the texts that stand for it.
+
+import std/time with Clock, Time
+
+/// What somebody agreed to.
+pub(pkg) type Grant = {
+  use: Use,
+
+  /// The app that got the text, and that alone can use it.
+  client: String,
+  subject: String,
+  scopes: String,
+  audience: String,
+  back: String,
+  challenge: String,
+  nonce: String,
+
+  /// The same for everything that came from one sign-in, so that all of it ends together.
+  family: String,
+}
+
+/// What a text is good for.
+pub(pkg) type Use =
+  | ForCode
+  | ForRefresh
+  | ForAccess
+  /// For a program without a browser, once somebody agreed.
+  | ForDevice { is_agreed: Bool }
+  /// The start of a sign-in that was sent before the browser came.
+  | ForStart(Array[(String, String)])
+  /// It was used, and does not work twice.
+  | Used
+  deriving (Eq)
+
+type Ticket = { grant: Grant, ends: Time }
+
+/// The texts that a provider gave out.
+pub(pkg) effect Desk {
+  fn keep(text: String, grant: Grant, ends: Time) -> Unit
+  /// The grant of a text that has not ended.
+  fn find(text: String) -> Option[Grant]
+  fn drop(text: String) -> Unit
+  /// Ends everything of one sign-in.
+  fn end_all(family: String) -> Unit
+}
+
+/// Runs `body` with what a provider remembers.
+pub(pkg) fn remembering[T, E](body: fn() -> T does (Desk, E)) -> T does Clock, E {
+  let mut all: Map[String, Ticket] = Map.new()
+
+  handle body() {
+    Desk.keep(text, grant, ends) => {
+      all = all.insert(text, Ticket { grant, ends })
+      resume(())
+    }
+
+    Desk.find(text) => {
+      let now = Clock.now()
+      let found = all.get(text).filter(fn(ticket) now < ticket.ends)
+      resume(found.map(fn(ticket) ticket.grant))
+    }
+
+    Desk.drop(text) => {
+      all = all.remove(text)
+      resume(())
+    }
+
+    Desk.end_all(family) => {
+      all = all.filter(fn((_, ticket)) ticket.grant.family != family)
+      resume(())
+    }
+  }
+}

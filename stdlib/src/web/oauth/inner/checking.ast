@@ -1,0 +1,64 @@
+/// What the tokens that a provider signed say, after they were checked with its keys.
+
+import std/crypto/jwt with Claims
+import std/crypto/jwt/token with read_without_checking
+import std/encoding with Value
+import std/time with Clock, Duration, duration
+import std/web/oauth/asking with OAuth
+import std/web/oauth/error with OAuthError
+import std/web/oauth/provider with Provider
+
+/// The claim with this name.
+pub(pkg) fn claim_of(claims: Array[(String, Value)], name: String) -> Option[Value] {
+  claims.find(fn(entry) entry.0 == name).map(fn(entry) entry.1)
+}
+
+/// The claim with this name, if it is a text with something in it.
+pub(pkg) fn text_of(claims: Array[(String, Value)], name: String) -> Option[String] {
+  match claim_of(claims, name) {
+    Some(Text(text)) if !text.is_empty() => Some(text)
+    _ => None
+  }
+}
+
+/// The `typ` in the header of a token, in small letters and without `application/`.
+pub(pkg) fn kind_of(token: String) -> String {
+  match read_without_checking(token).and_then(fn(read) Value.field(read.0, "typ")) {
+    Some(Text(kind)) => {
+      let kind = kind.to_lower()
+      kind.strip_prefix("application/").unwrap_or(kind)
+    }
+    _ => "jwt"
+  }
+}
+
+/// What a token of `provider` for `audience` says, after `jwt.check` checked it with the keys of the provider.
+pub(pkg) fn check(
+  provider: Provider,
+  token: String,
+  audience: String,
+  kind: String = "JWT",
+  leeway: Duration = duration"60s",
+) -> Claims does OAuth, Clock, Fail[OAuthError] {
+  let read = read_without_checking(token).ok_or(OAuthError.BadToken(NotGenuine))?
+  let name = match Value.field(read.0, "kid") {
+    Some(Text(name)) => Some(name)
+    _ => None
+  }
+
+  let checked = fn(name: Option[String]) {
+    let keys = OAuth.keys(provider, name)?
+    jwt.check(token, keys, audience, kind:, leeway:).map_err(OAuthError.BadToken)?
+  }
+
+  let claims = match checked(name) {
+    // A token that names no key cannot say that it was signed with a new one, so a name that no key has asks for them.
+    Err(BadToken(NotGenuine)) if name.is_none() => checked(Some(""))?
+    found => found?
+  }
+
+  let tenant = text_of(claims.more, "tid").unwrap_or("{tenantid}")
+  let issuer = OAuth.addresses(provider)?.issuer.replace("{tenantid}", tenant)
+  if claims.issuer != Some(issuer) { Fail.raise(BadToken(WrongIssuer)) }
+  claims
+}

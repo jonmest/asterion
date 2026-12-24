@@ -1,0 +1,73 @@
+/// The type `SignIn` of `std/web/oauth/sign_in`.
+
+import std/crypto with Key
+import std/time with Duration, duration
+import std/web/oauth with App
+import std/web/oauth/sign_in/attempts with Jar
+
+/// How people sign in at one provider.
+pub(pkg) opaque type SignIn = Plan deriving (Debug)
+
+/// What a sign-in is, for the other parts.
+pub(pkg) type Plan = {
+  app: App,
+  back: String,
+  key: Key,
+  scopes: Array[String],
+  more: Array[(String, String)],
+  lives: Duration,
+  pushed: Bool,
+} deriving (Debug)
+
+/// Signing in with `app`, whose browser comes back to the address `back`, such as
+/// `https://shop.example.com/sign-in/google/back`, which the provider has to have in its list. Each provider needs one of
+/// its own. `key` is the secret of the service, as `Key.parse` reads it.
+///
+/// - `scopes` are asked for besides those that say who somebody is.
+/// - `more` are names and values for the start, such as `("prompt", "select_account")`, or `("max_age", "300")` for
+///   something that only who signed in at the provider a moment ago may do. That is checked when the browser comes back.
+/// - `renewing` asks for tokens that `tokens.renewed` renews while the person is away.
+/// - `lives` is how long a person has time.
+/// - `pushed` sends the start to the provider before the browser goes there (RFC 9126), so that nobody at the browser
+///   sees or changes it. Where the provider says that it wants this, it is done without asking.
+pub fn new(
+  app: App,
+  back: String,
+  key: Key,
+  scopes: Array[String] = [],
+  more: Array[(String, String)] = [],
+  renewing: Bool = false,
+  lives: Duration = duration"10m",
+  pushed: Bool = false,
+) -> SignIn {
+  let { scopes: own, renewing: wanted, .. } = app.content().provider.content()
+  let scopes = own.concat(scopes.filter(fn(scope) !own.contains(scope)))
+
+  let (scopes, more) = if renewing {
+    (
+      scopes.concat(wanted.scopes.filter(fn(scope) !scopes.contains(scope))),
+      more.concat(wanted.more.filter(fn(pair) !more.any(fn(own) own.0 == pair.0))),
+    )
+  } else {
+    (scopes, more)
+  }
+
+  SignIn(Plan { app, back, key, scopes, more, lives, pushed })
+}
+
+pub(pkg) fn content(sign_in: SignIn) -> Plan {
+  let SignIn(plan) = sign_in
+  plan
+}
+
+/// Its cookie.
+pub(pkg) fn jar_of(plan: Plan) -> Jar {
+  let { issuer, posts_back, .. } = plan.app.content().provider.content()
+  Jar {
+    back: plan.back,
+    issuer,
+    key: plan.key,
+    lives: plan.lives,
+    posts_back,
+  }
+}

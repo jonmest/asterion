@@ -1,0 +1,51 @@
+/// `in_memory` of `std/web/oauth/pretend`.
+
+import std/async with Async
+import std/net/http with Http, HttpStream, Request, Response
+import std/system/random with Random
+import std/time with Clock
+import std/web/oauth with OAuth
+import std/web/oauth/pretend/answers with answer_to, chosen
+import std/web/oauth/pretend/desk with remembering
+import std/web/oauth/pretend/there with Pretend, content
+
+/// Runs `body` with the providers `there` as the only thing that can be reached, and with `oauth.connect` around it. Two
+/// with the same `Provider` are one provider that knows two apps.
+///
+/// `instead` is asked first about each request, and its answer counts if it gives one: for another service that the
+/// program asks, and for a provider that is away, as in
+/// `instead: Some(fn(_) Some(http.empty(status: 503)))`.
+/// also: mock, fake
+pub(pkg) fn in_memory[T, E](
+  there: Array[Pretend],
+  instead: Option[fn(Request) -> Option[Response] does E] = None,
+  body: fn() -> T does (OAuth, Http, HttpStream, E),
+) -> T does Async, Clock, Random, E {
+  let there = there.map(fn(one) one.content())
+
+  with remembering
+  with http.without_server
+
+  with http.answered(
+    fn(request) without_failure(fn() {
+      let own = match instead {
+        Some(instead) => instead(request)
+        None => None
+      }
+      if let Some(answer) = own { return answer }
+      match chosen(there, request) {
+        Some(there) => answer_to(there, request)
+        None => http.empty(status: 404)
+      }
+    })?,
+  )
+
+  with oauth.connect
+
+  body()
+}
+
+/// `http.answered` takes a function that can fail, and this one does not.
+fn without_failure[E](body: fn() -> Response does E) -> Response does Fail[String], E {
+  body()
+}

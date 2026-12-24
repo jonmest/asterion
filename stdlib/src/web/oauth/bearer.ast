@@ -1,0 +1,248 @@
+/// Taking tokens as an API: a function around routes that checks the token of each request, and that answers those without
+/// a good one as RFC 6750 says.
+///
+/// ```ml
+/// import std/net/http with Route
+/// import std/time with Clock
+/// import std/web/oauth with OAuth, Provider
+/// import std/web/oauth/bearer with Bearer, Guard
+///
+/// fn orders() -> Array[Route[Bearer]] {
+///   let all = Route.get("/orders", fn(_) {
+///     bearer.needs("orders:read")?
+///     http.text("none for ${Bearer.access().subject.unwrap_or("nobody")}")
+///   })
+///   [all]
+/// }
+///
+/// fn service() -> Array[Route[(OAuth, Clock)]] {
+///   let provider = Provider.openid("https://id.example.com")
+///   let guard = Guard.new(provider, "https://orders.example.com")
+///   orders() |> Route.around(fn(request, next) {
+///     with bearer.required(guard, request)?
+///     next()?
+///   })
+/// }
+/// ```
+
+import std/encoding with Value
+import std/net/http with Refusal, Request, Response
+import std/time with Clock, Duration, Time, duration
+import std/web/oauth with App, OAuth, OAuthError, Provider
+import std/web/oauth/asking as providers with offered
+import std/web/oauth/inner/checking with check, claim_of, kind_of, text_of
+
+/// How an API checks tokens.
+pub opaque type Guard = {
+  provider: Provider,
+  audience: String,
+  way: Way,
+  leeway: Duration,
+} deriving (Debug)
+
+/// How a guard finds out whether a token holds.
+type Way =
+  /// With the keys of the provider.
+  | WithKeys
+  /// By asking the provider as this app, and again after the time.
+  | ByAsking(App, Duration)
+  deriving (Debug)
+
+/// Checks tokens of `provider` with its keys: signed ones (JWT, RFC 9068), which need no request for each. A token holds
+/// until its end, also if the provider ended it before.
+///
+/// `audience` is the name that the provider has for this API (`aud`), so that no token for another service counts here. It
+/// is not the id of an app that signs people in. `leeway` is how much the clock of the provider may differ.
+/// also: verifier, jwt
+pub fn new(provider: Provider, audience: String, leeway: Duration = duration"60s") -> Guard {
+  Guard { provider, audience, way: WithKeys, leeway }
+}
+
+/// Checks tokens by asking the provider about each as `app` (RFC 7662), for tokens that only it can read, or whose end
+/// has to count soon. It is asked about the same token again after `keeps`.
+/// also: introspection
+pub fn asking(app: App, audience: String, keeps: Duration = duration"30s") -> Guard {
+  let { provider, .. } = app.content()
+  Guard {
+    provider,
+    audience,
+    way: ByAsking(app, keeps),
+    leeway: duration"60s",
+  }
+}
+
+/// Who asks, and what they may do.
+pub type TokenAccess = {
+  /// The person, by the id at the provider. In a token that a program has in its own name it is the program, and most
+  /// providers then write the same as in `client`: compare the two where only a person may do something.
+  subject: Option[String],
+  /// The app that asks.
+  client: Option[String],
+  /// What the token is good for.
+  scopes: Array[String],
+  /// Everything else that the token says, by the names of the claims.
+  more: Array[(String, Value)],
+} deriving (Eq, Debug)
+
+/// The token of the request that is answered. `required` is its handler, and a test can have its own.
+pub effect Bearer {
+  /// Who asks, and what they may do.
+  fn access() -> TokenAccess
+}
+
+/// Runs `body` for a request whose token holds, and refuses every other one: with 401 without a token or with one that
+/// does not hold, with 400 for two of them, and with 503 while the provider cannot be asked. The header
+/// `www-authenticate` says why.
+/// also: authenticate, protect
+pub fn required[E](
+  guard: Guard,
+  request: Request,
+  body: fn() -> Response does (Bearer, E),
+) -> Response does OAuth, Clock, Fail[Refusal], E {
+  let access = access_of(guard, request)?
+  handle body() { Bearer.access() => resume(access) }
+}
+
+/// Refuses with 403 unless the token of the request is good for `scope`.
+/// also: has_scope, authorize
+pub fn needs(scope: String) -> Unit does Bearer, Fail[Refusal] {
+  if !Bearer.access().scopes.contains(scope) {
+    let challenge = "Bearer error=\"insufficient_scope\", scope=\"${scope}\""
+    Fail.raise(
+      http.refusal(403, "the token is not good for `${scope}`")
+        .with_header("www-authenticate", challenge),
+    )
+  }
+}
+
+/// The most bytes of a token.
+let most_bytes: usize = 16384
+
+/// The access that the token in the header `authorization` gives, for a web socket or where `required` does not fit. A
+/// token in the address of a request is not taken, because addresses are written down in many places.
+pub fn access_of(guard: Guard, request: Request) -> TokenAccess does OAuth, Clock, Fail[Refusal] {
+  if request.header_values("authorization").len() > 1 {
+    refuse(
+      400,
+      "invalid_request",
+      "there is more than one header `authorization`",
+    )
+  }
+
+  let token = request.bearer_token()?
+  let wrong = fn(words: String) refuse(401, "invalid_token", words)
+
+  if token.byte_len() > most_bytes {
+    return wrong("the token is too long")
+  }
+
+  let found = match guard.way {
+    WithKeys => with_keys(guard, token)
+    ByAsking(app, life) => by_asking(guard, app, life, token)
+  }
+
+  match found {
+    Ok(access) => access
+    Err(BadToken(error)) => wrong("${error}")
+    Err(error) => {
+      let refusal = http.refusal(503, "tokens cannot be checked at the moment")
+      Fail.raise(refusal.with_cause("${error}"))
+    }
+  }
+}
+
+fn refuse(status: u16, code: String, words: String) -> Never does Fail[Refusal] {
+  let challenge = "Bearer error=\"${code}\", error_description=\"${words}\""
+  Fail.raise(http.refusal(status, words).with_header("www-authenticate", challenge))
+}
+
+fn with_keys(guard: Guard, token: String) -> TokenAccess does OAuth, Clock, Fail[OAuthError] {
+  let { provider, audience, leeway, .. } = guard
+  // RFC 9068 wants the first kind, and many providers write the second.
+  let kind = if kind_of(token) == "at+jwt" { "at+jwt" } else { "JWT" }
+  let claims = check(provider, token, audience, kind:, leeway:)?
+  if kind == "JWT" && is_other_kind(claims.more) {
+    Fail.raise(BadToken(WrongKind))
+  }
+  access_from(claims.subject, claims.more)?
+}
+
+/// Whether a token of no special kind says that it is no access token. An ID token is for the app that signs people in, and
+/// must not open an API that has the same name.
+fn is_other_kind(claims: Array[(String, Value)]) -> Bool {
+  match text_of(claims, "typ") {
+    // Keycloak says it so.
+    Some(kind) => kind.to_lower() != "bearer"
+    None => ["nonce", "at_hash", "c_hash"].any(fn(name) claim_of(claims, name).is_some())
+  }
+}
+
+fn access_from(
+  subject: Option[String],
+  more: Array[(String, Value)],
+) -> TokenAccess does Fail[OAuthError] {
+  // It belongs to a key that the sender has to show, which is not checked here (RFC 7800).
+  if claim_of(more, "cnf").is_some() { Fail.raise(BadToken(WrongKind)) }
+
+  let text = fn(name: String) text_of(more, name)
+  let words = fn(name: String) match claim_of(more, name) {
+    Some(Text(text)) => text.split(" ").filter(fn(one) !one.is_empty())
+    Some(List(all)) => all.filter_map(fn(one) if let Text(text) = one { Some(text) } else { None })
+    _ => []
+  }
+
+  TokenAccess {
+    subject,
+    client: text("client_id").or(text("azp")).or(text("appid")),
+    // Microsoft and Okta call it `scp`.
+    scopes: words("scope").concat(words("scp")),
+    more,
+  }
+}
+
+fn by_asking(
+  guard: Guard,
+  app: App,
+  life: Duration,
+  token: String,
+) -> TokenAccess does OAuth, Clock, Fail[OAuthError] {
+  let address = offered(OAuth.addresses(guard.provider)?.introspect, "asking about tokens")?
+  let form = [("token", token), ("token_type_hint", "access_token")]
+  let answer = OAuth.send(app, address, form, For(life))?
+
+  let Object(said) = answer.json else {
+    return Fail.raise(Unreadable("it did not say whether the token holds"))
+  }
+
+  if claim_of(said, "active") != Some(Value.Boolean(true)) {
+    Fail.raise(BadToken(NotGenuine))
+  }
+
+  // A provider that names no audience says with its answer that the token is for who asks.
+  let is_ours = match claim_of(said, "aud") {
+    None => true
+    Some(List(all)) => all.contains(Value.Text(guard.audience))
+    Some(one) => one == Value.Text(guard.audience)
+  }
+  if !is_ours { Fail.raise(BadToken(WrongAudience)) }
+
+  // The answer can be older than the end of the token.
+  if let Some(end) = end_of(said)? {
+    let now = Clock.now()
+    if end <= now && now.since(end) >= guard.leeway {
+      Fail.raise(BadToken(Expired(end)))
+    }
+  }
+
+  access_from(text_of(said, "sub"), said)?
+}
+
+/// When the token of an answer ends, if it says so.
+fn end_of(said: Array[(String, Value)]) -> Option[Time] does Fail[OAuthError] {
+  let Some(Number(seconds)) = claim_of(said, "exp") else { return None }
+  let end = (seconds.to_f64() * 1000.0)
+    .floor()
+    .try_to_i64()
+    .and_then(Time.try_from_unix_millis)
+  Some(end.ok_or(OAuthError.Unreadable("the end of the token is no time"))?)
+}

@@ -154,12 +154,22 @@ pub(pkg) fn length_of(headers: Array[Header]) -> Option[usize] {
 /// `headers` with each of `more` that is not there, and with every `vary` and `set-cookie`.
 pub(pkg) fn with_missing(headers: Array[Header], more: Array[Header]) -> Array[Header] {
   if more.is_empty() { return headers }
+  let gets_cookie = more.any(fn(header) header.name.to_lower() == "set-cookie")
+  let headers = if gets_cookie { headers.map(for_one_browser) } else { headers }
+
   let there = headers.map(fn(header) header.name.to_lower())
   let missing = more.filter(fn(header) {
     let name = header.name.to_lower()
     !there.contains(name) || (name == "vary" || name == "set-cookie") && !headers.contains(header)
   })
   headers.concat(missing)
+}
+
+/// The header of an answer with a cookie: a cache that many use would give the cookie to all of them.
+fn for_one_browser(header: Header) -> Header {
+  let is_shared = header.name.to_lower() == "cache-control"
+    && ["public", "s-maxage"].any(fn(word) header.value.to_lower().contains(word))
+  if is_shared { { header with value: "private" } } else { header }
 }
 
 /// The value of the header `request-id`, which a page sends with each call so that a problem that a person reports can

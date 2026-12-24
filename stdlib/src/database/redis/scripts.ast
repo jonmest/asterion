@@ -102,3 +102,10 @@ pub(pkg) let noting: String = """
   redis.call('pexpireat', KEYS[1], last[2])
   return 1
   """
+
+/// Puts ARGV[2] in place of the value of KEYS[1] if that is ARGV[1], and leaves its end as it is.
+pub(pkg) let swapping: String = """
+  if redis.call('get', KEYS[1]) ~= ARGV[1] then return 0 end
+  redis.call('set', KEYS[1], ARGV[2], 'keepttl')
+  return 1
+  """

@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-22
 
-**Status:** Accepted.
+**Status:** Replaced by decision 0091.
 
 ## Context
 Most services sign people in with an account of Google, Microsoft, or their own Keycloak, take tokens as an API, and ask other services with tokens. Doing this by hand goes wrong in ways that nobody sees until somebody uses them. `examples/projects_board` also had its own sessions, which every service would write again.

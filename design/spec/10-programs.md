@@ -1852,7 +1852,7 @@ Each effect is in the module of the standard library with its name, such as `std
   | `cached[T, E]` | A value that is made if it is not there (`[PRG-254]`) |
   | `ask[T: FromReply]`, `ask_all`, `transaction`, `script[T: FromReply]` | Any command, several at once, several with nothing in between, and a script in Lua (`[PRG-251]`) |
   | `publish`, `listen`, `read` | Messages to those who listen now (`[PRG-255]`), and reading what is in one |
-  | `logged`, `measured`, `traced`, `session_store` | What a program does with Redis in its log, its numbers, and its traces, and sessions in Redis (`[PRG-259]`) |
+  | `logged`, `measured`, `traced` | What a program does with Redis in its log, its numbers, and its traces (`[PRG-259]`) |
   | `in_memory[T, E]` | For tests: a server in memory (`[PRG-258]`) |
 
   - The modules `hashes`, `lists`, `sets`, `sorted_sets`, `streams` (`[PRG-256]`), and `locks` (`[PRG-257]`) below it are for these kinds of values.
@@ -1923,7 +1923,7 @@ Each effect is in the module of the standard library with its name, such as `std
   - `redis.logged(longest: Duration = duration"100ms")` writes a warning for each failure, and for commands that took longer, with how long they waited for a connection. A command stands there as its `text()`, without values. So the log also says why `Redis.cached` made a value.
   - `redis.measured` changes `redis_command_duration_seconds` and `redis_failures_total`, by the first word of the command, and `redis_wait_duration_seconds`.
   - `redis.traced` puts a span around everything that is sent together, a part of the one around `traced`, so in a service it stands in the code of a request (`[PRG-174]`), and the other two after `connect`. It counts as failed if the server refused one of the commands.
-  - **Sessions:** With `redis.session_store` around `session.stored` (`[PRG-72]`), every machine of a service knows who is signed in. A session is gone when it ends, and `SessionStore.delete_all` finds those of a person, also one that began while an earlier `delete_all` ran. A change of a value and a note that the session was used do not take each other back.
+  - **Sessions:** With `sessions.in_redis` (`[PRG-271]`), every machine of a service knows who is signed in. A session is gone when it ends, and `SessionStore.remove_all` finds those of a person, also one that began while an earlier `remove_all` ran. A change of a value and a note that the session was used do not take each other back.
 - **[PRG-70]** **SQLite:** `std/database/sqlite` runs SQL on a database in the process of the program, which is one file or only in memory. Code performs `Database` (`[PRG-28]`), and `connect` handles it with the system effect `Sqlite`:
   ```ml
   fn main() {
@@ -2164,55 +2164,7 @@ Each effect is in the module of the standard library with its name, such as `std
   - **All problems at once:** `read` fails with all problems of all sources. Each says where the value came from: `defaults`, the path of a file, `environment variable SHOP_PORT`, or ``command line `--port` ``. For a mistake of a whole record whose fields come from several sources, that is `settings`. A setting that is nowhere is told with the ways to give it, as in ``settings: `token` is missing: set `SHOP_TOKEN` or give `--token` ``. If a whole source cannot be read, nothing is told to be missing. No problem holds the text of a `Secret` (`[PRG-33]`).
 
 ## 11. Accounts
-- **[PRG-71]** **OAuth 2 and OpenID Connect:** `std/oauth` and the modules below it sign people in with an account at a provider, check the tokens of requests to an API, and get tokens for requests to other services, as RFC 9700 asks for:
-  ```ml
-  fn google(id: String, secret: String, key: Key) -> SignIn {
-    sign_in.at(oauth.app(providers.google(), id, secret), "https://shop.example.com/in/back", key)
-  }
-
-  fn routes(google: SignIn) -> Array[Route[(OAuth, Clock, Random, Session[Unit])]] {
-    sign_in.routes(google, "/in", fn(_, found) match found {
-      Ok(found) => {
-        Session.start(found.person.key(), ())
-        http.redirect(found.to)
-      }
-      Err(problem) => Fail.raise(sign_in.refusal(problem))
-    })
-  }
-  ```
-
-  | Function | Type |
-  |---|---|
-  | `oauth.app`, `public_app`, `app_with_key` | `fn(Provider, String, String) -> App` with the id and the secret, without a secret, and with a `TokenKey` in place of it, whose issuer is the id |
-  | `oauth.connect[T, E]` | `fn(fn() -> T does (OAuth, E)) -> T does (Http, Async, Clock, Random, E)`, the handler of `OAuth` |
-  | `providers.google`, `github`, `apple` | `fn() -> Provider` |
-  | `providers.microsoft`, `auth0`, `openid`, `keycloak` | `fn(String) -> Provider` with a tenant, a domain, and an issuer, and `keycloak` with an address and a realm |
-  | `providers.apple_app` | `fn(String, String, PrivateKey, String) -> Option[App]`, with the id, the team, the key, and the id of the key |
-  | `sign_in.at`, `with_renewing` | `fn(App, String, Key) -> SignIn` with the address to come back to, and `fn(SignIn) -> SignIn` |
-  | `sign_in.routes[X: Display, E]` | `fn(SignIn, String, kept fn(Request, Result[SignedIn, OAuthError]) -> Response does (Fail[Refusal], Fail[X], E)) -> Array[Route[(OAuth, Clock, Random, E)]]` |
-  | `sign_in.start`, `finish[E]` | What the two routes do: `fn(SignIn, Request, String) -> Response`, and `fn(SignIn, Request, fn(Result[SignedIn, OAuthError]) -> Response does (Fail[Refusal], E)) -> Response` |
-  | `sign_in.check`, `person_of` | `fn(App, String, Option[String]) -> Person` for an ID token and its nonce, and `fn(App, Tokens) -> Person`, which asks the provider |
-  | `sign_in.sign_out` | `fn(App, Option[String], String) -> Response` with the ID token and the address to go to |
-  | `api.guard`, `api.asking` | `fn(Provider, String) -> Guard` and `fn(App, String) -> Guard`, with the name of the API |
-  | `api.checked[E]`, `api.needs` | `fn(Guard, Request, fn() -> Response does (Bearer, E)) -> Response does (OAuth, Clock, Fail[Refusal], E)`, and `fn(String) -> Unit does (Bearer, Fail[Refusal])` |
-  | `api.access_of`, `api.check` | `fn(Guard, Request) -> Access`, and `fn(Provider, String, String, kind: String = "JWT", leeway: Duration = duration"60s") -> Claims` with the token and the audience |
-  | `access.service`, `token`, `to[T, E]` | `fn(App, String, Array[String]) -> Service`, `fn(Service) -> Tokens`, and `fn(Service, fn() -> T does (Http, E)) -> T does (Http, OAuth, Clock, E)` |
-  | `access.renewed`, `revoke` | `fn(App, Tokens) -> Tokens`, and `fn(App, Tokens) -> Unit` |
-  | `access.on_device[E]` | `fn(App, Array[String], fn(DeviceCode) -> Unit does E) -> Tokens` |
-  | `pretend.provider`, `connect[T, E]` | `fn(App, String, Array[Person]) -> Pretend`, and `fn(Pretend, fn() -> T does (OAuth, Http, HttpStream, E)) -> T` |
-
-  - **What is kept:** `OAuth` is an application effect with the four things that reach a provider: its addresses, its keys, a form, and a question with a token. `connect` keeps addresses for a day, keys for an hour, and tokens until a fifth of their life before their end, or a minute if that is less. If a token names a key that is not there, the keys are asked for again, at most once a minute. If a provider is away, the addresses and keys that are there go on. Tasks that ask the same at the same time share one request, and also its failure. At most 10,000 answers are kept.
-  - **Limits:** A request to a provider takes at most 10 seconds, its answer has at most 1 MiB, and it goes to no other address than the one that was asked. Every address starts with `https://`, or with `http://` on this machine. The issuer that a provider tells of itself is the one that was asked, letter by letter; only for Microsoft it is the one that it tells, where `{tenantid}` stands for the claim `tid`.
-  - **The way of a sign-in:** `Get` at the path leads to the provider with `state`, `nonce`, and a challenge of PKCE (`S256`), and the route of the address to come back to finishes it. The function that `routes` gets hears of every failure, also of the first route. What has to be known between the two is sealed in the cookie `__Host-oauth-` and 8 digits, for 10 minutes, so the service keeps nothing. Up to 4 sign-ins can be open in one browser. Each works once.
-  - **What is refused:** an answer in another browser, a second time, or too late is `NotStarted`. An answer that names another issuer, or none though the provider says that it always does (RFC 9207), is `WrongIssuer`. An ID token has to be signed with a key of the provider, and to have its issuer, this app as `aud`, no other `azp`, an end that is not over, by a clock that may differ by a minute, and the `nonce` of this sign-in. `none` and algorithms with a shared secret are never taken. A person that the provider tells when it is asked has to be the one of the ID token.
-  - **Where people go afterwards:** `to` of `/in?to=/orders` comes back as `found.to`. A text that is not a path of this service, that has more than 400 bytes, a space, or a `\`, counts as `/`.
-  - **Who it is:** `person.key()` is the subject and the issuer, and the only thing that stays the same. `has_checked_email` says whether the provider checked the address for e-mail. It never does for Microsoft.
-  - **Failures** are the variants of `OAuthError`. `sign_in.refusal` makes the answer for the browser of them, which has no words of the provider: 403, or 400 for `NotStarted`, or 502 if the provider did not answer as it should. Secrets and tokens have no `Debug` text.
-  - **An API:** `api.checked` takes a token only from the header `authorization`, never from the address. It answers as RFC 6750 says, with `www-authenticate`: 401 without a token, 401 with `invalid_token`, 403 with `insufficient_scope`, 400 with `invalid_request` for two tokens, and 503 if the provider cannot be asked. The token has to be for the API by its name. `api.guard` checks signed tokens with the keys (RFC 9068), and `api.asking` asks the provider about each (RFC 7662), and again after 30 seconds. A token that belongs to a key of the sender (`cnf`) is refused, because that key is not checked.
-  - **Asking other services:** `with access.to(service)` gives each request below the address of the service a token in the name of the program (`client_credentials`), and no other request. If the service answers 401 to a token of more than 10 seconds, the request goes once more with a new one. `access.renewed` gives the tokens of a person back, or new ones if they end within 30 seconds.
-  - **Tests:** `with pretend.connect(there)` runs a provider in the test, at the addresses of any `Provider`. `pretend.agree(answer, subject)` and `pretend.decline(answer)` are what the browser of somebody sends back, `pretend.with_cookies_of` gives a request the cookies of an answer, and `pretend.token_for` makes a token for an API.
-  - Only the native target has these modules, as with `std/crypto` (`[PRG-36]`).
-- **[PRG-72]** **Sessions:** `std/session` says who is signed in, for each browser. Code performs the application effect `Session[T]`, where `T` is what the program keeps with a session, and a function around the routes handles it:
+- **[PRG-72]** **Sessions:** `std/web/sessions` says what a service remembers of a browser: who is signed in, and what belongs to the visit. Code performs the application effect `Session[T]`, where `T` is what the program keeps, and a function around the routes handles it. The rules from `[PRG-270]` to `[PRG-275]` say the rest:
   ```ml
   fn me(_request: Request) -> Response does Session[Unit] {
     match Session.current() {
@@ -2222,30 +2174,104 @@ Each effect is in the module of the standard library with its name, such as `std
   }
 
   fn service(key: Key) -> Array[Route[(Clock, Random)]] {
+    let settings = SessionSettings.new(key)
     [Route.get("/me", me)] |> Route.around(fn(request, next) {
-      with session.sealed(session.settings(key), request)
-      next()
+      with sessions.in_cookie(settings, request)
+      next()?
     })
   }
   ```
 
   | Function | Type |
   |---|---|
-  | `Session.current`, `start`, `change`, `stop` | `fn() -> Option[SignedIn[T]]`, `fn(String, T) -> Unit`, `fn(T) -> Unit`, `fn() -> Unit` |
+  | `Session.current`, `start`, `stop` | `fn() -> Option[SignedIn]`, `fn(String) -> Unit`, `fn() -> Unit` |
+  | `Session.data`, `keep`, `update` | `fn() -> Option[T]`, `fn(T) -> Unit`, `fn(kept fn(Option[T]) -> T) -> Unit` |
+  | `Session.flash`, `take_flash` | `fn(String) -> Unit`, `fn() -> Array[String]` |
   | `Session.form_token`, `is_form_token` | `fn() -> String`, `fn(String) -> Bool` |
-  | `settings` | `fn(Key) -> Settings` |
-  | `sealed[T: Encode + Decode, E]` | `fn(Settings, Request, fn() -> Response does (Session[T], E)) -> Response does (Clock, Random, Fail[String], E)` |
-  | `sealed_since[T: Encode + Decode, E]` | The same with `fn(String) -> Option[Time] does E` after the request |
-  | `stored[T: Encode + Decode, E]` | The same as `sealed` with `SessionStore` in place of `Fail[String]` |
+  | `SessionSettings.new` | `fn(Key, name: String = "session", idle: Duration = duration"7d", longest: Duration = duration"30d", https_only: Bool = true, same_site: SameSite = Lax) -> SessionSettings` |
+  | `in_cookie[T: Encode + Decode, E]` | `fn(SessionSettings, Request, since: Option[fn(String) -> Option[Time] does E] = None, fn() -> Response does (Session[T], E)) -> Response does (Clock, Random, E)` |
+  | `in_store[T: Encode + Decode, E]` | The same without `since`, and with `SessionStore` in its effects |
+  | `in_memory[T, E]` | `fn(most: usize = 10000, fn() -> T does (SessionStore, E)) -> T does E` |
+  | `in_database[T, E]`, `in_redis[T, E]` | `fn(fn() -> T does (SessionStore, E)) -> T does (Database, E)`, and with `Redis` |
+  | `migration` | `fn() -> Migration`, the table of `in_database` |
   | `check_form[T]` | `fn(Request) -> Unit does (Session[T], Fail[Refusal])` |
-  | `in_memory[T, E]` | `fn(usize, fn() -> T does (SessionStore, E)) -> T does E` |
 
-  - **Where a session is:** `sealed` puts all of it into the cookie, sealed with a key that comes from that of the service, so no store is needed. A cookie of more than 3900 bytes fails. `stored` puts 32 random bytes into the cookie, and the session goes to `SessionStore`, which the program handles, as with a table of its database. A store sees only the SHA-256 digest of these bytes as `id`, so who reads it cannot sign in.
-  - **Time:** A session ends after 14 days without use, and after 90 days in any case. It is renewed at most once in each 24th part of `idle`, so most answers set no cookie. `older_keys` are keys that still open what they sealed.
-  - **Starting and ending:** `start` gives the session a new name each time, so a name that somebody knew before is worth nothing. `stop` ends it in the store and in the browser. A copy of a sealed cookie counts until its end, unless `sealed_since` is given the moment from which on the sessions of a person count. `SessionStore.delete_all(person)` signs a person out everywhere.
-  - **The cookie** is `__Host-session`, which only this host can set, with `Secure`, `HttpOnly`, and `SameSite=Lax`, and `session` without `Secure` if `is_secure` is `false`. An answer that sets it has `cache-control: private`, unless it says something else. An answer in parts begins after `start` or `stop`, or the browser does not hear of them.
-  - **Forms:** `Session.form_token()` is a text for a hidden field `form_token`, and `check_form` refuses with 403 a form that does not have one for the same browser. The text is another one each time. It also works for somebody who is not signed in, whose browser gets a cookie for it. `around.same_site` (`[PRG-61]`) needs no field, and is enough where the headers of browsers arrive.
-  - A value that does not fit `T` any more, as after an update, is as if nobody were signed in.
+- **[PRG-270]** **What a session holds:** A session begins with the first `Session.start`, `keep`, `update`, or `flash`, so a visitor who is not signed in can have one, and a browser for which nothing is kept has none.
+  - **Signing in:** `start` gives the session a new name each time, so a name that somebody knew before is worth nothing. What was kept for a visitor stays, as a basket does, and also what the same person kept. What another person kept goes.
+  - **Signing out:** `stop` ends the session with all that is in it.
+  - **A value that does not fit `T` any more**, as after an update of the program, is `None` in `data`. The person stays signed in.
+  - **Messages:** `take_flash` gives the messages of `flash` once. The last ten are kept.
+  - **The cookie** is `__Host-session`, which only this host can set, with `Secure`, `HttpOnly`, and `SameSite=Lax`, and `session` without `Secure` if `https_only` is `false`. An answer that sets it has `cache-control: private` if it says nothing itself, and in place of `public`. An answer in parts begins after what changes the session, or the browser does not hear of it.
+- **[PRG-271]** **Where a session is:** The routes do not know it.
+  - **In the cookie:** `in_cookie` puts all of it into the cookie, sealed with a key that comes from that of the service. If a cookie would have more than 3900 bytes, the request gets 500.
+  - **In a store:** `in_store` puts 32 random bytes into the cookie, and the session goes to `SessionStore`. A store sees only the SHA-256 digest of these bytes as `id`, so who reads it cannot sign in. With more than 64 KiB, the request gets 500.
+  - **A store that does not answer:** Every operation of `SessionStore` can fail, so its handler stands in `main`, and only the request that needs it ends: with 503. The reason for it, as for a session that is too large, is for the log, as `Refusal.with_cause` keeps it.
+  - **`in_database`** uses the table `web_sessions` in Postgres and SQLite, and each new session removes up to 100 that are over. **`in_redis`** lets Redis remove them at their end. In **`in_memory`**, one that is over makes room first, then that of a visitor, and then the one of a person that ends first.
+- **[PRG-272]** **How long a session lives:** It ends when nobody used it for `idle`, and at the latest `longest` after the person signed in. That it was used is noted at most once in each 24th part of `idle`, so most answers set no cookie and most requests write nothing. A session that the settings of now would have ended is over, also if it was begun with longer ones. The key can have older ones behind it (`[PRG-171]`), and what they sealed still counts: sessions, and forms that are open.
+- **[PRG-273]** **Two requests of one browser at the same time:**
+  - `Session.keep` puts its value in place of what is there, so the one that comes later wins. In a store, `Session.update` gives its function what is there at that moment, and loses nothing: the function runs again if another request was faster. A message of one request and a value of another both stay.
+  - In a cookie, each request has what the browser sent, and the browser keeps the answer that comes last. So a change of the other request is lost, also with `update`, and an answer that was on its way while the person signed out can bring the session back until it ends. A program for which this matters uses `in_store`.
+  - What a request keeps in a session that another one ended meanwhile is gone with it, and brings nothing back.
+- **[PRG-274]** **Signing a person out everywhere:** With a store, `SessionStore.remove_all(person)` ends all their sessions at once. With a cookie, the program keeps a time in the account and gives it with `since`: a session that began before it does not count. Who signs in after it, also in the same request, is signed in.
+- **[PRG-275]** **Forms:** `Session.form_token()` is a text for a hidden field `form_token`, and `check_form` refuses with 403 a form that does not have one for the same browser, in the field or in the header `x-form-token`. The text is another one each time. For somebody who is signed in it belongs to the session, and for a visitor to a cookie of their browser, so it does not count after signing in. `around.same_site` (`[PRG-61]`) needs no field, and is enough where the headers of browsers arrive.
+- **[PRG-71]** **OAuth 2 and OpenID Connect:** `std/web/oauth` and the modules below it sign people in with an account at a provider, check the tokens of requests to an API, and get tokens for requests to other services, as RFC 9700 asks for. The rules from `[PRG-276]` to `[PRG-284]` say the rest:
+  ```ml
+  fn google(id: String, secret: Secret[String], key: Key) -> SignIn {
+    let app = App.new(Provider.google(), id, secret: Some(secret))
+    SignIn.new(app, "https://shop.example.com/in/back", key)
+  }
+
+  fn routes(google: SignIn) -> Array[Route[(OAuth, Clock, Random, Session[Unit])]] {
+    sign_in.routes(google, "/in", fn(_, found) match found {
+      Ok(found) => {
+        Session.start(found.person.key())
+        http.redirect(found.to)
+      }
+      Err(problem) => Fail.raise(sign_in.refusal(problem))
+    })
+  }
+  ```
+
+  | Function | Type |
+  |---|---|
+  | `Provider.google`, `github`, `apple` | `fn() -> Provider` |
+  | `Provider.microsoft`, `auth0`, `openid`, `keycloak` | `fn(String) -> Provider` with a tenant, a domain, and an issuer, and `keycloak` with an address and a realm |
+  | `Provider.new` | `fn(String, start: String, tokens: String, keys: Option[String] = None, user: Option[String] = None, scopes: Array[String] = [], secret_in_form: Bool = false) -> Provider`, for one without OpenID Connect |
+  | `App.new`, `with_key` | `fn(Provider, String, secret: Option[Secret[String]] = None) -> App`, and `fn(App, TokenKey) -> App`, whose issuer is the id |
+  | `App.apple_app` | `fn(String, String, PrivateKey, String) -> Option[App]`, with the id, the team, the key, and the id of the key |
+  | `oauth.connect[T, E]` | `fn(fn() -> T does (OAuth, E)) -> T does (Http, Async, Clock, Random, E)`, the handler of `OAuth` |
+  | `SignIn.new` | `fn(App, String, Key, scopes: Array[String] = [], more: Array[(String, String)] = [], renewing: Bool = false, lives: Duration = duration"10m", pushed: Bool = false) -> SignIn` |
+  | `sign_in.routes[X: Display, E]` | `fn(SignIn, String, kept fn(Request, Result[Returned, OAuthError]) -> Response does (OAuth, Clock, Random, Fail[Refusal], Fail[X], E)) -> Array[Route[(OAuth, Clock, Random, E)]]` |
+  | `sign_in.refusal`, `sign_out` | `fn(OAuthError) -> Refusal`, and `fn(App, Option[Secret[String]], String) -> Response` with the ID token and the address to go to |
+  | `sign_in.check`, `person_of` | `fn(App, Secret[String], nonce: Option[String] = None) -> Person` for an ID token that somebody else asked for, and `fn(App, Tokens) -> Person`, which asks the provider |
+  | `Guard.new`, `Guard.asking` | `fn(Provider, String, leeway: Duration = duration"60s") -> Guard` and `fn(App, String, keeps: Duration = duration"30s") -> Guard`, with the name of the API |
+  | `bearer.required[E]`, `needs`, `access_of` | `fn(Guard, Request, fn() -> Response does (Bearer, E)) -> Response does (OAuth, Clock, Fail[Refusal], E)`, `fn(String) -> Unit does (Bearer, Fail[Refusal])`, and `fn(Guard, Request) -> TokenAccess` |
+  | `TokenService.new`, `token` | `fn(App, String, scopes: Array[String] = [], more: Array[(String, String)] = []) -> TokenService`, and `fn(TokenService) -> Tokens` |
+  | `tokens.sent_to[T, E]` | `fn(TokenService, fn() -> T does (Http, E)) -> T does (Http, OAuth, Clock, E)` |
+  | `Tokens.renewed`, `revoke` | `fn(Tokens, App) -> Tokens`, and `fn(Tokens, App) -> Unit` |
+  | `Tokens.seal`, `Tokens.open` | `fn(Tokens, Key) -> String does Random`, and `fn(String, Key) -> Option[Tokens]` |
+  | `tokens.on_device[E]` | `fn(App, Array[String], fn(DeviceCode) -> Unit does E) -> Tokens` |
+  | `Pretend.new`, `pretend.in_memory[T, E]` | `fn(App, Array[String], Array[Person], lives: Duration = duration"10m") -> Pretend` with the addresses to come back to, and `fn(Array[Pretend], instead: Option[fn(Request) -> Option[Response] does E] = None, fn() -> T does (OAuth, Http, HttpStream, E)) -> T does (Async, Clock, Random, E)` |
+
+  - Only the native target has these modules, as with `std/crypto` (`[PRG-36]`).
+- **[PRG-276]** **Secrets:** The secret of an app, the tokens, and the ID token are `Secret`, so no log, no failure, and no trace has them, and JSON with one does not compile. `Tokens.seal` makes a text of tokens for a store, which only `Tokens.open` with the key reads. A failure of a request to a provider has its address and its status, and never the form that was sent or the body that came. The address of a provider or of a service is shown without a password that somebody wrote into it (`[PRG-192]`), and nothing is asked there. An app with a key (`with_key`) sends no secret at all: it signs a token for one minute, for the issuer of the provider alone, or for the address at Microsoft, which takes nothing else.
+- **[PRG-277]** **What is kept of providers:** `oauth.connect` stands in `main`, and all requests share what it keeps, at most 10,000 answers. Tasks that ask the same at the same time share one request, and also its failure.
+  - **What is old is renewed behind the requests:** the addresses of a provider after a day, its keys after an hour, and a token when a fifth of its life is left, or a minute if that is less. Meanwhile everybody gets the old one, so nobody waits for a provider that is slow. Addresses and keys are given for as long again without a new answer, and a token until shortly before its end.
+  - **A provider that is away** is asked again every 10 seconds. Its addresses go on for seven days, and its keys for one.
+  - **A key that is not known** is asked for at once, at most every 10 seconds, so a provider can change its keys at any time, and somebody who makes up names does not make us ask each time. Within these 10 seconds, a token with a key that is not known is refused. If the provider cannot be asked then, nobody knows whether the token holds, and that is no refusal of the token.
+  - **Limits:** A request to a provider takes at most 10 seconds, its answer has at most 1 MiB, and it goes to no other address than the one that was asked. Every address starts with `https://`, or with `http://` on this machine. The issuer that a provider tells of itself is the one that was asked, letter by letter; only for Microsoft it is the one that it tells, where `{tenantid}` stands for the claim `tid`.
+- **[PRG-278]** **The way of a sign-in:** `Get` at the path leads to the provider with `state`, `nonce`, and a challenge of PKCE (`S256`), and the route of the address to come back to finishes it. The function that `routes` gets hears of every failure, also of the first route. What has to be known between the two is sealed in the cookie `__Host-oauth-` and 8 digits, for 10 minutes, so the service keeps nothing. Up to 4 sign-ins can be open in one browser. Each works once, also while the key of the service is changed.
+  - **What is refused:** an answer in another browser, a second time, or too late is `NotStarted`, and so is one that brings something twice. An answer that names another issuer, or none though the provider says that it always does (RFC 9207), is `WrongIssuer`. An ID token has to be signed with a key of the provider, and to have its issuer, this app as `aud`, no other `azp`, an end that is not over, by a clock that may differ by a minute, and the `nonce` of this sign-in. `none` and algorithms with a shared secret are never taken. A person that the provider tells when it is asked has to be the one of the ID token.
+  - **Where people go afterwards:** `to` of `/in?to=/orders` comes back as `found.to`. A text that is not a path of this service, that has more than 400 bytes, a space, or a `\`, counts as `/`.
+  - **Who it is:** `person.key()` is the subject and the issuer, and the only thing that stays the same. `has_checked_email` says whether the provider checked the address for e-mail. It never does for Microsoft.
+  - **The answer** to the browser that comes back has `referrer-policy: no-referrer` and `cache-control: no-store`, because its address has the code in it.
+  - **Failures** are the variants of `OAuthError`. `sign_in.refusal` makes the answer for the browser of them, which has no words of the provider: 403, or 400 for `NotStarted`, or 502 if the provider did not answer as it should or does not take this app.
+- **[PRG-279]** **More about the start:** `more` of `SignIn.new` cannot change what the sign-in itself asks for. With `("max_age", "300")`, the ID token has to say that the person signed in at the provider within that time, and otherwise it is `TooLongAgo`. With `pushed`, and for a provider that says that it wants this, the start is sent to the provider first, and the browser gets only a name for it (RFC 9126).
+- **[PRG-280]** **An API that takes tokens:** `bearer.required` takes a token only from the header `authorization`, never from the address. It answers as RFC 6750 says, with `www-authenticate`: 401 without a token, 401 with `invalid_token`, 403 with `insufficient_scope`, 400 with `invalid_request` for two tokens, and 503 if the provider cannot be asked. The token has to be for the API by its name. `Guard.new` checks signed tokens with the keys (RFC 9068), and `Guard.asking` asks the provider about each (RFC 7662), and again after 30 seconds. A token that belongs to a key of the sender (`cnf`) is refused, because that key is not checked, and so is an ID token.
+- **[PRG-281]** **Asking other services:** `with tokens.sent_to(service)` gives each request below the address of the service a token in the name of the program (`client_credentials`), and no other request. Both addresses are compared in the form that is sent, so `/api/../admin` is not below `/api`. If the service answers 401 to a token of more than 10 seconds, the request goes once more with a new one. A service whose address does not start with `https://`, or with `http://` on this machine, gets no token.
+- **[PRG-282]** **The tokens of a person:** `tokens.renewed(app)` gives them back, or new ones if they end within 30 seconds. Tasks of one program that do this at the same time, and for a minute after it, get the same new ones, also from a provider that takes each `refresh` only once. Two programs need a lock that they share. `tokens.revoke(app)` ends them at the provider.
+- **[PRG-283]** **A program without a browser:** `tokens.on_device` shows a code and an address, and asks the provider until somebody agreed there (RFC 8628). It asks no more often than the provider says, and less often if the provider is away.
+- **[PRG-284]** **Tests:** `with pretend.in_memory([there])` runs providers in the test, at the addresses of any `Provider`. They check what real ones check: the app, the address to come back to, the verifier, and that each code and each `refresh` is used once, by the app that got it. Two of them with the same `Provider` are one that knows two apps. A second use ends all tokens of that sign-in. `instead` answers a request before them, for other services and for a provider that is away. `pretend.agree(answer, subject)` and `pretend.decline(answer)` are what the browser of somebody sends back, `pretend.with_cookies_of` gives a request the cookies of an answer, and `pretend.token_for` makes a token for an API.
 
 ## 12. Protocol Buffers and gRPC
 - **[PRG-74]** **Protocol Buffers:** A package has the messages of `.proto` files as modules, which `asterion proto [<folder>]` makes. They are ordinary code that is kept in the repository, so that an editor, a reader, and a build see it without another step:

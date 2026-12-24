@@ -1,0 +1,148 @@
+/// The effect `OAuth` of `std/web/oauth`: what reaches a provider.
+
+import std/core/secret with Secret
+import std/crypto/jwt with TokenKey
+import std/encoding with Value
+import std/net/urls with Url
+import std/time with Duration, Time
+import std/web/oauth/app with App
+import std/web/oauth/error with OAuthError, shown
+import std/web/oauth/provider with Addresses, Provider
+
+/// Asking providers. `oauth.connect` is its handler, and `pretend.in_memory` of `std/web/oauth/pretend` in a test. Programs
+/// use `sign_in`, `bearer`, and `tokens`, which ask.
+pub(pkg) effect OAuth {
+  fn ask_provider(question: ProviderQuestion) -> ProviderAnswer does Fail[OAuthError]
+}
+
+/// What a provider is asked.
+pub(pkg) opaque type ProviderQuestion = Question
+
+/// What it says.
+pub(pkg) opaque type ProviderAnswer = Found
+
+pub(pkg) type Question =
+  | Places(Provider)
+  | Keys { provider: Provider, id: Option[String] }
+  | Form {
+    app: App,
+    address: String,
+    form: Array[(String, String)],
+    keep: Keep,
+  }
+  | Read { address: String, token: Secret[String] }
+
+pub(pkg) type Found =
+  | Places(Addresses)
+  | Keys(Array[TokenKey])
+  | Answered(Answer)
+  | Read(Value)
+
+pub(pkg) fn content(question: ProviderQuestion) -> Question {
+  let ProviderQuestion(question) = question
+  question
+}
+
+pub(pkg) fn answered(found: Found) -> ProviderAnswer {
+  ProviderAnswer(found)
+}
+
+fn ask(question: Question) -> Found does OAuth, Fail[OAuthError] {
+  let ProviderAnswer(found) = OAuth.ask_provider(ProviderQuestion(question))?
+  found
+}
+
+/// Where `provider` is asked for what.
+pub(pkg) fn addresses(provider: Provider) -> Addresses does OAuth, Fail[OAuthError] {
+  match ask(Places(provider))? {
+    Places(addresses) => addresses
+    _ => panic("the handler of `OAuth` answers another question")
+  }
+}
+
+/// The keys that check the tokens of `provider`. If none of those that are kept has the name `id`, it is asked again, at
+/// most every ten seconds.
+pub(pkg) fn keys(
+  provider: Provider,
+  id: Option[String],
+) -> Array[TokenKey] does OAuth, Fail[OAuthError] {
+  match ask(Keys { provider, id })? {
+    Keys(keys) => keys
+    _ => panic("the handler of `OAuth` answers another question")
+  }
+}
+
+/// Sends a form to `address` with the proof that `app` is the one, and gives the JSON of the answer, or the same answer
+/// again as `keep` says. All that ask the same at one time share one request.
+pub(pkg) fn send(
+  app: App,
+  address: String,
+  form: Array[(String, String)],
+  keep: Keep,
+) -> Answer does OAuth, Fail[OAuthError] {
+  match ask(Form { app, address, form, keep })? {
+    Answered(answer) => answer
+    _ => panic("the handler of `OAuth` answers another question")
+  }
+}
+
+/// The JSON at `address` for the one who has `token`.
+pub(pkg) fn read(address: String, token: Secret[String]) -> Value does OAuth, Fail[OAuthError] {
+  match ask(Read { address, token })? {
+    Read(value) => value
+    _ => panic("the handler of `OAuth` answers another question")
+  }
+}
+
+/// How long an answer is given again for the same question.
+pub(pkg) type Keep =
+  | Not
+  | For(Duration)
+  /// Until a little before the end of the token that it has. The next one is asked for before that, while the old one
+  /// is still given.
+  | UntilEnd
+  /// The same, but an answer that was asked for after this one, as its `asked_at` says, because an API did not take its
+  /// token.
+  | After(Duration)
+  deriving (Eq, Debug)
+
+/// What a provider answered. It has no `Debug`, because tokens are in it.
+pub(pkg) type Answer = {
+  json: Value,
+  /// When it was asked, from which on the times in the answer are counted.
+  at: Time,
+  /// The same as `Clock.elapsed` counts, to measure how old the answer is.
+  asked_at: Duration,
+} deriving (Eq)
+
+/// Whether what goes to `address` is hidden on its way: it starts with `https://`, or stays on this machine.
+pub(pkg) fn is_secure(address: String) -> Bool {
+  match Url.parse(address) {
+    Ok(url) => url.scheme() == "https" ||
+      url.scheme() == "http" && ["localhost", "127.0.0.1", "[::1]"].contains(url.host())
+    Err(_) => false
+  }
+}
+
+/// The failure of an address that is not secure, without a password in it.
+pub(pkg) fn not_secure(address: String) -> OAuthError {
+  NotSecure(shown(urls.without_password(address)))
+}
+
+/// The failure of an answer from `found` in place of `expected`, without a password in either.
+pub(pkg) fn wrong_issuer(expected: String, found: String) -> OAuthError {
+  WrongIssuer(
+    shown(urls.without_password(expected)),
+    shown(urls.without_password(found)),
+  )
+}
+
+/// Fails unless `is_secure`.
+pub(pkg) fn check_address(address: String) -> Unit does Fail[OAuthError] {
+  if !is_secure(address) { Fail.raise(not_secure(address)) }
+}
+
+/// An address that a provider offers, or the failure that it does not have one for `what`.
+pub(pkg) fn offered(address: Option[String], what: String) -> String does Fail[OAuthError] {
+  address.ok_or(OAuthError.NotOffered(what))?
+}

@@ -1,0 +1,66 @@
+/// What the browser of somebody does in a test.
+
+import std/net/http with Http, Request, Response
+import std/net/http/sending with exchange, only_here
+import std/net/urls with Url
+import std/time with duration
+
+/// What the browser of `subject` sends to the service after they signed in at the provider: the request that the second
+/// route of `sign_in.routes` waits for, with the cookies of `started`, the answer that sent them there. Panics if the
+/// provider does not send them back, as for an address that it does not have in its list.
+pub(pkg) fn agree(started: Response, subject: String) -> Request does Http {
+  returned(started, ("person", subject))
+}
+
+/// The same for somebody who said no.
+pub(pkg) fn decline(started: Response) -> Request does Http {
+  returned(started, ("decline", "yes"))
+}
+
+fn returned(started: Response, chosen: (String, String)) -> Request does Http {
+  let link = started.header("location").expect("the answer sends nobody to a provider")
+  let request = Request.new(Get, "${link}&${urls.encode_query([chosen])}")
+  let answer = exchange(request, only_here(duration"30s", 1048576))
+    .expect("the provider is not reached")
+  let to = answer.header("location").or(answer.header("x-pretend-form"))
+
+  let Some(to) = to else {
+    let words = String.from_bytes(answer.body).unwrap_or("")
+    return panic("the provider sends nobody back: ${answer.status} ${words}")
+  }
+
+  let place = Url.parse(to).expect("the address to come back to is wrong")
+
+  let request = if answer.status == 303 {
+    Request.new(Get, "${place.path_text()}?${urls.encode_query(place.query())}")
+  } else {
+    Request.new(Post, place.path_text())
+      .with_body(answer.body, "application/x-www-form-urlencoded")
+      .with_header("origin", origin_of(link))
+  }
+
+  with_cookies_of(request, started)
+}
+
+fn origin_of(link: String) -> String {
+  let place = Url.parse(link).expect("the address of the provider is wrong")
+  "${place.scheme()}://${place.host()}"
+}
+
+/// The request with the cookies that `answer` sets, beside those that it has, as a browser sends it next.
+/// also: cookie_jar, follow
+pub(pkg) fn with_cookies_of(request: Request, answer: Response) -> Request {
+  let new = answer.header_values("set-cookie").filter_map(fn(line) {
+    line.split(";")[0].split_once("=")
+  })
+
+  let old = request
+    .header("cookie")
+    .unwrap_or("")
+    .split(";")
+    .filter_map(fn(pair) pair.trim().split_once("="))
+
+  let stay = old.filter(fn(pair) !new.any(fn(other) other.0 == pair.0))
+  let all = stay.concat(new).filter(fn(pair) !pair.1.is_empty())
+  request.with_header("cookie", all.map(fn(pair) "${pair.0}=${pair.1}").join("; "))
+}

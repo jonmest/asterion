@@ -16,7 +16,7 @@
 /// ```
 ///
 /// Encrypted tokens are not there: what nobody should read stays on the server, or is sealed with a
-/// `Key` of `std/crypto`. For the tokens of a provider of accounts, `std/oauth/api` asks for its keys.
+/// `Key` of `std/crypto`. For the tokens of a provider of accounts, `std/web/oauth/bearer` asks for its keys.
 
 pub import std/crypto/jwt/claims with Claims
 

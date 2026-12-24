@@ -1,0 +1,229 @@
+/// Who somebody is, by what a provider says.
+
+import std/core/secret with Secret
+import std/encoding with Value
+import std/encoding/json
+import std/time with Clock, Duration, Time, duration
+import std/web/oauth/app with App
+import std/web/oauth/asking with OAuth, offered
+import std/web/oauth/error with OAuthError
+import std/web/oauth/inner/checking as signed with claim_of, text_of
+import std/web/oauth/provider with Addresses
+import std/web/oauth/tokens with Tokens
+
+/// Somebody with an account at a provider.
+/// also: User, Profile, UserInfo
+pub(pkg) type Person = {
+  /// The provider, by its issuer.
+  issuer: String,
+
+  /// Who it is there. It stays the same, while a name and an address can change or go to somebody else.
+  subject: String,
+  name: Option[String],
+  email: Option[String],
+
+  /// Whether the provider says that it checked that the address belongs to the person. An address that nobody checked
+  /// says nothing, and must not lead to an account that is there already.
+  has_checked_email: Bool,
+
+  /// The address of a picture.
+  picture: Option[String],
+
+  /// Everything that the provider says, by the names of its claims.
+  more: Array[(String, Value)],
+} deriving (Eq, Debug, Codec)
+
+/// The text by which a program knows this person: the subject and the issuer, which stay the same for ever.
+pub fn key(person: Person) -> String {
+  "${person.subject}@${person.issuer}"
+}
+
+/// What the provider says under this name, such as `hd` of Google.
+pub fn claim(person: Person, name: String) -> Option[Value] {
+  claim_of(person.more, name)
+}
+
+fn person_from(issuer: String, subject: String, more: Array[(String, Value)]) -> Person {
+  // Apple writes it as a text.
+  let is_checked = match claim_of(more, "email_verified") {
+    Some(Boolean(is_checked)) => is_checked
+    Some(Text(text)) => text == "true"
+    _ => false
+  }
+
+  Person {
+    issuer,
+    subject,
+    name: text_of(more, "name"),
+    email: text_of(more, "email"),
+    has_checked_email: is_checked,
+    picture: text_of(more, "picture"),
+    more,
+  }
+}
+
+/// Who has the tokens that came for a code. `user` is what the browser brought with it.
+pub(pkg) fn person_with(
+  app: App,
+  addresses: Addresses,
+  tokens: Tokens,
+  expected: Expected,
+  user: Option[String],
+) -> Person does OAuth, Clock, Fail[OAuthError] {
+  let { person: source, .. } = app.content().provider.content()
+  if source == FromGitHub || source == InAnswer {
+    return person_of(app, tokens)?
+  }
+
+  let id = tokens.id.ok_or(OAuthError.Unreadable("it sent no ID token"))?
+  let person = in_token(app, id, expected)?
+
+  if source == InTokenAndAnswer && addresses.user.is_some() {
+    with_more(person, person_of(app, tokens)?)?
+  } else {
+    with_name(person, user)
+  }
+}
+
+/// What a sign-in asked for, to compare it with what came. `None` was not asked for.
+pub(pkg) type Expected = {
+  nonce: Option[String],
+  /// How many seconds ago the person may have signed in at the provider.
+  max_age: Option[i64],
+}
+
+/// The person in an ID token that somebody else asked for, as a program on a phone or a button of the provider does, after
+/// its signature, its issuer, its audience, and its times were checked, with a minute for clocks that differ. The token has
+/// to be for `app`. `nonce` is what it was asked for with: without one, whoever sees a token can use it until it ends.
+/// also: verify_id_token, one_tap
+pub(pkg) fn check(
+  app: App,
+  token: Secret[String],
+  nonce: Option[String] = None,
+) -> Person does OAuth, Clock, Fail[OAuthError] {
+  in_token(app, token, Expected { nonce, max_age: None })?
+}
+
+fn in_token(
+  app: App,
+  token: Secret[String],
+  expected: Expected,
+) -> Person does OAuth, Clock, Fail[OAuthError] {
+  let { provider, id, .. } = app.content()
+  let claims = signed.check(provider, token.reveal(), id)?
+
+  // A token for several is only for the one that it names.
+  let party = text_of(claims.more, "azp")
+  if party.is_none() && claims.audience.len() > 1 || party.unwrap_or(id) != id {
+    Fail.raise(BadToken(WrongAudience))
+  }
+
+  if expected.nonce.is_some() && text_of(claims.more, "nonce") != expected.nonce {
+    Fail.raise(WrongPerson)
+  }
+
+  if let Some(most) = expected.max_age { check_age(claims.more, most)? }
+
+  let subject = claims.subject.filter(fn(subject) !subject.is_empty())
+  let subject = subject.ok_or(OAuthError.Unreadable("the ID token names nobody"))?
+  person_from(claims.issuer.unwrap_or(""), subject, claims.more)
+}
+
+/// Fails if the person signed in at the provider more than `most` seconds ago, by a clock that may differ by a minute.
+fn check_age(claims: Array[(String, Value)], most: i64) -> Unit does Clock, Fail[OAuthError] {
+  let time = match claim_of(claims, "auth_time") {
+    Some(Number(seconds)) => seconds
+      .to_f64()
+      .floor()
+      .try_to_i64()
+      .and_then(Time.try_from_unix_seconds)
+    _ => None
+  }
+
+  let time = time.ok_or(OAuthError.Unreadable("it does not say when the person signed in"))?
+  if time.plus(Duration.seconds(most)).plus(duration"60s") < Clock.now() {
+    Fail.raise(TooLongAgo)
+  }
+}
+
+/// The person with what the provider said when it was asked, which has to be about the same one.
+fn with_more(person: Person, asked: Person) -> Person does Fail[OAuthError] {
+  if person.subject != asked.subject { Fail.raise(WrongPerson) }
+  let others = person.more.filter(fn(entry) !asked.more.any(fn(other) other.0 == entry.0))
+  person_from(person.issuer, person.subject, asked.more.concat(others))
+}
+
+/// The person with the name that the browser brought, which nobody signed.
+fn with_name(person: Person, user: Option[String]) -> Person {
+  let Some(said) = user.and_then(fn(text) json.parse(text).ok()) else { return person }
+  let part = fn(name: String) {
+    match Value.field(said, "name").and_then(fn(names) Value.field(names, name)) {
+      Some(Text(text)) => [text]
+      _ => []
+    }
+  }
+
+  let name = part("firstName").concat(part("lastName")).join(" ")
+  if person.name.is_some() || name.is_empty() {
+    person
+  } else {
+    { person with name: Some(name) }
+  }
+}
+
+/// Who has these tokens, as the provider says when it is asked: for tokens of `tokens.on_device`, and for a name that can
+/// have changed. A sign-in has the person already.
+/// also: user_info, me
+pub(pkg) fn person_of(app: App, tokens: Tokens) -> Person does OAuth, Fail[OAuthError] {
+  let { provider, .. } = app.content()
+  let { person: source, .. } = provider.content()
+  let addresses = OAuth.addresses(provider)?
+  let address = offered(addresses.user, "asking who somebody is")?
+
+  let Object(said) = OAuth.read(address, tokens.access)? else {
+    return Fail.raise(Unreadable("it did not say who has the token"))
+  }
+
+  // By OpenID Connect it is `sub`, and most others have a number as `id`.
+  let id = match claim_of(said, "id") {
+    Some(Number(id)) => Some("${id}")
+    _ => text_of(said, "id")
+  }
+
+  let subject = match source {
+    FromGitHub => id
+    InAnswer => text_of(said, "sub").or(id)
+    _ => text_of(said, "sub")
+  }
+
+  let subject = subject.ok_or(OAuthError.Unreadable("it names nobody"))?
+  let person = person_from(addresses.issuer, subject, said)
+
+  if source == FromGitHub {
+    at_github(person, address, tokens)
+  } else {
+    person
+  }
+}
+
+/// The person with what GitHub has under other names and at another address.
+fn at_github(person: Person, address: String, tokens: Tokens) -> Person does OAuth {
+  // The address of the profile is any that the person wrote there. This list says which are theirs.
+  let main = match OAuth.read("${address}/emails", tokens.access) {
+    Ok(List(all)) => all.find(fn(one) Value.field(one, "primary") == Some(Value.Boolean(true)))
+    _ => None
+  }
+
+  let email = main.and_then(fn(main) match Value.field(main, "email") {
+    Some(Text(email)) => Some(email)
+    _ => None
+  })
+
+  { person with
+    name: person.name.or(text_of(person.more, "login")),
+    email,
+    has_checked_email: main.and_then(fn(main) Value.field(main, "verified"))
+      == Some(Value.Boolean(true)),
+    picture: text_of(person.more, "avatar_url"),
+  }
+}

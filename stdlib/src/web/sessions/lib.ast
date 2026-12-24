@@ -1,0 +1,58 @@
+/// What a service remembers of a browser: who is signed in, and what belongs to the visit, such as a basket.
+///
+/// ```ml
+/// import std/crypto with Key
+/// import std/net/http with Request, Response, Route
+/// import std/system/random with Random
+/// import std/time with Clock
+/// import std/web/sessions with Session, SessionSettings
+///
+/// fn me(_request: Request) -> Response does Session[Unit] {
+///   match Session.current() {
+///     Some(found) => http.text("you are ${found.person}")
+///     None => http.redirect("/sign-in")
+///   }
+/// }
+///
+/// fn service(key: Key) -> Array[Route[(Clock, Random)]] {
+///   let settings = SessionSettings.new(key)
+///   [Route.get("/me", me)] |> Route.around(fn(request, next) {
+///     with sessions.in_cookie(settings, request)
+///     next()?
+///   })
+/// }
+/// ```
+///
+/// `in_cookie` needs nothing else. `in_store` keeps sessions where the program says, with one of these in
+/// `main`, and the routes stay as they are:
+///
+/// | In `main` | Where they are |
+/// |---|---|
+/// | `with sessions.in_database` | A table, which `sessions.migration()` makes |
+/// | `with sessions.in_redis` | Redis or Valkey |
+/// | `with sessions.in_memory` | This process, for a test and for a service with one machine |
+///
+/// | | `in_cookie` | `in_store` |
+/// |---|---|---|
+/// | Room | About 2.8 kB of JSON | 64 KiB of JSON |
+/// | Signing out | The browser forgets it, and a copy counts until its end | Over at once |
+/// | Signing out everywhere | `since`, with a time in the account | `SessionStore.remove_all(person)` |
+/// | Two requests at the same time | The answer that comes last wins | `update` loses nothing |
+
+pub import std/web/sessions/session with Session, SignedIn, check_form
+
+pub import std/web/sessions/settings with SessionSettings
+
+/// Around the routes.
+pub import std/web/sessions/in_cookie with in_cookie
+
+pub import std/web/sessions/in_store with in_store
+
+/// Where `in_store` keeps them.
+pub import std/web/sessions/store with SessionError, SessionStore, StoredSession
+
+pub import std/web/sessions/memory with in_memory
+
+pub import std/web/sessions/database with in_database, migration
+
+pub import std/web/sessions/redis with in_redis

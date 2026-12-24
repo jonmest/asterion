@@ -1,0 +1,346 @@
+/// What `Session` does for one request, wherever sessions are.
+
+import std/encoding with Decode, Encode, Value
+import std/encoding/base64
+import std/net/http with Cookie, Header, Request, Response
+import std/net/http/refusals with failed_answer
+import std/net/http/streaming with adding_headers
+import std/system/random with Random
+import std/time with Clock, Duration, Time
+import std/web/sessions/session with Session, SignedIn
+import std/web/sessions/settings with
+  SessionSettings, cookie, cookie_name, end_of, is_there, key_for, needs_renewal
+
+/// What is kept in a session.
+pub(pkg) type Content = {
+  data: Option[Value],
+  flash: Array[String],
+} deriving (Eq, Codec)
+
+/// A session. `id` is a secret between the browser and the service.
+pub(pkg) type Current = {
+  id: String,
+  person: Option[String],
+  content: Content,
+  started: Time,
+  used: Time,
+  ends: Time,
+} deriving (Codec)
+
+/// A session after a change, and what was in it before. `cookie` is there if the browser needs another one.
+pub(pkg) type Changed = {
+  before: Content,
+  after: Current,
+  cookie: Option[String],
+}
+
+/// What differs between a cookie that has all and one that only names what a store has.
+pub(pkg) effect Place {
+  /// The session of a cookie.
+  fn find(cookie: String) -> Option[Current]
+
+  /// Keeps a new session, and gives the text of its cookie.
+  fn add(session: Current) -> String
+
+  /// Changes what is in a session.
+  fn change(session: Current, next: kept fn(Content) -> Content) -> Changed
+
+  /// Notes until when a session goes on, and gives the text of its cookie.
+  fn renew(session: Current) -> String
+
+  fn remove(session: Current) -> Unit
+
+  /// The name of the session that everybody may know.
+  fn name_of(session: Current) -> String
+}
+
+/// The answer to a request whose session does not fit, with the reason for the log.
+pub(pkg) fn too_large(bytes: usize, most_bytes: usize) -> Response {
+  failed_answer().with_cause("the session has ${bytes} bytes, and there is room for ${most_bytes}")
+}
+
+/// The most messages for the next page.
+let most_messages: usize = 10
+
+pub(pkg) let nothing: Content = Content { data: None, flash: [] }
+
+fn new_id() -> String does Random {
+  base64.encode_url(Random.bytes(32))
+}
+
+fn read_data[T: Decode](content: Content) -> Option[T] {
+  content.data.and_then(fn(data) T.decode(data).ok())
+}
+
+/// The browser that is answered: its session and its form owner, and the cookies that it gets.
+type Visit = {
+  session: Option[Current],
+  /// The cookie of the session, if it is another one now.
+  set: Option[Cookie],
+  /// Whom the forms of somebody without a session belong to.
+  visitor: Option[String],
+  /// The cookie of `visitor`, if it is new.
+  set_visitor: Option[Cookie],
+}
+
+/// Runs `body` with the session of the request. `since` gives the moment from which on the sessions of a
+/// person count.
+pub(pkg) fn run[T: Encode + Decode, E](
+  settings: SessionSettings,
+  request: Request,
+  since: fn(String) -> Option[Time] does E,
+  body: fn() -> Response does (Session[T], E),
+) -> Response does Place, Clock, Random, E {
+  let first = opened(settings, request, since)
+  let mut visit = first
+
+  // The renewal is known before the answer, so that one in parts has it, too.
+  let response = adding_headers(headers_of(first.set)) {
+    handle body() {
+      Session.current() => resume(visit.session.and_then(shown))
+      Session.data() => resume(visit.session.and_then(fn(found) read_data(found.content)))
+
+      Session.start(person) => {
+        visit = started(settings, visit, person)
+        resume(())
+      }
+
+      Session.stop() => {
+        visit = stopped(settings, visit)
+        resume(())
+      }
+
+      Session.keep(data) => {
+        visit = with_data(settings, visit, fn(_) data)
+        resume(())
+      }
+
+      Session.update(next) => {
+        visit = with_data(settings, visit, next)
+        resume(())
+      }
+
+      Session.flash(message) => {
+        visit = changed(settings, visit, fn(content) with_message(content, message)).0
+        resume(())
+      }
+
+      Session.take_flash() => {
+        let (after, messages) = taken(settings, visit)
+        visit = after
+        resume(messages)
+      }
+
+      Session.form_token() => {
+        let (after, text) = with_form_token(settings, visit)
+        visit = after
+        resume(text)
+      }
+
+      Session.is_form_token(text) => resume(is_form_token(settings, visit, text))
+    }
+  }
+
+  with_cookies(response, first, visit)
+}
+
+/// The browser as it comes: its session, if that still counts, and noted as used if it is time.
+fn opened[E](
+  settings: SessionSettings,
+  request: Request,
+  since: fn(String) -> Option[Time] does E,
+) -> Visit does Place, Clock, E {
+  let now = Clock.now()
+
+  let counts = fn(found: Current) {
+    let { person, started, used, ends, .. } = found
+    let first = person.and_then(since)
+    is_there(settings, started, used, ends, now)
+      && first.map(fn(first) started >= first).unwrap_or(true)
+  }
+
+  let session = request
+    .cookie(cookie_name(settings))
+    .and_then(Place.find)
+    .filter(counts)
+
+  let visitor = request.cookie(visitor_name(settings)).filter(fn(id) id.byte_len() == 43)
+  let visit = Visit { session, set: None, visitor, set_visitor: None }
+
+  match session {
+    Some(found) if needs_renewal(settings, found.used, now) => {
+      let renewed = { found with used: now, ends: end_of(settings, found.started, now) }
+      let set = given(settings, Place.renew(renewed), renewed.ends, now)
+      { visit with session: Some(renewed), set }
+    }
+    _ => visit
+  }
+}
+
+/// The cookie of a session with this end.
+fn given(settings: SessionSettings, text: String, ends: Time, now: Time) -> Option[Cookie] {
+  Some(cookie(settings, cookie_name(settings), text, Some(ends.since(now))))
+}
+
+/// The browser with a new session.
+fn begun(
+  settings: SessionSettings,
+  visit: Visit,
+  person: Option[String],
+  content: Content,
+) -> Visit does Place, Clock, Random {
+  // The moment of now, and not that of the request, which began before `since` was written.
+  let now = Clock.now()
+  let ends = end_of(settings, now, now)
+  let new = Current { id: new_id(), person, content, started: now, used: now, ends }
+  let set = given(settings, Place.add(new), ends, now)
+  { visit with session: Some(new), set }
+}
+
+/// The browser after a change of what is in its session, which begins if there is none, and what was in it before.
+fn changed(
+  settings: SessionSettings,
+  visit: Visit,
+  next: kept fn(Content) -> Content,
+) -> (Visit, Content) does Place, Clock, Random {
+  let Some(found) = visit.session else {
+    return (begun(settings, visit, None, next(nothing)), nothing)
+  }
+
+  let { before, after, cookie } = Place.change(found, next)
+  let set = match cookie {
+    Some(text) => given(settings, text, after.ends, Clock.now())
+    None => visit.set
+  }
+  ({ visit with session: Some(after), set }, before)
+}
+
+/// The browser after `person` signed in.
+fn started(
+  settings: SessionSettings,
+  visit: Visit,
+  person: String,
+) -> Visit does Place, Clock, Random {
+  let content = match visit.session {
+    // Another person would find what is not theirs.
+    Some({ person: Some(other), .. }) if other != person => nothing
+    // What another request kept while this one checked a password.
+    Some(found) => Place.change(found, fn(content) content).after.content
+    None => nothing
+  }
+
+  let after = begun(settings, visit, Some(person), content)
+
+  // Not before, so that nothing is lost if the new one cannot be kept.
+  if let Some(old) = visit.session { Place.remove(old) }
+  after
+}
+
+/// The browser after somebody signed out.
+fn stopped(settings: SessionSettings, visit: Visit) -> Visit does Place {
+  if let Some(old) = visit.session { Place.remove(old) }
+  let gone = cookie(settings, cookie_name(settings), "", Some(Duration.zero()))
+  { visit with session: None, set: Some(gone) }
+}
+
+/// The browser whose session has what `next` makes of what the program keeps in it.
+fn with_data[T: Encode + Decode](
+  settings: SessionSettings,
+  visit: Visit,
+  next: kept fn(Option[T]) -> T,
+) -> Visit does Place, Clock, Random {
+  changed(settings, visit, fn(content) {
+    { content with data: Some(next(read_data(content)).encode()) }
+  }).0
+}
+
+fn with_message(content: Content, message: String) -> Content {
+  let all = content.flash.push(message)
+  { content with flash: all.skip(all.len().max(most_messages) - most_messages) }
+}
+
+/// The browser without its messages, and these.
+fn taken(
+  settings: SessionSettings,
+  visit: Visit,
+) -> (Visit, Array[String]) does Place, Clock, Random {
+  let waits = visit.session.map(fn(found) !found.content.flash.is_empty()).unwrap_or(false)
+  if !waits { return (visit, []) }
+  let (after, before) = changed(settings, visit, fn(content) { content with flash: [] })
+  (after, before.flash)
+}
+
+/// The browser with somebody whom its forms belong to, and a text for one of them.
+fn with_form_token(settings: SessionSettings, visit: Visit) -> (Visit, String) does Random {
+  let (after, id) = match form_owner(visit) {
+    Some(id) => (visit, id)
+    None => {
+      let id = new_id()
+      let set_visitor = Some(cookie(settings, visitor_name(settings), id, None))
+      ({ visit with visitor: Some(id), set_visitor }, id)
+    }
+  }
+
+  (
+    after,
+    base64.encode_url(key_for(settings, "form").seal([], bound: id)),
+  )
+}
+
+fn visitor_name(settings: SessionSettings) -> String {
+  "${cookie_name(settings)}-visitor"
+}
+
+/// Who is signed in, if somebody is.
+fn shown(found: Current) -> Option[SignedIn] does Place {
+  found.person.map(fn(person) {
+    SignedIn { person, started: found.started, id: Place.name_of(found) }
+  })
+}
+
+/// The answer with the cookies that changed after its first headers were made, which have that of `first`.
+fn with_cookies(response: Response, first: Visit, last: Visit) -> Response {
+  let is_other = last.set != first.set
+  let others = headers_of(first.set)
+
+  let response = if is_other {
+    { response with headers: response.headers.filter(fn(header) !others.contains(header)) }
+  } else {
+    response
+  }
+
+  let own = if is_other { headers_of(last.set) } else { [] }
+  let more = own.concat(headers_of(last.set_visitor))
+
+  if more.is_empty() {
+    response
+  } else {
+    adding_headers(more, fn() response)
+  }
+}
+
+/// Whom a form belongs to: the session of somebody who is signed in, or the browser of a visitor. A session of
+/// a visitor can begin while the page with the form is open, so it does not count here.
+fn form_owner(visit: Visit) -> Option[String] {
+  match visit.session {
+    Some({ id, person: Some(_), .. }) => Some(id)
+    _ => visit.visitor
+  }
+}
+
+/// Whether `text` was sealed for a form of this browser. It hides nothing: that it opens is the proof.
+fn is_form_token(settings: SessionSettings, visit: Visit, text: String) -> Bool {
+  let Some(id) = form_owner(visit) else { return false }
+  let sealed = if text.byte_len() < 100 { base64.decode(text) } else { None }
+  sealed.and_then(fn(sealed) key_for(settings, "form").open(sealed, bound: id)).is_some()
+}
+
+/// The headers that set a cookie. No cache that others use may keep an answer with one.
+fn headers_of(cookie: Option[Cookie]) -> Array[Header] {
+  match cookie {
+    Some(cookie) => http.empty(status: 200)
+      .with_cookie(cookie).headers
+      .push(Header { name: "cache-control", value: "private" })
+    None => []
+  }
+}
