@@ -2,27 +2,24 @@
 //! server damages the second one.
 
 import std/async with Async
-import std/system/env with Env, EnvError
-import std/kafka with Kafka, KafkaError, Messages
+import std/env with Env
+import std/net/kafka with Kafka, KafkaError, Received
 
-/// Prints the messages, and how reading them ended.
-fn read() -> Unit does Messages, Console, Async {
-  let group = kafka.group("billing", ["orders"])
-  let ended: Result[Unit, KafkaError] = kafka.consume(group, fn(received) {
-    Console.print_line("${received.place}")
-  })
+fn read() -> Unit does Kafka, Console, Async {
+  let each = fn(received: Received) print_line("${received.place}")
+  let ended: Result[Unit, KafkaError] = kafka.consume("billing", ["orders"], each: each)
   match ended {
-    Ok(_) => Console.print_line("ended")
-    Err(error) => Console.print_line("failed: ${error}")
+    Ok(_) => print_line("ended")
+    Err(error) => print_line("failed: ${error}")
   }
 }
 
-fn main() -> Unit does Kafka, Env, Console, Async, Fail[EnvError], Fail[KafkaError] {
+fn main() {
   with kafka.connect(Env.var("KAFKA_SERVERS")?)?
   for customer in ["Ada", "Bob", "Cleo"] {
     // `librdkafka` took zeros in a damaged message for the head of the next one.
     let zeros = "\u{0}".repeat(400)
-    let _ = kafka.send(kafka.text("orders", "pay 100 to ${customer}${zeros}"))?
+    kafka.send(kafka.text("orders", "pay 100 to ${customer}${zeros}"))?
   }
   read()
   read()

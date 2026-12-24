@@ -1,26 +1,31 @@
 //! Connects to servers with certificates that cannot be used. They speak HTTP and not the protocol of
 //! Kafka, but nobody gets that far. `CERTIFICATES` is the folder of the certificates.
 
-import std/system/env with Env
-import std/time with Duration
+import std/env with Env
+import std/files with Files
 import std/http with HttpServer, HttpSetup, TlsKeys
-import std/kafka with Kafka, KafkaError
+import std/net/kafka with KafkaClient, KafkaError
+import std/time with duration
 
-fn connected(servers: String) -> Unit does Kafka, Fail[KafkaError] {
-  kafka.connect_with({ kafka.options(servers) with limit: Duration.seconds(5) }) { () }?
+fn connected(servers: String, roots: Option[String]) -> Unit does KafkaClient, Fail[KafkaError] {
+  kafka.connect(servers, certificates: roots, within: duration"5s") { () }?
 }
 
 fn main() {
   let folder = Env.var("CERTIFICATES")?
-  for (name, host) in [
-    ("expired", "localhost"),
-    ("stranger", "localhost"),
-    ("localhost", "127.0.0.1"),
+  let roots = Files.read_text("${folder}/root.pem")?
+
+  for (name, host, roots) in [
+    ("expired", "localhost", None),
+    ("stranger", "localhost", None),
+    ("stranger", "localhost", Some(roots)),
+    ("localhost", "127.0.0.1", None),
+    ("localhost", "127.0.0.1", Some(roots)),
   ] {
     let keys = TlsKeys { certificate: "${folder}/${name}.pem", key: "${folder}/key.pem" }
     let server = HttpSetup.listen("127.0.0.1:0", http.settings().with_keys(keys))?
     let port = http.address(server).split(":").last().unwrap_or("")
-    let ended: Result[Unit, KafkaError] = connected("${host}:${port}")
+    let ended: Result[Unit, KafkaError] = connected("${host}:${port}", roots)
     if let Err(error) = ended {
       print_line("${name}: ${error}".replace(port, "PORT"))
     }

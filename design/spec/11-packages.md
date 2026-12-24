@@ -60,7 +60,7 @@
     | `std/http/socket` | `native` |
     | `std/http/static` | `native` |
     | `std/inspect` | `native` |
-    | `std/kafka` | `native` |
+    | `std/net/kafka` | `native` |
     | `std/net` | `native` |
     | `std/oauth` | `native` |
     | `std/oauth/access` | `native` |

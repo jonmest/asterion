@@ -1,22 +1,24 @@
 //! What the thread of a member and the program share, and what the thread does.
 
-use std::mem;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
+use std::{mem, slice};
 
+use rdkafka::TopicPartitionList;
 use rdkafka::consumer::Consumer as _;
 use rdkafka::error::{KafkaError, KafkaResult, RDKafkaErrorCode};
 use tokio::sync::{Notify, oneshot};
 
 use super::counted::Counted;
 use super::lines::{Asking, Lines, Next, Partition};
-use super::moves::Going;
+use super::moves::{Going, QUESTION};
 use super::news::News;
 use super::notes::{Done, Notes};
 use super::queue::Queue;
 use super::starts::Starts;
 use super::watcher::{Consumer, Watcher};
+use crate::client::topics::{self, Wanted};
 use crate::client::{Client, Sender};
 use crate::messages::Received;
 use crate::native;
@@ -75,7 +77,8 @@ pub(super) enum Phase {
 
 /// What a task gets that asks for a message.
 pub(super) enum Taken {
-    Message(Received),
+    /// With how often it was tried before.
+    Message(Received, u32),
     /// None is there. If one waits to be tried again, it may come then.
     Nothing(Option<Instant>),
 }
@@ -109,9 +112,7 @@ impl Shared {
     /// Takes a message for a task, or fails if no more come.
     pub(super) fn take(&self, task: u64) -> Result<Taken, Problem> {
         // First, so that the messages of other partitions cannot hide it.
-        if let Some(problem) = lock(&self.problem).clone() {
-            return Err(problem);
-        }
+        self.fail_if_broken()?;
         loop {
             let now = Instant::now();
             let (partition, queue) = {
@@ -123,7 +124,11 @@ impl Shared {
                 let offset = |message: &Received| message.place.offset;
                 match state.lines.take(asking, |queue| queue.has_some(), offset) {
                     None => return Ok(Taken::Nothing(state.lines.next_try())),
-                    Some(Next::Message(message)) => return Ok(Taken::Message(message)),
+                    Some(Next::Message(message)) => {
+                        let place = &message.place;
+                        let tries = state.lines.tries(&place.partition(), place.offset);
+                        return Ok(Taken::Message(message, tries));
+                    }
                     Some(Next::Line(partition, queue)) => (partition, queue),
                 }
             };
@@ -134,12 +139,17 @@ impl Shared {
                 _ if state.phase != Phase::Lives => state.lines.leave(&partition),
                 None => state.lines.leave(&partition),
                 Some(message) if state.lines.begin(&partition, message.place.offset) => {
-                    return Ok(Taken::Message(message));
+                    return Ok(Taken::Message(message, 0));
                 }
                 // Its partition goes to another member, which gets it.
                 Some(_) => {}
             }
         }
+    }
+
+    /// Fails if no more messages come.
+    pub(super) fn fail_if_broken(&self) -> Result<(), Problem> {
+        lock(&self.problem).clone().map_or(Ok(()), Err)
     }
 
     /// Fails because the messages of a partition cannot be read any further.
@@ -152,9 +162,33 @@ impl Shared {
         self.fail(Problem::of_damage(&Damage {
             group: &self.group.name,
             partition,
+            offset: self.next_of(partition).unwrap_or(-1),
             code,
             reason,
         }));
+    }
+
+    /// The offset of the first message of a partition that was not read yet.
+    fn next_of(&self, partition: &Partition) -> Option<i64> {
+        let consumer = lock(&self.state).consumer.clone()?;
+        let find = |list: TopicPartitionList| {
+            let mut places = native::done(&list).into_iter();
+            let place = places.find(|place| place.partition == *partition);
+            place.map(|place| place.next).filter(|next| *next >= 0)
+        };
+        let read = consumer.position().ok().and_then(find);
+        let asked = || native::list(slice::from_ref(partition));
+        let known = || find(consumer.committed_offsets(asked(), QUESTION).ok()?);
+        let first = || {
+            let places = topics::places(
+                &self.asker,
+                slice::from_ref(partition),
+                Wanted::First,
+                QUESTION,
+            );
+            places?.first().map(|place| place.next)
+        };
+        read.or_else(known).or_else(first)
     }
 
     pub(super) fn note_reason(&self, reason: &str) {

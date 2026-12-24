@@ -1,33 +1,18 @@
-//! Tries the first message three times before it is done with it, and then takes the second one.
+//! Fails with the first message for a second, for a reason that goes away, and then takes the second one.
 
-import std/system/env with Env
-import std/kafka with KafkaError, Messages
-import std/time with Clock, Duration
-
-fn work() -> Unit does Messages, Clock, Console, Fail[KafkaError] {
-  let member = Messages.join(kafka.group("billing", ["orders"]))?
-  defer Messages.leave(member)
-
-  let wait = Duration.millis(300)
-  let mut tries = 0
-  let mut before = Clock.elapsed()
-
-  while let Some(received) = Messages.next(member)? {
-    let now = Clock.elapsed()
-    print_line("${received.place} ${received.decode_text()?} ${tries > 0 && now - before >= wait}")
-    before = now
-    tries = tries + 1
-    if tries < 3 {
-      Messages.again(member, received, wait)
-    } else {
-      Messages.done(member, received.place)
-    }
-    if tries == 4 { return () }
-  }
-}
+import std/async
+import std/env with Env
+import std/net/kafka with KafkaError
+import std/time with Clock, duration
 
 fn main() {
   with kafka.connect(Env.var("KAFKA_SERVERS")?)?
-  let _ = kafka.send_all([kafka.text("orders", "tea"), kafka.text("orders", "milk")])?
-  work()?
+  kafka.send_all([kafka.text("orders", "tea"), kafka.text("orders", "milk")])?
+  let start = Clock.elapsed()
+  let _ = async.timeout(duration"4s") {
+    with received = kafka.consume("billing", ["orders"])?
+    let is_early = Clock.elapsed() - start < duration"2s"
+    print_line("${received.place} ${if is_early { "early" } else { "late" }}")
+    if is_early { Fail.raise(KafkaError.TimedOut("the bank is away")) }
+  }?
 }

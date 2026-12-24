@@ -35,7 +35,8 @@ pub(pkg) fn write_file[E](
   changed: Option[Time],
   bytes: Stream[Array[u8], E],
 ) -> Unit does Files, Fail[FileError], E {
-  let file = Files.replace_file(path, false)?
+  // Nobody else can read a key in it before it has its permissions.
+  let file = Files.replace_file(path, true)?
   defer Files.close_file(file)
   for part in bytes { Files.write_part(file, part)? }
   Files.keep_file(file, false)?

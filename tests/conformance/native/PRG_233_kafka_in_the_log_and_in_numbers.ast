@@ -1,0 +1,86 @@
+import std/async with Async
+import std/log with Entry
+import std/metrics with Metrics
+import std/net/kafka with Kafka, KafkaError, Received
+import std/time with Clock, duration
+
+fn given() -> Array[kafka.Message] {
+  ["a", "b", "c"].map(fn(key) kafka.text("orders", key).with_key(key))
+}
+
+/// Handles the messages, of which `a` is away for a while, and `b` is wrong.
+fn work() -> Unit does Kafka, Async, Clock, Fail[KafkaError] {
+  let each = fn(received: Received) {
+    let is_early = Clock.elapsed() < duration"1m"
+    match received.key_text() {
+      Some("a") if is_early => Fail.raise(KafkaError.TimedOut("bank"))
+      Some("b") => Fail.raise(KafkaError.Rejected { code: "", message: "this is no order" })
+      _ => kafka.send(received.forward("billed"))?
+    }
+  }
+  kafka.consume("billing", ["orders"], set_aside: Some("failed"), each: each)?
+}
+
+test "what happens is in the log" {
+  let (result, entries) = log.collected {
+    async.simulate { kafka.collected(given()) { kafka.logged(fn() work()?)? } }
+  }
+  assert(result.is_ok())
+
+  let texts = entries.map(fn(entry) entry.message)
+  assert(texts.any(
+    fn(text) text.contains("was set aside in `failed` after one try: this is no order"),
+  ))
+
+  assert(texts.any(fn(text) text.contains("is tried again for") && text.contains("bank")))
+  assert(texts.any(fn(text) text.contains("went well after")))
+  assert(texts.all(fn(text) text.starts_with("kafka: ")))
+
+  let of = fn(entry: Entry) entry.fields.map(fn(field) field.name())
+  assert(entries.all(fn(entry) of(entry) == ["group", "topic", "message"]))
+}
+
+test "what happens is counted" {
+  let page = async.simulate {
+    metrics.in_memory {
+      let _ = kafka.collected(given()) { kafka.measured(fn() work()?)? }
+      Metrics.text()
+    }
+  }
+
+  for line in [
+    "kafka_handled_total{group=\"billing\",topic=\"orders\"} 2",
+    "kafka_set_aside_total{group=\"billing\",topic=\"orders\"} 1",
+    "kafka_sent_total{topic=\"billed\"} 2",
+    "kafka_sent_total{topic=\"failed\"} 1",
+    "kafka_lag_messages{group=\"billing\",topic=\"orders\",partition=\"0\"} 0",
+    "kafka_handling_duration_seconds_count{group=\"billing\",topic=\"orders\"} 2",
+  ] {
+    assert(page.contains(line))
+  }
+
+  assert(page.contains("kafka_retries_total{"))
+}
+
+test "`problems` has what was tried for a minute" {
+  let _ = async.simulate {
+    kafka.collected([kafka.text("orders", "a")]) {
+      assert(kafka.problems() == [])
+
+      let _ = async.both(
+        fn() async.timeout(duration"3m") {
+          let ended: Result[Unit, KafkaError] = kafka.consume("a", ["orders"], each: fn(_) {
+            Fail.raise(KafkaError.TimedOut("bank"))
+          })
+          assert(ended.is_ok())
+        },
+        fn() {
+          Async.sleep(duration"2m")
+          let problems = kafka.problems()
+          assert(problems.len() == 1)
+          assert(problems[0].starts_with("the message orders/0/0 failed"))
+        },
+      )
+    }
+  }
+}
