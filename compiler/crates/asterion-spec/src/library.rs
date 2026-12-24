@@ -272,10 +272,10 @@ pub struct Between {
 /// All modules of this kind.
 pub const BETWEEN: &[Between] = &[
     between("std/encoding/times", paths::ENCODING, paths::TIME),
-    between("std/encoding/uuids", paths::ENCODING, paths::UUID),
     between("std/system/args/secrets", paths::ARGS, paths::SECRET),
     between("std/system/args/times", paths::ARGS, paths::TIME),
     between("std/system/args/uuids", paths::ARGS, paths::UUID),
+    between("std/system/encoded", paths::ENCODING, paths::UUID),
 ];
 
 const fn between(module: &'static str, one: &'static str, other: &'static str) -> Between {

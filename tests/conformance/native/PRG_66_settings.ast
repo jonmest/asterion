@@ -217,11 +217,11 @@ test "a name that no field has is told, wherever it is" {
     """)
 
   assert(said(sources).lines() == [
-    "shop.toml: port: there is no setting `port`: did you mean `pool`?",
-    "shop.toml: pool.wiat: there is no setting `wiat`: did you mean `wait`?",
-    "shop.toml: rules[0].foldr: there is no setting `foldr`: did you mean `folder`?",
-    "shop.toml: keys.any.sizes: there is no setting `sizes`: did you mean `size`?",
-    "shop.toml: next.rule: there is no setting `rule`: did you mean `rules`?",
+    "shop.toml: line 1, column 1: port: there is no setting `port`: did you mean `pool`?",
+    "shop.toml: line 4, column 1: pool.wiat: there is no setting `wiat`: did you mean `wait`?",
+    "shop.toml: line 7, column 1: rules[0].foldr: there is no setting `foldr`: did you mean `folder`?",
+    "shop.toml: line 10, column 1: keys.any.sizes: there is no setting `sizes`: did you mean `size`?",
+    "shop.toml: line 13, column 1: next.rule: there is no setting `rule`: did you mean `rules`?",
   ])
 }
 
@@ -237,7 +237,7 @@ test "names in a variant" {
   assert(read("place: {type: Disk, path: a}") == "Store { place: Disk { path: \"a\" } }")
   assert(
     read("place: {type: Disk, path: a, pth: b}")
-      == "store.yaml: place.pth: there is no setting `pth`: did you mean `path`?",
+      == "store.yaml: line 1, column 30: place.pth: there is no setting `pth`: did you mean `path`?",
   )
 }
 
@@ -271,7 +271,7 @@ test "all problems at once, each with where it came from, and no secret in any" 
     "command line: argument 3 is no setting, which begins with `--`",
     "command line `--ratio`: expected a number",
     "command line `--host`: the value is missing",
-    "config.toml: host: expected a string, found a number",
+    "config.toml: line 2, column 8: host: expected a string, found a number",
   ])
 }
 
