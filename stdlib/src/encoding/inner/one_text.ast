@@ -17,7 +17,7 @@ pub(pkg) fn from_text(
   match shape {
     Nullable(_) if text.is_empty() => Ok(Null)
     Nullable(inside) => from_text(text, inside(), composed)
-    AnyText | FormedText | Binary => Ok(Text(text))
+    AnyText | FormedText | NumericText | Binary => Ok(Text(text))
     Variants(variants, _) if variants().all(fn(variant) variant.1.is_empty()) => Ok(Text(text))
 
     Flag => match text {

@@ -252,7 +252,7 @@ impl Decode for f32 {
   }
 }
 
-impl Shaped for Decimal { fn shape() -> Shape { FormedText } }
+impl Shaped for Decimal { fn shape() -> Shape { NumericText } }
 
 /// A text, because many readers of JSON round numbers.
 impl Encode for Decimal { fn encode(self) -> Value { Text("${self}") } }

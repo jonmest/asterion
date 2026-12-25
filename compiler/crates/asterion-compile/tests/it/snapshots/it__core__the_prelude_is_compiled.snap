@@ -13961,7 +13961,7 @@ fn impl Decode for f32.decode(#0 value: Value) does Fail[DecodeError] {
     Err{_0: _} => convert_f64_to_f32(broken(#0))
   }
 }
-fn impl Shaped for Decimal.shape() Shape.FormedText { }
+fn impl Shaped for Decimal.shape() Shape.NumericText { }
 fn impl Encode for Decimal.encode(#0 self: Decimal) Value.Text { _0: join(impl Display for Decimal.display(#0)) }
 fn impl Decode for Decimal.decode(#0 value: Value) does Fail[DecodeError] {
   let #5 number: Option[Decimal] = match #0 {
@@ -15591,7 +15591,7 @@ fn distance(#0 left: String, #1 right: String) {
 fn from_text(#0 text: String, #1 shape: Shape, #2 composed: fn(String) -> Result[Value, String]) match #1 {
   Nullable{_0: _} if is_empty(#0) => Result[Value, String].Ok { _0: Value.Null { } }
   Nullable{_0: #3 inside: fn() -> Shape} => from_text(#0, #3(), #2)
-  (AnyText{} | FormedText{} | Binary{}) => Result[Value, String].Ok { _0: Value.Text { _0: #0 } }
+  (AnyText{} | FormedText{} | NumericText{} | Binary{}) => Result[Value, String].Ok { _0: Value.Text { _0: #0 } }
   Variants{_0: #4 variants: fn() -> Array[(String, Array[(String, Shape)])], _1: _} if impl Iter for Array[T].all[(String, Array[(String, Shape)]), ()](#4(), fn(#5 variant: (String, Array[(String, Shape)])) is_empty[(String, Shape)](#5.1)) => Result[Value, String].Ok { _0: Value.Text { _0: #0 } }
   Flag{} => match #0 {
     ("true" | "True" | "TRUE" | "1") => Result[Value, String].Ok { _0: Value.Boolean { _0: true } }
@@ -31752,7 +31752,7 @@ fn impl Encode for Condition.encode(#0 self: Condition) match #0 {
   IfAbsent{} => Value.Object { _0: Array[(String, Value)].of(("type", Value.Text { _0: "IfAbsent" })) }
   IfVersion{_0: #1 part_0: String} => Value.Object { _0: Array[(String, Value)].of(("type", Value.Text { _0: "IfVersion" }), ("values", Value.List { _0: Array[Value].of(impl Encode for String.encode(#1)) })) }
 }
-fn impl Shaped for Condition.shape() Shape.Variants { _0: fn() Array[(String, Array[(String, Shape)])].of(("Always", Array[(String, Shape)].of()), ("IfAbsent", Array[(String, Shape)].of()), ("IfVersion", Array[(String, Shape)].of(("values", Shape.AnyValue { })))), _1: false }
+fn impl Shaped for Condition.shape() Shape.Variants { _0: fn() Array[(String, Array[(String, Shape)])].of(("Always", Array[(String, Shape)].of()), ("IfAbsent", Array[(String, Shape)].of()), ("IfVersion", Array[(String, Shape)].of(("values", Shape.Together { _0: fn() Array[Shape].of(shape_of[String] by {impl Shaped for String}(fn(#0 value: String) ())) })))), _1: false }
 fn impl Decode for Condition.decode(#0 value: Value) does Fail[DecodeError] match as_object(#0) {
   #1 whole: Value => match decode_variant(#1) {
     "Always" => Condition.Always { }
@@ -47306,7 +47306,7 @@ fn texts_for(#0 field: (String, Shape), #1 texts: Array[(String, String)]) {
   }
 }
 fn is_formed(#0 shape: Shape) match #0 {
-  FormedText{} => true
+  (FormedText{} | NumericText{}) => true
   _ => false
 }
 fn is_number(#0 shape: Shape) match #0 {

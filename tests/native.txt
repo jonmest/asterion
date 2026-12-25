@@ -464,6 +464,7 @@ types/TYP_44_modulo.ast
 types/TYP_46_conversions_that_panic.ast
 types/TYP_48_counting_bits.ast
 types/TYP_53_numbers_in_a_base.ast
+types/TYP_56_shapes.ast
 types/TYP_56_unknown_json.ast
 types/TYP_67_names_for_the_outside.ast
 types/TYP_80_a_variant_for_everything_else.ast

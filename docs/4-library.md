@@ -5756,6 +5756,10 @@ pub type Shape =
   /// Text with a form of its own, such as a `Date`.
   | FormedText
 
+  /// The digits of a number in a text, as a `Decimal` has them, because many readers of JSON round numbers. A
+  /// format whose numbers keep their digits writes a number.
+  | NumericText
+
   /// `true` or `false`.
   | Flag
   | Numeric

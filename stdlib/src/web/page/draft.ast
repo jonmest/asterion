@@ -201,7 +201,7 @@ fn texts_for(field: (String, Shape), texts: Array[(String, String)]) -> Array[(S
 /// Whether only the library says how the text has to look.
 fn is_formed(shape: Shape) -> Bool {
   match shape {
-    FormedText => true
+    FormedText | NumericText => true
     _ => false
   }
 }

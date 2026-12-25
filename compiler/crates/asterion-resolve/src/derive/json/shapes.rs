@@ -57,9 +57,12 @@ impl Writer<'_> {
                             let fields = fields.iter().map(|field| (field.outside, field.ty));
                             self.shapes_of(fields, &json)
                         }
-                        Payload::Positional(_) => {
-                            let unknown = self.shape_named("AnyValue", &json);
-                            let values = self.entry("values", unknown);
+                        Payload::Positional(types) => {
+                            let types = types.iter();
+                            let shapes = types.map(|ty| self.shape_of(*ty, &json)).collect();
+                            let shapes = self.array(shapes);
+                            let together = self.shape_with("Together", shapes, &json);
+                            let values = self.entry("values", together);
                             self.array(vec![values])
                         }
                     };
