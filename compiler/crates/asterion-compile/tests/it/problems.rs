@@ -970,6 +970,42 @@ fn a_function_of_the_type_itself_is_named_before_one_of_its_module() {
     }
 }
 
+// [EFF-44], [EFF-19], [EFF-06], [EXP-45]
+#[test]
+fn a_failure_in_a_clause_is_given_to_the_code_that_called_the_operation() {
+    // With `?`, one save that failed ended two services: the handler stood around the server.
+    let advice = |error: &str, row: &str, code: &str| {
+        problems_with_advice(&format!(
+            "type Wrong = {{ text: String }}\n\
+             effect Store {{ fn put(text: String) -> i32 does Fail[{error}] }}\n\
+             fn save() -> i32 does Fail[Wrong] {{ Fail.raise(Wrong {{ text: \"full\" }}) }}\n\
+             fn stored[T, E](body: fn() -> T does (Store, E)) -> T does {row}E {{\n  \
+               handle body() {{ Store.put(_) => {{ {code} }} }}\n}}\n"
+        ))
+    };
+    let resumed = "the code that called `put` gets the failure with `resume(Err(error))`";
+    for row in ["", "Fail[Wrong], "] {
+        for code in ["save(); resume(Ok(1))", "let n = save(); resume(Ok(n + 1))"] {
+            let told = advice("Wrong", row, code);
+            assert!(told.contains(resumed), "{row} {code}: {told}");
+            assert!(!told.contains("to pass the failure on"), "{told}");
+        }
+    }
+    let marked = advice("Wrong", "", "let n = save()?; resume(Ok(n))");
+    assert!(
+        marked.contains(&format!("leave out `?`: {resumed}")),
+        "{marked}"
+    );
+    assert!(!marked.contains("to the effects of"), "{marked}");
+
+    // The operation cannot fail in this way, so the failure has nowhere else to go.
+    let other = advice("String", "", "let n = save()?; resume(Ok(n))");
+    assert!(!other.contains(resumed), "{other}");
+    // The code of `resume` itself is fine.
+    let right = advice("Wrong", "", "resume(save())");
+    assert!(!right.contains("error"), "{right}");
+}
+
 // [MOD-32], [EXP-39], [EXP-40]
 #[test]
 fn a_type_of_the_library_is_not_told_to_implement_a_trait_of_the_library() {

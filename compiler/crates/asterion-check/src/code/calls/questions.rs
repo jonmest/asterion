@@ -31,6 +31,10 @@ impl Checker<'_, '_> {
     /// How to pass a failure with `error` on from the code `of`: a `?` after it, and what the
     /// function around it needs for that. `None` if the code here may not fail.
     pub(crate) fn question_hint(&mut self, of: ExprId, error: TyId, start: &str) -> Option<Hint> {
+        if let Some(message) = self.advice_for_failure(error) {
+            let edits = Vec::new();
+            return Some(Hint { message, edits });
+        }
         let way = self.way_out(error);
         let text = match &way {
             WayOut::Other(change) => format!("{change}?"),

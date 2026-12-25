@@ -143,6 +143,26 @@ impl Checker<'_, '_> {
         parts.first().copied().filter(|_| is_result)
     }
 
+    /// What to do with a failure in a clause whose operation can fail with the same `error`: whoever
+    /// called the operation can deal with it. A `?` ends all of the code that has the handler, such as
+    /// a server.
+    // [EFF-44]
+    pub(crate) fn advice_for_failure(&mut self, error: TyId) -> Option<String> {
+        let Resume::Possible(answer) = self.resume else {
+            return None;
+        };
+        let (_, own) = self.parts_of_result(answer.value)?;
+        let is_same = self.unifier.compare(own, error) == Comparison::Equal;
+        let operation = self.text(answer.operation);
+        is_same.then(|| {
+            format!(
+                "the code that called `{operation}` gets the failure with `resume(Err(error))`, or \
+                 with `resume` and the whole `Result`; `?` would end everything that runs with \
+                 this handler"
+            )
+        })
+    }
+
     /// What to write if the value of a clause is the answer of its operation, and `resume` was
     /// forgotten: `Ask.name() => "Ada"`.
     pub(crate) fn advice_for_answer(&mut self, found: TyId, want: TyId) -> Option<String> {

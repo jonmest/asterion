@@ -312,7 +312,7 @@ impl Checker<'_, '_> {
         };
         let mut report = Report::new(SpecRule::EXP_45, place, message);
         if let Some(mut hint) = self.question_hint(id, error, start) {
-            if !is_unit {
+            if !is_unit && !hint.edits.is_empty() {
                 hint.edits.insert(0, ignored.clone());
             }
             report = report.hint(hint);
