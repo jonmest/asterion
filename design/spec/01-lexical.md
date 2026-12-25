@@ -4,6 +4,7 @@
 - **[LEX-01]** Source files SHALL be encoded in valid UTF-8; invalid byte sequences are a compile-time error. A byte order mark at the start of a file is ignored.
 - **[LEX-02]** The file extension for Asterion source files SHALL be `.ast`.
 - **[LEX-03]** Whitespace characters (space `0x20`, horizontal tab `0x09`, carriage return `0x0D`, line feed `0x0A`) separate tokens and are otherwise insignificant, except where line feeds terminate expressions per `[LEX-25]`.
+- **[LEX-26]** **Signs that turn text around:** U+202A to U+202E and U+2066 to U+2069 change the direction of the text after them, so that code looks different from what it does. They are a compile-time error everywhere in a file, also in comments and in every form of text. In a string between `"`, the escape stands for such a sign, as in `"\u{202e}"`. Letters of languages that are written from right to left need none of them.
 
 ## 2. Comments
 - **[LEX-04]** Line comments start with `//` and extend to the next line feed or EOF.

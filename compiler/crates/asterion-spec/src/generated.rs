@@ -9,6 +9,8 @@ impl SpecRule {
     pub const LEX_02: Self = Self { id: "LEX-02", text: "The file extension for Asterion source files SHALL be `.ast`." };
     /// `LEX-03`
     pub const LEX_03: Self = Self { id: "LEX-03", text: "Whitespace characters (space `0x20`, horizontal tab `0x09`, carriage return `0x0D`, line feed `0x0A`) separate tokens and are otherwise insignificant, except where line feeds terminate expressions per `[LEX-25]`." };
+    /// `LEX-26`
+    pub const LEX_26: Self = Self { id: "LEX-26", text: "**Signs that turn text around:** U+202A to U+202E and U+2066 to U+2069 change the direction of the text after them, so that code looks different from what it does. They are a compile-time error everywhere in a file, also in comments and in every form of text. In a string between `\"`, the escape stands for such a sign, as in `\"\\u{202e}\"`. Letters of languages that are written from right to left need none of them." };
     /// `LEX-04`
     pub const LEX_04: Self = Self { id: "LEX-04", text: "Line comments start with `//` and extend to the next line feed or EOF." };
     /// `LEX-05`
@@ -276,7 +278,7 @@ impl SpecRule {
     /// `TYP-92`
     pub const TYP_92: Self = Self { id: "TYP-92", text: "**White space, and how long text takes:** White space is what Unicode calls so (`White_Space`): spaces of all kinds, also the one that does not break a line, tabs, and line ends. `trim()`, `trim_start()`, and `trim_end()` remove it, `words()` gives what is between it, without empty pieces, `is_blank()` says whether there is nothing else, and `is_whitespace()` of `Char` whether a character is one.\n- Each function of `String` takes a time that grows with the length of the texts that it gets and gives, and never faster.\n- `text = \"${text}${more}\"`, also for a text in a field of the variable, takes in a loop only the time of what comes after. Whoever else has the old text keeps it as it was." };
     /// `TYP-50`
-    pub const TYP_50: Self = Self { id: "TYP-50", text: "`Display` produces text for people and `Debug` for developers. The `Display` text of a whole number is its decimal digits, with `-` before a negative one. That of a floating-point number is the shortest one that gives the same number and has a `.` or an exponent, such as `1.0`, `0.1`, or `1e21`. Numbers of 10^21 and more, and those below 10^-6, have an exponent. The others are `NaN`, `Infinity`, and `-Infinity`. That of a `Bool` is `true` or `false`, and a `Char` or `String` is its own text. `Debug` text looks like the code that creates the value, such as `Order { id: 1, name: \"a\" }`, `Circle(1)`, or `[1, 2]`. A `String` is in quotes there, with the escapes of `[LEX-16]`, and a `Char` as in `[LEX-15]`. Arrays, lists, queues, maps, sets, `Option`, `Result`, and tuples have `Debug` and no `Display`, because the text of their elements for people can be read in more than one way: `[a, b c]` can hold two texts or three. Where `Display` is needed of a type that has `Debug` and no `Display`, as in `print_line(items)` or `\"${items}\"`, the message says to write `value.debug()`.\n- `Debug` also has `debug_parts(self)`, which gives the same value as data of the type `DebugParts` of `std/debug`, with the variants of a `Value` (`[TYP-56]`). A log makes its JSON of it (`[PRG-33]`). `deriving` writes both functions. An implementation by hand needs only `debug`, and then its text is the one part." };
+    pub const TYP_50: Self = Self { id: "TYP-50", text: "`Display` produces text for people and `Debug` for developers. The `Display` text of a whole number is its decimal digits, with `-` before a negative one. That of a floating-point number is the shortest one that gives the same number and has a `.` or an exponent, such as `1.0`, `0.1`, or `1e21`. Numbers of 10^21 and more, and those below 10^-6, have an exponent. The others are `NaN`, `Infinity`, and `-Infinity`. That of a `Bool` is `true` or `false`, and a `Char` or `String` is its own text. `Debug` text looks like the code that creates the value, such as `Order { id: 1, name: \"a\" }`, `Circle(1)`, or `[1, 2]`. A `String` is in quotes there, with the escapes of `[LEX-16]`, also for the signs of `[LEX-26]`, and a `Char` as in `[LEX-15]`. Arrays, lists, queues, maps, sets, `Option`, `Result`, and tuples have `Debug` and no `Display`, because the text of their elements for people can be read in more than one way: `[a, b c]` can hold two texts or three. Where `Display` is needed of a type that has `Debug` and no `Display`, as in `print_line(items)` or `\"${items}\"`, the message says to write `value.debug()`.\n- `Debug` also has `debug_parts(self)`, which gives the same value as data of the type `DebugParts` of `std/debug`, with the variants of a `Value` (`[TYP-56]`). A log makes its JSON of it (`[PRG-33]`). `deriving` writes both functions. An implementation by hand needs only `debug`, and then its text is the one part." };
     /// `EFF-01`
     pub const EFF_01: Self = Self { id: "EFF-01", text: "An effect defines a named set of abstract operations:\n`effect Http { fn get(url: String) -> String }`" };
     /// `EFF-02`
@@ -1093,10 +1095,11 @@ impl SpecRule {
 }
 
 /// `SpecRule::ALL`.
-static RULES: [SpecRule; 542] = [
+static RULES: [SpecRule; 543] = [
     SpecRule::LEX_01,
     SpecRule::LEX_02,
     SpecRule::LEX_03,
+    SpecRule::LEX_26,
     SpecRule::LEX_04,
     SpecRule::LEX_05,
     SpecRule::LEX_06,

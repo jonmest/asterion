@@ -264,7 +264,7 @@ const $ = (() => {
   // Text as it is written in Asterion.
   const quote = (text) => {
     const escape = (found) => escapes[found] ?? `\\u{${found.codePointAt(0).toString(16)}}`;
-    return `"${text.replace(/["\\]|\$\{|\p{Cc}/gu, escape)}"`;
+    return `"${text.replace(/["\\]|\$\{|[\p{Cc}\u202a-\u202e\u2066-\u2069]/gu, escape)}"`;
   };
 
   const FULL_STACK = "the program ran out of stack";

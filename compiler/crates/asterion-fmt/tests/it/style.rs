@@ -149,6 +149,13 @@ fn code_with_errors_is_left_alone() {
     assert!(matches!(result, Err(FormatError::Syntax(errors)) if !errors.is_empty()));
 }
 
+// [LEX-26]
+#[test]
+fn a_sign_that_turns_text_around_is_not_taken_out_in_silence() {
+    let result = asterion_fmt::format("// a \u{202e} b\nfn f() -> Unit { }\n");
+    assert!(matches!(result, Err(FormatError::Syntax(errors)) if errors.len() == 1));
+}
+
 #[test]
 fn empty_files_stay_empty() {
     assert_eq!(asterion_fmt::format("").unwrap(), "");

@@ -410,6 +410,7 @@ types/TYP_49_more_text_functions.ast
 types/TYP_49_order_of_text.ast
 types/TYP_49_text_functions.ast
 types/TYP_49_text_functions_at_the_edges.ast
+types/TYP_50_signs_that_turn_text_around.ast
 types/TYP_50_text_of_floating_point_numbers.ast
 types/TYP_53_reading_numbers.ast
 types/TYP_54_exact_numbers.ast
