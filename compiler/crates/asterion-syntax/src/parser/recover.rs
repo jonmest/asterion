@@ -23,6 +23,10 @@ const CLOSING: TokenSet = TokenSet::new(&[
 /// About an assignment in a larger expression (GRM-10).
 pub(crate) const NO_VALUE: &str = "an assignment is a statement of its own and has no value";
 
+/// What is said about `=>` in a block, as in `each(items) { item => ... }`.
+const NO_ARM: &str = "`=>` stands only after the pattern of an arm of a `match`; a function with a \
+                      parameter is written `fn(item) { ... }`";
+
 impl Parser<'_> {
     /// Whether the current token starts a line with a declaration. Unfinished code before it
     /// should not swallow it.
@@ -95,6 +99,8 @@ impl Parser<'_> {
         if !reported.is_some_and(|reported| self.is_same_line_as(reported)) {
             if self.current().is_assignment() {
                 self.error(SpecRule::GRM_10, NO_VALUE);
+            } else if self.at(SyntaxKind::FatArrow) {
+                self.error(SpecRule::GRM_01, NO_ARM);
             } else {
                 let found = self.found();
                 let message = format!("expected a new line or `;` before {found}");

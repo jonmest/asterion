@@ -110,7 +110,12 @@ impl Checker<'_, '_> {
                         the parameters named before `=`, as in `with scope = async.scope`";
             (SpecRule::EXP_51, advice)
         } else {
-            let advice = "a block after a call is a function without parameters";
+            let advice = if wanted.is_some() {
+                "write the function as the last argument, as in `fn(item) { ... }`, or `with item = ` \
+                 before the call, which passes it the rest of the block"
+            } else {
+                "a block after a call is a function without parameters"
+            };
             (SpecRule::EXP_50, advice)
         };
         self.report(Report::new(rule, self.place(node), message).note(advice));
