@@ -27,6 +27,21 @@ test "a character that changes the terminal is a code in a value and in a messag
   assert(line("å 1", []) == "${start()}å 1")
 }
 
+type Line = { message: String } deriving (Decode)
+
+test "a line of JSON does nothing to a terminal, and has the same values" {
+  let evil = "a\u{9b}2J\u{7f}\u{202e}\u{2028}å"
+  let (_, written) = console.collected {
+    with time.clock_at(Time.from_unix_millis(0))
+    with log.to_standard_error(style: JsonLines)
+    log.info(evil, fields: [Field.new(evil, evil)])
+  }
+  let shown = "a\\u009b2J\\u007f\\u202e\\u2028å"
+  assert(written.errors.contains("\"message\":\"${shown}\",\"fields\":{\"${shown}\":\"${shown}\"}"))
+  let read: Line = json.decode(written.errors.trim()).expect("JSON")
+  assert(read.message == evil)
+}
+
 test "the name of a field cannot end the line" {
   let shown = line("a", [Field.new("a\n1970 ERROR forged x", 1), Field.new("\u{1b}[31mb", 2)])
   assert(shown == "${start()}a \"a\\n1970 ERROR forged x\"=1 \"\\u001b[31mb\"=2")

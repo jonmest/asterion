@@ -313,7 +313,8 @@ fn json_line(time: Time, entry: LogEntry) -> String {
     }
   }
 
-  json.encode(Value.Object(line.push(("fields", Object(inside)))))
+  // People also read such lines in a terminal.
+  with_codes(json.encode(Value.Object(line.push(("fields", Object(inside))))))
 }
 
 fn readable_line(time: Time, entry: LogEntry) -> String {
@@ -368,7 +369,11 @@ fn readable_text(text: String) -> String {
 /// JSON with a code for each character that changes the terminal, which JSON itself asks for only
 /// below U+0020. Outside of its texts, JSON has none of them.
 fn with_codes(json: String) -> String {
-  if !json.chars().any(changes_terminal) { return json }
+  // JSON has codes for those below U+0020 itself, so a text without a byte above `~` has none.
+  if json.to_bytes().all(fn(byte) byte < 127) || !json.chars().any(changes_terminal) {
+    return json
+  }
+
   let shown = json.chars().map(fn(character) {
     if changes_terminal(character) {
       code(character.code())
@@ -376,6 +381,7 @@ fn with_codes(json: String) -> String {
       "${character}"
     }
   })
+
   shown.join("")
 }
 

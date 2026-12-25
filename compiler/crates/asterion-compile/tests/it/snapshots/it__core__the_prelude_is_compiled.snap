@@ -36170,7 +36170,7 @@ fn json_line(#0 time: Time, #1 entry: LogEntry) {
       _ => break loop0
     }
   }
-  encode[Value] by {impl Encode for Value}(Value.Object { _0: push[(String, Value)](array_share(#2), ("fields", Value.Object { _0: array_share(#3) })) }, 0usize)
+  with_codes(encode[Value] by {impl Encode for Value}(Value.Object { _0: push[(String, Value)](array_share(#2), ("fields", Value.Object { _0: array_share(#3) })) }, 0usize))
 }
 fn readable_line(#0 time: Time, #1 entry: LogEntry) {
   let #2 message: String = match impl Iter for Array[T].any[Char, ()](chars(#1.message), changes_terminal) {
@@ -36220,15 +36220,18 @@ fn readable_text(#0 text: String) match match not(is_empty(#0)) {
   false => with_codes(encode[String] by {impl Encode for String}(#0, 0usize))
 }
 fn with_codes(#0 json: String) {
-  match not(impl Iter for Array[T].any[Char, ()](chars(#0), changes_terminal)) {
+  match match impl Iter for Array[T].all[u8, ()](to_bytes(#0), fn(#1 byte: u8) u8.less(#1, 127u8)) {
+    true => true
+    false => not(impl Iter for Array[T].any[Char, ()](chars(#0), changes_terminal))
+  } {
     true => return #0
     false => ()
   }
-  let #2 shown: Array[String] = impl Iter for Array[T].map[Char, String, ()](chars(#0), fn(#1 character: Char) match changes_terminal(#1) {
-    true => code(code(#1))
-    false => join(Char.text(#1))
+  let #3 shown: Array[String] = impl Iter for Array[T].map[Char, String, ()](chars(#0), fn(#2 character: Char) match changes_terminal(#2) {
+    true => code(code(#2))
+    false => join(Char.text(#2))
   })
-  join(#2, "")
+  join(#3, "")
 }
 fn code(#0 number: u32) {
   let #1 digits: Array[Char] = chars("0123456789abcdef")
