@@ -848,7 +848,7 @@ Each effect is in the module of the standard library with its name, such as `std
 
   | What | Limit | What happens |
   |---|---|---|
-  | Open connections | 10000 (`most`) | More wait in the system until one closes. The standard error says that the server is full, at most once in a minute, and also if the system gives the program no more of them. One that closes while it waits takes no place |
+  | Open connections | 10000 (`most`) | More wait in the system until one closes. While somebody waits, each answer of HTTP/1.1 ends its connection (`connection: close`), so that nobody keeps a place without a request. The standard error says that the server is full, at most once in a minute, and also if the system gives the program no more of them. One that closes while it waits takes no place |
   | A connection without a request | 75 seconds (`idle`) | It is closed. It is more than the 60 seconds of usual load balancers, so none of them meets a connection that was just closed |
   | The head of a request | 64 KiB, 100 headers | 431, or 414 for the URL |
   | A head that comes slowly | 10 seconds from its first byte | The connection is closed |

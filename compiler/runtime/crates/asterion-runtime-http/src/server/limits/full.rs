@@ -11,6 +11,8 @@ use tokio::net::TcpListener;
 use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 use tokio::time;
 
+use super::super::ending::finishing::{Crowd, Finishing};
+
 /// How long the same is not said again.
 const QUIET: Duration = Duration::from_secs(60);
 
@@ -36,14 +38,24 @@ impl Places {
         }
     }
 
-    /// Waits for a place, and says so if somebody waits at `listener` for one.
-    pub(crate) async fn next(&mut self, listener: &TcpListener) -> Option<OwnedSemaphorePermit> {
+    /// Waits for a place. While somebody waits at `listener` for one, the answers of the server ask their
+    /// clients to close the connection, so that no place is kept for somebody who asks for nothing.
+    pub(crate) async fn next(
+        &mut self,
+        listener: &TcpListener,
+        finishing: &Finishing,
+    ) -> Option<OwnedSemaphorePermit> {
         loop {
             let place = Arc::clone(&self.free).acquire_owned();
-            if self.free.available_permits() == 0 && has_connection(listener) {
-                self.full.reached(&self.address, self.most);
+            if self.free.available_permits() == 0 {
+                let crowd = crowd_at(listener);
+                finishing.crowd(crowd);
+                if crowd == Crowd::Waits {
+                    self.full.reached(&self.address, self.most);
+                }
             }
             if let Ok(place) = time::timeout(LOOK, place).await {
+                finishing.crowd(Crowd::Nobody);
                 return place.ok();
             }
         }
@@ -60,14 +72,19 @@ impl Places {
 }
 
 /// Whether a connection waits to be taken.
-fn has_connection(listener: &TcpListener) -> bool {
+fn crowd_at(listener: &TcpListener) -> Crowd {
     let mut asked = libc::pollfd {
         fd: listener.as_raw_fd(),
         events: libc::POLLIN,
         revents: 0,
     };
     // SAFETY: `asked` is one entry that the system may write, and the listener is open. It does not wait.
-    unsafe { libc::poll(&raw mut asked, 1, 0) > 0 }
+    let found = unsafe { libc::poll(&raw mut asked, 1, 0) };
+    if found > 0 {
+        Crowd::Waits
+    } else {
+        Crowd::Nobody
+    }
 }
 
 /// Says the reasons of one server, each at most once in a minute.

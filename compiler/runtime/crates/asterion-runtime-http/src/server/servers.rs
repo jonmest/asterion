@@ -156,7 +156,7 @@ impl Taking {
         let mut places = Places::new(self.setup.settings.most, &self.server.address);
         let finishing = &self.server.finishing;
         let coming = async {
-            while let Some(place) = places.next(&listener).await {
+            while let Some(place) = places.next(&listener, finishing).await {
                 match listener.accept().await {
                     Ok((stream, peer)) => self.begin(stream, peer, (place, finishing.opened())),
                     Err(error) => {
@@ -221,8 +221,8 @@ fn serve(
 }
 
 /// Answers the requests of one connection with HTTP/1.1, also over TLS, and runs what goes on in
-/// another protocol on it afterwards. When the server ends, the connection closes after the request
-/// that runs on it, and one that is new after its first request.
+/// another protocol on it afterwards. When the server ends, or somebody waits for a place, the connection
+/// closes after the request that runs on it, and one that is new after its first request.
 pub(crate) fn serve_http1<S>(
     stream: S,
     peer: Arc<Peer>,
@@ -244,7 +244,8 @@ where
         async move {
             let mut answer = answer.await?;
             // So the client begins no other request on this connection.
-            if finishing.end().is_asked() && answer.status() != StatusCode::SWITCHING_PROTOCOLS {
+            let closes = finishing.end().is_asked() || finishing.is_crowded();
+            if closes && answer.status() != StatusCode::SWITCHING_PROTOCOLS {
                 let close = HeaderValue::from_static("close");
                 answer.headers_mut().insert(CONNECTION, close);
             }

@@ -32,6 +32,13 @@ fn endless() -> MutexGuard<'static, BTreeMap<u64, Arc<Gone>>> {
     ENDLESS.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+/// Whether somebody waits for a connection of a server that has no room for more.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Crowd {
+    Nobody,
+    Waits,
+}
+
 /// What the connections of a server have to know of its end, and how many are open.
 pub(crate) struct Finishing {
     /// How long a connection may be open without a request.
@@ -40,6 +47,8 @@ pub(crate) struct Finishing {
     limit: Duration,
     end: End,
     open: watch::Sender<usize>,
+    /// Whether somebody waits because as many connections are open as may be.
+    is_crowded: AtomicBool,
 }
 
 impl Finishing {
@@ -49,6 +58,7 @@ impl Finishing {
             limit,
             end: End::default(),
             open: watch::Sender::new(0),
+            is_crowded: AtomicBool::new(false),
         };
         if ENDING.load(Ordering::SeqCst) {
             finishing.end.begin();
@@ -59,6 +69,17 @@ impl Finishing {
     /// How long a connection may be open without a request.
     pub(crate) fn idle(&self) -> Duration {
         self.idle
+    }
+
+    /// Says whether somebody waits for a connection.
+    pub(crate) fn crowd(&self, crowd: Crowd) {
+        self.is_crowded
+            .store(crowd == Crowd::Waits, Ordering::Relaxed);
+    }
+
+    /// Whether somebody waits for a connection, so that none is kept after its answer.
+    pub(crate) fn is_crowded(&self) -> bool {
+        self.is_crowded.load(Ordering::Relaxed)
     }
 
     /// The end of the server.
