@@ -1028,7 +1028,15 @@ fn without_objects(program: &Program) -> Vec<String> {
     let is_object = |ty: &Ty| match ty {
         Ty::Integer(_) | Ty::Float(_) | Ty::Char | Ty::Bool | Ty::Unit => false,
         Ty::Named { id, .. } => has_fields(*id),
-        _ => true,
+        Ty::String
+        | Ty::Never
+        | Ty::Parameter(_)
+        | Ty::Array(_)
+        | Ty::Associated(_)
+        | Ty::Tuple(_)
+        | Ty::Function { .. }
+        | Ty::Row(_)
+        | Ty::Effect { .. } => true,
     };
     let mut found = Vec::new();
     for function in &program.functions {
