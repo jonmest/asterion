@@ -246,6 +246,9 @@ fn end_of(ends: Cell[Ends], open: local TcpOpen) -> End does Fail[TcpError] {
   found.ok_or(TcpError { address: open.peer, problem: Closed })?
 }
 
+/// How many writes nobody has read before the next one waits. The buffers of a network take many small ones.
+let on_the_way: usize = 16384
+
 /// Answers `Tcp` for `body`, and for each side that takes its connections with a scope of its own.
 fn in_memory[T, E](
   tasks: local Scope[(Async, E)],
@@ -256,7 +259,7 @@ fn in_memory[T, E](
   let mut own: Array[i32] = []
   let opened = fn(address: String) {
     let (there, back): (Channel[Array[u8]], Channel[Array[u8]]) =
-      (tasks.channel(64), tasks.channel(64))
+      (tasks.channel(on_the_way), tasks.channel(on_the_way))
     let number = ends.change(fn(before) {
       let mine = End { number: before.count, incoming: back, outgoing: there, left: [] }
       let other = End {
@@ -296,7 +299,11 @@ fn in_memory[T, E](
 
   let write = fn(open: local TcpOpen, bytes: Array[u8]) {
     let closed = TcpError { address: open.peer, problem: Closed }
-    end_of(ends, open)?.outgoing.send(bytes).map_err(fn(_) closed)?
+    let end = end_of(ends, open)?
+    // Nothing would be the end of the connection for the other side.
+    if !bytes.is_empty() {
+      end.outgoing.send(bytes).map_err(fn(_) closed)?
+    }
   }
 
   let nothing = fn(address: String) TcpError { address, problem: NotAllowed }
@@ -378,6 +385,8 @@ pub fn open(
 
 /// Closes a connection of `open`. Reading and writing fail from then on.
 pub fn close(connection: Connection) -> Unit does Tcp {
+  // What came and nobody read is gone, too.
+  let _ = taken(connection)
   Tcp.close_open(connection.open)
 }
 

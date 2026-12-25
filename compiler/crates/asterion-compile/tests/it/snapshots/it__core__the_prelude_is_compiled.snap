@@ -35024,17 +35024,18 @@ fn end_of(#0 ends: Cell[Ends], #1 open: TcpOpen) does Fail[TcpError] {
     None{} => perform Fail[TcpError].raise(TcpError { address: #1.peer, problem: TcpProblem.Closed { } })
   }
 }
+fn on_the_way() 16384usize
 fn in_memory[T, E](#0 tasks: Scope[(E, Async)], #1 ends: Cell[Ends], #2 treat: fn(TcpOpen) -> Unit does (E, Async, Tcp), #3 body: fn() -> T does (E, Async, Tcp)) does (E, Async) {
   let mut #4 own: Array[i32] = Array[i32].of()
   let #16 opened: fn(String) -> TcpOpen does Async = fn(#5 address: String) does Async {
-    let (#6 there: Channel[Array[u8]], #7 back: Channel[Array[u8]]) = (channel[Array[u8], (E, Async)](#0, 64usize), channel[Array[u8], (E, Async)](#0, 64usize))
+    let (#6 there: Channel[Array[u8]], #7 back: Channel[Array[u8]]) = (channel[Array[u8], (E, Async)](#0, on_the_way), channel[Array[u8], (E, Async)](#0, on_the_way))
     let #11 number: i32 = change[Ends, i32](#1, fn(#8 before: Ends) {
       let #9 mine: End = End { number: #8.count, incoming: #7, outgoing: #6, left: Array[u8].of() }
       let #10 other: End = End { number: i32.add(#8.count, 1i32), incoming: #6, outgoing: #7, left: Array[u8].of() }
       (Ends { all: array_concat(#8.all, Array[End].of(#9, #10)), count: i32.add(#8.count, 2i32) }, #8.count)
     })
-    let #56 item: i32 = #11
-    #4 = array_push_owned(#4, #56)
+    let #57 item: i32 = #11
+    #4 = array_push_owned(#4, #57)
     let #13 open: fn(i32) -> TcpOpen = fn(#12 number: i32) TcpOpen { number: #12, peer: #5, held: Held { number: 0i32 } }
     let #14 taken: TcpOpen = #13(i32.add(#11, 1i32))
     {
@@ -35052,48 +35053,52 @@ fn in_memory[T, E](#0 tasks: Scope[(E, Async)], #1 ends: Cell[Ends], #2 treat: f
     set_left(#1, #19.number, skip[u8](#20, #18))
     take[u8](#20, #18)
   }
-  let #28 write: fn(TcpOpen, Array[u8]) -> Unit does (Async, Fail[TcpError]) = fn(#22 open: TcpOpen, #23 bytes: Array[u8]) does (Async, Fail[TcpError]) {
+  let #29 write: fn(TcpOpen, Array[u8]) -> Unit does (Async, Fail[TcpError]) = fn(#22 open: TcpOpen, #23 bytes: Array[u8]) does (Async, Fail[TcpError]) {
     let #24 closed: TcpError = TcpError { address: #22.peer, problem: TcpProblem.Closed { } }
-    handle send[Array[u8]](end_of(#1, #22).outgoing, #23) with #27 {
-      #27 handler: Fail[Closed]
-        raise(#25 error: Closed) => perform Fail[TcpError].raise(fn(#26 value: Closed) #24(#25))
+    let #25 end: End = end_of(#1, #22)
+    match not(is_empty[u8](#23)) {
+      true => handle send[Array[u8]](#25.outgoing, #23) with #28 {
+        #28 handler: Fail[Closed]
+          raise(#26 error: Closed) => perform Fail[TcpError].raise(fn(#27 value: Closed) #24(#26))
+      }
+      false => ()
     }
   }
-  let #30 nothing: fn(String) -> TcpError = fn(#29 address: String) TcpError { address: #29, problem: TcpProblem.NotAllowed { } }
-  handle #3() with #33 {
-    #33 handler: Tcp
-      open_plain(#31 address: String, #32 value: u64) => resume(Result[TcpOpen, TcpError].Ok { _0: #16(#31) })
-      open_tls(#34 address: String, #35 value: u64) => resume(Result[TcpOpen, TcpError].Ok { _0: #16(#34) })
-      read_some(#36 open: TcpOpen, #37 count: usize) => resume(try #38 handler: Fail[TcpError] #21(#36, #37) with #38)
-      write_all(#39 open: TcpOpen, #40 bytes: Array[u8]) => resume(try #41 handler: Fail[TcpError] #28(#39, #40) with #41)
-      close_open(#42 open: TcpOpen) => {
-        match try #43 handler: Fail[TcpError] end_of(#1, #42) with #43 {
-          Ok{_0: #44 end: End} => shut(#44)
+  let #31 nothing: fn(String) -> TcpError = fn(#30 address: String) TcpError { address: #30, problem: TcpProblem.NotAllowed { } }
+  handle #3() with #34 {
+    #34 handler: Tcp
+      open_plain(#32 address: String, #33 value: u64) => resume(Result[TcpOpen, TcpError].Ok { _0: #16(#32) })
+      open_tls(#35 address: String, #36 value: u64) => resume(Result[TcpOpen, TcpError].Ok { _0: #16(#35) })
+      read_some(#37 open: TcpOpen, #38 count: usize) => resume(try #39 handler: Fail[TcpError] #21(#37, #38) with #39)
+      write_all(#40 open: TcpOpen, #41 bytes: Array[u8]) => resume(try #42 handler: Fail[TcpError] #29(#40, #41) with #42)
+      close_open(#43 open: TcpOpen) => {
+        match try #44 handler: Fail[TcpError] end_of(#1, #43) with #44 {
+          Ok{_0: #45 end: End} => shut(#45)
           _ => ()
         }
-        let #45 number: i32 = #42.number
-        change[Ends, Unit](#1, fn(#46 before: Ends) (Ends { all: impl Iter for Array[T].filter[End, ()](#46.all, fn(#47 end: End) i32.not_equal(#47.number, #45)), count: #46.count }, ()))
+        let #46 number: i32 = #43.number
+        change[Ends, Unit](#1, fn(#47 before: Ends) (Ends { all: impl Iter for Array[T].filter[End, ()](#47.all, fn(#48 end: End) i32.not_equal(#48.number, #46)), count: #47.count }, ()))
         resume(())
       }
-      listen(#48 address: String) => resume(Result[Listener, TcpError].Err { _0: #30(#48) })
-      accept_next(#49 listener: Listener) => resume(Result[TcpOpen, TcpError].Err { _0: #30(#49.address) })
-      stop(#50 value: Listener) => resume(())
-    return #51 value: T => {
+      listen(#49 address: String) => resume(Result[Listener, TcpError].Err { _0: #31(#49) })
+      accept_next(#50 listener: Listener) => resume(Result[TcpOpen, TcpError].Err { _0: #31(#50.address) })
+      stop(#51 value: Listener) => resume(())
+    return #52 value: T => {
       {
-        let #52 items: Array[End] = now[Ends](#1).all
-        let mut #53 state: usize = impl Iter for Array[T].start[End](#52)
-        loop0 match impl Iter for Array[T].next[End](#52, #53) {
-          Some{_0: (#55 end: End, #54 next: usize)} => {
-            #53 = #54
-            match contains(#4, #55.number) {
-              true => shut(#55)
+        let #53 items: Array[End] = now[Ends](#1).all
+        let mut #54 state: usize = impl Iter for Array[T].start[End](#53)
+        loop0 match impl Iter for Array[T].next[End](#53, #54) {
+          Some{_0: (#56 end: End, #55 next: usize)} => {
+            #54 = #55
+            match contains(#4, #56.number) {
+              true => shut(#56)
               false => ()
             }
           }
           _ => break loop0
         }
       }
-      #51
+      #52
     }
   }
 }
@@ -35130,7 +35135,10 @@ fn open(#0 address: String, #1 tls: Bool, #2 within: Duration) does (Fail[TcpErr
     Err{_0: #7 error: TcpError} => perform Fail[TcpError].raise(#7)
   })
 }
-fn close(#0 connection: Connection) does Tcp perform Tcp.close_open(#0.open)
+fn close(#0 connection: Connection) does Tcp {
+  taken(#0)
+  perform Tcp.close_open(#0.open)
+}
 fn with_buffer(#0 open: TcpOpen) Connection { open: #0, unread: Cell[Unread] { value: Unread { part: Array[u8].of(), at: 0usize } } }
 fn read(#0 connection: Connection, #1 most_bytes: usize) does (Tcp, Fail[TcpError]) {
   let {part: #2 part: Array[u8], at: #3 at: usize} = taken(#0)
@@ -56345,6 +56353,7 @@ let most_bytes
 let empty
 let longest_body
 let longest_url
+let on_the_way
 let taken
 let times
 let sizes

@@ -1,0 +1,111 @@
+// Does what a list of steps by chance says on a connection of this machine and on one in memory, and writes what
+// each step gave.
+
+import std/async with Async
+import std/encoding/json
+import std/net/tcp with Connection, Tcp, TcpError
+import std/system/env with Env
+import std/system/files with Files
+import std/time with duration
+
+type Step = { kind: String, text: String, number: usize } deriving (Codec)
+
+/// Answers each line as its first word says, until one ends the connection.
+fn server(connection: Connection) -> Unit does Tcp, Async, Fail[TcpError], Fail[String] {
+  while let Some(line) = connection.read_line()? {
+    let rest = line.split_once(" ").map(fn((_, rest)) rest).unwrap_or("")
+    if line.starts_with("echo") { connection.write_text("${rest}\n")? }
+    if line.starts_with("open") { connection.write_text(rest)? }
+
+    if line.starts_with("parts") {
+      for char in rest.chars() {
+        connection.write_text("${char}")?
+        Async.check()
+      }
+      connection.write_text("\r\n")?
+    }
+
+    if line.starts_with("bytes") { connection.write([255, 254, 10])? }
+    if line.starts_with("large") {
+      connection.write_text("${"x".repeat(200000)}\n")?
+    }
+
+    if line.starts_with("end") { return }
+    if line.starts_with("fail") { Fail.raise("the server broke") }
+
+    if line.starts_with("close") {
+      connection.close()
+      connection.write_text("too late\n")?
+    }
+  }
+}
+
+fn told[T: Debug](result: Result[T, TcpError]) -> String {
+  match result {
+    Ok(value) => {
+      let text = value.debug()
+      if text.byte_len() > 300 { "${text.byte_len()} bytes" } else { text }
+    }
+    Err(error) => "failed ${error.problem.debug()}"
+  }
+}
+
+fn once(connection: Connection, step: Step) -> String does Tcp {
+  match step.kind {
+    "write" => told(connection.write_text(step.text))
+    "line" => told(connection.read_line())
+    "short line" => told(connection.read_line(most_bytes: step.number))
+
+    "bytes" => {
+      // How many bytes come at once is not the same on a network.
+      let mut all: Array[u8] = []
+      let mut ended = "enough"
+
+      while all.len() < step.number && ended == "enough" {
+        match connection.read(most_bytes: step.number - all.len()) {
+          Ok([]) => ended = "end"
+          Ok(part) => all = all.concat(part)
+          Err(error) => ended = "failed ${error.problem.debug()}"
+        }
+      }
+
+      "${all.debug()} ${ended}"
+    }
+
+    "close" => {
+      connection.close()
+      "closed"
+    }
+
+    other => "what is ${other}"
+  }
+}
+
+fn client(address: String, steps: Array[Step]) -> Array[String] does Tcp {
+  let said: Result[Array[String], TcpError] = tcp.connected(address, fn(connection) {
+    steps.map(fn(step) once(connection, step))
+  })
+  said.unwrap_or(["not connected"])
+}
+
+fn main() {
+  let scripts: Array[Array[Step]] =
+    json.decode(Files.read_text(Env.args().first().ok_or("name the steps")?)?)?
+  let real = {
+    with address = tcp.served(server)?
+    scripts.map(
+      fn(steps) async.timeout(duration"5s", fn() client(address, steps)).unwrap_or(["waits"]),
+    )
+  }
+
+  let in_memory = {
+    with tcp.answered(server)
+    scripts.map(
+      fn(steps) async.timeout(duration"5s", fn() client("shop.example.com:7000", steps)).unwrap_or([
+        "waits",
+      ]),
+    )
+  }
+
+  Files.write_text("found.json", json.encode([real, in_memory]))?
+}

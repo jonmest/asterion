@@ -1452,6 +1452,7 @@ fn an_effect_in_a_test_names_what_the_library_has_for_it() {
             "let _ = Clock.now()",
             "`with time.clock_at(time)`",
         ),
+        ("std/net/tcp", "let _ = tcp.open(\"a:1\")", "`tcp.answered`"),
         (
             "std/system/env with Env",
             "let _ = Env.args()",

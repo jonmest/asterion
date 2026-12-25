@@ -73,6 +73,7 @@ To take a new version, copy the same files, write `SHA256SUMS` again with the ne
 | `templates.py` | Hostile values in templates of HTML, read by the parser of Python: a value stays a text or the value of its attribute |
 | `files.py` | Files on the disk with those of `files.in_memory`, step by step, with links, open files, and failures |
 | `requests.py` | Requests to a server on this machine with those that `http.answered` and `http.answer` answer in a test |
+| `connections.py` | A connection of this machine with one of `tcp.answered`, step by step |
 | `editor.py` | A file after hundreds of changes in an editor with the same text opened anew, for all that the language server says |
 | `renamed.py` | A program before and after something in it got another name in an editor |
 | `fixed.py` | Programs with a mistake, and what an editor offers for it: afterwards an error is gone, and nothing new is written wrong |

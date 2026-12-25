@@ -122,6 +122,11 @@ pub(crate) const FOR_TESTS: &[ForTests] = &[
         ["`", "` handles it with a function that plays the server"],
     ),
     ForTests::new(
+        names::TCP,
+        names::TCP_ANSWERED,
+        ["`", "` handles it with a function that plays the server"],
+    ),
+    ForTests::new(
         names::BROWSER,
         names::VISIT_OPEN,
         ["`", "` uses a page without a browser"],
