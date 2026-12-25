@@ -301,8 +301,8 @@ impl Writer<'_> {
             .map(|(_, field)| field.number.to_string())
             .collect();
         writeln!(write, "      match self.{name} {{\n        None => []").ok();
-        let numbers = numbers.join(", ");
-        writeln!(read, "      {name}: match read.read_which([{numbers}]) {{").ok();
+        let all = numbers.join(", ");
+        writeln!(read, "      {name}: match read.read_which([{all}]) {{").ok();
         for (variant, field) in variants {
             let number = field.number;
             let kind = kind_code(&field.kind);
@@ -312,11 +312,24 @@ impl Writer<'_> {
                 "        Some({pattern}(value)) => coding.always({number}, {kind}, value)"
             )
             .ok();
-            writeln!(
-                read,
-                "        {number} => Some({ty}.{variant}(read.read_one({number}, {kind})?))"
-            )
-            .ok();
+            // The parts of a message become one, but not over another field of the choice.
+            let is_message = matches!(
+                field.kind,
+                Kind::Message(_) | Kind::Written(_) | Kind::Group(_)
+            );
+            let value = if is_message && numbers.len() > 1 {
+                let own = number.to_string();
+                let others: Vec<&str> = numbers
+                    .iter()
+                    .filter(|other| **other != own)
+                    .map(String::as_str)
+                    .collect();
+                let others = others.join(", ");
+                format!("read.read_chosen({number}, [{others}], {kind})?")
+            } else {
+                format!("read.read_one({number}, {kind})?")
+            };
+            writeln!(read, "        {number} => Some({ty}.{variant}({value}))").ok();
         }
         writeln!(write, "      }},").ok();
         writeln!(read, "        _ => None\n      }},").ok();

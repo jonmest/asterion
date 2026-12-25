@@ -28,7 +28,8 @@ pub import std/encoding/proto/coding/writing with
 
 /// Reading
 pub import std/encoding/proto/coding/reading with
-  read_map, read_one, read_optional, read_repeated, read_required, read_unknown, read_which
+  read_chosen, read_map, read_one, read_optional, read_repeated, read_required, read_unknown,
+  read_which
 
 /// Files
 pub import std/encoding/proto/coding/file with File, file

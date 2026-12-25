@@ -27,6 +27,23 @@ fn has(code: &str, lines: &[&str]) -> bool {
 
 // [PRG-74]
 #[test]
+fn a_message_of_a_choice_is_read_without_what_was_before_another_field_of_it() {
+    let code = module(
+        "syntax = \"proto3\";\nmessage A {\n  oneof one { A a = 1; string b = 2; A c = 3; }\n  oneof \
+         only { A d = 4; }\n}\n",
+    );
+    for line in [
+        "1 => Some(AOne.A(read.read_chosen(1, [2, 3], coding.message())?))",
+        "2 => Some(AOne.B(read.read_one(2, coding.string)?))",
+        "3 => Some(AOne.C(read.read_chosen(3, [1, 2], coding.message())?))",
+        "4 => Some(AOnly.D(read.read_one(4, coding.message())?))",
+    ] {
+        assert!(has(&code, &[line]), "{line} in {code}");
+    }
+}
+
+// [PRG-74]
+#[test]
 fn messages_become_records() {
     let code = module(
         "syntax = \"proto3\";\npackage a.b;\n// A cup.\nmessage Cup {\n  // Its size.\n  int32 maxSize = 1;\n  \

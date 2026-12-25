@@ -88,6 +88,25 @@ test "a message that comes in several parts is one, whatever is between them" {
   assert(read.map(fn(read) read.fields.keys()) == Ok(["a", "b"]))
 }
 
+test "a message of a choice has nothing of what was there before another field of it" {
+  let part = fn(name: String) {
+    let fields = Map.from_array([(name, Value.empty())])
+    proto.encode({ Value.empty() with kind: Some(StructValue({ Struct.empty() with fields: fields })) })
+  }
+  let names = fn(parts: Array[Array[u8]]) {
+    let read: Result[Value, DecodeError] = proto.decode(parts.flatten())
+    match read.map(fn(read) read.kind) {
+      Ok(Some(StructValue(read))) => read.fields.keys()
+      _ => panic("the bytes are a `Struct`")
+    }
+  }
+  let number = proto.encode({ Value.empty() with kind: Some(NumberValue(1.5)) })
+  assert(names([part("a"), part("b")]) == ["a", "b"])
+  assert(names([number, part("a"), part("b")]) == ["a", "b"])
+  assert(names([part("a"), number, part("b")]) == ["b"])
+  assert(names([part("a"), number, part("b"), part("c")]) == ["b", "c"])
+}
+
 test "a million parts of one message are read in one go" {
   // The field 5 of a `Value` is a message, which comes in 300,000 parts without anything in them.
   let mut bytes: Array[u8] = []

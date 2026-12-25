@@ -7319,6 +7319,15 @@ fn repeated[T](number: u32, kind: Kind[T], values: Array[T]) -> Array[Field]
 ### Reading
 
 ```ml
+/// The message `number` of a `oneof`, of which it is the last one that is there. Its parts become one
+/// message, but for those before one of `others`: that took the place of the message.
+fn read_chosen[T](
+  fields: Fields,
+  number: u32,
+  others: Array[u32],
+  kind: Kind[T],
+) -> T does Fail[DecodeError]
+
 /// The entries of a `map` field.
 fn read_map[K: Ord, V](
   fields: Fields,
