@@ -17,7 +17,7 @@ use tokio_rustls::TlsConnector;
 use tokio_rustls::client::TlsStream;
 
 use crate::problems::{self, HttpProblem};
-use crate::server::keys::{self, KeyFiles};
+use crate::server::certificates::keys::{self, KeyFiles};
 use crate::shapes::Trust;
 
 /// The settings of every TLS connection of the client, or why there are none.
