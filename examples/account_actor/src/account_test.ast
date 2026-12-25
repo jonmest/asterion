@@ -35,6 +35,14 @@ test "a withdrawal of more than the balance is refused and changes nothing" {
   assert(result == (Some(Err(Refused.TooLittleMoney)), Some(10)))
 }
 
+test "the whole balance can be taken out" {
+  let result = open_account(fn(inbox) {
+    let _ = account.deposit(inbox, 10)
+    (account.withdraw(inbox, 10), account.balance(inbox))
+  })
+  assert(result == (Some(Ok(0)), Some(0)))
+}
+
 test "deposits from a hundred tasks at once are all counted" {
   let total = open_account(fn(inbox) {
     async.scope(fn(s) {

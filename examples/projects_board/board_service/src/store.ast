@@ -9,7 +9,7 @@ import std/async with Async, Channel, Lock, Publisher
 import std/encoding/json
 import std/net/remote with Versioned
 import std/system/files with FileError, Files
-import std/time with Clock
+import std/time with Clock, Time
 import std/web/sessions with SessionError, SessionStore, StoredSession
 
 import board_api with Change, Project, Stage
@@ -312,4 +312,87 @@ test "a name is taken once, and somebody from a provider gets an account of thei
   let (first, name) = for_person(added, "7@id.test", "Ada")
   assert(name == "Ada 2" && for_person(first, "7@id.test", "Anna") == (first, "Ada 2"))
   assert(for_person(first, "8@id.test", "Ada").1 == "Ada 3")
+}
+
+/// `stored` after `count` wrong passwords for `name`, all at the same moment.
+fn after_failures(stored: Stored, name: String, count: i32, now_ms: i64) -> Stored {
+  (0..count).fold(stored, fn(stored, _) failed_try(stored, name, now_ms))
+}
+
+test "five wrong passwords keep one name out for a minute, and nobody else" {
+  let four = after_failures(nothing(), "Ada", 4, 1000)
+  assert(may_try(four, "Ada", 1000))
+
+  let five = failed_try(four, "Ada", 1000)
+  assert(!may_try(five, "Ada", 1000) && !may_try(five, "Ada", 60999))
+  assert(may_try(five, "Bo", 1000))
+
+  // A try of somebody else begins at one, and changes nothing for Ada.
+  let both = failed_try(five, "Bo", 2000)
+  assert(may_try(both, "Bo", 2000) && !may_try(both, "Ada", 2000))
+
+  // After the minute, Ada has all five again, and what is over is no longer kept.
+  assert(may_try(five, "Ada", 61000))
+  assert(failed_try(five, "Bo", 61000).tries == [Try { name: "Bo", failures: 1, until_ms: 121000 }])
+}
+
+test "the right password forgets the wrong ones of its name, and of no other" {
+  let tried = after_failures(after_failures(nothing(), "Ada", 4, 1000), "Bo", 5, 1000)
+  let entered = successful_try(tried, "Ada")
+  assert(may_try(after_failures(entered, "Ada", 4, 2000), "Ada", 2000))
+  assert(!may_try(entered, "Bo", 2000))
+}
+
+/// A session of `person` that is over at `ends_ms`.
+fn session(person: String, ends_ms: i64) -> StoredSession {
+  StoredSession {
+    person: Some(person),
+    value: "",
+    started: Time.from_unix_millis(0),
+    used: Time.from_unix_millis(0),
+    ends: Time.from_unix_millis(ends_ms),
+  }
+}
+
+test "a session that is over goes when the next one comes" {
+  let kept = async.simulate(start: Time.from_unix_millis(1000)) {
+    with scope = async.scope
+    let entries = [
+      Entry { id: "over", session: session("Ada", 1000) },
+      Entry { id: "still there", session: session("Ada", 1001) },
+    ]
+    with holding({ nothing() with sessions: entries }, fn(_) (), scope.publisher())
+    with keeping_sessions
+    assert(SessionStore.add("new", session("Ada", 9000)).is_ok())
+    Store.now().value.sessions.map(fn(one) one.id)
+  }
+
+  assert(kept == ["still there", "new"])
+}
+
+test "a session is changed, renewed, and removed alone, or with all others of its person" {
+  let mut saves = 0
+  async.simulate {
+    with scope = async.scope
+    with holding(nothing(), fn(_) saves += 1, scope.publisher())
+    with keeping_sessions
+
+    for (id, person) in [("a1", "Ada"), ("a2", "Ada"), ("b", "Bo")] {
+      assert(SessionStore.add(id, session(person, 1000)).is_ok())
+    }
+
+    // Only who knows the value of now can change it, and what changes nothing is not saved.
+    assert(SessionStore.change("a1", "", "1") == Ok(true) && saves == 4)
+    assert(SessionStore.change("a1", "", "2") == Ok(false) && saves == 4)
+
+    let (used, ends) = (Time.from_unix_millis(5), Time.from_unix_millis(2000))
+    assert(SessionStore.renew("a1", used, ends) == Ok(()))
+
+    let renewed = { session("Ada", 2000) with value: "1", used }
+    assert(SessionStore.find("a1") == Ok(Some(renewed)))
+    assert(SessionStore.find("a2") == Ok(Some(session("Ada", 1000))))
+
+    assert(SessionStore.remove_all("Ada") == Ok(()))
+    assert(Store.now().value.sessions == [Entry { id: "b", session: session("Bo", 1000) }])
+  }
 }

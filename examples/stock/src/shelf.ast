@@ -48,3 +48,19 @@ test "the shelf gives what it has, and refuses more than that" {
     2,
   ))
 }
+
+test "the last piece can be taken, and each item is counted alone" {
+  let result = shelf(first_rows()) {
+    let taken = Stock.reserve("cups", 2)
+    let one_more = Stock.reserve("cups", 1)
+    (
+      taken,
+      one_more,
+      Stock.left("cups"),
+      Stock.left("tea"),
+      Stock.left("cake"),
+    )
+  }
+
+  assert(result == (Ok(0), Err(TooFew { item: "cups", left: 0 }), 0, 5, 0))
+}
