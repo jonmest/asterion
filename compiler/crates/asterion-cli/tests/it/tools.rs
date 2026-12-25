@@ -5,6 +5,7 @@ mod completions;
 mod coverage;
 mod dev;
 mod doc;
+mod large;
 mod lines;
 mod mistyped;
 mod places;

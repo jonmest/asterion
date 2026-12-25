@@ -163,7 +163,8 @@ impl<'program, 'state> Search<'program, 'state> {
             .step(self.open.len())
             .map_err(|_| Missing::TooLarge)?;
         let mut has_broken = false;
-        for item in self.context.implementations.of(of) {
+        let implementations = self.context.implementations;
+        for item in &*implementations.that_can_be_for(of, self.unifier.get(ty)) {
             let Some(found) = self.context.implementation(*item) else {
                 has_broken = true;
                 continue;
@@ -241,7 +242,8 @@ impl<'program, 'state> Search<'program, 'state> {
             .map_err(|_| Missing::TooLarge)?;
         self.open.push((ty, of));
         let mut is_possible = Ok(false);
-        for item in self.context.implementations.of(of) {
+        let implementations = self.context.implementations;
+        for item in &*implementations.that_can_be_for(of, self.unifier.get(ty)) {
             is_possible = self.could_be(*item, ty);
             if !matches!(is_possible, Ok(false)) {
                 break;

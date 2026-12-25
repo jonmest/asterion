@@ -176,7 +176,9 @@ impl Search<'_, '_> {
     fn of_type(&mut self, of: TyId, wanted: Associated) -> Result<Answer, Missing> {
         let Associated { by, name, .. } = wanted;
         let mut found = None;
-        for item in self.context.implementations.of(by) {
+        let implementations = self.context.implementations;
+        let known = self.unifier.resolve(of);
+        for item in &*implementations.that_can_be_for(by, self.unifier.get(known)) {
             if !self.could_be(*item, of)? {
                 continue;
             }

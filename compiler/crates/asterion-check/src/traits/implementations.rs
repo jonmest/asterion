@@ -1,5 +1,6 @@
 //! Checks an implementation as a whole.
 
+use std::borrow::Cow;
 use std::mem;
 
 use asterion_diag::{Diagnostics, Location, Report};
@@ -11,6 +12,7 @@ use crate::checker;
 use crate::context::{Context, Implemented};
 use crate::traits::calls::Within;
 use crate::traits::contents;
+use crate::traits::heads::ByHead;
 use crate::traits::named;
 use crate::traits::passed_on;
 use crate::traits::search::{Instance, Missing, Search};
@@ -24,6 +26,7 @@ use crate::types::written::{Source, Written};
 pub struct Implementations {
     /// Those of each trait, in the order of the program.
     by_trait: UnorderedMap<ItemId, Vec<ItemId>>,
+    by_head: ByHead,
     /// The traits that have a function with this name.
     by_function: UnorderedMap<Symbol, Vec<ItemId>>,
     /// All traits, in the order of the program.
@@ -37,10 +40,18 @@ impl Implementations {
     ) -> Self {
         let mut by_trait = UnorderedMap::<_, Vec<_>>::default();
         let mut by_function = UnorderedMap::<_, Vec<_>>::default();
+        let mut by_head = ByHead::default();
         let mut traits = Vec::new();
+        let mut implementations = Vec::new();
         for (item, signature) in declarations {
-            if let SignatureKind::Impl(Implementation { of: Ok(of), .. }) = signature.kind {
-                by_trait.or_default(of).push(item);
+            by_head.add_type(item, signature);
+            if let SignatureKind::Impl(Implementation {
+                of: Ok(of), target, ..
+            }) = signature.kind
+            {
+                let all = by_trait.or_default(of);
+                implementations.push((of, (all.len(), item), target, signature));
+                all.push(item);
             }
             if let SignatureKind::Trait(declared) = &signature.kind {
                 traits.push(item);
@@ -52,8 +63,12 @@ impl Implementations {
                 }
             }
         }
+        for (of, placed, target, signature) in implementations {
+            by_head.add(of, placed, target, signature);
+        }
         Self {
             by_trait,
+            by_head,
             by_function,
             traits,
         }
@@ -73,6 +88,14 @@ impl Implementations {
     #[must_use]
     pub fn of(&self, declared: ItemId) -> &[ItemId] {
         self.by_trait.get(&declared).map_or(&[], |all| &all[..])
+    }
+
+    /// Those that can be for `ty`, by its outermost part, in the order of the program.
+    pub(crate) fn that_can_be_for(&self, declared: ItemId, ty: &Ty) -> Cow<'_, [ItemId]> {
+        match self.by_head.of(declared, ty) {
+            Some(few) => Cow::Owned(few),
+            None => Cow::Borrowed(self.of(declared)),
+        }
     }
 }
 
@@ -271,8 +294,9 @@ impl<'state> Check<'_, 'state> {
 
     /// Looks for an earlier implementation that can apply to the same type (TYP-22).
     fn overlap(&mut self, of: ItemId, types: &Types, target: TyId) {
-        let all = self.context.implementations.of(of).iter();
-        let mut earlier = all.take_while(|other| **other != self.item);
+        let implementations = self.context.implementations;
+        let all = implementations.that_can_be_for(of, types.get(target));
+        let mut earlier = all.iter().take_while(|other| **other != self.item);
         let Some(other) = earlier.find(|other| self.overlaps(**other)) else {
             return;
         };

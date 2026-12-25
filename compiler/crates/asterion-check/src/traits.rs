@@ -7,6 +7,7 @@ pub(crate) mod contents;
 pub(crate) mod declared;
 pub(crate) mod evidence;
 pub(crate) mod functions;
+mod heads;
 pub(crate) mod implementations;
 pub(crate) mod named;
 pub(crate) mod passed_on;
