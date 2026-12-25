@@ -40,6 +40,7 @@ class Maker:
         self.tuples = pick([0.3, 0.3, 0.9])
         self.disturbs = pick([0.1, 0.2, 0.5])  # changes that are disturbed
         self.changes = pick([0.75, 0.75, 0.97])  # new values that are made from the old ones
+        self.named_often = pick([1, 1, 5])
         self.caught_often, self.handled_often, self.applied_often = pick([1, 1, 6]), pick([1, 1, 6]), pick([1, 1, 4])
         # Most programs are about one or two types, so that their variables meet.
         self.types = [self.type() for _ in range(self.random.randint(1, 3))]
@@ -266,7 +267,8 @@ class Maker:
     def step(self, scope, depth):
         """A step of a block, whose names the rest of the block knows. `None` if there is nothing to do it with."""
         changing = [(name, ty) for name, ty, can_change in scope.names if can_change]
-        kinds = {self.new: 16, self.assigned: 40, self.placed: 24, self.apart: 6, self.other_name: 8}
+        kinds = {self.new: 16, self.assigned: 40, self.placed: 24, self.apart: 6, self.other_name: 8,
+                 self.named: 7 * self.named_often}
         if depth > 0 and self.left > 0:
             kinds.update({self.loop: 16, self.condition_first: 6, self.deferred: 4, self.closure: 7 * self.applied_often})
         if not changing:
@@ -284,6 +286,33 @@ class Maker:
         name, is_mut = self.name("v"), self.often(0.5)
         scope.names.append((name, one[1], is_mut))
         return ("let", is_mut, name, one[1], ("path", one[0], []))
+
+    def named(self, scope, one, depth):
+        """A changed value that has a name of its own, until the old variable gets it, or not on every way."""
+        (old, ty), inside = one, scope.inner()
+        name, is_mut = self.name("v"), self.often(0.3)
+        steps = [("let", is_mut, name, ty, self.changed(scope, ("path", old, []), ty, 2) if self.often(0.85) else ("path", old, []))]
+        inside.names.append((name, ty, is_mut))
+        if self.often(0.4):
+            steps += self.steps(inside, self.random.randint(1, 2), min(depth, 1) - 1)
+        back = lambda: ("put", old, [], ("path", name, []) if self.often(0.6) else self.changed(inside, ("path", name, []), ty, 2), False, False)
+        kind = self.random.random()
+        if kind < 0.6:
+            steps.append(back())
+        elif kind < 0.8:
+            other = back() if self.often(0.7) else self.assigned(inside, one, 0)
+            steps.append(("if", self.condition(inside), ("block", [back()], None), ("block", [other], None)))
+        elif scope.in_loop:
+            leave = ("leave", self.random.choice(["break", "continue"]), None)
+            first = [back(), leave] if self.often(0.7) else [leave]
+            steps += [("if", self.condition(inside), ("block", first[:-1], None), ("block", [], None)), back()]
+            if len(first) == 1 or self.often(0.5):
+                steps[-2] = ("if", self.condition(inside), leave, ("block", [], None))
+        else:
+            steps.append(("if", self.condition(inside), ("block", [back()], None), ("block", [], None)))
+        if self.often(0.3):
+            steps += self.steps(inside, 1, 0)
+        return ("block", steps, None)
 
     def assigned(self, scope, one, depth):
         name, ty = one
@@ -389,8 +418,14 @@ class Maker:
         given = []
         own = scope.function == number
         for name, ty, _ in self.functions[number][0][1:]:
-            new = own and self.often(0.7)
-            given.append(self.changed(scope, ("path", name, []), ty, 2) if new else self.value(scope, ty, 1))
+            # One of a step before, or one that is made here.
+            named = [other for other, one, _ in scope.names[-4:] if own and one == ty and other != name]
+            if named and self.often(0.5):
+                given.append(("path", self.random.choice(named), []))
+            elif own and self.often(0.7):
+                given.append(self.changed(scope, ("path", name, []), ty, 2))
+            else:
+                given.append(self.value(scope, ty, 1))
         return given
 
     def function(self):
@@ -403,6 +438,11 @@ class Maker:
         scope.names = list(parameters)
         again = lambda: ("call", number, [("less", parameters[0][0]), *self.arguments(scope, number)])
         steps = [("stop", parameters[0][0], self.leaf(scope, result))]
+        for name, ty, _ in parameters[1:]:
+            if self.often(0.3):
+                more = self.name("v")
+                steps.append(("let", False, more, ty, self.changed(scope, ("path", name, []), ty, 2)))
+                scope.names.append((more, ty, False))
         steps += self.steps(scope, self.random.randint(0, 2), 1)
         if self.often(0.25):
             steps.append(("if", self.condition(scope), ("leave", "return", again()), ("block", [], None)))
