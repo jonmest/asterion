@@ -99,9 +99,10 @@ pub fn entries(path: u64) -> Pair {
     })
 }
 
-/// The failure to list what is at a path: `a/b` is not there if `a` is a file, and `a` is no folder.
+/// The failure to list what is at a path: `a/b` is not there if `a` is a file, and neither is what a link to
+/// it leads to, and `a` is no folder.
 pub(super) fn not_listed(place: &Place, error: &io::Error) -> Failed {
-    if error.kind() == io::ErrorKind::NotADirectory && place.path.symlink_metadata().is_ok() {
+    if error.kind() == io::ErrorKind::NotADirectory && place.path.metadata().is_ok() {
         return place.problem(FileProblem::NotFolder);
     }
     place.failed(error)

@@ -347,6 +347,11 @@ pub(pkg) fn create_folder(disk: Disk, path: String) -> Disk does Fail[FileError]
       Ok(place) if disk.places.has(place) => {
         refuse(tried, path, if count == names.len() { Exists } else { NoFolder })
       }
+      Err(problem) if problem != NotFound && count < names.len() => refuse(tried, path, problem)
+      // A link that leads to nothing stays, and takes the name.
+      _ if disk.places.at(find(disk, part, Itself).unwrap_or("")).is_some() => {
+        refuse(tried, path, Exists)
+      }
       Ok(place) => disk = with_folders(disk, place)
       Err(NotFound) => refuse(tried, path, NoFolder)
       Err(problem) => refuse(tried, path, problem)

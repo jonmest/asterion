@@ -1,0 +1,162 @@
+// Does what a list of steps by chance says, on the disk and in memory, and writes what each step gave.
+
+import std/encoding/json
+import std/system/env with Env
+import std/system/files with File, FileError, FileMode, Files, LinkRule
+
+type Step = {
+  kind: String,
+  a: String,
+  b: String,
+  number: u32,
+} deriving (Codec)
+
+/// What a step gave, without what differs between two disks: dates and the text of other problems.
+fn told[T: Debug](result: Result[T, FileError]) -> String {
+  match result {
+    Ok(value) => "ok ${value.debug()}"
+    Err(error) => "${error.tried} ${error.path}: ${error.problem.debug()}"
+  }
+}
+
+fn mode(number: u32) -> FileMode {
+  match number % 6 {
+    0 => Read
+    1 => Write
+    2 => Append
+    3 => CreateNew
+    4 => ReadWrite
+    _ => Private(ReadWrite)
+  }
+}
+
+fn once(step: Step, open: Array[File]) -> (String, Array[File]) does Files {
+  let { a, b, number, .. } = step
+  let file = open.last()
+
+  let with_file = fn(use_it: fn(File) -> String does Files) -> String does Files {
+    file.map(use_it).unwrap_or("no file")
+  }
+
+  let said = match step.kind {
+    "write" => told(Files.write_text(a, "w${number}\n"))
+    "append" => told(Files.append_text(a, "a${number}\n"))
+    "read" => told(Files.read_text(a))
+    "copy" => told(Files.copy(a, b))
+    "move" => told(Files.move(a, b))
+    "remove" => told(Files.remove(a))
+    "remove all" => told(Files.remove_all(a))
+    "create folder" => told(Files.create_folder(a))
+    "list" => told(Files.list(a))
+    "link info" => told(Files.link_info(a).map(fn(info) info.kind))
+    "exists" => told(Files.exists(a))
+    "info" => told(Files.info(a).map(fn(info) (info.kind, info.size)))
+    "link" => told(Files.create_link(b, a))
+    "link target" => told(Files.read_link(a))
+
+    "real path" => told(
+      Files.real_path(a).map(
+        fn(path) path.split_once("/disk/").map(fn((_, rest)) rest).unwrap_or(path),
+      ),
+    )
+
+    "inside" => told(Files.inside(a, b))
+    "same" => told(Files.is_same(a, b))
+
+    "copy folder" => told(Files.copy_folder(
+      a,
+      b,
+      links: [LinkRule.Kept, Followed, LeftOut][(number % 3).to_usize()],
+    ))
+
+    "size" => told(Files.folder_size(a))
+
+    "walk" => {
+      let mut seen: Array[String] = []
+      let ended = attempt {
+        for entry in Files.walk(a)? {
+          seen = seen.push("${entry.path} ${entry.kind.debug()}")
+        }
+      }
+      "${told(ended)} ${seen.join(", ")}"
+    }
+
+    "find" => told(Files.find("${a}/**/${["*", "?", "[ab]"][(number % 3).to_usize()]}"))
+
+    "replace" => {
+      let done: Result[Unit, FileError] = files.write(a, fn(file) {
+        file.write_text("r${number}")?
+        file.seek(1)?
+        file.write_text("--")?
+        if number % 4 == 0 { let _ = Files.read_text("no such file")? }
+      })
+      told(done)
+    }
+
+    "locked" => told(Files.locked_now(a) { number })
+
+    "open" => match Files.open(a, mode(number)) {
+      Ok(file) => return ("open", open.push(file))
+      error => told(error.map(fn(_) ()))
+    }
+
+    "close" => {
+      if let Some(file) = file { file.close() }
+      return ("closed", open.skip_last(1))
+    }
+
+    "f read" => with_file(fn(file) told(file.read((number % 7).to_usize())))
+    "f line" => with_file(fn(file) told(file.read_line()))
+    "f write" => with_file(fn(file) told(file.write_text("f${number}\n")))
+    "f seek" => with_file(fn(file) told(file.seek((number % 12).to_u64())))
+    "f position" => with_file(fn(file) told(file.position()))
+    "f size" => with_file(fn(file) told(file.set_size((number % 9).to_u64())))
+    "f info" => with_file(fn(file) told(file.info().map(fn(info) (info.kind, info.size))))
+    "f read at" => with_file(fn(file) told(file.read_at((number % 9).to_u64(), 4)))
+    "f write at" => with_file(fn(file) told(file.write_at((number % 9).to_u64(), [120, 121])))
+    other => "what is ${other}"
+  }
+
+  (said, open)
+}
+
+fn all(steps: Array[Step]) -> Array[String] does Files {
+  let mut open: Array[File] = []
+  let mut said: Array[String] = []
+  for step in steps {
+    let (text, now) = once(step, open)
+    open = now
+    said = said.push(text)
+  }
+  for file in open { file.close() }
+  said
+}
+
+fn main() {
+  let scripts: Array[Array[Step]] =
+    json.decode(Files.read_text(Env.args().first().ok_or("name the scripts")?)?)?
+  let found = scripts.enumerate().map(fn((at, steps)) {
+    // Links can lead one folder up, and no script sees another one.
+    let folder = "disk/${at}/in"
+    Files.create_folder(folder)?
+    let on_disk = all(steps.map(fn(step) placed(step, folder)))
+    let in_memory = files.in_memory {
+      let _ = Files.create_folder(folder)
+      all(steps.map(fn(step) placed(step, folder)))
+    }
+    Files.remove_all("disk/${at}")?
+    (on_disk, in_memory)
+  })?
+
+  Files.write_text("found.json", json.encode(found))?
+}
+
+/// The step in a folder of its own.
+fn placed(step: Step, folder: String) -> Step {
+  let place = fn(path: String) if path == "" { path } else { "${folder}/${path}" }
+  // What a link leads to stays as it is written.
+  { step with
+    a: if step.kind == "link" { step.a } else { place(step.a) },
+    b: if step.kind == "inside" { step.b } else { place(step.b) },
+  }
+}

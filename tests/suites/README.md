@@ -69,6 +69,9 @@ To take a new version, copy the same files, write `SHA256SUMS` again with the ne
 | `both.py` | Every function of the library that needs nothing outside, called with values by chance: the native target with Node. It reads the functions from `docs/4-library.md`, so a new one takes part by itself |
 | `model.py` | Dates, weeks, patterns, local times around the changes of clocks, paths, ranges, and streams with Python |
 | `written.py` | YAML, TOML, CSV, and JSON that the library writes with what Ruby and Python read |
+| `urls.py` | URLs, links on a page, and queries with those that Node reads as browsers do |
+| `templates.py` | Hostile values in templates of HTML, read by the parser of Python: a value stays a text or the value of its attribute |
+| `files.py` | Files on the disk with those of `files.in_memory`, step by step, with links, open files, and failures |
 | `shaken.py` | Files of this repository that are changed by chance and then formatted: twice gives the same, and no word and no comment is lost |
 | `mutants.py` | Programs of the tests that are changed by chance: the compiler never fails itself, and both targets say the same |
 

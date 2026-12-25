@@ -140,13 +140,21 @@ pub(pkg) fn copy(
   let tried = "copy `${from}` to"
   // This fails first if there is no such folder.
   let _ = disk.entries("copy", from)?
-  let near = disk.find(to, Through).unwrap_or(to)
-  if paths.is_inside(near, disk.real_path(from)?) {
+  if paths.is_inside(nearest(disk, to), disk.real_path(from)?) {
     let problem = FileProblem.Other("it would be inside of `${from}`")
     Fail.raise(FileError { path: to, tried, problem })
   }
 
   copy_folder(disk, from, to, Copying { from, links, leave_out, above: [] })?
+}
+
+/// The real path of what is at `path`, or of the nearest folder above it that is there already.
+fn nearest(disk: local Disk, path: String) -> String {
+  match (disk.real_path(path), paths.parent(path)) {
+    (Ok(real), _) => real
+    (Err(_), Some(above)) => nearest(disk, above)
+    (Err(_), None) => disk.real_path(".").unwrap_or("/")
+  }
 }
 
 fn copy_folder(disk: Disk, from: String, to: String, how: Copying) -> Disk does Fail[FileError] {
@@ -171,7 +179,8 @@ fn copy_folder(disk: Disk, from: String, to: String, how: Copying) -> Disk does 
 
 fn copy_entry(disk: Disk, entry: FileEntry, to: String, how: Copying) -> Disk does Fail[FileError] {
   let kind = if entry.kind == Link && how.links == Followed {
-    disk.info(entry.path, Through)?.kind
+    let found = disk.info(entry.path, Through)
+    found.map_err(fn(error) { error with tried: "copy" })?.kind
   } else {
     entry.kind
   }

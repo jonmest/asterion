@@ -57,13 +57,19 @@ fn save_file(path: &Path) -> io::Result<()> {
 /// The failure of a step, with the path that is the reason.
 fn refused(error: &io::Error, way: &Way) -> Failed {
     let (from, to) = (&way.from, &way.to);
+    let old = match fs::symlink_metadata(&from.path) {
+        Ok(old) => old,
+        Err(error) => return from.failed(&error),
+    };
     let is_there = |place: &Place| fs::symlink_metadata(&place.path).is_ok();
     match error.raw_os_error() {
         Some(libc::EISDIR) => to.problem(FileProblem::IsFolder),
+        // The system says so of a file in the folder whose place it should take.
+        Some(libc::ENOTEMPTY) if !old.is_dir() => to.problem(FileProblem::IsFolder),
         // A folder that is not empty, or a file where `from` is a folder.
         Some(libc::ENOTEMPTY | libc::EEXIST) => to.problem(FileProblem::Exists),
-        Some(libc::ENOTDIR) if is_there(from) && is_there(to) => to.problem(FileProblem::Exists),
-        Some(libc::ENOENT | libc::ENOTDIR) if is_there(from) => to.not_made(error),
+        Some(libc::ENOTDIR) if is_there(to) => to.problem(FileProblem::Exists),
+        Some(libc::ENOENT | libc::ENOTDIR | libc::ELOOP) => to.not_made(error),
         Some(libc::EINVAL) => {
             let message = "it would be inside of itself".to_owned();
             to.problem(FileProblem::Other(message))
