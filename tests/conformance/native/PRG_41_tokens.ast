@@ -181,6 +181,11 @@ test "RFC 9864 calls EdDSA by the name of its curve" {
   assert(checked(made, TokenKey.signing(key, "board"), 1500).is_ok())
 }
 
+test "a token that says that it was made in the future is taken, because only its beginning and its end decide" {
+  let text = signed({ ada() with issued: Some(second(1900)) }, secret())
+  assert(checked(text, secret(), 1000).map(fn(claims) claims.issued) == Ok(Some(second(1900))))
+}
+
 test "a genuine token says why it is refused" {
   let claims = { ada() with not_before: Some(second(1000)) }
   let refused = fn(claims: Claims, seconds: i64) {
