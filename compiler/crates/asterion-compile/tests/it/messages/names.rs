@@ -362,3 +362,17 @@ fn a_stream_that_fails_in_two_ways_says_how_one_is_named() {
          meant, as in `fn(error: i64) ...`",
     )]);
 }
+
+// [EFF-07], [PRG-120]
+#[test]
+fn a_stream_with_fewer_effects_says_how_a_function_leaves_room_for_more() {
+    let source = "import std/core/stream with Stream\nimport std/time with Clock\n\n\
+                  effect Shop { fn next() -> i32 }\n\n\
+                  fn sales() -> Stream[i32, Shop] { Stream.unfold(1, fn(at) Some((Shop.next(), at)), fn(_) ()) }\n\n\
+                  fn all(sales: Stream[i32, (Clock, Shop)]) -> Unit { let _ = sales }\n\n\
+                  fn f() -> Unit { all(sales().map(fn(sale) sale + 1)) }";
+    let said = said(&program::compile(source));
+    let advice = "the function that it comes from can leave room for more effects, as in \
+                  `fn f[E](...) -> Stream[i32, (Shop, E)]`";
+    assert!(said.contains(advice), "{said}");
+}

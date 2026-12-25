@@ -137,9 +137,29 @@ impl Checker<'_, '_> {
         advice.or_else(|| self.advice_for_more_effects(want, found, node))
     }
 
-    /// How a function gives a value that fits code with more effects, where `node` is a call of one whose result
-    /// names only some of them: `Route[Desk]` is no `Route[(Desk, Http)]` (EFF-07).
+    /// How a function gives a value that fits code with more effects, where the type of the value names only some of
+    /// them: `Route[Desk]` is no `Route[(Desk, Http)]`, and a stream of files none of files and a database (EFF-07).
     fn advice_for_more_effects(&self, want: TyId, found: TyId, node: NodeId) -> Option<String> {
+        let fewer = self.fewer_effects(want, found)?;
+        let (text, row) = (self.writer().text(found), self.writer().text(fewer));
+        let more = match row.strip_suffix(')') {
+            Some(row) if row.starts_with('(') => format!("{row}, E)"),
+            _ => format!("({row}, E)"),
+        };
+        let text = text.replacen(&format!("{row}]"), &format!("{more}]"), 1);
+        Some(match self.called_function(node) {
+            Some(name) => format!(
+                "`fn {name}[E](...) -> {text}` gives a value that fits wherever there are more effects"
+            ),
+            None => format!(
+                "the function that it comes from can leave room for more effects, as in \
+                 `fn f[E](...) -> {text}`"
+            ),
+        })
+    }
+
+    /// The name of the function that `node` calls, if it is a call of a declared one.
+    fn called_function(&self, node: NodeId) -> Option<String> {
         let mut expressions = self.body.expressions.iter();
         let (_, call) = expressions
             .find(|(_, expr)| expr.node == node && matches!(expr.content, Expr::Call { .. }))?;
@@ -149,17 +169,7 @@ impl Checker<'_, '_> {
         let Expr::Function(function) = self.body.expressions[function].content else {
             return None;
         };
-        let fewer = self.fewer_effects(want, found)?;
-        let (text, row) = (self.writer().text(found), self.writer().text(fewer));
-        let more = match row.strip_suffix(')') {
-            Some(row) if row.starts_with('(') => format!("{row}, E)"),
-            _ => format!("({row}, E)"),
-        };
-        let text = text.replacen(&format!("[{row}]"), &format!("[{more}]"), 1);
-        let name = self.text(function.name);
-        Some(format!(
-            "`fn {name}[E](...) -> {text}` gives a value that fits wherever there are more effects"
-        ))
+        Some(self.text(function.name))
     }
 
     /// The effects in `found` that are only a part of those in `want`, if the types are the same otherwise.
@@ -177,10 +187,10 @@ impl Checker<'_, '_> {
         let (Ty::Row(_), Ty::Row(_)) = types else {
             return None;
         };
-        let resolved = |ty: TyId| -> Vec<TyId> {
-            let known = self.unifier.effects(ty).known;
-            let known = known.into_iter().map(|ty| self.unifier.resolve(ty));
-            known.collect()
+        // As text, because an effect such as `Fail[_]` can be known by now without being the same entry.
+        let resolved = |ty: TyId| -> Vec<String> {
+            let known = self.unifier.effects(ty).known.into_iter();
+            known.map(|ty| self.writer().text(ty)).collect()
         };
         let (want, own) = (resolved(want), resolved(found));
         let is_part = !own.is_empty() && own.iter().all(|effect| want.contains(effect));
