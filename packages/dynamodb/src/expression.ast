@@ -22,14 +22,14 @@ pub(pkg) opaque type Expression = { fragments: Array[Fragment] } deriving (Eq, D
 /// function is the name of an attribute, so none can be a word that DynamoDB reserves. A value in a `${}` never becomes
 /// a part of the text, and an expression there becomes a piece of the new one.
 pub(pkg) fn expr(text: Array[String], values: Array[Expression]) -> Expression {
-  let mut fragments: Array[Fragment] = []
+  let mut parts: Array[Array[Fragment]] = []
   for (index, piece) in text.enumerate() {
-    fragments = followed(fragments, names_in(piece))
+    parts = parts.push(names_in(piece))
     if let Some(value) = values.get(index) {
-      fragments = followed(fragments, value.fragments)
+      parts = parts.push(value.fragments)
     }
   }
-  Expression { fragments }
+  Expression { fragments: together(parts) }
 }
 
 /// Makes a piece of an expression of what stands in a `${}` of `expr`.
@@ -67,12 +67,12 @@ pub(pkg) fn name(name: String) -> Expression {
 
 /// The pieces with `between` between them, as in `join(conditions, expr" and ")`.
 pub(pkg) fn join(pieces: Array[Expression], between: Expression) -> Expression {
-  let mut fragments: Array[Fragment] = []
+  let mut parts: Array[Array[Fragment]] = []
   for (index, piece) in pieces.enumerate() {
-    if index > 0 { fragments = followed(fragments, between.fragments) }
-    fragments = followed(fragments, piece.fragments)
+    if index > 0 { parts = parts.push(between.fragments) }
+    parts = parts.push(piece.fragments)
   }
-  Expression { fragments }
+  Expression { fragments: together(parts) }
 }
 
 pub(pkg) fn fragments(expression: Expression) -> Array[Fragment] {
@@ -123,15 +123,30 @@ impl[T: Encode] ToExpression for Map[String, T] {
   fn to_expression(self) -> Expression { value(self) }
 }
 
-/// The fragments of two pieces. Words next to each other become one fragment, so that expressions
+/// The fragments of several pieces. Words next to each other become one fragment, so that expressions
 /// with the same meaning are equal however they were put together.
-fn followed(fragments: Array[Fragment], more: Array[Fragment]) -> Array[Fragment] {
-  match (fragments.last(), more.first()) {
-    (Some(Words(last)), Some(Words(first))) => fragments
-      .take(fragments.len() - 1)
-      .push(Words("${last}${first}"))
-      .concat(more.skip(1))
-    _ => fragments.concat(more)
+fn together(parts: Array[Array[Fragment]]) -> Array[Fragment] {
+  let mut fragments: Array[Fragment] = []
+
+  // The words that no fragment has yet.
+  let mut words: Array[String] = []
+
+  for fragment in parts.flatten() {
+    if let Words(more) = fragment {
+      words = words.push(more)
+    } else {
+      if !words.is_empty() {
+        fragments = fragments.push(Words(words.join("")))
+      }
+      words = []
+      fragments = fragments.push(fragment)
+    }
+  }
+
+  if words.is_empty() {
+    fragments
+  } else {
+    fragments.push(Words(words.join("")))
   }
 }
 

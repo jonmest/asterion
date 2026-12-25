@@ -1,5 +1,6 @@
 /// The service with which tools find out what a server has.
 
+import std/core/list with List
 import std/encoding/proto
 import std/encoding/proto/coding with File
 import std/net/grpc with MessageStream, Service
@@ -67,7 +68,7 @@ fn answer(
 ) -> ServerReflectionResponseMessageResponse {
   let file = fn(is_wanted: fn(File) -> Bool) match found(files, is_wanted) {
     Some(file) => {
-      let all = with_imports([], file).map(fn(file) file.description())
+      let all = with_imports([file]).map(fn(file) file.description())
       ServerReflectionResponseMessageResponse.FileDescriptorResponse(
         { FileDescriptorResponse.empty() with file_descriptor_proto: all },
       )
@@ -104,15 +105,26 @@ fn missing(message: String) -> ServerReflectionResponseMessageResponse {
 
 /// The first file that is wanted, of these and those that they import.
 fn found(files: Array[File], is_wanted: fn(File) -> Bool) -> Option[File] {
-  let mut all: Array[File] = []
-  for file in files { all = with_imports(all, file) }
-  all.find(is_wanted)
+  with_imports(files).find(is_wanted)
 }
 
-/// The files with one more and all that it imports, each once.
-fn with_imports(files: Array[File], file: File) -> Array[File] {
-  if files.any(fn(known) known.path() == file.path()) { return files }
-  let mut all = files.push(file)
-  for imported in file.imports() { all = with_imports(all, imported) }
+/// The files with all that they import, each once, and each before what it imports.
+fn with_imports(files: Array[File]) -> Array[File] {
+  let mut all: Array[File] = []
+  let mut known: Set[String] = Set.new()
+  let mut left = List.from_array(files)
+
+  while let [file, ..others] = left {
+    left = others
+    if !known.contains(file.path()) {
+      known = known.insert(file.path())
+      all = all.push(file)
+      left = file
+        .imports()
+        .reverse()
+        .fold(left, fn(left, imported) [imported, ..left])
+    }
+  }
+
   all
 }
