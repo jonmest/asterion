@@ -121,6 +121,15 @@ where
     T: Send + 'static,
     W: FnOnce() -> T + Send + 'static,
 {
+    wait_boxed(work, Box::new(code))
+}
+
+/// The same for code of one type, so that the program has the code that waits once for each type of result,
+/// and not once for each thing that is done.
+fn wait_boxed<T: Send + 'static>(
+    work: Work,
+    code: Box<dyn FnOnce() -> T + Send + 'static>,
+) -> Waited<T> {
     if !tasks::in_task() && work != Work::Input {
         return match tasks::stop_main_here() {
             Some(stop) => Waited::Stopped(stop),
@@ -141,7 +150,14 @@ where
     T: Send + 'static,
     W: FnOnce(&tasks::Asked) -> T + Send + 'static,
 {
-    match tasks::to_the_end(|asked| wait_blocking(work, move || code(&asked))) {
+    change_boxed(work, Box::new(code))
+}
+
+/// Code that changes something, and hears whether its task was asked to stop.
+type Change<T> = Box<dyn FnOnce(&tasks::Asked) -> T + Send>;
+
+fn change_boxed<T: Send + 'static>(work: Work, code: Change<T>) -> Waited<T> {
+    match tasks::to_the_end(|asked| wait_boxed(work, Box::new(move || code(&asked)))) {
         Ok((_, Some(stop))) | Err(stop) => Waited::Stopped(stop),
         Ok((waited, None)) => waited,
     }
