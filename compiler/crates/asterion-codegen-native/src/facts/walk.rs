@@ -121,6 +121,13 @@ impl Analysis {
         (mem::replace(&mut self.facts, saved), flow)
     }
 
+    /// Goes on with what several ways know.
+    fn meet(&mut self, ways: Vec<Facts>) {
+        if let Some(facts) = Facts::meet(ways) {
+            self.facts = facts;
+        }
+    }
+
     fn split(&mut self, condition: LocalId, then: &Block, otherwise: &Block) -> Flow {
         let before = self.facts.clone();
         let (yes, yes_flow) = self.branch(before.clone(), Some((condition, Truth::Holds)), then);
@@ -129,7 +136,7 @@ impl Analysis {
         let (no, no_flow) = self.branch(no_base, Some((condition, Truth::Fails)), otherwise);
         match (yes_flow, no_flow) {
             (Flow::Continues, Flow::Continues) => {
-                self.facts = Facts::merge(&yes, &no);
+                self.meet(vec![yes, no]);
                 Flow::Continues
             }
             (Flow::Continues, Flow::Stops) => {
@@ -141,7 +148,7 @@ impl Analysis {
                 Flow::Continues
             }
             (Flow::Stops, Flow::Stops) => {
-                self.facts = Facts::merge(&yes, &no);
+                self.meet(vec![yes, no]);
                 Flow::Stops
             }
         }
@@ -150,28 +157,20 @@ impl Analysis {
     fn switch(&mut self, cases: &[Block]) -> Flow {
         let before = self.facts.clone();
         let mut next = before.next;
-        let mut merged: Option<Facts> = None;
+        let mut ways = Vec::new();
         for case in cases {
             let mut base = before.clone();
             base.ensure_next(next);
             let (result, flow) = self.branch(base, None, case);
             next = next.max(result.next);
-            if flow == Flow::Stops {
-                continue;
-            }
-            match merged {
-                None => merged = Some(result),
-                Some(current) => {
-                    next = next.max(current.next);
-                    let combined = Facts::merge(&current, &result);
-                    next = next.max(combined.next);
-                    merged = Some(combined);
-                }
+            if flow == Flow::Continues {
+                ways.push(result);
             }
         }
-        match merged {
+        match Facts::meet(ways) {
             Some(facts) => {
                 self.facts = facts;
+                self.facts.ensure_next(next);
                 Flow::Continues
             }
             None if cases.is_empty() => Flow::Continues,
@@ -216,17 +215,13 @@ impl Analysis {
         let fallthrough = (flow == Flow::Continues).then(|| self.facts.clone());
         let collected = self.labels.pop().and_then(|scope| scope.breaks);
         self.facts = before.clone();
-        let breaks = collected.unwrap_or_default();
-        let mut merged = fallthrough;
-        for state in breaks {
-            next = next.max(state.next);
-            merged = Some(match merged {
-                Some(current) => Facts::merge(&current, &state),
-                None => state,
-            });
+        let ways = fallthrough.into_iter();
+        let ways: Vec<_> = ways.chain(collected.unwrap_or_default()).collect();
+        for way in &ways {
+            next = next.max(way.next);
         }
         drop(saved);
-        if let Some(facts) = merged {
+        if let Some(facts) = Facts::meet(ways) {
             self.facts = facts;
             self.facts.ensure_next(next);
             Flow::Continues

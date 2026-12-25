@@ -150,7 +150,7 @@ pub struct ClauseFixing {
 }
 
 /// What creates a value.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Creator {
     /// The type. It is never an alias.
     pub item: ItemId,

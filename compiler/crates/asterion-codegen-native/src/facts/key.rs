@@ -387,24 +387,40 @@ impl Facts {
         self.set_interval(right, number, new_right);
     }
 
-    /// What is known where two ways meet: what both know.
-    pub(crate) fn merge(left: &Facts, right: &Facts) -> Facts {
-        let mut merged = left.clone();
-        merged.lengths = super::relations::shared_lengths(&left.lengths, &right.lengths);
-        merged.relations = left.relations.merge(&right.relations);
-        merged.ensure_next(right.next.max(right.info.len()));
-        merged.next = left.next.max(right.next);
-        for position in left.info.differences(&right.info) {
-            if let Some(info) = merged.info.get_mut(position) {
+    /// What is known where several ways meet: what all of them know. `None` if no way comes there. After a
+    /// `match`, thousands of them can meet.
+    pub(crate) fn meet(ways: Vec<Facts>) -> Option<Facts> {
+        let ends = ways.iter().map(|way| way.next.max(way.info.len()));
+        let next = ends.max()?;
+        let mut ways = ways.into_iter();
+        let mut merged = ways.next()?;
+        merged.ensure_next(next);
+        for other in ways {
+            merged.know_only(&other, next);
+        }
+        Some(merged)
+    }
+
+    /// Forgets what another way does not know. A local that differs gets a key of its own. All keys from
+    /// `made` on were made for such locals, and nothing is known about them, so they stay.
+    fn know_only(&mut self, other: &Facts, made: usize) {
+        self.lengths = super::relations::shared_lengths(&self.lengths, &other.lengths);
+        self.relations = self.relations.merge(&other.relations);
+        let nothing = KeyInfo::default();
+        for position in self.info.differences(&other.info) {
+            let is_known = self.info.get(position) != Some(&nothing);
+            if is_known && let Some(info) = self.info.get_mut(position) {
                 *info = KeyInfo::default();
             }
         }
-        for position in left.locals.differences(&right.locals) {
-            let key = merged.fresh_key();
-            if let Some(slot) = merged.locals.get_mut(position) {
+        for position in self.locals.differences(&other.locals) {
+            if self.locals.get(position).is_some_and(|key| key.0 >= made) {
+                continue;
+            }
+            let key = self.fresh_key();
+            if let Some(slot) = self.locals.get_mut(position) {
                 *slot = key;
             }
         }
-        merged
     }
 }

@@ -9,7 +9,7 @@ use std::convert::Infallible;
 use std::iter;
 
 use asterion_resolve::{Primitive, Sign, Signature, TypeDefinition};
-use asterion_span::{ItemId, NodeId, Symbol, UnorderedMap};
+use asterion_span::{ItemId, NodeId, Symbol, UnorderedMap, UnorderedSet};
 
 use crate::checked::Creator;
 use crate::code::constructors;
@@ -39,7 +39,7 @@ pub(crate) enum Shape {
 }
 
 /// What a value is, apart from the values inside of it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) enum Head {
     /// A tuple, or another value whose type has only one kind of value.
     Tuple,
@@ -86,6 +86,36 @@ pub(crate) struct Coverage<'program, 'types> {
     pub(crate) steps: usize,
 }
 
+/// The patterns before one, by what they look for. A `match` over codes or names can have thousands of
+/// arms, and each of them only has to be compared with those that look for the same.
+#[derive(Default)]
+struct Before<'shape> {
+    by_head: UnorderedMap<Head, Vec<&'shape Shape>>,
+    /// Those that fit every value.
+    all: Vec<&'shape Shape>,
+}
+
+impl<'shape> Before<'shape> {
+    fn add(&mut self, shape: &'shape Shape) {
+        if fits_all(shape) {
+            self.all.push(shape);
+            return;
+        }
+        let mut found = UnorderedSet::default();
+        heads(Some(shape), &mut |head| {
+            if found.insert(head) {
+                self.by_head.or_default(head).push(shape);
+            }
+        });
+    }
+
+    /// The patterns that can fit a value that is `head`.
+    fn near(&self, head: Head) -> Vec<Row<'shape>> {
+        let same = self.by_head.get(&head).into_iter().flatten();
+        same.chain(&self.all).map(|shape| vec![*shape]).collect()
+    }
+}
+
 /// What a list of patterns is compared with.
 #[derive(Clone, Copy)]
 struct Table<'shape> {
@@ -104,17 +134,14 @@ impl Coverage<'_, '_> {
         ty: TyId,
     ) -> Result<Findings, TooComplex> {
         let mut rows: Vec<Row<'_>> = Vec::new();
+        let mut before = Before::default();
         let mut unused = Vec::new();
         for (index, (shape, counts)) in shapes.iter().enumerate() {
-            let table = Table {
-                rows: &rows,
-                types: &[ty],
-                depth: 0,
-            };
-            if self.useful(table, &[shape])?.is_none() {
+            if !self.is_used(&before, &rows, shape, ty)? {
                 unused.push(index);
             }
             if *counts == Counts::Always {
+                before.add(shape);
                 rows.push(vec![shape]);
             }
         }
@@ -137,6 +164,38 @@ impl Coverage<'_, '_> {
             forgotten.extend(example);
         }
         Ok(Findings { unused, forgotten })
+    }
+
+    /// Whether a pattern fits a value that none of those before it fits, which are all in `rows`.
+    fn is_used(
+        &mut self,
+        before: &Before<'_>,
+        rows: &[Row<'_>],
+        shape: &Shape,
+        ty: TyId,
+    ) -> Result<bool, TooComplex> {
+        let near;
+        let rows = match shape {
+            Shape::Any => rows,
+            Shape::One(head, _) => {
+                near = before.near(*head);
+                &near
+            }
+            Shape::Or(alternatives) => {
+                for alternative in alternatives {
+                    if self.is_used(before, rows, alternative, ty)? {
+                        return Ok(true);
+                    }
+                }
+                return Ok(false);
+            }
+        };
+        let table = Table {
+            rows,
+            types: &[ty],
+            depth: 0,
+        };
+        Ok(self.useful(table, &[shape])?.is_some())
     }
 
     /// Finds values that fit `query` but no row of the table.
@@ -175,16 +234,14 @@ impl Coverage<'_, '_> {
                 self.inside(table, *head, parts, rest)
             }
             Shape::Any => {
-                let mut used = Vec::new();
-                for row in rows {
-                    heads(row.first().copied(), &mut used);
-                }
-                let all = self.heads_of(*ty);
-                let missing = all
-                    .as_ref()
-                    .map(|all| all.iter().find(|head| !used.contains(head)));
+                let used = used(rows);
+                // Everything that a value of the type can be, if that is a short list.
+                let all = self.declared_heads(*ty);
+                let missing = all.as_ref().map(|all| self.missing(all, &used, *ty));
                 if let (Some(all), Some(None)) = (&all, missing) {
-                    return self.in_each(table, all, rest);
+                    let there = all.iter().copied().filter(|head| used.contains(head));
+                    let there: Vec<_> = there.filter(|head| self.can_exist(*head, *ty)).collect();
+                    return self.in_each(table, &there, rest);
                 }
                 let others: Vec<_> = rows.iter().filter_map(|row| without_first(row)).collect();
                 let others = Table {
@@ -196,8 +253,8 @@ impl Coverage<'_, '_> {
                 let example = match missing.flatten() {
                     // Everything is forgotten, so there is no reason to name one part of it.
                     Some(head) if !used.is_empty() || depth == 0 => {
-                        let parts = vec![Shape::Any; self.parts(*head, *ty).len()];
-                        Shape::One(*head, parts)
+                        let parts = vec![Shape::Any; self.parts(head, *ty).len()];
+                        Shape::One(head, parts)
                     }
                     _ => Shape::Any,
                 };
@@ -288,18 +345,22 @@ impl Coverage<'_, '_> {
         self.context.is_open(item, self.item) || list == Some(item)
     }
 
-    /// Everything that a value of a type can be, if that is a short list.
-    fn heads_of(&mut self, ty: TyId) -> Option<Vec<Head>> {
-        let mut heads = self.declared_heads(ty)?;
-        // Nothing can contain a value that does not exist, such as the `Err` of `Result[T, Never]`.
-        heads.retain(|head| {
-            let parts = self.parts(*head, ty);
-            let mut parts = parts.iter().map(|part| self.unifier.types.get(*part));
-            !parts.any(|part| *part == Ty::Primitive(Primitive::Never))
-        });
-        Some(heads)
+    /// The first of `all` that no pattern looks for. One is enough: a type can have thousands of
+    /// variants, and `deriving` writes a `match` with one of them and `_` for each.
+    fn missing(&mut self, all: &[Head], used: &UnorderedSet<Head>, ty: TyId) -> Option<Head> {
+        let mut others = all.iter().copied().filter(|head| !used.contains(head));
+        others.find(|head| self.can_exist(*head, ty))
     }
 
+    /// Whether there is such a value. Nothing can contain a value that does not exist, such as the `Err` of
+    /// `Result[T, Never]`.
+    fn can_exist(&mut self, head: Head, ty: TyId) -> bool {
+        let parts = self.parts(head, ty);
+        let mut parts = parts.iter().map(|part| self.unifier.types.get(*part));
+        !parts.any(|part| *part == Ty::Primitive(Primitive::Never))
+    }
+
+    /// Everything that a value of a type can be, if that is a short list, with what cannot exist.
     fn declared_heads(&self, ty: TyId) -> Option<Vec<Head>> {
         match self.unifier.types.get(ty) {
             Ty::Primitive(Primitive::Bool) => Some(vec![Head::Bool(true), Head::Bool(false)]),
@@ -373,15 +434,22 @@ impl Coverage<'_, '_> {
     }
 }
 
-/// Collects what a pattern looks for.
-fn heads(shape: Option<&Shape>, found: &mut Vec<Head>) {
+/// What the first patterns of some rows look for.
+fn used(rows: &[Row<'_>]) -> UnorderedSet<Head> {
+    let mut used = UnorderedSet::default();
+    for row in rows {
+        heads(row.first().copied(), &mut |head| {
+            used.insert(head);
+        });
+    }
+    used
+}
+
+/// Gives each thing that a pattern looks for to `found`, some of them more than once.
+fn heads(shape: Option<&Shape>, found: &mut impl FnMut(Head)) {
     match shape {
         None | Some(Shape::Any) => {}
-        Some(Shape::One(head, _)) => {
-            if !found.contains(head) {
-                found.push(*head);
-            }
-        }
+        Some(Shape::One(head, _)) => found(*head),
         Some(Shape::Or(alternatives)) => {
             for alternative in alternatives {
                 heads(Some(alternative), found);

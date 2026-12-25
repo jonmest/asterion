@@ -104,6 +104,20 @@ fn a_long_table_in_the_program_takes_time_for_each_row_once() {
 
 // [ARC-20]
 #[test]
+fn a_match_with_many_arms_takes_time_for_each_of_them_once() {
+    let arms = |count: usize| {
+        let mut text = "fn number(name: String) -> i32 {\n  match name {\n".to_owned();
+        for number in 0..count {
+            writeln!(text, "    \"name {number}\" => {number}").unwrap();
+        }
+        text.push_str("    _ => -1\n  }\n}\n\nfn main() {\n  assert(number(\"name 7\") == 7)\n}\n");
+        text
+    };
+    assert_grows_with_the_text("run", "many_arms", arms, 300);
+}
+
+// [ARC-20]
+#[test]
 fn a_record_can_have_more_than_a_thousand_fields() {
     let mut text = "type Row = {".to_owned();
     for number in 0..1_500 {

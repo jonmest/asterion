@@ -135,6 +135,46 @@ fn long_programs_are_fine() {
     assert_eq!(Project::new(&program).problems(), Vec::<String>::new());
 }
 
+// [ARC-20], [EXP-15]
+#[test]
+fn a_match_can_have_thousands_of_arms() {
+    let count = 4_000;
+    let mut program = "type Many =\n".to_owned();
+    for number in 0..count {
+        writeln!(program, "  | V{number}").unwrap();
+    }
+    program.push_str("  deriving (Eq)\n");
+    let mut names = "fn number(x: Many) -> i32 {\n  match x {\n".to_owned();
+    let mut texts = "fn found(x: String) -> i32 {\n  match x {\n".to_owned();
+    for number in 0..count {
+        writeln!(names, "    V{number} => {number}").unwrap();
+        writeln!(
+            texts,
+            "    \"text {number}\" | \"other {number}\" => {number}"
+        )
+        .unwrap();
+    }
+    write!(program, "{names}  }}\n}}\n{texts}    _ => 0\n  }}\n}}\n").unwrap();
+    assert_eq!(Project::new(&program).problems(), Vec::<String>::new());
+
+    // An arm that is there twice, and one that is missing, are still found.
+    let twice = program.replace("\"text 3999\"", "\"text 7\" | \"other 7\"");
+    let twice = twice.replace("\"other 3999\"", "\"text 8\"");
+    let problems = Project::new(&twice).problems();
+    assert_eq!(problems.len(), 1, "{problems:?}");
+    assert!(
+        problems[0].contains("this arm is never used"),
+        "{problems:?}"
+    );
+    let missing = program.replace("    V2000 => 2000\n", "");
+    let problems = Project::new(&missing).problems();
+    assert_eq!(problems.len(), 1, "{problems:?}");
+    assert!(
+        problems[0].contains("does not cover `V2000`"),
+        "{problems:?}"
+    );
+}
+
 // [ARC-20]
 #[test]
 fn patterns_for_lists_cannot_be_endless() {

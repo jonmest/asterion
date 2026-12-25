@@ -47,7 +47,7 @@ pub enum Pattern {
 }
 
 /// Whether a number in a pattern has a minus sign.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Sign {
     /// It has none.
     Plus,
