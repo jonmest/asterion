@@ -507,3 +507,4 @@ programs/PRG_208_history.ast
 programs/PRG_209_dialogs.ast
 programs/PRG_210_files.ast
 programs/PRG_213_visits.ast
+programs/PRG_297_jobs.ast

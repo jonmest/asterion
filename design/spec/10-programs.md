@@ -1535,6 +1535,17 @@ Each effect is in the module of the standard library with its name, such as `std
   - **The same again and again:** Of the entries with the level `Warning` or `Error` and the same message, `to_standard_error` writes `most` in a second. An entry below `Warning` counts as the same only if its fields are those of the last one with its message too, so what a service says of each request is not left out. Only its entries about requests with status 500 and more are errors, of which `most` are written in a second, because a service whose database is gone has nothing else to say. When the second is over, the next entry, or the end of the body, comes after one with the level of those that were left out, the message `the same came too often`, and the fields `message` and `left_out`, their number.
   - **What the library itself says**, such as a panic, a server that is full, or that the program waits for its requests before it stops, is a line of plain text on the standard error. Once the program has written an entry as JSON, each of these is such an entry too, with its level, all of its lines in `message`, and no fields, so that a program that reads the log can read every line. The list of tasks that a person asks for (`[PRG-55]`) stays text.
   - **Nobody reads it:** Text for the standard error that cannot be written, because it is closed or its disk is full, is lost, and the program goes on (`[PRG-11]`). If it is a pipe or a connection whose reader stops or is slow, one text waits for at most one second, and what is left of it is lost. From then on text is lost without waiting, until there is room again: then a line `nobody read the standard error for a while: 912 texts are lost` comes first. A terminal that a person stopped with Ctrl-S holds the program, as it holds every command.
+- **[PRG-297]** **Work again and again:** `std/observe/jobs` runs a block for as long as its task is not cancelled:
+  ```ml
+  fn repeated[W: Display, X: Display, Y: Display, Z: Display, E](
+    name: String,
+    each: Duration,
+    longest: Duration = duration"1m",
+    body: fn() -> Unit does (Async, Log, Fail[W], Fail[X], Fail[Y], Fail[Z], E),
+  ) -> Never does Async, Log, E
+  ```
+  - The time `each` passes after a run, as a wait of `Async.sleep_about` (`[EFF-57]`), so two runs of one job are never at the same time.
+  - A failure is no end. The log gets the warning `a job failed` with the fields `job` and `failure`, and the pause doubles with each failure after another one, up to `longest`, or `each` if that is longer. So a service that is away for a day gives about 1440 entries and not one each second. The first run that works again gives the entry `a job works again`, with the number of those that `failed`, and then the pause is `each` again.
 - **[PRG-34]** **Measurements:** `std/observe/metrics` has the application effect `Metrics`, which `in_memory` handles by keeping the numbers in memory. A route of the program gives them to Prometheus with `Metrics.text()`:
   ```ml
   let orders: Counter = Counter.new("orders_total", "Orders placed.", labels: ["item"])

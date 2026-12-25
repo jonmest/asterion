@@ -1,0 +1,72 @@
+// Work that is done again and again, and what the log has of it.
+
+import std/async
+import std/observe/jobs
+import std/observe/log with LogEntry
+import std/time with Duration, duration
+
+type Away = | Away
+
+impl Display for Away { fn display(self) -> String { "the service is away" } }
+
+fn shown(entry: LogEntry) -> String {
+  "${entry.message} ${entry.fields.map(fn(field) field.debug()).join(" ")}"
+}
+
+/// How many runs there were in `time`, and what the log has, of a job that fails from run `from` to run `to`.
+fn runs(
+  time: Duration,
+  from: i32,
+  to: i32,
+  each: Duration = duration"10s",
+  longest: Duration = duration"1m",
+) -> (i32, Array[String]) {
+  with async.simulate
+  let mut count = 0
+
+  let (ended, entries) = log.collected {
+    async.timeout(time) {
+      with jobs.repeated("export", each:, longest:)
+      count += 1
+      if count >= from && count <= to {
+        if count % 2 == 0 { Fail.raise(Away) } else { Fail.raise("no disk") }
+      }
+    }
+  }
+
+  assert(ended == None)
+  (count, entries.map(shown))
+}
+
+test "a job runs again after each pause" {
+  let (count, entries) = runs(duration"10m", 0, 0)
+  // Up to half of a pause is left to chance.
+  assert(count >= 60 && count <= 121 && entries == [])
+}
+
+test "a failure is in the log and no end, and the pause grows" {
+  let (count, entries) = runs(duration"10m", 3, 5)
+  assert(count > 40)
+  assert(entries == [
+    "a job failed job=export failure=\"no disk\"",
+    "a job failed job=export failure=\"the service is away\"",
+    "a job failed job=export failure=\"no disk\"",
+    "a job works again job=export failed=3",
+  ])
+}
+
+test "a service that is away for a day does not fill the log" {
+  let (count, entries) = runs(duration"24h", 1, 1000000)
+  assert(count == entries.len().to_i32() && count >= 1440 && count < 3000)
+}
+
+test "a job that seldom runs keeps its pause after a failure" {
+  let (count, entries) = runs(
+    duration"40h",
+    1,
+    1000000,
+    each: duration"100h",
+    longest: duration"1s",
+  )
+  assert(count == 1 && entries.len() == 1)
+}

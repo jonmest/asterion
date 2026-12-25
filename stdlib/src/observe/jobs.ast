@@ -1,0 +1,82 @@
+/// Work that a program does again and again beside everything else, such as an export each minute.
+///
+/// ```ml
+/// import std/async
+/// import std/observe/jobs
+/// import std/observe/log
+/// import std/time with duration
+///
+/// fn main() {
+///   with log.to_standard_error
+///   let ended = async.timeout(duration"50ms") {
+///     with jobs.repeated("export", each: duration"10ms")
+///     print_line("exported")
+///   }
+///   assert(ended == None)
+/// }
+/// ```
+
+import std/async with Async
+import std/observe/log with Field, Log
+import std/time with Duration, duration
+
+/// What came of one run.
+type Ended = Done | Failed(String)
+
+/// Runs `body` again and again, for as long as the task is not cancelled, with about the time `each` after a run, so that
+/// several machines do not all begin at once. For one of them only, there is `locks.alone` of
+/// `std/database/redis/locks` inside of it.
+///
+/// A run that fails is no end: the log gets a warning `a job failed` with the `name` and the text of the failure,
+/// and the pause doubles with each one after the other, up to `longest`, so that a service that is away is not asked
+/// all the time and does not fill the log. The first run that works again gives the entry `a job works again`. `body`
+/// can fail in up to four ways. A panic goes on, as everywhere.
+/// also: schedule, interval, cron, every, periodic, ticker
+pub fn repeated[W: Display, X: Display, Y: Display, Z: Display, E](
+  name: String,
+  each: Duration,
+  longest: Duration = duration"1m",
+  body: fn() -> Unit does (Async, Log, Fail[W], Fail[X], Fail[Y], Fail[Z], E),
+) -> Never does Async, Log, E {
+  let mut failed: usize = 0
+  let mut wait = each
+
+  while true {
+    let ended = handle {
+      body()?
+      Ended.Done
+    } {
+      Fail[W].raise(problem) => Failed("${problem}")
+      Fail[X].raise(problem) => Failed("${problem}")
+      Fail[Y].raise(problem) => Failed("${problem}")
+      Fail[Z].raise(problem) => Failed("${problem}")
+    }
+
+    let job = Field.new("job", name)
+    match ended {
+      Done => {
+        if failed > 0 {
+          log.info("a job works again", fields: [job, Field.new("failed", failed)])
+        }
+        failed = 0
+        wait = each
+      }
+
+      Failed(problem) => {
+        failed += 1
+        log.warning("a job failed", fields: [job, Field.new("failure", problem)])
+      }
+    }
+
+    Async.sleep_about(wait)
+    if failed > 0 {
+      let longest = longest.max(each)
+      wait = match longest.try_sub(wait) {
+        Some(rest) if rest > wait => wait + wait
+        _ => longest
+      }
+    }
+  }
+
+  panic("unreachable")
+}

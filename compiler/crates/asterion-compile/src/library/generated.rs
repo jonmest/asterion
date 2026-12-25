@@ -342,6 +342,7 @@ pub(super) const FILES: &[(&str, &str)] = &[
     ("std/net/tcp", include_str!("../../../../../stdlib/src/net/tcp.ast")),
     ("std/net/urls", include_str!("../../../../../stdlib/src/net/urls.ast")),
     ("std/observe/inspect", include_str!("../../../../../stdlib/src/observe/inspect.ast")),
+    ("std/observe/jobs", include_str!("../../../../../stdlib/src/observe/jobs.ast")),
     ("std/observe/log", include_str!("../../../../../stdlib/src/observe/log.ast")),
     ("std/observe/metrics/counter", include_str!("../../../../../stdlib/src/observe/metrics/counter.ast")),
     ("std/observe/metrics/gauge", include_str!("../../../../../stdlib/src/observe/metrics/gauge.ast")),

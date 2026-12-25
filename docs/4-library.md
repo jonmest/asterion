@@ -11099,6 +11099,44 @@ pub type DatabaseUsage = {
 fn measure() -> Unit does Inspect, Metrics
 ```
 
+## `std/observe/jobs`
+Work that a program does again and again beside everything else, such as an export each minute.
+
+```ml
+import std/async
+import std/observe/jobs
+import std/observe/log
+import std/time with duration
+
+fn main() {
+  with log.to_standard_error
+  let ended = async.timeout(duration"50ms") {
+    with jobs.repeated("export", each: duration"10ms")
+    print_line("exported")
+  }
+  assert(ended == None)
+}
+```
+
+```ml
+/// Runs `body` again and again, for as long as the task is not cancelled, with about the time `each` after a run, so that
+/// several machines do not all begin at once. For one of them only, there is `locks.alone` of
+/// `std/database/redis/locks` inside of it.
+///
+/// A run that fails is no end: the log gets a warning `a job failed` with the `name` and the text of the failure,
+/// and the pause doubles with each one after the other, up to `longest`, so that a service that is away is not asked
+/// all the time and does not fill the log. The first run that works again gives the entry `a job works again`. `body`
+/// can fail in up to four ways. A panic goes on, as everywhere.
+///
+/// Also known as `schedule`, `interval`, `cron`, `every`, `periodic`, `ticker`.
+fn repeated[W: Display, X: Display, Y: Display, Z: Display, E](
+  name: String,
+  each: Duration,
+  longest: Duration = duration"1m",
+  body: fn() -> Unit does (Async, Log, Fail[W], Fail[X], Fail[Y], Fail[Z], E),
+) -> Never does Async, Log, E
+```
+
 ## `std/observe/log`
 What a program says about its work: entries with a level, a message, and fields. A person reads
 them as text, and a program as JSON.
