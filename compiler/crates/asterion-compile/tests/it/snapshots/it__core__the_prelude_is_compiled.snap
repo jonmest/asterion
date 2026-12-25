@@ -38959,14 +38959,14 @@ fn kept_in_memory[T, E](#0 contents: Array[(String, String)], #1 body: fn() -> T
         #2
       }, number_of_file(#54)) with #56))
       close_file(#57 file: OpenFile) => {
-        let #127 file: i32 = number_of_file(#57)
+        let #132 file: i32 = number_of_file(#57)
         opened({
           array_share(#2.open)
           #2
-        }, #127)
-        let #128 key: i32 = #127
-        let #129 place: usize = map_find(#2.open, #128, impl Ord for i32.compare)
-        #2 = Memory { open: map_without_owned(#2.open, #129), disk: #2.disk, count: #2.count, walks: #2.walks, watches: #2.watches }
+        }, #132)
+        let #133 key: i32 = #132
+        let #134 place: usize = map_find(#2.open, #133, impl Ord for i32.compare)
+        #2 = Memory { open: map_without_owned(#2.open, #134), disk: #2.disk, count: #2.count, walks: #2.walks, watches: #2.watches }
         resume(())
       }
       info(#58 path: String) => resume(try #59 handler: Fail[FileError] info(disk_of({
@@ -38997,61 +38997,72 @@ fn kept_in_memory[T, E](#0 contents: Array[(String, String)], #1 body: fn() -> T
         array_share(#2.open)
         #2
       }, #79, #80, #81) with #82))
-      copy_tree(#83 from: String, #84 to: String, #85 links: LinkRule, #86 leave_out: Array[String]) => resume(#8(fn(#87 disk: Disk) does Fail[FileError] copy(#87, #83, #84, #85, #86)))
-      remove(#88 path: String) => resume(#8(fn(#89 disk: Disk) does Fail[FileError] remove(#89, #88)))
-      remove_all(#90 path: String) => resume(#8(fn(#91 disk: Disk) does Fail[FileError] remove_all(#91, #90)))
-      set_permissions(#92 path: String, #93 permissions: u32) => resume(#8(fn(#94 disk: Disk) does Fail[FileError] set_permissions(#94, #92, #93)))
-      set_owner(#95 path: String, #96 user: u32, #97 group: u32) => resume(#8(fn(#98 disk: Disk) does Fail[FileError] set_owner(#98, #95, #96, #97)))
-      change_dates(#99 path: String, #100 changed: Option[Time], #101 read: Option[Time]) => resume(#8(fn(#102 disk: Disk) does Fail[FileError] set_dates(#102, #99, #100, #101)))
-      create_temporary_folder() => resume(map[(Memory, String), String, FileError, ()](try #103 handler: Fail[FileError] create_temporary_folder({
+      copy_tree(#83 from: String, #84 to: String, #85 links: LinkRule, #86 leave_out: Array[String]) => {
+        let mut #87 so_far: Option[Disk] = Option[Disk].None { }
+        let #90 copied: Result[Unit, FileError] = #8(fn(#88 disk: Disk) does Fail[FileError] copy(#88, #83, #84, #85, #86, fn(#89 disk: Disk) #87 = Option[Disk].Some { _0: #89 }))
+        match (#90, #87) {
+          (Err{_0: _}, Some{_0: #91 disk: Disk}) => {
+            #8(fn(#92 value: Disk) does Fail[FileError] #91)
+            ()
+          }
+          _ => ()
+        }
+        resume(#90)
+      }
+      remove(#93 path: String) => resume(#8(fn(#94 disk: Disk) does Fail[FileError] remove(#94, #93)))
+      remove_all(#95 path: String) => resume(#8(fn(#96 disk: Disk) does Fail[FileError] remove_all(#96, #95)))
+      set_permissions(#97 path: String, #98 permissions: u32) => resume(#8(fn(#99 disk: Disk) does Fail[FileError] set_permissions(#99, #97, #98)))
+      set_owner(#100 path: String, #101 user: u32, #102 group: u32) => resume(#8(fn(#103 disk: Disk) does Fail[FileError] set_owner(#103, #100, #101, #102)))
+      change_dates(#104 path: String, #105 changed: Option[Time], #106 read: Option[Time]) => resume(#8(fn(#107 disk: Disk) does Fail[FileError] set_dates(#107, #104, #105, #106)))
+      create_temporary_folder() => resume(map[(Memory, String), String, FileError, ()](try #108 handler: Fail[FileError] create_temporary_folder({
         array_share(#2.open)
         #2
-      }) with #103, fn(#104 made: (Memory, String)) {
-        #2 = #104.0
-        #104.1
+      }) with #108, fn(#109 made: (Memory, String)) {
+        #2 = #109.0
+        #109.1
       }))
-      folder(#105 place: UserFolder) => resume(Result[String, FileError].Ok { _0: folder(#105) })
-      space(#106 path: String) => resume(try #107 handler: Fail[FileError] space({
+      folder(#110 place: UserFolder) => resume(Result[String, FileError].Ok { _0: folder(#110) })
+      space(#111 path: String) => resume(try #112 handler: Fail[FileError] space({
         array_share(#2.open)
         #2
-      }, #106) with #107)
-      start_walk(#108 folder: String, #109 leave_out: Array[String], #110 depth: Option[usize]) => {
-        let #112 begun: Result[Unit, FileError] = #5(try #111 handler: Fail[FileError] start_walk({
+      }, #111) with #112)
+      start_walk(#113 folder: String, #114 leave_out: Array[String], #115 depth: Option[usize]) => {
+        let #117 begun: Result[Unit, FileError] = #5(try #116 handler: Fail[FileError] start_walk({
           array_share(#2.open)
           #2
-        }, #108, #109, #110) with #111)
-        let #113 last: i32 = last({
-          array_share(#2.open)
-          #2
-        })
-        resume(map[Unit, FileWalk, FileError, ()](#112, fn(#114 value: Unit) numbered_walk(#113)))
-      }
-      next_entry(#115 walk: FileWalk) => {
-        let (#116 next: Memory, #117 found: Option[Result[FileEntry, FileError]]) = next_entry({
-          array_share(#2.open)
-          #2
-        }, number_of_walk(#115))
-        #2 = #116
-        resume(#117)
-      }
-      start_watch(#118 path: String, #119 leave_out: Array[String]) => {
-        let #121 begun: Result[Unit, FileError] = #5(try #120 handler: Fail[FileError] start_watch({
-          array_share(#2.open)
-          #2
-        }, #118, #119) with #120)
-        let #122 last: i32 = last({
+        }, #113, #114, #115) with #116)
+        let #118 last: i32 = last({
           array_share(#2.open)
           #2
         })
-        resume(map[Unit, FileWatch, FileError, ()](#121, fn(#123 value: Unit) numbered_watch(#122)))
+        resume(map[Unit, FileWalk, FileError, ()](#117, fn(#119 value: Unit) numbered_walk(#118)))
       }
-      next_changes(#124 watch: FileWatch) => {
-        let (#125 next: Memory, #126 changes: Option[Array[FileChange]]) = next_changes({
+      next_entry(#120 walk: FileWalk) => {
+        let (#121 next: Memory, #122 found: Option[Result[FileEntry, FileError]]) = next_entry({
           array_share(#2.open)
           #2
-        }, number_of_watch(#124))
-        #2 = #125
-        resume(Result[Option[Array[FileChange]], FileError].Ok { _0: #126 })
+        }, number_of_walk(#120))
+        #2 = #121
+        resume(#122)
+      }
+      start_watch(#123 path: String, #124 leave_out: Array[String]) => {
+        let #126 begun: Result[Unit, FileError] = #5(try #125 handler: Fail[FileError] start_watch({
+          array_share(#2.open)
+          #2
+        }, #123, #124) with #125)
+        let #127 last: i32 = last({
+          array_share(#2.open)
+          #2
+        })
+        resume(map[Unit, FileWatch, FileError, ()](#126, fn(#128 value: Unit) numbered_watch(#127)))
+      }
+      next_changes(#129 watch: FileWatch) => {
+        let (#130 next: Memory, #131 changes: Option[Array[FileChange]]) = next_changes({
+          array_share(#2.open)
+          #2
+        }, number_of_watch(#129))
+        #2 = #130
+        resume(Result[Option[Array[FileChange]], FileError].Ok { _0: #131 })
       }
   }
 }
@@ -40004,17 +40015,17 @@ fn changes(#0 disk: Disk, #1 watch: Watch) {
   let #14 all: Array[FileChange] = sort_by[FileChange, String, ()] by {impl Ord for String}(concat[FileChange](#9, #12), fn(#13 change: FileChange) #13.path, false)
   (Watch { root: #2, leave_out: #3, seen: #5 }, #14)
 }
-fn copy(#0 disk: Disk, #1 from: String, #2 to: String, #3 links: LinkRule, #4 leave_out: Array[String]) does Fail[FileError] {
-  let #5 tried: String = join("copy `", #1, "` to")
+fn copy(#0 disk: Disk, #1 from: String, #2 to: String, #3 links: LinkRule, #4 leave_out: Array[String], #5 so_far: fn(Disk) -> Unit) does Fail[FileError] {
+  let #6 tried: String = join("copy `", #1, "` to")
   entries(#0, "copy", #1)
   match is_inside(nearest(#0, #2), real_path(#0, #1)) {
     true => {
-      let #6 problem: FileProblem = FileProblem.Other { _0: join("it would be inside of `", #1, "`") }
-      perform Fail[FileError].raise(FileError { path: #2, tried: #5, problem: #6 })
+      let #7 problem: FileProblem = FileProblem.Other { _0: join("it would be inside of `", #1, "`") }
+      perform Fail[FileError].raise(FileError { path: #2, tried: #6, problem: #7 })
     }
     false => ()
   }
-  copy_folder(#0, #1, #2, Copying { from: #1, links: #3, leave_out: #4, above: Array[String].of() })
+  copy_folder(#0, #1, #2, Copying { from: #1, links: #3, leave_out: #4, above: Array[String].of() }, #5)
 }
 fn nearest(#0 disk: Disk, mut #1 path: String) loop0 return match (try #2 handler: Fail[FileError] real_path(#0, #1) with #2, parent(#1)) {
   (Ok{_0: #3 real: String}, _) => #3
@@ -40024,36 +40035,45 @@ fn nearest(#0 disk: Disk, mut #1 path: String) loop0 return match (try #2 handle
   }
   (Err{_0: _}, None{}) => unwrap_or[String, FileError](try #5 handler: Fail[FileError] real_path(#0, ".") with #5, "/")
 }
-fn copy_folder(#0 disk: Disk, #1 from: String, #2 to: String, #3 how: Copying) does Fail[FileError] {
-  let #4 tried: String = join("copy `", #3.from, "` to")
-  let #5 real: String = real_path(#0, #1)
-  match contains[String] by {impl Eq for String}(#3.above, #5) {
+fn copy_folder(#0 disk: Disk, #1 from: String, #2 to: String, #3 how: Copying, #4 so_far: fn(Disk) -> Unit) does Fail[FileError] {
+  let #5 tried: String = join("copy `", #3.from, "` to")
+  let #6 real: String = real_path(#0, #1)
+  match contains[String] by {impl Eq for String}(#3.above, #6) {
     true => {
-      let #6 problem: FileProblem = FileProblem.Other { _0: "its links lead in a circle" }
-      perform Fail[FileError].raise(FileError { path: #1, tried: "copy", problem: #6 })
+      let #7 problem: FileProblem = FileProblem.Other { _0: "its links lead in a circle" }
+      perform Fail[FileError].raise(FileError { path: #1, tried: "copy", problem: #7 })
     }
     false => ()
   }
-  let #7 how: Copying = Copying { above: push[String](#3.above, #5), from: #3.from, links: #3.links, leave_out: #3.leave_out }
-  let #8 is_new: Bool = is_free(#0, #2)
-  let #13 made: Disk = match try #9 handler: Fail[FileError] create_folder(#0, #2) with #9 {
-    Ok{_0: #10 value: Disk} => #10
-    Err{_0: #11 error: FileError} => perform Fail[FileError].raise(fn(#12 error: FileError) FileError { tried: #4, path: #12.path, problem: #12.problem }(#11))
+  let #8 how: Copying = Copying { above: push[String](#3.above, #6), from: #3.from, links: #3.links, leave_out: #3.leave_out }
+  let #9 is_new: Bool = is_free(#0, #2)
+  let #14 made: Disk = match try #10 handler: Fail[FileError] create_folder(#0, #2) with #10 {
+    Ok{_0: #11 value: Disk} => #11
+    Err{_0: #12 error: FileError} => perform Fail[FileError].raise(fn(#13 error: FileError) FileError { tried: #5, path: #13.path, problem: #13.problem }(#12))
   }
-  let #16 copied: Disk = {
-    let #17 self: Array[FileEntry] = wanted(entries(#0, "copy", #1), #7.leave_out)
+  let #15 made: Disk = match #9 {
+    true => set_permissions(#14, #2, 448u32)
+    false => #14
+  }
+  #4(#15)
+  let #19 copied: Disk = {
+    let #20 self: Array[FileEntry] = wanted(entries(#0, "copy", #1), #8.leave_out)
     {
-      let mut #18 disk: Disk = #13
+      let mut #21 disk: Disk = #15
       {
-        let #19 items: Array[FileEntry] = #17
-        let mut #20 state: usize = impl Iter for Array[T].start[FileEntry](#19)
-        loop0 match impl Iter for Array[T].next[FileEntry](#19, #20) {
-          Some{_0: (#21 item: FileEntry, #22 next: usize)} => {
-            #20 = #22
+        let #22 items: Array[FileEntry] = #20
+        let mut #23 state: usize = impl Iter for Array[T].start[FileEntry](#22)
+        loop0 match impl Iter for Array[T].next[FileEntry](#22, #23) {
+          Some{_0: (#24 item: FileEntry, #25 next: usize)} => {
+            #23 = #25
             {
               {
-                let #15 entry: FileEntry = #21
-                #18 = copy_entry(#18, #15, join(#2, name(#15.path)), #7)
+                let #17 entry: FileEntry = #24
+                #21 = {
+                  let #18 copied: Disk = copy_entry(#21, #17, join(#2, name(#17.path)), #8, #4)
+                  #4(#18)
+                  #18
+                }
               }
               ()
             }
@@ -40061,48 +40081,48 @@ fn copy_folder(#0 disk: Disk, #1 from: String, #2 to: String, #3 how: Copying) d
           _ => break loop0
         }
       }
-      #18
+      #21
     }
   }
-  match #8 {
-    true => with_facts_of(#16, #1, #2)
-    false => #16
+  match #9 {
+    true => with_facts_of(#19, #1, #2)
+    false => #19
   }
 }
-fn copy_entry(#0 disk: Disk, #1 entry: FileEntry, #2 to: String, #3 how: Copying) does Fail[FileError] {
-  let #9 kind: FileKind = match match impl Eq for FileKind.eq(#1.kind, FileKind.Link { }) {
+fn copy_entry(#0 disk: Disk, #1 entry: FileEntry, #2 to: String, #3 how: Copying, #4 so_far: fn(Disk) -> Unit) does Fail[FileError] {
+  let #10 kind: FileKind = match match impl Eq for FileKind.eq(#1.kind, FileKind.Link { }) {
     true => impl Eq for LinkRule.eq(#3.links, LinkRule.Followed { })
     false => false
   } {
     true => {
-      let #5 found: Result[FileInfo, FileError] = try #4 handler: Fail[FileError] info(#0, #1.path, Last.Through { }) with #4
-      match #5 {
-        Ok{_0: #6 value: FileInfo} => #6
-        Err{_0: #7 error: FileError} => perform Fail[FileError].raise(fn(#8 error: FileError) FileError { tried: "copy", path: #8.path, problem: #8.problem }(#7))
+      let #6 found: Result[FileInfo, FileError] = try #5 handler: Fail[FileError] info(#0, #1.path, Last.Through { }) with #5
+      match #6 {
+        Ok{_0: #7 value: FileInfo} => #7
+        Err{_0: #8 error: FileError} => perform Fail[FileError].raise(fn(#9 error: FileError) FileError { tried: "copy", path: #9.path, problem: #9.problem }(#8))
       }.kind
     }
     false => #1.kind
   }
-  match #9 {
+  match #10 {
     Folder{} => {
-      match impl Eq for Result[T,E].eq[Bool, FileError] by {impl Eq for Bool, impl Eq for FileError}(map[FileInfo, Bool, FileError, ()](try #10 handler: Fail[FileError] info(#0, #2, Last.Itself { }) with #10, fn(#11 info: FileInfo) not(impl Eq for FileKind.eq(#11.kind, FileKind.Folder { }))), Result[Bool, FileError].Ok { _0: true }) {
+      match impl Eq for Result[T,E].eq[Bool, FileError] by {impl Eq for Bool, impl Eq for FileError}(map[FileInfo, Bool, FileError, ()](try #11 handler: Fail[FileError] info(#0, #2, Last.Itself { }) with #11, fn(#12 info: FileInfo) not(impl Eq for FileKind.eq(#12.kind, FileKind.Folder { }))), Result[Bool, FileError].Ok { _0: true }) {
         true => {
-          let #12 tried: String = join("copy `", #3.from, "` to")
-          perform Fail[FileError].raise(FileError { path: #2, tried: #12, problem: FileProblem.NotFolder { } })
+          let #13 tried: String = join("copy `", #3.from, "` to")
+          perform Fail[FileError].raise(FileError { path: #2, tried: #13, problem: FileProblem.NotFolder { } })
         }
         false => ()
       }
-      copy_folder(#0, #1.path, #2, #3)
+      copy_folder(#0, #1.path, #2, #3, #4)
     }
     PlainFile{} => {
-      let #13 bytes: Content = bytes(#0, file(#0, "copy", #1.path))
-      let (#14 disk: Disk, #15 new: usize) = with_file(free_file(#0, #2, join("copy `", #3.from, "` to")))
-      let #16 copied: Disk = put_file(with_bytes(#14, #15, #13), place_in(#14, #2), #15, Access.Usual { })
-      with_facts_of(#16, #1.path, #2)
+      let #14 bytes: Content = bytes(#0, file(#0, "copy", #1.path))
+      let (#15 disk: Disk, #16 new: usize) = with_file(free_file(#0, #2, join("copy `", #3.from, "` to")))
+      let #17 copied: Disk = put_file(with_bytes(#15, #16, #14), place_in(#15, #2), #16, Access.Usual { })
+      with_facts_of(#17, #1.path, #2)
     }
     Link{} if impl Eq for LinkRule.eq(#3.links, LinkRule.Kept { }) => {
-      let #17 target: String = read_link(#0, #1.path)
-      create_link(free_file(#0, #2, join("copy `", #3.from, "` to")), #2, #17)
+      let #18 target: String = read_link(#0, #1.path)
+      create_link(free_file(#0, #2, join("copy `", #3.from, "` to")), #2, #18)
     }
     (Link{} | Pipe{} | Socket{} | Device{}) => #0
   }
