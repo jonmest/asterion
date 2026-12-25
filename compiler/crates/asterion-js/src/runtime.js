@@ -4301,6 +4301,13 @@ const $ = (() => {
     }
     return answerStream(response, controller, about, limit);
   });
+  // Whether `fetch` decodes the body. Its headers are then about a body that nobody has any more.
+  const isDecoded = (response) => {
+    const named = (response.headers.get("content-encoding") ?? "").toLowerCase().split(",");
+    const codings = named.map((coding) => coding.trim()).filter((coding) => coding !== "");
+    return codings.length > 0 && codings.every((coding) => decodedByFetch.has(coding));
+  };
+  const decodedByFetch = new Set(["gzip", "x-gzip", "deflate", "br", "zstd"]);
   // Keeps the answer of `fetch` as an open stream of the current task, whose body is read later.
   const answerStream = (response, controller, about, limit) => {
     // An answer that points to another address, which a browser does not let a page see.
@@ -4312,10 +4319,13 @@ const $ = (() => {
     lastStream = newNumber(lastStream, openStreams);
     const number = lastStream;
     const headers = [];
-    response.headers.forEach((value, name) => {
-      headers.push({ name, value: headerFromBytes(value) });
-    });
     const body = response.body;
+    const isAsItCame = body === null || !isDecoded(response);
+    response.headers.forEach((value, name) => {
+      if (isAsItCame || (name !== "content-encoding" && name !== "content-length")) {
+        headers.push({ name, value: headerFromBytes(value) });
+      }
+    });
     const owner = currentTask;
     const state = {
       number,

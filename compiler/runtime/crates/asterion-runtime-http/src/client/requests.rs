@@ -11,8 +11,8 @@ use asterion_runtime_io::reactor::{self, Waited, Work};
 use asterion_runtime_io::results;
 use asterion_runtime_objects::pair::Pair;
 use http_body_util::{BodyExt, Limited};
-use hyper::body::{Bytes, Incoming};
-use hyper::header::{SET_COOKIE, UPGRADE};
+use hyper::body::{Body, Bytes, Incoming};
+use hyper::header::{CONTENT_ENCODING, CONTENT_LENGTH, SET_COOKIE, UPGRADE};
 use hyper::upgrade;
 use hyper::{Method, Response, StatusCode};
 use tokio::sync::{mpsc, oneshot};
@@ -318,7 +318,12 @@ pub(crate) fn stream_of(response: Response<Incoming>, about: About, limit: Limit
     };
     let number = handles::number(Handle::Stream);
     let status = response.status().as_u16();
-    let headers = fetched_headers(&response);
+    let mut headers = fetched_headers(&response);
+    if !encodings.is_empty() && !response.body().is_end_stream() {
+        // They are about the body as it was on the way, which nobody has any more.
+        let gone = [CONTENT_ENCODING.as_str(), CONTENT_LENGTH.as_str()];
+        headers.retain(|header| !gone.contains(&header.name.as_str()));
+    }
     let carried = response.extensions().get::<Carried>();
     if let Some(came) = carried.and_then(Carried::take) {
         streams::keep_client_connection(number, about, came);

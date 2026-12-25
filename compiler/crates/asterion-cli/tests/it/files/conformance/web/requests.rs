@@ -126,9 +126,11 @@ fn routes_answer_requests_over_a_network() {
     );
 }
 
-/// A server whose answers are packed, and a client that says what came. The last route breaks off.
+/// A server whose answers are packed, and a client that says what came. The last route breaks off. The client of
+/// the library leaves out the headers about a packed body that it unpacked, so they come from the connection.
 const PACKED: &str = r#"import std/async with Async
 import std/core/stream with Stream
+import std/net/tcp
 import std/system/files with Files
 import std/net/http with Header, Http, HttpServer, HttpStream, Method, Request, Route
 import std/net/http/around
@@ -157,13 +159,30 @@ fn routes() -> Array[Route[(Async, Files, HttpStream)]] {
 
 fn main() {
   with base = http.served(fn() HttpServer.serve("127.0.0.1:0", routes())?)?
+  let sent = fn(method: Method, path: String) {
+    let connection = tcp.open(base.strip_prefix("http://").unwrap_or(""))?
+    defer connection.close()
+    let more = "host: a\r\naccept-encoding: br\r\nconnection: close"
+    connection.write_text("${method} ${path} HTTP/1.1\r\n${more}\r\n\r\n")?
+    let mut found: Map[String, String] = Map.new()
+    while let Some(line) = connection.read_line()? {
+      let Some((name, value)) = line.split_once(": ") else {
+        if line.is_empty() { break }
+        continue
+      }
+      found = found.insert(name, value)
+    }
+    found
+  }
   let ask = fn(method: Method, path: String) {
     match Http.send(Request.new(method, "${base}${path}")) {
       Ok(got) => {
         let text = String.from_bytes(got.body).unwrap_or("?")
         let is_right = text == "x".repeat(5000)
-        let form = got.header("content-encoding").unwrap_or("-")
-        let length = got.header("content-length").unwrap_or("-")
+        assert(got.header("content-encoding") == None)
+        let way = sent(method, path).expect("the same answer again")
+        let form = way.get_or("content-encoding", "-")
+        let length = way.get_or("content-length", "-")
         let tag = got.header("etag").map(fn(tag) tag.starts_with("W/\""))
         print_line("${path} ${got.status} ${form} ${length} ${tag.debug()} ${is_right}")
       }
@@ -201,4 +220,78 @@ fn answers_go_over_a_network_in_a_smaller_form() {
         "/json 200 br 15 None false",
     ];
     assert_eq!(printed.lines().collect::<Vec<_>>(), expected, "{problems}");
+}
+
+/// A service whose answers are those of another one, some with another body, and what comes over one connection.
+const PASSED_ON: &str = r#"import std/async with Async
+import std/net/http with Http, HttpError, HttpServer, HttpStream, Response, Route
+import std/net/http/around
+import std/net/tcp
+
+fn first() -> Array[Route[(Async, HttpStream)]] {
+  [Route.get("/text", fn(_) http.text("tea ".repeat(500)))] |> Route.around(fn(request, next) {
+    with around.compressed(request)
+    next()?
+  })
+}
+
+fn second(first: String) -> Array[Route[(Http, HttpStream)]] {
+  let text = fn() -> Response does Http, Fail[HttpError] { Http.get("${first}/text")? }
+  [
+    Route.get("/same", fn(_) text()?),
+    Route.get("/shorter", fn(_) { { text()? with body: "cake".to_bytes() } }),
+    Route.get("/wrong", fn(_) http.text("cake").with_header("content-length", "2")),
+    Route.get("/chunks", fn(_) http.text("cake").with_header("transfer-encoding", "chunked")),
+    Route.get("/known", fn(_) http.empty(status: 304).with_header("content-length", "9")),
+    Route.get("/early", fn(_) http.empty(status: 103)),
+    Route.get("/last", fn(_) http.text("the end")),
+  ]
+}
+
+fn main() {
+  with first = http.served(fn() HttpServer.serve("127.0.0.1:0", first())?)?
+  with url = http.served(fn() HttpServer.serve("127.0.0.1:0", second(first))?)?
+  let connection = tcp.open(url.strip_prefix("http://").unwrap_or(""))?
+  defer connection.close()
+  for path in ["same", "shorter", "wrong", "chunks", "known", "early", "last"] {
+    connection.write_text("GET /${path} HTTP/1.1\r\nhost: a\r\n\r\n")?
+    let status = connection.read_line()?.unwrap_or("-")
+    let mut length = "-"
+    let mut others: Array[String] = []
+    while let Some(line) = connection.read_line()? {
+      if line.is_empty() { break }
+      match line.split_once(": ") {
+        Some(("content-length", value)) => length = value
+        Some((name, _)) if name.ends_with("-encoding") => others = others.push(line)
+        _ => ()
+      }
+    }
+    let left: usize = usize.parse(length).unwrap_or(0)
+    let mut body: Array[u8] = []
+    while body.len() < left { body = body.concat(connection.read(most_bytes: left - body.len())?) }
+    let text = String.from_bytes(body).unwrap_or("?")
+    print_line("${path}: ${status} ${length} ${others.join(" ")} ${text.take(8)}")
+  }
+}
+"#;
+
+// [PRG-16], [PRG-18]
+#[test]
+fn an_answer_of_another_service_is_passed_on_with_its_right_length() {
+    let place = same::package("web_passed_on", PASSED_ON);
+    let native = same::run(&place, &[]);
+    let printed = String::from_utf8_lossy(&native.stdout).into_owned();
+    let problems = String::from_utf8_lossy(&native.stderr);
+    let expected = [
+        "same: HTTP/1.1 200 OK 2000  tea tea ",
+        "shorter: HTTP/1.1 200 OK 4  cake",
+        "wrong: HTTP/1.1 200 OK 4  cake",
+        "chunks: HTTP/1.1 200 OK 4  cake",
+        "known: HTTP/1.1 304 Not Modified -  ",
+        "early: HTTP/1.1 500 Internal Server Error 98  {\"title\"",
+        "last: HTTP/1.1 200 OK 7  the end",
+    ];
+    assert_eq!(printed.lines().collect::<Vec<_>>(), expected, "{problems}");
+    let said = "error: GET /early: the answer cannot be sent: there is no status 103";
+    assert!(problems.contains(said), "{problems}");
 }

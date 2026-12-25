@@ -1,4 +1,5 @@
-//! Tasks that use a handler that goes on after `resume` (EFF-58).
+//! Tasks that use a handler that goes on after `resume` (EFF-58), and variables that a clause and the code
+//! under its `handle` both use through a call (EFF-33).
 
 use crate::program;
 
@@ -130,4 +131,115 @@ fn whoever_only_waits_or_runs_the_tasks_itself_can_use_the_handler() {
          pub fn g() -> Unit does Async { f(in_a_task) }\n",
         &["3 a task uses `Ask` here"],
     );
+}
+
+/// Functions that call one argument in a clause, and another one under its `handle`.
+const NOTING: &str = r"import std/async with Async
+import std/time with Duration
+
+pub effect Ask { fn ask(n: i32) -> i32 }
+
+fn noted[T, E](note: fn(i32) -> Unit, body: fn() -> T does (Ask, E)) -> T does E {
+  handle body() { Ask.ask(n) => { note(n); resume(n) } }
+}
+
+fn through[T, E](body: fn() -> T does (Ask, E), note: fn(i32) -> Unit) -> T does E {
+  let noting = fn(n: i32) note(n)
+  noted(noting, fn() body())
+}
+
+fn twice(note: fn(i32) -> Unit) -> Unit does Async {
+  handle { Async.sleep(Duration.millis(Ask.ask(1).to_i64())); note(2) } {
+    Ask.ask(n) => { note(n); resume(n) }
+  }
+}
+
+pub trait Notes { fn with_notes[T, E](self, note: fn(i32) -> Unit, body: fn() -> T does (Ask, E)) -> T does E }
+pub type Book = { name: String }
+impl Notes for Book {
+  fn with_notes[T, E](self, note: fn(i32) -> Unit, body: fn() -> T does (Ask, E)) -> T does E {
+    noted(note, body)
+  }
+}
+
+pub type Way = { run: fn(fn(i32) -> Unit, fn() -> Unit does (Ask, Async)) -> Unit does Async }
+
+fn tasks() -> Unit does Ask, Async { async.scope(fn(s) s.spawn(fn() { let _ = Ask.ask(1) }).wait()) }
+fn later() -> Unit does Async { Async.sleep(Duration.millis(1)) }
+";
+
+/// Compiles a function that has `mut sum` and `note`, which changes it, after [`NOTING`], and gives back
+/// what is said about each line of `code`.
+fn said_about_sharing(code: &str) -> Vec<String> {
+    let start = "pub fn f(book: Book, way: Way) -> i32 does Async {\n  let mut sum = 0\n  \
+                 let note = fn(n: i32) { sum += n }\n";
+    let program = format!("{NOTING}{start}{code}\n  let _ = (book, way)\n  sum\n}}\n");
+    let before = NOTING.lines().count() + start.lines().count();
+    let mut said = Vec::new();
+    for compilation in [program::compile(&program), program::check(&program)] {
+        let problems = program::problems(&compilation);
+        let problems = problems
+            .iter()
+            .filter(|problem| !problem.contains(" is never used"));
+        let problems = problems.map(|problem| {
+            let (place, message) = problem.split_once(" error[EFF-33] ").expect(problem);
+            let line = place.rsplit(':').next().unwrap().parse::<usize>().unwrap();
+            format!("{} {}", line - before, message)
+        });
+        let problems = problems.collect::<Vec<_>>();
+        assert!(said.is_empty() || said == problems, "{code}");
+        said = problems;
+    }
+    said
+}
+
+// [EFF-33], [EFF-32]
+#[test]
+fn a_call_whose_functions_share_a_variable_while_tasks_run_is_an_error() {
+    for (code, function) in [
+        ("  noted(note) { tasks(); sum = 3 }", "noted"),
+        ("  noted(fn(n) { sum += n }) { tasks(); sum = 3 }", "noted"),
+        // Two handlers with the same function: each has a turn of its own.
+        ("  noted(note) { noted(note) { tasks() } }", "noted"),
+        ("  through(fn() { tasks(); note(1) }, note)", "through"),
+        ("  book.with_notes(note) { tasks(); sum = 3 }", "with_notes"),
+        (
+            "  let body = fn() { tasks(); note(3) }; noted(note, body)",
+            "noted",
+        ),
+    ] {
+        let said = said_about_sharing(code);
+        let wanted = format!("1 the functions that `{function}` gets here share `sum`");
+        let [one] = &said[..] else {
+            panic!("{code}: {said:?}")
+        };
+        assert!(one.starts_with(&wanted), "{code}: {said:?}");
+    }
+    let said = said_about_sharing("  twice(note)");
+    let wanted =
+        "1 this function shares `sum`, and `twice` can call it for a task while another call";
+    assert!(said.len() == 1 && said[0].starts_with(wanted), "{said:?}");
+    let said = said_about_sharing("  (way.run)(note, fn() { tasks(); sum = 3 })");
+    let wanted = "1 the functions that this call passes share `sum`";
+    assert!(said.len() == 1 && said[0].starts_with(wanted), "{said:?}");
+}
+
+// [EFF-33]
+#[test]
+fn a_call_whose_functions_share_a_variable_is_fine_without_tasks_beside_each_other() {
+    for code in [
+        // Only one of the two uses it, or a copy of it.
+        "  noted(note) { tasks() }",
+        "  let now = sum; noted(note) { tasks(); let _ = now }",
+        "  noted(fn(_) ()) { tasks(); sum = 3 }",
+        // The code cannot run tasks, or they take turns.
+        "  noted(note) { let _ = Ask.ask(1); sum = 3 }",
+        "  async.simulate { noted(note) { tasks(); sum = 3 } }",
+        "  noted(note) { async.simulate { later() }; sum = 3 }",
+        // The variable belongs to one of them.
+        "  noted(note) { let mut sum = 1; tasks(); sum += 1; let _ = sum }",
+        "  [1, 2].map(fn(n) { sum += n; n }).fold((), fn(_, n) { sum += n })",
+    ] {
+        assert_eq!(said_about_sharing(code), Vec::<String>::new(), "{code}");
+    }
 }
