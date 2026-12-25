@@ -74,9 +74,9 @@ fn a_connection_over_the_limit_waits_until_another_one_closes() {
     assert!(!answer(&mut third, "/third", short));
     drop(first);
     assert!(answer(&mut third, "/third", long));
-    assert!(!answer(&mut fourth, "/fourth", short));
-    drop(third);
+    // Somebody waited, so the answer to the third one ended its connection, though its client keeps it.
     assert!(answer(&mut fourth, "/fourth", long));
+    assert_eq!(third.read(&mut [0]).unwrap(), 0);
     ask(&mut second, "/again");
     assert!(answer(&mut second, "/again", long));
 }

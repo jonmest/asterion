@@ -848,7 +848,7 @@ Each effect is in the module of the standard library with its name, such as `std
 
   | What | Limit | What happens |
   |---|---|---|
-  | Open connections | 10000 (`most`) | More wait in the system until one closes. One that closes while it waits takes no place |
+  | Open connections | 10000 (`most`) | More wait in the system until one closes. While somebody waits, each answer of HTTP/1.1 ends its connection (`connection: close`), so that nobody keeps a place without a request. The standard error says that the server is full, at most once in a minute, and also if the system gives the program no more of them. One that closes while it waits takes no place |
   | A connection without a request | 75 seconds (`idle`) | It is closed. It is more than the 60 seconds of usual load balancers, so none of them meets a connection that was just closed |
   | The head of a request | 64 KiB, 100 headers | 431, or 414 for the URL |
   | A head that comes slowly | 10 seconds from its first byte | The connection is closed |
@@ -1350,7 +1350,7 @@ Each effect is in the module of the standard library with its name, such as `std
   - **`Rejected`** shows the place in the statement and the hint of the server, as in ``column "names" does not exist at `names from users`; perhaps you meant to reference the column "users.name"``.
   - **No value of a statement** is in a message. Where the server repeats one, `...` stands for it. `BadValue` names the place and the types. The detail of the server is left out, because it holds the values of rows.
 - **[PRG-127]** **The connections of a pool:** What goes wrong between a program and a server at night has no setting.
-  - **Opening:** While the server refuses connections, starts, has too many, or its name is not found, the client tries again until `wait` is over, and takes a connection that comes back meanwhile. A wrong password, user, or database is `Rejected` at once. If all connections are in use for as long as `wait`, that is `NotConnected`, with how many read rows in parts and which statement has one for longest.
+  - **Opening:** While the server refuses connections, starts, has too many, or its name is not found, the client tries again until `wait` is over, and takes a connection that comes back meanwhile. If the task that needs a connection is cancelled while it is opened, the next task gets it, so that tasks that end early do not open more than `connections`. A wrong password, user, or database is `Rejected` at once. If all connections are in use for as long as `wait`, that is `NotConnected`, with how many read rows in parts and which statement has one for longest.
   - **Before its use**, a connection that nobody used for 10 seconds, or since another one was lost, is asked whether it is still there, and has one second to answer. If it does not, those that were not used for even longer are closed with it.
   - **Old ones:** A connection is replaced after about 30 minutes when nobody uses it, but closed only when the new one is open: if the server does not take a new one, the old one goes on. One that nobody used for 5 minutes is closed, if it is not the last one.
   - **A server that only reads now**, as the old one after a failover, answers a change with a failure. That is `NotConnected`, and all connections to it are closed, so that the next ones find the new server. In a transaction that is `read_only`, it is `Rejected`.

@@ -89,3 +89,39 @@ fn a_pretended_provider_can_stand_around_a_real_server() {
         "{problem}"
     );
 }
+
+/// A server for one connection, and two requests at the same time, of which the second waits for the first.
+const FULL: &str = r#"import std/async with Async
+import std/net/http with Http, HttpServer, Route
+import std/time with Duration
+
+fn main() {
+  let slow = fn(_) {
+    Async.sleep(Duration.millis(300))
+    http.empty()
+  }
+  with url = http.served(fn() HttpServer.serve("127.0.0.1:0", [Route.get("/", slow)], most: 1)?)?
+  let answers = async.map([1, 2], at_once: 2, change: fn(_) Http.get(url)?.status)?
+  print_line(answers.debug())
+}
+"#;
+
+// [PRG-182]
+#[test]
+fn a_server_with_no_room_for_more_connections_says_so_once() {
+    let folder = folder::empty("http_full");
+    folder::write(&folder.join("src/main.ast"), FULL);
+    let output = Command::new(env!("CARGO_BIN_EXE_asterion"))
+        .args(["run", "--target", "native", folder.to_str().unwrap()])
+        .env_remove("ASTERION_RUNTIME")
+        .output()
+        .unwrap();
+    let said = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "{said}");
+    assert_eq!(String::from_utf8_lossy(&output.stdout), "[204, 204]\n");
+    assert_eq!(
+        said.matches(": 1 connections are open").count(),
+        1,
+        "{said}"
+    );
+}

@@ -183,6 +183,36 @@ fn a_server_that_starts_or_is_full_is_tried_again() {
     assert!(matches!(problem, Some(Problem::NotConnected(found)) if found.contains(&message)));
 }
 
+// [PRG-127]
+#[test]
+fn a_connection_that_is_being_opened_is_for_the_next_one_when_the_first_one_leaves() {
+    let server = Actor::with_login(
+        |client| {
+            if client.number > 0 {
+                thread::sleep(Duration::from_millis(200));
+            }
+            client.welcome()
+        },
+        |client| {
+            loop {
+                client.answer()?;
+            }
+        },
+    );
+    let pool = server.pool(1, 5000, 5000).unwrap();
+    // So that the next statement needs a new connection.
+    pool.renew();
+    reactor::tokio().block_on(async {
+        for _ in 0..5 {
+            let work = Arc::clone(&pool).run(Statement::new(&[ASK], vec![]));
+            let left = time::timeout(Duration::from_millis(20), work).await;
+            assert!(left.is_err());
+        }
+    });
+    run(&pool, ASK, vec![]).unwrap();
+    assert_eq!(server.count("connection"), 2);
+}
+
 // [PRG-126]
 #[test]
 fn a_server_that_was_not_asked_is_not_said_to_be_silent() {
