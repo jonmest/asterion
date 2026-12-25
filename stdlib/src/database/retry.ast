@@ -21,7 +21,7 @@ impl CanRetry for DatabaseError {
     match self {
       NotConnected(_) | ConnectionLost(_) | TimedOut(_) | Conflict(_) => true
       Rejected { code, .. } => !is_about_values(code)
-      Violated { .. } | BadValue(_) | BadColumn { .. } | NoRow | ManyRows | TooLarge {
+      Violated { .. } | BadValue(_) | BadInput(_) | BadColumn { .. } | NoRow | ManyRows | TooLarge {
         ..
       } | BadMigration {
         ..

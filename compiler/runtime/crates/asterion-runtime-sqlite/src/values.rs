@@ -35,7 +35,13 @@ impl Display for Unfit {
 
 /// A value for a place of a statement, which `what` names if the value cannot stand there.
 pub(crate) fn parameter(what: impl FnOnce() -> String, value: &Value) -> Result<Stored, Problem> {
-    stored(value).map_err(|problem| Problem::BadValue(format!("{} {problem}", what())))
+    stored(value).map_err(|unfit| {
+        let problem = format!("{} {unfit}", what());
+        match unfit {
+            Unfit::NoNumber | Unfit::Year | Unfit::Endless => Problem::BadInput(problem),
+            Unfit::Bytes | Unfit::Unread => Problem::BadValue(problem),
+        }
+    })
 }
 
 fn stored(value: &Value) -> Result<Stored, Unfit> {

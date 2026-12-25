@@ -54,6 +54,8 @@ pub enum Problem {
     },
     /// A value does not fit its place in the statement.
     BadValue(String),
+    /// A value cannot be kept in its place, although its type is right: it is too long, or out of range.
+    BadInput(String),
     /// The answer would take more memory than an answer can.
     TooLarge {
         /// The most bytes that an answer can take.
@@ -97,6 +99,7 @@ impl Problem {
             | Problem::Conflict(message)
             | Problem::Rejected { message, .. }
             | Problem::BadValue(message)
+            | Problem::BadInput(message)
             | Problem::TooLarge { message, .. }
             | Problem::BadMigration {
                 problem: message, ..
@@ -137,12 +140,13 @@ impl Problem {
                 values::fields(5, &[text::new(code), text::new(message)], 0b11)
             }
             Problem::BadValue(message) => results::problem(6, Some(message)),
+            Problem::BadInput(message) => results::problem(7, Some(message)),
             Problem::TooLarge { most_bytes, .. } => {
                 let most = u64::try_from(*most_bytes).unwrap_or(u64::MAX);
-                values::fields(10, &[most], 0)
+                values::fields(11, &[most], 0)
             }
             Problem::BadMigration { name, problem } => {
-                values::fields(11, &[text::new(name), text::new(problem)], 0b11)
+                values::fields(12, &[text::new(name), text::new(problem)], 0b11)
             }
         };
         results::err(made)

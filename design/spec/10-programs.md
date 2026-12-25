@@ -1287,7 +1287,7 @@ Each effect is in the module of the standard library with its name, such as `std
 
   - **Reading a whole number** never changes it: from `int8`, or from the `numeric` that `sum` gives, an `i32` is read if the number fits and has nothing after its point. Otherwise it is a `BadColumn` that shows the number.
   - **Every type that is not in the table** is read as a `String` in the form in which Postgres writes it: `inet`, ranges, composite types. So are values that Asterion cannot hold, such as `infinity` for a time, 24:00, and an `interval` with months, which has no fixed length: they are a `BadColumn` for a `Time` or a `Duration`, and a cast to `text` is not needed for a `String`. A `String` can be written to such a type, and to `date`, `time`, `timestamp`, and `interval`.
-  - **Writing:** A value goes only to a place of its type. Otherwise the statement fails with `BadValue` before it runs, and names the place and the two types, but not the value.
+  - **Writing:** A value goes only to a place of its type. Otherwise the statement fails with `BadValue` before it runs, and names the place and the two types, but not the value. One that has the type and cannot be kept is a `BadInput` (`[PRG-221]`).
   - **Types of a program:** An opaque type around another derives `ToSql` and `FromColumn(check)`, whose function checks what was read (`[MOD-21]`). By hand, `cell.value()` is a `ColumnValue` of `std/database/driver`, and `driver.expected(what, cell)` makes the failure for a cell that has none.
 - **[PRG-217]** **Rows:** `FromRow` reads a whole row.
   - `deriving (FromRow)` reads each field of a record that is not `opaque` from the column with its name (`[TYP-67]`). Other columns are ignored. A column that is missing, is there twice, has another type, or is null where the field is no `Option` fails with `BadColumn`, which names the column.
@@ -1315,6 +1315,7 @@ Each effect is in the module of the standard library with its name, such as `std
   | `Conflict` | Another transaction was in the way, and nothing was kept. The same transaction can succeed when it runs again |
   | `Violated` | It broke a rule of a table: the kind of constraint (`Unique`, `ForeignKey`, `Check`, `NotNull`, `Exclusion`), its name, and the table |
   | `Rejected` | The database refused it for another reason, with its code |
+  | `BadInput` | A value has the right type, and the database cannot keep it: a text that is longer than its column, a number or a time out of range, a character U+0000 in Postgres, or in SQLite `NaN`, a year of more than four digits, and more than a gigabyte. It is apart from `BadValue`, a mistake of the program, because it often comes from outside: a service answers it with 400 |
   | `BadValue`, `BadColumn`, `NoRow`, `ManyRows`, `TooLarge` | What was sent, or what came, does not fit the program |
   | `BadMigration` | `[PRG-222]` |
 

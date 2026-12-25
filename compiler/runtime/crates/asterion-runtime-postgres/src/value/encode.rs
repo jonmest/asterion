@@ -12,9 +12,24 @@ use super::types::{Form, Type};
 use super::{arrays, times};
 use crate::wire::Given;
 
-/// Why a value cannot stand in a place of the statement.
+/// Why a value cannot stand in its place, as it goes on after the name of the value.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Unfit(pub(crate) String);
+pub(crate) enum Unfit {
+    /// It has another type.
+    Type(String),
+    /// Its type is right, but the server cannot keep this one.
+    Input(String),
+}
+
+impl Unfit {
+    /// The problem of a value with this name.
+    pub(crate) fn of(self, value: &str) -> Problem {
+        match self {
+            Unfit::Type(problem) => Problem::BadValue(format!("{value} {problem}")),
+            Unfit::Input(problem) => Problem::BadInput(format!("{value} {problem}")),
+        }
+    }
+}
 
 /// The values for a statement that needs these types.
 pub(crate) fn given<'value>(
@@ -29,9 +44,10 @@ pub(crate) fn given<'value>(
         let one = match (value, &ty.inside().form) {
             (Value::Null, _) => Given::Null,
             (Value::Bytes(bytes), Form::Bytes) => Given::Bytes(bytes),
-            _ => Given::Text(text(value, ty).map_err(|Unfit(problem)| {
-                Problem::BadValue(format!("the value ${} {problem}", position + 1))
-            })?),
+            _ => Given::Text(
+                text(value, ty)
+                    .map_err(|unfit| unfit.of(&format!("the value ${}", position + 1)))?,
+            ),
         };
         made.push(one);
     }
@@ -48,7 +64,14 @@ pub(crate) fn text<'value>(value: &'value Value, ty: &Type) -> Result<Cow<'value
             }
             _ => "",
         };
-        return Err(Unfit(format!(
+        if let (Value::Whole(_), Form::Int2 | Form::Int4 | Form::Oid) = (value, &ty.inside().form) {
+            let problem = format!(
+                "is a number that is too large or too small for `{}`",
+                ty.name
+            );
+            return Err(Unfit::Input(problem));
+        }
+        return Err(Unfit::Type(format!(
             "is {}, which does not fit `{}`{help}",
             described(value),
             ty.name
@@ -56,7 +79,7 @@ pub(crate) fn text<'value>(value: &'value Value, ty: &Type) -> Result<Cow<'value
     };
     if text.contains('\0') {
         let problem = "has a character with the number 0, which the text of Postgres cannot have";
-        return Err(Unfit(problem.to_owned()));
+        return Err(Unfit::Input(problem.to_owned()));
     }
     Ok(text)
 }
@@ -276,6 +299,26 @@ mod tests {
         assert_eq!(sent(Value::Text("a\0".into()), "text"), None);
     }
 
+    // [PRG-221]
+    #[test]
+    fn a_value_that_cannot_be_kept_is_no_mistake_of_the_program() {
+        let refused = |value, name| given(&[value], &[ty(name)]).unwrap_err();
+        let inputs = [
+            refused(Value::Text("a\0".into()), "text"),
+            refused(Value::Whole(70_000), "int2"),
+        ];
+        for problem in inputs {
+            assert!(matches!(problem, Problem::BadInput(_)), "{problem:?}");
+        }
+        let mistakes = [
+            refused(Value::Text("7".into()), "int4"),
+            refused(Value::Whole(7), "text"),
+        ];
+        for problem in mistakes {
+            assert!(matches!(problem, Problem::BadValue(_)), "{problem:?}");
+        }
+    }
+
     // [PRG-28]
     #[test]
     fn an_array_keeps_quotes_commas_and_nulls_apart() {
@@ -304,8 +347,8 @@ mod tests {
     fn the_message_names_the_place_and_the_type_and_not_the_value() {
         let values = [Value::Whole(1), Value::Whole(4_111_111_111_111_111)];
         let found = given(&values, &[ty("int4"), ty("int4")]);
-        let message = "the value $2 is a whole number, which does not fit `int4`";
-        assert_eq!(found, Err(Problem::BadValue(message.into())));
+        let message = "the value $2 is a number that is too large or too small for `int4`";
+        assert_eq!(found, Err(Problem::BadInput(message.into())));
         let text = [Value::Text("{}".into())];
         let found = given(&text, &[ty("jsonb")]);
         assert!(matches!(found, Err(Problem::BadValue(text)) if text.contains("json.parse(text)")));

@@ -4753,6 +4753,11 @@ pub type DatabaseError =
   /// A value does not fit the place in the statement where it stands.
   | BadValue(String)
 
+  /// A value has the right type, and the database cannot keep it: a text that is longer than its column, a number
+  /// that is out of range, or a character U+0000 in Postgres. Nothing was kept. Such a value often comes from
+  /// outside, and then the answer for whoever sent it is 400.
+  | BadInput(String)
+
   /// A column cannot be read as the type of its field, or is not there.
   | BadColumn { column: String, problem: String }
 

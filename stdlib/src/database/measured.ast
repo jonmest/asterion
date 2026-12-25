@@ -58,6 +58,7 @@ fn failed(kind: String, error: local DatabaseError) -> Unit does Metrics {
     Rejected { .. } => "Rejected"
     TooLarge { .. } => "TooLarge"
     BadMigration { .. } => "BadMigration"
+    BadInput(_) => "BadInput"
     BadValue(_) | BadColumn { .. } | NoRow | ManyRows => "BadValue"
   }
 

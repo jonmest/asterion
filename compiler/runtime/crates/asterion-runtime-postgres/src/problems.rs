@@ -172,6 +172,11 @@ impl Case<'_> {
                 return Problem::NotConnected(format!("{message}; {NOTHING}"));
             }
             "40003" => return Problem::ConnectionLost(message),
+            // A text that is too long, a number or a time out of range, and a character that the encoding
+            // of the database does not have.
+            "22001" | "22003" | "22008" | "22021" | "22P05" => {
+                return Problem::BadInput(self.placed(message, error));
+            }
             code => {
                 return Problem::Rejected {
                     code: code.to_owned(),
@@ -395,6 +400,16 @@ mod tests {
             ..late
         };
         assert!(matches!(commit.problem(None), Problem::ConnectionLost(_)));
+    }
+
+    // [PRG-221]
+    #[test]
+    fn a_value_that_the_server_cannot_keep_is_told_apart() {
+        for code in ["22001", "22003", "22008", "22021", "22P05"] {
+            let refused = Trouble::Refused(Box::new(error(code, "too long")));
+            let problem = CASE.problem(Some(refused));
+            assert_eq!(problem, Problem::BadInput("too long".into()), "{code}");
+        }
     }
 
     // [PRG-126]
