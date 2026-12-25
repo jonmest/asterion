@@ -2,8 +2,7 @@
 
 use std::fmt::Write as _;
 
-use super::env::{Ctx, Env, Sig};
-use super::expr;
+use super::expr::{self, Ctx, Env, Sig};
 use super::features::Features;
 use super::numbers::{self, Random};
 use super::types::{Decls, Type};

@@ -2,9 +2,9 @@
 
 use std::fmt::Write as _;
 
-use super::env::{Ctx, Env, Sig};
-use super::expr;
+use super::expr::{self, Ctx, Env, Sig};
 use super::features::Features;
+use super::folds;
 use super::functions::{FunctionDecl, FunctionKind};
 use super::numbers::{self, Random};
 use super::types::{Decls, Field, Type};
@@ -261,6 +261,11 @@ impl Main<'_> {
         self.array_functions(&list_var);
         self.map_functions(&array_var);
         self.for_loops(&array_var, &list_var);
+        for source in [&array_var, &list_var, &array_var] {
+            let text = folds::fold(self.rng, source, self.count);
+            self.count += 1;
+            self.text.push_str(&text);
+        }
     }
 
     fn array_values(&mut self) -> String {

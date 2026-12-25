@@ -4,6 +4,7 @@ use std::fmt::Write as _;
 
 use super::body;
 use super::features::Features;
+use super::folds;
 use super::functions;
 use super::numbers::Random;
 use super::types::Decls;
@@ -22,10 +23,15 @@ pub(crate) fn generate(seed: u64) -> String {
     ));
     let main_body = body::body(&mut rng, features, &decls, &functions);
     writeln!(text, "fn main() -> Unit does Console {{\n{main_body}}}").ok();
-    let list = if text.contains("List[") {
-        "import std/core/list with List\n"
-    } else {
-        ""
-    };
-    format!("{list}\n{text}")
+    let mut head = String::new();
+    if text.contains("List[") {
+        head.push_str("import std/core/list with List\n");
+    }
+    if text.contains("Stream.") {
+        head.push_str("import std/core/stream with Stream\n");
+    }
+    if text.contains("Folded") {
+        text.insert_str(0, folds::TYPES);
+    }
+    format!("{head}\n{text}")
 }

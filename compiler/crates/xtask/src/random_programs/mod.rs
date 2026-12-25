@@ -2,9 +2,9 @@
 
 mod body;
 mod command;
-mod env;
 mod expr;
 mod features;
+mod folds;
 mod functions;
 mod numbers;
 mod program;
