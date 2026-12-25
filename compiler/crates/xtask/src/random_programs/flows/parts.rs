@@ -240,22 +240,11 @@ pub(super) enum Tasks {
     Elsewhere,
 }
 
-/// What the clauses of a handler may do.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) enum Clauses {
-    /// Something after `resume`, too.
-    GoOn,
-    /// `resume` is the last step.
-    End,
-}
-
 /// The state of the generator.
 pub(super) struct Writer {
     rng: Random,
     names: usize,
     pub(super) tasks: Tasks,
-    /// What the clauses that come next may do.
-    pub(super) clauses: Clauses,
     /// Whether the function has a type parameter.
     pub(super) is_generic: bool,
     /// How many statements the function can still have.
@@ -270,7 +259,6 @@ impl Writer {
             rng,
             names: 0,
             tasks: Tasks::Never,
-            clauses: Clauses::GoOn,
             is_generic: false,
             budget: 0,
             functions: Vec::new(),

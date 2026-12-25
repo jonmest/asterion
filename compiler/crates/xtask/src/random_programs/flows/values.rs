@@ -58,7 +58,7 @@ impl Writer {
     /// The ways to a value that every type has.
     fn any_type(&mut self, scope: &Scope, ty: Type, depth: u32) -> Option<String> {
         let less = depth - 1;
-        Some(match self.below(24) {
+        Some(match self.below(28) {
             0 => {
                 let condition = self.condition(scope, less);
                 let yes = self.value(scope, ty, less);
@@ -110,6 +110,8 @@ impl Writer {
                 let tree = self.value(scope, Type::Tree, less);
                 self.by_tree(scope, ty, &tree, less)
             }
+            9 | 10 => return self.by_shelf(scope, ty, less),
+            11 | 12 => return self.by_stream(scope, ty, less),
             _ => return None,
         })
     }

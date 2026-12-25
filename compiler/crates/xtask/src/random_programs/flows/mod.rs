@@ -1,6 +1,7 @@
 //! Random programs about the order in which things happen: effects and their handlers, code after
 //! `resume`, clauses that stop, `defer`, failures, and leaving loops and functions early, together
-//! with variables whose arrays, records, and maps change in place.
+//! with variables whose arrays, records, and maps change in place, streams, and traits whose
+//! implementations choose types.
 //!
 //! Everything that such a program does is written with `Tell.tell`, so two targets that do the same
 //! things in another order print something else.
@@ -9,6 +10,7 @@ mod blocks;
 mod changes;
 mod handlers;
 mod parts;
+mod streams;
 mod values;
 
 use std::fmt::Write as _;

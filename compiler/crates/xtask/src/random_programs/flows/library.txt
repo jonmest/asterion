@@ -46,13 +46,105 @@ impl Weigh for Tree {
   }
 }
 
+/// Something with items, whose type each implementation chooses.
+trait Shelf {
+  type Item
+  type Label
+  fn label(self) -> Self.Label
+  fn all_items(self) -> Array[Self.Item]
+  fn with_item(self, item: Self.Item) -> Self
+}
+
+impl Shelf for Crate {
+  type Item = i32
+  type Label = String
+  fn label(self) -> String { self.name }
+  fn all_items(self) -> Array[i32] { self.items }
+  fn with_item(self, item: i32) -> Crate { { self with items: self.items.push(item).take(6) } }
+}
+
+impl Shelf for Tree {
+  type Item = Crate
+  type Label = Option[i32]
+  fn label(self) -> Option[i32] {
+    match self {
+      Fork(_, n, _) => Some(n)
+      Named { next, .. } => next
+      Leaf => None
+    }
+  }
+  fn all_items(self) -> Array[Crate] {
+    match self {
+      Fork(l, _, r) => l.all_items().concat(r.all_items()).take(4)
+      Named { crate, .. } => [crate]
+      Leaf => []
+    }
+  }
+  fn with_item(self, item: Crate) -> Tree {
+    match self {
+      Leaf => Named { crate: item, next: None }
+      Named { next, .. } => Named { crate: item, next }
+      Fork(l, n, _) => Fork(l, n, Named { crate: item, next: Some(n) })
+    }
+  }
+}
+
+impl[T: Weigh] Shelf for Array[T] {
+  type Item = T
+  type Label = i32
+  fn label(self) -> i32 { self.weight() }
+  fn all_items(self) -> Self { self }
+  fn with_item(self, item: Self.Item) -> Self { self.push(item).take(5) }
+}
+
+fn newest[S: Shelf](shelf: S, other: S.Item) -> S.Item { shelf.all_items().last().unwrap_or(other) }
+
+fn moved[S: Shelf, R: Shelf[Item = S.Item]](from: S, to: R) -> R {
+  let mut now = to
+  for item in from.all_items() { now = now.with_item(item) }
+  now
+}
+
+fn labels[S: Shelf](one: S, other: S) -> (S.Label, S.Label) { (one.label(), other.label()) }
+
+/// The numbers of a tree from the left to the right, one at a time.
+type Walk = { tree: Tree }
+
+impl Iter for Walk {
+  type Item = i32
+  type State = Array[Tree]
+  fn start(self) -> Array[Tree] { [self.tree] }
+  fn next(self, state: Array[Tree]) -> Option[(i32, Array[Tree])] {
+    let mut left = state
+    while let Some(tree) = left.last() {
+      left = left.take(left.len() - 1)
+      match tree {
+        Leaf => ()
+        Named { crate, .. } => return Some((crate.n, left))
+        Fork(l, n, r) => {
+          left = left.push(r)
+          if let Leaf = l { return Some((n, left)) }
+          left = left.push(Fork(Leaf, n, Leaf)).push(l)
+        }
+      }
+    }
+    None
+  }
+}
+
+fn total[I: Iter[Item = i32]](items: I) -> i32 {
+  let mut sum = 0
+  for item in items { sum = (sum * 2 + item) % 1009 }
+  sum
+}
+
 fn times[T, E](count: i32, start: T, step: fn(i32, T) -> T does E) -> T does E {
   let mut now = start
   for i in 0..count { now = step(i, now) }
   now
 }
 
-fn counted(name: String, first: i32, last: i32) -> Stream[i32, Tell] {
+fn counted[E](name: String, first: i32, last: i32) -> Stream[i32, (Tell, E)] {
   Stream.unfold(
     first,
     fn(n) if n > last { None } else { Some((n, n + 1)) },
