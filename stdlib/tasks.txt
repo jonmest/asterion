@@ -50,8 +50,9 @@ cron, schedule, run at a time, scheduled job: jobs.repeated - Nothing in the lib
 
 # Several things at the same time
 
-thread, spawn a thread, goroutine, parallel, concurrent, at the same time: async.map, async.both, async.scope, std/async
+thread, spawn a thread, goroutine, parallel, concurrent, at the same time: async.map, async.each, async.both, async.scope, std/async
 background job, background task, run in background: Scope.spawn, async.scope, std/database/redis/streams, std/net/kafka - A task ends with its scope. Work that must not be lost when the program stops belongs into a queue such as a stream of Redis.
+worker pool, workers: async.each, async.map, std/database/redis/streams
 mutex: Lock, std/database/redis/locks
 job queue, message queue, task queue: std/database/redis/streams, std/net/kafka, Channel
 try again, retry a call: async.retry

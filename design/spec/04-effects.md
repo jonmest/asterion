@@ -352,9 +352,10 @@
   let price = prices.get("tea") { calculate("tea") }     // a `Decimal`: nothing can fail
   ```
   - This holds if the type is `Never` when the call is checked. A type parameter that nothing else decides is still the mistake of `[EFF-06]`: `ask { 3 }` passes on a failure that `{ 3 }` does not have.
-- **[EFF-55]** **Several things at once:** `std/async` has three functions that start tasks and wait for them. Each has a scope of its own, so a failure cancels the rest and goes on (`[EFF-35]`), and a function that gives a `Result` keeps its failure from the others.
+- **[EFF-55]** **Several things at once:** `std/async` has four functions that start tasks and wait for them. Each has a scope of its own, so a failure cancels the rest and goes on (`[EFF-35]`), and a function that gives a `Result` keeps its failure from the others.
   ```ml
   fn map[A, B, E](items: Array[A], at_once: usize, change: kept fn(A) -> B does (Async, E)) -> Array[B] does (Async, E)
+  fn each[T, E](items: Stream[T, E], at_once: usize, each: kept fn(T) -> Unit does (Async, E)) -> Unit does (Async, E)
   fn both[A, B, E](one: kept fn() -> A does (Async, E), other: kept fn() -> B does (Async, E)) -> (A, B) does (Async, E)
   fn first[T, E](bodies: Array[fn() -> T does (Async, E)]) -> T does (Async, E)
   ```
@@ -363,6 +364,7 @@
     with address = async.map(addresses, at_once: 8)
     Http.get(address)?
     ```
+  - `each` runs a function for every item of a stream, which may have no end, with at most `at_once` of them running at the same time. It SHALL ask the stream for the next item only when one can begin, so an item that is taken from a queue is not held while others run. When the stream ends, it waits for those that run. A failure of one also closes the stream. `at_once` of 0 is a panic.
   - `both` runs two functions at the same time, whose results can have different types.
   - `first` runs all bodies, gives the result of the one that ends first, and cancels the others. An array without a body is a panic. Another body can have ended as well before it is cancelled, and its result is lost. So `first` does not receive from the first of several channels that has a value: it would lose one of two values that come at the same time. Tasks that have different things to say send them to one channel, whose type is a sum type.
 - **[EFF-56]** **A question to a task:** `inbox.ask(question)` sends a question to the task that reads the channel `inbox`, and waits for its answer. `question` gets a channel for the answer and makes the message from it:

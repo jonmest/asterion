@@ -19,7 +19,7 @@
 /// Waiting, and several things at the same time
 pub import std/async/waiting with Async
 
-pub import std/async/together with map, both, first
+pub import std/async/together with map, each, both, first
 
 pub import std/async/scope with timeout, scope, Scope, Task
 

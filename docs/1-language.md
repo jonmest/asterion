@@ -1000,6 +1000,8 @@ fn main() {
 }
 ```
 
+`async.each` works on a stream, also on one without an end, such as orders that wait in a table. It asks for the next item only when one can begin: `with order = async.each(waiting(), at_once: 8)`.
+
 If one of them fails, the others are stopped, and the failure goes on. `async.timeout` gives `None` when the time is up, `async.both(a, b)` gives two results of different types, and `async.first([a, b])` the result of whatever ends first. `Async.sleep(Duration.millis(500))` waits. `async.retry { ... }` [tries again](8-services.md#trying-again) after a failure.
 
 ### Tasks

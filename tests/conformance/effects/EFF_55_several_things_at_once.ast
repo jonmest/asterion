@@ -1,6 +1,7 @@
-// `async.map`, `async.both`, and `async.first`.
+// `async.map`, `async.each`, `async.both`, and `async.first`.
 
 import std/async with Async
+import std/core/stream with Stream
 import std/time with Clock, Duration
 
 fn after[T](millis: i64, value: T) -> T does Async {
@@ -73,4 +74,82 @@ test "the first one wins, and the others are cancelled" {
     async.first([slow, fn() after(10, "fast"), slow])
   }
   assert(first == "fast" && lines == ["cancelled at 10", "cancelled at 10"])
+}
+
+effect Queue {
+  fn take() -> i64
+  fn done(id: i64) -> Unit
+}
+
+/// Work that never ends, one after the other.
+fn waiting[E]() -> Stream[i64, (Queue, E)] {
+  Stream.unfold((), fn(_) Some((Queue.take(), ())), fn(_) ())
+}
+
+/// Runs `body` with a queue, and gives how many were taken, how many are done, and the most that were taken and not done.
+fn queued[T](body: fn() -> T does (Async, Clock, Queue)) -> (T, i64, i64, i64) {
+  let mut taken: i64 = 0
+  let mut done: i64 = 0
+  let mut most: i64 = 0
+
+  let value = handle async.simulate(body) {
+    Queue.take() => {
+      taken += 1
+      most = most.max(taken - done)
+      resume(taken)
+    }
+    Queue.done(_) => {
+      done += 1
+      resume(())
+    }
+  }
+
+  (value, taken, done, most)
+}
+
+test "each works on a stream without an end, and takes nothing that has to wait" {
+  let (ended, taken, done, most) = queued {
+    async.timeout(Duration.millis(1005)) {
+      with id = async.each(waiting(), at_once: 4)
+      // The first one takes long, and holds up no other.
+      Async.sleep(Duration.millis(if id == 1 { 900 } else { 10 }))
+      Queue.done(id)
+    }
+  }
+  assert(ended == None && most == 4)
+  assert(taken - done == 4 && done > 3 * 90)
+}
+
+test "each waits for all of a stream that ends, also with more places than items" {
+  let (_, _, done, _) = queued {
+    with id = async.each(waiting().take(3), at_once: 100)
+    after(20, ())
+    Queue.done(id)
+  }
+  assert(done == 3)
+}
+
+test "each that fails cancels the others and closes the stream" {
+  let (result, lines) = logged {
+    let numbers = Stream.unfold(1, fn(at) Some((at, at + 1)), fn(_) Log.write("closed"))
+    let failed: Result[Unit, String] = async.each(numbers, at_once: 2, each: fn(number) {
+      if number == 3 { let _ = failing(5, "three")? }
+      defer Log.write("${number} ends at ${millis()}")
+      Async.sleep(Duration.millis(if number == 1 { 1000 } else { 10 }))
+    })
+    failed
+  }
+
+  assert(result == Err("three"))
+  assert(lines.contains("1 ends at 15") && lines.contains("closed") && lines.len() == 3)
+}
+
+test "the stream of each can fail as well" {
+  let odd = Stream.from_items(["1", "2", "x", "4"]).map(fn(text) i32.parse(text)?)
+  let failed = async.simulate {
+    let failed: Result[Unit, NumberError] =
+      async.each(odd, at_once: 2, each: fn(_) Async.sleep(Duration.millis(1)))
+    failed
+  }
+  assert(failed.is_err())
 }

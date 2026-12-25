@@ -55,7 +55,7 @@ A panic of code that the program wrote prints its message, and then the file and
 | `random.text(length, characters)` with empty `characters` | `there are no characters to pick from` + place | Ask `characters.is_empty()` first |
 | `random.pick(items)` | none: it gives `Option` | no check is needed |
 | `task.wait()` for a task that `task.cancel()` stopped, or that ended with its own scope without a result | `waited on a task that was cancelled`, or `that failed` | None: the program cancelled the task itself, or the task belongs to another scope. Send what is needed through a channel |
-| `async.map(items, at_once: 0, change: change)` and `async.first([])` | `\`async.map\` needs at least one task at once`, `\`async.first\` needs at least one body` | None: check the number or the array |
+| `async.map(items, at_once: 0, change: change)`, `async.each` with the same, and `async.first([])` | `\`async.map\` needs at least one task at once`, `\`async.first\` needs at least one body` | None: check the number or the array |
 | `Lock.new(at_once: 0)`, `scope.channel(0)`, `publisher.subscribe(0)`, `async.retry(tries: 0)`, and `Rate.new` or `Cache.new` with a number of 0 | the message says what is needed at least | None: check the number |
 | `lock.run` or `lock.run_now` inside of the same lock | `this task already holds the lock` | None: the task would wait for itself. A function that needs the lock says so in its comment, and does not take it |
 | `stream.next()` while another task waits in `next` of the same stream | `two tasks use one stream at the same time` with what to do | None: read it in one task, which can send the values to others through a channel |
