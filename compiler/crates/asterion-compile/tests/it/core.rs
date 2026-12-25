@@ -328,6 +328,12 @@ fn a_field_of_a_record_changes_in_place_however_the_step_is_written() {
             functions.push((format!("(start: {around}) -> {around}"), step, owned));
         }
     }
+    let kept = "{ value with words: value.words.insert(1, 1), held: value.held.insert(item) }";
+    functions.push((
+        "[T: Ord](start: State[Set[T]], item: T) -> State[Set[T]]".to_owned(),
+        format!("value = {kept}"),
+        "map_put_owned",
+    ));
     let types = "pub type State[T] = { words: Map[i32, i32], held: T, count: i32 }
 pub type Around[T] = { state: State[T], name: String }
 pub fn name(around: Around[i32]) -> String { around.name }
@@ -353,8 +359,9 @@ fn assert_each_changes(types: &str, functions: &[(String, String, &str)], around
     let program: Vec<String> = iter::once(types.to_owned()).chain(written).collect();
     let declarations = declarations(&core(&program.concat()));
     for (position, (_, step, owned)) in functions.iter().enumerate() {
-        let start = format!("fn f{position}(");
-        let found = declarations.iter().find(|text| text.starts_with(&start));
+        let starts = [format!("fn f{position}("), format!("fn f{position}[")];
+        let is_it = |text: &&String| starts.iter().any(|start| text.starts_with(start));
+        let found = declarations.iter().find(is_it);
         let text = found.unwrap();
         let has_copy = text.contains("map_put(") || text.contains("map_without(");
         assert!(
