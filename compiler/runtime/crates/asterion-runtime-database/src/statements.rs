@@ -38,6 +38,40 @@ fn ends_with_not_in(text: &str) -> bool {
     is_next("in") && is_next("not")
 }
 
+/// Whether what comes after these pieces is an item of a list after `not in`, as in `not in (0, `. A question
+/// in its place, such as `not in (select ..`, has no such list.
+fn is_in_not_in<'a>(pieces: impl DoubleEndedIterator<Item = &'a str>) -> bool {
+    let mut quote = None;
+    let mut closed = 0_usize;
+    for (from_end, piece) in pieces.rev().enumerate() {
+        for (at, sign) in piece.char_indices().rev() {
+            match (quote, sign) {
+                (Some(open), _) if open == sign => quote = None,
+                (None, '\'' | '"') => quote = Some(sign),
+                (None, ')') => closed += 1,
+                (None, '(') if closed > 0 => closed -= 1,
+                (None, '(') => {
+                    let (before, list) = piece.split_at(at + 1);
+                    let is_question = list
+                        .split(|sign: char| !sign.is_alphanumeric() && sign != '_')
+                        .any(|word| {
+                            ["select", "values", "with"]
+                                .iter()
+                                .any(|own| word.eq_ignore_ascii_case(own))
+                        });
+                    return !is_question && ends_with_not_in(before);
+                }
+                (Some(_) | None, _) => {}
+            }
+        }
+        // A list with a thousand items before this one is not one that a person wrote.
+        if from_end > 1000 {
+            return false;
+        }
+    }
+    false
+}
+
 /// A query that is written: an object of the program, and how many of its parts are done.
 struct Written {
     texts: u64,
@@ -122,7 +156,7 @@ impl Statement {
                     last.push_str(NO_ROWS);
                     last.push_str(&after);
                 }
-                _ if ends_with_not_in(&last) => {
+                _ if is_in_not_in(statement.pieces.iter().chain([&last]).map(String::as_str)) => {
                     return Err(Problem::BadValue(NOT_IN_NOTHING.to_owned()));
                 }
                 _ => {
@@ -220,6 +254,17 @@ mod tests {
         let made = query(&["a not in (", ")"], &[nothing()]);
         assert!(Statement::from_object(made).is_err());
         objects::release(made);
+        for (first, is_wrong) in [
+            ("a not in (0, ", true),
+            ("a not in ('(', f(1, 2), ", true),
+            ("a not in (select b from c where d = ", false),
+            ("a not in (select b from c where d in (", false),
+            ("f(a not in (1), ", false),
+        ] {
+            let made = query(&[first, ", ", ")"], &[value(7), nothing()]);
+            assert_eq!(Statement::from_object(made).is_err(), is_wrong, "{first}");
+            objects::release(made);
+        }
     }
 
     // [PRG-215], [PRG-219]

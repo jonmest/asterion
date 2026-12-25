@@ -11924,7 +11924,7 @@ fn written(#0 query: Query) {
               ()
             }
             NoItems{} => {
-              match ends_with_not_in(#1) {
+              match is_in_not_in(#1) {
                 true => {
                   #3 = or[String](#3, Option[String].Some { _0: not_in_nothing() })
                   ()
@@ -11947,22 +11947,93 @@ fn written(#0 query: Query) {
   }
   Written { text: join(array_share(#1), ""), values: array_share(#2), problem: #3 }
 }
-fn ends_with_not_in(#0 pieces: Array[String]) {
-  let mut #1 text: String = ""
-  let mut #2 at: usize = len[String](#0)
-  loop0 match match usize.greater(#2, 0usize) {
-    true => usize.less(len[String](words(#1)), 4usize)
+fn is_in_not_in(#0 pieces: Array[String]) {
+  let mut #1 quote: Option[Char] = Option[Char].None { }
+  let mut #2 closed: i32 = 0i32
+  let mut #3 at: usize = len[String](#0)
+  let mut #4 list: String = ""
+  loop0 match match usize.greater(#3, 0usize) {
+    true => usize.less_or_equal(usize.subtract(len[String](#0), #3), 2000usize)
     false => false
   } {
     true => {
-      #2 = usize.subtract(#2, 1usize)
-      #1 = join(array_element(#0, #2), #1)
+      #3 = usize.subtract(#3, 1usize)
+      let #5 signs: Array[Char] = impl Iter for Array[T].to_array[Char](chars(array_element(#0, #3)))
+      let mut #6 place: usize = len[Char](#5)
+      loop1 match usize.greater(#6, 0usize) {
+        true => {
+          #6 = usize.subtract(#6, 1usize)
+          let #7 sign: Char = array_element(#5, #6)
+          match is_some[Char](#1) {
+            true => match impl Eq for Option[T].eq[Char] by {impl Eq for Char}(#1, Option[Char].Some { _0: #7 }) {
+              true => {
+                #1 = Option[Char].None { }
+                ()
+              }
+              false => ()
+            }
+            false => match match Char.equal(#7, '\'') {
+              true => true
+              false => Char.equal(#7, '"')
+            } {
+              true => {
+                #1 = Option[Char].Some { _0: #7 }
+                ()
+              }
+              false => match Char.equal(#7, ')') {
+                true => {
+                  #2 = i32.add(#2, 1i32)
+                  ()
+                }
+                false => match match Char.equal(#7, '(') {
+                  true => i32.greater(#2, 0i32)
+                  false => false
+                } {
+                  true => {
+                    #2 = i32.subtract(#2, 1i32)
+                    ()
+                  }
+                  false => match Char.equal(#7, '(') {
+                    true => {
+                      let #8 text: String = from_chars(skip[Char](#5, usize.add(#6, 1usize)))
+                      let #9 words: Array[String] = words(replace(to_lower(join(#8, #4)), "(", " "))
+                      let #11 is_question: Bool = impl Iter for Array[T].any[String, ()](Array[String].of("select", "values", "with"), fn(#10 word: String) contains[String] by {impl Eq for String}(#9, #10))
+                      let mut #12 before: String = from_chars(take[Char](#5, usize.add(#6, 1usize)))
+                      loop2 match match usize.greater(#3, 0usize) {
+                        true => usize.less(len[String](words(#12)), 4usize)
+                        false => false
+                      } {
+                        true => {
+                          #3 = usize.subtract(#3, 1usize)
+                          #12 = join(array_element(#0, #3), #12)
+                          ()
+                        }
+                        false => break loop2
+                      }
+                      return match not(#11) {
+                        true => ends_with_not_in(#12)
+                        false => false
+                      }
+                    }
+                    false => ()
+                  }
+                }
+              }
+            }
+          }
+        }
+        false => break loop1
+      }
+      #4 = join(array_element(#0, #3), #4)
       ()
     }
     false => break loop0
   }
-  let #3 words: Array[String] = words(replace(replace(to_lower(#1), "(", " ( "), ",", " "))
-  impl Eq for Array[T].eq[String] by {impl Eq for String}(skip[String](#3, usize.subtract(len[String](#3), impl Ord for usize.min(len[String](#3), 3usize))), Array[String].of("not", "in", "("))
+  false
+}
+fn ends_with_not_in(#0 text: String) {
+  let #1 words: Array[String] = words(replace(replace(to_lower(#0), "(", " ( "), ",", " "))
+  impl Eq for Array[T].eq[String] by {impl Eq for String}(skip[String](#1, usize.subtract(len[String](#1), impl Ord for usize.min(len[String](#1), 3usize))), Array[String].of("not", "in", "("))
 }
 fn not_in_nothing() "`not in` without items finds nothing, because `null` stands for them: leave the condition out if there are none"
 fn text(#0 query: Query) written(#0).text
@@ -27179,12 +27250,14 @@ fn cached[E](#0 request: Request, #1 lives: Duration, #2 body: fn() -> Response 
     let #10 short: Array[u8] = take[u8](digest(Hash.Sha256 { }, #3.body), 16usize)
     join("\"", replace(encode(#10), "=", ""), "\"")
   })
-  let #12 response: Response = with_header(with_header(#3, "cache-control", #9), "etag", #11)
+  let #12 vary: Header = Header { name: "vary", value: "cookie, authorization" }
+  let #13 response: Response = with_header(with_header(#3, "cache-control", #9), "etag", #11)
+  let #14 response: Response = Response { headers: with_missing(#13.headers, Array[Header].of(#12)), status: #13.status, body: #13.body, url: #13.url, cause: #13.cause }
   match not(is_known(#0, #11, Option[Time].None { })) {
-    true => return #12
+    true => return #14
     false => ()
   }
-  Response { status: 304u16, headers: of_no_body(#12.headers), body: Array[u8].of(), url: #12.url, cause: #12.cause }
+  Response { status: 304u16, headers: of_no_body(#14.headers), body: Array[u8].of(), url: #14.url, cause: #14.cause }
 }
 fn rate_limit[E](#0 key: String, #1 rate: Rate, #2 body: fn() -> Response does (Fail[Refusal], E)) does (Fail[Refusal], E, Async, Clock) {
   match try #3 handler: Fail[TooMany] take(#1, #0) with #3 {
@@ -55004,6 +55077,24 @@ fn impl Integer for i64.try_mul(#0 self: i64, #1 other: i64) {
   }
 }
 fn sort_by[T, E](#0 items: Array[T], #1 key: fn(T) -> i64 does E, #2 descending: Bool) does E impl Iter for Array[T].map[usize, T, ()](array_places(impl Iter for Array[T].map[T, i64, E](#0, #1), impl Ord for i64.compare, #2), fn(#3 place: usize) array_element(#0, #3))
+fn impl Iter for Array[T].to_array[T](#0 self: Array[T]) {
+  let mut #1 result: Array[T] = Array[T].of()
+  {
+    let #2 items: Array[T] = #0
+    let mut #3 state: usize = impl Iter for Array[T].start[T](#2)
+    loop0 match impl Iter for Array[T].next[T](#2, #3) {
+      Some{_0: (#5 item: T, #4 next: usize)} => {
+        #3 = #4
+        {
+          #1 = array_grow(#1, #5)
+          ()
+        }
+      }
+      _ => break loop0
+    }
+  }
+  #1
+}
 fn impl Numeric for i8.to_i64(#0 self: i8) convert_i8_to_i64(#0)
 fn impl Numeric for i16.to_i64(#0 self: i16) convert_i16_to_i64(#0)
 fn impl Numeric for i32.to_i64(#0 self: i32) convert_i32_to_i64(#0)

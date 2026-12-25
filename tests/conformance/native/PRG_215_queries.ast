@@ -55,11 +55,23 @@ test "a query of a hundred thousand pieces is put together in a moment" {
 test "a list without items finds nothing, and is not allowed after not in" {
   let none: Array[i64] = []
   assert(sql"id in (${Query.list(none)})".text() == "id in (null)")
+
   let problem = refused(sql"select * from t where id not in (${Query.list(none)})")
   assert(problem.contains("leave the condition out"))
+
   assert(
     refused(sql"select (id NOT\n in (${Query.list(none)}))").contains("leave the condition out"),
   )
+
+  // With items beside it, `null` hides all rows in the same way.
+  let first = refused(sql"select * from t where id not in (0, ${Query.list(none)})")
+  let second =
+    refused(sql"select * from t where id not in (${Query.list([1, 2])}, ${Query.list(none)})")
+  assert(first.contains("leave the condition out") && second.contains("leave the condition out"))
+
+  // A question in the place of the list is another one.
+  let within = sql"id not in (select id from t where kind in (${Query.list(none)}))"
+  assert(within.text() == "id not in (select id from t where kind in (null))")
 }
 
 test "an array is one value, and holds no pieces" {

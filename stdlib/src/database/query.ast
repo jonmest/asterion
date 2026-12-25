@@ -266,7 +266,7 @@ fn written(query: local Query) -> Written {
       NoRows => { pieces = pieces.push("select where false") }
 
       NoItems => {
-        if ends_with_not_in(pieces) {
+        if is_in_not_in(pieces) {
           problem = problem.or(Some(not_in_nothing()))
         }
         pieces = pieces.push("null")
@@ -277,14 +277,55 @@ fn written(query: local Query) -> Written {
   Written { text: pieces.join(""), values, problem }
 }
 
-fn ends_with_not_in(pieces: local Array[String]) -> Bool {
-  // The last three words are enough, and one more, because a piece can begin inside of a word.
-  let mut text = ""
+/// Whether what comes after these pieces is an item of a list after `not in`, as in `not in (0, `. A question in its
+/// place, such as `not in (select ..`, has no such list.
+fn is_in_not_in(pieces: local Array[String]) -> Bool {
+  let mut quote: Option[Char] = None
+  let mut closed = 0
   let mut at = pieces.len()
-  while at > 0 && text.words().len() < 4 {
+  let mut list = ""
+
+  // A list with a thousand items before this one is not one that a person wrote.
+  while at > 0 && pieces.len() - at <= 2000 {
     at -= 1
-    text = "${pieces[at]}${text}"
+
+    let signs = pieces[at].chars().to_array()
+    let mut place = signs.len()
+
+    while place > 0 {
+      place -= 1
+
+      let sign = signs[place]
+      if quote.is_some() {
+        if quote == Some(sign) { quote = None }
+      } else if sign == '\'' || sign == '"' {
+        quote = Some(sign)
+      } else if sign == ')' {
+        closed += 1
+      } else if sign == '(' && closed > 0 {
+        closed -= 1
+      } else if sign == '(' {
+        let text = String.from_chars(signs.skip(place + 1))
+        let words = "${text}${list}".to_lower().replace("(", " ").words()
+        let is_question = ["select", "values", "with"].any(fn(word) words.contains(word))
+
+        // The last three words are enough, and one more, because a piece can begin inside of a word.
+        let mut before = String.from_chars(signs.take(place + 1))
+        while at > 0 && before.words().len() < 4 {
+          at -= 1
+          before = "${pieces[at]}${before}"
+        }
+        return !is_question && ends_with_not_in(before)
+      }
+    }
+
+    list = "${pieces[at]}${list}"
   }
+
+  false
+}
+
+fn ends_with_not_in(text: String) -> Bool {
   let words = text.to_lower().replace("(", " ( ").replace(",", " ").words()
   words.skip(words.len() - words.len().min(3)) == ["not", "in", "("]
 }
