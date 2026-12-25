@@ -1,7 +1,10 @@
 //! What the check knows about each local at a statement, on all ways that reach it.
 
+use std::collections::{BTreeMap, BTreeSet};
+
 use crate::mistake::{Owned, Place, Since};
-use asterion_mir::{LocalId, Shared};
+use crate::owners;
+use asterion_mir::{LabelId, LocalId, Shared};
 
 /// What a local holds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -110,6 +113,56 @@ pub(crate) fn meet(one: Flow, other: Flow, disagreements: &mut Vec<Disagreement>
         }
     }
     Some(met)
+}
+
+/// A loop or block around the current statement.
+pub(crate) struct Frame {
+    pub(crate) label: LabelId,
+    /// The loop or block itself.
+    pub(crate) place: Place,
+    /// How many blocks are around it.
+    pub(crate) outside: usize,
+    /// What holds on the ways that `Break` leaves it.
+    pub(crate) breaks: Flow,
+    /// What holds on the ways that `Continue` starts its next round.
+    pub(crate) continues: Flow,
+}
+
+/// A block around the current statement that some locals are at home in.
+pub(crate) struct Home {
+    /// These locals.
+    pub(crate) locals: Vec<LocalId>,
+    /// What held at the start of the block.
+    pub(crate) start: Flow,
+}
+
+impl Home {
+    /// Forgets what a way that leaves the block did to the locals that are at home there: they had no value
+    /// before, and nothing outside names them. One that still owns a reference is left as it is, so that the
+    /// mistake is found, and so is one that another local was read from.
+    pub(crate) fn leave(&self, flow: &mut Flow, read_from: &BTreeMap<LocalId, BTreeSet<LocalId>>) {
+        let (Some(slots), Some(start)) = (flow, &self.start) else {
+            return;
+        };
+        for local in self.locals.iter().rev() {
+            let Some(position) = owners::position(*local) else {
+                continue;
+            };
+            let holds = |held: &Slot| held.held;
+            let is_new = start.get(position).map(holds) == Some(Held::Nothing);
+            let is_owner = slots
+                .get(position)
+                .is_some_and(|slot| slot.held.owned() > 0);
+            let mut readers = read_from.get(local).into_iter().flatten();
+            let is_read = readers.any(|reader| {
+                let reader = owners::position(*reader).and_then(|reader| slots.get(reader));
+                reader.is_some_and(|reader| reader.base == Some(*local))
+            });
+            if is_new && !is_owner && !is_read {
+                slots.take_back([position], start);
+            }
+        }
+    }
 }
 
 /// Whether two states say the same about what every local holds, wherever it changed.

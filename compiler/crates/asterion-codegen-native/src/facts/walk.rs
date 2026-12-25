@@ -5,9 +5,10 @@ use std::mem;
 
 use asterion_mir::blocks;
 use asterion_mir::ownership;
-use asterion_mir::{Block, Function, LabelId, LocalId, Statement, Value};
+use asterion_mir::{Block, Function, Homes, LabelId, LocalId, Statement, Value};
 
 use super::key::{Facts, Truth, TruthSource};
+use super::leaving::Home;
 use super::safety::Safety;
 
 /// Finds the facts of one function.
@@ -16,6 +17,8 @@ pub(crate) fn analyze(function: &Function) -> Safety {
         facts: Facts::new(function.locals.len()),
         safety: Safety::default(),
         labels: Vec::new(),
+        homes: Homes::of(function),
+        around: Vec::new(),
         last_call: None,
     };
     analysis.block(&function.body);
@@ -35,6 +38,10 @@ pub(super) struct Analysis {
     pub(super) safety: Safety,
     /// The labels around the current statement.
     labels: Vec<LabelScope>,
+    /// Where the locals of the function are at home.
+    homes: Homes,
+    /// The blocks around the current statement, the innermost last.
+    around: Vec<Home>,
     /// The local of the last value that gives a stop signal, which a `Stopped` zeroes.
     last_call: Option<LocalId>,
 }
@@ -43,17 +50,27 @@ pub(super) struct Analysis {
 /// loop does not.
 struct LabelScope {
     label: LabelId,
+    /// How many blocks are around it.
+    outside: usize,
     breaks: Option<Vec<Facts>>,
 }
 
 impl Analysis {
-    fn block(&mut self, Block(statements): &Block) -> Flow {
-        for statement in statements {
-            if self.statement(statement) == Flow::Stops {
-                return Flow::Stops;
-            }
+    fn block(&mut self, block: &Block) -> Flow {
+        self.around.push(Home {
+            locals: self.homes.in_block(block).to_vec(),
+            start: self.facts.clone(),
+        });
+        let stops = |statement| self.statement(statement) == Flow::Stops;
+        let flow = if block.0.iter().any(stops) {
+            Flow::Stops
+        } else {
+            Flow::Continues
+        };
+        if let Some(home) = self.around.pop() {
+            home.leave(&mut self.facts);
         }
-        Flow::Continues
+        flow
     }
 
     fn statement(&mut self, statement: &Statement) -> Flow {
@@ -190,6 +207,7 @@ impl Analysis {
         entry.forget(&assigned);
         self.labels.push(LabelScope {
             label,
+            outside: self.around.len(),
             breaks: None,
         });
         let saved = mem::replace(&mut self.facts, entry.clone());
@@ -207,6 +225,7 @@ impl Analysis {
         let before = self.facts.clone();
         self.labels.push(LabelScope {
             label,
+            outside: self.around.len(),
             breaks: Some(Vec::new()),
         });
         let saved = mem::replace(&mut self.facts, before.clone());
@@ -240,10 +259,15 @@ impl Analysis {
             .find(|scope| scope.label == label);
         if let Some(LabelScope {
             breaks: Some(states),
+            outside,
             ..
         }) = found
         {
-            states.push(self.facts.clone());
+            let mut facts = self.facts.clone();
+            for home in self.around.iter().skip(*outside).rev() {
+                home.leave(&mut facts);
+            }
+            states.push(facts);
         }
     }
 
@@ -415,11 +439,17 @@ mod tests {
         }
     }
 
+    fn label(number: u32) -> asterion_mir::LabelId {
+        asterion_mir::LabelId(number)
+    }
+
     fn analysis(locals: usize) -> Analysis {
         Analysis {
             facts: Facts::new(locals),
             safety: Safety::default(),
             labels: Vec::new(),
+            homes: asterion_mir::Homes::default(),
+            around: Vec::new(),
             last_call: None,
         }
     }
@@ -477,6 +507,107 @@ mod tests {
             body: Block(statements),
         };
         analyze(&function);
+    }
+
+    // [ARC-20]
+    #[test]
+    fn thousands_of_arms_do_not_carry_along_what_the_ones_before_them_knew() {
+        let count = 40_000;
+        let mut arms = Vec::new();
+        for number in 0..count {
+            let (limit, is_less) = (LocalId(2 + number * 2), LocalId(3 + number * 2));
+            let next = label(number + 1);
+            arms.push(Statement::Labeled(
+                next,
+                Block(vec![
+                    Statement::Let(limit, Value::Number(7)),
+                    Statement::Let(is_less, compare(Comparison::Less, I64, LocalId(0), limit)),
+                    Statement::If {
+                        condition: is_less,
+                        then: Block::default(),
+                        otherwise: Block(vec![Statement::Break(next)]),
+                    },
+                    Statement::Set(LocalId(1), limit),
+                    Statement::Break(label(0)),
+                ]),
+            ));
+        }
+        let locals = usize::try_from(2 + count * 2).unwrap();
+        analyze(&function(
+            locals,
+            vec![Statement::Labeled(label(0), Block(arms))],
+        ));
+    }
+
+    // [TYP-43]
+    #[test]
+    fn a_condition_from_a_block_says_after_it_what_it_was_made_from() {
+        // `l2` is `l0 < 5`, which is computed in a block with `l1` and `l3`, its own locals.
+        let is_less = Statement::Let(
+            LocalId(3),
+            compare(Comparison::Less, I64, LocalId(0), LocalId(1)),
+        );
+        let block = Block(vec![
+            Statement::Let(LocalId(1), Value::Number(5)),
+            is_less,
+            Statement::Set(LocalId(2), LocalId(3)),
+            Statement::Break(label(0)),
+        ]);
+        let add = |local| {
+            Statement::Let(
+                local,
+                arithmetic(Operator::Add, I64, LocalId(0), LocalId(4)),
+            )
+        };
+        let function = function(
+            7,
+            vec![
+                Statement::Let(LocalId(4), Value::Number(100)),
+                Statement::Declare(LocalId(2)),
+                Statement::Labeled(label(0), block),
+                Statement::If {
+                    condition: LocalId(2),
+                    then: Block(vec![add(LocalId(5))]),
+                    otherwise: Block(vec![add(LocalId(6))]),
+                },
+            ],
+        );
+        let safety = analyze(&function);
+        assert!(safety.of(LocalId(5)).overflow_safe());
+        assert!(!safety.of(LocalId(6)).overflow_safe());
+    }
+
+    // [TYP-43]
+    #[test]
+    fn the_length_of_an_array_that_a_block_asked_for_is_the_same_after_it() {
+        // `l1 < length` is known from the block, and `l1 >= length` is asked for after it.
+        let function = function(
+            6,
+            vec![
+                Statement::Labeled(
+                    label(0),
+                    Block(vec![
+                        Statement::Let(LocalId(2), Value::Length(LocalId(0))),
+                        Statement::Let(
+                            LocalId(3),
+                            compare(Comparison::Less, I64, LocalId(1), LocalId(2)),
+                        ),
+                        Statement::If {
+                            condition: LocalId(3),
+                            then: Block(vec![Statement::Break(label(0))]),
+                            otherwise: Block(vec![Statement::Return(LocalId(1))]),
+                        },
+                    ]),
+                ),
+                Statement::Let(LocalId(4), Value::Length(LocalId(0))),
+                Statement::Let(
+                    LocalId(5),
+                    compare(Comparison::GreaterOrEqual, I64, LocalId(1), LocalId(4)),
+                ),
+            ],
+        );
+        let safety = analyze(&function);
+        assert_eq!(safety.of(LocalId(5)).known(), Some(Truth::Fails));
     }
 
     // [TYP-43]
