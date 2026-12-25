@@ -1,12 +1,14 @@
 //! The facts that a function has about its values and locals at one place.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
 
 use asterion_abi::NumberType;
 use asterion_mir::{Comparison, LocalId};
 
 use super::interval::{Interval, canonical, interpret, range_of};
 use super::relations::Relations;
+use super::shared::Shared;
 
 /// Which value a local holds now. A copy shares the key of the local it copied, and a `Set` gives
 /// its local the key of the source, so old facts stay attached to the values that still hold them.
@@ -60,22 +62,22 @@ pub(crate) struct KeyInfo {
 /// The local keys and value facts at one place in a function.
 #[derive(Debug, Clone)]
 pub(crate) struct Facts {
-    pub(crate) locals: Vec<ValueKey>,
-    pub(crate) info: Vec<KeyInfo>,
+    locals: Shared<ValueKey>,
+    info: Shared<KeyInfo>,
     pub(crate) next: usize,
     /// The key of the length of each array value key.
-    pub(crate) lengths: BTreeMap<ValueKey, ValueKey>,
+    lengths: Rc<BTreeMap<ValueKey, ValueKey>>,
     /// The comparisons that hold between value keys.
-    pub(crate) relations: Relations,
+    relations: Relations,
 }
 
 impl Facts {
     pub(crate) fn new(locals: usize) -> Self {
         let mut facts = Facts {
-            locals: Vec::with_capacity(locals),
-            info: Vec::new(),
+            locals: Shared::default(),
+            info: Shared::default(),
             next: 0,
-            lengths: BTreeMap::new(),
+            lengths: Rc::default(),
             relations: Relations::default(),
         };
         for _ in 0..locals {
@@ -88,17 +90,13 @@ impl Facts {
     pub(crate) fn fresh_key(&mut self) -> ValueKey {
         let id = self.next;
         self.next = self.next.saturating_add(1);
-        if self.info.len() < id {
-            self.info.resize(id, KeyInfo::default());
-        }
+        self.info.grow(id, &KeyInfo::default());
         self.info.push(KeyInfo::default());
         ValueKey(id)
     }
 
     pub(crate) fn ensure_next(&mut self, next: usize) {
-        if self.info.len() < next {
-            self.info.resize(next, KeyInfo::default());
-        }
+        self.info.grow(next, &KeyInfo::default());
         self.next = self.next.max(next);
     }
 
@@ -191,7 +189,7 @@ impl Facts {
             return *key;
         }
         let key = self.fresh_key();
-        self.lengths.insert(array, key);
+        Rc::make_mut(&mut self.lengths).insert(array, key);
         key
     }
 
@@ -199,7 +197,9 @@ impl Facts {
     pub(crate) fn changed_array(&mut self, array: ValueKey) {
         let mut keys = BTreeSet::new();
         keys.insert(array);
-        if let Some(length) = self.lengths.remove(&array) {
+        if self.lengths.contains_key(&array)
+            && let Some(length) = Rc::make_mut(&mut self.lengths).remove(&array)
+        {
             keys.insert(length);
         }
         self.relations.forget(&keys);
@@ -387,31 +387,22 @@ impl Facts {
         self.set_interval(right, number, new_right);
     }
 
+    /// What is known where two ways meet: what both know.
     pub(crate) fn merge(left: &Facts, right: &Facts) -> Facts {
-        let length = left.info.len().max(right.info.len());
-        let mut merged = Facts {
-            locals: left.locals.clone(),
-            info: Vec::with_capacity(length),
-            next: left.next.max(right.next),
-            lengths: super::relations::shared_lengths(&left.lengths, &right.lengths),
-            relations: left.relations.merge(&right.relations),
-        };
-        for position in 0..length {
-            let info = match (left.info.get(position), right.info.get(position)) {
-                (Some(a), Some(b)) if a == b => a.clone(),
-                (Some(_) | None, Some(_) | None) => KeyInfo::default(),
-            };
-            merged.info.push(info);
+        let mut merged = left.clone();
+        merged.lengths = super::relations::shared_lengths(&left.lengths, &right.lengths);
+        merged.relations = left.relations.merge(&right.relations);
+        merged.ensure_next(right.next.max(right.info.len()));
+        merged.next = left.next.max(right.next);
+        for position in left.info.differences(&right.info) {
+            if let Some(info) = merged.info.get_mut(position) {
+                *info = KeyInfo::default();
+            }
         }
-        for position in 0..merged.locals.len() {
-            let (Some(a), Some(b)) = (left.locals.get(position), right.locals.get(position)) else {
-                continue;
-            };
-            if a != b {
-                let key = merged.fresh_key();
-                if let Some(slot) = merged.locals.get_mut(position) {
-                    *slot = key;
-                }
+        for position in left.locals.differences(&right.locals) {
+            let key = merged.fresh_key();
+            if let Some(slot) = merged.locals.get_mut(position) {
+                *slot = key;
             }
         }
         merged

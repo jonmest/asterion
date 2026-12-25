@@ -182,6 +182,7 @@ impl Mover<'_> {
             }
             mentions(statement, position, &mut last);
         }
+        let settled = self.settled(statements);
         let mut cuts = BTreeMap::new();
         for (local, count) in ending {
             if count != 1 {
@@ -193,7 +194,8 @@ impl Mover<'_> {
             if !defined.contains(&local) || !self.movable.contains(&local) || after >= start {
                 continue;
             }
-            match self.settle(statements, after) {
+            let place = settled.get(after).copied().flatten();
+            match place.map(|after| keep_together(statements, after)) {
                 Some(after) if after + 1 < start => {
                     cuts.insert(local, after);
                 }
@@ -203,31 +205,55 @@ impl Mover<'_> {
         cuts
     }
 
-    /// The statement after which a `Drop` may go, for a local last used at `position`: not
-    /// between a call and its `Stopped`, and not after a call that never comes back. `None` if
-    /// there is no such place.
-    fn settle(&self, statements: &[Statement], position: usize) -> Option<usize> {
-        let mut at = position;
-        let mut after = position;
-        loop {
-            match statements.get(at) {
-                Some(Statement::Let(_, value)) => {
-                    if self.ends.never_returns(value) {
-                        return None;
-                    }
-                    if ownership::gives_signal(value) {
-                        after = after.max(check_after(statements, at, position));
-                    }
+    /// For each statement, the one after which a `Drop` may go of a local that it uses last: not
+    /// between a call and its `Stopped`, and not after a call that never comes back. `None` if there
+    /// is no such place. It goes over the statements once in each direction, because a function that
+    /// makes a long table has thousands of them.
+    fn settled(&self, statements: &[Statement]) -> Vec<Option<usize>> {
+        let mut settled = Vec::with_capacity(statements.len());
+        // Of the statements before that only compute values: whether a call never came back, and
+        // whether one still waits for its check.
+        let (mut is_over, mut waits) = (false, false);
+        for statement in statements {
+            match statement {
+                Statement::Let(_, value) => {
+                    is_over |= self.ends.never_returns(value);
+                    waits |= ownership::gives_signal(value);
                 }
-                Some(Statement::Dup(_) | Statement::Drop(_) | Statement::Stopped { .. }) => {}
-                _ => break,
+                Statement::Dup(_) | Statement::Drop(_) => {}
+                Statement::Stopped { .. } => waits = false,
+                Statement::Declare(_)
+                | Statement::Set(..)
+                | Statement::SetGlobal(..)
+                | Statement::SetField { .. }
+                | Statement::If { .. }
+                | Statement::Switch { .. }
+                | Statement::Loop(..)
+                | Statement::Labeled(..)
+                | Statement::Break(_)
+                | Statement::Continue(_)
+                | Statement::Return(_)
+                | Statement::Unwind { .. }
+                | Statement::Panic(_) => (is_over, waits) = (false, false),
             }
-            let Some(before) = at.checked_sub(1) else {
-                break;
-            };
-            at = before;
+            settled.push((!is_over).then_some(waits));
         }
-        Some(keep_together(statements, after))
+        let mut check = None;
+        let mut places = Vec::with_capacity(statements.len());
+        for (position, statement) in statements.iter().enumerate().rev() {
+            if let Statement::Stopped { .. } = statement {
+                check = Some(position);
+            } else if !is_between(statement) {
+                check = None;
+            }
+            let settled = settled.get(position).copied().flatten();
+            places.push(settled.map(|waits| match check {
+                Some(check) if waits => check,
+                Some(_) | None => position,
+            }));
+        }
+        places.reverse();
+        places
     }
 }
 
@@ -241,18 +267,6 @@ fn keep_together(statements: &[Statement], after: usize) -> usize {
             after + 1
         }
         _ => after,
-    }
-}
-
-/// The statement of the `Stopped` that checks the call at `call`, if it is at `position` or after,
-/// and `position` if there is none.
-fn check_after(statements: &[Statement], call: usize, position: usize) -> usize {
-    let stopped = (call + 1..)
-        .map_while(|next| statements.get(next).map(|found| (next, found)))
-        .find(|(_, found)| !is_between(found));
-    match stopped {
-        Some((next, Statement::Stopped { .. })) if next >= position => next,
-        _ => position,
     }
 }
 
@@ -303,6 +317,10 @@ fn mentions(statement: &Statement, position: usize, last: &mut BTreeMap<LocalId,
 /// Takes the `Drop`s of the moved locals out of what comes after their statements, and puts one
 /// after each.
 fn apply(Block(statements): &mut Block, cuts: &BTreeMap<LocalId, usize>) {
+    let mut after: BTreeMap<usize, Vec<LocalId>> = BTreeMap::new();
+    for (local, position) in cuts {
+        after.entry(*position).or_default().push(*local);
+    }
     let mut output = Vec::with_capacity(statements.len());
     let mut done: BTreeSet<LocalId> = BTreeSet::new();
     for (position, mut statement) in mem::take(statements).into_iter().enumerate() {
@@ -315,10 +333,9 @@ fn apply(Block(statements): &mut Block, cuts: &BTreeMap<LocalId, usize>) {
             }
             output.push(statement);
         }
-        let here = cuts.iter().filter(|(_, after)| **after == position);
-        for (local, _) in here.collect::<Vec<_>>().into_iter().rev() {
-            output.push(Statement::Drop(*local));
-            done.insert(*local);
+        for local in after.remove(&position).into_iter().flatten().rev() {
+            output.push(Statement::Drop(local));
+            done.insert(local);
         }
     }
     *statements = output;

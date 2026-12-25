@@ -89,7 +89,9 @@ pub fn check_main(
     }
     if !function.parameters.is_empty() {
         let message = "`main` cannot have parameters";
-        diagnostics.error(Report::new(SpecRule::PRG_02, place, message));
+        let report = Report::new(SpecRule::PRG_02, place, message);
+        let note = "what the program was given is `Env.args()` of `std/system/env`";
+        diagnostics.error(report.note(note));
     }
     let start = Start {
         context,

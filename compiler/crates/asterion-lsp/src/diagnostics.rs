@@ -103,7 +103,7 @@ fn convert(
     shown: &Shown<'_>,
 ) -> Value {
     let report = diagnostic.report();
-    let source = compilation.files[span.file].text();
+    let source = &compilation.files[span.file];
     let range = text::range(source, span.range, shown.encoding);
     let severity = match diagnostic.severity() {
         Severity::Error | Severity::InternalError => 1,
@@ -117,7 +117,7 @@ fn convert(
         };
         let file = &compilation.files[place.file];
         if let Some(uri) = (shown.uri_of)(file.path()) {
-            let range = text::range(file.text(), place.range, shown.encoding);
+            let range = text::range(file, place.range, shown.encoding);
             let location = json!({ "uri": uri, "range": reply::range(range) });
             related.push(json!({ "location": location, "message": label.message }));
         } else {

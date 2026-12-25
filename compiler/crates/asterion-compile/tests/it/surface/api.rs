@@ -385,6 +385,26 @@ fn a_type_with_another_name_is_the_same_on_the_way() {
     assert_eq!([change.older, change.newer], [works(), works()]);
 }
 
+/// `Some` of a type that can be `null` itself is `{"some": ..}`, which nobody else reads.
+// [PRG-26], [TYP-26]
+#[test]
+fn a_second_option_breaks_both_sides() {
+    let twice = "fn add(count: Option[Option[u8]]) -> Unit";
+    for once in [
+        "fn add(count: u8) -> Unit",
+        "fn add(count: Option[u8]) -> Unit",
+    ] {
+        assert_eq!(
+            outcomes(("", once), ("", twice)),
+            [gets("Refused"), gets("Refused")]
+        );
+        assert_eq!(
+            outcomes(("", twice), ("", once)),
+            [gets("Refused"), gets("Refused")]
+        );
+    }
+}
+
 // [PRG-26]
 #[test]
 fn a_wider_type_breaks_whoever_reads_the_narrower_one() {

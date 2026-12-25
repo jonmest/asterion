@@ -5,8 +5,8 @@ use std::ops::Range;
 
 use asterion_spec::SpecRule;
 
-use super::Parser;
-use super::written::Part;
+use crate::parser::Parser;
+use crate::parser::written::Part;
 use crate::{SyntaxError, SyntaxFix, SyntaxKind};
 
 /// An operator for bits.

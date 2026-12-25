@@ -460,6 +460,30 @@ mod tests {
         }
     }
 
+    // [ARC-20]
+    #[test]
+    fn thousands_of_branches_do_not_each_copy_what_is_known() {
+        let count = 40_000;
+        let mut statements = Vec::new();
+        for number in 0..count {
+            statements.push(Statement::Let(LocalId(number), Value::Number(1)));
+            statements.push(Statement::If {
+                condition: LocalId(number),
+                then: Block::default(),
+                otherwise: Block::default(),
+            });
+        }
+        let locals = (0..count).map(|_| local("number")).collect();
+        let function = Function {
+            name: "long".to_owned(),
+            convention: Convention::Code,
+            parameters: Vec::new(),
+            locals,
+            body: Block(statements),
+        };
+        analyze(&function);
+    }
+
     // [TYP-43]
     #[test]
     fn a_compare_bounds_the_value_in_the_arm_where_it_holds() {

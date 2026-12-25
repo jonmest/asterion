@@ -97,6 +97,30 @@ fn code_of_other_languages_gives_one_error_that_says_how_to_write_it() {
     insta::assert_snapshot!(shown);
 }
 
+// [ARC-22], [GRM-21]
+#[test]
+fn signs_of_other_languages_give_one_error_that_says_how_to_write_it() {
+    let mistakes = [
+        "println!(\"a\", 1)",
+        "let v = vec![1, 2]",
+        "let a = i32::parse(text)",
+        "print(Color::Red)",
+        "x := 5",
+        "let n, err = load(1)",
+        "match x { 1..=9 => 1, _ => 2 }",
+        "match x { -5..0 => 1, 'a'..='z' => 2, _ => 3 }",
+        // These are right.
+        "match x { [1, ..] => 1, _ => 2 }",
+        "call(name: 1, other: a.b)",
+        "if a != b { c } else { !(d) }",
+    ];
+    let mut shown = String::new();
+    for code in mistakes {
+        writeln!(shown, "{code}\n>>> {}", errors(Entry::Fragment, code)).unwrap();
+    }
+    insta::assert_snapshot!(shown);
+}
+
 // [ARC-22], [GRM-13], [GRM-21], [LEX-23]
 #[test]
 fn operators_and_brackets_of_other_languages_say_what_to_write() {

@@ -4,6 +4,7 @@
 use std::fs;
 use std::os::unix::fs::symlink;
 use std::path::PathBuf;
+use std::process::Command;
 
 use crate::files::conformance::same;
 
@@ -95,5 +96,65 @@ fn the_files_of_a_page_have_their_types_and_hidden_ones_are_not_sent() {
          304 - - 0 true\n\
          200 text/html; charset=utf-8 5 5 true\n\
          page\n"
+    );
+}
+
+/// Asks for two files of the same size and time, each also with the tag of the other one.
+const VERSIONS: &str = r#"import std/net/http with Client, HttpError, HttpServer, Request, Response
+import std/net/http/static
+
+/// The answer, also if it has no success, as 304 has none.
+fn answer_of(result: Result[Response, HttpError]) -> Response does Fail[HttpError] {
+  match result {
+    Err({ problem: Status(response), .. }) => response
+    _ => result?
+  }
+}
+
+fn main() {
+  with base = http.served(fn() HttpServer.serve("127.0.0.1:0", [static.files("/", "public")])?)?
+  let client = Client.new(base)
+  let before = client.get("/before.css")?.header("etag").unwrap_or("none")
+  for path in ["/before.css", "/after.css", "/large.bin", "/larger.bin"] {
+    let request = Request.new(Get, path)
+      .with_header("if-none-match", before)
+      .with_header("if-modified-since", "Thu, 01 Jan 1970 00:00:00 GMT")
+    let answer = answer_of(client.send(request))?
+    let tag = answer.header("etag")
+    print_line("${path} ${answer.status} ${tag.is_some()} ${tag == Some(before)} ${answer.header("last-modified").is_some()} ${answer.body.len()}")
+  }
+  let since = Request.new(Get, "/after.css")
+    .with_header("if-modified-since", "Thu, 01 Jan 1970 00:00:00 GMT")
+  print_line(answer_of(client.send(since))?.status)
+}
+"#;
+
+// [PRG-185], [PKG-31]
+#[test]
+fn files_of_the_same_size_and_a_fixed_time_are_told_apart() {
+    let place = same::package("page_versions", VERSIONS);
+    let public = place.join("work/public");
+    fs::create_dir_all(&public).unwrap();
+    fs::write(public.join("before.css"), "a { color: #111 }").unwrap();
+    fs::write(public.join("after.css"), "a { color: #222 }").unwrap();
+    fs::write(public.join("large.bin"), vec![0; 4 << 20]).unwrap();
+    fs::write(public.join("larger.bin"), vec![0; (4 << 20) + 1]).unwrap();
+    for name in ["before.css", "after.css", "large.bin", "larger.bin"] {
+        // The time that every file of an image has.
+        let mut touch = Command::new("touch");
+        let touched = touch.args(["-d", "@0"]).arg(public.join(name)).status();
+        assert!(touched.unwrap().success());
+    }
+
+    let native = same::run(&place, &["--target", "native"]);
+    assert_eq!(
+        String::from_utf8_lossy(&native.stdout),
+        "/before.css 304 true true false 0\n\
+         /after.css 200 true false false 17\n\
+         /large.bin 200 true false false 4194304\n\
+         /larger.bin 200 false false false 4194305\n\
+         200\n",
+        "{}",
+        String::from_utf8_lossy(&native.stderr)
     );
 }

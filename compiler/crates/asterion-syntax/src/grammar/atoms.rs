@@ -319,7 +319,10 @@ pub(super) fn arguments(p: &mut Parser<'_>, placeholders: Placeholders) -> Argum
 fn argument(p: &mut Parser<'_>, placeholders: Placeholders) {
     let argument = p.start();
     let keyword_label = p.current().is_keyword_token() && p.nth(1) == SyntaxKind::Colon;
-    let has_name = keyword_label || p.at(SyntaxKind::LowerIdent) && p.nth(1) == SyntaxKind::Colon;
+    let has_name = keyword_label
+        || p.at(SyntaxKind::LowerIdent)
+            && p.nth(1) == SyntaxKind::Colon
+            && p.nth(2) != SyntaxKind::Colon;
     if keyword_label {
         p.keyword_name(NameCase::Lower);
         p.bump();

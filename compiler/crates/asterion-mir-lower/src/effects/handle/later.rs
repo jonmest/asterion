@@ -7,6 +7,8 @@
 //! once its code ends or another clause gives it. A clause that ends without `resume` gives the
 //! result of the `handle`, and the runtime library stops the code that waits on the fiber.
 
+use std::rc::Rc;
+
 use asterion_abi::{HANDLERS, RuntimeFunction};
 use asterion_core::{Clause, ExprId, Handler, Return, Ty, VariableId};
 use asterion_span::ItemId;
@@ -168,7 +170,7 @@ impl Lowering<'_, '_> {
     ) -> Lowered<FunctionId> {
         let id = self.context.reserve()?;
         let body = self.body;
-        let mut inner = Lowering::new(self.context, body);
+        let mut inner = Lowering::inside(self.context, body, Rc::clone(&self.cells));
         let itself = inner.local("closure", Class::Object)?;
         let handlers = inner.local("handlers", Class::Number)?;
         inner.start = body.places.of_code(value).map(|(place, _)| place);
@@ -292,7 +294,7 @@ impl Lowering<'_, '_> {
         let id = self.context.reserve()?;
         let body = self.body;
         let scope = self.scope.clone();
-        let mut inner = Lowering::new(self.context, body);
+        let mut inner = Lowering::inside(self.context, body, Rc::clone(&self.cells));
         let own = &clause.type_parameters;
         let itself = inner.local("closure", Class::Object)?;
         let unused = inner.local("handlers", Class::Number)?;

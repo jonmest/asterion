@@ -1873,16 +1873,19 @@ fn impl Debug for About.debug(#0 self: About) join("About { content_type: ", imp
 fn impl Debug for About.debug_parts(#0 self: About) DebugParts.Object { _0: Array[(String, DebugParts)].of(("content_type", impl Debug for String.debug_parts(#0.content_type)), ("metadata", impl Debug for Array[T].debug_parts[(String, String)] by {impl Debug for (A,B)[String, String] by {impl Debug for String, impl Debug for String}}(#0.metadata)), ("cache", impl Debug for Option[T].debug_parts[String] by {impl Debug for String}(#0.cache)), ("disposition", impl Debug for Option[T].debug_parts[String] by {impl Debug for String}(#0.disposition)), ("encoding", impl Debug for Option[T].debug_parts[String] by {impl Debug for String}(#0.encoding))) }
 fn impl Encode for About.encode(#0 self: About) Value.Object { _0: Array[(String, Value)].of(("content_type", impl Encode for String.encode(#0.content_type)), ("metadata", impl Encode for Array[T].encode[(String, String)] by {impl Encode for (A,B)[String, String] by {impl Encode for String, impl Encode for String}}(#0.metadata)), ("cache", impl Encode for Option[T].encode[String] by {impl Encode for String}(#0.cache)), ("disposition", impl Encode for Option[T].encode[String] by {impl Encode for String}(#0.disposition)), ("encoding", impl Encode for Option[T].encode[String] by {impl Encode for String}(#0.encoding))) }
 fn impl Shaped for About.shape() Shape.Fields { _0: fn() Array[(String, Shape)].of(("content_type", shape_of[String] by {impl Shaped for String}(fn(#0 value: String) ())), ("metadata", shape_of[Array[(String, String)]] by {impl Shaped for Array[T][(String, String)] by {impl Shaped for (A,B)[String, String] by {impl Shaped for String, impl Shaped for String}}}(fn(#1 value: Array[(String, String)]) ())), ("cache", shape_of[Option[String]] by {impl Shaped for Option[T][String] by {impl Shaped for String}}(fn(#2 value: Option[String]) ())), ("disposition", shape_of[Option[String]] by {impl Shaped for Option[T][String] by {impl Shaped for String}}(fn(#3 value: Option[String]) ())), ("encoding", shape_of[Option[String]] by {impl Shaped for Option[T][String] by {impl Shaped for String}}(fn(#4 value: Option[String]) ()))) }
-fn impl Decode for About.decode(#0 value: Value) does Fail[DecodeError] match try_field[String] by {impl Decode for String}(#0, "content_type", 0usize) {
-  #1 content_type: Result[String, DecodeError] => match try_field[Array[(String, String)]] by {impl Decode for Array[T][(String, String)] by {impl Decode for (A,B)[String, String] by {impl Decode for String, impl Decode for String}}}(#0, "metadata", 1usize) {
-    #2 metadata: Result[Array[(String, String)], DecodeError] => match try_field[Option[String]] by {impl Decode for Option[T][String] by {impl Decode for String}}(#0, "cache", 2usize) {
-      #3 cache: Result[Option[String], DecodeError] => match try_field[Option[String]] by {impl Decode for Option[T][String] by {impl Decode for String}}(#0, "disposition", 3usize) {
-        #4 disposition: Result[Option[String], DecodeError] => match try_field[Option[String]] by {impl Decode for Option[T][String] by {impl Decode for String}}(#0, "encoding", 4usize) {
-          #5 encoding: Result[Option[String], DecodeError] => About { content_type: without[String](mistakes_with[Option[String]](mistakes_with[Option[String]](mistakes_with[Option[String]](mistakes_with[Array[(String, String)]](mistakes_with[String](no_mistakes(), #1), #2), #3), #4), #5), #1), metadata: without[Array[(String, String)]](no_mistakes(), #2), cache: without[Option[String]](no_mistakes(), #3), disposition: without[Option[String]](no_mistakes(), #4), encoding: without[Option[String]](no_mistakes(), #5) }
-        }
-      }
-    }
-  }
+fn impl Decode for About.decode(#0 value: Value) does Fail[DecodeError] {
+  let #1 content_type: Result[String, DecodeError] = try_field[String] by {impl Decode for String}(#0, "content_type", 0usize)
+  let #2 metadata: Result[Array[(String, String)], DecodeError] = try_field[Array[(String, String)]] by {impl Decode for Array[T][(String, String)] by {impl Decode for (A,B)[String, String] by {impl Decode for String, impl Decode for String}}}(#0, "metadata", 1usize)
+  let #3 cache: Result[Option[String], DecodeError] = try_field[Option[String]] by {impl Decode for Option[T][String] by {impl Decode for String}}(#0, "cache", 2usize)
+  let #4 disposition: Result[Option[String], DecodeError] = try_field[Option[String]] by {impl Decode for Option[T][String] by {impl Decode for String}}(#0, "disposition", 3usize)
+  let #5 encoding: Result[Option[String], DecodeError] = try_field[Option[String]] by {impl Decode for Option[T][String] by {impl Decode for String}}(#0, "encoding", 4usize)
+  let #6 mistakes: Option[DecodeError] = no_mistakes()
+  let #7 mistakes: Option[DecodeError] = mistakes_with[String](#6, #1)
+  let #8 mistakes: Option[DecodeError] = mistakes_with[Array[(String, String)]](#7, #2)
+  let #9 mistakes: Option[DecodeError] = mistakes_with[Option[String]](#8, #3)
+  let #10 mistakes: Option[DecodeError] = mistakes_with[Option[String]](#9, #4)
+  let #11 mistakes: Option[DecodeError] = mistakes_with[Option[String]](#10, #5)
+  About { content_type: without[String](#11, #1), metadata: without[Array[(String, String)]](no_mistakes(), #2), cache: without[Option[String]](no_mistakes(), #3), disposition: without[Option[String]](no_mistakes(), #4), encoding: without[Option[String]](no_mistakes(), #5) }
 }
 fn new(#0 content_type: String, #1 metadata: Array[(String, String)], #2 cache: Option[String], #3 disposition: Option[String], #4 encoding: Option[String]) About { content_type: #0, metadata: #1, cache: #2, disposition: #3, encoding: #4 }
 fn attachment(#0 name: String) {
@@ -2052,10 +2055,13 @@ fn impl Debug for CheckedUpload.debug(#0 self: CheckedUpload) join("CheckedUploa
 fn impl Debug for CheckedUpload.debug_parts(#0 self: CheckedUpload) DebugParts.Object { _0: Array[(String, DebugParts)].of(("key", impl Debug for ObjectKey.debug_parts(#0.key)), ("id", impl Debug for String.debug_parts(#0.id))) }
 fn impl Encode for CheckedUpload.encode(#0 self: CheckedUpload) Value.Object { _0: Array[(String, Value)].of(("key", impl Encode for String.encode(#0.key)), ("id", impl Encode for String.encode(#0.id))) }
 fn impl Shaped for CheckedUpload.shape() Shape.Fields { _0: fn() Array[(String, Shape)].of(("key", shape_of[ObjectKey] by {impl Shaped for ObjectKey}(fn(#0 value: ObjectKey) ())), ("id", shape_of[String] by {impl Shaped for String}(fn(#1 value: String) ()))) }
-fn impl Decode for CheckedUpload.decode(#0 value: Value) does Fail[DecodeError] match try_field[ObjectKey] by {impl Decode for ObjectKey}(#0, "key", 0usize) {
-  #1 key: Result[ObjectKey, DecodeError] => match try_field[String] by {impl Decode for String}(#0, "id", 1usize) {
-    #2 id: Result[String, DecodeError] => CheckedUpload { key: without[ObjectKey](mistakes_with[String](mistakes_with[ObjectKey](no_mistakes(), #1), #2), #1), id: without[String](no_mistakes(), #2) }
-  }
+fn impl Decode for CheckedUpload.decode(#0 value: Value) does Fail[DecodeError] {
+  let #1 key: Result[ObjectKey, DecodeError] = try_field[ObjectKey] by {impl Decode for ObjectKey}(#0, "key", 0usize)
+  let #2 id: Result[String, DecodeError] = try_field[String] by {impl Decode for String}(#0, "id", 1usize)
+  let #3 mistakes: Option[DecodeError] = no_mistakes()
+  let #4 mistakes: Option[DecodeError] = mistakes_with[ObjectKey](#3, #1)
+  let #5 mistakes: Option[DecodeError] = mistakes_with[String](#4, #2)
+  CheckedUpload { key: without[ObjectKey](#5, #1), id: without[String](no_mistakes(), #2) }
 }
 fn impl Eq for LinkPurpose.eq(#0 self: LinkPurpose, #1 other: LinkPurpose) match #0 {
   ToRead{key: #2 left_key: ObjectKey, save_as: #3 left_save_as: Option[String]} => match #1 {
@@ -2107,28 +2113,37 @@ fn impl Encode for LinkPurpose.encode(#0 self: LinkPurpose) match #0 {
 fn impl Shaped for LinkPurpose.shape() Shape.Variants { _0: fn() Array[(String, Array[(String, Shape)])].of(("ToRead", Array[(String, Shape)].of(("key", shape_of[ObjectKey] by {impl Shaped for ObjectKey}(fn(#0 value: ObjectKey) ())), ("save_as", shape_of[Option[String]] by {impl Shaped for Option[T][String] by {impl Shaped for String}}(fn(#1 value: Option[String]) ())))), ("ToWrite", Array[(String, Shape)].of(("key", shape_of[ObjectKey] by {impl Shaped for ObjectKey}(fn(#2 value: ObjectKey) ())), ("about", shape_of[CheckedAbout] by {impl Shaped for CheckedAbout}(fn(#3 value: CheckedAbout) ())), ("only", shape_of[PutCondition] by {impl Shaped for PutCondition}(fn(#4 value: PutCondition) ())), ("size", shape_of[Option[u64]] by {impl Shaped for Option[T][u64] by {impl Shaped for u64}}(fn(#5 value: Option[u64]) ())))), ("ToWritePart", Array[(String, Shape)].of(("upload", shape_of[CheckedUpload] by {impl Shaped for CheckedUpload}(fn(#6 value: CheckedUpload) ())), ("number", shape_of[usize] by {impl Shaped for usize}(fn(#7 value: usize) ())), ("size", shape_of[Option[u64]] by {impl Shaped for Option[T][u64] by {impl Shaped for u64}}(fn(#8 value: Option[u64]) ()))))), _1: false }
 fn impl Decode for LinkPurpose.decode(#0 value: Value) does Fail[DecodeError] match as_object(#0) {
   #1 whole: Value => match decode_variant(#1) {
-    "ToRead" => match try_field[ObjectKey] by {impl Decode for ObjectKey}(#1, "key", 1usize) {
-      #2 key: Result[ObjectKey, DecodeError] => match try_field[Option[String]] by {impl Decode for Option[T][String] by {impl Decode for String}}(#1, "save_as", 2usize) {
-        #3 save_as: Result[Option[String], DecodeError] => LinkPurpose.ToRead { key: without[ObjectKey](mistakes_with[Option[String]](mistakes_with[ObjectKey](no_mistakes(), #2), #3), #2), save_as: without[Option[String]](no_mistakes(), #3) }
-      }
+    "ToRead" => {
+      let #2 key: Result[ObjectKey, DecodeError] = try_field[ObjectKey] by {impl Decode for ObjectKey}(#1, "key", 1usize)
+      let #3 save_as: Result[Option[String], DecodeError] = try_field[Option[String]] by {impl Decode for Option[T][String] by {impl Decode for String}}(#1, "save_as", 2usize)
+      let #4 mistakes: Option[DecodeError] = no_mistakes()
+      let #5 mistakes: Option[DecodeError] = mistakes_with[ObjectKey](#4, #2)
+      let #6 mistakes: Option[DecodeError] = mistakes_with[Option[String]](#5, #3)
+      LinkPurpose.ToRead { key: without[ObjectKey](#6, #2), save_as: without[Option[String]](no_mistakes(), #3) }
     }
-    "ToWrite" => match try_field[ObjectKey] by {impl Decode for ObjectKey}(#1, "key", 1usize) {
-      #4 key: Result[ObjectKey, DecodeError] => match try_field[CheckedAbout] by {impl Decode for CheckedAbout}(#1, "about", 2usize) {
-        #5 about: Result[CheckedAbout, DecodeError] => match try_field[PutCondition] by {impl Decode for PutCondition}(#1, "only", 3usize) {
-          #6 only: Result[PutCondition, DecodeError] => match try_field[Option[u64]] by {impl Decode for Option[T][u64] by {impl Decode for u64}}(#1, "size", 4usize) {
-            #7 size: Result[Option[u64], DecodeError] => LinkPurpose.ToWrite { key: without[ObjectKey](mistakes_with[Option[u64]](mistakes_with[PutCondition](mistakes_with[CheckedAbout](mistakes_with[ObjectKey](no_mistakes(), #4), #5), #6), #7), #4), about: without[CheckedAbout](no_mistakes(), #5), only: without[PutCondition](no_mistakes(), #6), size: without[Option[u64]](no_mistakes(), #7) }
-          }
-        }
-      }
+    "ToWrite" => {
+      let #7 key: Result[ObjectKey, DecodeError] = try_field[ObjectKey] by {impl Decode for ObjectKey}(#1, "key", 1usize)
+      let #8 about: Result[CheckedAbout, DecodeError] = try_field[CheckedAbout] by {impl Decode for CheckedAbout}(#1, "about", 2usize)
+      let #9 only: Result[PutCondition, DecodeError] = try_field[PutCondition] by {impl Decode for PutCondition}(#1, "only", 3usize)
+      let #10 size: Result[Option[u64], DecodeError] = try_field[Option[u64]] by {impl Decode for Option[T][u64] by {impl Decode for u64}}(#1, "size", 4usize)
+      let #11 mistakes: Option[DecodeError] = no_mistakes()
+      let #12 mistakes: Option[DecodeError] = mistakes_with[ObjectKey](#11, #7)
+      let #13 mistakes: Option[DecodeError] = mistakes_with[CheckedAbout](#12, #8)
+      let #14 mistakes: Option[DecodeError] = mistakes_with[PutCondition](#13, #9)
+      let #15 mistakes: Option[DecodeError] = mistakes_with[Option[u64]](#14, #10)
+      LinkPurpose.ToWrite { key: without[ObjectKey](#15, #7), about: without[CheckedAbout](no_mistakes(), #8), only: without[PutCondition](no_mistakes(), #9), size: without[Option[u64]](no_mistakes(), #10) }
     }
-    "ToWritePart" => match try_field[CheckedUpload] by {impl Decode for CheckedUpload}(#1, "upload", 1usize) {
-      #8 upload: Result[CheckedUpload, DecodeError] => match try_field[usize] by {impl Decode for usize}(#1, "number", 2usize) {
-        #9 number: Result[usize, DecodeError] => match try_field[Option[u64]] by {impl Decode for Option[T][u64] by {impl Decode for u64}}(#1, "size", 3usize) {
-          #10 size: Result[Option[u64], DecodeError] => LinkPurpose.ToWritePart { upload: without[CheckedUpload](mistakes_with[Option[u64]](mistakes_with[usize](mistakes_with[CheckedUpload](no_mistakes(), #8), #9), #10), #8), number: without[usize](no_mistakes(), #9), size: without[Option[u64]](no_mistakes(), #10) }
-        }
-      }
+    "ToWritePart" => {
+      let #16 upload: Result[CheckedUpload, DecodeError] = try_field[CheckedUpload] by {impl Decode for CheckedUpload}(#1, "upload", 1usize)
+      let #17 number: Result[usize, DecodeError] = try_field[usize] by {impl Decode for usize}(#1, "number", 2usize)
+      let #18 size: Result[Option[u64], DecodeError] = try_field[Option[u64]] by {impl Decode for Option[T][u64] by {impl Decode for u64}}(#1, "size", 3usize)
+      let #19 mistakes: Option[DecodeError] = no_mistakes()
+      let #20 mistakes: Option[DecodeError] = mistakes_with[CheckedUpload](#19, #16)
+      let #21 mistakes: Option[DecodeError] = mistakes_with[usize](#20, #17)
+      let #22 mistakes: Option[DecodeError] = mistakes_with[Option[u64]](#21, #18)
+      LinkPurpose.ToWritePart { upload: without[CheckedUpload](#22, #16), number: without[usize](no_mistakes(), #17), size: without[Option[u64]](no_mistakes(), #18) }
     }
-    #11 other: String => unknown_variant[LinkPurpose] by {impl Shaped for LinkPurpose}(#0, #11)
+    #23 other: String => unknown_variant[LinkPurpose] by {impl Shaped for LinkPurpose}(#0, #23)
   }
 }
 fn impl Eq for StorageError.eq(#0 self: StorageError, #1 other: StorageError) match #0 {
@@ -2333,10 +2348,13 @@ fn new(#0 address: String, #1 key: Key) FolderLinks { address: #0, secret: to_by
 fn impl Debug for FolderLinks.debug(#0 self: FolderLinks) join("FolderLinks { address: ", impl Debug for String.debug(without_password(#0.address)), " }")
 fn impl Encode for Promise.encode(#0 self: Promise) Value.Object { _0: Array[(String, Value)].of(("purpose", impl Encode for LinkPurpose.encode(#0.purpose)), ("until", impl Encode for Time.encode(#0.until))) }
 fn impl Shaped for Promise.shape() Shape.Fields { _0: fn() Array[(String, Shape)].of(("purpose", shape_of[LinkPurpose] by {impl Shaped for LinkPurpose}(fn(#0 value: LinkPurpose) ())), ("until", shape_of[Time] by {impl Shaped for Time}(fn(#1 value: Time) ()))) }
-fn impl Decode for Promise.decode(#0 value: Value) does Fail[DecodeError] match try_field[LinkPurpose] by {impl Decode for LinkPurpose}(#0, "purpose", 0usize) {
-  #1 purpose: Result[LinkPurpose, DecodeError] => match try_field[Time] by {impl Decode for Time}(#0, "until", 1usize) {
-    #2 until: Result[Time, DecodeError] => Promise { purpose: without[LinkPurpose](mistakes_with[Time](mistakes_with[LinkPurpose](no_mistakes(), #1), #2), #1), until: without[Time](no_mistakes(), #2) }
-  }
+fn impl Decode for Promise.decode(#0 value: Value) does Fail[DecodeError] {
+  let #1 purpose: Result[LinkPurpose, DecodeError] = try_field[LinkPurpose] by {impl Decode for LinkPurpose}(#0, "purpose", 0usize)
+  let #2 until: Result[Time, DecodeError] = try_field[Time] by {impl Decode for Time}(#0, "until", 1usize)
+  let #3 mistakes: Option[DecodeError] = no_mistakes()
+  let #4 mistakes: Option[DecodeError] = mistakes_with[LinkPurpose](#3, #1)
+  let #5 mistakes: Option[DecodeError] = mistakes_with[Time](#4, #2)
+  Promise { purpose: without[LinkPurpose](#5, #1), until: without[Time](no_mistakes(), #2) }
 }
 fn make(#0 links: FolderLinks, #1 purpose: LinkPurpose, #2 lives: Duration) does Clock {
   let #3 promise: Promise = Promise { purpose: #1, until: plus(perform Clock.now(), #2) }
@@ -2480,16 +2498,19 @@ fn purpose_of(#0 links: FolderLinks, #1 request: Request) does Clock match and_t
 }
 fn impl Encode for Note.encode(#0 self: Note) Value.Object { _0: Array[(String, Value)].of(("about", impl Encode for About.encode(#0.about)), ("sha256", impl Encode for String.encode(#0.sha256)), ("upload", impl Encode for Option[T].encode[String] by {impl Encode for String}(#0.upload)), ("size", impl Encode for u64.encode(#0.size)), ("changed", impl Encode for Time.encode(#0.changed))) }
 fn impl Shaped for Note.shape() Shape.Fields { _0: fn() Array[(String, Shape)].of(("about", shape_of[CheckedAbout] by {impl Shaped for CheckedAbout}(fn(#0 value: CheckedAbout) ())), ("sha256", shape_of[String] by {impl Shaped for String}(fn(#1 value: String) ())), ("upload", shape_of[Option[String]] by {impl Shaped for Option[T][String] by {impl Shaped for String}}(fn(#2 value: Option[String]) ())), ("size", shape_of[u64] by {impl Shaped for u64}(fn(#3 value: u64) ())), ("changed", shape_of[Time] by {impl Shaped for Time}(fn(#4 value: Time) ()))) }
-fn impl Decode for Note.decode(#0 value: Value) does Fail[DecodeError] match try_field[CheckedAbout] by {impl Decode for CheckedAbout}(#0, "about", 0usize) {
-  #1 about: Result[CheckedAbout, DecodeError] => match try_field[String] by {impl Decode for String}(#0, "sha256", 1usize) {
-    #2 sha256: Result[String, DecodeError] => match try_field[Option[String]] by {impl Decode for Option[T][String] by {impl Decode for String}}(#0, "upload", 2usize) {
-      #3 upload: Result[Option[String], DecodeError] => match try_field[u64] by {impl Decode for u64}(#0, "size", 3usize) {
-        #4 size: Result[u64, DecodeError] => match try_field[Time] by {impl Decode for Time}(#0, "changed", 4usize) {
-          #5 changed: Result[Time, DecodeError] => Note { about: without[CheckedAbout](mistakes_with[Time](mistakes_with[u64](mistakes_with[Option[String]](mistakes_with[String](mistakes_with[CheckedAbout](no_mistakes(), #1), #2), #3), #4), #5), #1), sha256: without[String](no_mistakes(), #2), upload: without[Option[String]](no_mistakes(), #3), size: without[u64](no_mistakes(), #4), changed: without[Time](no_mistakes(), #5) }
-        }
-      }
-    }
-  }
+fn impl Decode for Note.decode(#0 value: Value) does Fail[DecodeError] {
+  let #1 about: Result[CheckedAbout, DecodeError] = try_field[CheckedAbout] by {impl Decode for CheckedAbout}(#0, "about", 0usize)
+  let #2 sha256: Result[String, DecodeError] = try_field[String] by {impl Decode for String}(#0, "sha256", 1usize)
+  let #3 upload: Result[Option[String], DecodeError] = try_field[Option[String]] by {impl Decode for Option[T][String] by {impl Decode for String}}(#0, "upload", 2usize)
+  let #4 size: Result[u64, DecodeError] = try_field[u64] by {impl Decode for u64}(#0, "size", 3usize)
+  let #5 changed: Result[Time, DecodeError] = try_field[Time] by {impl Decode for Time}(#0, "changed", 4usize)
+  let #6 mistakes: Option[DecodeError] = no_mistakes()
+  let #7 mistakes: Option[DecodeError] = mistakes_with[CheckedAbout](#6, #1)
+  let #8 mistakes: Option[DecodeError] = mistakes_with[String](#7, #2)
+  let #9 mistakes: Option[DecodeError] = mistakes_with[Option[String]](#8, #3)
+  let #10 mistakes: Option[DecodeError] = mistakes_with[u64](#9, #4)
+  let #11 mistakes: Option[DecodeError] = mistakes_with[Time](#10, #5)
+  Note { about: without[CheckedAbout](#11, #1), sha256: without[String](no_mistakes(), #2), upload: without[Option[String]](no_mistakes(), #3), size: without[u64](no_mistakes(), #4), changed: without[Time](no_mistakes(), #5) }
 }
 fn look(#0 folder: String, #1 key: ObjectKey) does (Files, Fail[FileError], Fail[StorageError]) {
   let #2 path: String = find(#0, #1)
@@ -2894,12 +2915,15 @@ fn remove(#0 folder: StorageFolder, #1 key: ObjectKey) does (Files, Fail[FileErr
 })
 fn impl Encode for Begun.encode(#0 self: Begun) Value.Object { _0: Array[(String, Value)].of(("key", impl Encode for String.encode(#0.key)), ("about", impl Encode for About.encode(#0.about)), ("has_sums", impl Encode for Bool.encode(#0.has_sums))) }
 fn impl Shaped for Begun.shape() Shape.Fields { _0: fn() Array[(String, Shape)].of(("key", shape_of[ObjectKey] by {impl Shaped for ObjectKey}(fn(#0 value: ObjectKey) ())), ("about", shape_of[CheckedAbout] by {impl Shaped for CheckedAbout}(fn(#1 value: CheckedAbout) ())), ("has_sums", shape_of[Bool] by {impl Shaped for Bool}(fn(#2 value: Bool) ()))) }
-fn impl Decode for Begun.decode(#0 value: Value) does Fail[DecodeError] match try_field[ObjectKey] by {impl Decode for ObjectKey}(#0, "key", 0usize) {
-  #1 key: Result[ObjectKey, DecodeError] => match try_field[CheckedAbout] by {impl Decode for CheckedAbout}(#0, "about", 1usize) {
-    #2 about: Result[CheckedAbout, DecodeError] => match try_field[Bool] by {impl Decode for Bool}(#0, "has_sums", 2usize) {
-      #3 has_sums: Result[Bool, DecodeError] => Begun { key: without[ObjectKey](mistakes_with[Bool](mistakes_with[CheckedAbout](mistakes_with[ObjectKey](no_mistakes(), #1), #2), #3), #1), about: without[CheckedAbout](no_mistakes(), #2), has_sums: without[Bool](no_mistakes(), #3) }
-    }
-  }
+fn impl Decode for Begun.decode(#0 value: Value) does Fail[DecodeError] {
+  let #1 key: Result[ObjectKey, DecodeError] = try_field[ObjectKey] by {impl Decode for ObjectKey}(#0, "key", 0usize)
+  let #2 about: Result[CheckedAbout, DecodeError] = try_field[CheckedAbout] by {impl Decode for CheckedAbout}(#0, "about", 1usize)
+  let #3 has_sums: Result[Bool, DecodeError] = try_field[Bool] by {impl Decode for Bool}(#0, "has_sums", 2usize)
+  let #4 mistakes: Option[DecodeError] = no_mistakes()
+  let #5 mistakes: Option[DecodeError] = mistakes_with[ObjectKey](#4, #1)
+  let #6 mistakes: Option[DecodeError] = mistakes_with[CheckedAbout](#5, #2)
+  let #7 mistakes: Option[DecodeError] = mistakes_with[Bool](#6, #3)
+  Begun { key: without[ObjectKey](#7, #1), about: without[CheckedAbout](no_mistakes(), #2), has_sums: without[Bool](no_mistakes(), #3) }
 }
 fn begin(#0 folder: StorageFolder, #1 key: ObjectKey, #2 about: CheckedAbout, #3 has_sums: Bool) does (Clock, Files, Fail[FileError], Async, Fail[StorageError]) {
   let #4 id: String = next_name(#0)
@@ -3156,10 +3180,13 @@ fn impl Debug for PartUpload.debug(#0 self: PartUpload) join("PartUpload { key: 
 fn impl Debug for PartUpload.debug_parts(#0 self: PartUpload) DebugParts.Object { _0: Array[(String, DebugParts)].of(("key", impl Debug for String.debug_parts(#0.key)), ("id", impl Debug for String.debug_parts(#0.id))) }
 fn impl Encode for PartUpload.encode(#0 self: PartUpload) Value.Object { _0: Array[(String, Value)].of(("key", impl Encode for String.encode(#0.key)), ("id", impl Encode for String.encode(#0.id))) }
 fn impl Shaped for PartUpload.shape() Shape.Fields { _0: fn() Array[(String, Shape)].of(("key", shape_of[String] by {impl Shaped for String}(fn(#0 value: String) ())), ("id", shape_of[String] by {impl Shaped for String}(fn(#1 value: String) ()))) }
-fn impl Decode for PartUpload.decode(#0 value: Value) does Fail[DecodeError] match try_field[String] by {impl Decode for String}(#0, "key", 0usize) {
-  #1 key: Result[String, DecodeError] => match try_field[String] by {impl Decode for String}(#0, "id", 1usize) {
-    #2 id: Result[String, DecodeError] => PartUpload { key: without[String](mistakes_with[String](mistakes_with[String](no_mistakes(), #1), #2), #1), id: without[String](no_mistakes(), #2) }
-  }
+fn impl Decode for PartUpload.decode(#0 value: Value) does Fail[DecodeError] {
+  let #1 key: Result[String, DecodeError] = try_field[String] by {impl Decode for String}(#0, "key", 0usize)
+  let #2 id: Result[String, DecodeError] = try_field[String] by {impl Decode for String}(#0, "id", 1usize)
+  let #3 mistakes: Option[DecodeError] = no_mistakes()
+  let #4 mistakes: Option[DecodeError] = mistakes_with[String](#3, #1)
+  let #5 mistakes: Option[DecodeError] = mistakes_with[String](#4, #2)
+  PartUpload { key: without[String](#5, #1), id: without[String](no_mistakes(), #2) }
 }
 fn impl Eq for UploadedPart.eq(#0 self: UploadedPart, #1 other: UploadedPart) match match usize.equal(#0.number, #1.number) {
   true => String.equal(#0.version, #1.version)
@@ -3175,14 +3202,17 @@ fn impl Debug for UploadedPart.debug(#0 self: UploadedPart) join("UploadedPart {
 fn impl Debug for UploadedPart.debug_parts(#0 self: UploadedPart) DebugParts.Object { _0: Array[(String, DebugParts)].of(("number", impl Debug for usize.debug_parts(#0.number)), ("version", impl Debug for String.debug_parts(#0.version)), ("size", impl Debug for u64.debug_parts(#0.size)), ("crc32", impl Debug for Option[T].debug_parts[u32] by {impl Debug for u32}(#0.crc32))) }
 fn impl Encode for UploadedPart.encode(#0 self: UploadedPart) Value.Object { _0: Array[(String, Value)].of(("number", impl Encode for usize.encode(#0.number)), ("version", impl Encode for String.encode(#0.version)), ("size", impl Encode for u64.encode(#0.size)), ("crc32", impl Encode for Option[T].encode[u32] by {impl Encode for u32}(#0.crc32))) }
 fn impl Shaped for UploadedPart.shape() Shape.Fields { _0: fn() Array[(String, Shape)].of(("number", shape_of[usize] by {impl Shaped for usize}(fn(#0 value: usize) ())), ("version", shape_of[String] by {impl Shaped for String}(fn(#1 value: String) ())), ("size", shape_of[u64] by {impl Shaped for u64}(fn(#2 value: u64) ())), ("crc32", shape_of[Option[u32]] by {impl Shaped for Option[T][u32] by {impl Shaped for u32}}(fn(#3 value: Option[u32]) ()))) }
-fn impl Decode for UploadedPart.decode(#0 value: Value) does Fail[DecodeError] match try_field[usize] by {impl Decode for usize}(#0, "number", 0usize) {
-  #1 number: Result[usize, DecodeError] => match try_field[String] by {impl Decode for String}(#0, "version", 1usize) {
-    #2 version: Result[String, DecodeError] => match try_field[u64] by {impl Decode for u64}(#0, "size", 2usize) {
-      #3 size: Result[u64, DecodeError] => match try_field[Option[u32]] by {impl Decode for Option[T][u32] by {impl Decode for u32}}(#0, "crc32", 3usize) {
-        #4 crc32: Result[Option[u32], DecodeError] => UploadedPart { number: without[usize](mistakes_with[Option[u32]](mistakes_with[u64](mistakes_with[String](mistakes_with[usize](no_mistakes(), #1), #2), #3), #4), #1), version: without[String](no_mistakes(), #2), size: without[u64](no_mistakes(), #3), crc32: without[Option[u32]](no_mistakes(), #4) }
-      }
-    }
-  }
+fn impl Decode for UploadedPart.decode(#0 value: Value) does Fail[DecodeError] {
+  let #1 number: Result[usize, DecodeError] = try_field[usize] by {impl Decode for usize}(#0, "number", 0usize)
+  let #2 version: Result[String, DecodeError] = try_field[String] by {impl Decode for String}(#0, "version", 1usize)
+  let #3 size: Result[u64, DecodeError] = try_field[u64] by {impl Decode for u64}(#0, "size", 2usize)
+  let #4 crc32: Result[Option[u32], DecodeError] = try_field[Option[u32]] by {impl Decode for Option[T][u32] by {impl Decode for u32}}(#0, "crc32", 3usize)
+  let #5 mistakes: Option[DecodeError] = no_mistakes()
+  let #6 mistakes: Option[DecodeError] = mistakes_with[usize](#5, #1)
+  let #7 mistakes: Option[DecodeError] = mistakes_with[String](#6, #2)
+  let #8 mistakes: Option[DecodeError] = mistakes_with[u64](#7, #3)
+  let #9 mistakes: Option[DecodeError] = mistakes_with[Option[u32]](#8, #4)
+  UploadedPart { number: without[usize](#9, #1), version: without[String](no_mistakes(), #2), size: without[u64](no_mistakes(), #3), crc32: without[Option[u32]](no_mistakes(), #4) }
 }
 fn impl Eq for UploadLink.eq(#0 self: UploadLink, #1 other: UploadLink) match impl Eq for Method.eq(#0.method, #1.method) {
   true => match String.equal(#0.url, #1.url) {
@@ -30874,56 +30904,95 @@ fn found(#0 folder: String, #1 steps: Array[String]) does Files {
   Option[(String, FileInfo)].None { }
 }
 fn impl Display for Unsent.display(#0 self: Unsent) join("`", #0.path, "`: ", #0.reason)
-fn answer(#0 request: Request, #1 path: String, #2 info: FileInfo) does (Fail[Refusal], Files, HttpStream, Fail[Unsent]) {
-  let #3 tag: String = join("\"", u64.text(#2.size), "-", i64.text(to_unix_micros(#2.changed)), "\"")
-  let #4 about: Response = with_header(with_header(with_header(with_header(empty(304u16), "etag", #3), "last-modified", to_http_date(#2.changed)), "cache-control", "no-cache"), "accept-ranges", "bytes")
-  match is_known(#0, #3, Option[Time].Some { _0: #2.changed }) {
+fn first_real_second() 978307200i64
+fn most_read() 4194304u64
+fn version(#0 path: String, #1 info: FileInfo) does (Files, Fail[Unsent]) {
+  match i64.greater_or_equal(to_unix_seconds(#1.changed), first_real_second) {
+    true => {
+      let #2 tag: String = join("\"", u64.text(#1.size), "-", i64.text(to_unix_micros(#1.changed)), "\"")
+      return Version { tag: Option[String].Some { _0: #2 }, changed: Option[Time].Some { _0: #1.changed } }
+    }
+    false => ()
+  }
+  match u64.greater(#1.size, most_read) {
+    true => return Version { tag: Option[String].None { }, changed: Option[Time].None { } }
+    false => ()
+  }
+  let #7 bytes: Array[u8] = match try #3 handler: Fail[FileError] read_bytes(#0) with #3 {
+    Ok{_0: #4 value: Array[u8]} => #4
+    Err{_0: #5 error: FileError} => perform Fail[Unsent].raise(fn(#6 error: FileError) Unsent { path: #0, reason: join(impl Display for FileError.display(#6)) }(#5))
+  }
+  let #8 short: Array[u8] = take[u8](digest(Hash.Sha256 { }, #7), 16usize)
+  Version { tag: Option[String].Some { _0: join("\"", replace(encode(#8), "=", ""), "\"") }, changed: Option[Time].None { } }
+}
+fn answer(#0 request: Request, #1 path: String, #2 info: FileInfo) does (Files, Fail[Unsent], Fail[Refusal], HttpStream) {
+  let #3 version: Version = version(#1, #2)
+  let mut #4 about: Response = with_header(with_header(empty(304u16), "cache-control", "no-cache"), "accept-ranges", "bytes")
+  match #3.tag {
+    Some{_0: #5 tag: String} => {
+      #4 = with_header(#4, "etag", #5)
+      ()
+    }
+    _ => ()
+  }
+  match #3.changed {
+    Some{_0: #6 changed: Time} => {
+      #4 = with_header(#4, "last-modified", to_http_date(#6))
+      ()
+    }
+    _ => ()
+  }
+  let #7 tag: String = unwrap_or[String](#3.tag, "")
+  match match is_some[String](#3.tag) {
+    true => is_known(#0, #7, #3.changed)
+    false => false
+  } {
     true => return #4
     false => ()
   }
-  let (#8 status: u16, #9 first: u64, #10 count: u64) = match wanted(#0, #3, #2.size) {
+  let (#11 status: u16, #12 first: u64, #13 count: u64) = match wanted(#0, #7, #2.size) {
     All{} => (200u16, 0u64, #2.size)
-    From{_0: #5 first: u64, _1: #6 last: u64} => (206u16, #5, u64.add(u64.subtract(#6, #5), 1u64))
+    From{_0: #8 first: u64, _1: #9 last: u64} => (206u16, #8, u64.add(u64.subtract(#9, #8), 1u64))
     Outside{} => {
-      let #7 refusal: Refusal = refusal(416u16, "the file does not have these bytes")
-      return perform Fail[Refusal].raise(with_header(#7, "content-range", join("bytes */", u64.text(#2.size))))
+      let #10 refusal: Refusal = refusal(416u16, "the file does not have these bytes")
+      return perform Fail[Refusal].raise(with_header(#10, "content-range", join("bytes */", u64.text(#2.size))))
     }
   }
-  let #11 about: Response = with_header(#4, "content-length", join(u64.text(#10)))
-  let #12 about: Response = match u16.equal(#8, 206u16) {
-    true => with_header(#11, "content-range", join("bytes ", u64.text(#9), "-", u64.text(u64.subtract(u64.add(#9, #10), 1u64)), "/", u64.text(#2.size)))
-    false => #11
+  let #14 about: Response = with_header(#4, "content-length", join(u64.text(#13)))
+  let #15 about: Response = match u16.equal(#11, 206u16) {
+    true => with_header(#14, "content-range", join("bytes ", u64.text(#12), "-", u64.text(u64.subtract(u64.add(#12, #13), 1u64)), "/", u64.text(#2.size)))
+    false => #14
   }
-  let #13 kind: String = media_type(#1)
+  let #16 kind: String = media_type(#1)
   match impl Eq for Method.eq(#0.method, Method.Head { }) {
-    true => return with_header(Response { status: #8, headers: #12.headers, body: #12.body, url: #12.url, cause: #12.cause }, "content-type", #13)
+    true => return with_header(Response { status: #11, headers: #15.headers, body: #15.body, url: #15.url, cause: #15.cause }, "content-type", #16)
     false => ()
   }
-  let #15 unsent: fn(String) -> Unsent = fn(#14 reason: String) Unsent { path: #1, reason: #14 }
-  let #20 file: File = match try #16 handler: Fail[FileError] open(#1, FileMode.Read { }) with #16 {
-    Ok{_0: #17 value: File} => #17
-    Err{_0: #18 error: FileError} => perform Fail[Unsent].raise(fn(#19 error: FileError) #15(join(impl Display for FileError.display(#19)))(#18))
+  let #18 unsent: fn(String) -> Unsent = fn(#17 reason: String) Unsent { path: #1, reason: #17 }
+  let #23 file: File = match try #19 handler: Fail[FileError] open(#1, FileMode.Read { }) with #19 {
+    Ok{_0: #20 value: File} => #20
+    Err{_0: #21 error: FileError} => perform Fail[Unsent].raise(fn(#22 error: FileError) #18(join(impl Display for FileError.display(#22)))(#21))
   }
-  defer close(#20)
-  match try #21 handler: Fail[FileError] seek(#20, #9) with #21 {
-    Ok{_0: #22 value: Unit} => #22
-    Err{_0: #23 error: FileError} => perform Fail[Unsent].raise(fn(#24 error: FileError) #15(join(impl Display for FileError.display(#24)))(#23))
+  defer close(#23)
+  match try #24 handler: Fail[FileError] seek(#23, #12) with #24 {
+    Ok{_0: #25 value: Unit} => #25
+    Err{_0: #26 error: FileError} => perform Fail[Unsent].raise(fn(#27 error: FileError) #18(join(impl Display for FileError.display(#27)))(#26))
   }
-  stream_answer[(Files, Fail[Unsent])](#13, #8, #12.headers, fn(#25 out: Writer[HttpStream]) does (Files, HttpStream, Fail[Unsent]) {
-    let mut #26 left: u64 = #10
-    loop0 match u64.greater(#26, 0u64) {
+  stream_answer[(Files, Fail[Unsent])](#16, #11, #15.headers, fn(#28 out: Writer[HttpStream]) does (Files, Fail[Unsent], HttpStream) {
+    let mut #29 left: u64 = #13
+    loop0 match u64.greater(#29, 0u64) {
       true => {
-        let #27 most: usize = unwrap_or[usize](impl Numeric for u64.try_to_usize(impl Ord for u64.min(#26, 65536u64)), 65536usize)
-        let #32 part: Array[u8] = match try #28 handler: Fail[FileError] read(#20, #27) with #28 {
-          Ok{_0: #29 value: Array[u8]} => #29
-          Err{_0: #30 error: FileError} => perform Fail[Unsent].raise(fn(#31 error: FileError) #15(join(impl Display for FileError.display(#31)))(#30))
+        let #30 most: usize = unwrap_or[usize](impl Numeric for u64.try_to_usize(impl Ord for u64.min(#29, 65536u64)), 65536usize)
+        let #35 part: Array[u8] = match try #31 handler: Fail[FileError] read(#23, #30) with #31 {
+          Ok{_0: #32 value: Array[u8]} => #32
+          Err{_0: #33 error: FileError} => perform Fail[Unsent].raise(fn(#34 error: FileError) #18(join(impl Display for FileError.display(#34)))(#33))
         }
-        match is_empty[u8](#32) {
-          true => perform Fail[Unsent].raise(#15("the file got shorter while it was sent"))
+        match is_empty[u8](#35) {
+          true => perform Fail[Unsent].raise(#18("the file got shorter while it was sent"))
           false => ()
         }
-        write[HttpStream](#25, #32)
-        #26 = u64.subtract(#26, convert_usize_to_u64(len[u8](#32)))
+        write[HttpStream](#28, #35)
+        #29 = u64.subtract(#29, convert_usize_to_u64(len[u8](#35)))
         ()
       }
       false => break loop0
@@ -34066,10 +34135,13 @@ fn impl Debug for Versioned[T].debug[T: Debug](#0 self: Versioned[T]) join("Vers
 fn impl Debug for Versioned[T].debug_parts[T: Debug](#0 self: Versioned[T]) DebugParts.Object { _0: Array[(String, DebugParts)].of(("version", impl Debug for u64.debug_parts(#0.version)), ("value", debug_parts[T] by {#0}(#0.value))) }
 fn impl Encode for Versioned[T].encode[T: Encode](#0 self: Versioned[T]) Value.Object { _0: Array[(String, Value)].of(("version", impl Encode for u64.encode(#0.version)), ("value", encode[T] by {#0}(#0.value))) }
 fn impl Shaped for Versioned[T].shape[T: Shaped]() Shape.Fields { _0: fn() Array[(String, Shape)].of(("version", shape_of[u64] by {impl Shaped for u64}(fn(#0 value: u64) ())), ("value", shape_of[T] by {#0}(fn(#1 value: T) ()))) }
-fn impl Decode for Versioned[T].decode[T: Decode](#0 value: Value) does Fail[DecodeError] match try_field[u64] by {impl Decode for u64}(#0, "version", 0usize) {
-  #1 version: Result[u64, DecodeError] => match try_field[T] by {#0}(#0, "value", 1usize) {
-    #2 value: Result[T, DecodeError] => Versioned[T] { version: without[u64](mistakes_with[T](mistakes_with[u64](no_mistakes(), #1), #2), #1), value: without[T](no_mistakes(), #2) }
-  }
+fn impl Decode for Versioned[T].decode[T: Decode](#0 value: Value) does Fail[DecodeError] {
+  let #1 version: Result[u64, DecodeError] = try_field[u64] by {impl Decode for u64}(#0, "version", 0usize)
+  let #2 value: Result[T, DecodeError] = try_field[T] by {#0}(#0, "value", 1usize)
+  let #3 mistakes: Option[DecodeError] = no_mistakes()
+  let #4 mistakes: Option[DecodeError] = mistakes_with[u64](#3, #1)
+  let #5 mistakes: Option[DecodeError] = mistakes_with[T](#4, #2)
+  Versioned[T] { version: without[u64](#5, #1), value: without[T](no_mistakes(), #2) }
 }
 fn longest_url() 8000usize
 fn request[C: Encode + Call](#0 api: Api, #1 address: String, #2 call: C) {
@@ -47813,30 +47885,33 @@ fn read_with(#0 address: String, #1 token: Secret[String]) does (Fail[OAuthError
   let #2 request: Request = with_header(new(Method.Get { }, #0), "authorization", join("Bearer ", reveal[String](#1)))
   json_of(#2, asked(#2))
 }
-fn impl Decode for Told.decode(#0 value: Value) does Fail[DecodeError] match try_field[String] by {impl Decode for String}(#0, "issuer", 0usize) {
-  #1 issuer: Result[String, DecodeError] => match try_field[Option[String]] by {impl Decode for Option[T][String] by {impl Decode for String}}(#0, "authorization_endpoint", 1usize) {
-    #2 authorization_endpoint: Result[Option[String], DecodeError] => match try_field[Option[String]] by {impl Decode for Option[T][String] by {impl Decode for String}}(#0, "token_endpoint", 2usize) {
-      #3 token_endpoint: Result[Option[String], DecodeError] => match try_field[Option[String]] by {impl Decode for Option[T][String] by {impl Decode for String}}(#0, "jwks_uri", 3usize) {
-        #4 jwks_uri: Result[Option[String], DecodeError] => match try_field[Option[String]] by {impl Decode for Option[T][String] by {impl Decode for String}}(#0, "userinfo_endpoint", 4usize) {
-          #5 userinfo_endpoint: Result[Option[String], DecodeError] => match try_field[Option[String]] by {impl Decode for Option[T][String] by {impl Decode for String}}(#0, "end_session_endpoint", 5usize) {
-            #6 end_session_endpoint: Result[Option[String], DecodeError] => match try_field[Option[String]] by {impl Decode for Option[T][String] by {impl Decode for String}}(#0, "revocation_endpoint", 6usize) {
-              #7 revocation_endpoint: Result[Option[String], DecodeError] => match try_field[Option[String]] by {impl Decode for Option[T][String] by {impl Decode for String}}(#0, "introspection_endpoint", 7usize) {
-                #8 introspection_endpoint: Result[Option[String], DecodeError] => match try_field[Option[String]] by {impl Decode for Option[T][String] by {impl Decode for String}}(#0, "device_authorization_endpoint", 8usize) {
-                  #9 device_authorization_endpoint: Result[Option[String], DecodeError] => match try_field[Option[String]] by {impl Decode for Option[T][String] by {impl Decode for String}}(#0, "pushed_authorization_request_endpoint", 9usize) {
-                    #10 pushed_authorization_request_endpoint: Result[Option[String], DecodeError] => match try_field[Option[Bool]] by {impl Decode for Option[T][Bool] by {impl Decode for Bool}}(#0, "require_pushed_authorization_requests", 10usize) {
-                      #11 require_pushed_authorization_requests: Result[Option[Bool], DecodeError] => match try_field[Option[Bool]] by {impl Decode for Option[T][Bool] by {impl Decode for Bool}}(#0, "authorization_response_iss_parameter_supported", 11usize) {
-                        #12 authorization_response_iss_parameter_supported: Result[Option[Bool], DecodeError] => Told { issuer: without[String](mistakes_with[Option[Bool]](mistakes_with[Option[Bool]](mistakes_with[Option[String]](mistakes_with[Option[String]](mistakes_with[Option[String]](mistakes_with[Option[String]](mistakes_with[Option[String]](mistakes_with[Option[String]](mistakes_with[Option[String]](mistakes_with[Option[String]](mistakes_with[Option[String]](mistakes_with[String](no_mistakes(), #1), #2), #3), #4), #5), #6), #7), #8), #9), #10), #11), #12), #1), authorization_endpoint: without[Option[String]](no_mistakes(), #2), token_endpoint: without[Option[String]](no_mistakes(), #3), jwks_uri: without[Option[String]](no_mistakes(), #4), userinfo_endpoint: without[Option[String]](no_mistakes(), #5), end_session_endpoint: without[Option[String]](no_mistakes(), #6), revocation_endpoint: without[Option[String]](no_mistakes(), #7), introspection_endpoint: without[Option[String]](no_mistakes(), #8), device_authorization_endpoint: without[Option[String]](no_mistakes(), #9), pushed_authorization_request_endpoint: without[Option[String]](no_mistakes(), #10), require_pushed_authorization_requests: without[Option[Bool]](no_mistakes(), #11), authorization_response_iss_parameter_supported: without[Option[Bool]](no_mistakes(), #12) }
-                      }
-                    }
-                  }
-                }
-              }
-            }
-          }
-        }
-      }
-    }
-  }
+fn impl Decode for Told.decode(#0 value: Value) does Fail[DecodeError] {
+  let #1 issuer: Result[String, DecodeError] = try_field[String] by {impl Decode for String}(#0, "issuer", 0usize)
+  let #2 authorization_endpoint: Result[Option[String], DecodeError] = try_field[Option[String]] by {impl Decode for Option[T][String] by {impl Decode for String}}(#0, "authorization_endpoint", 1usize)
+  let #3 token_endpoint: Result[Option[String], DecodeError] = try_field[Option[String]] by {impl Decode for Option[T][String] by {impl Decode for String}}(#0, "token_endpoint", 2usize)
+  let #4 jwks_uri: Result[Option[String], DecodeError] = try_field[Option[String]] by {impl Decode for Option[T][String] by {impl Decode for String}}(#0, "jwks_uri", 3usize)
+  let #5 userinfo_endpoint: Result[Option[String], DecodeError] = try_field[Option[String]] by {impl Decode for Option[T][String] by {impl Decode for String}}(#0, "userinfo_endpoint", 4usize)
+  let #6 end_session_endpoint: Result[Option[String], DecodeError] = try_field[Option[String]] by {impl Decode for Option[T][String] by {impl Decode for String}}(#0, "end_session_endpoint", 5usize)
+  let #7 revocation_endpoint: Result[Option[String], DecodeError] = try_field[Option[String]] by {impl Decode for Option[T][String] by {impl Decode for String}}(#0, "revocation_endpoint", 6usize)
+  let #8 introspection_endpoint: Result[Option[String], DecodeError] = try_field[Option[String]] by {impl Decode for Option[T][String] by {impl Decode for String}}(#0, "introspection_endpoint", 7usize)
+  let #9 device_authorization_endpoint: Result[Option[String], DecodeError] = try_field[Option[String]] by {impl Decode for Option[T][String] by {impl Decode for String}}(#0, "device_authorization_endpoint", 8usize)
+  let #10 pushed_authorization_request_endpoint: Result[Option[String], DecodeError] = try_field[Option[String]] by {impl Decode for Option[T][String] by {impl Decode for String}}(#0, "pushed_authorization_request_endpoint", 9usize)
+  let #11 require_pushed_authorization_requests: Result[Option[Bool], DecodeError] = try_field[Option[Bool]] by {impl Decode for Option[T][Bool] by {impl Decode for Bool}}(#0, "require_pushed_authorization_requests", 10usize)
+  let #12 authorization_response_iss_parameter_supported: Result[Option[Bool], DecodeError] = try_field[Option[Bool]] by {impl Decode for Option[T][Bool] by {impl Decode for Bool}}(#0, "authorization_response_iss_parameter_supported", 11usize)
+  let #13 mistakes: Option[DecodeError] = no_mistakes()
+  let #14 mistakes: Option[DecodeError] = mistakes_with[String](#13, #1)
+  let #15 mistakes: Option[DecodeError] = mistakes_with[Option[String]](#14, #2)
+  let #16 mistakes: Option[DecodeError] = mistakes_with[Option[String]](#15, #3)
+  let #17 mistakes: Option[DecodeError] = mistakes_with[Option[String]](#16, #4)
+  let #18 mistakes: Option[DecodeError] = mistakes_with[Option[String]](#17, #5)
+  let #19 mistakes: Option[DecodeError] = mistakes_with[Option[String]](#18, #6)
+  let #20 mistakes: Option[DecodeError] = mistakes_with[Option[String]](#19, #7)
+  let #21 mistakes: Option[DecodeError] = mistakes_with[Option[String]](#20, #8)
+  let #22 mistakes: Option[DecodeError] = mistakes_with[Option[String]](#21, #9)
+  let #23 mistakes: Option[DecodeError] = mistakes_with[Option[String]](#22, #10)
+  let #24 mistakes: Option[DecodeError] = mistakes_with[Option[Bool]](#23, #11)
+  let #25 mistakes: Option[DecodeError] = mistakes_with[Option[Bool]](#24, #12)
+  Told { issuer: without[String](#25, #1), authorization_endpoint: without[Option[String]](no_mistakes(), #2), token_endpoint: without[Option[String]](no_mistakes(), #3), jwks_uri: without[Option[String]](no_mistakes(), #4), userinfo_endpoint: without[Option[String]](no_mistakes(), #5), end_session_endpoint: without[Option[String]](no_mistakes(), #6), revocation_endpoint: without[Option[String]](no_mistakes(), #7), introspection_endpoint: without[Option[String]](no_mistakes(), #8), device_authorization_endpoint: without[Option[String]](no_mistakes(), #9), pushed_authorization_request_endpoint: without[Option[String]](no_mistakes(), #10), require_pushed_authorization_requests: without[Option[Bool]](no_mistakes(), #11), authorization_response_iss_parameter_supported: without[Option[Bool]](no_mistakes(), #12) }
 }
 fn impl Shaped for Told.shape() Shape.Fields { _0: fn() Array[(String, Shape)].of(("issuer", shape_of[String] by {impl Shaped for String}(fn(#0 value: String) ())), ("authorization_endpoint", shape_of[Option[String]] by {impl Shaped for Option[T][String] by {impl Shaped for String}}(fn(#1 value: Option[String]) ())), ("token_endpoint", shape_of[Option[String]] by {impl Shaped for Option[T][String] by {impl Shaped for String}}(fn(#2 value: Option[String]) ())), ("jwks_uri", shape_of[Option[String]] by {impl Shaped for Option[T][String] by {impl Shaped for String}}(fn(#3 value: Option[String]) ())), ("userinfo_endpoint", shape_of[Option[String]] by {impl Shaped for Option[T][String] by {impl Shaped for String}}(fn(#4 value: Option[String]) ())), ("end_session_endpoint", shape_of[Option[String]] by {impl Shaped for Option[T][String] by {impl Shaped for String}}(fn(#5 value: Option[String]) ())), ("revocation_endpoint", shape_of[Option[String]] by {impl Shaped for Option[T][String] by {impl Shaped for String}}(fn(#6 value: Option[String]) ())), ("introspection_endpoint", shape_of[Option[String]] by {impl Shaped for Option[T][String] by {impl Shaped for String}}(fn(#7 value: Option[String]) ())), ("device_authorization_endpoint", shape_of[Option[String]] by {impl Shaped for Option[T][String] by {impl Shaped for String}}(fn(#8 value: Option[String]) ())), ("pushed_authorization_request_endpoint", shape_of[Option[String]] by {impl Shaped for Option[T][String] by {impl Shaped for String}}(fn(#9 value: Option[String]) ())), ("require_pushed_authorization_requests", shape_of[Option[Bool]] by {impl Shaped for Option[T][Bool] by {impl Shaped for Bool}}(fn(#10 value: Option[Bool]) ())), ("authorization_response_iss_parameter_supported", shape_of[Option[Bool]] by {impl Shaped for Option[T][Bool] by {impl Shaped for Bool}}(fn(#11 value: Option[Bool]) ()))) }
 fn told_by(#0 provider: Provider) does (Http, Async, Fail[OAuthError]) {
@@ -48586,14 +48661,17 @@ fn impl Eq for Attempt.eq(#0 self: Attempt, #1 other: Attempt) match match Strin
 }
 fn impl Encode for Attempt.encode(#0 self: Attempt) Value.Object { _0: Array[(String, Value)].of(("state", impl Encode for String.encode(#0.state)), ("secret", impl Encode for String.encode(#0.secret)), ("to", impl Encode for String.encode(#0.to)), ("begun", impl Encode for Time.encode(#0.begun))) }
 fn impl Shaped for Attempt.shape() Shape.Fields { _0: fn() Array[(String, Shape)].of(("state", shape_of[String] by {impl Shaped for String}(fn(#0 value: String) ())), ("secret", shape_of[String] by {impl Shaped for String}(fn(#1 value: String) ())), ("to", shape_of[String] by {impl Shaped for String}(fn(#2 value: String) ())), ("begun", shape_of[Time] by {impl Shaped for Time}(fn(#3 value: Time) ()))) }
-fn impl Decode for Attempt.decode(#0 value: Value) does Fail[DecodeError] match try_field[String] by {impl Decode for String}(#0, "state", 0usize) {
-  #1 state: Result[String, DecodeError] => match try_field[String] by {impl Decode for String}(#0, "secret", 1usize) {
-    #2 secret: Result[String, DecodeError] => match try_field[String] by {impl Decode for String}(#0, "to", 2usize) {
-      #3 to: Result[String, DecodeError] => match try_field[Time] by {impl Decode for Time}(#0, "begun", 3usize) {
-        #4 begun: Result[Time, DecodeError] => Attempt { state: without[String](mistakes_with[Time](mistakes_with[String](mistakes_with[String](mistakes_with[String](no_mistakes(), #1), #2), #3), #4), #1), secret: without[String](no_mistakes(), #2), to: without[String](no_mistakes(), #3), begun: without[Time](no_mistakes(), #4) }
-      }
-    }
-  }
+fn impl Decode for Attempt.decode(#0 value: Value) does Fail[DecodeError] {
+  let #1 state: Result[String, DecodeError] = try_field[String] by {impl Decode for String}(#0, "state", 0usize)
+  let #2 secret: Result[String, DecodeError] = try_field[String] by {impl Decode for String}(#0, "secret", 1usize)
+  let #3 to: Result[String, DecodeError] = try_field[String] by {impl Decode for String}(#0, "to", 2usize)
+  let #4 begun: Result[Time, DecodeError] = try_field[Time] by {impl Decode for Time}(#0, "begun", 3usize)
+  let #5 mistakes: Option[DecodeError] = no_mistakes()
+  let #6 mistakes: Option[DecodeError] = mistakes_with[String](#5, #1)
+  let #7 mistakes: Option[DecodeError] = mistakes_with[String](#6, #2)
+  let #8 mistakes: Option[DecodeError] = mistakes_with[String](#7, #3)
+  let #9 mistakes: Option[DecodeError] = mistakes_with[Time](#8, #4)
+  Attempt { state: without[String](#9, #1), secret: without[String](no_mistakes(), #2), to: without[String](no_mistakes(), #3), begun: without[Time](no_mistakes(), #4) }
 }
 fn most_attempts() 4usize
 fn new_attempt(#0 to: String, #1 begun: Time) does Random {
@@ -48679,20 +48757,23 @@ fn impl Debug for Person.debug(#0 self: Person) join("Person { issuer: ", impl D
 fn impl Debug for Person.debug_parts(#0 self: Person) DebugParts.Object { _0: Array[(String, DebugParts)].of(("issuer", impl Debug for String.debug_parts(#0.issuer)), ("subject", impl Debug for String.debug_parts(#0.subject)), ("name", impl Debug for Option[T].debug_parts[String] by {impl Debug for String}(#0.name)), ("email", impl Debug for Option[T].debug_parts[String] by {impl Debug for String}(#0.email)), ("has_checked_email", impl Debug for Bool.debug_parts(#0.has_checked_email)), ("picture", impl Debug for Option[T].debug_parts[String] by {impl Debug for String}(#0.picture)), ("more", impl Debug for Array[T].debug_parts[(String, Value)] by {impl Debug for (A,B)[String, Value] by {impl Debug for String, impl Debug for Value}}(#0.more))) }
 fn impl Encode for Person.encode(#0 self: Person) Value.Object { _0: Array[(String, Value)].of(("issuer", impl Encode for String.encode(#0.issuer)), ("subject", impl Encode for String.encode(#0.subject)), ("name", impl Encode for Option[T].encode[String] by {impl Encode for String}(#0.name)), ("email", impl Encode for Option[T].encode[String] by {impl Encode for String}(#0.email)), ("has_checked_email", impl Encode for Bool.encode(#0.has_checked_email)), ("picture", impl Encode for Option[T].encode[String] by {impl Encode for String}(#0.picture)), ("more", impl Encode for Array[T].encode[(String, Value)] by {impl Encode for (A,B)[String, Value] by {impl Encode for String, impl Encode for Value}}(#0.more))) }
 fn impl Shaped for Person.shape() Shape.Fields { _0: fn() Array[(String, Shape)].of(("issuer", shape_of[String] by {impl Shaped for String}(fn(#0 value: String) ())), ("subject", shape_of[String] by {impl Shaped for String}(fn(#1 value: String) ())), ("name", shape_of[Option[String]] by {impl Shaped for Option[T][String] by {impl Shaped for String}}(fn(#2 value: Option[String]) ())), ("email", shape_of[Option[String]] by {impl Shaped for Option[T][String] by {impl Shaped for String}}(fn(#3 value: Option[String]) ())), ("has_checked_email", shape_of[Bool] by {impl Shaped for Bool}(fn(#4 value: Bool) ())), ("picture", shape_of[Option[String]] by {impl Shaped for Option[T][String] by {impl Shaped for String}}(fn(#5 value: Option[String]) ())), ("more", shape_of[Array[(String, Value)]] by {impl Shaped for Array[T][(String, Value)] by {impl Shaped for (A,B)[String, Value] by {impl Shaped for String, impl Shaped for Value}}}(fn(#6 value: Array[(String, Value)]) ()))) }
-fn impl Decode for Person.decode(#0 value: Value) does Fail[DecodeError] match try_field[String] by {impl Decode for String}(#0, "issuer", 0usize) {
-  #1 issuer: Result[String, DecodeError] => match try_field[String] by {impl Decode for String}(#0, "subject", 1usize) {
-    #2 subject: Result[String, DecodeError] => match try_field[Option[String]] by {impl Decode for Option[T][String] by {impl Decode for String}}(#0, "name", 2usize) {
-      #3 name: Result[Option[String], DecodeError] => match try_field[Option[String]] by {impl Decode for Option[T][String] by {impl Decode for String}}(#0, "email", 3usize) {
-        #4 email: Result[Option[String], DecodeError] => match try_field[Bool] by {impl Decode for Bool}(#0, "has_checked_email", 4usize) {
-          #5 has_checked_email: Result[Bool, DecodeError] => match try_field[Option[String]] by {impl Decode for Option[T][String] by {impl Decode for String}}(#0, "picture", 5usize) {
-            #6 picture: Result[Option[String], DecodeError] => match try_field[Array[(String, Value)]] by {impl Decode for Array[T][(String, Value)] by {impl Decode for (A,B)[String, Value] by {impl Decode for String, impl Decode for Value}}}(#0, "more", 6usize) {
-              #7 more: Result[Array[(String, Value)], DecodeError] => Person { issuer: without[String](mistakes_with[Array[(String, Value)]](mistakes_with[Option[String]](mistakes_with[Bool](mistakes_with[Option[String]](mistakes_with[Option[String]](mistakes_with[String](mistakes_with[String](no_mistakes(), #1), #2), #3), #4), #5), #6), #7), #1), subject: without[String](no_mistakes(), #2), name: without[Option[String]](no_mistakes(), #3), email: without[Option[String]](no_mistakes(), #4), has_checked_email: without[Bool](no_mistakes(), #5), picture: without[Option[String]](no_mistakes(), #6), more: without[Array[(String, Value)]](no_mistakes(), #7) }
-            }
-          }
-        }
-      }
-    }
-  }
+fn impl Decode for Person.decode(#0 value: Value) does Fail[DecodeError] {
+  let #1 issuer: Result[String, DecodeError] = try_field[String] by {impl Decode for String}(#0, "issuer", 0usize)
+  let #2 subject: Result[String, DecodeError] = try_field[String] by {impl Decode for String}(#0, "subject", 1usize)
+  let #3 name: Result[Option[String], DecodeError] = try_field[Option[String]] by {impl Decode for Option[T][String] by {impl Decode for String}}(#0, "name", 2usize)
+  let #4 email: Result[Option[String], DecodeError] = try_field[Option[String]] by {impl Decode for Option[T][String] by {impl Decode for String}}(#0, "email", 3usize)
+  let #5 has_checked_email: Result[Bool, DecodeError] = try_field[Bool] by {impl Decode for Bool}(#0, "has_checked_email", 4usize)
+  let #6 picture: Result[Option[String], DecodeError] = try_field[Option[String]] by {impl Decode for Option[T][String] by {impl Decode for String}}(#0, "picture", 5usize)
+  let #7 more: Result[Array[(String, Value)], DecodeError] = try_field[Array[(String, Value)]] by {impl Decode for Array[T][(String, Value)] by {impl Decode for (A,B)[String, Value] by {impl Decode for String, impl Decode for Value}}}(#0, "more", 6usize)
+  let #8 mistakes: Option[DecodeError] = no_mistakes()
+  let #9 mistakes: Option[DecodeError] = mistakes_with[String](#8, #1)
+  let #10 mistakes: Option[DecodeError] = mistakes_with[String](#9, #2)
+  let #11 mistakes: Option[DecodeError] = mistakes_with[Option[String]](#10, #3)
+  let #12 mistakes: Option[DecodeError] = mistakes_with[Option[String]](#11, #4)
+  let #13 mistakes: Option[DecodeError] = mistakes_with[Bool](#12, #5)
+  let #14 mistakes: Option[DecodeError] = mistakes_with[Option[String]](#13, #6)
+  let #15 mistakes: Option[DecodeError] = mistakes_with[Array[(String, Value)]](#14, #7)
+  Person { issuer: without[String](#15, #1), subject: without[String](no_mistakes(), #2), name: without[Option[String]](no_mistakes(), #3), email: without[Option[String]](no_mistakes(), #4), has_checked_email: without[Bool](no_mistakes(), #5), picture: without[Option[String]](no_mistakes(), #6), more: without[Array[(String, Value)]](no_mistakes(), #7) }
 }
 fn key(#0 person: Person) join(#0.subject, "@", #0.issuer)
 fn claim(#0 person: Person, #1 name: String) claim_of(#0.more, #1)
@@ -48965,18 +49046,21 @@ fn with_query(#0 address: String, #1 query: Array[(String, String)]) join(#0, ma
   true => "&"
   false => "?"
 }, encode_query(#1))
-fn impl Decode for Back.decode(#0 value: Value) does Fail[DecodeError] match try_field[Option[String]] by {impl Decode for Option[T][String] by {impl Decode for String}}(#0, "state", 0usize) {
-  #1 state: Result[Option[String], DecodeError] => match try_field[Option[String]] by {impl Decode for Option[T][String] by {impl Decode for String}}(#0, "code", 1usize) {
-    #2 code: Result[Option[String], DecodeError] => match try_field[Option[String]] by {impl Decode for Option[T][String] by {impl Decode for String}}(#0, "iss", 2usize) {
-      #3 iss: Result[Option[String], DecodeError] => match try_field[Option[String]] by {impl Decode for Option[T][String] by {impl Decode for String}}(#0, "error", 3usize) {
-        #4 error: Result[Option[String], DecodeError] => match try_field[Option[String]] by {impl Decode for Option[T][String] by {impl Decode for String}}(#0, "error_description", 4usize) {
-          #5 error_description: Result[Option[String], DecodeError] => match try_field[Option[String]] by {impl Decode for Option[T][String] by {impl Decode for String}}(#0, "user", 5usize) {
-            #6 user: Result[Option[String], DecodeError] => Back { state: without[Option[String]](mistakes_with[Option[String]](mistakes_with[Option[String]](mistakes_with[Option[String]](mistakes_with[Option[String]](mistakes_with[Option[String]](mistakes_with[Option[String]](no_mistakes(), #1), #2), #3), #4), #5), #6), #1), code: without[Option[String]](no_mistakes(), #2), iss: without[Option[String]](no_mistakes(), #3), error: without[Option[String]](no_mistakes(), #4), error_description: without[Option[String]](no_mistakes(), #5), user: without[Option[String]](no_mistakes(), #6) }
-          }
-        }
-      }
-    }
-  }
+fn impl Decode for Back.decode(#0 value: Value) does Fail[DecodeError] {
+  let #1 state: Result[Option[String], DecodeError] = try_field[Option[String]] by {impl Decode for Option[T][String] by {impl Decode for String}}(#0, "state", 0usize)
+  let #2 code: Result[Option[String], DecodeError] = try_field[Option[String]] by {impl Decode for Option[T][String] by {impl Decode for String}}(#0, "code", 1usize)
+  let #3 iss: Result[Option[String], DecodeError] = try_field[Option[String]] by {impl Decode for Option[T][String] by {impl Decode for String}}(#0, "iss", 2usize)
+  let #4 error: Result[Option[String], DecodeError] = try_field[Option[String]] by {impl Decode for Option[T][String] by {impl Decode for String}}(#0, "error", 3usize)
+  let #5 error_description: Result[Option[String], DecodeError] = try_field[Option[String]] by {impl Decode for Option[T][String] by {impl Decode for String}}(#0, "error_description", 4usize)
+  let #6 user: Result[Option[String], DecodeError] = try_field[Option[String]] by {impl Decode for Option[T][String] by {impl Decode for String}}(#0, "user", 5usize)
+  let #7 mistakes: Option[DecodeError] = no_mistakes()
+  let #8 mistakes: Option[DecodeError] = mistakes_with[Option[String]](#7, #1)
+  let #9 mistakes: Option[DecodeError] = mistakes_with[Option[String]](#8, #2)
+  let #10 mistakes: Option[DecodeError] = mistakes_with[Option[String]](#9, #3)
+  let #11 mistakes: Option[DecodeError] = mistakes_with[Option[String]](#10, #4)
+  let #12 mistakes: Option[DecodeError] = mistakes_with[Option[String]](#11, #5)
+  let #13 mistakes: Option[DecodeError] = mistakes_with[Option[String]](#12, #6)
+  Back { state: without[Option[String]](#13, #1), code: without[Option[String]](no_mistakes(), #2), iss: without[Option[String]](no_mistakes(), #3), error: without[Option[String]](no_mistakes(), #4), error_description: without[Option[String]](no_mistakes(), #5), user: without[Option[String]](no_mistakes(), #6) }
 }
 fn impl Shaped for Back.shape() Shape.Fields { _0: fn() Array[(String, Shape)].of(("state", shape_of[Option[String]] by {impl Shaped for Option[T][String] by {impl Shaped for String}}(fn(#0 value: Option[String]) ())), ("code", shape_of[Option[String]] by {impl Shaped for Option[T][String] by {impl Shaped for String}}(fn(#1 value: Option[String]) ())), ("iss", shape_of[Option[String]] by {impl Shaped for Option[T][String] by {impl Shaped for String}}(fn(#2 value: Option[String]) ())), ("error", shape_of[Option[String]] by {impl Shaped for Option[T][String] by {impl Shaped for String}}(fn(#3 value: Option[String]) ())), ("error_description", shape_of[Option[String]] by {impl Shaped for Option[T][String] by {impl Shaped for String}}(fn(#4 value: Option[String]) ())), ("user", shape_of[Option[String]] by {impl Shaped for Option[T][String] by {impl Shaped for String}}(fn(#5 value: Option[String]) ()))) }
 fn finish[E](#0 plan: Plan, #1 request: Request, #2 body: fn(Result[Returned, OAuthError]) -> Response does (Clock, OAuth, E, Random, Fail[Refusal])) does (Clock, OAuth, E, Random) {
@@ -49070,16 +49154,19 @@ fn impl Debug for Tokens.debug(#0 self: Tokens) join("Tokens { access: ", impl D
 fn impl Debug for Tokens.debug_parts(#0 self: Tokens) DebugParts.Object { _0: Array[(String, DebugParts)].of(("access", impl Debug for Secret[T].debug_parts[String](#0.access)), ("ends", impl Debug for Option[T].debug_parts[Time] by {impl Debug for Time}(#0.ends)), ("refresh", impl Debug for Option[T].debug_parts[Secret[String]] by {impl Debug for Secret[T][String]}(#0.refresh)), ("id", impl Debug for Option[T].debug_parts[Secret[String]] by {impl Debug for Secret[T][String]}(#0.id)), ("scopes", impl Debug for Array[T].debug_parts[String] by {impl Debug for String}(#0.scopes))) }
 fn impl Encode for Plain.encode(#0 self: Plain) Value.Object { _0: Array[(String, Value)].of(("access", impl Encode for String.encode(#0.access)), ("ends", impl Encode for Option[T].encode[Time] by {impl Encode for Time}(#0.ends)), ("refresh", impl Encode for Option[T].encode[String] by {impl Encode for String}(#0.refresh)), ("id", impl Encode for Option[T].encode[String] by {impl Encode for String}(#0.id)), ("scopes", impl Encode for Array[T].encode[String] by {impl Encode for String}(#0.scopes))) }
 fn impl Shaped for Plain.shape() Shape.Fields { _0: fn() Array[(String, Shape)].of(("access", shape_of[String] by {impl Shaped for String}(fn(#0 value: String) ())), ("ends", shape_of[Option[Time]] by {impl Shaped for Option[T][Time] by {impl Shaped for Time}}(fn(#1 value: Option[Time]) ())), ("refresh", shape_of[Option[String]] by {impl Shaped for Option[T][String] by {impl Shaped for String}}(fn(#2 value: Option[String]) ())), ("id", shape_of[Option[String]] by {impl Shaped for Option[T][String] by {impl Shaped for String}}(fn(#3 value: Option[String]) ())), ("scopes", shape_of[Array[String]] by {impl Shaped for Array[T][String] by {impl Shaped for String}}(fn(#4 value: Array[String]) ()))) }
-fn impl Decode for Plain.decode(#0 value: Value) does Fail[DecodeError] match try_field[String] by {impl Decode for String}(#0, "access", 0usize) {
-  #1 access: Result[String, DecodeError] => match try_field[Option[Time]] by {impl Decode for Option[T][Time] by {impl Decode for Time}}(#0, "ends", 1usize) {
-    #2 ends: Result[Option[Time], DecodeError] => match try_field[Option[String]] by {impl Decode for Option[T][String] by {impl Decode for String}}(#0, "refresh", 2usize) {
-      #3 refresh: Result[Option[String], DecodeError] => match try_field[Option[String]] by {impl Decode for Option[T][String] by {impl Decode for String}}(#0, "id", 3usize) {
-        #4 id: Result[Option[String], DecodeError] => match try_field[Array[String]] by {impl Decode for Array[T][String] by {impl Decode for String}}(#0, "scopes", 4usize) {
-          #5 scopes: Result[Array[String], DecodeError] => Plain { access: without[String](mistakes_with[Array[String]](mistakes_with[Option[String]](mistakes_with[Option[String]](mistakes_with[Option[Time]](mistakes_with[String](no_mistakes(), #1), #2), #3), #4), #5), #1), ends: without[Option[Time]](no_mistakes(), #2), refresh: without[Option[String]](no_mistakes(), #3), id: without[Option[String]](no_mistakes(), #4), scopes: without[Array[String]](no_mistakes(), #5) }
-        }
-      }
-    }
-  }
+fn impl Decode for Plain.decode(#0 value: Value) does Fail[DecodeError] {
+  let #1 access: Result[String, DecodeError] = try_field[String] by {impl Decode for String}(#0, "access", 0usize)
+  let #2 ends: Result[Option[Time], DecodeError] = try_field[Option[Time]] by {impl Decode for Option[T][Time] by {impl Decode for Time}}(#0, "ends", 1usize)
+  let #3 refresh: Result[Option[String], DecodeError] = try_field[Option[String]] by {impl Decode for Option[T][String] by {impl Decode for String}}(#0, "refresh", 2usize)
+  let #4 id: Result[Option[String], DecodeError] = try_field[Option[String]] by {impl Decode for Option[T][String] by {impl Decode for String}}(#0, "id", 3usize)
+  let #5 scopes: Result[Array[String], DecodeError] = try_field[Array[String]] by {impl Decode for Array[T][String] by {impl Decode for String}}(#0, "scopes", 4usize)
+  let #6 mistakes: Option[DecodeError] = no_mistakes()
+  let #7 mistakes: Option[DecodeError] = mistakes_with[String](#6, #1)
+  let #8 mistakes: Option[DecodeError] = mistakes_with[Option[Time]](#7, #2)
+  let #9 mistakes: Option[DecodeError] = mistakes_with[Option[String]](#8, #3)
+  let #10 mistakes: Option[DecodeError] = mistakes_with[Option[String]](#9, #4)
+  let #11 mistakes: Option[DecodeError] = mistakes_with[Array[String]](#10, #5)
+  Plain { access: without[String](#11, #1), ends: without[Option[Time]](no_mistakes(), #2), refresh: without[Option[String]](no_mistakes(), #3), id: without[Option[String]](no_mistakes(), #4), scopes: without[Array[String]](no_mistakes(), #5) }
 }
 fn purpose() "std/web/oauth tokens"
 fn seal(#0 tokens: Tokens, #1 key: Key) does Random {
@@ -49823,12 +49910,15 @@ fn is_answer[T](#0 data: Data[T]) does Reading match perform Reading.slot(#0.pla
 }
 fn impl Encode for Entered.encode(#0 self: Entered) Value.Object { _0: Array[(String, Value)].of(("texts", impl Encode for Array[T].encode[(String, String)] by {impl Encode for (A,B)[String, String] by {impl Encode for String, impl Encode for String}}(#0.texts)), ("reasons", impl Encode for Array[T].encode[(String, String)] by {impl Encode for (A,B)[String, String] by {impl Encode for String, impl Encode for String}}(#0.reasons)), ("other", impl Encode for Option[T].encode[String] by {impl Encode for String}(#0.other))) }
 fn impl Shaped for Entered.shape() Shape.Fields { _0: fn() Array[(String, Shape)].of(("texts", shape_of[Array[(String, String)]] by {impl Shaped for Array[T][(String, String)] by {impl Shaped for (A,B)[String, String] by {impl Shaped for String, impl Shaped for String}}}(fn(#0 value: Array[(String, String)]) ())), ("reasons", shape_of[Array[(String, String)]] by {impl Shaped for Array[T][(String, String)] by {impl Shaped for (A,B)[String, String] by {impl Shaped for String, impl Shaped for String}}}(fn(#1 value: Array[(String, String)]) ())), ("other", shape_of[Option[String]] by {impl Shaped for Option[T][String] by {impl Shaped for String}}(fn(#2 value: Option[String]) ()))) }
-fn impl Decode for Entered.decode(#0 value: Value) does Fail[DecodeError] match try_field[Array[(String, String)]] by {impl Decode for Array[T][(String, String)] by {impl Decode for (A,B)[String, String] by {impl Decode for String, impl Decode for String}}}(#0, "texts", 0usize) {
-  #1 texts: Result[Array[(String, String)], DecodeError] => match try_field[Array[(String, String)]] by {impl Decode for Array[T][(String, String)] by {impl Decode for (A,B)[String, String] by {impl Decode for String, impl Decode for String}}}(#0, "reasons", 1usize) {
-    #2 reasons: Result[Array[(String, String)], DecodeError] => match try_field[Option[String]] by {impl Decode for Option[T][String] by {impl Decode for String}}(#0, "other", 2usize) {
-      #3 other: Result[Option[String], DecodeError] => Entered { texts: without[Array[(String, String)]](mistakes_with[Option[String]](mistakes_with[Array[(String, String)]](mistakes_with[Array[(String, String)]](no_mistakes(), #1), #2), #3), #1), reasons: without[Array[(String, String)]](no_mistakes(), #2), other: without[Option[String]](no_mistakes(), #3) }
-    }
-  }
+fn impl Decode for Entered.decode(#0 value: Value) does Fail[DecodeError] {
+  let #1 texts: Result[Array[(String, String)], DecodeError] = try_field[Array[(String, String)]] by {impl Decode for Array[T][(String, String)] by {impl Decode for (A,B)[String, String] by {impl Decode for String, impl Decode for String}}}(#0, "texts", 0usize)
+  let #2 reasons: Result[Array[(String, String)], DecodeError] = try_field[Array[(String, String)]] by {impl Decode for Array[T][(String, String)] by {impl Decode for (A,B)[String, String] by {impl Decode for String, impl Decode for String}}}(#0, "reasons", 1usize)
+  let #3 other: Result[Option[String], DecodeError] = try_field[Option[String]] by {impl Decode for Option[T][String] by {impl Decode for String}}(#0, "other", 2usize)
+  let #4 mistakes: Option[DecodeError] = no_mistakes()
+  let #5 mistakes: Option[DecodeError] = mistakes_with[Array[(String, String)]](#4, #1)
+  let #6 mistakes: Option[DecodeError] = mistakes_with[Array[(String, String)]](#5, #2)
+  let #7 mistakes: Option[DecodeError] = mistakes_with[Option[String]](#6, #3)
+  Entered { texts: without[Array[(String, String)]](#7, #1), reasons: without[Array[(String, String)]](no_mistakes(), #2), other: without[Option[String]](no_mistakes(), #3) }
 }
 fn draft[T: Encode + Decode](#0 at: String) does (Drawing, Reading) made[T] by {#0, #1}(#0, Array[(String, String)].of())
 fn draft_from[T: Encode + Decode, V: Encode](#0 value: V, #1 at: String) does (Drawing, Reading) made[T] by {#0, #1}(#1, write[V] by {#2}(#0))
@@ -50080,10 +50170,13 @@ fn impl Debug for AnswerHeader.debug(#0 self: AnswerHeader) join("AnswerHeader {
 fn impl Debug for AnswerHeader.debug_parts(#0 self: AnswerHeader) DebugParts.Object { _0: Array[(String, DebugParts)].of(("name", impl Debug for String.debug_parts(#0.name)), ("value", impl Debug for String.debug_parts(#0.value))) }
 fn impl Encode for AnswerHeader.encode(#0 self: AnswerHeader) Value.Object { _0: Array[(String, Value)].of(("name", impl Encode for String.encode(#0.name)), ("value", impl Encode for String.encode(#0.value))) }
 fn impl Shaped for AnswerHeader.shape() Shape.Fields { _0: fn() Array[(String, Shape)].of(("name", shape_of[String] by {impl Shaped for String}(fn(#0 value: String) ())), ("value", shape_of[String] by {impl Shaped for String}(fn(#1 value: String) ()))) }
-fn impl Decode for AnswerHeader.decode(#0 value: Value) does Fail[DecodeError] match try_field[String] by {impl Decode for String}(#0, "name", 0usize) {
-  #1 name: Result[String, DecodeError] => match try_field[String] by {impl Decode for String}(#0, "value", 1usize) {
-    #2 value: Result[String, DecodeError] => AnswerHeader { name: without[String](mistakes_with[String](mistakes_with[String](no_mistakes(), #1), #2), #1), value: without[String](no_mistakes(), #2) }
-  }
+fn impl Decode for AnswerHeader.decode(#0 value: Value) does Fail[DecodeError] {
+  let #1 name: Result[String, DecodeError] = try_field[String] by {impl Decode for String}(#0, "name", 0usize)
+  let #2 value: Result[String, DecodeError] = try_field[String] by {impl Decode for String}(#0, "value", 1usize)
+  let #3 mistakes: Option[DecodeError] = no_mistakes()
+  let #4 mistakes: Option[DecodeError] = mistakes_with[String](#3, #1)
+  let #5 mistakes: Option[DecodeError] = mistakes_with[String](#4, #2)
+  AnswerHeader { name: without[String](#5, #1), value: without[String](no_mistakes(), #2) }
 }
 fn impl Eq for Answered.eq(#0 self: Answered, #1 other: Answered) match match String.equal(#0.method, #1.method) {
   true => match String.equal(#0.url, #1.url) {
@@ -50108,20 +50201,23 @@ fn impl Debug for Answered.debug(#0 self: Answered) join("Answered { method: ", 
 fn impl Debug for Answered.debug_parts(#0 self: Answered) DebugParts.Object { _0: Array[(String, DebugParts)].of(("method", impl Debug for String.debug_parts(#0.method)), ("url", impl Debug for String.debug_parts(#0.url)), ("headers", impl Debug for Array[T].debug_parts[AnswerHeader] by {impl Debug for AnswerHeader}(#0.headers)), ("body", impl Debug for String.debug_parts(#0.body)), ("status", impl Debug for u16.debug_parts(#0.status)), ("answer_headers", impl Debug for Array[T].debug_parts[AnswerHeader] by {impl Debug for AnswerHeader}(#0.answer_headers)), ("answer", impl Debug for String.debug_parts(#0.answer))) }
 fn impl Encode for Answered.encode(#0 self: Answered) Value.Object { _0: Array[(String, Value)].of(("method", impl Encode for String.encode(#0.method)), ("url", impl Encode for String.encode(#0.url)), ("headers", impl Encode for Array[T].encode[AnswerHeader] by {impl Encode for AnswerHeader}(#0.headers)), ("body", impl Encode for String.encode(#0.body)), ("status", impl Encode for u16.encode(#0.status)), ("answer_headers", impl Encode for Array[T].encode[AnswerHeader] by {impl Encode for AnswerHeader}(#0.answer_headers)), ("answer", impl Encode for String.encode(#0.answer))) }
 fn impl Shaped for Answered.shape() Shape.Fields { _0: fn() Array[(String, Shape)].of(("method", shape_of[String] by {impl Shaped for String}(fn(#0 value: String) ())), ("url", shape_of[String] by {impl Shaped for String}(fn(#1 value: String) ())), ("headers", shape_of[Array[AnswerHeader]] by {impl Shaped for Array[T][AnswerHeader] by {impl Shaped for AnswerHeader}}(fn(#2 value: Array[AnswerHeader]) ())), ("body", shape_of[String] by {impl Shaped for String}(fn(#3 value: String) ())), ("status", shape_of[u16] by {impl Shaped for u16}(fn(#4 value: u16) ())), ("answer_headers", shape_of[Array[AnswerHeader]] by {impl Shaped for Array[T][AnswerHeader] by {impl Shaped for AnswerHeader}}(fn(#5 value: Array[AnswerHeader]) ())), ("answer", shape_of[String] by {impl Shaped for String}(fn(#6 value: String) ()))) }
-fn impl Decode for Answered.decode(#0 value: Value) does Fail[DecodeError] match try_field[String] by {impl Decode for String}(#0, "method", 0usize) {
-  #1 method: Result[String, DecodeError] => match try_field[String] by {impl Decode for String}(#0, "url", 1usize) {
-    #2 url: Result[String, DecodeError] => match try_field[Array[AnswerHeader]] by {impl Decode for Array[T][AnswerHeader] by {impl Decode for AnswerHeader}}(#0, "headers", 2usize) {
-      #3 headers: Result[Array[AnswerHeader], DecodeError] => match try_field[String] by {impl Decode for String}(#0, "body", 3usize) {
-        #4 body: Result[String, DecodeError] => match try_field[u16] by {impl Decode for u16}(#0, "status", 4usize) {
-          #5 status: Result[u16, DecodeError] => match try_field[Array[AnswerHeader]] by {impl Decode for Array[T][AnswerHeader] by {impl Decode for AnswerHeader}}(#0, "answer_headers", 5usize) {
-            #6 answer_headers: Result[Array[AnswerHeader], DecodeError] => match try_field[String] by {impl Decode for String}(#0, "answer", 6usize) {
-              #7 answer: Result[String, DecodeError] => Answered { method: without[String](mistakes_with[String](mistakes_with[Array[AnswerHeader]](mistakes_with[u16](mistakes_with[String](mistakes_with[Array[AnswerHeader]](mistakes_with[String](mistakes_with[String](no_mistakes(), #1), #2), #3), #4), #5), #6), #7), #1), url: without[String](no_mistakes(), #2), headers: without[Array[AnswerHeader]](no_mistakes(), #3), body: without[String](no_mistakes(), #4), status: without[u16](no_mistakes(), #5), answer_headers: without[Array[AnswerHeader]](no_mistakes(), #6), answer: without[String](no_mistakes(), #7) }
-            }
-          }
-        }
-      }
-    }
-  }
+fn impl Decode for Answered.decode(#0 value: Value) does Fail[DecodeError] {
+  let #1 method: Result[String, DecodeError] = try_field[String] by {impl Decode for String}(#0, "method", 0usize)
+  let #2 url: Result[String, DecodeError] = try_field[String] by {impl Decode for String}(#0, "url", 1usize)
+  let #3 headers: Result[Array[AnswerHeader], DecodeError] = try_field[Array[AnswerHeader]] by {impl Decode for Array[T][AnswerHeader] by {impl Decode for AnswerHeader}}(#0, "headers", 2usize)
+  let #4 body: Result[String, DecodeError] = try_field[String] by {impl Decode for String}(#0, "body", 3usize)
+  let #5 status: Result[u16, DecodeError] = try_field[u16] by {impl Decode for u16}(#0, "status", 4usize)
+  let #6 answer_headers: Result[Array[AnswerHeader], DecodeError] = try_field[Array[AnswerHeader]] by {impl Decode for Array[T][AnswerHeader] by {impl Decode for AnswerHeader}}(#0, "answer_headers", 5usize)
+  let #7 answer: Result[String, DecodeError] = try_field[String] by {impl Decode for String}(#0, "answer", 6usize)
+  let #8 mistakes: Option[DecodeError] = no_mistakes()
+  let #9 mistakes: Option[DecodeError] = mistakes_with[String](#8, #1)
+  let #10 mistakes: Option[DecodeError] = mistakes_with[String](#9, #2)
+  let #11 mistakes: Option[DecodeError] = mistakes_with[Array[AnswerHeader]](#10, #3)
+  let #12 mistakes: Option[DecodeError] = mistakes_with[String](#11, #4)
+  let #13 mistakes: Option[DecodeError] = mistakes_with[u16](#12, #5)
+  let #14 mistakes: Option[DecodeError] = mistakes_with[Array[AnswerHeader]](#13, #6)
+  let #15 mistakes: Option[DecodeError] = mistakes_with[String](#14, #7)
+  Answered { method: without[String](#15, #1), url: without[String](no_mistakes(), #2), headers: without[Array[AnswerHeader]](no_mistakes(), #3), body: without[String](no_mistakes(), #4), status: without[u16](no_mistakes(), #5), answer_headers: without[Array[AnswerHeader]](no_mistakes(), #6), answer: without[String](no_mistakes(), #7) }
 }
 fn element_id() "page-answers"
 fn method_name(#0 method: Method) match #0 {
@@ -52968,25 +53064,31 @@ fn impl Eq for Content.eq(#0 self: Content, #1 other: Content) match impl Eq for
 }
 fn impl Encode for Content.encode(#0 self: Content) Value.Object { _0: Array[(String, Value)].of(("data", impl Encode for Option[T].encode[Value] by {impl Encode for Value}(#0.data)), ("flash", impl Encode for Array[T].encode[String] by {impl Encode for String}(#0.flash))) }
 fn impl Shaped for Content.shape() Shape.Fields { _0: fn() Array[(String, Shape)].of(("data", shape_of[Option[Value]] by {impl Shaped for Option[T][Value] by {impl Shaped for Value}}(fn(#0 value: Option[Value]) ())), ("flash", shape_of[Array[String]] by {impl Shaped for Array[T][String] by {impl Shaped for String}}(fn(#1 value: Array[String]) ()))) }
-fn impl Decode for Content.decode(#0 value: Value) does Fail[DecodeError] match try_field[Option[Value]] by {impl Decode for Option[T][Value] by {impl Decode for Value}}(#0, "data", 0usize) {
-  #1 data: Result[Option[Value], DecodeError] => match try_field[Array[String]] by {impl Decode for Array[T][String] by {impl Decode for String}}(#0, "flash", 1usize) {
-    #2 flash: Result[Array[String], DecodeError] => Content { data: without[Option[Value]](mistakes_with[Array[String]](mistakes_with[Option[Value]](no_mistakes(), #1), #2), #1), flash: without[Array[String]](no_mistakes(), #2) }
-  }
+fn impl Decode for Content.decode(#0 value: Value) does Fail[DecodeError] {
+  let #1 data: Result[Option[Value], DecodeError] = try_field[Option[Value]] by {impl Decode for Option[T][Value] by {impl Decode for Value}}(#0, "data", 0usize)
+  let #2 flash: Result[Array[String], DecodeError] = try_field[Array[String]] by {impl Decode for Array[T][String] by {impl Decode for String}}(#0, "flash", 1usize)
+  let #3 mistakes: Option[DecodeError] = no_mistakes()
+  let #4 mistakes: Option[DecodeError] = mistakes_with[Option[Value]](#3, #1)
+  let #5 mistakes: Option[DecodeError] = mistakes_with[Array[String]](#4, #2)
+  Content { data: without[Option[Value]](#5, #1), flash: without[Array[String]](no_mistakes(), #2) }
 }
 fn impl Encode for Current.encode(#0 self: Current) Value.Object { _0: Array[(String, Value)].of(("id", impl Encode for String.encode(#0.id)), ("person", impl Encode for Option[T].encode[String] by {impl Encode for String}(#0.person)), ("content", impl Encode for Content.encode(#0.content)), ("started", impl Encode for Time.encode(#0.started)), ("used", impl Encode for Time.encode(#0.used)), ("ends", impl Encode for Time.encode(#0.ends))) }
 fn impl Shaped for Current.shape() Shape.Fields { _0: fn() Array[(String, Shape)].of(("id", shape_of[String] by {impl Shaped for String}(fn(#0 value: String) ())), ("person", shape_of[Option[String]] by {impl Shaped for Option[T][String] by {impl Shaped for String}}(fn(#1 value: Option[String]) ())), ("content", shape_of[Content] by {impl Shaped for Content}(fn(#2 value: Content) ())), ("started", shape_of[Time] by {impl Shaped for Time}(fn(#3 value: Time) ())), ("used", shape_of[Time] by {impl Shaped for Time}(fn(#4 value: Time) ())), ("ends", shape_of[Time] by {impl Shaped for Time}(fn(#5 value: Time) ()))) }
-fn impl Decode for Current.decode(#0 value: Value) does Fail[DecodeError] match try_field[String] by {impl Decode for String}(#0, "id", 0usize) {
-  #1 id: Result[String, DecodeError] => match try_field[Option[String]] by {impl Decode for Option[T][String] by {impl Decode for String}}(#0, "person", 1usize) {
-    #2 person: Result[Option[String], DecodeError] => match try_field[Content] by {impl Decode for Content}(#0, "content", 2usize) {
-      #3 content: Result[Content, DecodeError] => match try_field[Time] by {impl Decode for Time}(#0, "started", 3usize) {
-        #4 started: Result[Time, DecodeError] => match try_field[Time] by {impl Decode for Time}(#0, "used", 4usize) {
-          #5 used: Result[Time, DecodeError] => match try_field[Time] by {impl Decode for Time}(#0, "ends", 5usize) {
-            #6 ends: Result[Time, DecodeError] => Current { id: without[String](mistakes_with[Time](mistakes_with[Time](mistakes_with[Time](mistakes_with[Content](mistakes_with[Option[String]](mistakes_with[String](no_mistakes(), #1), #2), #3), #4), #5), #6), #1), person: without[Option[String]](no_mistakes(), #2), content: without[Content](no_mistakes(), #3), started: without[Time](no_mistakes(), #4), used: without[Time](no_mistakes(), #5), ends: without[Time](no_mistakes(), #6) }
-          }
-        }
-      }
-    }
-  }
+fn impl Decode for Current.decode(#0 value: Value) does Fail[DecodeError] {
+  let #1 id: Result[String, DecodeError] = try_field[String] by {impl Decode for String}(#0, "id", 0usize)
+  let #2 person: Result[Option[String], DecodeError] = try_field[Option[String]] by {impl Decode for Option[T][String] by {impl Decode for String}}(#0, "person", 1usize)
+  let #3 content: Result[Content, DecodeError] = try_field[Content] by {impl Decode for Content}(#0, "content", 2usize)
+  let #4 started: Result[Time, DecodeError] = try_field[Time] by {impl Decode for Time}(#0, "started", 3usize)
+  let #5 used: Result[Time, DecodeError] = try_field[Time] by {impl Decode for Time}(#0, "used", 4usize)
+  let #6 ends: Result[Time, DecodeError] = try_field[Time] by {impl Decode for Time}(#0, "ends", 5usize)
+  let #7 mistakes: Option[DecodeError] = no_mistakes()
+  let #8 mistakes: Option[DecodeError] = mistakes_with[String](#7, #1)
+  let #9 mistakes: Option[DecodeError] = mistakes_with[Option[String]](#8, #2)
+  let #10 mistakes: Option[DecodeError] = mistakes_with[Content](#9, #3)
+  let #11 mistakes: Option[DecodeError] = mistakes_with[Time](#10, #4)
+  let #12 mistakes: Option[DecodeError] = mistakes_with[Time](#11, #5)
+  let #13 mistakes: Option[DecodeError] = mistakes_with[Time](#12, #6)
+  Current { id: without[String](#13, #1), person: without[Option[String]](no_mistakes(), #2), content: without[Content](no_mistakes(), #3), started: without[Time](no_mistakes(), #4), used: without[Time](no_mistakes(), #5), ends: without[Time](no_mistakes(), #6) }
 }
 fn too_large(#0 bytes: usize, #1 most_bytes: usize) with_cause(failed_answer(), join("the session has ", usize.text(#0), " bytes, and there is room for ", usize.text(#1)))
 fn most_messages() 10usize
@@ -53251,16 +53353,19 @@ fn impl Debug for StoredSession.debug(#0 self: StoredSession) join("StoredSessio
 fn impl Debug for StoredSession.debug_parts(#0 self: StoredSession) DebugParts.Object { _0: Array[(String, DebugParts)].of(("person", impl Debug for Option[T].debug_parts[String] by {impl Debug for String}(#0.person)), ("value", impl Debug for String.debug_parts(#0.value)), ("started", impl Debug for Time.debug_parts(#0.started)), ("used", impl Debug for Time.debug_parts(#0.used)), ("ends", impl Debug for Time.debug_parts(#0.ends))) }
 fn impl Encode for StoredSession.encode(#0 self: StoredSession) Value.Object { _0: Array[(String, Value)].of(("person", impl Encode for Option[T].encode[String] by {impl Encode for String}(#0.person)), ("value", impl Encode for String.encode(#0.value)), ("started", impl Encode for Time.encode(#0.started)), ("used", impl Encode for Time.encode(#0.used)), ("ends", impl Encode for Time.encode(#0.ends))) }
 fn impl Shaped for StoredSession.shape() Shape.Fields { _0: fn() Array[(String, Shape)].of(("person", shape_of[Option[String]] by {impl Shaped for Option[T][String] by {impl Shaped for String}}(fn(#0 value: Option[String]) ())), ("value", shape_of[String] by {impl Shaped for String}(fn(#1 value: String) ())), ("started", shape_of[Time] by {impl Shaped for Time}(fn(#2 value: Time) ())), ("used", shape_of[Time] by {impl Shaped for Time}(fn(#3 value: Time) ())), ("ends", shape_of[Time] by {impl Shaped for Time}(fn(#4 value: Time) ()))) }
-fn impl Decode for StoredSession.decode(#0 value: Value) does Fail[DecodeError] match try_field[Option[String]] by {impl Decode for Option[T][String] by {impl Decode for String}}(#0, "person", 0usize) {
-  #1 person: Result[Option[String], DecodeError] => match try_field[String] by {impl Decode for String}(#0, "value", 1usize) {
-    #2 value: Result[String, DecodeError] => match try_field[Time] by {impl Decode for Time}(#0, "started", 2usize) {
-      #3 started: Result[Time, DecodeError] => match try_field[Time] by {impl Decode for Time}(#0, "used", 3usize) {
-        #4 used: Result[Time, DecodeError] => match try_field[Time] by {impl Decode for Time}(#0, "ends", 4usize) {
-          #5 ends: Result[Time, DecodeError] => StoredSession { person: without[Option[String]](mistakes_with[Time](mistakes_with[Time](mistakes_with[Time](mistakes_with[String](mistakes_with[Option[String]](no_mistakes(), #1), #2), #3), #4), #5), #1), value: without[String](no_mistakes(), #2), started: without[Time](no_mistakes(), #3), used: without[Time](no_mistakes(), #4), ends: without[Time](no_mistakes(), #5) }
-        }
-      }
-    }
-  }
+fn impl Decode for StoredSession.decode(#0 value: Value) does Fail[DecodeError] {
+  let #1 person: Result[Option[String], DecodeError] = try_field[Option[String]] by {impl Decode for Option[T][String] by {impl Decode for String}}(#0, "person", 0usize)
+  let #2 value: Result[String, DecodeError] = try_field[String] by {impl Decode for String}(#0, "value", 1usize)
+  let #3 started: Result[Time, DecodeError] = try_field[Time] by {impl Decode for Time}(#0, "started", 2usize)
+  let #4 used: Result[Time, DecodeError] = try_field[Time] by {impl Decode for Time}(#0, "used", 3usize)
+  let #5 ends: Result[Time, DecodeError] = try_field[Time] by {impl Decode for Time}(#0, "ends", 4usize)
+  let #6 mistakes: Option[DecodeError] = no_mistakes()
+  let #7 mistakes: Option[DecodeError] = mistakes_with[Option[String]](#6, #1)
+  let #8 mistakes: Option[DecodeError] = mistakes_with[String](#7, #2)
+  let #9 mistakes: Option[DecodeError] = mistakes_with[Time](#8, #3)
+  let #10 mistakes: Option[DecodeError] = mistakes_with[Time](#9, #4)
+  let #11 mistakes: Option[DecodeError] = mistakes_with[Time](#10, #5)
+  StoredSession { person: without[Option[String]](#11, #1), value: without[String](no_mistakes(), #2), started: without[Time](no_mistakes(), #3), used: without[Time](no_mistakes(), #4), ends: without[Time](no_mistakes(), #5) }
 }
 fn impl Numeric for i8.to_f64(#0 self: i8) convert_i8_to_f64(#0)
 fn impl Numeric for i16.to_f64(#0 self: i16) convert_i16_to_f64(#0)
@@ -56028,6 +56133,8 @@ let most_fields
 let shown
 let usual_body
 let most_left_out
+let first_real_second
+let most_read
 let most_collected
 let batch
 let shortest
