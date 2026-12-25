@@ -40,6 +40,21 @@ impl<'arguments> MethodCall<'arguments> {
     }
 }
 
+/// The parameter that each argument after the value before the dot is for, if nothing is wrong with them.
+fn likely_positions(callable: &Callable, arguments: &[Argument]) -> Vec<usize> {
+    let names = callable.names.as_deref().unwrap_or_default();
+    let mut next = 1;
+    let position = |argument: &Argument| {
+        if let Some(label) = argument.label {
+            let labeled = names.iter().position(|name| *name == label);
+            return labeled.unwrap_or(names.len());
+        }
+        next += 1;
+        next - 1
+    };
+    arguments.iter().map(position).collect()
+}
+
 impl<'program> Checker<'program, '_> {
     // [EXP-39]
     pub(crate) fn method_call(&mut self, call: MethodCall<'_>, want: Option<Want>) -> TyId {
@@ -85,6 +100,11 @@ impl<'program> Checker<'program, '_> {
             callee: callable.item,
             position: 0,
         };
+        if self.unifier.is_unclear(first, ty) {
+            // The types that a closure writes for its parameters say which failure is meant.
+            let at = likely_positions(&callable, arguments);
+            self.use_written_parameters(&callable.parameters, arguments, &at);
+        }
         self.expect(ty, Want { ty: first, because }, self.node(receiver));
         if callable.local.first() == Some(&false) {
             self.found.passed.kept.insert(receiver);

@@ -1,0 +1,30 @@
+// [EFF-07]: a value before a dot that can fail in two ways, and a function that takes one of them. The type that
+// is written for the parameter of the closure says which one.
+
+import std/core/stream with Stream
+
+type NoDigit = { text: String } deriving (Eq, Debug)
+type TooLarge = { number: i32 } deriving (Eq, Debug)
+
+fn numbers(texts: Array[String]) -> Stream[i32, (Fail[NoDigit], Fail[TooLarge])] {
+  Stream.unfold(texts, fn(left) {
+    let Some(text) = left.first() else { return None }
+    let number = i32.parse(text).ok_or(NoDigit { text })?
+    if number > 100 { Fail.raise(TooLarge { number }) }
+    Some((number, left.skip(1)))
+  }, fn(_) ())
+}
+
+/// The same with one kind of failure.
+fn told(texts: Array[String]) -> Result[Option[Array[i32]], String] {
+  numbers(texts)
+    .map_err(fn(error: TooLarge) "${error.number} is too large")
+    .map_err(fn(error: NoDigit) "`${error.text}` is no number")
+    .to_array()
+}
+
+test "each failure has its text" {
+  assert(told(["1", "2"]) == Ok(Some([1, 2])))
+  assert(told(["1", "x"]) == Err("`x` is no number"))
+  assert(told(["101"]) == Err("101 is too large"))
+}
