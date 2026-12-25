@@ -255,6 +255,29 @@ fn the_extension_has_the_version_of_the_release() {
 
 // [ARC-30]
 #[test]
+fn every_action_of_a_workflow_is_named_by_its_commit() {
+    // A tag can lead to other code tomorrow.
+    let folder = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../.github/workflows");
+    for entry in fs::read_dir(folder).unwrap() {
+        let text = String::from_utf8(folder::read(&entry.unwrap().path())).unwrap();
+        for line in text.lines() {
+            let Some((_, action)) = line.split_once("uses: ") else {
+                continue;
+            };
+            let commit = action.split_once('@').map(|(_, commit)| commit);
+            let commit = commit.and_then(|commit| commit.split_once(" # v"));
+            let is_commit =
+                |text: &str| text.len() == 40 && text.chars().all(|c| c.is_ascii_hexdigit());
+            assert!(
+                action.starts_with("./") || commit.is_some_and(|(commit, _)| is_commit(commit)),
+                "{line}"
+            );
+        }
+    }
+}
+
+// [ARC-30]
+#[test]
 fn packages_of_npm_run_in_no_job_that_has_the_programs() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
     let text = |name: &str| String::from_utf8(folder::read(&root.join(name))).unwrap();

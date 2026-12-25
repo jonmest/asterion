@@ -116,6 +116,20 @@ fn packages_below_a_folder_are_named_and_not_mixed() {
     assert_eq!(doc.code, Some(0), "{}", doc.errors);
 }
 
+// [PKG-15]
+#[test]
+fn an_update_says_how_a_folder_is_written_and_when_there_is_nothing_to_do() {
+    let folder = packages("places_update");
+    let named = asterion(&folder, &["update", "shop"]);
+    let expected = "`shop` is a folder here, and `asterion update` takes a name for that of a \
+                    dependency: write `asterion update ./shop`\n";
+    assert_eq!((named.code, &*named.errors), (Some(2), expected));
+    let updated = asterion(&folder, &["update", "./shop"]);
+    assert_eq!((updated.code, &*updated.errors), (Some(0), ""));
+    let expected = "there are no packages from Git here, so nothing can be updated\n";
+    assert_eq!(updated.output, expected);
+}
+
 // [PKG-32], [PKG-01]
 #[test]
 fn a_folder_without_a_package_says_how_to_make_one() {

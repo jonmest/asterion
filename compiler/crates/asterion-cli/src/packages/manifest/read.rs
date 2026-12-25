@@ -251,12 +251,24 @@ fn section<'table>(
 /// An error if `table`, which has this `name`, has a key that no rule describes.
 pub(crate) fn only_keys(table: &Table, name: &str) -> Result<(), ManifestError> {
     let known = known_keys(name);
-    let unknown = table.keys().find(|key| !known.contains(&key.as_str()));
-    match unknown {
-        None => Ok(()),
-        Some(key) if name.is_empty() => Err(ManifestError::UnknownKey(key.clone())),
-        Some(key) => Err(ManifestError::UnknownKey(format!("{name}.{key}"))),
-    }
+    let unknown = table.iter().find(|(key, _)| !known.contains(&key.as_str()));
+    let Some((key, value)) = unknown else {
+        return Ok(());
+    };
+    let full = if name.is_empty() {
+        key.clone()
+    } else {
+        format!("{name}.{key}")
+    };
+    let is_dependency = ["", "package"].contains(&name)
+        && value
+            .as_table()
+            .is_some_and(|value| value.contains_key("git") || value.contains_key("path"));
+    Err(if is_dependency {
+        ManifestError::DependencyElsewhere(full)
+    } else {
+        ManifestError::UnknownKey(full)
+    })
 }
 
 /// Where the dependency `name` comes from, which the table `place` describes.

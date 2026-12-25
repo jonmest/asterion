@@ -75,8 +75,32 @@ pub(crate) fn run(
         return Ok(ExitCode::FAILURE);
     }
     manifests::write(&manifests)?;
-    mention(&choices.newer(), out)?;
+    let newer = choices.newer();
+    if newer.is_empty() && fetched.iter().all(|package| is_locked(package, &locked)) {
+        writeln!(out, "{}", nothing_moves(wanted, fetched))?;
+    }
+    mention(&newer, out)?;
     Ok(ExitCode::SUCCESS)
+}
+
+/// Why no package has another commit after an update.
+fn nothing_moves(wanted: &Wanted, fetched: &[Fetched]) -> String {
+    if fetched.is_empty() {
+        return "there are no packages from Git here, so nothing can be updated".to_owned();
+    }
+    let names = wanted.names.iter();
+    let names: Vec<_> = names.map(|named| format!(" of `{}`", named.name)).collect();
+    format!(
+        "nothing newer{} fits what `{}` asks for",
+        names.join(" or"),
+        manifest::FILE
+    )
+}
+
+/// Whether `asterion.lock` had this commit of the package already.
+fn is_locked(package: &Fetched, locked: &[Entry]) -> bool {
+    let mut locked = locked.iter();
+    locked.any(|entry| entry.name == package.name && entry.commit == package.commit)
 }
 
 /// Says which packages have a newer version that an update does not choose by itself.
