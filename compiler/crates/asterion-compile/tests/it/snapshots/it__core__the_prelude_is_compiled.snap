@@ -31022,21 +31022,20 @@ fn stream_answer[E](#0 kind: String, #1 status: u16, #2 headers: Array[Header], 
   }
   let #11 headers: Array[Header] = with_missing(#4, added_headers(#9))
   let #12 answer: Response = Response { status: #1, headers: #11, body: Array[u8].of(), url: "", cause: Option[String].None { } }
-  match perform HttpStream.begin(#9, #1, #11) {
-    Ok{_0: #13 out: HttpOpen} => {
-      defer perform HttpStream.leave(#13)
-      match not(impl Eq for Method.eq(#10, Method.Head { })) {
-        true => #3(new[HttpStream](fn(#14 bytes: Array[u8]) does HttpStream {
-          perform HttpStream.send_part(#13, #14)
-          ()
-        }))
-        false => ()
-      }
-      perform HttpStream.finish(#13)
-      #12
-    }
-    _ => return #12
+  let #15 out: HttpOpen = match perform HttpStream.begin(#9, #1, #11) {
+    Ok{_0: #13 out: HttpOpen} => #13
+    Err{_0: #14 problem: HttpError} => return Response { status: 500u16, headers: Array[Header].of(), cause: Option[String].Some { _0: join(impl Display for HttpError.display(#14)) }, body: #12.body, url: #12.url }
   }
+  defer perform HttpStream.leave(#15)
+  match not(impl Eq for Method.eq(#10, Method.Head { })) {
+    true => #3(new[HttpStream](fn(#16 bytes: Array[u8]) does HttpStream {
+      perform HttpStream.send_part(#15, #16)
+      ()
+    }))
+    false => ()
+  }
+  perform HttpStream.finish(#15)
+  #12
 }
 fn most_collected() 16777216usize
 fn collected[E](#0 status: u16, #1 headers: Array[Header], #2 body: fn(Writer[HttpStream]) -> Unit does (HttpStream, E)) does (HttpStream, E) {

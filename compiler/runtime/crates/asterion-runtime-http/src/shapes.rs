@@ -203,11 +203,12 @@ pub(super) fn from_map(map: &HeaderMap) -> Vec<Header> {
         .collect()
 }
 
-/// Adds headers to a map of hyper. Gives back `None` if a name or a value is not allowed.
+/// Adds headers to a map of hyper, with their values in UTF-8. Gives back `None` if a name or a value is
+/// not allowed.
 pub(super) fn into_map(list: &[Header], map: &mut HeaderMap) -> Option<()> {
     for header in list {
         let name = HeaderName::from_bytes(header.name.as_bytes()).ok()?;
-        map.append(name, HeaderValue::from_str(&header.value).ok()?);
+        map.append(name, HeaderValue::from_bytes(header.value.as_bytes()).ok()?);
     }
     Some(())
 }

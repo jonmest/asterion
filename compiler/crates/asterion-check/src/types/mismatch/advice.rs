@@ -223,6 +223,9 @@ impl Checker<'_, '_> {
         if self.is_character(node) && self.unifier.is(want, Primitive::String) {
             return Some("text has `\"` around it, also with one character, as in `\"a\"`");
         }
+        if self.unifier.is(want, Primitive::Char) && self.is_text_of_one_character(node) {
+            return Some("a character has `'` around it, as in `'a'`");
+        }
         if self.unifier.is(found, Primitive::String)
             && let Ty::Named(item, _) = *self.unifier.get(want)
             && self.context.module_type(names::QUERY) == Some(item)
@@ -332,6 +335,15 @@ impl Checker<'_, '_> {
         let mut expressions = self.body.expressions.iter();
         expressions.any(|(_, expr)| {
             expr.node == node && matches!(expr.content, Expr::Literal(Literal::Char(_)))
+        })
+    }
+
+    fn is_text_of_one_character(&self, node: NodeId) -> bool {
+        let mut expressions = self.body.expressions.iter();
+        expressions.any(|(_, expr)| {
+            expr.node == node
+                && matches!(expr.content, Expr::Literal(Literal::String(text))
+                    if self.text(text).chars().count() == 1)
         })
     }
 

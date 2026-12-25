@@ -182,7 +182,9 @@ impl Display for OnlyBelow {
         f.write_str(" is no package, and is not inside of one. Below it are ")?;
         for (index, package) in self.packages.iter().take(SHOWN).enumerate() {
             let before = if index == 0 { "" } else { ", " };
-            write!(f, "{before}`{}`", package.display())?;
+            // With the `/`, it is a folder for each command. For `asterion update`, a name without one
+            // is that of a package (PKG-15).
+            write!(f, "{before}`{}/`", package.display())?;
         }
         if self.packages.len() > SHOWN {
             f.write_str(", and more")?;

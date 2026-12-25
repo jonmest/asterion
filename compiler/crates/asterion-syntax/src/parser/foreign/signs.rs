@@ -100,4 +100,70 @@ impl Parser<'_> {
              that can fail gives one `Result`, and no second value",
         );
     }
+
+    /// Whether the type after `impl` is followed by the functions, as in `impl Heap[T] {`, and not by
+    /// `for`.
+    pub(crate) fn at_impl_without_trait(&self) -> bool {
+        let arguments = self.type_arguments_ahead();
+        self.nth(arguments) == SyntaxKind::LBrace
+    }
+
+    /// How many tokens the `[...]` here has, with its brackets, or 0 if there is none.
+    fn type_arguments_ahead(&self) -> usize {
+        let mut open = 0_usize;
+        let mut ahead = 0;
+        loop {
+            let kind = self.nth(ahead);
+            if kind == SyntaxKind::LBracket {
+                open += 1;
+            } else if kind == SyntaxKind::RBracket {
+                open = open.saturating_sub(1);
+            } else if matches!(kind, SyntaxKind::EndOfFile | SyntaxKind::LBrace) {
+                return ahead;
+            }
+            if open == 0 {
+                return if ahead == 0 { 0 } else { ahead + 1 };
+            }
+            ahead += 1;
+        }
+    }
+
+    /// Reports an `impl` of a type without a trait, after its name.
+    pub(crate) fn report_impl_without_trait(&mut self, name: &str) {
+        let arguments = 0..self.type_arguments_ahead();
+        let arguments =
+            arguments.map(|ahead| (self.nth(ahead), self.input.text(self.position + ahead)));
+        let (mut written, mut parameters) = (name.to_owned(), Vec::new());
+        for (kind, text) in arguments {
+            written.push_str(text);
+            if kind == SyntaxKind::Comma {
+                written.push(' ');
+            }
+            // A type parameter has one letter, as a rule.
+            if kind == SyntaxKind::UpperIdent && text.chars().count() == 1 {
+                parameters.push(text);
+            }
+        }
+        let generics = if parameters.is_empty() {
+            String::new()
+        } else {
+            format!("[{}]", parameters.join(", "))
+        };
+        let message = format!(
+            "`impl` is for a trait, as in `impl{generics} Display for {written}`; a function of `{name}` \
+             stands beside the type, as in `fn show{generics}(value: {written}) -> String`, and is \
+             called as `value.show()`"
+        );
+        self.error(SpecRule::GRM_21, message);
+    }
+
+    /// Reports the bound of a type that a trait declares, as in `type Item: Ord`, and skips the `:`.
+    pub(crate) fn skip_bound_of_associated_type(&mut self, name: &str) {
+        let message = format!(
+            "a type that a trait declares has no bound; a function that needs one gives the type a \
+             name, as in `fn f[T: Ord, A: Trait[{name} = T]](a: A)`"
+        );
+        self.error(SpecRule::GRM_21, message);
+        self.skip_token();
+    }
 }

@@ -7,6 +7,7 @@ use asterion_diag::{ErrorReported, Report};
 use asterion_resolve::{Constructor, Expr, ExprId, Field, Pattern, Payload, TypeDefinition};
 use asterion_span::{Anchor, ItemId, NodeId, Symbol};
 use asterion_spec::SpecRule;
+use asterion_spec::library::names;
 
 use crate::checked::Creator;
 use crate::checker::Checker;
@@ -372,7 +373,11 @@ impl Checker<'_, '_> {
     pub(crate) fn closed(&self, item: ItemId, node: NodeId) -> Report {
         let name = self.text(item.name);
         let message = format!("only the module that declares `{name}` can create or open it");
-        Report::new(SpecRule::MOD_14, self.place(node), message)
+        let report = Report::new(SpecRule::MOD_14, self.place(node), message);
+        if self.context.module_type(names::LIST) != Some(item) {
+            return report;
+        }
+        report.note("a list is written `[first, ..rest]`, and an empty one `[]`, also in a pattern")
     }
 
     /// The type that the variant `name` belongs to: the expected one if it has such a variant,

@@ -1,7 +1,7 @@
 //! Certificates of clients (PRG-16, PRG-18): servers that ask for one, and clients that present
 //! one, none, or one that is not accepted.
 
-use crate::files::conformance::tls;
+use crate::files::conformance::{same, tls};
 
 use super::serving::programs::{by_node, serving};
 
@@ -140,4 +140,60 @@ fn a_client_without_exactly_one_clear_name_has_none() {
         .replace("CLIENTS", "Required");
     let server = serving("clients_odd", &source);
     assert_eq!(by_node(ODD, &server.port), "None None\n");
+}
+
+/// A service that says what it read in a header, gives it back in one of an answer, and does the same
+/// with an answer in parts.
+const NAMES_SERVER: &str = r#"import std/async with Async
+import std/net/http with HttpServer, Request, Response, Route
+
+fn said(request: Request) -> String { request.header("x-name").unwrap_or("none") }
+
+fn main() {
+  with address = http.served(fn() HttpServer.serve("127.0.0.1:0", [
+    Route.get("/whole", fn(request) Response.text(said(request)).with_header("x-back", said(request))),
+    Route.get("/parts", fn(request) {
+      let headers = Response.text("").with_header("x-back", said(request)).headers
+      with out = http.stream_answer("text/plain", headers:)
+      out.write_text(said(request))
+    }),
+  ])?)?
+  print_line(address)
+  async.scope(fn(tasks) {
+    let never: async.Channel[Unit] = tasks.channel(1)
+    let _ = never.receive()
+  })
+}
+"#;
+
+const NAMES_CLIENT: &str = r#"import std/net/http with Http, Request
+
+fn main() {
+  for path in ["/whole", "/parts"] {
+    for name in ["plain", "räksmörgås", "attachment; filename=\"ä 👩.txt\"", "a%C3%A4"] {
+      let answer = Http.send(Request.new(Get, "ADDRESS${path}").with_header("x-name", name))?
+      let is_same = answer.read_text()? == name && answer.header("x-back") == Some(name)
+      print_line("${path} ${name}: ${answer.status} ${is_same}")
+    }
+  }
+}
+"#;
+
+// [PRG-16], [PRG-62]
+#[test]
+fn values_of_headers_are_utf_8_on_both_targets_and_in_answers_in_parts() {
+    let serving = same::serving("header_names", NAMES_SERVER, 1);
+    let address = serving.addresses.first().unwrap();
+    let client = NAMES_CLIENT.replace("ADDRESS", address);
+    assert_eq!(
+        same::same_on_both("header_names", &client),
+        "/whole plain: 200 true\n\
+         /whole räksmörgås: 200 true\n\
+         /whole attachment; filename=\"ä 👩.txt\": 200 true\n\
+         /whole a%C3%A4: 200 true\n\
+         /parts plain: 200 true\n\
+         /parts räksmörgås: 200 true\n\
+         /parts attachment; filename=\"ä 👩.txt\": 200 true\n\
+         /parts a%C3%A4: 200 true\n"
+    );
 }

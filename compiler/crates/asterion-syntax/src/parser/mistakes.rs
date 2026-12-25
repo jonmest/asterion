@@ -130,16 +130,6 @@ impl Parser<'_> {
         self.bump();
     }
 
-    /// Reports an `impl` of a type without a trait, at its `{`. `name` is the type.
-    pub(crate) fn report_impl_without_trait(&mut self, name: &str) {
-        let message = format!(
-            "`impl` is for a trait, as in `impl Display for {name}`; a function of `{name}` stands \
-             beside the type, as in `fn show(value: {name}) -> String`, and is called as \
-             `value.show()`"
-        );
-        self.error(SpecRule::GRM_21, message);
-    }
-
     /// Reports `await` or `new` before an expression, and skips it.
     pub(crate) fn skip_prefix_word(&mut self) {
         let is_followed =

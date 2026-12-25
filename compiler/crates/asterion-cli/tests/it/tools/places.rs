@@ -101,14 +101,14 @@ fn a_file_stands_for_its_package_and_only_its_tests_run() {
 fn packages_below_a_folder_are_named_and_not_mixed() {
     let folder = packages("places_below");
     let expected = "error: this folder is no package, and is not inside of one. Below it are \
-                    `money`, `shop`: name one of them, or list them in a workspace (PKG-04)\n";
+                    `money/`, `shop/`: name one of them, or list them in a workspace (PKG-04)\n";
     for command in ["test", "run", "check", "build"] {
         let outcome = asterion(&folder, &[command]);
         assert_eq!((outcome.code, &*outcome.errors), (Some(1), expected));
     }
     let around = asterion(folder.parent().unwrap(), &["test", "places_below"]);
     let named = "error: places_below is no package, and is not inside of one. Below it are \
-                 `places_below/money`, `places_below/shop`: ";
+                 `places_below/money/`, `places_below/shop/`: ";
     assert!(around.errors.starts_with(named), "{}", around.errors);
 
     // The documentation of the library needs no package.
