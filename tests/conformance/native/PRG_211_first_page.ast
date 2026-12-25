@@ -6,7 +6,7 @@ import std/net/remote with Api
 import std/net/remote/calling
 import std/system/files
 import std/web/page with
-  PageRoute, View, each, field, h1, li, load, not_found, p, param, query, show, text, title, ul
+  Data, PageRoute, View, each, field, h1, li, load, load_from, not_found, p, param, query, show, text, title, ul
 import std/web/page/server
 
 effect Notes {
@@ -121,6 +121,22 @@ test "the status says whether there is a page" {
 test "the files of the page are sent as they are" {
   let script = answer(app(), get("/main.js"))
   assert(text_of(script) == "run()" && script.header("cache-control") == Some("no-cache"))
+}
+
+test "a cookie that an answer sets is not in the page, where every script could read it" {
+  let view = fn() {
+    let who: Data[String] = load_from(Request.new(Get, "/api/who"))
+    show(who, fn(who) p { text("for ${who}") })
+  }
+  let serve = fn(_: Request) {
+    Some(http.json("Ada").with_header("x-mine", "1").with_header("set-cookie", "session=secret"))
+  }
+
+  with files.in_memory([("web/index.html", index())])
+  with http.without_server
+  let routes = server.pages([page.route("/", view)], "web", serve)
+  let html = text_of(http.answer(routes, get("/")).expect("an answer"))
+  assert(html.contains("for Ada") && html.contains("x-mine") && !html.contains("secret"))
 }
 
 test "a call that changes something is left for the script" {

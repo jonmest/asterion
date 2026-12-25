@@ -41,6 +41,12 @@ fn fields(headers: Array[Header]) -> Array[AnswerHeader] {
   headers.map(fn(header) AnswerHeader { name: header.name, value: header.value })
 }
 
+/// The headers of `response` that a script may see, as those of an answer from the network. A cookie
+/// that it sets is a secret of the browser, and the page would show it to every script.
+fn seen(response: Response) -> Array[Header] {
+  response.headers.filter(fn(header) header.name.to_lower() != "set-cookie")
+}
+
 /// `request` with `response`, or `None` if a body is not text in UTF-8, which JSON cannot carry
 /// as text.
 pub(pkg) fn recorded(request: Request, response: Response) -> Option[Answered] {
@@ -55,7 +61,7 @@ pub(pkg) fn recorded(request: Request, response: Response) -> Option[Answered] {
     headers: fields(request.headers),
     body,
     status: response.status,
-    answer_headers: fields(response.headers),
+    answer_headers: fields(seen(response)),
     answer,
   })
 }
