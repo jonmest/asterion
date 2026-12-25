@@ -82,7 +82,7 @@ fn once(connection: Connection, step: Step) -> String does Tcp {
 }
 
 fn client(address: String, steps: Array[Step]) -> Array[String] does Tcp {
-  let said: Result[Array[String], TcpError] = tcp.connected(address, fn(connection) {
+  let said: Result[Array[String], TcpError] = tcp.connect(address, fn(connection) {
     steps.map(fn(step) once(connection, step))
   })
   said.unwrap_or(["not connected"])
@@ -90,7 +90,7 @@ fn client(address: String, steps: Array[Step]) -> Array[String] does Tcp {
 
 fn main() {
   let scripts: Array[Array[Step]] =
-    json.decode(Files.read_text(Env.args().first().ok_or("name the steps")?)?)?
+    json.decode(Files.read_text(Env.arguments().first().ok_or("name the steps")?)?)?
   let real = {
     with address = tcp.served(server)?
     scripts.map(

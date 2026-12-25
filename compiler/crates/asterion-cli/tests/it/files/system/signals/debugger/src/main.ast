@@ -46,7 +46,7 @@ fn values(names: Array[String]) -> f64 {
 }
 
 fn main() -> Unit does Console, Async, Env {
-  let sum = values(Env.args())
+  let sum = values(Env.arguments())
   let top = (orders.biggest(["b", "c", "a"], ""), orders.biggest([3, 9, 4], 0))
   let all = noted {
     async.scope(fn(s) {

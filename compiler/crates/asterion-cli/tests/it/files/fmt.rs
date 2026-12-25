@@ -82,3 +82,24 @@ fn missing_files_are_reported() {
             .starts_with("no/such/file.ast: ")
     );
 }
+
+#[test]
+fn a_file_that_is_only_for_reading_is_left_alone() {
+    let folder = folder::empty("only_for_reading");
+    let file = folder.join("a.ast");
+    fs::write(&file, UNTIDY).unwrap();
+    let mut permissions = fs::metadata(&file).unwrap().permissions();
+    permissions.set_readonly(true);
+    fs::set_permissions(&file, permissions).unwrap();
+    fs::write(folder.join("b.ast"), UNTIDY).unwrap();
+
+    let output = program::asterion(&["fmt", folder.to_str().unwrap()]);
+    let errors = String::from_utf8(output.stderr).unwrap();
+    assert_eq!(output.status.code(), Some(1));
+    assert!(
+        errors.contains("a.ast: this file is only for reading, so it was left alone\n"),
+        "{errors}"
+    );
+    assert_eq!(fs::read_to_string(&file).unwrap(), UNTIDY);
+    assert_eq!(fs::read_to_string(folder.join("b.ast")).unwrap(), TIDY);
+}

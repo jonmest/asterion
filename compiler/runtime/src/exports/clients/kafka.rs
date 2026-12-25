@@ -5,13 +5,8 @@
 use asterion_runtime_kafka as client;
 use asterion_runtime_objects::pair::Pair;
 
-pub(crate) extern "C" fn ast_kafka_open(
-    servers: u64,
-    login: u64,
-    certificates: u64,
-    within: u64,
-) -> Pair {
-    client::open(servers, login, certificates, within)
+pub(crate) extern "C" fn ast_kafka_open(servers: u64, login: u64, roots: u64, within: u64) -> Pair {
+    client::open(servers, login, roots, within)
 }
 
 pub(crate) extern "C" fn ast_kafka_keep(client: u64, messages: u64) -> Pair {

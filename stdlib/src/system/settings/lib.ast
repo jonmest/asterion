@@ -12,13 +12,13 @@
 ///   deriving (Decode)
 ///
 /// test "variables come after a file" {
-///   with env.in_memory(vars: [("SHOP_TOKEN", "x7f"), ("SHOP_LOG_FILE", "shop.log")])
+///   with env.in_memory(variables: [("SHOP_TOKEN", "x7f"), ("SHOP_LOG_FILE", "shop.log")])
 ///   with files.in_memory([("shop.toml", "port = 80")])
 ///   let config: Config = Settings.new()
 ///     .default("host", "localhost")
 ///     .file("shop.toml", optional: true)
 ///     .env("SHOP")
-///     .args()
+///     .arguments()
 ///     .read()?
 ///   assert(config.port == 80 && config.log_file == Some("shop.log"))
 /// }

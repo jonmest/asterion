@@ -26,7 +26,7 @@ fn back(shift: Shift) -> Shift does Database, Fail[DatabaseError] {
 fn main() -> Unit
   does Postgres, Env, Console, Fail[EnvError], Fail[DatabaseError], Fail[TimeError]
 {
-  postgres.connect(Env.var("DATABASE_URL")?) {
+  postgres.connect(Env.variable("DATABASE_URL")?) {
     for day in ["2026-12-22", "0001-01-01", "-004000-02-29", "+020000-12-31"] {
       let (day, start) = (Date.parse(day)?, TimeOfDay.parse("23:59:59.999999")?)
       let made = LocalDateTime { date: day, time: start }

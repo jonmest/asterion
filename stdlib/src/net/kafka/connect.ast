@@ -36,7 +36,7 @@ pub(pkg) effect KafkaClient {
   fn open(
     servers: String,
     login: Login,
-    certificates: Option[String],
+    roots: Option[String],
     within: Duration,
   ) -> KafkaConnection does Fail[KafkaError]
 
@@ -84,8 +84,7 @@ pub(pkg) effect KafkaClient {
 /// can take until it is kept.
 ///
 /// Connections are encrypted, and the certificates of the servers checked, unless `plaintext://`
-/// stands in front. `certificates` are the roots to trust instead of those of the system, as a text in
-/// the format PEM.
+/// stands in front. `roots` is a PEM file with the roots to trust instead of those of the system.
 ///
 /// ```ml
 /// import std/net/kafka
@@ -93,7 +92,7 @@ pub(pkg) effect KafkaClient {
 /// import std/system/env with Env
 ///
 /// fn main() {
-///   let password = Secret.new(Env.var("KAFKA_PASSWORD")?)
+///   let password = Secret.new(Env.variable("KAFKA_PASSWORD")?)
 ///   with kafka.connect("one.example.com:9093", login: Scram512 { user: "billing", password })?
 ///   kafka.send(kafka.text("greetings", "hello"))?
 /// }
@@ -101,11 +100,11 @@ pub(pkg) effect KafkaClient {
 pub(pkg) fn connect[T, E](
   servers: String,
   login: Login = Nobody,
-  certificates: Option[String] = None,
+  roots: Option[String] = None,
   within: Duration = duration"30s",
   body: fn() -> T does (Kafka, E),
 ) -> T does KafkaClient, Fail[KafkaError], E {
-  let connection = KafkaClient.open(servers, login, certificates, within)?
+  let connection = KafkaClient.open(servers, login, roots, within)?
   defer KafkaClient.close(connection)
 
   handle body() {

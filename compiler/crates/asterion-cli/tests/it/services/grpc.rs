@@ -130,6 +130,28 @@ fn a_server_that_is_asked_to_stop_finishes_its_calls_and_refuses_what_is_too_man
     );
 }
 
+// [PRG-237]
+#[test]
+fn a_server_says_how_long_its_calls_have_when_it_is_asked_to_stop() {
+    let program = built("grpc_ends_within");
+    let address = free_address();
+    let server = started(&program, &[&address, "serve_briefly"]);
+    let mut caller = started(&program, &[&address, "slow"]);
+    let mut lines = BufReader::new(caller.stdout.take().unwrap()).lines();
+    assert_eq!(lines.next().unwrap().unwrap(), "sending");
+    // The calls take one and a half seconds, so they need more than the server gives them.
+    thread::sleep(Duration::from_millis(700));
+    send("TERM", &server);
+    let ends: Vec<String> = lines.map(Result::unwrap).collect();
+    assert_eq!(ends.len(), 3);
+    assert!(ends.iter().all(|end| end != "slow"), "{ends:?}");
+    assert!(caller.wait().unwrap().success());
+
+    let ran = server.wait_with_output().unwrap();
+    let (_, errors) = proto::texts(&ran);
+    assert_eq!(ran.status.signal(), Some(15), "{errors}");
+}
+
 // [PRG-239]
 #[test]
 fn a_call_that_ended_leaves_its_place_to_the_next_one_at_once() {

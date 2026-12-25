@@ -243,7 +243,7 @@ test "a mistake in the description is a panic whatever the arguments are" {
 /// Runs the program with these arguments. Gives its exit code, its output, and its errors.
 fn started(arguments: Array[String]) -> (Bool, String, String) {
   let (code, { output, errors }) = console.collected {
-    with env.in_memory(args: arguments)
+    with env.in_memory(arguments: arguments)
     with options: Options = args.run(program())
     print_line(options.folder)
     exit_code(7)

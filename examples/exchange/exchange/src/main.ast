@@ -37,15 +37,15 @@ import journal
 import scenarios
 
 fn exchange_address() -> String does Env {
-  Env.var("EXCHANGE_ADDRESS").unwrap_or("127.0.0.1:8093")
+  Env.variable("EXCHANGE_ADDRESS").unwrap_or("127.0.0.1:8093")
 }
 
 fn clearing_address() -> String does Env {
-  Env.var("CLEARING_ADDRESS").unwrap_or("127.0.0.1:8094")
+  Env.variable("CLEARING_ADDRESS").unwrap_or("127.0.0.1:8094")
 }
 
 fn clearing_url() -> String does Env {
-  Env.var("CLEARING_URL").unwrap_or("http://127.0.0.1:8094")
+  Env.variable("CLEARING_URL").unwrap_or("http://127.0.0.1:8094")
 }
 
 /// Answers one call of `Clearing`, and 404 for any other path.
@@ -94,7 +94,7 @@ fn run_clearing() -> Unit
   does Env, Console, Files, Http, HttpServer, Async, Fail[HttpError], Fail[String]
 {
   Console.print_line("the clearing house is at http://${clearing_address()}")
-  match Env.args().get(1) {
+  match Env.arguments().get(1) {
     Some(folder) => {
       Console.print_line("  its ledger is saved in ${folder}/ledger.json")
       clearing_files.persistent(folder, 0, fn() clearing_http()?)?
@@ -121,7 +121,7 @@ fn run_exchange() -> Unit
   let url = clearing_url()
   Console.print_line("the exchange is at http://${exchange_address()}, clearing at ${url}")
 
-  let folder = Env.args().get(1)
+  let folder = Env.arguments().get(1)
   let initial = match folder {
     Some(folder) => {
       Console.print_line("  its state is saved in ${folder}/engine.json")
@@ -146,7 +146,7 @@ fn run_exchange() -> Unit
 }
 
 fn main() {
-  match Env.args().first() {
+  match Env.arguments().first() {
     Some("clearing") => run_clearing()?
     Some("exchange") => run_exchange()?
     Some("simulate") => scenarios.show()

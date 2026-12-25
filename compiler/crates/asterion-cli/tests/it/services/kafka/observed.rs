@@ -17,7 +17,7 @@ import std/time with Clock, duration
 fn main() {
   with log.to_standard_error(least: Error)
   with metrics.in_memory
-  with kafka.connect(Env.var("KAFKA_SERVERS")?)?
+  with kafka.connect(Env.variable("KAFKA_SERVERS")?)?
   with kafka.logged
   with kafka.measured
   let start = Clock.elapsed()

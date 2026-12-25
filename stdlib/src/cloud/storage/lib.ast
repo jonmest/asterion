@@ -13,7 +13,7 @@
 /// }
 ///
 /// fn main() {
-///   with aws.keys(Credentials.new(Env.var("STORAGE_KEY")?, Env.var("STORAGE_SECRET")?))
+///   with aws.keys(Credentials.new(Env.variable("STORAGE_KEY")?, Env.variable("STORAGE_SECRET")?))
 ///   with storage.connect_s3("https://storage.example.com", "letters", "us-east-1")
 ///   print_line(keep("tea.txt", "Dear Ada")?)
 /// }

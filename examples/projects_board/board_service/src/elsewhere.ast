@@ -24,7 +24,7 @@ pub type Entrance = { name: String, plan: SignIn }
 
 /// The provider that the environment names, if it names one.
 pub fn entrance(key: Key) -> Option[Entrance] does Env {
-  let set = fn(name: String) Env.var(name).ok()
+  let set = fn(name: String) Env.variable(name).ok()
   match (set("BOARD_PROVIDER"), set("BOARD_PROVIDER_ID"), set("BOARD_URL")) {
     (Some(issuer), Some(id), Some(url)) => {
       let secret = set("BOARD_PROVIDER_SECRET").map(fn(secret) Secret.new(secret))

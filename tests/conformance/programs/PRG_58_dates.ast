@@ -1,7 +1,7 @@
 //! Dates: reading, calculating, weeks, and days of the week.
 
 import std/testing with assert_panics
-import std/time with Date, TimeProblem, Week, date
+import std/time with Date, TimeProblem, Week, Weekday, date
 
 fn on(text: String) -> Date { Date.parse(text).expect("a date") }
 
@@ -161,4 +161,13 @@ test "a date that is too far away is a panic" {
   let last = Date.parse("+294247-01-10")?
   assert(assert_panics { let _ = last.plus_days(1) } == message)
   assert("${last.first_of_month()} ${last.week()}" == "+294247-01-01 +294247-W01")
+}
+
+test "a day of the week has a number" {
+  let friday = date"2026-12-25".weekday()
+  assert(friday.number() == 5 && Weekday.from_number(5) == Some(friday))
+  assert(
+    (1..=7).to_array().filter_map(Weekday.from_number).map(Weekday.number) == [1, 2, 3, 4, 5, 6, 7],
+  )
+  assert(Weekday.from_number(0) == None && Weekday.from_number(8) == None)
 }

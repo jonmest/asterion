@@ -30,28 +30,41 @@ impl Display for Week {
   }
 }
 
-/// 0 for Monday, to 6.
-pub(pkg) fn number(day: local Weekday) -> i64 {
+/// The number of the day in ISO 8601, from 1 for Monday to 7 for Sunday. Cron and some databases count Sunday as
+/// 0, which is `day.number() % 7`.
+/// also: isoweekday, iso_weekday, to_number, getDay
+pub fn number(day: local Weekday) -> i32 {
   match day {
-    Monday => 0
-    Tuesday => 1
-    Wednesday => 2
-    Thursday => 3
-    Friday => 4
-    Saturday => 5
-    Sunday => 6
+    Monday => 1
+    Tuesday => 2
+    Wednesday => 3
+    Thursday => 4
+    Friday => 5
+    Saturday => 6
+    Sunday => 7
   }
 }
 
-/// The day with such a number.
-pub(pkg) fn weekday(number: i64) -> Weekday {
+/// The day with a number from 1 for Monday to 7 for Sunday, or `None` for another number.
+pub fn from_number(number: i32) -> Option[Weekday] {
   match number {
-    0 => Monday
-    1 => Tuesday
-    2 => Wednesday
-    3 => Thursday
-    4 => Friday
-    5 => Saturday
-    _ => Sunday
+    1 => Some(Monday)
+    2 => Some(Tuesday)
+    3 => Some(Wednesday)
+    4 => Some(Thursday)
+    5 => Some(Friday)
+    6 => Some(Saturday)
+    7 => Some(Sunday)
+    _ => None
   }
+}
+
+/// How many days it is after Monday.
+pub(pkg) fn after_monday(day: local Weekday) -> i64 {
+  day.number().to_i64() - 1
+}
+
+/// The day that is so many days after Monday, from 0 to 6.
+pub(pkg) fn weekday(days: i64) -> Weekday {
+  Weekday.from_number(days.to_i32() + 1).expect("a week has seven days")
 }

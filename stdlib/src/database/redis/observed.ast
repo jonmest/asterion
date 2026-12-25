@@ -21,7 +21,7 @@ import std/time with Clock, Duration, duration
 ///
 /// fn main() {
 ///   with log.to_standard_error
-///   with redis.connect(Env.var("REDIS_URL")?)?
+///   with redis.connect(Env.variable("REDIS_URL")?)?
 ///   with redis.logged
 ///   Redis.set("greeting", "Good evening")?
 /// }

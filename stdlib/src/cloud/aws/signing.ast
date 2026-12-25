@@ -28,8 +28,8 @@ pub(pkg) type Scope = {
 pub(pkg) fn sign(
   request: Request,
   credentials: Credentials,
-  region: String,
   service: String,
+  region: String,
   time: Time,
 ) -> Request {
   let scope = Scope { credentials, region, service, time }
@@ -67,8 +67,8 @@ pub(pkg) fn authorization(request: Request, scope: Scope, body: String) -> (Stri
 pub(pkg) fn sign_url(
   request: Request,
   credentials: Credentials,
-  region: String,
   service: String,
+  region: String,
   time: Time,
   lives: Duration,
 ) -> String {

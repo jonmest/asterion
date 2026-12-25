@@ -48,10 +48,10 @@ fn written(request: Request) -> Result[String, String] {
 fn found_in(request: Request) -> Array[Value] does HttpStream, Fail[Refusal] {
   let or_null = fn(text: Option[String]) text.map(Value.Text).unwrap_or(Null)
   let mut found: Array[Value] = []
-  for ({ name, file, kind }, content) in upload.parts(request)? {
+  for ({ name, file, content_type }, content) in upload.parts(request)? {
     let bytes = content.to_bytes(most_bytes: 1048576)?.unwrap_or([])
     let text = String.from_bytes(bytes).unwrap_or("bytes")
-    found = found.push(List([Text(name), or_null(file), or_null(kind), Text(text)]))
+    found = found.push(List([Text(name), or_null(file), or_null(content_type), Text(text)]))
   }
   found
 }

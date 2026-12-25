@@ -47,7 +47,10 @@ fn keep(request: Request) -> Response does Dynamo, Clock, Fail[Refusal], Fail[Dy
 
 fn main() {
   with aws.connect?
-  with dynamodb.connect(aws.region()?, endpoint: Env.var("AWS_ENDPOINT_URL_DYNAMODB").ok())
+  with dynamodb.connect(
+    aws.region()?,
+    endpoint: Env.variable("AWS_ENDPOINT_URL_DYNAMODB").ok(),
+  )
   if dynamodb.create_table(links.table())? {
     Console.print_line("made the table `links`")
   }

@@ -71,10 +71,10 @@ pub fn add[E](
   name: String,
   bytes: Array[u8],
   changed: Option[Time] = None,
-  is_executable: Bool = false,
+  executable: Bool = false,
 ) -> Unit does Fail[TarError], E {
   let is_folder = name.ends_with("/") && bytes.is_empty()
-  let permissions = if is_folder || is_executable { 0o755 } else { 0o644 }
+  let permissions = if is_folder || executable { 0o755 } else { 0o644 }
   let kind = if is_folder { TarKind.Folder } else { TarKind.PlainFile }
   check_name(name, kind)?
 
@@ -92,9 +92,9 @@ pub fn add_stream[E](
   size: u64,
   bytes: Stream[Array[u8], E],
   changed: Option[Time] = None,
-  is_executable: Bool = false,
+  executable: Bool = false,
 ) -> Unit does Fail[TarError], E {
-  let permissions = if is_executable { 0o755 } else { 0o644 }
+  let permissions = if executable { 0o755 } else { 0o644 }
   check_name(name, PlainFile)?
 
   with whole(archive, name)?

@@ -1,0 +1,110 @@
+// A pattern with groups fits what one of the patterns fits that it stands for, and is as fast as one.
+
+import std/system/paths
+import std/testing with forall
+
+let texts: Array[String] = [
+  "a",
+  "b",
+  ".",
+  "..",
+  "/",
+  "/",
+  "*",
+  "**",
+  "?",
+  "{",
+  "{",
+  ",",
+  ",",
+  "}",
+  "}",
+  "[ab]",
+  "[!a]",
+  "[",
+  "]",
+  ".a",
+]
+
+let names: Array[String] = ["a", "b", "ab", ".a", "ba", "c"]
+
+/// The patterns that one stands for, without groups.
+fn choices(pattern: String) -> Array[String] {
+  let chars = pattern.chars()
+  let mut open: Array[(usize, Array[usize])] = []
+  let mut first: Option[(usize, Array[usize], usize)] = None
+
+  for (at, char) in chars.enumerate() {
+    match (char, open.last()) {
+      ('{', _) => open = open.push((at, []))
+      (',', Some((start, commas))) => open = open.skip_last(1).push((start, commas.push(at)))
+      ('}', Some((start, commas))) => {
+        open = open.skip_last(1)
+        let is_first = first.map(fn((known, _, _)) start < known).unwrap_or(true)
+        if is_first && !commas.is_empty() {
+          first = Some((start, commas, at))
+        }
+      }
+      _ => {}
+    }
+  }
+
+  let Some((start, commas, end)) = first else { return [pattern] }
+  let part = fn(from: usize, to: usize) String.from_chars(chars.slice(from, to))
+
+  [start]
+    .concat(commas)
+    .zip(commas.push(end))
+    .flat_map(fn((from, to)) {
+      choices("${part(0, start)}${part(from + 1, to)}${part(end + 1, chars.len())}")
+    })
+}
+
+test "a pattern with groups fits what one of its patterns fits" {
+  forall(inputs: 3000, property: fn((pattern, path, is_from_root): (Array[u8], Array[u8], Bool)) {
+    let pattern = pattern
+      .take(12)
+      .map(fn(number) texts[number.to_usize() % texts.len()])
+      .join("")
+
+    let path = path
+      .take(4)
+      .map(fn(number) names[number.to_usize() % names.len()])
+      .join("/")
+
+    let path = if is_from_root { "/${path}" } else { path }
+
+    // A set has no group in it.
+    let has_set = pattern.contains("{") && pattern.contains("[")
+    if !has_set {
+      let expected = choices(pattern).any(fn(choice) paths.matches(path, choice))
+      if paths.matches(path, pattern) != expected {
+        panic("`${path}` and `${pattern}`: not ${expected}")
+      }
+    }
+  })
+}
+
+test "many groups and stars take no longer than their text" {
+  let groups = "{a,b}".repeat(200)
+  assert(paths.matches("ab".repeat(100), groups))
+  assert(!paths.matches("${"ab".repeat(100)}c", groups))
+  let stars = "{*,**/,a*}".repeat(60)
+  assert(!paths.matches("${"a/".repeat(40)}b", "${stars}c"))
+}
+
+test "what a group can have" {
+  assert(paths.matches("src/a/b.md", "{src,docs}/**/*.{md,txt}"))
+  assert(
+    paths.matches("/etc/hosts", "{/etc,/usr}/*") && !paths.matches("etc/hosts", "{/etc,/usr}/*"),
+  )
+
+  assert(
+    paths.matches("a/b/c", "a/{b/c,d}")
+      && paths.matches("a", "a{,/b}")
+      && paths.matches("a/b", "a{,/b}"),
+  )
+
+  assert(paths.matches("a/x", "{a/**,b}") && !paths.matches("a", "{a/**,b}"))
+  assert(paths.matches("{a}", "{a}") && paths.matches("a{b", "a{b"))
+}

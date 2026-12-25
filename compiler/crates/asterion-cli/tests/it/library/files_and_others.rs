@@ -87,7 +87,7 @@ import std/system/env with Env\nimport std/system/files with FileError, Files
 import std/time with Duration
 
 fn main() -> Unit does Async, Console, Env, Files, Fail[FileError] {
-  match Env.args() {
+  match Env.arguments() {
     [\"hold\"] => Files.locked(\"lock\") {
       print_line(\"holds\")
       let _ = Console.read_line()

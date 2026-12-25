@@ -51,7 +51,7 @@ fn renewing(provider: Provider) -> Unit does Work, Fail[OAuthError] {
 
 fn tokens_of_programs(provider: Provider) -> Unit does Work, Fail[OAuthError] {
   let by_keys = Guard.new(provider, orders)
-  let by_asking = Guard.asking(board(provider), orders, keeps: duration"1ms")
+  let by_asking = Guard.asking(board(provider), orders, lives: duration"1ms")
   let more = [("audience", orders)]
 
   for app in [board(provider), signs(provider)] {

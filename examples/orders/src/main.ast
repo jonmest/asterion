@@ -25,11 +25,11 @@ import taking with Book
 pub effect App = Http, Async, Env, Book, Log, Clock, Random
 
 fn address() -> String does Env {
-  Env.var("ORDERS_ADDRESS").unwrap_or("127.0.0.1:8091")
+  Env.variable("ORDERS_ADDRESS").unwrap_or("127.0.0.1:8091")
 }
 
 fn stock_url() -> String does Env {
-  Env.var("STOCK_URL").unwrap_or("http://127.0.0.1:8090")
+  Env.variable("STOCK_URL").unwrap_or("http://127.0.0.1:8090")
 }
 
 fn main() {

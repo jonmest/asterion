@@ -5,6 +5,6 @@ import std/system/env with Env
 import std/time with duration
 
 fn main() {
-  with kafka.connect(Env.var("KAFKA_SERVERS")?, within: duration"3s")?
+  with kafka.connect(Env.variable("KAFKA_SERVERS")?, within: duration"3s")?
   print_line("connected")
 }

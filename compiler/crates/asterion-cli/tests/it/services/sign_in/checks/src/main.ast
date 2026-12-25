@@ -19,7 +19,7 @@ fn run(provider: Provider) -> Unit does apps.Work, Fail[OAuthError] {
 }
 
 fn main() {
-  let address = Env.args().first().unwrap_or("memory")
+  let address = Env.arguments().first().unwrap_or("memory")
   if address == "memory" {
     let provider = Provider.keycloak("https://id.test", "shop")
     async.simulate(Clock.now()) {
@@ -31,7 +31,7 @@ fn main() {
     let provider = Provider.keycloak(address, "shop")
     oauth.connect {
       with people.at_keycloak
-      if Env.args().contains("keys") {
+      if Env.arguments().contains("keys") {
         renewed_keys.run(provider, address)
       } else {
         run(provider)?

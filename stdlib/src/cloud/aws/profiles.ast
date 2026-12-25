@@ -36,7 +36,7 @@ pub(pkg) fn all_profiles() -> Map[String, Profile] does Env, Files, Fail[FileErr
 
 /// The value of a variable that is set and not empty.
 pub(pkg) fn variable(name: String) -> Option[String] does Env {
-  Env.var(name).ok().filter(fn(value) !value.is_empty())
+  Env.variable(name).ok().filter(fn(value) !value.is_empty())
 }
 
 /// The text of the file that a variable names, or of the one in the folder of the user.

@@ -6,7 +6,7 @@ import std/net/http with HttpServer, Request, Response, Route, Tls
 import std/system/env with Env
 
 fn main() {
-  let (address, tls) = match Env.args() {
+  let (address, tls) = match Env.arguments() {
     [address, certificate, key] => (address, Some(Tls { certificate, key }))
     [address] => (address, None)
     _ => panic("the address to listen at is missing")

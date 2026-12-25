@@ -83,9 +83,9 @@ pub(pkg) fn measured[T, E](
   with remembered
 
   handle body() {
-    Database.run_query(within, query) => {
+    Database.run_query(transaction, query) => {
       let start = Clock.elapsed()
-      let answer = Database.run_query(within, query)
+      let answer = Database.run_query(transaction, query)
       let took = Clock.elapsed() - start
       let kind = kind_of(query.text())
 
@@ -93,7 +93,7 @@ pub(pkg) fn measured[T, E](
         Ok(rows) => {
           ran(kind, took.try_sub(rows.waited()).unwrap_or(Duration.zero()))
           // In a transaction, its beginning says how long it waited.
-          if within.is_none() {
+          if transaction.is_none() {
             waiting_times().observe(rows.waited().to_seconds_f64())
           }
         }
@@ -103,9 +103,9 @@ pub(pkg) fn measured[T, E](
       resume(answer)
     }
 
-    Database.open_rows(within, query) => {
+    Database.open_rows(transaction, query) => {
       let start = Clock.elapsed()
-      let opened = Database.open_rows(within, query)
+      let opened = Database.open_rows(transaction, query)
       match opened {
         Ok(_) => ran(kind_of(query.text()), Clock.elapsed() - start)
         Err(error) => failed(kind_of(query.text()), error)
@@ -121,9 +121,9 @@ pub(pkg) fn measured[T, E](
 
     Database.close_rows(rows) => resume(Database.close_rows(rows))
 
-    Database.copy_rows(within, table, columns, rows) => {
+    Database.copy_rows(transaction, table, columns, rows) => {
       let start = Clock.elapsed()
-      let added = Database.copy_rows(within, table, columns, rows)
+      let added = Database.copy_rows(transaction, table, columns, rows)
       match added {
         Ok(_) => ran("insert", Clock.elapsed() - start)
         Err(error) => failed("insert", error)
@@ -133,13 +133,13 @@ pub(pkg) fn measured[T, E](
 
     Database.apply(migrations, within) => resume(Database.apply(migrations, within))
 
-    Database.begin(within, isolation, read_only) => {
-      let begun = Database.begin(within, isolation, read_only)
+    Database.begin(transaction, isolation, read_only) => {
+      let begun = Database.begin(transaction, isolation, read_only)
       match begun {
-        Ok(transaction) => {
-          if within.is_none() {
-            waiting_times().observe(transaction.waited().to_seconds_f64())
-            Begun.keep(OfTransaction(transaction.number()), Clock.elapsed())
+        Ok(begun) => {
+          if transaction.is_none() {
+            waiting_times().observe(begun.waited().to_seconds_f64())
+            Begun.keep(OfTransaction(begun.number()), Clock.elapsed())
           }
         }
         Err(error) => failed("other", error)

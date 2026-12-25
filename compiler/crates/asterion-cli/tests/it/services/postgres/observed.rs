@@ -19,7 +19,7 @@ fn main() {
   with log.to_standard_error(least: Error, style: JsonLines)
   with trace.ignored
   with metrics.in_memory
-  let url = Env.var("DATABASE_URL")?
+  let url = Env.variable("DATABASE_URL")?
   with postgres.connect(url, connections: 5, within: duration"500ms")?
   with observed.traced
   with observed.measured

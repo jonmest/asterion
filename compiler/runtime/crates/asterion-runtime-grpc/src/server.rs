@@ -80,7 +80,7 @@ pub(crate) fn begin(listener: TcpListener, settings: Settings) -> (u64, String) 
     let server = Arc::new(Server {
         queue: Lock::new(queue),
         stopped: Stopper::new(),
-        ending: ending::of_server(),
+        ending: ending::of_server(settings.ends_within),
         taking: Mutex::new(None),
     });
     let shared = Shared {

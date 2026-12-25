@@ -62,10 +62,10 @@ fn message(error: local DatabaseError) -> Field {
 }
 
 /// The place in the trace of what runs in the transaction, if there is one, or here.
-fn around(within: Option[Transaction]) -> Option[SpanContext] does Begun[Open], Trace {
-  let of_transaction = match within {
-    Some(within) => {
-      let open: Option[Open] = Begun.look(OfTransaction(within.number()))
+fn around(transaction: Option[Transaction]) -> Option[SpanContext] does Begun[Open], Trace {
+  let of_transaction = match transaction {
+    Some(transaction) => {
+      let open: Option[Open] = Begun.look(OfTransaction(transaction.number()))
       open.and_then(fn(open) open.span)
     }
     None => None
@@ -98,9 +98,9 @@ pub(pkg) fn traced[T, E](body: fn() -> T does (Database, E)) -> T does Database,
   with remembered
 
   handle body() {
-    Database.run_query(within, query) => {
-      let span = begin_span(around(within))
-      let answer = Database.run_query(within, query)
+    Database.run_query(transaction, query) => {
+      let span = begin_span(around(transaction))
+      let answer = Database.run_query(transaction, query)
 
       let fields = match answer {
         Ok(rows) => [
@@ -114,9 +114,9 @@ pub(pkg) fn traced[T, E](body: fn() -> T does (Database, E)) -> T does Database,
       resume(answer)
     }
 
-    Database.open_rows(within, query) => {
-      let span = begin_span(around(within))
-      let opened = Database.open_rows(within, query)
+    Database.open_rows(transaction, query) => {
+      let span = begin_span(around(transaction))
+      let opened = Database.open_rows(transaction, query)
       match opened {
         Ok(rows) => {
           let open = Open { span, text: query.text(), has_failed: false }
@@ -144,10 +144,10 @@ pub(pkg) fn traced[T, E](body: fn() -> T does (Database, E)) -> T does Database,
       resume(())
     }
 
-    Database.copy_rows(within, table, columns, rows) => {
-      let span = begin_span(around(within))
+    Database.copy_rows(transaction, table, columns, rows) => {
+      let span = begin_span(around(transaction))
       let count = rows.len()
-      let added = Database.copy_rows(within, table, columns, rows)
+      let added = Database.copy_rows(transaction, table, columns, rows)
       let fields = match added {
         Ok(_) => [Field.new("rows", count)]
         Err(error) => [Field.new("rows", count), message(error)]
@@ -167,9 +167,9 @@ pub(pkg) fn traced[T, E](body: fn() -> T does (Database, E)) -> T does Database,
       resume(applied)
     }
 
-    Database.begin(within, isolation, read_only) => {
-      let span = begin_span(around(within))
-      let begun = Database.begin(within, isolation, read_only)
+    Database.begin(transaction, isolation, read_only) => {
+      let span = begin_span(around(transaction))
+      let begun = Database.begin(transaction, isolation, read_only)
       match begun {
         Ok(transaction) => {
           let open = Open { span, text: "", has_failed: true }

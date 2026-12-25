@@ -7,8 +7,8 @@ import std/system/env with Env
 import std/time with Clock, Duration, duration
 
 fn main() {
-  let work = i64.parse(Env.var("WORK")?).unwrap_or(0)
-  with kafka.connect(Env.var("KAFKA_SERVERS")?)?
+  let work = i64.parse(Env.variable("WORK")?).unwrap_or(0)
+  with kafka.connect(Env.variable("KAFKA_SERVERS")?)?
   kafka.send_all([kafka.text("orders", "tea"), kafka.text("orders", "milk")])?
   defer print_line("left")
   with received = kafka.consume("billing", ["orders"], within: duration"1h")?

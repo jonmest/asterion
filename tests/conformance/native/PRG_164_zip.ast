@@ -105,7 +105,7 @@ test "in parts, with a time" {
     with archive = zip.create(out)?
     for number in 1..=3 {
       let lines = Stream.from_items(0..number).map(fn(_) "line\n".to_bytes())
-      archive.add_stream("${number}.txt", lines, changed:, is_executable: number == 2)?
+      archive.add_stream("${number}.txt", lines, changed:, executable: number == 2)?
     }
   })
 

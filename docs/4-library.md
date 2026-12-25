@@ -1853,8 +1853,8 @@ pub type SignedStream = { request: Request, parts: PartSigner }
 fn sign(
   request: Request,
   credentials: Credentials,
-  region: String,
   service: String,
+  region: String,
   time: Time,
 ) -> Request
 
@@ -1866,8 +1866,8 @@ fn sign(
 fn sign_url(
   request: Request,
   credentials: Credentials,
-  region: String,
   service: String,
+  region: String,
   time: Time,
   lives: Duration,
 ) -> String
@@ -1938,7 +1938,7 @@ fn keep(name: String, letter: String) -> String does Storage, Fail[StorageError]
 }
 
 fn main() {
-  with aws.keys(Credentials.new(Env.var("STORAGE_KEY")?, Env.var("STORAGE_SECRET")?))
+  with aws.keys(Credentials.new(Env.variable("STORAGE_KEY")?, Env.variable("STORAGE_SECRET")?))
   with storage.connect_s3("https://storage.example.com", "letters", "us-east-1")
   print_line(keep("tea.txt", "Dear Ada")?)
 }
@@ -4741,10 +4741,10 @@ fn column[T: FromColumn](row: local Row, name: String) -> T does Fail[DatabaseEr
 /// and the others. Its operations are for a handler, and can change: `driver.answered` is one.
 pub effect Database {
   /// Runs a statement inside a transaction, or on its own.
-  fn run_query(within: Option[Transaction], query: Query) -> Rows does Fail[DatabaseError]
+  fn run_query(transaction: Option[Transaction], query: Query) -> Rows does Fail[DatabaseError]
 
   /// Begins a statement whose rows come in parts.
-  fn open_rows(within: Option[Transaction], query: Query) -> OpenRows does Fail[DatabaseError]
+  fn open_rows(transaction: Option[Transaction], query: Query) -> OpenRows does Fail[DatabaseError]
 
   /// The next part of the rows, or `None` after the last one.
   fn next_rows(rows: OpenRows) -> Option[Rows] does Fail[DatabaseError]
@@ -4754,7 +4754,7 @@ pub effect Database {
 
   /// Adds rows to a table, each with a value for each column, all or none.
   fn copy_rows(
-    within: Option[Transaction],
+    transaction: Option[Transaction],
     table: String,
     columns: Array[String],
     rows: Array[Array[ColumnValue]],
@@ -4763,9 +4763,9 @@ pub effect Database {
   /// Applies the migrations that the database does not have yet, each within a time.
   fn apply(migrations: Array[Migration], within: Duration) -> Unit does Fail[DatabaseError]
 
-  /// Begins a transaction, or a part of `within` that can be taken back alone.
+  /// Begins a transaction, or a part of `transaction` that can be taken back alone.
   fn begin(
-    within: Option[Transaction],
+    transaction: Option[Transaction],
     isolation: Isolation,
     read_only: Bool,
   ) -> Transaction does Fail[DatabaseError]
@@ -4941,6 +4941,8 @@ pub trait ToSql {
 ///   "${count} shops in ${cities.len()} cities, the last one is ${newest.map(fn(shop) shop.name).unwrap_or("none")}"
 /// }
 /// ```
+///
+/// Also known as `Row`, `FromSqlRow`.
 pub trait FromRow {
   /// Reads a value of this type. By hand, `row.column("name")` reads a column, for a row that is not
   /// like the record.
@@ -5180,7 +5182,7 @@ import std/time with duration
 
 fn main() {
   with log.to_standard_error
-  with postgres.connect(Env.var("DATABASE_URL")?)?
+  with postgres.connect(Env.variable("DATABASE_URL")?)?
   with observed.logged(longest: duration"200ms")
   let count: i64 = Database.query_one(sql"select count(*) from orders")?
   print_line("${count}")
@@ -5230,7 +5232,7 @@ Works only in native programs.
 ///
 /// fn main() {
 ///   with log.to_standard_error
-///   with postgres.connect(Env.var("DATABASE_URL")?)?
+///   with postgres.connect(Env.variable("DATABASE_URL")?)?
 ///   with observed.logged(longest: duration"200ms")
 ///   let count: i64 = Database.query_one(sql"select count(*) from orders")?
 ///   print_line("${count}")
@@ -5271,7 +5273,7 @@ import std/database/postgres
 import std/system/env with Env
 
 fn main() {
-  with postgres.connect(Env.var("DATABASE_URL")?, connections: 20)?
+  with postgres.connect(Env.variable("DATABASE_URL")?, connections: 20)?
   let count: i64 = Database.query_one(sql"select count(*) from orders")?
   print_line("${count} orders")
 }
@@ -5297,13 +5299,13 @@ pub effect Postgres {
   /// Like `Database.run_query`, as all of the next ones are like those of `Database`.
   fn run_query(
     pool: local PostgresPool,
-    within: Option[Transaction],
+    transaction: Option[Transaction],
     query: Query,
   ) -> Rows does Fail[DatabaseError]
 
   fn open_rows(
     pool: local PostgresPool,
-    within: Option[Transaction],
+    transaction: Option[Transaction],
     query: Query,
   ) -> OpenRows does Fail[DatabaseError]
 
@@ -5312,7 +5314,7 @@ pub effect Postgres {
 
   fn copy_rows(
     pool: local PostgresPool,
-    within: Option[Transaction],
+    transaction: Option[Transaction],
     table: String,
     columns: Array[String],
     rows: Array[Array[ColumnValue]],
@@ -5326,7 +5328,7 @@ pub effect Postgres {
 
   fn begin(
     pool: local PostgresPool,
-    within: Option[Transaction],
+    transaction: Option[Transaction],
     isolation: Isolation,
     read_only: Bool,
   ) -> Transaction does Fail[DatabaseError]
@@ -5813,7 +5815,7 @@ fn embed[T: ToParts](value: T) -> CommandParts
 ///
 /// fn main() {
 ///   with log.to_standard_error
-///   with redis.connect(Env.var("REDIS_URL")?)?
+///   with redis.connect(Env.variable("REDIS_URL")?)?
 ///   with redis.logged
 ///   Redis.set("greeting", "Good evening")?
 /// }
@@ -6307,13 +6309,13 @@ pub effect Sqlite {
   /// Like `Database.run_query`, as all of the next ones are like those of `Database`.
   fn run_query(
     pool: local SqlitePool,
-    within: Option[Transaction],
+    transaction: Option[Transaction],
     query: Query,
   ) -> Rows does Fail[DatabaseError]
 
   fn open_rows(
     pool: local SqlitePool,
-    within: Option[Transaction],
+    transaction: Option[Transaction],
     query: Query,
   ) -> OpenRows does Fail[DatabaseError]
 
@@ -6322,7 +6324,7 @@ pub effect Sqlite {
 
   fn copy_rows(
     pool: local SqlitePool,
-    within: Option[Transaction],
+    transaction: Option[Transaction],
     table: String,
     columns: Array[String],
     rows: Array[Array[ColumnValue]],
@@ -6336,7 +6338,7 @@ pub effect Sqlite {
 
   fn begin(
     pool: local SqlitePool,
-    within: Option[Transaction],
+    transaction: Option[Transaction],
     isolation: Isolation,
     read_only: Bool,
   ) -> Transaction does Fail[DatabaseError]
@@ -7186,7 +7188,7 @@ fn encode_json[T: ProtoMessage](
 /// Also known as `ignoringUnknownFields`, `DiscardUnknown`, `from_json`.
 fn decode_json[T: ProtoMessage](
   text: local String,
-  ignore_unknown: Bool = false,
+  strict: Bool = true,
   types: Array[File] = [],
 ) -> T does Fail[DecodeError]
 
@@ -7201,13 +7203,13 @@ fn to_value[T: ProtoMessage](
 ) -> Value does Fail[ProtoJsonError]
 
 /// The message in JSON. Fields can have the names of the `.proto` file as well. A name that the
-/// message does not have is a mistake, unless `ignore_unknown` leaves it out, as for the answer of a
-/// service that may be newer than the program.
+/// message does not have is a mistake, as the makers of the format want it. `strict: false` leaves it out, as
+/// for the answer of a service that may be newer than the program.
 ///
 /// Also known as `ParseDict`, `from_json`.
 fn from_value[T: ProtoMessage](
   value: Value,
-  ignore_unknown: Bool = false,
+  strict: Bool = true,
   types: Array[File] = [],
 ) -> T does Fail[DecodeError]
 ```
@@ -7776,7 +7778,7 @@ import std/system/env with Env
 import std/time with Duration
 
 fn main() {
-  if Env.args() == ["serve"] {
+  if Env.arguments() == ["serve"] {
     // The list has `orders.orders_service(taking_orders)` as well.
     grpc.serve("0.0.0.0:50051", health.with_health([]))?
   } else {
@@ -7839,7 +7841,8 @@ pub effect GrpcCaller {
 /// `most` connections and as many calls are open at once, and `most_calls` of them on one connection:
 /// more than 100 are needed behind a proxy that sends the calls of all clients over a few. A message
 /// with more than `most_bytes` is refused before it is read. `tls` is for `https`, and `clients` says
-/// whether clients have to present a certificate.
+/// whether clients have to present a certificate. When the program is asked to stop, no call begins any
+/// more, and those that run have up to `ends_within` to end.
 fn serve[E](
   address: String,
   services: Array[Service[E]],
@@ -7848,6 +7851,7 @@ fn serve[E](
   most: usize = 10000,
   most_calls: usize = 100,
   most_bytes: usize = 4194304,
+  ends_within: Duration = duration"10s",
 ) -> Unit does Grpc, Async, Fail[Status], E
 
 /// Runs the code of a service in a test, as if a caller said these headers.
@@ -8021,6 +8025,8 @@ pub type Settings = {
   most_bytes: usize,
   tls: Option[Tls],
   clients: ClientCertificates,
+  /// How many milliseconds the calls that run have to end when the program is asked to stop.
+  ends_within: u64,
 }
 ```
 
@@ -8043,7 +8049,7 @@ pub type Settings = {
 /// assert("${orders.debug()}" == "Target(\"https://orders.example.com:443\")")
 /// ```
 fn new(
-  url: String,
+  address: String,
   headers: Array[Header] = [],
   within: Duration = duration"30s",
   certificate: Option[Tls] = None,
@@ -8630,10 +8636,10 @@ pub effect HttpStream {
 ```
 
 ```ml
-/// An answer with these bytes. `kind` is their `content-type`, such as `image/png`.
+/// An answer with these bytes. `content_type` says what they are, such as `image/png`.
 ///
 /// Also known as `blob`, `file`.
-fn bytes(content: Array[u8], kind: String, status: u16 = 200) -> Response
+fn bytes(content: Array[u8], content_type: String, status: u16 = 200) -> Response
 
 /// An answer without a body, for something that is done.
 ///
@@ -8710,7 +8716,7 @@ fn without_server[T, E](body: fn() -> T does (HttpStream, E)) -> T does E
 /// run. If `body` fails, the answer is broken off, and the client sees that it is not whole. In a test
 /// without a server, the answer has the whole body.
 fn stream_answer[E](
-  kind: String,
+  content_type: String,
   status: u16 = 200,
   headers: Array[Header] = [],
   body: fn(Writer[HttpStream]) -> Unit does (HttpStream, E),
@@ -8902,9 +8908,9 @@ fn with_json[T: Encode](request: Request, value: T) -> Request
 /// The request with the fields of the record `value` as its body, as a form of a page sends them.
 fn with_form[T: Encode](request: Request, value: T) -> Request
 
-/// The request with these bytes as its body. `kind` is their `content-type`, such as `image/png` or
+/// The request with these bytes as its body. `content_type` says what they are, such as `image/png` or
 /// `text/plain; charset=utf-8`.
-fn with_body(request: Request, body: Array[u8], kind: String) -> Request
+fn with_body(request: Request, body: Array[u8], content_type: String) -> Request
 
 /// The value of the first header with `name`, without regard to case.
 fn header(request: local Request, name: String) -> Option[String]
@@ -9795,7 +9801,7 @@ pub type SavedFile = {
   /// start are taken out, and it has at most 100 characters.
   name: String,
   /// What the sender says it is, such as `image/png`. Nobody checked it.
-  kind: Option[String],
+  content_type: Option[String],
   /// Where it is: a name of its own in the folder, which nobody can guess.
   path: String,
   size: usize,
@@ -9807,7 +9813,7 @@ pub type FormPart = {
   name: String,
   /// The name of the file, for a part that is one, as in `SavedFile`.
   file: Option[String],
-  kind: Option[String],
+  content_type: Option[String],
 } deriving (Eq, Debug)
 // Traits: Eq, Debug
 ```
@@ -9850,7 +9856,12 @@ fn parts(
 fn text(name: String, content: String) -> (FormPart, Array[u8])
 
 /// A field with a file, for `with_files`.
-fn file(name: String, file: String, kind: String, content: Array[u8]) -> (FormPart, Array[u8])
+fn file(
+  name: String,
+  file: String,
+  content_type: String,
+  content: Array[u8],
+) -> (FormPart, Array[u8])
 
 /// The request with a form with files as its body, as a page would send it. All of it is in memory.
 fn with_files(request: Request, parts: Array[(FormPart, Array[u8])]) -> Request does Random
@@ -9897,7 +9908,7 @@ pub effect KafkaClient {
   fn open(
     servers: String,
     login: Login,
-    certificates: Option[String],
+    roots: Option[String],
     within: Duration,
   ) -> KafkaConnection does Fail[KafkaError]
 
@@ -9967,8 +9978,7 @@ pub type Login =
 /// can take until it is kept.
 ///
 /// Connections are encrypted, and the certificates of the servers checked, unless `plaintext://`
-/// stands in front. `certificates` are the roots to trust instead of those of the system, as a text in
-/// the format PEM.
+/// stands in front. `roots` is a PEM file with the roots to trust instead of those of the system.
 ///
 /// ```ml
 /// import std/net/kafka
@@ -9976,7 +9986,7 @@ pub type Login =
 /// import std/system/env with Env
 ///
 /// fn main() {
-///   let password = Secret.new(Env.var("KAFKA_PASSWORD")?)
+///   let password = Secret.new(Env.variable("KAFKA_PASSWORD")?)
 ///   with kafka.connect("one.example.com:9093", login: Scram512 { user: "billing", password })?
 ///   kafka.send(kafka.text("greetings", "hello"))?
 /// }
@@ -9984,7 +9994,7 @@ pub type Login =
 fn connect[T, E](
   servers: String,
   login: Login = Nobody,
-  certificates: Option[String] = None,
+  roots: Option[String] = None,
   within: Duration = duration"30s",
   body: fn() -> T does (Kafka, E),
 ) -> T does KafkaClient, Fail[KafkaError], E
@@ -10229,7 +10239,7 @@ pub type KafkaError =
 ///
 /// fn main() {
 ///   with log.to_standard_error(style: JsonLines)
-///   with kafka.connect(Env.var("KAFKA_SERVERS")?)?
+///   with kafka.connect(Env.variable("KAFKA_SERVERS")?)?
 ///   with kafka.logged
 ///   with received = kafka.consume("billing", ["orders"])?
 ///   print_line("${received.place}")
@@ -10892,7 +10902,7 @@ fn echo(connection: Connection) -> Unit does Tcp, Fail[TcpError] {
 
 fn main() {
   with address = tcp.served(echo)?
-  with connection = tcp.connected(address)?
+  with connection = tcp.connect(address)?
   connection.write_text("hello\n")?
   assert(connection.read_line()? == Some("hello"))
 }
@@ -10940,7 +10950,7 @@ pub type TcpProblem =
   deriving (Eq, Debug)
 // Traits: Eq, Debug
 
-/// Connections: call `tcp.connected` and the others. Its operations are for a handler, and can change.
+/// Connections: call `tcp.connect` and the others. Its operations are for a handler, and can change.
 ///
 /// Also known as `Net`, `Socket`.
 pub effect Tcp {
@@ -10991,7 +11001,7 @@ fn served[T, X: Display, E](
 /// import std/net/tcp with Tcp, TcpError
 ///
 /// fn ask(address: String) -> Option[String] does Tcp, Fail[TcpError] {
-///   with connection = tcp.connected(address)?
+///   with connection = tcp.connect(address)?
 ///   connection.write_text("ping\n")?
 ///   connection.read_line()?
 /// }
@@ -11015,15 +11025,15 @@ fn answered[T, X: Display, E](
 /// however `body` ends. With `tls`, the certificate of the server has to be for the host in the address and
 /// lead to a root certificate of the system, or of the file that `SSL_CERT_FILE` names.
 ///
-/// Also known as `connect`, `dial`.
-fn connected[T, E](
+/// Also known as `connected`, `dial`.
+fn connect[T, E](
   address: String,
   tls: Bool = false,
   within: Duration = duration"30s",
   body: fn(Connection) -> T does (Tcp, E),
 ) -> T does Tcp, Fail[TcpError], E
 
-/// `connected` for a connection that outlives a block, such as one of a pool. `close` ends it.
+/// `connect` for a connection that outlives a block, such as one of a pool. `close` ends it.
 fn open(
   address: String,
   tls: Bool = false,
@@ -11910,12 +11920,12 @@ What a program is started with: its arguments and the variables of its environme
 import std/system/env with Env
 
 fn greeting() -> String does Env {
-  let name = Env.args().first().or(Env.var("USER").ok()).unwrap_or("stranger")
+  let name = Env.arguments().first().or(Env.variable("USER").ok()).unwrap_or("stranger")
   "Hello, ${name}!"
 }
 
 test "the first argument is the name" {
-  with env.in_memory(args: ["Ada"], vars: [("USER", "grace")])
+  with env.in_memory(arguments: ["Ada"], variables: [("USER", "grace")])
   assert(greeting() == "Hello, Ada!")
 }
 ```
@@ -11933,16 +11943,16 @@ pub type EnvError = | Missing(String) deriving (Eq, Debug)
 /// Also known as `Environment`.
 pub effect Env {
   /// The arguments of the program, without the name of the program itself.
-  /// also: argv, arguments
-  fn args() -> Array[String]
+  /// also: argv, args
+  fn arguments() -> Array[String]
 
   /// The value of an environment variable.
-  /// also: get, getenv, get_env, variable
-  fn var(name: String) -> String does Fail[EnvError]
+  /// also: get, getenv, get_env, var
+  fn variable(name: String) -> String does Fail[EnvError]
 
   /// The names and values of all variables, in the order of the names.
-  /// also: environ, all, list
-  fn vars() -> Array[(String, String)]
+  /// also: environ, all, list, vars
+  fn variables() -> Array[(String, String)]
 }
 ```
 
@@ -11951,8 +11961,8 @@ pub effect Env {
 ///
 /// Also known as `with_vars`, `set_var`, `mock`.
 fn in_memory[T, E](
-  vars: Array[(String, String)] = [],
-  args: Array[String] = [],
+  variables: Array[(String, String)] = [],
+  arguments: Array[String] = [],
   body: fn() -> T does (Env, E),
 ) -> T does E
 ```
@@ -12791,8 +12801,7 @@ fn join(folder: String, path: String) -> String
 /// Whether a path fits a pattern: `*` stands for any characters in one name, `?` for one of them,
 /// `[a-z]` and `[!a-z]` for one that is or is not in a set, `**` for any number of folders, and
 /// `{md,txt}` for one of several texts. Names that start with a dot need a pattern that does so too.
-/// Each `{ }` with two texts doubles the work, so a pattern with many of them should not come from a
-/// stranger.
+/// The time is at most the product of the lengths of both.
 /// `paths.matches("src/a/b.md", "src/**/*.md")`
 ///
 /// Also known as `glob`, `fnmatch`.
@@ -13215,13 +13224,13 @@ type Config = { host: String, port: u16, token: Secret[String], log_file: Option
   deriving (Decode)
 
 test "variables come after a file" {
-  with env.in_memory(vars: [("SHOP_TOKEN", "x7f"), ("SHOP_LOG_FILE", "shop.log")])
+  with env.in_memory(variables: [("SHOP_TOKEN", "x7f"), ("SHOP_LOG_FILE", "shop.log")])
   with files.in_memory([("shop.toml", "port = 80")])
   let config: Config = Settings.new()
     .default("host", "localhost")
     .file("shop.toml", optional: true)
     .env("SHOP")
-    .args()
+    .arguments()
     .read()?
   assert(config.port == 80 && config.log_file == Some("shop.log"))
 }
@@ -13270,8 +13279,8 @@ fn env[T](settings: Settings[T], prefix: String) -> Settings[T] does Env
 /// `database_url`, with values as in the environment. A `Bool` without a value is `true`. A value that
 /// begins with `--` needs the `=`.
 ///
-/// Also known as `command_line`, `flags`.
-fn args[T](settings: Settings[T]) -> Settings[T] does Env
+/// Also known as `command_line`, `flags`, `args`.
+fn arguments[T](settings: Settings[T]) -> Settings[T] does Env
 
 /// The record that the sources make together, or everything that is wrong with them.
 fn read[T: Decode](settings: Settings[T]) -> T does Fail[SettingsError]
@@ -13338,7 +13347,7 @@ fn add[E](
   name: String,
   bytes: Array[u8],
   changed: Option[Time] = None,
-  is_executable: Bool = false,
+  executable: Bool = false,
 ) -> Unit does Fail[TarError], E
 
 /// Adds a file of `size` bytes, which come one part after the other. The size stands before them,
@@ -13349,7 +13358,7 @@ fn add_stream[E](
   size: u64,
   bytes: Stream[Array[u8], E],
   changed: Option[Time] = None,
-  is_executable: Bool = false,
+  executable: Bool = false,
 ) -> Unit does Fail[TarError], E
 
 /// Adds the file at `path`, with its date and its permissions. It has to stay as it is meanwhile.
@@ -13619,7 +13628,7 @@ fn add[E](
   name: String,
   bytes: Array[u8],
   changed: Option[Time] = None,
-  is_executable: Bool = false,
+  executable: Bool = false,
 ) -> Unit does Fail[ZipError], E
 
 /// Adds a file whose bytes come one part after the other, for one of any size.
@@ -13628,7 +13637,7 @@ fn add_stream[E](
   name: String,
   bytes: Stream[Array[u8], E],
   changed: Option[Time] = None,
-  is_executable: Bool = false,
+  executable: Bool = false,
 ) -> Unit does Fail[ZipError], E
 
 /// Adds the file at `path`, with its date, and whether it is a program.
@@ -14553,6 +14562,19 @@ fn to_duration(time: local TimeOfDay) -> Duration
 fn from_duration(duration: local Duration) -> Option[TimeOfDay]
 ```
 
+### Functions of `Weekday`
+
+```ml
+/// The number of the day in ISO 8601, from 1 for Monday to 7 for Sunday. Cron and some databases count Sunday as
+/// 0, which is `day.number() % 7`.
+///
+/// Also known as `isoweekday`, `iso_weekday`, `to_number`, `getDay`.
+fn number(day: local Weekday) -> i32
+
+/// The day with a number from 1 for Monday to 7 for Sunday, or `None` for another number.
+fn from_number(number: i32) -> Option[Weekday]
+```
+
 ### Functions of `Zone`
 
 ```ml
@@ -15082,11 +15104,11 @@ pub effect Bearer {
 fn new(provider: Provider, audience: String, leeway: Duration = duration"60s") -> Guard
 
 /// Checks tokens by asking the provider about each as `app` (RFC 7662), for tokens that only it can read, or whose end
-/// has to count soon. It is asked about the same token again after `keeps`. Its answer has to name `audience`, as a token
+/// has to count soon. It is asked about the same token again after `lives`. Its answer has to name `audience`, as a token
 /// of `new` has to.
 ///
 /// Also known as `introspection`.
-fn asking(app: App, audience: String, keeps: Duration = duration"30s") -> Guard
+fn asking(app: App, audience: String, lives: Duration = duration"30s") -> Guard
 
 /// Runs `body` for a request whose token holds, and refuses every other one: with 401 without a token or with one that
 /// does not hold, with 400 for two of them, and with 503 while the provider cannot be asked. The header
@@ -15402,7 +15424,7 @@ pub type Tokens = {
   /// What requests to an API have in their header `authorization`. Only the API can read it.
   access: Secret[String],
   /// When `access` ends, if the provider says it.
-  ends: Option[Time],
+  expires: Option[Time],
   /// What new tokens are asked for with, if the provider gave it.
   refresh: Option[Secret[String]],
   /// The ID token of OpenID Connect, which signing out at the provider needs.
@@ -15421,7 +15443,7 @@ pub type DeviceCode = {
   /// An address that has the code already, for a QR code or a link.
   link: Option[String],
   /// Until when.
-  ends: Time,
+  expires: Time,
 } deriving (Eq, Debug)
 // Traits: Eq, Debug
 ```

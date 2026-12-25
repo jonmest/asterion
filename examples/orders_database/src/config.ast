@@ -31,6 +31,6 @@ pub fn load() -> Config does Env, Files, Fail[SettingsError] {
     .default("address", "127.0.0.1:8084")
     .file("orders.toml", optional: true)
     .env("ORDERS")
-    .args()
+    .arguments()
     .read()?
 }

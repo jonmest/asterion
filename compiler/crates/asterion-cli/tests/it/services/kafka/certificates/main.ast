@@ -4,16 +4,15 @@
 import std/net/http with HttpServer, Tls
 import std/net/kafka with KafkaClient, KafkaError
 import std/system/env with Env
-import std/system/files with Files
 import std/time with duration
 
 fn connected(servers: String, roots: Option[String]) -> Unit does KafkaClient, Fail[KafkaError] {
-  kafka.connect(servers, certificates: roots, within: duration"5s") { () }?
+  kafka.connect(servers, roots: roots, within: duration"5s") { () }?
 }
 
 fn main() {
-  let folder = Env.var("CERTIFICATES")?
-  let roots = Files.read_text("${folder}/root.pem")?
+  let folder = Env.variable("CERTIFICATES")?
+  let roots = "${folder}/root.pem"
 
   for (name, host, roots) in [
     ("expired", "localhost", None),
@@ -21,6 +20,7 @@ fn main() {
     ("stranger", "localhost", Some(roots)),
     ("localhost", "127.0.0.1", None),
     ("localhost", "127.0.0.1", Some(roots)),
+    ("stranger", "localhost", Some("no such file.pem")),
   ] {
     let keys = Tls { certificate: "${folder}/${name}.pem", key: "${folder}/key.pem" }
     http.served(fn() HttpServer.serve("127.0.0.1:0", [], tls: Some(keys))?, fn(url) {

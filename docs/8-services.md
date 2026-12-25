@@ -454,7 +454,7 @@ fn total() -> i64 does Database, Fail[DatabaseError] {
 - A failure says whether something was kept: nothing after `NotConnected`, `Conflict`, and `TimedOut`, and after `ConnectionLost` nobody knows. After `NotConnected` and `Conflict`, `async.retry { database.transaction { ... }? }?` does the whole transaction again. A program that tries again after `ConnectionLost` needs a key that makes the second time harmless, as `on conflict do nothing` does.
 - `Database.migrate` applies each migration once, and `Migration.from_files` makes them of `.sql` files such as `0007-shops-by-name.sql`. The program from before can still be running, or be started again, so a migration only adds. What nobody uses any more goes in a later one.
 
-For **PostgreSQL**, `main` is different: `with postgres.connect(Env.var("DATABASE_URL")?)?` of `std/database/postgres`, with an address such as `postgres://user:password@host:5432/name`. It uses TLS unless the address ends with `?sslmode=disable`, which is for a server on the same machine. The addresses that hosts such as Neon, Supabase, RDS, and Render show can be used as they are; for a server whose certificate the system does not know, `sslrootcert=<file>` in the address names the file with its authority. `connections: 20` in the call allows more than ten.
+For **PostgreSQL**, `main` is different: `with postgres.connect(Env.variable("DATABASE_URL")?)?` of `std/database/postgres`, with an address such as `postgres://user:password@host:5432/name`. It uses TLS unless the address ends with `?sslmode=disable`, which is for a server on the same machine. The addresses that hosts such as Neon, Supabase, RDS, and Render show can be used as they are; for a server whose certificate the system does not know, `sslrootcert=<file>` in the address names the file with its authority. `connections: 20` in the call allows more than ten.
 
 A test asks a real server with `with postgres.in_test(tables())`, which gives it a database of its own. The variable `TEST_POSTGRES_URL` says where the server is, and without it the test tells how to start one.
 
@@ -487,7 +487,7 @@ fn welcome(session: String, name: String) -> i64 does Redis, Fail[RedisError] {
 }
 
 fn main() {
-  with redis.connect(Env.var("REDIS_URL")?)?
+  with redis.connect(Env.variable("REDIS_URL")?)?
   print_line("visit ${welcome("a1", "Ada")?}")
   let visitor: Option[Visitor] = Redis.get("session:a1")?
   let length: i64 = Redis.ask(cmd"strlen ${"session:a1"}")?
@@ -541,7 +541,7 @@ fn keep_letter(name: String, letter: String) -> Unit does Storage, Fail[StorageE
 }
 
 fn main() {
-  with aws.keys(Credentials.new(Env.var("STORAGE_KEY")?, Env.var("STORAGE_SECRET")?))
+  with aws.keys(Credentials.new(Env.variable("STORAGE_KEY")?, Env.variable("STORAGE_SECRET")?))
   with storage.connect_s3("https://storage.example.com", "letters", "us-east-1")
   keep_letter("tea.txt", "Dear Ada")?
   print_line(Storage.get("letters/tea.txt")?.read_text()?)
@@ -609,7 +609,7 @@ import std/crypto with Key
 import std/system/env with Env
 
 fn key() -> Key does Env, Fail[String] {
-  let text = Env.var("SHOP_KEY").ok_or("set SHOP_KEY")?
+  let text = Env.variable("SHOP_KEY").ok_or("set SHOP_KEY")?
   Key.parse(text).map_err(fn(error) "SHOP_KEY: ${error}")?
 }
 ```
@@ -870,8 +870,8 @@ import std/system/env with Env
 type Order = { id: i64, customer: String, sum: i64 } deriving (Codec)
 
 fn main() {
-  with kafka.connect(Env.var("KAFKA_SERVERS")?)?
-  with postgres.connect(Env.var("DATABASE_URL")?)?
+  with kafka.connect(Env.variable("KAFKA_SERVERS")?)?
+  with postgres.connect(Env.variable("DATABASE_URL")?)?
   with received = kafka.consume("billing", ["orders"], set_aside: Some("billing-failed"))?
   let order: Order = received.decode()?
   Database.execute(
@@ -999,7 +999,7 @@ pub fn carrying[T, E](body: fn() -> T does (Parcels, E)) -> T does Book, Clock, 
 - When the system asks the server to stop, the calls that run have 10 seconds to end. A panic ends only its call.
 - A test runs the code of the caller under the handler of the service, without a server.
 
-`proto.encode` and `proto.decode` are for messages alone, and `proto.encode_json` and `proto.decode_json` have the JSON that other languages expect. With `ignore_unknown: true`, a program reads the answer of a service that is newer than itself.
+`proto.encode` and `proto.decode` are for messages alone, and `proto.encode_json` and `proto.decode_json` have the JSON that other languages expect. A name that the message does not have is a mistake there, unlike in `json.decode`, because the makers of protobuf want it so. With `strict: false`, a program reads the answer of a service that is newer than itself.
 
 ## Large Bodies, Events, and Web Sockets
 A body can go in parts, so that a large file is never in memory at once. That is the effect `HttpStream`. A form with files, for example, needs one line, and a route that is `streamed`:
@@ -1109,10 +1109,10 @@ fn repeat(connection: Connection) -> Unit does Tcp, Fail[TcpError] {
 
 fn main() {
   with address = tcp.served(repeat)?
-  with connection = tcp.connected(address)?
+  with connection = tcp.connect(address)?
   connection.write_text("hello\n")?
   assert(connection.read_line()? == Some("hello"))
 }
 ```
 
-`tcp.serve(address, repeat)` is the same for a program that serves others. It calls the function with each connection in a task of its own, closes the connection after it, and goes on when one fails. `tcp.connected(address, tls: true)` opens an encrypted connection. [`examples/echo_server`](../examples/echo_server) sends back every line that it gets.
+`tcp.serve(address, repeat)` is the same for a program that serves others. It calls the function with each connection in a task of its own, closes the connection after it, and goes on when one fails. `tcp.connect(address, tls: true)` opens an encrypted connection. [`examples/echo_server`](../examples/echo_server) sends back every line that it gets.

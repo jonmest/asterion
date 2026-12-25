@@ -136,7 +136,7 @@ import std/system/env with Env, EnvError
 import std/observe/inspect with Inspect
 
 fn main() -> Unit does Postgres, Env, Async, Console, Inspect, Fail[EnvError], Fail[DatabaseError] {
-  let url = Env.var("DATABASE_URL")?
+  let url = Env.variable("DATABASE_URL")?
   postgres.connect(url, connections: 1, within: Duration.millis(500), body: fn() {
     print_line(Inspect.usage().databases.debug())
     async.scope(fn(scope) {
@@ -290,7 +290,7 @@ fn an_inner_transaction_ends_when_the_outer_one_was_finished_first() {
         let body = r#"
 
 fn main() -> Unit does Postgres, Env, Console, Fail[EnvError], Fail[DatabaseError] {
-  let url = Env.var("DATABASE_URL")?
+  let url = Env.variable("DATABASE_URL")?
   let pool = Postgres.open(url, 10, duration"5s", duration"30s")?
   let outer = Postgres.begin(pool, None, Standard, false)?
   let inner = Postgres.begin(pool, Some(outer), Standard, false)?
@@ -319,7 +319,7 @@ fn a_transaction_does_not_begin_with_a_statement() {
         let body = r#"
 
 fn main() -> Unit does Postgres, Env, Console, Fail[EnvError], Fail[DatabaseError] {
-  let url = Env.var("DATABASE_URL")?
+  let url = Env.variable("DATABASE_URL")?
   let pool = Postgres.open(url, 10, duration"5s", duration"30s")?
   match Postgres.run_query(pool, None, sql"begin") {
     Ok(_) => Console.print_line("unexpected")
@@ -351,7 +351,7 @@ fn lose(pool: PostgresPool) -> Unit does Postgres, Fail[DatabaseError] {
 }
 
 fn main() -> Unit does Postgres, Async, Env, Console, Fail[EnvError], Fail[DatabaseError] {
-  let url = Env.var("DATABASE_URL")?
+  let url = Env.variable("DATABASE_URL")?
   let pool = Postgres.open(url, 10, duration"5s", duration"30s")?
   let _ = lose(pool)
   Async.sleep(duration"100ms")
@@ -373,7 +373,7 @@ fn a_rejected_statement_does_not_show_its_detail_in_the_text() {
         let body = r#"
 
 fn main() -> Unit does Postgres, Env, Console, Fail[EnvError], Fail[DatabaseError] {
-  let url = Env.var("DATABASE_URL")?
+  let url = Env.variable("DATABASE_URL")?
   let pool = Postgres.open(url, 10, duration"5s", duration"30s")?
   match Postgres.run_query(pool, None, sql"insert into orders (customer) values (${"rejected"})") {
     Ok(_) => Console.print_line("unexpected")

@@ -51,7 +51,7 @@ test "dates before a second, before 1970, and without one" {
   let packed = Writer.in_memory(fn(out) {
     with archive = tar.create(out)?
     for (number, changed) in times.enumerate() {
-      archive.add("${number}", [], changed: Some(changed), is_executable: number == 1)?
+      archive.add("${number}", [], changed: Some(changed), executable: number == 1)?
     }
     archive.add("last/", [])?
   })

@@ -52,11 +52,11 @@ test "a later source replaces what an earlier one says" {
 
 test "environment variables and the command line come after a file" {
   let vars = [("APP_PORT", "9090"), ("APP_PASSWORD", "hunter2")]
-  let text = env.in_memory(vars:, args: ["--host", "from-cli", "--is-open"]) {
+  let text = env.in_memory(variables: vars, arguments: ["--host", "from-cli", "--is-open"]) {
     let sources = base()
       .text("extra.yaml", "port: 6000\n")
       .env("APP")
-      .args()
+      .arguments()
     let config: Result[Config, SettingsError] = sources.read()
     let config = config.expect("no problem")
     "${config.host} ${config.port} ${config.is_open} ${config.password.reveal()}"
@@ -98,7 +98,7 @@ fn kinds() -> Kinds {
 
 test "each kind of field is read from the environment" {
   let found: Result[Kinds, SettingsError] = env.in_memory(
-    vars: [
+    variables: [
       ("ALL_TEXT", "80"),
       ("ALL_OPTIONAL", "true"),
       ("ALL_EXACT", "9007199254740993"),
@@ -135,8 +135,8 @@ test "each kind of field is read from the command line" {
     "--limits={ada: 1}",
   ]
 
-  let found: Result[Kinds, SettingsError] = env.in_memory(args:) {
-    Settings.new().args().read()
+  let found: Result[Kinds, SettingsError] = env.in_memory(arguments: args) {
+    Settings.new().arguments().read()
   }
 
   assert(found == Ok(kinds()))
@@ -164,7 +164,7 @@ test "each kind of field is read from a file" {
 
 test "the _ after the prefix can be written, and no prefix is one too" {
   let variables = [("APP_SIZE", "3"), ("SIZE", "4")]
-  let read = fn(prefix: String) env.in_memory(vars: variables) {
+  let read = fn(prefix: String) env.in_memory(variables: variables) {
     let sources: Settings[Pool] = Settings.new().env(prefix)
     said(sources)
   }
@@ -176,8 +176,8 @@ test "a setting that is missing is told with what to set" {
   let sources: Settings[Pool] = Settings.new()
   assert(said(sources) == "settings: `size` is missing")
   with env.in_memory
-  assert(said(sources.args()) == "settings: `size` is missing: give `--size`")
-  let both = said(sources.env("BOOKING").args())
+  assert(said(sources.arguments()) == "settings: `size` is missing: give `--size`")
+  let both = said(sources.env("BOOKING").arguments())
   assert(both == "settings: `size` is missing: set `BOOKING_SIZE` or give `--size`")
 }
 
@@ -247,7 +247,10 @@ test "all problems at once, each with where it came from, and no secret in any" 
     ("APP_PORT", "many"),
   ]
 
-  let text = env.in_memory(vars:, args: ["--prot", "7", "stray", "--ratio=x", "--host"]) {
+  let text = env.in_memory(
+    variables: vars,
+    arguments: ["--prot", "7", "stray", "--ratio=x", "--host"],
+  ) {
     said(
       base()
         .text("config.toml", "ratio = \"half\"\nhost = 5\n")
@@ -255,7 +258,7 @@ test "all problems at once, each with where it came from, and no secret in any" 
         .text("notes.txt", "")
         .text("list.json", "[]")
         .env("APP")
-        .args(),
+        .arguments(),
     )
   }
 
@@ -295,7 +298,8 @@ test "a secret that has the wrong form is not shown" {
 type Hidden = { key: Secret[Array[i32]] } deriving (Debug, Decode)
 
 fn type_of_secret(text: String, expected: String) -> Unit {
-  let sources: Settings[Hidden] = env.in_memory(vars: [("S_KEY", text)]) { Settings.new().env("S") }
+  let sources: Settings[Hidden] =
+    env.in_memory(variables: [("S_KEY", text)]) { Settings.new().env("S") }
   assert(said(sources) == expected)
 }
 

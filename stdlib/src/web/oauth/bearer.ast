@@ -59,15 +59,15 @@ pub fn new(provider: Provider, audience: String, leeway: Duration = duration"60s
 }
 
 /// Checks tokens by asking the provider about each as `app` (RFC 7662), for tokens that only it can read, or whose end
-/// has to count soon. It is asked about the same token again after `keeps`. Its answer has to name `audience`, as a token
+/// has to count soon. It is asked about the same token again after `lives`. Its answer has to name `audience`, as a token
 /// of `new` has to.
 /// also: introspection
-pub fn asking(app: App, audience: String, keeps: Duration = duration"30s") -> Guard {
+pub fn asking(app: App, audience: String, lives: Duration = duration"30s") -> Guard {
   let { provider, .. } = app.content()
   Guard {
     provider,
     audience,
-    way: ByAsking(app, keeps),
+    way: ByAsking(app, lives),
     leeway: duration"60s",
   }
 }

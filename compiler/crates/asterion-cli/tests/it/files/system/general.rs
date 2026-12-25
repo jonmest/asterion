@@ -15,14 +15,14 @@ use crate::files::folder;
 const STARTED: &str = r#"import std/system/env with Env, EnvError
 
 fn main() -> Unit does Console, Env, Fail[EnvError] {
-  for argument in Env.args() { Console.print_line(argument) }
-  Console.print_line(Env.var("ASTERION_TEST_NAME")?)
-  let missing = match Env.var("ASTERION_TEST_MISSING") {
+  for argument in Env.arguments() { Console.print_line(argument) }
+  Console.print_line(Env.variable("ASTERION_TEST_NAME")?)
+  let missing = match Env.variable("ASTERION_TEST_MISSING") {
     Ok(_) => "is set"
     Err(error) => error.display()
   }
   Console.print_line(missing)
-  Console.print_line(Env.var("ASTERION_TEST_MISSING")?)
+  Console.print_line(Env.variable("ASTERION_TEST_MISSING")?)
 }
 "#;
 

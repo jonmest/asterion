@@ -122,7 +122,7 @@ fn ask(client: Client, cases: Array[Case]) -> Array[String] does Http {
 
 fn main() {
   let cases: Array[Case] =
-    json.decode(Files.read_text(Env.args().first().ok_or("name the cases")?)?)?
+    json.decode(Files.read_text(Env.arguments().first().ok_or("name the cases")?)?)?
   let real = {
     with url = http.served(fn() HttpServer.serve("127.0.0.1:0", routes(cases))?)?
     ask(Client.new(url, follows_redirects: false), cases)

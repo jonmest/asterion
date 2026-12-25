@@ -25,7 +25,7 @@ fn read_until(last: i64) -> Unit does Kafka, Console, Async, Fail[KafkaError] {
 }
 
 fn main() {
-  with kafka.connect(Env.var("KAFKA_SERVERS")?)?
+  with kafka.connect(Env.variable("KAFKA_SERVERS")?)?
   kafka.send_all([
     kafka.json("orders", Order { id: 7 }).with_key("ada").with_header("kind", "new"),
     kafka.text("orders", "tea").with_key("bob"),

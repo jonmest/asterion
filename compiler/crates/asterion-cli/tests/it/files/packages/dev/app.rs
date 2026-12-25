@@ -38,8 +38,8 @@ fn answer(files: String, request: Request) -> Response does Async, HttpStream {
 }
 
 fn main() {
-  let files = Env.var("APP_FILES")?
-  HttpServer.serve(Env.var("APP_ADDRESS")?, [Route.all(fn(request) answer(files, request))])?
+  let files = Env.variable("APP_FILES")?
+  HttpServer.serve(Env.variable("APP_ADDRESS")?, [Route.all(fn(request) answer(files, request))])?
 }
 "#;
 

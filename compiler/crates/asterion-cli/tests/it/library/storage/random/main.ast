@@ -194,7 +194,7 @@ fn programs(first: i64, count: i64, within: Bool) -> Unit does Storage, Async, C
 }
 
 fn main() {
-  let args = Env.args()
+  let args = Env.arguments()
   let (first, count) = (i64.parse(args[0])?, i64.parse(args[1])?)
   match args.skip(3) {
     ["folder", path] => {

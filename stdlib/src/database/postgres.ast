@@ -6,7 +6,7 @@
 /// import std/system/env with Env
 ///
 /// fn main() {
-///   with postgres.connect(Env.var("DATABASE_URL")?, connections: 20)?
+///   with postgres.connect(Env.variable("DATABASE_URL")?, connections: 20)?
 ///   let count: i64 = Database.query_one(sql"select count(*) from orders")?
 ///   print_line("${count} orders")
 /// }
@@ -52,13 +52,13 @@ pub effect Postgres {
   /// Like `Database.run_query`, as all of the next ones are like those of `Database`.
   fn run_query(
     pool: local PostgresPool,
-    within: Option[Transaction],
+    transaction: Option[Transaction],
     query: Query,
   ) -> Rows does Fail[DatabaseError]
 
   fn open_rows(
     pool: local PostgresPool,
-    within: Option[Transaction],
+    transaction: Option[Transaction],
     query: Query,
   ) -> OpenRows does Fail[DatabaseError]
 
@@ -67,7 +67,7 @@ pub effect Postgres {
 
   fn copy_rows(
     pool: local PostgresPool,
-    within: Option[Transaction],
+    transaction: Option[Transaction],
     table: String,
     columns: Array[String],
     rows: Array[Array[ColumnValue]],
@@ -81,7 +81,7 @@ pub effect Postgres {
 
   fn begin(
     pool: local PostgresPool,
-    within: Option[Transaction],
+    transaction: Option[Transaction],
     isolation: Isolation,
     read_only: Bool,
   ) -> Transaction does Fail[DatabaseError]
@@ -135,15 +135,15 @@ pub fn connect[T, E](
 
 fn serving[T, E](pool: PostgresPool, body: fn() -> T does (Database, E)) -> T does Postgres, E {
   handle body() {
-    Database.run_query(within, query) => resume(Postgres.run_query(pool, within, query))
-    Database.open_rows(within, query) => resume(Postgres.open_rows(pool, within, query))
+    Database.run_query(transaction, query) => resume(Postgres.run_query(pool, transaction, query))
+    Database.open_rows(transaction, query) => resume(Postgres.open_rows(pool, transaction, query))
     Database.next_rows(rows) => resume(Postgres.next_rows(rows))
     Database.close_rows(rows) => resume(Postgres.close_rows(rows))
-    Database.copy_rows(within, table, columns, rows) =>
-      resume(Postgres.copy_rows(pool, within, table, columns, rows))
+    Database.copy_rows(transaction, table, columns, rows) =>
+      resume(Postgres.copy_rows(pool, transaction, table, columns, rows))
     Database.apply(migrations, within) => resume(Postgres.apply(pool, migrations, within))
-    Database.begin(within, isolation, read_only) =>
-      resume(Postgres.begin(pool, within, isolation, read_only))
+    Database.begin(transaction, isolation, read_only) =>
+      resume(Postgres.begin(pool, transaction, isolation, read_only))
     Database.commit(transaction) => resume(Postgres.commit(transaction))
     Database.finish(transaction) => resume(Postgres.finish(transaction))
   }

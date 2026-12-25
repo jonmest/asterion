@@ -113,7 +113,7 @@ pub fn env[T](settings: Settings[T], prefix: String) -> Settings[T] does Env {
   let mut settings = { settings with prefix: Some(prefix) }
   for setting in fields_in(settings.shape, []) {
     let name = variable(prefix, setting.at)
-    if let Ok(text) = Env.var(name) {
+    if let Ok(text) = Env.variable(name) {
       settings = given(settings, setting, text, "environment variable ${name}")
     }
   }
@@ -123,9 +123,9 @@ pub fn env[T](settings: Settings[T], prefix: String) -> Settings[T] does Env {
 /// Adds the arguments that the program was started with: `--database-url x` or `--database-url=x` for
 /// `database_url`, with values as in the environment. A `Bool` without a value is `true`. A value that
 /// begins with `--` needs the `=`.
-/// also: command_line, flags
-pub fn args[T](settings: Settings[T]) -> Settings[T] does Env {
-  let arguments = Env.args()
+/// also: command_line, flags, args
+pub fn arguments[T](settings: Settings[T]) -> Settings[T] does Env {
+  let arguments = Env.arguments()
   let known = fields_in(settings.shape, [])
   let mut settings = { settings with has_arguments: true }
   let mut problems: Array[SettingsProblem] = []

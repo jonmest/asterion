@@ -28,13 +28,13 @@ extern "intrinsic" {
 
   fn sqlite_memory_run_query(
     pool: local SqlitePool,
-    within: Option[Transaction],
+    transaction: Option[Transaction],
     query: Query,
   ) -> Result[Rows, DatabaseError] does ()
 
   fn sqlite_memory_open_rows(
     pool: local SqlitePool,
-    within: Option[Transaction],
+    transaction: Option[Transaction],
     query: Query,
   ) -> Result[OpenRows, DatabaseError] does ()
 
@@ -43,7 +43,7 @@ extern "intrinsic" {
 
   fn sqlite_memory_copy_rows(
     pool: local SqlitePool,
-    within: Option[Transaction],
+    transaction: Option[Transaction],
     table: String,
     columns: Array[String],
     rows: Array[Array[ColumnValue]],
@@ -57,7 +57,7 @@ extern "intrinsic" {
 
   fn sqlite_memory_begin(
     pool: local SqlitePool,
-    within: Option[Transaction],
+    transaction: Option[Transaction],
     isolation: Isolation,
     read_only: Bool,
   ) -> Result[Transaction, DatabaseError] does ()
@@ -87,13 +87,13 @@ pub effect Sqlite {
   /// Like `Database.run_query`, as all of the next ones are like those of `Database`.
   fn run_query(
     pool: local SqlitePool,
-    within: Option[Transaction],
+    transaction: Option[Transaction],
     query: Query,
   ) -> Rows does Fail[DatabaseError]
 
   fn open_rows(
     pool: local SqlitePool,
-    within: Option[Transaction],
+    transaction: Option[Transaction],
     query: Query,
   ) -> OpenRows does Fail[DatabaseError]
 
@@ -102,7 +102,7 @@ pub effect Sqlite {
 
   fn copy_rows(
     pool: local SqlitePool,
-    within: Option[Transaction],
+    transaction: Option[Transaction],
     table: String,
     columns: Array[String],
     rows: Array[Array[ColumnValue]],
@@ -116,7 +116,7 @@ pub effect Sqlite {
 
   fn begin(
     pool: local SqlitePool,
-    within: Option[Transaction],
+    transaction: Option[Transaction],
     isolation: Isolation,
     read_only: Bool,
   ) -> Transaction does Fail[DatabaseError]
@@ -145,15 +145,15 @@ pub fn connect[T, E](
   defer Sqlite.close(pool)
 
   handle body() {
-    Database.run_query(within, query) => resume(Sqlite.run_query(pool, within, query))
-    Database.open_rows(within, query) => resume(Sqlite.open_rows(pool, within, query))
+    Database.run_query(transaction, query) => resume(Sqlite.run_query(pool, transaction, query))
+    Database.open_rows(transaction, query) => resume(Sqlite.open_rows(pool, transaction, query))
     Database.next_rows(rows) => resume(Sqlite.next_rows(rows))
     Database.close_rows(rows) => resume(Sqlite.close_rows(rows))
-    Database.copy_rows(within, table, columns, rows) =>
-      resume(Sqlite.copy_rows(pool, within, table, columns, rows))
+    Database.copy_rows(transaction, table, columns, rows) =>
+      resume(Sqlite.copy_rows(pool, transaction, table, columns, rows))
     Database.apply(migrations, within) => resume(Sqlite.apply(pool, migrations, within))
-    Database.begin(within, isolation, read_only) =>
-      resume(Sqlite.begin(pool, within, isolation, read_only))
+    Database.begin(transaction, isolation, read_only) =>
+      resume(Sqlite.begin(pool, transaction, isolation, read_only))
     Database.commit(transaction) => resume(Sqlite.commit(transaction))
     Database.finish(transaction) => resume(Sqlite.finish(transaction))
   }
@@ -165,15 +165,17 @@ pub fn connect[T, E](
 pub fn in_memory[T, E](body: fn() -> T does (Database, E)) -> T does E {
   let pool = sqlite_memory()
   handle body() {
-    Database.run_query(within, query) => resume(sqlite_memory_run_query(pool, within, query))
-    Database.open_rows(within, query) => resume(sqlite_memory_open_rows(pool, within, query))
+    Database.run_query(transaction, query) =>
+      resume(sqlite_memory_run_query(pool, transaction, query))
+    Database.open_rows(transaction, query) =>
+      resume(sqlite_memory_open_rows(pool, transaction, query))
     Database.next_rows(rows) => resume(sqlite_memory_next_rows(rows))
     Database.close_rows(rows) => resume(sqlite_memory_close_rows(rows))
-    Database.copy_rows(within, table, columns, rows) =>
-      resume(sqlite_memory_copy_rows(pool, within, table, columns, rows))
+    Database.copy_rows(transaction, table, columns, rows) =>
+      resume(sqlite_memory_copy_rows(pool, transaction, table, columns, rows))
     Database.apply(migrations, within) => resume(sqlite_memory_apply(pool, migrations, within))
-    Database.begin(within, isolation, read_only) =>
-      resume(sqlite_memory_begin(pool, within, isolation, read_only))
+    Database.begin(transaction, isolation, read_only) =>
+      resume(sqlite_memory_begin(pool, transaction, isolation, read_only))
     Database.commit(transaction) => resume(sqlite_memory_commit(transaction))
     Database.finish(transaction) => resume(sqlite_memory_finish(transaction))
   }

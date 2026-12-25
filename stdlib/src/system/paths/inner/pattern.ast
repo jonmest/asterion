@@ -86,88 +86,283 @@ fn is_in(character: Char, set: Array[Char]) -> Bool {
   is_found != is_other
 }
 
-/// Whether the names of a path fit the names of a pattern, in which `**` stands for any number of
-/// folders. As with `*`, only the last `**` is tried again.
-pub(pkg) fn fits_names(names: Array[String], pattern: Array[String]) -> Bool {
-  let mut at: usize = 0
-  let mut next: usize = 0
-  let mut stars: Option[(usize, usize)] = None
+/// Whether a name can stand for `*` or for a folder of `**`.
+fn is_shown(name: Array[Char]) -> Bool { name.first() != Some('.') }
 
-  while at < names.len() {
-    let is_last = next + 1 == pattern.len()
-    if pattern.get(next) == Some("**") && !is_last {
-      stars = Some((at, next))
-      next += 1
-    } else if pattern.get(next) == Some("**") && names.skip(at).all(is_shown) {
-      return true
-    } else if pattern
-    .get(next)
-    .map(fn(part) fits_name(names[at], part))
-    .unwrap_or(false) {
-      at += 1
-      next += 1
-    } else {
-      match stars {
-        Some((from, place)) if is_shown(names[from]) => {
-          stars = Some((from + 1, place))
-          at = from + 1
-          next = place + 1
-        }
-        Some(_) | None => return false
+/// A step of a pattern.
+type Step =
+  | Exactly(Char)
+
+  /// `?`
+  | Any
+
+  /// `[a-z]`, without its brackets.
+  | OneOf(Array[Char])
+  | Star
+  | Slash
+
+  /// One of the texts between `{` and `}`: the pattern goes on at one of these steps.
+  | Either(Array[usize])
+
+  /// The end of such a text.
+  | GoTo(usize)
+  deriving (Eq)
+
+/// What came of the name in the pattern before a step.
+type Before =
+  /// Nothing, and no name before it.
+  | First
+
+  /// Nothing.
+  | Start
+
+  /// Nothing, and `**` before it stood for no folder.
+  | NoFolder
+
+  /// Only a dot. A name `.` in a pattern says nothing.
+  | Dot
+
+  /// `*`, and `**`, which stands for folders if nothing follows it.
+  | OneStar
+  | TwoStars
+
+  /// What fits the name of the path up to a place in it.
+  | Part
+
+  /// The same, and a `*` after it, which takes as much as it needs.
+  | Open
+  deriving (Eq, Ord)
+
+/// Where the search is: the step of the pattern, the name of the path, the place in this name, and what came of
+/// the name in the pattern.
+type At = { step: usize, name: usize, place: usize, before: Before } deriving (Eq, Ord)
+
+/// Whether the names of a path fit a pattern, in which `**` stands for any number of folders and `{a,b}` for one
+/// of several texts.
+///
+/// The time is at most the product of the two lengths, however many texts the pattern stands for: in a search
+/// that takes long, no step is tried twice for one place in the path.
+pub(pkg) fn fits_names(names: Array[String], pattern: String) -> Bool {
+  let names = names.map(String.chars)
+  let steps = steps_of(pattern.chars())
+  let mut left: List[At] = [At { step: 0, name: 0, place: 0, before: First }]
+  let mut seen: Set[At] = Set.new()
+  let mut tried: usize = 0
+
+  while let [at, ..others] = left {
+    left = others
+    if at.step == steps.len() {
+      if is_end(at, names) { return true }
+      continue
+    }
+
+    tried += 1
+    if tried > usual {
+      if seen.contains(at) { continue }
+      seen = seen.insert(at)
+    }
+
+    left = after(at, steps[at.step], names).fold(left, fn(all, next) [next, ..all])
+  }
+
+  false
+}
+
+/// After so many steps, a search notes what it tried. Nearly all are shorter.
+let usual: usize = 500
+
+/// The steps of a pattern. A `{` that has no comma and no `}` is a character as all others, and so is a `[`
+/// without its `]` in the same name and text.
+fn steps_of(pattern: Array[Char]) -> Array[Step] {
+  let groups = if pattern.contains('{') { groups_of(pattern) } else { Map.new() }
+  let mut steps: Array[Step] = []
+
+  // The groups around a place: the step where one starts, the places of its commas, the steps where its texts
+  // start, and those where they end.
+  let mut around: List[Around] = []
+  let mut place: usize = 0
+
+  while place < pattern.len() {
+    let character = pattern[place]
+    let mut length: usize = 1
+
+    match (groups.get(place), around) {
+      (Some(Opens), _) => {
+        around = [
+          Around { start: steps.len(), texts: [steps.len() + 1], ends: [] },
+          ..around
+        ]
+        steps = steps.push(Either([]))
+      }
+
+      (Some(Parts), [group, ..others]) => {
+        let { texts, ends, .. } = group
+        around = [
+          { group with
+            texts: texts.push(steps.len() + 1),
+            ends: ends.push(steps.len()),
+          },
+          ..others
+        ]
+        steps = steps.push(GoTo(0))
+      }
+
+      (Some(Closes), [{ start, texts, ends }, ..others]) => {
+        around = others
+        steps = steps.set(start, Either(texts))
+        for end in ends { steps = steps.set(end, GoTo(steps.len())) }
+      }
+
+      _ => {
+        let set = if character == '[' { set_at(pattern, place, groups) } else { None }
+        length = set.map(fn(set) set.len() + 2).unwrap_or(1)
+        steps = steps.push(match (character, set) {
+          (_, Some(set)) => OneOf(set)
+          ('*', _) => Star
+          ('/', _) => Slash
+          ('?', _) => Any
+          _ => Exactly(character)
+        })
       }
     }
+
+    place += length
   }
 
-  next == pattern.len()
+  steps
 }
 
-/// Whether `**` stands for a folder with this name.
-fn is_shown(name: String) -> Bool { !name.starts_with(".") }
-
-/// The patterns that a pattern with `{a,b}` stands for. Without a `}`, a `{` stands for itself.
-pub(pkg) fn choices(pattern: String) -> Array[String] {
-  let characters = pattern.chars()
-  match first_choice(characters) {
-    None => [pattern]
-
-    Some((start, commas, end)) => {
-      let before = String.from_chars(characters.take(start))
-      let after = String.from_chars(characters.skip(end + 1))
-      let ends = commas.push(end)
-      let starts = [start].concat(commas)
-      starts.zip(ends).flat_map(fn(part) {
-        let inside = String.from_chars(characters.slice(part.0 + 1, part.1))
-        choices("${before}${inside}${after}")
-      })
-    }
-  }
+/// The set whose `[` is at `place`, unless its `]` is in another name or text.
+fn set_at(pattern: Array[Char], place: usize, groups: Map[usize, Sign]) -> Option[Array[Char]] {
+  let Some(end) = set_end(pattern, place + 1) else { return None }
+  let is_whole = (place + 1..end).all(fn(at) pattern[at] != '/' && !groups.contains(at))
+  if is_whole { Some(pattern.slice(place + 1, end)) } else { None }
 }
 
-/// Where the first `{` is that has a comma and a `}`, the commas between them that belong to it, and the `}`.
-fn first_choice(characters: Array[Char]) -> Option[(usize, Array[usize], usize)] {
-  let mut first: Option[(usize, Array[usize], usize)] = None
+type Around = { start: usize, texts: Array[usize], ends: Array[usize] }
 
-  // The `{` that have no `}` yet, the last one first, each with its commas, of which the last one is first.
-  let mut open: List[(usize, List[usize])] = []
+/// What a sign of a group is.
+type Sign = Opens | Parts | Closes
 
-  for (place, character) in characters.enumerate() {
+/// The places of the `{`, `,`, and `}` of all groups with at least two texts.
+fn groups_of(pattern: Array[Char]) -> Map[usize, Sign] {
+  let mut found: Map[usize, Sign] = Map.new()
+
+  // The `{` that have no `}` yet, the last one first, each with its commas.
+  let mut open: List[(usize, Array[usize])] = []
+
+  for (place, character) in pattern.enumerate() {
     match (character, open) {
       ('{', _) => open = [(place, []), ..open]
-      (',', [(start, commas), ..others]) => open = [(start, [place, ..commas]), ..others]
-
+      (',', [(start, commas), ..others]) => open = [(start, commas.push(place)), ..others]
       ('}', [(start, commas), ..others]) => {
         open = others
-        let is_first = first.map(fn(known) start < known.0).unwrap_or(true)
-        if is_first && !commas.is_empty() {
-          first = Some((start, commas.reverse().to_array(), place))
+        if !commas.is_empty() {
+          found = found.insert(start, Opens).insert(place, Closes)
+          for comma in commas { found = found.insert(comma, Parts) }
         }
       }
-
       _ => {}
     }
   }
 
-  first
+  found
+}
+
+/// Whether the path has ended where the pattern has.
+fn is_end(at: At, names: Array[Array[Char]]) -> Bool {
+  let is_last = at.name + 1 == names.len()
+  match at.before {
+    First | Start | Dot => at.name == names.len()
+    NoFolder => false
+    OneStar => is_last && is_shown(names[at.name])
+    TwoStars => at.name < names.len() && names.skip(at.name).all(is_shown)
+    Part => is_last && at.place == names[at.name].len()
+    Open => is_last
+  }
+}
+
+/// Where the search goes on after a step.
+fn after(at: At, step: Step, names: Array[Array[Char]]) -> Array[At] {
+  let next = { at with step: at.step + 1 }
+  let name = names.get(at.name)
+  let new = { next with name: at.name + 1, place: 0, before: Start }
+
+  match (step, at.before) {
+    (Either(texts), _) => texts.reverse().map(fn(step) { at with step })
+    (GoTo(step), _) => [{ at with step }]
+
+    // The path from the root begins with a name `/`, and so does its pattern.
+    (Slash, First) => if name == Some(['/']) { [new] } else { [] }
+    (Slash, Start) | (Slash, NoFolder) => [next]
+    (Slash, Dot) => [{ next with before: Start }]
+    (Slash, OneStar) => if name.map(is_shown) == Some(true) { [new] } else { [] }
+
+    (Slash, TwoStars) => {
+      let folders = names.skip(at.name).take_while(is_shown).len()
+      let some = (1..=folders).to_array().map(fn(count) { new with name: at.name + count })
+      some.reverse().push({ next with before: NoFolder })
+    }
+
+    (Slash, Part) => if name.map(fn(name) name.len()) == Some(at.place) {
+      [new]
+    } else {
+      []
+    }
+
+    (Slash, Open) => [new]
+
+    (Star, First) | (Star, Start) | (Star, NoFolder) => [{ next with before: OneStar }]
+    (Star, OneStar) => [{ next with before: TwoStars }]
+    (Star, Part) | (Star, Open) => [{ next with before: Open }]
+
+    // The name in the pattern is more than its `*`, or more than its dot.
+    (_, OneStar) | (_, TwoStars) => {
+      if name.map(is_shown) == Some(true) {
+        [{ at with before: Open }]
+      } else {
+        []
+      }
+    }
+
+    (_, Dot) => {
+      if name.map(is_shown) == Some(false) {
+        [{ at with place: 1, before: Part }]
+      } else {
+        []
+      }
+    }
+
+    (_, before) => {
+      let is_first = [First, Start, NoFolder].contains(before)
+      if is_first && step == Exactly('.') {
+        return [{ next with before: Dot }]
+      }
+
+      let Some(name) = name else { return [] }
+      if is_first && !is_shown(name) { return [] }
+
+      let Some(character) = name.get(at.place) else { return [] }
+
+      let is_right = match step {
+        Exactly(other) => character == other
+        OneOf(set) => is_in(character, set)
+        _ => true
+      }
+
+      let here = if is_right {
+        [{ next with place: at.place + 1, before: Part }]
+      } else {
+        []
+      }
+
+      if before == Open {
+        [{ at with place: at.place + 1 }].concat(here)
+      } else {
+        here
+      }
+    }
+  }
 }
 
 /// How the files that fit a pattern are found.

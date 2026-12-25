@@ -280,7 +280,7 @@ test "a token that a service does not take is asked for again, also if the answe
 fn old_tokens() -> Tokens {
   Tokens {
     access: Secret.new("old"),
-    ends: Some(Time.from_unix_millis(60000)),
+    expires: Some(Time.from_unix_millis(60000)),
     refresh: Some(Secret.new("first")),
     id: Some(Secret.new("who")),
     scopes: ["read"],
@@ -300,7 +300,7 @@ test "the tokens of a person are renewed once for all tasks" {
 
     let new = { old_tokens() with
       access: Secret.new("a 30"),
-      ends: Some(Time.from_unix_millis(330000)),
+      expires: Some(Time.from_unix_millis(330000)),
     }
 
     assert(all == [

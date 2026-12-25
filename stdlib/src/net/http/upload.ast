@@ -46,7 +46,7 @@ pub type SavedFile = {
   /// start are taken out, and it has at most 100 characters.
   name: String,
   /// What the sender says it is, such as `image/png`. Nobody checked it.
-  kind: Option[String],
+  content_type: Option[String],
   /// Where it is: a name of its own in the folder, which nobody can guess.
   path: String,
   size: usize,
@@ -57,7 +57,7 @@ pub type FormPart = {
   name: String,
   /// The name of the file, for a part that is one, as in `SavedFile`.
   file: Option[String],
-  kind: Option[String],
+  content_type: Option[String],
 } deriving (Eq, Debug)
 
 /// Reads the form of a request, and puts its files into `folder`, each under a new name, without having one in memory. The
@@ -85,9 +85,17 @@ pub fn save[T: Decode](
     match part.file {
       Some(name) => {
         let path = "${folder}/${random.text(24, "abcdefghijklmnopqrstuvwxyz0123456789")}"
-        let saved = SavedFile { field: part.name, name, kind: part.kind, path, size: 0 }
+        let saved = SavedFile {
+          field: part.name,
+          name,
+          content_type: part.content_type,
+          path,
+          size: 0,
+        }
+
         // Before the first byte is there, so that a file that broke off goes as well.
         files = files.push(saved)
+
         let size = write_all(path, content)?
         files = files.set(files.len() - 1, { saved with size })
       }
@@ -154,13 +162,17 @@ pub fn parts(
   }
 
   let next = fn(form: Form[HttpStream]) match next_part(form)? {
-    Some({ name, file, kind }) => {
+    Some({ name, file, content_type }) => {
       let content = fn(_) {
         let bytes = next_content(form)?
         if bytes.is_empty() { None } else { Some((bytes, ())) }
       }
-      Some((FormPart { name, file, kind }, Stream.unfold((), content, fn(_) ())))
+      Some((
+        FormPart { name, file, content_type },
+        Stream.unfold((), content, fn(_) ()),
+      ))
     }
+
     None => None
   }
 
@@ -169,20 +181,34 @@ pub fn parts(
 
 /// A field with a text, for `with_files`: `FormPart.text("title", "Dune")`.
 pub fn text(name: String, content: String) -> (FormPart, Array[u8]) {
-  (FormPart { name, file: None, kind: None }, content.to_bytes())
+  (
+    FormPart { name, file: None, content_type: None },
+    content.to_bytes(),
+  )
 }
 
 /// A field with a file, for `with_files`.
-pub fn file(name: String, file: String, kind: String, content: Array[u8]) -> (FormPart, Array[u8]) {
-  (FormPart { name, file: Some(file), kind: Some(kind) }, content)
+pub fn file(
+  name: String,
+  file: String,
+  content_type: String,
+  content: Array[u8],
+) -> (FormPart, Array[u8]) {
+  (
+    FormPart { name, file: Some(file), content_type: Some(content_type) },
+    content,
+  )
 }
 
 /// The request with a form with files as its body, as a page would send it. All of it is in memory.
 pub fn with_files(request: Request, parts: Array[(FormPart, Array[u8])]) -> Request does Random {
   let boundary = "asterion-${random.text(32, "abcdefghijklmnopqrstuvwxyz0123456789")}"
   let written = parts.flat_map(fn(pair) {
-    let ({ name, file, kind }, content) = pair
-    [start(boundary, Head { name, file, kind }).to_bytes(), content]
+    let ({ name, file, content_type }, content) = pair
+    [
+      start(boundary, Head { name, file, content_type }).to_bytes(),
+      content,
+    ]
   })
   let body = written.push(finish(boundary).to_bytes()).flatten()
   request.with_body(body, "multipart/form-data; boundary=${boundary}")

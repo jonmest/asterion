@@ -161,6 +161,8 @@ fn each_certificate_that_cannot_be_used_has_its_own_failure() {
                     with this one\n\
                     localhost: no connection to Kafka: 127.0.0.1:PORT: its certificate is for another \
                     name: use a name that stands in it as the address, or give the server a certificate \
-                    with this one\n";
+                    with this one\n\
+                    stranger: no connection to Kafka: the file `no such file.pem` with the roots cannot \
+                    be read: No such file or directory (os error 2)\n";
     assert_eq!(text(&output.stdout), expected, "{}", text(&output.stderr));
 }

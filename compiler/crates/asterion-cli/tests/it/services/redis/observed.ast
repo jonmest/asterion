@@ -24,7 +24,7 @@ fn main() {
   with log.to_standard_error(least: Error)
   with trace.ignored
   with metrics.in_memory
-  with redis.connect(Env.args()[0], connections: 5)?
+  with redis.connect(Env.arguments()[0], connections: 5)?
   with redis.traced
   with redis.measured
   with redis.logged

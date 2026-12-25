@@ -33,12 +33,12 @@ extern "intrinsic" {
 /// run. If `body` fails, the answer is broken off, and the client sees that it is not whole. In a test
 /// without a server, the answer has the whole body.
 pub(pkg) fn stream_answer[E](
-  kind: String,
+  content_type: String,
   status: u16 = 200,
   headers: Array[Header] = [],
   body: fn(Writer[HttpStream]) -> Unit does (HttpStream, E),
 ) -> Response does HttpStream, E {
-  let headers = replaced(headers, "content-type", kind)
+  let headers = replaced(headers, "content-type", content_type)
   let is_right = fn(header: Header) is_name(header.name) && is_value(header.value)
 
   if !headers.all(is_right) || status < 200 || status > 599 {

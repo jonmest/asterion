@@ -267,7 +267,7 @@ fn main() {
   with aws.connect?
   with dynamodb.connect(
     aws.region()?,
-    endpoint: Env.var("AWS_ENDPOINT_URL_DYNAMODB").ok(),
+    endpoint: Env.variable("AWS_ENDPOINT_URL_DYNAMODB").ok(),
     within: duration"10s",
   )
 

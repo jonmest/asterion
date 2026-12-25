@@ -112,7 +112,7 @@ fn main() {
       if let Err(error) = done { let _ = told("redis", error) }
     }
 
-    let line: Result[Unit, TcpError] = tcp.connected("ada:secret@127.0.0.1:1", body: fn(_) ())
+    let line: Result[Unit, TcpError] = tcp.connect("ada:secret@127.0.0.1:1", body: fn(_) ())
     if let Err(error) = line { let _ = told("connection", error) }
 
     for url in addresses("http") {

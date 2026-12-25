@@ -57,7 +57,7 @@ fn total(purchases: Array[Purchase]) -> Decimal {
 }
 
 fn main() {
-  let file = Env.args().first().ok_or("name a file, as in `asterion run spending week.txt`")?
+  let file = Env.arguments().first().ok_or("name a file, as in `asterion run spending week.txt`")?
   let purchases = Files.read_text(file)?.lines().map(purchase)?
   print_line("${purchases.len()} purchases, ${total(purchases).to_fixed(2)} together")
   for (what, group) in purchases.group_by(fn(purchase) purchase.what) {
@@ -379,9 +379,9 @@ fn in_memory[T, E](body: fn() -> T does (Guests, E)) -> T does E {
 }
 
 fn main() {
-  let folder = Env.var("GUESTS_FILES")?
+  let folder = Env.variable("GUESTS_FILES")?
   with in_memory
-  HttpServer.serve(Env.var("GUESTS_ADDRESS")?, [
+  HttpServer.serve(Env.variable("GUESTS_ADDRESS")?, [
     remote.route(guests_api.api(), Guests.serve),
     static.files("/", folder),
   ])?

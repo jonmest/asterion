@@ -24,7 +24,7 @@ type Config = {
 } deriving (Eq, Debug, Decode)
 
 fn config(text: String, variables: Array[(String, String)]) -> Result[Config, String] {
-  let read: Result[Config, SettingsError] = env.in_memory(vars: variables) {
+  let read: Result[Config, SettingsError] = env.in_memory(variables: variables) {
     Settings.new().text("shop.toml", text).env("SHOP").read()
   }
 

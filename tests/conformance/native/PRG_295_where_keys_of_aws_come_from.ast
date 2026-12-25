@@ -39,7 +39,7 @@ fn within[T](
       answer(request)
     })
     with files.in_memory(world.files)
-    with env.in_memory(vars: world.variables)
+    with env.in_memory(variables: world.variables)
     with aws.connect(profile:)?
     body()?
   }

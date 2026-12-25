@@ -310,10 +310,10 @@ fn served[E](
 
 fn main() -> Unit does Grpc, Async, Clock, Console, Env, Fail[Status] {
   with printing
-  let address = Env.args().first().unwrap_or("127.0.0.1:50051")
+  let address = Env.arguments().first().unwrap_or("127.0.0.1:50051")
   let url = "http://${address.replace("127.0.0.1", "localhost")}"
 
-  match Env.args().get(1) {
+  match Env.arguments().get(1) {
     None => served(address, None, NotAsked, fn() {
       let target = Target.new(url)
       wait_until_there(target)
@@ -330,7 +330,7 @@ fn main() -> Unit does Grpc, Async, Clock, Console, Env, Fail[Status] {
     })?
 
     // What a call says about making it again, for servers at these ports that do not answer.
-    Some("again") => for port in Env.args().skip(2) {
+    Some("again") => for port in Env.arguments().skip(2) {
       with letters.post_at(Target.new("http://127.0.0.1:${port}"))
       match Post.echo(letter("pay")) {
         Ok(_) => print_line("it worked")
@@ -346,6 +346,15 @@ fn main() -> Unit does Grpc, Async, Clock, Console, Env, Fail[Status] {
         address,
         health.with_health([letters.post_service(carrying)]),
         most: 2,
+      )?
+    }
+
+    // Whoever still calls when the program is asked to stop has a tenth of a second.
+    Some("serve_briefly") => {
+      grpc.serve(
+        address,
+        health.with_health([letters.post_service(carrying)]),
+        ends_within: Duration.millis(100),
       )?
     }
 

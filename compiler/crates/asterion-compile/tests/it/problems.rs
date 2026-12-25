@@ -455,7 +455,7 @@ fn system_effects_are_not_in_the_prelude() {
     for code in [
         "fn main() -> Unit does Clock { let _ = Clock.now() }\n",
         "fn main() -> Unit does Random { let _ = Random.bytes(1) }\n",
-        "fn main() -> Unit does Env { let _ = Env.args() }\n",
+        "fn main() -> Unit does Env { let _ = Env.arguments() }\n",
         "fn main() -> Unit does Files { Files.remove(\"a\") }\n",
     ] {
         let found = problems(code);
@@ -1209,7 +1209,7 @@ fn messages_say_what_was_probably_meant() {
         found,
         [
             "it has `get`",
-            "what the program was given is `Env.args()` of `std/system/env`",
+            "what the program was given is `Env.arguments()` of `std/system/env`",
             "go through an array in it, or write `impl Iter for Grid` with `start` and `next`, which \
              `asterion doc Iter` shows",
         ]
@@ -1455,7 +1455,7 @@ fn an_effect_in_a_test_names_what_the_library_has_for_it() {
         ("std/net/tcp", "let _ = tcp.open(\"a:1\")", "`tcp.answered`"),
         (
             "std/system/env with Env",
-            "let _ = Env.args()",
+            "let _ = Env.arguments()",
             "`with env.in_memory(",
         ),
         (

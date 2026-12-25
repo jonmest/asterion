@@ -21,7 +21,7 @@ test "a text without bytes does not end a connection in memory" {
     connection.write_text("")?
     connection.write_text("a\n")?
   })
-  with connection = tcp.connected("shop.example.com:7000")?
+  with connection = tcp.connect("shop.example.com:7000")?
   assert(connection.read_line()? == Some("a"))
 }
 
@@ -32,7 +32,7 @@ test "many lines can be on their way in memory before somebody reads" {
       connection.write_text("${line}\n")?
     }
   })
-  with connection = tcp.connected("shop.example.com:7000")?
+  with connection = tcp.connect("shop.example.com:7000")?
   for n in 0..1000 { connection.write_text("${n}\n")? }
   for n in 0..1000 { assert(connection.read_line()? == Some("${n}")) }
 }

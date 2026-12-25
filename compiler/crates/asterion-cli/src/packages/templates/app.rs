@@ -154,9 +154,9 @@ fn in_memory[T, E](body: fn() -> T does (Tasks, E)) -> T does E {
 }
 
 fn main() {
-  let folder = Env.var("PACKAGE_UPPER_FILES")?
+  let folder = Env.variable("PACKAGE_UPPER_FILES")?
   with in_memory
-  HttpServer.serve(Env.var("PACKAGE_UPPER_ADDRESS")?, [
+  HttpServer.serve(Env.variable("PACKAGE_UPPER_ADDRESS")?, [
     // The tasks are around the whole server, so the route only asks for them.
     Tasks.route(fn(call) call()),
     static.files("/", folder),

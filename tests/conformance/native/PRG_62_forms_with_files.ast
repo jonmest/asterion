@@ -21,10 +21,10 @@ fn read(
   let ended: Result[Unit, Refusal] = attempt {
     with http.without_server
     let parts = upload.parts(request, most:, most_text_bytes:, most_file_bytes:, most_bytes:)
-    for ({ name, file, kind }, content) in parts? {
+    for ({ name, file, content_type }, content) in parts? {
       let mut size: usize = 0
       for bytes in content? { size += bytes.len() }
-      seen = seen.push((name, file, kind, size))
+      seen = seen.push((name, file, content_type, size))
     }
   }
 

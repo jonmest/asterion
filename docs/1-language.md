@@ -438,7 +438,7 @@ A failure that leaves `main` is written to the error output, and the program end
 import std/system/env with Env
 
 fn main() {
-  let file = Env.args().first().ok_or("name a file, as in `asterion run report sales.csv`")?
+  let file = Env.arguments().first().ok_or("name a file, as in `asterion run report sales.csv`")?
   print_line("reading ${file}")
 }
 ```
@@ -634,7 +634,7 @@ A type of your own needs `deriving (Arbitrary)` for `forall`.
 
 ## 6. Programs
 ### Arguments and Options
-`Env.args()` gives the arguments as text. For options, `std/system/args` reads them into a record. The comment above a field is its help:
+`Env.arguments()` gives the arguments as text. For options, `std/system/args` reads them into a record. The comment above a field is its help:
 
 ```ml
 import std/system/args with Program
@@ -909,7 +909,7 @@ fn config() -> Config does Env, Files, Fail[SettingsError] {
     .default("port", 8080)
     .file("shop.toml", optional: true)
     .env("SHOP")
-    .args()
+    .arguments()
     .read()?
 }
 ```

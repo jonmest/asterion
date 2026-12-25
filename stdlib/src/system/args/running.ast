@@ -29,8 +29,8 @@ pub(pkg) fn run[T: Arguments, R: ToExitCode, E](
   body: fn(T) -> R does E,
 ) -> ExitCode does Env, Console, E {
   let reader: Reader[T] = T.reader()
-  if let Ok(shell) = Env.var(asking) {
-    let offered = candidates(program, level_of(program, reader), Env.args(), shell)
+  if let Ok(shell) = Env.variable(asking) {
+    let offered = candidates(program, level_of(program, reader), Env.arguments(), shell)
     if !offered.is_empty() { print_line(offered) }
     return exit_code(0)
   }
@@ -38,13 +38,13 @@ pub(pkg) fn run[T: Arguments, R: ToExitCode, E](
   let mut variables: Array[(String, String)] = []
   for setting in content(program).settings {
     if let FromVariable(name) = setting.what {
-      if let Ok(text) = Env.var(name) {
+      if let Ok(text) = Env.variable(name) {
         variables = variables.push((name, text))
       }
     }
   }
 
-  match parse(program, Env.args(), variables:) {
+  match parse(program, Env.arguments(), variables:) {
     Ok(options) => body(options).to_exit_code()
     Err(Help(text)) | Err(Version(text)) | Err(Completions(text)) => {
       print_line(text)

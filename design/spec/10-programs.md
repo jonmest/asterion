@@ -17,7 +17,7 @@
   - An effect of the system needs no import for this. An effect that only a handler of the program can handle, and a failure whose type does not implement `Display`, are errors as in `[PRG-03]`, at the place where the code has them.
   - `asterion audit` and `asterion build` list the effects of `main`, and an editor shows them after `main()`.
   - Nothing can call a `main` that leaves out its effects, or use it as a value: that is an error at the call.
-- **[PRG-02]** `main` SHALL have no parameters and no type parameters, and SHALL return `Unit` or `ExitCode`. Command-line arguments are read with `Env.args()`.
+- **[PRG-02]** `main` SHALL have no parameters and no type parameters, and SHALL return `Unit` or `ExitCode`. Command-line arguments are read with `Env.arguments()`.
 - **[PRG-42]** `ExitCode` is an opaque type of the prelude around a whole number from 0 to 255. `exit_code(number)` makes one from such a number, and panics for another; `exit_number(exit_code)` gives its number. Values of `ExitCode` are equal when their numbers are equal, and `Debug` writes them as `exit_code(3)`.
 - **[PRG-03]** The effect row of `main` MAY contain only system effects (`[PRG-06]`) and `Fail[X]`, where `X` implements `Display`. Every other effect SHALL be handled inside the program. The row of `main`, written or found out (`[PRG-78]`), therefore lists everything the program can do to the outside world.
 - **[PRG-77]** **Code that is being worked on:** Two functions of the prelude are for the time before a program is finished:
@@ -132,17 +132,17 @@ Each effect is in the module of the standard library with its name, such as `std
 - **[PRG-12]** **`Env`:**
   ```ml
   pub effect Env {
-    fn args() -> Array[String]
-    fn var(name: String) -> String does Fail[EnvError]
-    fn vars() -> Array[(String, String)]
+    fn arguments() -> Array[String]
+    fn variable(name: String) -> String does Fail[EnvError]
+    fn variables() -> Array[(String, String)]
   }
 
   pub type EnvError = | Missing(String)
   ```
-  - `args` returns the arguments of the program, without the name of the program itself.
-  - `var` returns the value of an environment variable. If there is none with this name, it fails with `Missing(name)`. `EnvError` implements `Display`. `vars` returns the names and values of all of them, in the order of the names.
+  - `arguments` returns the arguments of the program, without the name of the program itself.
+  - `variable` returns the value of an environment variable. If there is none with this name, it fails with `Missing(name)`. `EnvError` implements `Display`. `variables` returns the names and values of all of them, in the order of the names.
   - **Bytes that are not UTF-8** in an argument or a variable are written as in a path of `Files` (`[PRG-113]`). So the name of a file from there is that of the same file for `Files`, and for a program that gets it (`[PRG-60]`).
-  - `env.in_memory(vars: [("PORT", "80")], args: ["-l"]) { .. }` runs a function with these variables and arguments and no others, for a test.
+  - `env.in_memory(variables: [("PORT", "80")], arguments: ["-l"]) { .. }` runs a function with these variables and arguments and no others, for a test.
 - **[PRG-52]** **Options of a command:** `std/system/args` reads the arguments of a program into a record of the program, and writes its help. `deriving (Arguments)` writes how for a record or a sum type that is not `opaque`; the name after `deriving` needs no import, as for `Encode` (`[TYP-39]`):
   ```ml
   import std/system/args with Program
@@ -411,7 +411,7 @@ Each effect is in the module of the standard library with its name, such as `std
     let Some(file) = Files.inside("uploads", request.param("name")?)? else { return http.text("not found", status: 404) }
     ```
   - `normalize`, `relative`, and what uses them only read the text, so they are wrong about a path with a link before `..`.
-  - **Patterns:** `*` stands for any characters in one name, `?` for one of them, `[a-z]` and `[!a-z]` for one that is or is not in the set, `**` as a whole name for any number of folders, and `{md,txt}` for one of the texts. A name that starts with a dot fits only a part of a pattern that starts with one, so `**/*` leaves out `.git`. Small and capital letters differ. `[*]` stands for a star. What has no second half, such as `[a`, stands for itself.
+  - **Patterns:** `*` stands for any characters in one name, `?` for one of them, `[a-z]` and `[!a-z]` for one that is or is not in the set, `**` as a whole name for any number of folders, and `{md,txt}` for one of the texts. A name that starts with a dot fits only a part of a pattern that starts with one, so `**/*` leaves out `.git`. Small and capital letters differ. `[*]` stands for a star. What has no second half, such as `[a`, stands for itself, and a set has no group in it. The time is at most the product of the lengths of the path and the pattern, however many texts the groups stand for.
   - **Names that are not UTF-8**, which old disks can have, are paths like all others. Each byte that does not fit is written as the character `U+0000` and two digits: `r\u{0}e9`. No name can have this character, so a path has one text and the text leads back to it, also from a file or from JSON. A path with it that no name gives fails. `shown`, which the `Display` text of a `FileError` uses, writes `r\xe9`.
 - **[PRG-54]** **Files inside the program:** `embed.text(path)` and `embed.bytes(path)` of `std/system/embed` are the content of a file at the time when the program is built, as a `String` or an `Array[u8]`, and `embed.folder(path)` all files of a folder and below it, as an array of their paths from there and their bytes. The program carries them and needs no file when it runs:
   ```ml
@@ -590,7 +590,7 @@ Each effect is in the module of the standard library with its name, such as `std
   - **Text:** `2026-12-22`, `09:30:00`, and `2026-12-22T09:30:00`, with `.250` or `.250125` after it if there is a part of a second. A year outside of 0 to 9999 is written as for `Time`. `TimeOfDay.parse` and `LocalDateTime.parse` also read a time without seconds, as forms in a page send it. The second 60 is none that a clock on the wall shows, so they fail with `OutOfRange`. The calendar is the Gregorian one, also for the years before it was used, and the year before 1 is 0. The dates are those of the moments that a `Time` can be, up to the year 294247.
   - **Months of different length:** `plus_months` and `plus_years` keep the day of the month, or take the last day of the month if it has no such day. So one month after the 31st of January is the 28th or 29th of February, and one year after the 29th of February is the 28th. Counting from the same first date each time keeps the 31st: `start.plus_months(2)` and not `start.plus_months(1).plus_months(1)`. A result that is out of range is a panic.
   - **Ages:** `years_since` counts birthdays, so who was born on the 29th of February is one year older on the 1st of March of a year without it.
-  - **Days of the week:** `month.first_of_month().on_or_after(Monday)` is the first Monday of a month, and `month.last_of_month().on_or_before(Friday)` the last Friday. `Weekday` starts with `Monday`, as ISO 8601 does.
+  - **Days of the week:** `month.first_of_month().on_or_after(Monday)` is the first Monday of a month, and `month.last_of_month().on_or_before(Friday)` the last Friday. `Weekday` starts with `Monday`, as ISO 8601 does: `day.number()` is from 1 for Monday to 7 for Sunday, and `Weekday.from_number(number)` gives the day, or `None`.
   - **Weeks** are those of ISO 8601: they start on Monday, and the first one of a year has the first Thursday, so the 1st of January can be in the last week of the year before. The `Display` text of a `Week` is `2026-W52`. `Date.from_week` fails if the year has no such week.
 - **[PRG-137]** **Time zones:** `Zone.parse(name)` is a zone of the database of the IANA, with a name as the database writes it, such as `Europe/Stockholm`; another name fails with `NotRead`. `Zone.utc()` is UTC, and `Zone.all()` are the zones that there are, for a list to choose from. `zone.offset_seconds(time)` is how far its clocks are ahead of UTC at a moment. On the native target the database is part of the program, so it needs no files of the system and gives the same answer on every machine. In a page it is the one of the browser. An API or a file SHOULD keep the name of a zone with a time in the future, because a country can still change its clocks.
   - **An hour that is missing or there twice:** `shown.to_times(zone)` gives every moment at which the clocks show something, the earliest first: almost always one, none in the hour that they jump over in spring, and two in the hour that they show twice in autumn. `shown.to_time(zone)` is always a moment. The parameter `at_change` says which, so that it can be seen in the code:
@@ -714,7 +714,7 @@ Each effect is in the module of the standard library with its name, such as `std
     })?
   }
   ```
-  - `serve(address, handler)` runs `handler` for each connection in a task of its own (`[EFF-21]`), and closes the connection when it returns. `connected(address, body)` opens a connection for `body`, and `open(address)` one that `close` ends. With `tls: true`, the certificate of the server has to be for the host in the address and lead to a root certificate of the system, or of the file that `SSL_CERT_FILE` names, and nothing turns this check off.
+  - `serve(address, handler)` runs `handler` for each connection in a task of its own (`[EFF-21]`), and closes the connection when it returns. `connect(address, body)` opens a connection for `body`, and `open(address)` one that `close` ends. With `tls: true`, the certificate of the server has to be for the host in the address and lead to a root certificate of the system, or of the file that `SSL_CERT_FILE` names, and nothing turns this check off.
   - An address is a host and a port with `:` between them, as in `127.0.0.1:8080`, `localhost:80`, or `[::1]:80`. Port 0 lets the system choose.
   - A `Connection` has `read(most_bytes)`, which gives at least one byte unless the other side has ended, `read_line`, `write`, `write_text`, and `peer`. Tasks can share it. What was read too far for a line is there for the next `read`.
   - Failures are a `TcpError` with the address and one of `BadAddress`, `InUse`, `Refused`, `NotAllowed`, `TimedOut`, `Closed`, `TooLong`, `NotText`, and `Other`. Using a connection after `close` fails with `Closed`, because another task may have closed it, and closing it again does nothing. After the other side has ended its sending, it can still be written to.
@@ -728,7 +728,7 @@ Each effect is in the module of the standard library with its name, such as `std
   - `HttpServer` is a system effect that only native programs have (`[PKG-03]`). Its operations may change. `serve` ends only by being cancelled or when it cannot listen: `InUse` if the port is taken, `NotAllowed` if the program may not listen there, `BadUrl` if the address cannot be read, and `Other` with a message for the rest.
   - In a `Request` that came in, `url` is the path with the query, as in `/books?id=7`, also if the first line had a whole address. `path` is the part before the `?` as it came, with its `%` codes. `query(name)` is the first value with that name, without `%` codes.
   - **Failures:** If the function of a route fails, the request is answered with status 500 as `application/problem+json`, which says nothing about why, and the text of the failure goes to the standard error with the method and the path, but not the query. So does the text of a failure after an answer in parts has begun, which is broken off then, unless the client went away. An answer that cannot be sent, because its status is none or below 200, or because a header has a character that no header can have, is written there as well with the name of the header and not its value, and the client gets a 500. The server goes on, and also after most panics (`[PRG-100]`).
-  - **Answers:** `http.json(value)`, `http.text(text)`, `http.html(page)` (`[PRG-101]`), and `http.bytes(content, kind)` have the status 200, `http.empty()` 204, and `http.redirect(location)` 303, each unless `status` says another one. They set the `content-type`. In `location`, what an address cannot have becomes `%` codes. The server says itself how long a whole answer is, whatever the program has in `content-length` and `transfer-encoding`, so an answer that came from another service can be sent with another body. A `content-length` of the program counts only for `Head`, whose answer has no body, and for an answer in parts (`[PRG-19]`), whose connection ends if less comes.
+  - **Answers:** `http.json(value)`, `http.text(text)`, `http.html(page)` (`[PRG-101]`), and `http.bytes(content, content_type)` have the status 200, `http.empty()` 204, and `http.redirect(location)` 303, each unless `status` says another one. They set the `content-type`. In `location`, what an address cannot have becomes `%` codes. The server says itself how long a whole answer is, whatever the program has in `content-length` and `transfer-encoding`, so an answer that came from another service can be sent with another body. A `content-length` of the program counts only for `Head`, whose answer has no body, and for an answer in parts (`[PRG-19]`), whose connection ends if less comes.
   - **Cookies:** `Cookie.new(name, value)` is for every path of the host until the browser is closed, with `SameSite=Lax`, `Secure`, and `HttpOnly`; `path`, `domain`, `lives`, `same_site`, `https_only`, and `hidden_from_scripts` change this. `SameSite=None` is always sent with `Secure`. The value is written with `%` codes, which `request.cookie(name)` reads, so nothing in it can add an attribute; a name, a path, or a domain that could is a panic. `response.with_cookie(cookie)` sends one, and `without_cookie(name)` lets the browser forget it.
   - **TLS:** `tls: Some(Tls { certificate, key })` has the paths of two PEM files: the certificate of the server, followed by the certificates that lead from it to a root, and its private key. The server speaks TLS 1.2 and 1.3, and HTTP/2 or HTTP/1.1, whichever the client chooses. A file that cannot be used is a failure of `serve` that names it, before it listens. A connection whose handshake has not ended after 10 seconds is closed, and so is one that does not speak TLS; neither reaches the program.
   - **New keys:** The server looks at both files again when a connection arrives, at most once a second, so that a new certificate needs no restart. If what is in them changed, new connections get the new keys, and open connections go on. A file that changed less than a second ago may not be written to its end, so the server goes on with the keys that it has, and looks again when a later connection arrives. If the new files cannot be used, it goes on with the keys that it has and writes one line with the reason to the standard error, once for each change of the files. A program that writes new keys SHOULD write new files and rename them over the old ones.
@@ -768,7 +768,7 @@ Each effect is in the module of the standard library with its name, such as `std
   ```
   - A route that does this has the system effect `HttpStream`, which only native programs have (`[PKG-03]`). Its operations may change.
   - `request.body_stream()` is a `Stream` (`[PRG-120]`) of the body of a route with `streamed`, whose body has no limit but that of the program or of `at_most`. Reading slowly makes the client wait. A body that was read already comes in one part.
-  - `http.stream_answer(kind, body)` sends the status and the headers at once, runs `body` with a `Writer` (`[PRG-123]`) in the same task, and ends the answer when `body` returns. It is what the route gives in the end. A client that reads slowly makes `body` wait, and does not fill the memory. Without a `content-length`, the body is sent in chunks. Nothing of a body is written for `Head`.
+  - `http.stream_answer(content_type, body)` sends the status and the headers at once, runs `body` with a `Writer` (`[PRG-123]`) in the same task, and ends the answer when `body` returns. It is what the route gives in the end. A client that reads slowly makes `body` wait, and does not fill the memory. Without a `content-length`, the body is sent in chunks. Nothing of a body is written for `Head`.
   - If `body` fails or panics, or its task is cancelled, the answer is broken off, so the client sees that it is not whole.
   - If the client goes away before the answer is whole, the task of the request is cancelled (`[EFF-21]`), so its `defer` expressions run. This holds for every request of `HttpServer.serve`.
   - `stream_answer` works in the task of the request, or in one that it started, and panics if the request is answered already. Where there is no server, as in a test, it gives the whole answer, and panics for one of more than 16 MiB.
@@ -820,7 +820,7 @@ Each effect is in the module of the standard library with its name, such as `std
   - **Names of files** come from whoever sent the form. The `name` of a `SavedFile` has no folders, no characters that change a terminal or that a system does not take, and no dots at its start, and at most 100 characters; if nothing is left, it is `file`. It is for showing, and never a path.
   - **Limits:** 100 parts, 64 KiB for a part without a file, 16 MiB for a file, and 64 MiB for all of the form, each of which a call can change. More is refused with 413, a form that is broken or ends too soon with 400, and another kind of body with 415. The headers of a part have at most 8 KiB. The route needs `streamed`, or its own limit counts first.
   - **Names in a form** are written as browsers write them: a quote, a carriage return, and a line feed become `%22`, `%0D`, and `%0A`, and nothing else changes. These three are read back.
-  - `request.with_files([FormPart.text(name, text), FormPart.file(name, file, kind, bytes)])` makes a body, with a boundary that nobody can guess.
+  - `request.with_files([FormPart.text(name, text), FormPart.file(name, file, content_type, bytes)])` makes a body, with a boundary that nobody can guess.
 - **[PRG-63]** **Events and web sockets:**
   - **Events over time:** `events.answer(stream)` of `std/net/http/events` answers with `text/event-stream` and the events of a `Stream`, such as those of a channel. An `Event` has `data`, and it may have a `name` and an `id`. After every 15 seconds without an event it sends a comment, so that a proxy does not close the connection. `events.listen(client, path)` is the `Stream` of the events that a service sends. The data of an event has at most 1 MiB there, and an answer that ends in the middle of a line fails with `Cut`.
   - **Web sockets** (RFC 6455) are in `std/net/http/socket`. `socket.accept(request, body)` answers a route for `Get` and runs `body` with a `Socket`, and `socket.connect(address, body)` connects to a `ws://` or `wss://` address. `chat.messages()` is a `Stream` of what the other side sends, which ends when it closes the socket. If the connection breaks before that, it fails with `Closed`, so that nobody takes what came for all there was. And `chat.send(message)` sends a `Text` or `Bytes`. Tasks can share a socket, but only one may go through its messages. The socket is closed when `body` returns, and with the server.
@@ -843,7 +843,7 @@ Each effect is in the module of the standard library with its name, such as `std
   - If the last part of the name between dots is a number, all of it is an IPv4 address in the forms that `inet_aton` takes, so `http://0x7f.1`, `http://2130706433`, and `http://0177.0.0.1` are all `127.0.0.1`. One that is too large fails. An IPv6 address stands in brackets, and has its shortest form (RFC 5952). So a program that compares `host` with a list of servers or addresses sees the one that is asked.
   - **A name with letters outside of English** fails with `BadHost`. The form that it has in the network, such as `xn--bcher-kva.de`, is taken. Which letters are the same is in tables of 100 KB and more, which change with each Unicode, and a program that got them wrong would ask another server than the browser. Whoever has such a name from a person asks for the form `xn--`, which each registrar and browser shows.
   - For a scheme that browsers do not know, such as `redis://`, the server stays as it is written.
-- **[PRG-182]** **Limits of connections:** `tcp.serve` has at most 10000 connections open at once (`most`); more wait until one closes. A connection whose handler fails ends only itself. The reason goes to the standard error, unless the other side went away. `connected` and `open` give up after 30 seconds (`within`). `read_line` fails with `TooLong` for a line of more than 64 KiB (`most_bytes`), whether its end has come or not, and with `NotText` for one that is not UTF-8. A line ends with `\n` or `\r\n`.
+- **[PRG-182]** **Limits of connections:** `tcp.serve` has at most 10000 connections open at once (`most`); more wait until one closes. A connection whose handler fails ends only itself. The reason goes to the standard error, unless the other side went away. `connect` and `open` give up after 30 seconds (`within`). `read_line` fails with `TooLong` for a line of more than 64 KiB (`most_bytes`), whether its end has come or not, and with `NotText` for one that is not UTF-8. A line ends with `\n` or `\r\n`.
 - **[PRG-183]** **Limits of a server:** Nobody outside can make a server keep more than this, or keep it for longer:
 
   | What | Limit | What happens |
@@ -1247,7 +1247,7 @@ Each effect is in the module of the standard library with its name, such as `std
   }
 
   fn main() {
-    with postgres.connect(Env.var("DATABASE_URL")?)?
+    with postgres.connect(Env.variable("DATABASE_URL")?)?
     print_line("${orders_of("Ada")?.len()} orders")
   }
   ```
@@ -1388,7 +1388,7 @@ Each effect is in the module of the standard library with its name, such as `std
   }
 
   fn main() {
-    with kafka.connect(Env.var("KAFKA_SERVERS")?)?
+    with kafka.connect(Env.variable("KAFKA_SERVERS")?)?
     with received = kafka.consume("billing", ["orders"], set_aside: Some("billing-failed"))?
     let order: Order = received.decode()?
     send_bill(order)?
@@ -1397,7 +1397,7 @@ Each effect is in the module of the standard library with its name, such as `std
 
   | Function | What it does |
   |---|---|
-  | `connect(servers, login, certificates, within)` | Runs a block with connections to servers |
+  | `connect(servers, login, roots, within)` | Runs a block with connections to servers |
   | `json`, `text`, `bytes`, `removal`, `with_key`, `with_header` | Make a message (`[PRG-225]`) |
   | `decode`, `cloud_event`, `content`, `key_text`, `header`, `forward` | Read one that came (`[PRG-225]`) |
   | `send`, `send_all` | Send messages (`[PRG-226]`) |
@@ -1406,7 +1406,7 @@ Each effect is in the module of the standard library with its name, such as `std
   | `problems`, `logged`, `measured` | Say how it goes (`[PRG-130]`, `[PRG-232]`, `[PRG-233]`) |
   | `collected` | For tests: topics that are only in memory (`[PRG-234]`) |
 
-  - **Connections** go to some servers with commas between them, such as `a.example.com:9093,b.example.com:9093`, which name the others. `connect` connects to one at once, so that wrong servers or a wrong password fail there. A name and a password in front of a server, as in a URL, are a failure that does not show them: `login` takes them. It takes at most `within` (30 seconds), as does each message that is sent. `[PRG-133]` says what a failure tells. Connections use TLS, and the certificate and the name of each server are checked against the root certificates of the system, those that `SSL_CERT_FILE` names, or only those in `certificates`, a text in the format PEM. Only `plaintext://` in front of the servers turns this off.
+  - **Connections** go to some servers with commas between them, such as `a.example.com:9093,b.example.com:9093`, which name the others. `connect` connects to one at once, so that wrong servers or a wrong password fail there. A name and a password in front of a server, as in a URL, are a failure that does not show them: `login` takes them. It takes at most `within` (30 seconds), as does each message that is sent. `[PRG-133]` says what a failure tells. Connections use TLS, and the certificate and the name of each server are checked against the root certificates of the system, those that `SSL_CERT_FILE` names, or only those in the PEM file `roots`. Only `plaintext://` in front of the servers turns this off.
   - **`login`** is `Nobody`; `Plain`, `Scram256`, or `Scram512` with `user` and `password`; or `Certificate` with a certificate and its key as texts in the format PEM. Passwords and keys are a `Secret`.
   - **Failures** are the variants of `KafkaError`: `NotConnected`; `TimedOut`, with whether the message may have been kept; `NoTopic`; `TooLarge` with the topic and the size; `Damaged` with the place of the message; and `Rejected` with the name that Kafka gives the reason. Topics are never made on the way: one that is not there is a failure, after at most 10 seconds. No failure holds a password. `can_retry` is true for `NotConnected`, and `is_temporary` also for `TimedOut`, `NoTopic`, and a `Rejected` that is not about the message (`[PRG-152]`).
 - **[PRG-225]** **Messages of Kafka:** A `Message` has a topic, a value, and maybe a key and headers. All but the topic and the names of headers are bytes. In the name of a header that came and is not UTF-8, `U+FFFD` stands for what is not. Messages with the same key go to the same partition of their topic, so they stay in order; without a key, a later one can overtake it. `removal(topic, key)` has no value, and removes the key from a topic that keeps only the last message of each. A message that came is a `Received`, with its `KafkaPlace`: `{ topic, partition, offset }`, such as `orders/0/17`. A cluster that was made anew begins to count at 0 again, so a place is no name for a message in a database.
@@ -1781,7 +1781,7 @@ Each effect is in the module of the standard library with its name, such as `std
   }
 
   fn main() {
-    with aws.keys(Credentials.new(Env.var("STORAGE_KEY")?, Env.var("STORAGE_SECRET")?))
+    with aws.keys(Credentials.new(Env.variable("STORAGE_KEY")?, Env.variable("STORAGE_SECRET")?))
     with storage.connect_s3("https://storage.example.com", "letters", "us-east-1")
     print_line(keep("tea.txt", "Dear Ada")?)
   }
@@ -1839,7 +1839,7 @@ Each effect is in the module of the standard library with its name, such as `std
   }
 
   fn main() {
-    with redis.connect(Env.var("REDIS_URL")?)?
+    with redis.connect(Env.variable("REDIS_URL")?)?
     print_line("visit ${visits("Ada")?}")
   }
   ```
@@ -1885,7 +1885,7 @@ Each effect is in the module of the standard library with its name, such as `std
   - **Another server behind the address:** After a reply that says that a server only reads, or starts, the connections are closed, because a new one can lead to the server that took its place. A connection is replaced after half an hour.
   - **`within`** is how long commands that are sent together can take, without what they let the server wait. Then their connection is closed. The same goes for replies with more than `most_bytes`, and for a task that is cancelled.
   - **`connect`** opens the first connection, and tries for `wait`. A wrong password fails with `Rejected`, and an address that cannot be used with `BadValue`. The text of a failure names the host, and never the password.
-  - **The address** begins with `redis://`, or with `rediss://` for TLS, as `tcp.connected` with `tls: true` does (`[PRG-17]`); `valkey://` and `valkeys://` mean the same. `user:password@`, with `%` codes, and `/` with the number of a database can be in it.
+  - **The address** begins with `redis://`, or with `rediss://` for TLS, as `tcp.connect` with `tls: true` does (`[PRG-17]`); `valkey://` and `valkeys://` mean the same. `user:password@`, with `%` codes, and `/` with the number of a database can be in it.
   - **One server:** Clusters and the addresses of a Sentinel are not supported. A server of a cluster that does not have a key refuses the command, and the text of the `Rejected` says so.
 - **[PRG-254]** **A cache in Redis:** `Redis.cached(key, expires) { ... }` gives the value of a key, or what the function gives, which is then kept under the key.
   - It SHALL NOT fail because of Redis: `RedisError` is not in its effects. If the value cannot be read as the type, as after a new version of the program, it is made again and takes the place of the old one. If Redis is away or refuses, the value is made and not kept.
@@ -1991,7 +1991,7 @@ Each effect is in the module of the standard library with its name, such as `std
   | `archive.extract(folder, most_bytes: 1073741824)` | `Unit`, with `Files` and `Fail[FileError]` as well |
   | `zip.pack` | `fn(Array[(String, Array[u8])]) -> Array[u8] does Fail[ZipError]` |
   | `zip.create[T, E]` | `fn(Writer[E], fn(ZipWriter[E]) -> T does (Fail[ZipError], E)) -> T does (Fail[ZipError], E)` |
-  | `archive.add(name, bytes)`, `archive.add_stream(name, stream)` | A file, each with `changed: None` and `is_executable: false` |
+  | `archive.add(name, bytes)`, `archive.add_stream(name, stream)` | A file, each with `changed: None` and `executable: false` |
   | `archive.add_file(name, path)`, `archive.add_folder(name, path, leave_out: [])` | What is on the disk, with its dates |
 
   - **Reading:** Each file is not packed, or packed with deflate or zstd. More than 4 GiB and more than 65535 files are possible, and bytes before the zip file, as in a program that unpacks itself. Only the list of files, of at most 16 MiB, and a part of one file are in memory at a time.
@@ -2141,7 +2141,7 @@ Each effect is in the module of the standard library with its name, such as `std
       .default("port", 8080)
       .file("shop.toml", optional: true)
       .env("SHOP")
-      .args()
+      .arguments()
       .read()?
   }
   ```
@@ -2152,7 +2152,7 @@ Each effect is in the module of the standard library with its name, such as `std
   | `file` | `fn[T](Settings[T], String, optional: Bool = false) -> Settings[T] does Files`: the end of the name says TOML, YAML, or JSON; an `optional` one that is not there says nothing |
   | `text` | `fn[T](Settings[T], String, String) -> Settings[T]`, with the name of a file and its text |
   | `env` | `fn[T](Settings[T], String) -> Settings[T] does Env`, with the prefix |
-  | `args` | `fn[T](Settings[T]) -> Settings[T] does Env`: the arguments of the program |
+  | `arguments` | `fn[T](Settings[T]) -> Settings[T] does Env`: the arguments of the program |
   | `read[T: Decode]` | `fn(Settings[T]) -> T does Fail[SettingsError]` |
   | `SettingsError`, `SettingsProblem` | `{ problems: Array[SettingsProblem] }`, whose `Display` has a line for each, and `{ source: String, place: String, problem: String }`, whose `Display` is `source: problem` or `source: place: problem` |
 
@@ -2245,7 +2245,7 @@ Each effect is in the module of the standard library with its name, such as `std
   | `sign_in.routes[X: Display, E]` | `fn(SignIn, String, kept fn(Request, Result[Returned, OAuthError]) -> Response does (OAuth, Clock, Random, Fail[Refusal], Fail[X], E)) -> Array[Route[(OAuth, Clock, Random, E)]]` |
   | `sign_in.refusal`, `sign_out` | `fn(OAuthError) -> Refusal`, and `fn(App, Option[Secret[String]], String) -> Response` with the ID token and the address to go to |
   | `sign_in.check`, `person_of` | `fn(App, Secret[String], nonce: Option[String] = None) -> Person` for an ID token that somebody else asked for, and `fn(App, Tokens) -> Person`, which asks the provider |
-  | `Guard.new`, `Guard.asking` | `fn(Provider, String, leeway: Duration = duration"60s") -> Guard` and `fn(App, String, keeps: Duration = duration"30s") -> Guard`, with the name of the API |
+  | `Guard.new`, `Guard.asking` | `fn(Provider, String, leeway: Duration = duration"60s") -> Guard` and `fn(App, String, lives: Duration = duration"30s") -> Guard`, with the name of the API |
   | `bearer.required[E]`, `needs`, `access_of` | `fn(Guard, Request, fn() -> Response does (Bearer, E)) -> Response does (OAuth, Clock, Fail[Refusal], E)`, `fn(String) -> Unit does (Bearer, Fail[Refusal])`, and `fn(Guard, Request) -> TokenAccess` |
   | `TokenService.new`, `token` | `fn(App, String, scopes: Array[String] = [], more: Array[(String, String)] = []) -> TokenService`, and `fn(TokenService) -> Tokens` |
   | `tokens.sent_to[T, E]` | `fn(TokenService, fn() -> T does (Http, E)) -> T does (Http, OAuth, Clock, E)` |
@@ -2308,10 +2308,10 @@ Each effect is in the module of the standard library with its name, such as `std
 - **[PRG-235]** **The JSON of messages:** Every message has the JSON that `proto3` describes, which programs in other languages read. It is another form than that of `[TYP-26]`:
   ```ml
   let text = proto.encode_json(order)?                          // {"id":"7","items":[{"name":"tea"}]}
-  let same: Order = proto.decode_json(text, ignore_unknown: true)?
+  let same: Order = proto.decode_json(text, strict: false)?
   ```
-  - `encode_json(message, indent: 0, types: [])` and `decode_json(text, ignore_unknown: false, types: [])` go to and from text, `to_value` and `from_value` to and from a value of `std/encoding`.
-  - **Names that are not known** are a failure with their place. With `ignore_unknown: true` they are left out, and so are names of an `enum` that is newer: a service that is asked may have a newer `.proto` file than the program.
+  - `encode_json(message, indent: 0, types: [])` and `decode_json(text, strict: true, types: [])` go to and from text, `to_value` and `from_value` to and from a value of `std/encoding`.
+  - **Names that are not known** are a failure with their place, as the makers of the format want it: `strict` is `true` here, and `false` for all other formats. With `strict: false` they are left out, and so are names of an `enum` that is newer: a service that is asked may have a newer `.proto` file than the program.
   - **What has no JSON** is a failure with its place, a `ProtoJsonError`: a `Timestamp` outside of the years 1 to 9999, a `Duration` of more than 315,576,000,000 seconds or with parts of different signs, a name in a `FieldMask` that would come back as another one, `NaN` or an infinite number in a `Value`, and an `Any` with a message whose type is not known. Reading refuses the same times, lengths, and names.
   - **The message in an `Any`** is found if its type is in the file of the message, in one that this file imports, or in one of `types`, which are the values that end in `_file` in the made modules: `types: [orders.orders_file]`.
   - Bytes are read with `+` and `/` or with `-` and `_`, with or without `=` at the end. A number of 64 bits is written as a text, and read as a text or as a number. A field of an extension has its whole name in brackets.
@@ -2328,7 +2328,7 @@ Each effect is in the module of the standard library with its name, such as `std
   ```
   ```ml
   fn main() {
-    if Env.args() == ["serve"] {
+    if Env.arguments() == ["serve"] {
       grpc.serve("0.0.0.0:50051", [orders.orders_service(taking_orders)])?
     } else {
       with orders.orders_at(Target.new("https://orders.example.com:443"))
@@ -2341,12 +2341,12 @@ Each effect is in the module of the standard library with its name, such as `std
   - **Failures:** An operation fails with a `Status`: a `Code`, such as `NotFound`, a message for people, and details for programs, which are messages. `status.with_detail(message)` adds one, and `status.detail()` finds one by its type. The package `grpc_extras` has those that all languages know, such as `BadRequest`. A call that gets no answer fails in the same way, for example with `Unavailable`, so it ends that call and nothing around it.
   - **Time:** A call that sends one message and gets one fails with `DeadlineExceeded` after the time `within` of its target, which is 30 seconds. One with a stream has no limit of its own. `async.timeout` sets another limit for what is inside of it, and gives `None` when it is up, as around everything else. The server hears how much time is left, with a tenth more for one of `async.timeout`, so that the server does not end the call first. The code of the call is under an `async.timeout` of that length there, so calls that it makes itself have no more time either.
   - **Cancelling:** When the task of a call is cancelled, or its stream is closed, the server hears it, and the code there is cancelled (`[EFF-36]`).
-  - **Targets:** `Target.new(url)` has the settings of the calls as parameters: `headers` for every call, `within`, a `certificate` for a server that asks for one, `most_bytes`, and `compresses`. The URL starts with `https://` for TLS or `http://` without it. `grpc.request_headers(headers)` inside of `orders_at` adds headers to the calls after it. The text of a `Target` in a log is its URL, because headers can be secrets.
+  - **Targets:** `Target.new(address)` has the settings of the calls as parameters: `headers` for every call, `within`, a `certificate` for a server that asks for one, `most_bytes`, and `compresses`. The URL starts with `https://` for TLS or `http://` without it. `grpc.request_headers(headers)` inside of `orders_at` adds headers to the calls after it. The text of a `Target` in a log is its URL, because headers can be secrets.
   - **Servers:** `serve(address, services)` answers each call in a task of its own. It has at most 10000 connections, and as many calls (`most`), and 100 calls on one connection (`most_calls`), `tls` as for `[PRG-18]`, and `most_bytes`. While somebody waits for a connection, it closes those without a call, as a web server does (`[PRG-183]`). A call above `most` is refused before it begins, so that its client can make it again. `health.with_health(services)` of `std/net/grpc/health` adds the service `grpc.health.v1.Health`, and `health.is_serving(target)` asks it. A failure of another type that the handler names ends `serve`, as in `[PRG-18]`.
   - **Limits:** A message has at most `most_bytes`, 4 MiB, also after it was made larger again, and a longer one fails with `ResourceExhausted` before it is read. The headers of a call have at most 16 KiB. What comes of a call before the program takes it is at most 256 KiB at a server and 1 MiB at a client. A server waits at most 30 seconds for the message of a call that sends one.
   - **On the way** a call is one of gRPC over HTTP/2, with gzip if the caller uses it. Header names are in lower case, and the value of one whose name ends in `-bin` is base64. A header that cannot be sent is left out by a server, and is `InvalidArgument` for a caller.
   - `Grpc` is the system effect of `std/net/grpc`. Only native programs have it (`[PKG-03]`): a page talks to its service as in `[PRG-20]`. What the made code itself calls is in `std/net/grpc/stubs`.
-- **[PRG-237]** **The end of a server of gRPC:** When the system asks the program to stop (`[PRG-05]`), its servers of gRPC do as its web servers (`[PRG-18]`): they take no more connections, and their addresses are free. Clients hear that they should begin no more calls on the connections that are open, and make them elsewhere. A connection that the system took just before the stop can still begin, and make its first calls. The calls that run have up to 10 seconds to end, also those with streams. Then `main` is stopped, and what still runs is cancelled with it. If this takes longer than half a second, a line on the standard error says for how many connections the program waits.
+- **[PRG-237]** **The end of a server of gRPC:** When the system asks the program to stop (`[PRG-05]`), its servers of gRPC do as its web servers (`[PRG-18]`): they take no more connections, and their addresses are free. Clients hear that they should begin no more calls on the connections that are open, and make them elsewhere. A connection that the system took just before the stop can still begin, and make its first calls. The calls that run have up to 10 seconds to end (`ends_within` of `grpc.serve`), also those with streams. Then `main` is stopped, and what still runs is cancelled with it. If this takes longer than half a second, a line on the standard error says for how many connections the program waits.
   - **A panic** in the code of a call ends only that call, as `[PRG-100]` says of a request, and its client gets the code `Internal` without the text of the panic.
 - **[PRG-238]** **The connections of gRPC:** The calls to one server share connections, which are kept. A client makes another one, up to eight, when the server lets the others have no more calls. A connection without a call for five minutes is closed.
   - A server asks each client once a minute whether it is still there, and a client the server every five minutes, because servers of others end the connection of a client that asks more often. Whoever does not answer within 20 seconds is gone, and its calls fail with `Unavailable`.

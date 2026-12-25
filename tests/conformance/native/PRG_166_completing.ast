@@ -40,7 +40,7 @@ fn written(shell: String, words: Array[String]) -> String {
     .positional("text")
     .positional("order")
 
-  with env.in_memory(vars: [("ASTERION_COMPLETE", shell)], args: words)
+  with env.in_memory(variables: [("ASTERION_COMPLETE", shell)], arguments: words)
   let (code, written) = console.collected {
     args.run(program, fn(_: Options) { print_line("the program ran") })
   }

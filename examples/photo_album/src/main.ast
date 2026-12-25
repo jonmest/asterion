@@ -111,9 +111,9 @@ effect Service = HttpServer, Async, Clock, Random
 
 fn main() {
   Console.print_line("the album is at http://localhost:8092")
-  if let Ok(address) = Env.var("PHOTOS_ADDRESS") {
+  if let Ok(address) = Env.variable("PHOTOS_ADDRESS") {
     with aws.connect?
-    with storage.connect_s3(address, Env.var("PHOTOS_BUCKET")?, aws.region()?)
+    with storage.connect_s3(address, Env.variable("PHOTOS_BUCKET")?, aws.region()?)
     HttpServer.serve("127.0.0.1:8092", routes())?
   } else {
     // A folder has no server, so the service answers its links itself.

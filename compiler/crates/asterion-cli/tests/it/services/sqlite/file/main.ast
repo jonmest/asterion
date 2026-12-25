@@ -126,7 +126,7 @@ fn work(path: String) -> Unit does Sqlite, Database, Async, Clock, Console, Fail
 fn main() -> Unit
   does Sqlite, Files, Env, Async, Clock, Console, Fail[DatabaseError], Fail[FileError]
 {
-  let folder = Env.args()[0]
+  let folder = Env.arguments()[0]
   let path = "${folder}/things.db"
 
   sqlite.connect(path, within: Duration.millis(500)) {

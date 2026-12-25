@@ -11,8 +11,8 @@ import std/time with Duration, duration
 type Order = { run: String, customer: i32, number: i32 } deriving (Eq, Debug, Codec)
 
 fn login() -> Login does Env {
-  let user: Result[String, EnvError] = Env.var("KAFKA_USER")
-  let password: Result[String, EnvError] = Env.var("KAFKA_PASSWORD")
+  let user: Result[String, EnvError] = Env.variable("KAFKA_USER")
+  let password: Result[String, EnvError] = Env.variable("KAFKA_PASSWORD")
   match (user, password) {
     (Ok(user), Ok(password)) => Scram256 { user, password: secret.new(password) }
     _ => Nobody
@@ -44,8 +44,8 @@ fn read(
 
 fn main() {
   let topic = "asterion-test"
-  with kafka.connect(Env.var("KAFKA_SERVERS")?, login: login())?
-  match Env.args() {
+  with kafka.connect(Env.variable("KAFKA_SERVERS")?, login: login())?
+  match Env.arguments() {
     ["write", run] => write(topic, run)?
     ["read", run] => read(topic, run, duration"5ms")?
     ["hold", run] => read(topic, run, duration"1h")?

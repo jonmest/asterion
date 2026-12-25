@@ -76,7 +76,7 @@ test "a body that was never read, and two calls at once" {
 }
 
 fn ask(address: String, line: String) -> Option[String] does Tcp, Fail[TcpError] {
-  with connection = tcp.connected(address)?
+  with connection = tcp.connect(address)?
   connection.write_text("${line}\n")?
   connection.read_line()?
 }
@@ -99,7 +99,7 @@ test "a protocol of one's own is tested in the same way" {
 test "a side that is gone is noticed, and nothing hangs" {
   let seen = async.simulate {
     with tcp.answered(fn(connection) connection.write_text("bye")?)
-    with connection = tcp.connected("a:1")?
+    with connection = tcp.connect("a:1")?
     let first = connection.read()?
     let second = connection.read()?
     let mut written: Result[Unit, TcpError] = Ok(())

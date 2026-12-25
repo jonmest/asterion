@@ -7,7 +7,7 @@ import std/net/grpc/network with Arrived, Grpc, Settings
 import std/net/grpc/service with Service, new_call
 import std/net/grpc/status with Status
 import std/net/http with ClientCertificates, Tls
-import std/time with Duration
+import std/time with Duration, duration
 
 /// Takes the calls at `address`, such as `0.0.0.0:50051`, and answers each with one of the services in
 /// a task of its own. When the client leaves or the time that it gave is up, the task is cancelled. A
@@ -16,7 +16,8 @@ import std/time with Duration
 /// `most` connections and as many calls are open at once, and `most_calls` of them on one connection:
 /// more than 100 are needed behind a proxy that sends the calls of all clients over a few. A message
 /// with more than `most_bytes` is refused before it is read. `tls` is for `https`, and `clients` says
-/// whether clients have to present a certificate.
+/// whether clients have to present a certificate. When the program is asked to stop, no call begins any
+/// more, and those that run have up to `ends_within` to end.
 pub(pkg) fn serve[E](
   address: String,
   services: Array[Service[E]],
@@ -25,8 +26,11 @@ pub(pkg) fn serve[E](
   most: usize = 10000,
   most_calls: usize = 100,
   most_bytes: usize = 4194304,
+  ends_within: Duration = duration"10s",
 ) -> Unit does Grpc, Async, Fail[Status], E {
-  let server = Grpc.listen(address, Settings { most, most_calls, most_bytes, tls, clients })?
+  let ends_within = ends_within.to_millis().try_to_u64().unwrap_or(0)
+  let settings = Settings { most, most_calls, most_bytes, tls, clients, ends_within }
+  let server = Grpc.listen(address, settings)?
   defer Grpc.stop(server)
   async.scope(fn(scope) {
     while true {

@@ -14,10 +14,10 @@ use crate::client::Client;
 use crate::messages;
 use crate::settings::Settings;
 
-/// `KafkaClient.open(servers, login, certificates, within)`, with microseconds.
+/// `KafkaClient.open(servers, login, roots, within)`, with microseconds.
 #[must_use]
-pub fn open(servers: u64, login: u64, certificates: u64, within: u64) -> Pair {
-    let settings = Settings::from_objects(servers, login, certificates, within);
+pub fn open(servers: u64, login: u64, roots: u64, within: u64) -> Pair {
+    let settings = Settings::from_objects(servers, login, roots, within);
     let waited = reactor::wait_there(Work::Kafka, async move { Client::open(settings?).await });
     answers::answer(waited, |client| {
         let number = CLIENTS.keep(Arc::new(client));

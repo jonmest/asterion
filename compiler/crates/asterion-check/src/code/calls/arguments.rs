@@ -140,9 +140,13 @@ impl Checker<'_, '_> {
                 None => format!("there is no parameter called `{text}`"),
             };
             let report = Report::new(SpecRule::EXP_08, self.place(node), message);
-            let names = names.iter().map(|name| self.text(*name));
-            let report = asterion_resolve::did_you_mean(report, &text, names);
-            self.report(report);
+            let names: Vec<_> = names.iter().map(|name| self.text(*name)).collect();
+            let report = asterion_resolve::did_you_mean(report, &text, names.iter().cloned());
+            self.report(if report.notes().is_empty() && !names.is_empty() {
+                report.note(format!("it has `{}`", names.join("`, `")))
+            } else {
+                report
+            });
         }
         position
     }

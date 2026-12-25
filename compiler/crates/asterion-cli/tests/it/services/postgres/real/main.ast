@@ -298,6 +298,6 @@ fn work() -> Unit does Database, Async, Clock, Console, Fail[DatabaseError] {
 }
 
 fn main() -> Unit does Postgres, Env, Clock, Async, Console, Fail[EnvError], Fail[DatabaseError] {
-  let url = Env.var("DATABASE_URL")?
+  let url = Env.variable("DATABASE_URL")?
   postgres.connect(url, connections: 4, within: Duration.seconds(1), body: work)?
 }

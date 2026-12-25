@@ -6,7 +6,7 @@ import std/system/env with Env
 import std/time with Clock, duration
 
 fn main() {
-  with kafka.connect(Env.var("KAFKA_SERVERS")?)?
+  with kafka.connect(Env.variable("KAFKA_SERVERS")?)?
   kafka.send_all([kafka.text("orders", "tea"), kafka.text("orders", "milk")])?
   let start = Clock.elapsed()
   let _ = async.timeout(duration"4s") {

@@ -21,9 +21,9 @@ fn in_memory[T, E](body: fn() -> T does (Guests, E)) -> T does E {
 }
 
 fn main() {
-  let folder = Env.var("GUESTS_FILES")?
+  let folder = Env.variable("GUESTS_FILES")?
   with in_memory
-  HttpServer.serve(Env.var("GUESTS_ADDRESS")?, [
+  HttpServer.serve(Env.variable("GUESTS_ADDRESS")?, [
     remote.route(guests_api.api(), Guests.serve),
     static.files("/", folder),
   ])?

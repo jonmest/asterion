@@ -52,7 +52,7 @@ fn main() {
     while let Some(line) = connection.read_line()? { connection.write_text("echo ${line}\n")? }
   }
   tcp.served(echo, fn(address) {
-    with connection = tcp.connected(address)?
+    with connection = tcp.connect(address)?
     connection.write_text("one\ntwo\n")?
     print_line(connection.read_line()?.debug())
     print_line(connection.read_line()?.debug())

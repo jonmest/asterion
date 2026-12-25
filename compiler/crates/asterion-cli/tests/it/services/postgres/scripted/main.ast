@@ -48,7 +48,7 @@ fn work() -> Unit does Database, Console, Fail[DatabaseError] {
 
 fn main() -> Unit does Postgres, Env, Console, Fail[EnvError], Fail[DatabaseError] {
   postgres.connect(
-    Env.var("DATABASE_URL")?,
+    Env.variable("DATABASE_URL")?,
     connections: 1,
     wait: Duration.seconds(1),
     within: Duration.millis(500),

@@ -3,7 +3,7 @@ source: crates/asterion-check/tests/it/cases.rs
 expression: "report(include_str!(\"../cases/starting.txt\"))"
 ---
 fn main(count: i32) -> Unit { let _ = count }
-=> main:1 error[PRG-02] `main`: `main` cannot have parameters (what the program was given is `Env.args()` of `std/system/env`)
+=> main:1 error[PRG-02] `main`: `main` cannot have parameters (what the program was given is `Env.arguments()` of `std/system/env`)
 
 fn main[T]() -> Unit {}
 => main:1 error[PRG-02] `main`: `main` cannot have type parameters
@@ -15,7 +15,7 @@ fn main() -> i32 { 0 }
 type Code = i32
 
 fn main(count: i32) -> Code does Console { Console.print_line("a"); count }
-=> main:4 error[PRG-02] `main`: `main` cannot have parameters (what the program was given is `Env.args()` of `std/system/env`)
+=> main:4 error[PRG-02] `main`: `main` cannot have parameters (what the program was given is `Env.arguments()` of `std/system/env`)
 => main:4 error[PRG-02] `Code`: `main` returns `Unit`, and not `i32`
 
 effect Store { fn load() -> i32 }
