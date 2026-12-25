@@ -13,7 +13,7 @@ use super::memory::{Known, Memory, Route};
 use crate::problems::{self, Place, Stage, Trouble};
 use crate::sql::Manners;
 use crate::value::Type;
-use crate::value::encode::{self, Unfit};
+use crate::value::encode;
 use crate::wire::{Incoming, MOST_VALUES, ServerError, Unwritable};
 
 /// How many bytes go in one message.
@@ -60,7 +60,7 @@ impl<'work> Copy<'work> {
                     continue;
                 }
                 let text = encode::text(value, ty)
-                    .map_err(|problem| self.unfit(position, column, &problem))?;
+                    .map_err(|unfit| unfit.of(&self.name_of(position, column)))?;
                 escape(&text, &mut piece);
             }
             piece.push('\n');
@@ -74,12 +74,10 @@ impl<'work> Copy<'work> {
         Ok(pieces)
     }
 
-    fn unfit(&self, row: usize, column: usize, Unfit(problem): &Unfit) -> Problem {
+    /// The name of a value for a message.
+    fn name_of(&self, row: usize, column: usize) -> String {
         let name = self.added.columns.get(column).map_or("", String::as_str);
-        Problem::BadValue(format!(
-            "the value for `{name}` in row {} {problem}",
-            row + 1
-        ))
+        format!("the value for `{name}` in row {}", row + 1)
     }
 
     /// The types of the columns, and whether the table does not take `copy`.

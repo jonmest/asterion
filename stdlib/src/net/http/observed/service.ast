@@ -1,7 +1,7 @@
 /// The requests of a service in logs, numbers, and traces.
 
 import std/encoding/hex
-import std/net/http with Refusal, Request, Response
+import std/net/http with HttpError, HttpOpen, HttpServer, Refusal, Request, Response
 import std/net/http/headers with request_id
 import std/net/http/observed/names with ends
 import std/net/http/refusals with failed_answer, or_refused
@@ -149,5 +149,46 @@ pub(pkg) fn traced[E](
     ending = ending.push(Field.new("error.type", "${response.status}"))
   }
 
-  (response, Ended { fields: ending, has_failed })
+  (response, Ended { name: None, fields: ending, has_failed })
+}
+
+/// Runs `body`, and writes an entry `listens` with the address when a server of `HttpServer.serve` in it takes
+/// connections, and `listens no more` when it stops to. An entry before `serve` would come too early, and one after it
+/// never.
+///
+/// ```ml
+/// import std/net/http with HttpServer, Route
+/// import std/net/http/observed
+/// import std/observe/log
+///
+/// fn main() {
+///   with log.to_standard_error
+///   with observed.servers_logged
+///   HttpServer.serve("127.0.0.1:8080", [Route.get("/", fn(_) http.text("hello"))])?
+/// }
+/// ```
+/// also: listening, ready, started
+pub(pkg) fn servers_logged[T, E](
+  body: fn() -> T does (HttpServer, E),
+) -> T does HttpServer, Log, E {
+  handle body() {
+    HttpServer.listen_at(address, settings) => {
+      let server: Result[HttpOpen, HttpError] = HttpServer.listen_at(address, settings)
+      if let Ok(server) = server {
+        log.info("listens", fields: [Field.new("address", server.address())])
+      }
+      resume(server)
+    }
+
+    HttpServer.stop_server(server) => {
+      let address = server.address()
+      HttpServer.stop_server(server)
+      log.info("listens no more", fields: [Field.new("address", address)])
+      resume(())
+    }
+
+    HttpServer.next_request(server) => resume(HttpServer.next_request(server))
+    HttpServer.read_request(arrival, count) => resume(HttpServer.read_request(arrival, count))
+    HttpServer.send_answer(arrival, response) => resume(HttpServer.send_answer(arrival, response))
+  }
 }

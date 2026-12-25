@@ -213,10 +213,9 @@ fn many_rows_are_added_all_or_none() {
         let mut long = sales(20);
         long.rows.drain(..10);
         long.rows[3][2] = Value::Exact("12345678901234567890".into());
-        let Err(Problem::Rejected { code, message }) = add(schema, long) else {
+        let Err(Problem::BadInput(message)) = add(schema, long) else {
             panic!("it was added");
         };
-        assert_eq!(code, "22003");
         assert!(
             message.contains("in row 4 of 10") && !message.contains("1234567890"),
             "{message}"

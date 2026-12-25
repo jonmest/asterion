@@ -3,7 +3,6 @@
 //! variables, standard input, and random bytes (PRG-11, PRG-12, PRG-14, PRG-15).
 
 pub mod addresses;
-pub mod ending;
 pub mod files;
 pub mod handles;
 pub mod machine;
@@ -12,6 +11,7 @@ mod processes;
 pub mod race;
 pub mod reactor;
 pub mod results;
+mod servers;
 #[cfg(feature = "tls")]
 pub mod tls;
 
@@ -26,3 +26,4 @@ pub use processes::{
     read as process_read, run as process_run, signal as process_signal, start as process_start,
     stop as process_stop, unused as process_unused, wait as process_wait, write as process_write,
 };
+pub use servers::{ending, places};

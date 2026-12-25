@@ -119,11 +119,11 @@ test "each operation becomes the call with its name and its arguments" {
 
 test "a problem on the way ends the code that made the call, and the failure of an operation does not" {
   let down: Result[usize, CallProblem] = through(
-    fn(_) Fail.raise(CallProblem.Unreachable { address: "", reason: "down" }),
+    fn(_) Fail.raise(CallProblem.Unreachable { address: "", reason: "down", repeatable: false }),
   ) {
     Notes.count()
   }
-  assert(down == Err(Unreachable { address: "", reason: "down" }))
+  assert(down == Err(Unreachable { address: "", reason: "down", repeatable: false }))
 
   let refused = in_memory {
     through(fn(call) serve(call)) {

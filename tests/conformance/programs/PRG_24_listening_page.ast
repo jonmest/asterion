@@ -35,10 +35,11 @@ test "the request is the call, and each thing that the page hears becomes a mess
     repeatable: false,
   }
 
-  assert(
-    heard(Broken(down))
-      == Heard(Lost(Unreachable { address: "/api/notes/changes", reason: "refused" })),
-  )
+  assert(heard(Broken(down)) == Heard(Lost(Unreachable {
+    address: "/api/notes/changes",
+    reason: "refused",
+    repeatable: true,
+  })))
 
   match heard(Data("{\"name\":1}")) {
     Heard(Lost(Unreadable(_))) => ()

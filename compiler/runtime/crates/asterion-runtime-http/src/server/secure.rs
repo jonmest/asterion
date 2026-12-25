@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use asterion_runtime_io::{race, tls};
-use asterion_runtime_panics::console;
+use asterion_runtime_panics::notes::{self, Level};
 use rustls::server::{ServerConfig, WebPkiClientVerifier};
 use tokio::io::{self, AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
@@ -17,10 +17,11 @@ use tokio_rustls::TlsAcceptor;
 use tokio_rustls::server::TlsStream;
 
 use super::arrived::{Arrival, Peer};
-use super::ending::finishing::Finishing;
+
 use super::keys::{self, KeyFiles};
 use super::limits::idle;
-use super::{names, servers};
+use super::names;
+use super::servers::{self, Around};
 use crate::io::upgraded::Running;
 use crate::problems::HttpProblem;
 use crate::shapes::{Clients, Tls, TlsKeys};
@@ -126,7 +127,7 @@ impl Keys {
                     "error: the server goes on with the keys that it has, because {}",
                     problem.message()
                 );
-                console::print_error_line(line.as_bytes());
+                notes::say(Level::Error, &line);
             }
         }
     }
@@ -203,12 +204,16 @@ pub(crate) fn serve(
     stream: TcpStream,
     from: Arc<str>,
     arrival: Arc<Arrival>,
-    finishing: Arc<Finishing>,
+    around: Around,
 ) -> impl Future<Output = ()> + use<> {
     let keys = Arc::clone(keys);
     let began = Instant::now();
     async move {
-        let accepted = race::unless(accept(keys, stream), finishing.asked_on(began, || true)).await;
+        let accepted = {
+            let asked = around.finishing.asked_on(began, || true);
+            let over = race::either(asked, around.seat.leaves());
+            race::unless(accept(keys, stream), over).await
+        };
         let Some(secure) = accepted.flatten() else {
             return;
         };
@@ -219,9 +224,9 @@ pub(crate) fn serve(
         });
         let http2 = secure.get_ref().1.alpn_protocol() == Some(b"h2");
         if !http2 {
-            servers::serve_http1(secure, peer, arrival, finishing).await;
+            servers::serve_http1(secure, peer, arrival, around).await;
             return;
         }
-        idle::serve_http2(secure, peer, arrival, finishing).await;
+        idle::serve_http2(secure, peer, arrival, around).await;
     }
 }

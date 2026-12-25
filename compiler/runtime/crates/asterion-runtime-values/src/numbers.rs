@@ -3,12 +3,14 @@
 
 mod bits;
 mod conversions;
+mod dates;
 mod floats;
 mod reading;
 mod text;
 mod words;
 
 pub use bits::{count_ones, leading_zeros, trailing_zeros};
+pub use dates::date;
 pub use floats::{
     float_acos, float_asin, float_atan, float_atan2, float_cos, float_exp, float_hypot, float_ln,
     float_log2, float_log10, float_pow, float_round, float_sin, float_tan, shift_too_wide,

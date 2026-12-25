@@ -22,6 +22,7 @@ use asterion_runtime_objects::{memory, objects};
 use asterion_runtime_values::text;
 
 use crate::console::Lost;
+use crate::notes::{self, Level};
 use crate::trace::{self, From};
 use crate::{caught, console, limit};
 
@@ -171,7 +172,7 @@ fn write_in_request(message: &str) {
     let message = trace::without_place(message, &calls);
     let request = REQUEST.get().and_then(|name| name());
     let request = request.map_or_else(String::new, |request| format!(" in the request {request}"));
-    console::print_error_line(format!("panic{request}: {message}{calls}").as_bytes());
+    notes::say(Level::Error, &format!("panic{request}: {message}{calls}"));
     stop_for_debugger(message.as_bytes());
 }
 

@@ -77,7 +77,9 @@ impl Migration {
         };
         let message = match &problem {
             Problem::Rejected { code, message } => format!("{message} ({code})"),
-            Problem::Violated { message, .. } | Problem::BadValue(message) => message.clone(),
+            Problem::Violated { message, .. }
+            | Problem::BadValue(message)
+            | Problem::BadInput(message) => message.clone(),
             // These say whether trying again helps.
             Problem::NotConnected(_)
             | Problem::ConnectionLost(_)

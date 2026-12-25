@@ -199,6 +199,8 @@ macro_rules! with_effect_functions {
             fn ast_grpc_stop_server(server) -> Pair = GrpcStopServer;
             /// `Grpc.open(outgoing)`.
             fn ast_grpc_open(outgoing) -> Pair = GrpcOpen;
+            /// `Grpc.ended(link, status)`.
+            fn ast_grpc_ended(link, status) -> Pair = GrpcEnded;
             /// `grpc_receive(link)`: the next message, or the end.
             fn ast_grpc_receive(link) -> Pair = GrpcReceive;
             /// `grpc_send(link, bytes, is_small)`: whether the other side takes more.

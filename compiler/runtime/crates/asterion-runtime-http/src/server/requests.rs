@@ -10,7 +10,8 @@ use asterion_runtime_fibers::calls;
 use asterion_runtime_fibers::fibers::{self, Caught};
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_objects::{memory, objects};
-use asterion_runtime_panics::{console, failure};
+use asterion_runtime_panics::failure;
+use asterion_runtime_panics::notes::{self, Level};
 use asterion_runtime_tasks as tasks;
 use asterion_runtime_tasks::Answers;
 use asterion_runtime_values::{bytes, handlers, text, values};
@@ -158,7 +159,7 @@ pub fn clause_stopped(clause: u64, signal: u64) {
         false
     });
     if outside != 0 && handlers::have_clause(outside, clause) {
-        console::print_error_line(OUTSIDE.as_bytes());
+        notes::say(Level::Error, OUTSIDE);
         failure::go_on();
     }
 }
@@ -201,7 +202,7 @@ pub fn write_failure(text: u64) {
 
 fn write_line(text: &str) {
     if !failure::in_tests() {
-        console::print_error_line(format!("error: {text}").as_bytes());
+        notes::say(Level::Error, &format!("error: {text}"));
     }
 }
 

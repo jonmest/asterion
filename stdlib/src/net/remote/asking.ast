@@ -1,6 +1,6 @@
 /// The side that calls: the request for a call, and what the response says.
 
-import std/async with Async
+import std/async with Async, CanRetry
 import std/core/stream with Stream
 import std/encoding with DecodeError, Encode, Mistake, Value
 import std/encoding/json
@@ -79,7 +79,11 @@ fn refused_value(value: Value) -> Mistake does Fail[DecodeError] {
 pub(pkg) fn lost(error: HttpError) -> CallProblem {
   match error.problem {
     TooLarge { most_bytes } => Unreadable("it has more than ${most_bytes} bytes")
-    _ => Unreachable { address: urls.without_password(error.url), reason: error.reason() }
+    _ => Unreachable {
+      address: urls.without_password(error.url),
+      reason: error.reason(),
+      repeatable: error.can_retry(),
+    }
   }
 }
 

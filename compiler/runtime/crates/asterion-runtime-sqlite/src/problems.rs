@@ -6,6 +6,7 @@ use asterion_runtime_database::Problem;
 use rusqlite::Error;
 use rusqlite::ffi::{
     SQLITE_BUSY, SQLITE_BUSY_SNAPSHOT, SQLITE_CONSTRAINT_DATATYPE, SQLITE_INTERRUPT, SQLITE_LOCKED,
+    SQLITE_TOOBIG,
 };
 
 use crate::settings::Settings;
@@ -41,6 +42,7 @@ pub(crate) fn of(error: &Error, settings: &Settings) -> Problem {
             "another program changes the database, and `wait` was over ({:?})",
             settings.wait
         )),
+        (_, SQLITE_TOOBIG) => Problem::BadInput(message),
         (_, first) => rejected(name(first), message),
     }
 }
@@ -63,7 +65,8 @@ pub(crate) fn with(problem: Problem, end: &str) -> Problem {
     match &mut problem {
         Problem::Violated { message, .. }
         | Problem::Rejected { message, .. }
-        | Problem::BadValue(message) => message.push_str(end),
+        | Problem::BadValue(message)
+        | Problem::BadInput(message) => message.push_str(end),
         Problem::NotConnected(_)
         | Problem::ConnectionLost(_)
         | Problem::TimedOut(_)

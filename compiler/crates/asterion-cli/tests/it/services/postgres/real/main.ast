@@ -154,6 +154,8 @@ fn failures() -> Unit does Database, Console {
   show(Database.execute_count(sql"insert into links values (null)"))
   show(Database.execute_count(sql"insert into things (positive) values (${"x"})"))
   show(Database.execute_count(sql"insert into things (small) values (${40000})"))
+  show(Database.execute_count(sql"insert into things (name) values (${"a\u{0}b"})"))
+  show(Database.execute_count(sql"insert into things (small) values (${"40000"}::text::int2)"))
   show(Database.execute_count(sql"insert into things (name) values ('${"x"}')"))
   show(Database.execute_count(sql"nonsense 1"))
   show(named(sql"select 1 as name"))

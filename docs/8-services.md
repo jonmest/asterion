@@ -446,7 +446,7 @@ fn total() -> i64 does Database, Fail[DatabaseError] {
 ```
 
 **Changing.** `Database.execute` runs a statement, and `execute_count` also says how many rows it changed. `Database.insert_all("sales", sales)` adds any number of records with `deriving (ToRow)`, all or none.
-- `database.transaction` keeps all changes at its end, or takes them back if the block fails or is stopped. A broken rule of a table is `Violated`, with the name of the constraint.
+- `database.transaction` keeps all changes at its end, or takes them back if the block fails or is stopped. A broken rule of a table is `Violated`, with the name of the constraint. A value that the database cannot keep, such as a text that is too long, is `BadInput`. It often comes from whoever asked, so a service answers both with 409 or 400, and not with 503 as when the database is away.
 - A failure says whether something was kept: nothing after `NotConnected`, `Conflict`, and `TimedOut`, and after `ConnectionLost` nobody knows. After `NotConnected` and `Conflict`, `async.retry { database.transaction { ... }? }?` does the whole transaction again. A program that tries again after `ConnectionLost` needs a key that makes the second time harmless, as `on conflict do nothing` does.
 - `Database.migrate` applies each migration once, and `Migration.from_files` makes them of `.sql` files such as `0007-shops-by-name.sql`. The program from before can still be running, or be started again, so a migration only adds. What nobody uses any more goes in a later one.
 
@@ -818,7 +818,7 @@ let orders = Route.around_all(orders_routes(settings), fn(request, next) {
 })
 ```
 
-All entries of its code have the trace and the number of the request, which is its header `request-id` if it has one. `with observed.calls_traced` does the same for the requests that the program sends, so that the trace goes on in the service that it asks. `statements` is `std/database/observed`, imported with `as` because this program has two modules `observed`; its `traced` makes a part of each statement. Both stand after `observed.traced(request)` and not in `main`, where nothing says which request a call or a statement belongs to.
+All entries of its code have the trace and the number of the request, which is its header `request-id` if it has one. `with observed.servers_logged` in `main` writes an entry when the server listens, with its address, and one when it stops. `with observed.calls_traced` does the same for the requests that the program sends, so that the trace goes on in the service that it asks. `statements` is `std/database/observed`, imported with `as` because this program has two modules `observed`; its `traced` makes a part of each statement. Both stand after `observed.traced(request)` and not in `main`, where nothing says which request a call or a statement belongs to.
 
 `std/observe/inspect` shows what a running program does: a profile of the processor and of the memory, for `go tool pprof` and speedscope, and the list of tasks. These show the insides of the service, so only you may ask for them, as at an address that only this machine can reach:
 
@@ -990,6 +990,7 @@ pub fn carrying[T, E](body: fn() -> T does (Parcels, E)) -> T does Book, Clock, 
 - `Parcel.empty()` is a message without anything in it. Filling it with `with` keeps working when the file gets another field. A message in a field is an `Option`, a `oneof` an `Option` of a sum type, and an `enum` has the variant `Other(number)`.
 - A failure is a `Status` with a code such as `NotFound`. A call fails with `DeadlineExceeded` after 30 seconds, or after the time `within` of its `Target.new(url, within: ..)`.
 - An operation that gives a stream has no failure of its own: the `?` of the `for` passes on what goes wrong. `grpc.messages` is for a stream that needs more than a call has, here the `Clock`.
+- `services |> Service.around(fn(next) { .. })` puts code around the answer to each call, and `std/net/grpc/observed` has what belongs there: `with observed.traced`, `with observed.logged`, and `with observed.measured` before `next()`, as for the requests of a web server. For the calls that a program makes, `with observed.calls_logged` in `main` writes a warning for each that failed or was slow, with the address of the service.
 - `health.with_health(services)` adds the service with which Kubernetes and others ask whether the server works. [`packages/grpc_extras`](../packages/grpc_extras) has the details of failures that all languages know, and tells tools such as `grpcurl` what a server has.
 - When the system asks the server to stop, the calls that run have 10 seconds to end. A panic ends only its call.
 - A test runs the code of the caller under the handler of the service, without a server.

@@ -38,10 +38,11 @@ test "exchange gives the request and the answer of calling.exchange with the api
     repeatable: false,
   })
 
-  assert(
-    answered(down)
-      == Added(Err(OnTheWay(Unreachable { address: "/api/notes/add", reason: "refused" }))),
-  )
+  assert(answered(down) == Added(Err(OnTheWay(Unreachable {
+    address: "/api/notes/add",
+    reason: "refused",
+    repeatable: true,
+  }))))
 }
 
 test "listen gives the request and the messages of calling.listen with the api of the module" {

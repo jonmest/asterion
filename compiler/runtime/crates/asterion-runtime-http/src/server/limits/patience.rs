@@ -3,13 +3,13 @@
 
 use std::io::{self, ErrorKind, IoSlice};
 use std::pin::Pin;
+use std::sync::Arc;
 use std::task::{Context, Poll, ready};
 use std::time::Duration;
 
+use asterion_runtime_io::places::Seat;
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio::time::{self, Sleep};
-
-use super::busy::{Requests, Shared};
 
 /// How long the head of a request may take from its first byte on.
 const HEAD: Duration = Duration::from_secs(10);
@@ -20,8 +20,8 @@ const STUCK: Duration = Duration::from_secs(60);
 /// A connection with limits of time.
 pub(crate) struct Patient<S> {
     stream: S,
-    /// The requests of a connection of HTTP/1.1. HTTP/2 has heads between bodies, and its idle connections are closed.
-    requests: Option<Shared>,
+    /// What a connection of HTTP/1.1 notes of its requests. HTTP/2 has heads between bodies, and its idle connections are closed.
+    seat: Option<Arc<Seat>>,
     /// Ends when the head that began has to be whole.
     head: Option<Pin<Box<Sleep>>>,
     /// Ends when the client has to take something.
@@ -29,10 +29,10 @@ pub(crate) struct Patient<S> {
 }
 
 impl<S> Patient<S> {
-    pub(crate) fn new(stream: S, requests: Option<Shared>) -> Patient<S> {
+    pub(crate) fn new(stream: S, seat: Option<Arc<Seat>>) -> Patient<S> {
         Patient {
             stream,
-            requests,
+            seat,
             head: None,
             stuck: None,
         }
@@ -65,15 +65,13 @@ impl<S: AsyncRead + Unpin> AsyncRead for Patient<S> {
         let this = self.get_mut();
         let before = buffer.filled().len();
         let polled = Pin::new(&mut this.stream).poll_read(context, buffer);
-        let is_head = this
-            .requests
-            .as_ref()
-            .is_some_and(|requests| !Requests::is_busy(requests));
-        if !is_head {
+        let seat = this.seat.as_ref().filter(|seat| !seat.is_busy());
+        let Some(seat) = seat else {
             this.head = None;
             return polled;
-        }
+        };
         if polled.is_ready() && buffer.filled().len() > before && this.head.is_none() {
+            seat.begins();
             this.head = Some(Box::pin(time::sleep(HEAD)));
         }
         if let Some(head) = &mut this.head

@@ -94,6 +94,15 @@ fn ended(mut program: Child) -> String {
     printed
 }
 
+/// The message of a warning of the library itself, in a log that is JSON.
+fn said_as_json(line: &str) -> &str {
+    let entry = line.strip_suffix("\",\"fields\":{}}").expect(line);
+    let (_, message) = entry
+        .split_once("\"level\":\"warning\",\"message\":\"")
+        .expect(line);
+    message
+}
+
 // [PRG-172]
 #[test]
 fn a_program_goes_on_while_nobody_reads_its_log() {
@@ -117,6 +126,7 @@ fn a_program_goes_on_while_nobody_reads_its_log() {
     let [.., note, last] = lines[..] else {
         panic!("{text}")
     };
+    let note = said_as_json(note);
     assert!(
         note.starts_with("nobody read the standard error for a while: "),
         "{note}"
@@ -165,7 +175,7 @@ fn a_slow_reader_holds_a_long_entry_for_a_second_and_not_for_each_part_of_it() {
     };
     assert!(cut.ends_with('x'), "{} bytes", cut.len());
     assert_eq!(
-        note,
+        said_as_json(note),
         "nobody read the standard error for a while: 1 text is lost"
     );
     assert!(last.contains("\"message\":\"again\""), "{last}");

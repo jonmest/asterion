@@ -95,8 +95,8 @@ fn a_connection_that_is_reset_while_it_waits_costs_no_place() {
     assert_eq!(printed, "/a /b\n/c /d\n");
     let port = &server.port;
     let full = format!(
-        "warning: 127.0.0.1:{port}: 2 connections are open, which is `most` of the server, and others wait \
-         until one closes\n"
+        "warning: 127.0.0.1:{port}: 2 connections are open, which is `most` of the server, and others wait: \
+         those without a request are closed, the longest idle first\n"
     );
     assert_eq!(server.problems(), full);
 }
@@ -142,8 +142,9 @@ fn main() {
 
 /// Fills the five places of the server: with a connection that says nothing, a body over HTTP/1.1
 /// and one over HTTP/2 that stop, a body that comes slowly, and a client that pauses while the
-/// program does not read. A sixth waits for a place. Says how each ended, and which of them ended
-/// between 9.5 and 13 seconds.
+/// program does not read. A sixth needs a place, and gets that of the last one if this has its answer at
+/// once. Says how each ended: between 9.5 and 13 seconds, but the one that says nothing after 5 seconds if
+/// the sixth has to wait.
 const STOPS: &str = r#"
 const fs = require("node:fs");
 const http2 = require("node:http2");
@@ -167,12 +168,12 @@ const patiently = async () => {
   }
 };
 let start = 0;
-const closed = (what) =>
+const closed = (what, least = 9500, most = 13000) =>
   new Promise((done) => {
     what.on("error", () => {});
     what.on("close", () => {
       const after = Date.now() - start;
-      done(after > 9500 && after < 13000 ? "closed" : `closed after ${after}`);
+      done(after > least && after < most ? "closed" : `closed after ${after}`);
     });
   });
 const secure = () => tls.connect({ port, host: "127.0.0.1", servername: "localhost", ca });
@@ -188,7 +189,7 @@ const head = (path, size) =>
 (async () => {
   const silent = await patiently();
   start = Date.now();
-  const results = [closed(silent)];
+  const results = [PARTS ? closed(silent, 4500, 8000) : closed(silent)];
   const half = secure();
   half.write(`${head("/half", 5)}he`);
   results.push(closed(half));

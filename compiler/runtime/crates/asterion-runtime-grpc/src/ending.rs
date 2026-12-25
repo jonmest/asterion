@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use asterion_runtime_io::ending::{self, End, Taken};
 use asterion_runtime_io::reactor;
-use asterion_runtime_panics::console;
+use asterion_runtime_panics::notes::{self, Level};
 use tokio::net::TcpListener;
 use tokio::sync::watch;
 use tokio::time;
@@ -100,7 +100,7 @@ pub fn finish() {
         "stopping: the calls of {connections} still run, and have {} seconds to end",
         LIMIT.as_secs()
     );
-    console::print_error_line(line.as_bytes());
+    notes::say(Level::Info, &line);
     closed_within(&servers, LIMIT.saturating_sub(QUIET));
 }
 

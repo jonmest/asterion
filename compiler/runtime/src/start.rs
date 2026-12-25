@@ -5,6 +5,7 @@ use std::thread;
 use asterion_runtime_fibers::{stack, threads};
 use asterion_runtime_io::machine::clock;
 use asterion_runtime_objects::upward::{self, Upward};
+use asterion_runtime_panics::notes::{self, Level};
 use asterion_runtime_panics::{console, failure};
 
 use crate::coverage;
@@ -69,7 +70,7 @@ fn run_image(image: &Image) -> i32 {
     stopping::after_main();
     let code = match failure::failed(ended) {
         Some(message) => {
-            console::print_error_line(format!("error: {message}").as_bytes());
+            notes::say(Level::Error, &format!("error: {message}"));
             failure::FAILED
         }
         None => i32::try_from(ended.value).unwrap_or(failure::FAILED),

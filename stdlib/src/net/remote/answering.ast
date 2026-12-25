@@ -30,11 +30,7 @@ pub(pkg) fn problem(status: u16, text: String) -> Response {
 /// goes on. The address of the other service is not in the answer, but in the entry that
 /// `observed.logged` of `std/net/http/observed` writes.
 pub(pkg) fn unavailable(api: Api, request: Request, cause: CallProblem) -> Response {
-  let text = match cause {
-    Unreachable { address, reason } => "`${address}` cannot be reached: ${reason}"
-    _ => "${cause}"
-  }
-  finished(api, request, problem(503, cause.display())).with_cause(text)
+  finished(api, request, problem(503, cause.display())).with_cause(cause.cause())
 }
 
 /// The answer 400 for arguments that cannot be read. When only functions that check opaque types

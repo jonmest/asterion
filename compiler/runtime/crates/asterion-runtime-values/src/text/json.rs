@@ -46,24 +46,29 @@ pub fn json_escaped(text: u64) -> u64 {
 
 /// Adds `bytes`, which are UTF-8, with the escapes of a string of JSON.
 fn escape_into(out: &mut Vec<u8>, bytes: &[u8]) {
+    escape_json(bytes, |part| out.extend_from_slice(part));
+}
+
+/// Gives `bytes`, which are UTF-8, to `add` with the escapes of a string of JSON, part by part.
+pub fn escape_json(bytes: &[u8], mut add: impl FnMut(&[u8])) {
     let mut rest = bytes;
     while let Some(next) = rest.iter().position(|byte| needs_escape(*byte)) {
         let (plain, marked) = rest.split_at(next);
-        out.extend_from_slice(plain);
+        add(plain);
         let Some((&byte, after)) = marked.split_first() else {
             return;
         };
         match byte {
-            b'"' => out.extend_from_slice(b"\\\""),
-            b'\\' => out.extend_from_slice(b"\\\\"),
-            b'\n' => out.extend_from_slice(b"\\n"),
-            b'\r' => out.extend_from_slice(b"\\r"),
-            b'\t' => out.extend_from_slice(b"\\t"),
-            _ => out.extend_from_slice(&[b'\\', b'u', b'0', b'0', hex(byte / 16), hex(byte % 16)]),
+            b'"' => add(b"\\\""),
+            b'\\' => add(b"\\\\"),
+            b'\n' => add(b"\\n"),
+            b'\r' => add(b"\\r"),
+            b'\t' => add(b"\\t"),
+            _ => add(&[b'\\', b'u', b'0', b'0', hex(byte / 16), hex(byte % 16)]),
         }
         rest = after;
     }
-    out.extend_from_slice(rest);
+    add(rest);
 }
 
 /// The small hex digit of a number below 16.

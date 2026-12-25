@@ -1,0 +1,84 @@
+// A service and its caller, both watched: what is in the log, in the numbers, and in the traces.
+
+import std/async with Async
+import std/encoding/proto with ProtoMessage
+import std/encoding/proto/well_known with Empty
+import std/net/grpc with Service, Status, Target
+import std/net/grpc/health
+import std/net/grpc/observed
+import std/net/grpc/stubs
+import std/net/tcp
+import std/observe/log with Field, LogEntry
+import std/observe/metrics with Metrics
+import std/observe/trace with Span
+import std/time with Duration
+
+/// The fields that are the same each time.
+fn shown(fields: Array[Field]) -> String {
+  let is_steady = fn(field: Field) {
+    !["millis", "request_id", "trace_id", "address", "server.port"].contains(field.name())
+  }
+  fields.filter(is_steady).map(fn(field) " ${field.debug()}").join("")
+}
+
+fn entry(entry: LogEntry) -> String {
+  "${entry.level.debug()} ${entry.message}:${shown(entry.fields)}"
+}
+
+fn span(span: Span) -> String {
+  let failed = if span.has_failed { " failed" } else { "" }
+  let number = fn(id: String) "${u64.parse(id).unwrap_or(0)}"
+  let { name, kind, context, parent, fields, .. } = span
+  let place = "${number(context.trace)}/${number(context.span)} in ${number(parent.unwrap_or("0"))}"
+  "${kind.debug()} ${name}${failed} ${place}:${shown(fields.skip(2))}"
+}
+
+fn calls(target: Target) -> Unit does grpc.Grpc, Async {
+  let _ = health.is_serving(target)
+  let _ = health.is_serving(target, service: "tea")
+  let _: Result[Empty, Status] = stubs.ask(target, "/grpc.health.v1.Health/Tea", Empty.empty())
+  // Nobody listens there.
+  let _ = health.is_serving(Target.new("http://127.0.0.1:1"))
+}
+
+fn main() {
+  let address = tcp.served(fn(_) (), fn(address) address)?
+  let port = address.split(":").last().unwrap_or("")
+  with metrics.in_memory
+
+  let (ended, entries) = log.collected(
+    fn() trace.collected(fn() {
+      let services = health.with_health([]) |> Service.around(fn(next) {
+        with observed.traced
+        with observed.logged
+        with observed.measured
+        next()
+      })
+
+      async.scope(fn(scope) {
+        let server = scope.spawn(fn() grpc.serve(address, services)?)
+        Async.sleep(Duration.millis(300))
+        with observed.calls_logged
+        with observed.calls_measured
+        with trace.span("work")
+        with observed.calls_traced
+        calls(Target.new("http://${address}"))
+        // The service writes its last entry after the caller has the answer.
+        Async.sleep(Duration.millis(200))
+        server.cancel()
+      })?
+    })?,
+  )?
+
+  // Which of both sides ends first is not said.
+  for one in ended.1.sort_by(fn(span) span.context.span) {
+    print_line(span(one))
+  }
+
+  for one in entries.sort_by(fn(entry) entry.message) {
+    print_line(entry(one))
+  }
+
+  let counts = Metrics.text().split("\n").filter(fn(line) line.contains("_count{"))
+  for line in counts { print_line(line.replace(port, "PORT")) }
+}

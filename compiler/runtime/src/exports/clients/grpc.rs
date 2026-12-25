@@ -3,6 +3,7 @@
 
 #[cfg(feature = "full")]
 use asterion_runtime_grpc as calls;
+use asterion_runtime_io::results;
 use asterion_runtime_objects::pair::Pair;
 
 pub(crate) extern "C" fn ast_grpc_listen(address: u64, settings: u64) -> Pair {
@@ -19,6 +20,11 @@ pub(crate) extern "C" fn ast_grpc_stop_server(server: u64) -> Pair {
 
 pub(crate) extern "C" fn ast_grpc_open(outgoing: u64) -> Pair {
     calls::open(outgoing)
+}
+
+/// Only a handler of the program that watches the calls does something with this.
+pub(crate) extern "C" fn ast_grpc_ended(_link: u64, _status: u64) -> Pair {
+    results::unit()
 }
 
 pub(crate) extern "C" fn ast_grpc_receive(link: u64) -> Pair {

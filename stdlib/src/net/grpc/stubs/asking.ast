@@ -25,11 +25,27 @@ pub(pkg) fn ask_with_headers[Q: ProtoMessage, A: ProtoMessage](
   request: Q,
 ) -> Replied[A] does Grpc, Async, Fail[Status] {
   let link = target.open(method, Some(target.within()))?
-  defer open.stop(link)
-  // If the server takes nothing any more, its answer says why.
-  let _ = open.send(link, request, target.compresses())
-  open.finish(link)
-  open.reply(link, target.most_bytes())?
+  replied(link) {
+    // If the server takes nothing any more, its answer says why.
+    let _ = open.send(link, request, target.compresses())
+    open.finish(link)
+    open.reply(link, target.most_bytes())?
+  }?
+}
+
+/// Runs what gives the answer of a call, and says how it ended.
+fn replied[T, E](
+  link: Link,
+  body: fn() -> T does (Fail[Status], E),
+) -> T does Grpc, Fail[Status], E {
+  let mut failure = Some(Status.new(Cancelled, "the call was stopped"))
+  defer {
+    open.stop(link)
+    Grpc.ended(link, failure)
+  }
+  let answer = body()
+  failure = answer.err()
+  answer?
 }
 
 /// Calls a method with one message for a stream. The call begins at once.
@@ -42,6 +58,7 @@ pub(pkg) fn ask_for_many[Q: ProtoMessage, A: ProtoMessage](
     Ok(link) => link
     Err(status) => return streams.failed(status)
   }
+  Grpc.ended(link, None)
   let _ = open.send(link, request, target.compresses())
   open.finish(link)
   open.answers(link, target.most_bytes())
@@ -119,10 +136,11 @@ pub(pkg) fn send_many[Q: ProtoMessage, A: ProtoMessage, E](
 ) -> A does Grpc, Async, Fail[Status] {
   let link = target.open(method, None)?
   // The answer can come before all messages were sent. The next one finds that nobody wants it.
-  defer open.stop(link)
-  let failed = send_beside(scope, link, requests, target.compresses())
-  let replied: Result[Replied[A], Status] = open.reply(link, target.most_bytes())
-  or_own_failure(replied, failed)?.answer
+  replied(link) {
+    let failed = send_beside(scope, link, requests, target.compresses())
+    let came: Result[Replied[A], Status] = open.reply(link, target.most_bytes())
+    or_own_failure(came, failed)?
+  }?.answer
 }
 
 /// Calls a method with a stream for a stream. The call begins at once.
@@ -136,6 +154,7 @@ pub(pkg) fn exchange_many[Q: ProtoMessage, A: ProtoMessage, E](
     Ok(link) => link
     Err(status) => return streams.failed(status)
   }
+  Grpc.ended(link, None)
   let failed = send_beside(scope, link, requests, target.compresses())
   let answers: MessageStream[A] = open.answers(link, target.most_bytes())
   let next = fn(_: Unit) or_own_failure(answers.next(), failed)?.map(fn(answer) (answer, ()))

@@ -50,7 +50,7 @@ test "a value that the database cannot keep names its column and its row" {
   with sqlite.in_memory
   Database.execute(sql"create table numbers (count real)")?
   let added = Database.insert_all("numbers", [Number { count: 1.0 }, Number { count: 0.0 / 0.0 }])
-  assert(added == Err(BadValue("the value for `count` in row 2 is not a number")))
+  assert(added == Err(BadInput("the value for `count` in row 2 is not a number")))
 }
 
 test "no rows do nothing, also for a table that is not there" {
