@@ -61,6 +61,9 @@ match x { 1 => 2 2 => 3 _ => 4 }
 let x: int = 1
 >>> 1:8 LEX-08 there is no type `int`; write `i32`
 
+let x = [(1, 450 as i64), (2, -5)]
+>>> 1:18 GRM-21 there is no `as`: a number becomes one of another type with a function, as in `count.to_i64()`, and the type of a value is written after its name, as in `let count: i64 = 5`
+
 def add(a: i32) -> i32 { a }
 >>> 1:1 GRM-21 a function is declared with `fn`
 

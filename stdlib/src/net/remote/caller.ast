@@ -1,6 +1,6 @@
 /// Who calls an API, and what the compiler knows of its operations.
 
-import std/net/http with Request
+import std/net/http with Refusal, Request
 
 /// Who makes the call that the code of the service answers. It is handled around each call, so the API
 /// itself says nothing about HTTP.
@@ -15,6 +15,13 @@ pub(pkg) effect Caller {
 
   /// Ends the call with the answer that this caller may not make it, with the reason.
   fn deny(reason: String) -> Never
+
+  /// Ends the call because the service cannot answer it now, as when its database is away:
+  /// `Caller.refuse(http.refusal(503, "try again in a moment").with_cause("${error}"))`. The caller
+  /// gets `Refused` with the status and the message, and only the log of the service gets the cause.
+  /// Status 422 belongs to the failures that an operation declares, so 400 takes its place.
+  /// also: unavailable, abort
+  fn refuse(refusal: Refusal) -> Never
 }
 
 /// The calls of an API. `deriving (Remote)` implements it for the type of the calls, which tells

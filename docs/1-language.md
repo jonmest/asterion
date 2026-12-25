@@ -586,7 +586,7 @@ A test has no effects: it cannot reach a file, the network, or the clock by acci
 | `Random` | `with random.seeded(7)` |
 | `Async` | `async.simulate { ... }`, in which waiting takes no time |
 | `Http` | `http.answered(answer) { ... }`, with your own answers |
-| `Log` | `log.collected { ... }` |
+| `Log` | `log.collected { ... }`, or `with log.ignored` |
 | `Database` | `with sqlite.in_memory`, a real database without a file |
 
 ```ml
@@ -885,7 +885,7 @@ mistakes[0]   // "line 1, column 1: count: the field is missing"
 mistakes[1]   // "line 2, column 1: cont: there is no field with this name. Did you mean `count`?"
 ```
 
-For a file that does not fit into the memory, `json.decode_stream` and `csv.decode_stream` read one value after the other. The loop says what a value is: `for visit: Visit in json.decode_stream(Files.parts("visits.jsonl"))? { ... }`. `std/encoding/base64` and `std/encoding/hex` write bytes as text, and `std/encoding/compress` makes them smaller.
+For a file that does not fit into the memory, `json.decode_stream` and `csv.decode_stream` read one value after the other. The loop says what a value is: `for visit: Visit in json.decode_stream(Files.parts("visits.jsonl"))? { ... }`. A row or a value that is wrong ends such a loop. `csv.decode_results` goes on: it gives a `Result` for each row. For lines of JSON, decode each line of `Files.lines` on its own. `std/encoding/base64` and `std/encoding/hex` write bytes as text, and `std/encoding/compress` makes them smaller.
 
 ### Settings
 `std/system/settings` fills a record from default values, a file, environment variables, and the command line. A later source replaces what an earlier one says:
@@ -1130,7 +1130,7 @@ fn main() {
 }
 ```
 
-Nothing is read before the loop asks for it, so a function that gives a stream does not fail itself. `map`, `filter`, `take`, `chunks`, and `fold` are those of arrays, `to_array` gives all values together, and `lines` makes lines of bytes from anywhere. An array is still the simplest thing for values that are all there: it can be used again, and a loop through it needs no `?`.
+Nothing is read before the loop asks for it, so a function that gives a stream does not fail itself. `map`, `filter`, `take`, `concat`, `chunks`, and `fold` are those of arrays, `to_array` gives all values together, and `lines` makes lines of bytes from anywhere. An array is still the simplest thing for values that are all there: it can be used again, and a loop through it needs no `?`.
 
 A stream of your own has three parts: `Stream.new` takes what opens it, what gives the next value, and what closes it. `Stream.unfold` is for everything that is there already, such as a connection, or that is calculated. It remembers something from value to value:
 

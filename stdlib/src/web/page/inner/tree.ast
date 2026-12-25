@@ -140,6 +140,65 @@ pub(pkg) fn text_of(nodes: Array[Html]) -> String {
     .join("")
 }
 
+/// Elements that stand inside of a line. Every other one has lines of its own.
+let inside_a_line: Array[String] = [
+  "a",
+  "abbr",
+  "b",
+  "bdi",
+  "cite",
+  "code",
+  "del",
+  "em",
+  "i",
+  "img",
+  "ins",
+  "kbd",
+  "label",
+  "mark",
+  "q",
+  "s",
+  "small",
+  "span",
+  "strong",
+  "sub",
+  "sup",
+  "time",
+  "u",
+  "var",
+]
+
+/// A piece of what people read: words, or the end of a line.
+type Piece = Words(String) | LineEnd
+
+fn pieces(nodes: Array[Html]) -> Array[Piece] {
+  nodes.flat_map(fn(node) match node {
+    Text(content) => [Words(content)]
+    Element { name, children, .. } if inside_a_line.contains(name) => pieces(children)
+    Element { children, .. } => [LineEnd].concat(pieces(children)).push(LineEnd)
+  })
+}
+
+/// What people read, a line for each part of the page that has one. So a word of one part never seems to
+/// go on in the next one, as `10` in two cells with `1` and `0`.
+pub(pkg) fn read_text(nodes: Array[Html]) -> String {
+  let mut lines: Array[String] = []
+  let mut line: Array[String] = []
+
+  for piece in pieces(nodes).push(LineEnd) {
+    match piece {
+      Words(content) => line = line.push(content)
+      LineEnd => {
+        let whole = line.join("")
+        if !whole.is_empty() { lines = lines.push(whole) }
+        line = []
+      }
+    }
+  }
+
+  lines.join("\n")
+}
+
 fn made(name: String, attributes: Array[Attribute], children: Array[Html]) -> Html {
   Element { name, key: None, row: None, attributes, children }
 }
@@ -165,4 +224,15 @@ test "nodes are written as HTML, with the value of a field where HTML has it" {
   )
 
   assert(text_of(nodes) == "a < b & cOneTwo")
+}
+
+// [PRG-213]
+test "words of two parts of a page are on lines of their own" {
+  let cell = fn(text: String) made("td", [], [Text(text)])
+  let nodes = [
+    made("h1", [], [Text("Tea "), made("em", [], [Text("today")])]),
+    made("table", [], [made("tr", [], [cell("1"), cell(""), cell("0")])]),
+    Text("cups"),
+  ]
+  assert(read_text(nodes) == "Tea today\n1\n0\ncups")
 }

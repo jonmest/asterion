@@ -98,3 +98,19 @@ fn l() -> i32 { [1] }
 => main:12 error[MOD-14] `Empty`: only the module that declares `List` can create or open it
 => main:13 error[TYP-41] `[a, ..]`: the type of this has to be known, because it can be a list or an array (write down its type where it is declared)
 => main:14 error[TYP-15] `[1]`: this should be `i32`, but is `Array[i32]` [line 14: the type of the result]
+
+type Run = { times: i32 }
+type Stop = { now: Bool }
+type Order = | Run(Run) | Stop { why: String } | Wait
+fn a(x: Order) -> i32 { match x { Run(run) => run.times, Stop { why } => why.char_len().to_i32(), Wait => 0 } }
+fn b(x: Order) -> i32 { match x { Order.Run(run) => run.times, Order.Stop { .. } => 1, Wait => 0 } }
+=> main:4 error[EXP-13] `Run(run)`: this fits only `Run`, but the value is `Order` (the variant with this name is `Order.Run`)
+=> main:4 error[EXP-13] `Stop { why }`: this fits only `Stop`, but the value is `Order` (the variant with this name is `Order.Stop`)
+
+fn failing() -> i32 does Fail[String], Fail[i32] { Fail.raise(1) }
+fn a() -> i32 { let done = attempt { failing() }; if let Err(_) = done { 1 } else { 2 } }
+fn b(x: Result[i32, Never]) -> i32 { if let Err(_) = x { 1 } else { 2 } }
+fn c(x: Option[String]) -> i32 { match x { "a" => 1, _ => 2 } }
+=> main:2 error[EFF-19] `failing()`: `failing` can fail with `String` and with `i32`, and a `Result` has one error (to look at one of them, say which: `let found: Result[i32, String] = failing()?` keeps it, and `?` passes the others on) (hint: write `?` after it to pass both on)
+=> main:3 warning[EXP-15] `Err(_)`: this pattern never fits
+=> main:4 error[EXP-13] `"a"`: this fits only `String`, but the value is `Option[String]` (write `Some(...)` around it, because the value can be missing)

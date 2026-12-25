@@ -3492,6 +3492,19 @@ fn filter[T, E](stream: Stream[T, E], condition: kept fn(T) -> Bool does E) -> S
 /// Also known as `limit`, `first`.
 fn take[T, E](stream: Stream[T, E], count: usize) -> Stream[T, E]
 
+/// The values of `stream`, and then those of `after`, which nobody reads before: what is there now, and then
+/// each change.
+///
+/// ```ml
+/// import std/core/stream with Stream
+///
+/// let all = Stream.from_items([1, 2]).concat(Stream.from_items([3]))
+/// assert(all.to_array() == Some([1, 2, 3]))
+/// ```
+///
+/// Also known as `chain`, `then`, `followed_by`, `append`, `start_with`.
+fn concat[T, E](stream: Stream[T, E], after: Stream[T, E]) -> Stream[T, E]
+
 /// The same values with another error: `change` makes one of what goes wrong.
 fn map_err[T, X, Y, E](
   stream: Stream[T, (Fail[X], E)],
@@ -6667,6 +6680,40 @@ fn decode_stream[T: Decode, E](
   most_bytes: usize = 16777216,
 ) -> Stream[T, (Fail[DecodeError], E)]
 
+/// `decode_stream` that does not stop at a row that is wrong: such a row is an `Err` that says where it is and
+/// what is wrong with it, and the next one comes after it. If a quote has no partner, the row ends with its
+/// line. What the header has wrong, a row of more than `most_bytes`, and bytes that are no UTF-8 are still
+/// failures.
+///
+/// ```ml
+/// import std/core/stream with Stream
+/// import std/encoding with DecodeError
+/// import std/encoding/csv
+///
+/// type Visit = { page: String, seconds: i32 } deriving (Codec)
+///
+/// let file = Stream.from_items(["page,seconds\nstart,12\nabout\nprices,soon\nend,3\n".to_bytes()])
+/// let mut seconds = 0
+/// let mut wrong: Array[String] = []
+/// for visit: Result[Visit, DecodeError] in csv.decode_results(file)? {
+///   match visit {
+///     Ok(visit) => seconds += visit.seconds
+///     Err(error) => wrong = wrong.push("${error}")
+///   }
+/// }
+/// assert(seconds == 15 && wrong.len() == 2)
+/// assert(wrong[0] == "line 3, column 1: the row has 1 field, and the header has 2")
+/// ```
+///
+/// Also known as `skip_errors`, `on_bad_lines`, `ignore_errors`.
+fn decode_results[T: Decode, E](
+  bytes: Stream[Array[u8], E],
+  separator: Char = ',',
+  header: Bool = true,
+  strict: Bool = false,
+  most_bytes: usize = 16777216,
+) -> Stream[Result[T, DecodeError], (Fail[DecodeError], E)]
+
 /// The rows of some records, each line with `\r\n` at its end, as the standard asks. With
 /// `guard_formulas`, a text that a spreadsheet would run as a formula gets a `'` before it, for
 /// values that come from others.
@@ -8278,6 +8325,8 @@ fn refuse(status: u16, message: String) -> Never does Fail[Refusal]
 /// }
 /// assert(answer.map(fn(answer) answer.body.len()) == Ok(6))
 /// ```
+///
+/// Around a real server it is a mistake, whose answers in parts would be empty: they panic.
 fn without_server[T, E](body: fn() -> T does (HttpStream, E)) -> T does E
 
 /// Answers the request of this route with a body that `body` writes in parts, so that it is never all in
@@ -10084,6 +10133,13 @@ pub effect Caller {
 
   /// Ends the call with the answer that this caller may not make it, with the reason.
   fn deny(reason: String) -> Never
+
+  /// Ends the call because the service cannot answer it now, as when its database is away:
+  /// `Caller.refuse(http.refusal(503, "try again in a moment").with_cause("${error}"))`. The caller
+  /// gets `Refused` with the status and the message, and only the log of the service gets the cause.
+  /// Status 422 belongs to the failures that an operation declares, so 400 takes its place.
+  /// also: unavailable, abort
+  fn refuse(refusal: Refusal) -> Never
 }
 ```
 
@@ -10107,7 +10163,7 @@ fn answered[C: Decode + Call, T, E](
 /// refused before it is read.
 fn route[C: Decode + Call, E](
   api: Api,
-  serve: kept fn(C) -> Answer does (Caller, E),
+  serve: kept fn(C) -> Answer does (Caller, Http, HttpStream, Async, E),
   origins: Array[String] = [],
   most_bytes: usize = 1048576,
 ) -> Route[(Http, HttpStream, Async, E)]
@@ -10903,6 +10959,12 @@ fn to_standard_error[T, E](
   most: usize = 100,
   body: fn() -> T does (Log, E),
 ) -> T does Console, Clock, E
+
+/// Runs `body` and writes none of its entries, for a test that is not about them, and for a program without a
+/// log.
+///
+/// Also known as `disabled`, `noop`, `discard`.
+fn ignored[T, E](body: fn() -> T does (Log, E)) -> T does E
 
 /// Runs `body` and gives its result with the entries that it wrote, for a test.
 fn collected[T, E](body: fn() -> T does (Log, E)) -> (T, Array[LogEntry]) does E
@@ -14566,6 +14628,9 @@ fn token_for(
 /// Runs `body` with the providers `there` as the only thing that can be reached, and with `oauth.connect` around it. Two
 /// with the same `Provider` are one provider that knows two apps.
 ///
+/// `main` can have it as well, in place of `oauth.connect` while a service is developed: `pretend.agree` then answers
+/// for the browser in a route that only such a program has. All that the service asks others is answered here.
+///
 /// `instead` is asked first about each request, and its answer counts if it gives one: for another service that the
 /// program asks, and for a provider that is away, as in
 /// `instead: Some(fn(_) Some(http.empty(status: 503)))`.
@@ -14574,7 +14639,7 @@ fn token_for(
 fn in_memory[T, E](
   there: Array[Pretend],
   instead: Option[fn(Request) -> Option[Response] does E] = None,
-  body: fn() -> T does (OAuth, Http, HttpStream, E),
+  body: fn() -> T does (OAuth, Http, E),
 ) -> T does Async, Clock, Random, E
 
 /// What the browser of `subject` sends to the service after they signed in at the provider: the request that the second

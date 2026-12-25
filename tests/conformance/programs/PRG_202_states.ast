@@ -32,7 +32,7 @@ test "each item of a list has states of its own, which it keeps when others move
   })
 
   let counted = page |> pressed("More b") |> pressed("More b") |> pressed("Turn")
-  assert(counted.text().starts_with("c 0;More cb 2;More ba 0;"))
+  assert(counted.text().starts_with("c 0;\nMore c\nb 2;\nMore b\na 0;"))
 
   // The state of an item that goes is gone.
   assert((counted |> pressed("Drop") |> pressed("Fill")).shows("b 0;"))
@@ -43,7 +43,7 @@ test "two lists can show items with the same keys" {
     each([1, 2], fn(id) id, fn(id) counter("left ${id}"))
     each([1, 2], fn(id) id, fn(id) counter("right ${id}"))
   })
-  assert(pressed(page, "More right 2").text().contains("left 2 0;More left 2right 1 0;"))
+  assert(pressed(page, "More right 2").text().contains("left 2 0;\nMore left 2\nright 1 0;"))
   assert(pressed(page, "More right 2").shows("right 2 1;"))
 }
 

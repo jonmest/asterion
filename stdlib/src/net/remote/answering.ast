@@ -224,12 +224,22 @@ fn served[C, E](
     Caller.request() => resume(request)
     Caller.sign_in() => Whole(problem(401, "nobody is signed in"))
     Caller.deny(reason) => Whole(problem(403, reason))
+    Caller.refuse(refusal) => Whole(refused(refusal))
   }
 
   match reply {
     Whole(response) => Whole(finished(api, request, response))
     Events(stream) => Events(stream)
   }
+}
+
+/// The answer to a call that the code of the service refused.
+fn refused(refusal: http.Refusal) -> Response {
+  let status = if refusal.status == 422 { 400 } else { refusal.status }
+  let response = refusal.headers.fold(problem(status, refusal.message), fn(response, header) {
+    response.add_header(header.name, header.value)
+  })
+  refusal.cause.map(fn(cause) response.with_cause(cause)).unwrap_or(response)
 }
 
 /// `response` with the header `api-version`, which every answer of a service has.

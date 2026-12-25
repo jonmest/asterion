@@ -209,6 +209,33 @@ pub fn take[T, E](stream: Stream[T, E], count: usize) -> Stream[T, E] {
   unfold(count, next, fn(_) end())
 }
 
+/// The values of `stream`, and then those of `after`, which nobody reads before: what is there now, and then
+/// each change.
+///
+/// ```ml
+/// import std/core/stream with Stream
+///
+/// let all = Stream.from_items([1, 2]).concat(Stream.from_items([3]))
+/// assert(all.to_array() == Some([1, 2, 3]))
+/// ```
+/// also: chain, then, followed_by, append, start_with
+pub fn concat[T, E](stream: Stream[T, E], after: Stream[T, E]) -> Stream[T, E] {
+  unfold(
+    true,
+    fn(is_first) {
+      if is_first {
+        if let Some(value) = read(stream) { return Some((value, true)) }
+        end(stream)
+      }
+      read(after).map(fn(value) (value, false))
+    },
+    fn(_) {
+      end(stream)
+      end(after)
+    },
+  )
+}
+
 /// The same values with another error: `change` makes one of what goes wrong.
 pub fn map_err[T, X, Y, E](
   stream: Stream[T, (Fail[X], E)],

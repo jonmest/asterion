@@ -115,12 +115,17 @@ pub(pkg) fn stored[T: Encode + Decode](name: String, first: T) -> State[T] does 
   let place = in_storage(name)
   Drawing.tell(wish(Named { place, first: [json.encode(first)] }))
 
-  // What another version of the page kept may not fit.
+  // A draw asks for the value many times, and a long text takes long to read.
+  let last: Cell[Option[(String, T)]] = cell.new(None)
   let value = fn(found: Array[String]) -> T {
-    found
-      .first()
-      .and_then(fn(text) json.decode(text).ok())
-      .unwrap_or(first)
+    let Some(text) = found.first() else { return first }
+    if let Some((known, value)) = last.now() {
+      if known == text { return value }
+    }
+    // What another version of the page kept may not fit.
+    let value: T = json.decode(text).unwrap_or(first)
+    let _ = last.swap(Some((text, value)))
+    value
   }
 
   plain(

@@ -94,8 +94,11 @@ impl Checker<'_, '_> {
                 continue;
             };
             let reports = self.describe(&choice, &findings);
-            for report in reports.warnings {
-                self.diagnostics.warning(report);
+            // After another mistake, the types can be others than the author meant.
+            if self.error.is_none() {
+                for report in reports.warnings {
+                    self.diagnostics.warning(report);
+                }
             }
             if let Some(error) = reports.error {
                 self.report(error);
@@ -162,8 +165,12 @@ impl Checker<'_, '_> {
         let Findings { unused, forgotten } = findings;
         let mut warnings = Vec::new();
         let unused = unused.iter().filter_map(|index| choice.options.get(*index));
+        let message = if choice.kind == ChoiceKind::Match {
+            "this arm is never used, because the arms before it cover it"
+        } else {
+            "this pattern never fits"
+        };
         for Candidate { node, .. } in unused {
-            let message = "this arm is never used, because the arms before it cover it";
             warnings.push(Report::new(SpecRule::EXP_15, self.place(*node), message));
         }
         let place = self.place(choice.node);

@@ -8,7 +8,7 @@ use asterion_syntax::{SyntaxNode, SyntaxToken};
 use crate::modules::elsewhere::{Advice, Missing};
 use crate::modules::item_tree::Item;
 use crate::modules::names::Program;
-use crate::modules::suggest;
+use crate::modules::suggest::{self, Listing};
 use crate::source_map::{Declaration, Parent};
 
 /// Whether the names of variants and operations count.
@@ -217,7 +217,7 @@ pub fn with_variant(
         return suggest::with_names(report.note(called), written, &others);
     }
     let names = item.variants(from).iter().map(|name| program.text(*name));
-    suggest::did_you_mean(report, written, names)
+    suggest::nearest(report, written, &names.collect::<Vec<_>>(), Listing::Few)
 }
 
 /// Says what `written` is called here, if one of these is it.

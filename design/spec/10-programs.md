@@ -878,7 +878,7 @@ Each effect is in the module of the standard library with its name, such as `std
   - `certificate: Some(Tls { certificate, key })` is shown to a service that asks for one. The files are read again for each request, so new ones are used at once. `roots` is a PEM file with the roots that the certificate of the service has to lead to, in place of those of the system. Nothing turns the check of certificates off.
   - `proxy` is the address of a proxy, as in `http://ada:secret@proxy.example.com:3128`. Without it, the variables `https_proxy`, `http_proxy`, `all_proxy`, and `no_proxy` count, as for `curl`; `HTTP_PROXY` does not, because a server that starts a program for each request puts a header of the client there. This machine is always asked without a proxy. A request to `http` goes to the proxy with its whole URL, and for `https` the proxy is asked for a connection to the server, so it sees only its name. gRPC goes through the same proxies. `Debug` of a `Client` does not show the proxy.
 - **[PRG-188]** **Services without a network:**
-  - `http.answer(routes, request)` gives the answer of the routes to a request. A failure of the route goes on as an `HttpError` with the problem `Failed`. For routes with `HttpStream`, `http.without_server` goes around it.
+  - `http.answer(routes, request)` gives the answer of the routes to a request. A failure of the route goes on as an `HttpError` with the problem `Failed`. For routes with `HttpStream`, `http.without_server` goes around it. Around a real server it is a mistake, and an answer in parts panics.
   - `http.answered(answer, body)` runs `body` with each of its requests answered by the function `answer`, as in `with http.answered(fn(request) http.answer(routes(), request)?)`. If `answer` fails with an `HttpError`, the request fails with it, as if the network did. `Failed`, and every other failure, is an answer with status 500. Answers in parts and uploads work as with a server. An answer that points elsewhere is not followed.
   - With a network: `http.served(serve, body)` runs `body` with the URL of the server that the function `serve` starts, at a free port of this machine, whatever address `serve` names, and stops it then. `tcp.served` and `tcp.answered` are the same for `[PRG-17]`, the second one in memory.
 - **[PRG-189]** **The address of a person behind proxies:** `request.client_address()` is the address of the other side of the connection, without its port. Behind a proxy that is the proxy, so `serve` takes `proxies`, as addresses or ranges such as `10.0.0.0/8`. The header `x-forwarded-for` counts only from them: going from the last address in it to the first one, the person is the first that is not one of the `proxies`. Everybody else can write anything there. A text that is no address of `proxies` is a failure of `serve`.
@@ -949,7 +949,8 @@ Each effect is in the module of the standard library with its name, such as `std
     }
 
     pub fn route[E](
-      code: kept fn(fn() -> Answer does Notes) -> Answer does (Caller, E),
+      code: kept fn(fn() -> Answer does Notes) -> Answer
+        does (Caller, Http, HttpStream, Async, E),
       origins: Array[String] = [],
       most_bytes: usize = 1048576,
     ) -> Route[(Http, HttpStream, Async, E)] {
@@ -1020,6 +1021,7 @@ Each effect is in the module of the standard library with its name, such as `std
   | 400 | The body is not a JSON object with the arguments of the operation | `{"problem": "<why>"}`, and when only functions that check opaque types refused values, also `"invalid": [{"at": [...], "reason": "<why>"}, ...]` with each of them |
   | 401 | `serve` found nobody signed in (`[PRG-22]`) | `{"problem": "nobody is signed in"}` |
   | 403 | `serve` denied the call (`[PRG-22]`) | `{"problem": "<reason>"}` |
+  | The one of the refusal | `serve` refused the call (`[PRG-22]`) | `{"problem": "<message>"}` |
   | 404 | There is no operation with this name; a name that is not in lower case, such as `Small`, names none | `{"problem": "<why>"}` |
   | 405 | The method is not `POST`, or for an operation that only reads, neither `GET` nor `POST`; the header `allow` names the methods | `{"problem": "<why>"}` |
   | 409 | The request has an `api-version` that is not the version of the service | `{"problem": "<why>"}` |
@@ -1040,9 +1042,10 @@ Each effect is in the module of the standard library with its name, such as `std
     fn request() -> Request
     fn sign_in() -> Never
     fn deny(reason: String) -> Never
+    fn refuse(refusal: Refusal) -> Never
   }
   ```
-  `request` gives the request of the call, so that `Caller.request().header("authorization")` and `Caller.request().cookie("session")` are those of `[PRG-16]`. `sign_in` ends the call because nobody is signed in: the caller gets status 401, which `read` gives as `SignedOut`, so that a page can ask the person to sign in. `deny` ends it because this caller may not make it: the caller gets status 403 with the reason, which `read` gives as `Denied(reason)`. A handler of the API that uses `Caller` is installed for each call, as in `Notes.route(signed_in)` (`[PRG-20]`), so that the clauses of its operations reach the `Caller` of that request.
+  `request` gives the request of the call, so that `Caller.request().header("authorization")` and `Caller.request().cookie("session")` are those of `[PRG-16]`. `sign_in` ends the call because nobody is signed in: the caller gets status 401, which `read` gives as `SignedOut`, so that a page can ask the person to sign in. `deny` ends it because this caller may not make it: the caller gets status 403 with the reason, which `read` gives as `Denied(reason)`. `refuse` ends it with the status, the message, and the headers of a `Refusal` (`[PRG-61]`), for a service that cannot answer now, as when its database is away: the caller gets `Refused { status, message }`, and the cause of the refusal is only in the log of the service. A refusal with status 422, which stands for a failure that the operation declares, gets 400. A handler of the API that uses `Caller` is installed for each call, as in `Notes.route(signed_in)` (`[PRG-20]`), so that the clauses of its operations reach the `Caller` of that request.
   - **Calls of other sites:** A call that changes something is refused with status 403 before its code runs when `sec-fetch-site` is there and is neither `same-origin` nor `none`, or when `origin` is there and its host and port are not those of `host`. A call with a body that a browser sends must have the media type `application/json`, or it is refused with status 415. A program without a browser sends none of these headers and still works. A service that wants calls from other origins names them in code, as in `Notes.route(serving, origins: ["https://app.example.com"])`.
 
 - **[PRG-23]** **A call as a value:** A page that keeps what it sends as values, so that a test can compare them, needs the request of a call and the function that reads its response. `calling.exchange` makes both from the code of one call, and `Notes.exchange` (`[PRG-20]`) is it for one API. In a page (`[PRG-204]`), `ask` sends the request and waits for what the function gives:
@@ -1515,6 +1518,7 @@ Each effect is in the module of the standard library with its name, such as `std
   | `fields[T, E]` | `fn(Array[Field], fn() -> T does (Log, E)) -> T does (Log, E)` |
   | `to_standard_error[T, E]` | `fn(least: LogLevel = Info, style: LogStyle = ByTerminal, most: usize = 100, fn() -> T does (Log, E)) -> T does (Console, Clock, E)` |
   | `collected[T, E]` | For tests: `fn(fn() -> T does (Log, E)) -> (T, Array[LogEntry]) does E` |
+  | `ignored[T, E]` | Writes nothing: `fn(fn() -> T does (Log, E)) -> T does E` |
   | `LogLevel.parse` | `fn(String) -> LogLevel does Fail[String]`. A `LogLevel` has `Encode` and `Decode` too, so a setting can be one (`[PRG-66]`): `debug`, `info`, `warning` or `warn`, and `error` |
 
   - **Values:** A field takes every value whose type has `Debug`, and what `Debug` hides, the log does not have either. Its JSON is that of `[TYP-26]`, with these differences, because people search a log and no program reads the values back:
@@ -2221,7 +2225,7 @@ Each effect is in the module of the standard library with its name, such as `std
   | `Tokens.renewed`, `revoke` | `fn(Tokens, App) -> Tokens`, and `fn(Tokens, App) -> Unit` |
   | `Tokens.seal`, `Tokens.open` | `fn(Tokens, Key) -> String does Random`, and `fn(String, Key) -> Option[Tokens]` |
   | `tokens.on_device[E]` | `fn(App, Array[String], fn(DeviceCode) -> Unit does E) -> Tokens` |
-  | `Pretend.new`, `pretend.in_memory[T, E]` | `fn(App, Array[String], Array[Person], lives: Duration = duration"10m") -> Pretend` with the addresses to come back to, and `fn(Array[Pretend], instead: Option[fn(Request) -> Option[Response] does E] = None, fn() -> T does (OAuth, Http, HttpStream, E)) -> T does (Async, Clock, Random, E)` |
+  | `Pretend.new`, `pretend.in_memory[T, E]` | `fn(App, Array[String], Array[Person], lives: Duration = duration"10m") -> Pretend` with the addresses to come back to, and `fn(Array[Pretend], instead: Option[fn(Request) -> Option[Response] does E] = None, fn() -> T does (OAuth, Http, E)) -> T does (Async, Clock, Random, E)` |
 
   - Only the native target has these modules, as with `std/crypto` (`[PRG-36]`).
 - **[PRG-276]** **Secrets:** The secret of an app, the tokens, and the ID token are `Secret`, so no log, no failure, and no trace has them, and JSON with one does not compile. `Tokens.seal` makes a text of tokens for a store, which only `Tokens.open` with the key reads. A failure of a request to a provider has its address and its status, and never the form that was sent or the body that came. The address of a provider or of a service is shown without a password that somebody wrote into it (`[PRG-192]`), and nothing is asked there. An app with a key (`with_key`) sends no secret at all: it signs a token for one minute, for the issuer of the provider alone, or for the address at Microsoft, which takes nothing else.
@@ -2242,7 +2246,7 @@ Each effect is in the module of the standard library with its name, such as `std
 - **[PRG-281]** **Asking other services:** `with tokens.sent_to(service)` gives each request below the address of the service a token in the name of the program (`client_credentials`), and no other request. Both addresses are compared in the form that is sent, so `/api/../admin` is not below `/api`. If the service answers 401 to a token of more than 10 seconds, the request goes once more with a new one. A service whose address does not start with `https://`, or with `http://` on this machine, gets no token.
 - **[PRG-282]** **The tokens of a person:** `tokens.renewed(app)` gives them back, or new ones if they end within 30 seconds. Tasks of one program that do this at the same time, and for a minute after it, get the same new ones, also if the one that asked first was cancelled, and also from a provider that takes each `refresh` only once. Two programs need a lock that they share. `tokens.revoke(app)` ends them at the provider.
 - **[PRG-283]** **A program without a browser:** `tokens.on_device` shows a code and an address, and asks the provider until somebody agreed there (RFC 8628). It asks no more often than the provider says, and less often if the provider is away.
-- **[PRG-284]** **Tests:** `with pretend.in_memory([there])` runs providers in the test, at the addresses of any `Provider`. They check what real ones check: the app, the address to come back to, the verifier, and that each code and each `refresh` is used once, by the app that got it. Two of them with the same `Provider` are one that knows two apps. A second use ends all tokens of that sign-in. `instead` answers a request before them, for other services and for a provider that is away. `pretend.agree(answer, subject)` and `pretend.decline(answer)` are what the browser of somebody sends back, `pretend.with_cookies_of` gives a request the cookies of an answer, and `pretend.token_for` makes a token for an API.
+- **[PRG-284]** **Tests:** `with pretend.in_memory([there])` runs providers in the test, at the addresses of any `Provider`. It can also stand around a server, as while a service is developed. They check what real ones check: the app, the address to come back to, the verifier, and that each code and each `refresh` is used once, by the app that got it. Two of them with the same `Provider` are one that knows two apps. A second use ends all tokens of that sign-in. `instead` answers a request before them, for other services and for a provider that is away. `pretend.agree(answer, subject)` and `pretend.decline(answer)` are what the browser of somebody sends back, `pretend.with_cookies_of` gives a request the cookies of an answer, and `pretend.token_for` makes a token for an API.
 
 ## 12. Protocol Buffers and gRPC
 - **[PRG-74]** **Protocol Buffers:** A package has the messages of `.proto` files as modules, which `asterion proto [<folder>]` makes. They are ordinary code that is kept in the repository, so that an editor, a reader, and a build see it without another step:
@@ -2385,6 +2389,7 @@ Each effect is in the module of the standard library with its name, such as `std
 - **[PRG-213]** **Tests of pages:** `visit.open(app)` is a page as a value, and each step of a person gives the page after it: `page.type_into("Title", "Tea").press("Enter").shows("Tea")`.
   - A field is found by its label, or else by its `aria-label`, `placeholder`, or `name`, and a button and a link by their text or `aria-label`. `in_row:` is the key of the item of a list that they are in. If there is none, or more than one, the test fails with the names of those that are there. `press` presses a key where the focus is, and a key that nothing hears is a failure.
   - Waiting takes no time, the clock starts at noon on the first of January 2026, and random numbers are the same in every run. The code of `start` runs when the test lets time go by with `wait`.
+  - `page.text()` has a line for each part of the page that has lines of its own, such as a heading, an item of a list, a cell, or a button. So `page.shows("10")` does not hold for two cells with `1` and `0`.
   - `click_until_call` runs the code of a button with answers that the test gives, and stops it at the call that has none. `hears` gives the page a change of a stream.
 - **[PRG-94]** **A page that has ended:** After a panic, nothing on a page works any more (`[MODE-26]`). The page then says `Something went wrong.` with a button that loads it again. Before that, the window gets the event `asterion-ended`, whose `detail` is the text of the panic with its calls. A listener that calls `preventDefault()` shows something else, or tells a service. While `asterion dev` runs, the text is over the page (`[PKG-22]`). The window gets the event in every program for the browser; only a page of `std/web/page` has the words and the button.
 
@@ -2420,7 +2425,7 @@ Each effect is in the module of the standard library with its name, such as `std
 
   | Function | What it gives |
   |---|---|
-  | `map(change)`, `filter(condition)`, `take(count)`, `chunks(size)` | A stream |
+  | `map(change)`, `filter(condition)`, `take(count)`, `chunks(size)`, and `concat(after)`, which opens `after` when the first stream has ended | A stream |
   | `map_err(change)` | The same values with another error |
   | `lines(most_bytes: 1048576)` | The lines of bytes in parts. What is no UTF-8 becomes `U+FFFD`, and a longer line comes in pieces |
   | `fold(start, add)` | One value of all |
@@ -2442,6 +2447,7 @@ Each effect is in the module of the standard library with its name, such as `std
   | `decode(text, strict: Bool = false)` | Reads a type with `Decode` |
   | `encode(value)` | Writes a type with `Encode`, also a `Value`. That of TOML can fail (`[PRG-145]`) |
   | `decode_stream`, `encode_stream` | The same for values that come one after the other, for JSON and CSV (`[PRG-144]`) |
+  | `decode_results` | Reads rows of CSV one after the other, also after one that is wrong (`[PRG-144]`) |
 
   - **The same on every target:** A text SHALL give the same value, or the same mistakes at the same lines and columns, in a native program and in JavaScript. Both begin with 1, and a column is counted in characters. For this, the readers go through a text by its units, which are bytes in a native program and 16 bits in JavaScript, and cut it only beside characters below 128.
   - **Text from outside is safe to read:** Lists and objects are at most 128 deep (`[TYP-42]`). The time and the memory that reading takes grow in proportion to the text. No text makes a program panic.
@@ -2466,6 +2472,7 @@ Each effect is in the module of the standard library with its name, such as `std
   - `by_check` is `true` if the value has the form of the type, and the function that checks an opaque type refused it (`[MOD-21]`).
 - **[PRG-143]** **Unknown names:** A field that the type does not have is left out without a word, so that a service can add one. With `strict: true` it is a mistake, for files that people write: `line 3, column 1: prot: there is no field with this name. Did you mean `port`?`. A `Map` and a `Value` take every name. For CSV it is a column of the header. Settings are always read so (`[PRG-66]`).
 - **[PRG-144]** **Many values:** `json.decode_stream(bytes)` reads values that stand one after the other, with any space between them, such as a file with a value on each line. With `in_list: true` the text is one list, and its elements come one by one. `csv.decode_stream(bytes)` reads rows. Each has a `Stream` of bytes and gives one of values (`[PRG-120]`), holds only the value that it reads, and ends with the first mistake, whose line is that in the whole text. The parts can end anywhere, also inside of a character. A value comes as soon as its end is there, so a program can answer one before it gets the next; a number at the end of a part waits for what follows it. A value of more than `most_bytes`, 16 MiB if nothing is said, is a mistake. `encode_stream` writes one JSON value on each line, or one row.
+  - `csv.decode_results(bytes)` does not end with a mistake in a row: that row is an `Err`, and the next one comes after it. A row whose quotes are wrong ends with its line. A mistake in the header, a row of more than `most_bytes`, and bytes that are no UTF-8 end the stream. Lines of JSON need no such function: each line is one value, so a program decodes the lines of `Files.lines` or of `bytes.lines()` one by one.
 - **[PRG-145]** **What a format does not have:** JSON and YAML have `null` for a `None`. TOML and CSV have none:
   - **TOML** leaves out a field that is `None`, which reads it back as `None`. `Some(None)` is an empty table. A `None` in a list, and a value at the top that is no object, are an `EncodeError` with the path and the problem. Nothing is a panic.
   - **CSV** has one text for each field, and an empty one is `None` for an `Option`. So an empty `String` in an `Option` is read back as `None`. A list or a record inside of a row is JSON in its field.

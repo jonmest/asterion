@@ -170,12 +170,12 @@ test "an amount and a day say in words for people what is wrong with them" {
   visit.without_calls {
     let page = visit.open([route("/", offer_form)])
     let empty = page.click("Add")
-    assert(empty.text() == "PriceThis is needed.DayThis is needed.MinutesAdd")
+    assert(empty.text() == "Price\nThis is needed.\nDay\nThis is needed.\nMinutes\nAdd")
 
     let wrong = page.type_into("Price", "1,5").type_into("Day", "31.1.").type_into("Minutes", "256")
     assert(
       wrong.click("Add").text()
-        == "PriceThis is not a number.Day`31.1.` is not a date such as `2027-01-31`MinutesThis number is too large.Add",
+        == "Price\nThis is not a number.\nDay\n`31.1.` is not a date such as `2027-01-31`\nMinutes\nThis number is too large.\nAdd",
     )
 
     let right = wrong
@@ -183,7 +183,7 @@ test "an amount and a day say in words for people what is wrong with them" {
       .type_into("Day", "2027-01-31")
       .type_into("Minutes", "")
 
-    assert(right.click("Add").text() == "PriceDayMinutesAdd")
+    assert(right.click("Add").text() == "Price\nDay\nMinutes\nAdd")
   }
 }
 

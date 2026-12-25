@@ -119,6 +119,17 @@ impl<'modules> Found<'modules> {
         last == own && is_before
     }
 
+    /// Whether it is a type with the variant `name`, such as `Violated`, `DatabaseError.Violated`, or
+    /// `database.DatabaseError.Violated`.
+    fn has_variant(&self, name: &str) -> bool {
+        let Self::Item(_, item) = self else {
+            return false;
+        };
+        let (before, last) = name.rsplit_once('.').unwrap_or(("", name));
+        let is_it = item.variants.iter().any(|variant| variant == last);
+        is_it && (before.is_empty() || self.is_called(before))
+    }
+
     /// Whether it is a trait that only types of numbers have, and `name` is one of them, such as
     /// `i32`. Such a type has no module of its own (TYP-73).
     fn is_of_number(&self, name: &str) -> bool {
@@ -159,6 +170,14 @@ fn is_module_of(name: &str, ty: &str) -> bool {
         .is_some_and(|module| module == name || module.rsplit('/').next() == Some(name))
 }
 
+/// Whether the module at `path` is somewhere in `folder`. A single word is no folder, because people who
+/// write one search for it.
+fn is_in_folder(path: &str, folder: &str) -> bool {
+    let folder = folder.trim_end_matches('/');
+    let rest = path.strip_prefix(folder);
+    folder.contains('/') && rest.is_some_and(|rest| rest.starts_with('/'))
+}
+
 /// Everything in the modules, each module before what is in it.
 pub(crate) fn everything(modules: &[Module]) -> Vec<Found<'_>> {
     let mut all = Vec::new();
@@ -187,6 +206,15 @@ pub fn find<'modules>(modules: &'modules [Module], name: &str) -> Answer<'module
         named = having(
             &|found| matches!(found, Found::Module(module) if library::module_with_functions_of(name) == Some(&*module.path)),
         );
+    }
+    if named.is_empty() {
+        // A folder of modules without one of its own, such as `std/system`.
+        named = having(
+            &|found| matches!(found, Found::Module(module) if is_in_folder(&module.path, name)),
+        );
+    }
+    if named.is_empty() {
+        named = having(&|found| found.has_variant(name));
     }
     if named.is_empty() {
         named = having(&|found| found.is_known_as(name));

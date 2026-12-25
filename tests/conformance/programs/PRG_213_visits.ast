@@ -4,7 +4,8 @@ import std/async with Async
 import std/net/http with Http
 import std/testing
 import std/time with Clock, Duration
-import std/web/page with View, button, each, field, li, p, route, start, state, text, ul
+import std/web/page with
+  View, button, each, field, li, p, route, start, state, strong, table, td, text, tr, ul
 import std/web/page/visit with Visit
 
 fn rows() -> Unit does View {
@@ -87,4 +88,25 @@ test "a page that calls a service in a test without calls says which" {
     visit.without_calls { visit.open([route("/", view)]).click("Ask") }
   }
   assert(problem == "the page asked for `/api/tea`")
+}
+
+fn prices() -> Unit does View {
+  table {
+    tr {
+      td { text("1") }
+      td { text("0") }
+    }
+  }
+  p {
+    text("only ")
+    strong { text("5") }
+  }
+}
+
+test "what a page shows does not run over from one part into the next" {
+  visit.without_calls {
+    let page = visit.open([route("/", prices)])
+    assert(page.text() == "1\n0\nonly 5")
+    assert(!page.shows("10") && page.shows("only 5"))
+  }
 }

@@ -164,7 +164,8 @@ impl Opening<'_> {
                     )))?;
                     continue;
                 }
-                let late = || Unopened::Late(format!("{shown}: no answer within {within:?}"));
+                let seconds = within.as_secs_f64();
+                let late = || Unopened::Late(format!("{shown}: no answer within {seconds:.1}s"));
                 let opened = time::timeout(within, self.one(way, wanted)).await;
                 match opened.unwrap_or_else(|_| Err(late())) {
                     Ok(connection) => return Ok(connection),

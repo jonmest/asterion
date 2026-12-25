@@ -61,6 +61,9 @@ test "a parameter without a default value comes first" {
   assert(needed(5, 6) == "5 from 6")
   assert(in_memory([("a.txt", "old")], count) == (1, 0))
   assert(in_memory([("a.txt", "old")], count, failing: ["b.txt"]) == (1, 1))
+  assert(in_memory([("a.txt", "old")], body: count) == (1, 0))
+  assert(in_memory([("a.txt", "old")], failing: ["b.txt"], body: count) == (1, 1))
+  assert(needed(5, from: 6) == "5 from 6")
 }
 
 test "the value before a dot is the first argument" {

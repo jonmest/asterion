@@ -260,6 +260,13 @@ fn left_out(seen: Map[(String, LogLevel), Same]) -> Array[LogEntry] {
     })
 }
 
+/// Runs `body` and writes none of its entries, for a test that is not about them, and for a program without a
+/// log.
+/// also: disabled, noop, discard
+pub fn ignored[T, E](body: fn() -> T does (Log, E)) -> T does E {
+  handle body() { Log.write(_) => resume(()) }
+}
+
 /// Runs `body` and gives its result with the entries that it wrote, for a test.
 pub fn collected[T, E](body: fn() -> T does (Log, E)) -> (T, Array[LogEntry]) does E {
   let mut entries: Array[LogEntry] = []

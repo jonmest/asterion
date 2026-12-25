@@ -180,3 +180,8 @@ fn show() -> i32 {
   number + 1
 }
 => main:5 error[EFF-19] `look(kept)`: `look` can fail, so this is a `Result`, and the `i32` in it is needed (nothing says yet what can go wrong, so it has to be in a type. If nothing can, that is `Never`, as in `let prices: Cache[String, i32, Never] = ...`, and then this is no `Result`) [line 6: needed as `i32` here]
+
+fn load() -> i32 does Nope, Fail[String] { 1 }
+fn a() -> String { load().map_err(fn(error) error).unwrap_or(1).debug() }
+fn b() -> i32 { match load() { Ok(count) => count, Err(_) => 0 } }
+=> main:1 error[MOD-24] `Nope`: there is no effect called `Nope` here

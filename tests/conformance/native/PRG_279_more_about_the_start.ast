@@ -5,7 +5,7 @@ import std/async with Async
 import std/core/secret with Secret
 import std/crypto with Key
 import std/encoding with Value
-import std/net/http with Http, HttpStream, Request, Response
+import std/net/http with Http, Request, Response
 import std/net/urls with Url
 import std/system/random with Random
 import std/testing with assert_panics
@@ -14,7 +14,7 @@ import std/web/oauth with App, OAuth, Provider
 import std/web/oauth/pretend with Pretend
 import std/web/oauth/sign_in with SignIn
 
-effect World = OAuth, Http, HttpStream, Clock, Random, Async
+effect World = OAuth, Http, Clock, Random, Async
 
 fn key(name: String) -> Key {
   Key.from_bytes(crypto.digest(Sha256, name.to_bytes())).expect("32 bytes")

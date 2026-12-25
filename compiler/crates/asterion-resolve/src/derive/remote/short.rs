@@ -107,7 +107,9 @@ impl Writer {
     fn route(&mut self) {
         let effect = self.effect.clone();
         let rest = parameter(&effect, "E", "Rest");
-        let code = self.code(rest);
+        // The code may use what the route has in any case, so that a list of routes whose type is
+        // written takes it as well.
+        let code = self.code(&format!("http.Http, http.HttpStream, async.Async, {rest}"));
         self.push(&format!(
             "/// The route of a server that answers the calls of `{effect}` with `code`, the handler of \
              the service, as `remote.route` does, written by `deriving (Remote)`.\n{}fn \

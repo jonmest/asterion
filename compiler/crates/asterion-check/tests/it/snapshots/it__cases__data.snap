@@ -37,7 +37,7 @@ fn i() -> Shape { Squar { side: 1 } }
 => main:5 error[TYP-11] `Dot`: `Dot` contains nothing; leave out the parentheses
 => main:6 error[TYP-11] `Dot { x: 1 }`: `Dot` contains nothing; leave out the braces
 => main:7 error[TYP-06] `Square { }`: `side: i32` is missing in this `Square`
-=> main:8 error[TYP-40] `Triangle`: `Shape` has no variant called `Triangle`
+=> main:8 error[TYP-40] `Triangle`: `Shape` has no variant called `Triangle` (it has `Circle`, `Dot`, `Square`)
 => main:9 error[MOD-24] `Shape`: `Shape` is a type, not a value
 => main:10 error[TYP-40] `Squar { side: 1 }`: `Shape` has no variant called `Squar` (did you mean `Square`?)
 
@@ -68,7 +68,7 @@ fn i() -> b.C { Open }
 fn j() -> b.B { A.Open }
 => main:4 error[TYP-40] `Open`: it is not clear which type the variant `Open` belongs to (write `A.Open` or `b.B.Open`)
 => main:5 error[TYP-40] `Closed`: it is not clear which type the variant `Closed` belongs to (write `b.C.Closed`)
-=> main:6 error[TYP-40] `Open`: `C` has no variant called `Open`
+=> main:6 error[TYP-40] `Open`: `C` has no variant called `Open` (it has `Closed`)
 => main:7 error[TYP-15] `A.Open`: this should be `B`, but is `A` [line 7: the type of the result]
 
 //! file: email

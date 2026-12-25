@@ -158,6 +158,22 @@ impl Parser<'_> {
         }
     }
 
+    /// Reports `as i64` after an expression, and skips it.
+    pub(crate) fn skip_cast(&mut self) {
+        let has_type =
+            self.followed_by(SyntaxKind::LowerIdent) || self.followed_by(SyntaxKind::UpperIdent);
+        if self.at_word("as") && has_type && !self.at_new_statement() {
+            self.error(
+                SpecRule::GRM_21,
+                "there is no `as`: a number becomes one of another type with a function, as in \
+                 `count.to_i64()`, and the type of a value is written after its name, as in \
+                 `let count: i64 = 5`",
+            );
+            self.skip_token();
+            self.skip_token();
+        }
+    }
+
     /// Whether arguments without parentheses follow the name that has just been read, as in
     /// `assert a == b`. Only the name at the start of a statement counts.
     pub(crate) fn at_bare_arguments(&self, name_start: usize) -> bool {

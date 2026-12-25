@@ -1,7 +1,7 @@
 //! What a trait or an effect has: its functions or operations, and the functions beside a trait, which
 //! every type with the trait has. `items.sum()` is one of the module of `Iter` (TYP-83).
 
-use asterion_syntax::ast::{AstNode, Fn};
+use asterion_syntax::ast::{AstNode, Fn, TypeDecl};
 use asterion_syntax::{SyntaxKind, SyntaxNode};
 
 use crate::modules::{self, Kind, Member};
@@ -16,6 +16,14 @@ pub(crate) fn members(node: &SyntaxNode, text: &str) -> Vec<Member> {
     members
         .filter(|member| !member.name.starts_with('_'))
         .collect()
+}
+
+/// The names of the variants of a type. Those of an opaque one are only for its module.
+pub(crate) fn variants(node: &SyntaxNode) -> Vec<String> {
+    let ty = TypeDecl::cast(node.clone()).filter(|ty| ty.opaque().is_none());
+    let variants = ty.iter().flat_map(TypeDecl::variants);
+    let names = variants.filter_map(|variant| Some(variant.name()?.text().to_owned()));
+    names.collect()
 }
 
 /// A function of a trait or beside one, or an operation.

@@ -45,3 +45,14 @@ fn i(x: List[i32]) -> Unit { let _ = ["a", "b", 1, ..[]]; let _ = [1, ..2] }
 fn j(x: List[i32]) -> i32 { match x { Empty => 0, _ => 1 } }
 fn k() -> Unit { let f = fn([a, ..]) a; let _ = f }
 fn l() -> i32 { [1] }
+----
+type Run = { times: i32 }
+type Stop = { now: Bool }
+type Order = | Run(Run) | Stop { why: String } | Wait
+fn a(x: Order) -> i32 { match x { Run(run) => run.times, Stop { why } => why.char_len().to_i32(), Wait => 0 } }
+fn b(x: Order) -> i32 { match x { Order.Run(run) => run.times, Order.Stop { .. } => 1, Wait => 0 } }
+----
+fn failing() -> i32 does Fail[String], Fail[i32] { Fail.raise(1) }
+fn a() -> i32 { let done = attempt { failing() }; if let Err(_) = done { 1 } else { 2 } }
+fn b(x: Result[i32, Never]) -> i32 { if let Err(_) = x { 1 } else { 2 } }
+fn c(x: Option[String]) -> i32 { match x { "a" => 1, _ => 2 } }

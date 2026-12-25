@@ -1124,7 +1124,7 @@ Works only in native programs.
 fn pages[E](
   app: Array[PageRoute],
   folder: String,
-  answer: kept fn(Request) -> Option[Response] does E,
+  answer: kept fn(Request) -> Option[Response] does (Files, HttpStream, E),
 ) -> Array[Route[(Files, HttpStream, E)]]
 ```
 
@@ -1227,7 +1227,8 @@ fn click_until_call(
 /// Whether the page shows `text` somewhere.
 fn shows(page: Visit, text: String) -> Bool
 
-/// The text of the page, without the elements.
+/// The text of the page, without the elements. Each part that has a line of its own, such as a heading, an
+/// item of a list, a cell, or a button, is one here as well.
 fn text(page: Visit) -> String
 
 /// The page as HTML, as a service would write it.

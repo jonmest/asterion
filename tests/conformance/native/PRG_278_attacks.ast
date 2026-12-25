@@ -9,7 +9,7 @@ import std/crypto/jwt with Claims, TokenKey
 import std/crypto/keys with PrivateKey
 import std/encoding with Value
 import std/encoding/base64
-import std/net/http with Http, HttpStream, Request, Response
+import std/net/http with Http, Request, Response
 import std/net/urls
 import std/system/random with Random
 import std/time with Clock, Duration, Time, Zone
@@ -29,7 +29,7 @@ effect World {
   fn swapped(path: String) -> Option[Response]
 }
 
-effect All = OAuth, Http, HttpStream, Clock, Random, World, Async
+effect All = OAuth, Http, Clock, Random, World, Async
 
 fn key() -> Key {
   Key.from_bytes(crypto.digest(Sha256, "board".to_bytes())).expect("32 bytes")

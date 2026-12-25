@@ -113,3 +113,12 @@ test "the program says how many it wants" {
   )
   assert(lines(most: 9) { times(9, Error) }.len() == 9)
 }
+
+test "with `ignored`, nothing is written" {
+  let (count, written) = console.collected {
+    with log.ignored
+    log.error("not seen")
+    7
+  }
+  assert(count == 7 && written.errors == "")
+}

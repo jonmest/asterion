@@ -261,9 +261,15 @@ fn open_positions(
         })
         .collect();
     let without_name = arguments.iter().filter(|one| one.label.is_none()).count();
+    // One that has its argument by name does not wait for one without.
+    let has_name = |position: &usize| {
+        let name = names.get(*position).copied();
+        name.is_some() && arguments.iter().any(|one| one.label == name)
+    };
+    let waiting = open.iter().filter(|position| !has_name(position)).count();
     let is_for_first = taken == 0
         && callable.default_of(0).is_some()
         && !by_label.contains(&0)
-        && without_name > open.len() + usize::from(last.is_some());
+        && without_name > waiting + usize::from(last.is_some());
     is_for_first.then_some(0).into_iter().chain(open).collect()
 }

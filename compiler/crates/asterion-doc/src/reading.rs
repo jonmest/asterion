@@ -335,6 +335,37 @@ mod tests {
 
     // [CMD-06]
     #[test]
+    fn the_name_of_a_variant_shows_its_type() {
+        let modules = yaml();
+        let found = |name: &str| match search::find(&modules, name) {
+            Answer::Named(found) => found.iter().map(Found::name).collect(),
+            Answer::Similar(_) => Vec::new(),
+        };
+        for name in ["Null", "Json.Null", "yaml.Json.Null"] {
+            assert_eq!(found(name), ["Json"], "{name}");
+        }
+        assert_eq!(found("Other.Null"), Vec::<String>::new());
+    }
+
+    // [CMD-06]
+    #[test]
+    fn a_folder_without_a_module_shows_the_modules_in_it() {
+        let module = |path| ModuleText {
+            package: "std",
+            path,
+            text: "/// Something.\n\npub fn new() -> Unit {}\n",
+        };
+        let modules = ["std/text/html", "std/text/regex", "std/texts"].map(module);
+        let modules = super::read(&modules);
+        let Answer::Named(found) = search::find(&modules, "std/text") else {
+            panic!("no folder");
+        };
+        let found: Vec<_> = found.iter().map(Found::name).collect();
+        assert_eq!(found, ["std/text/html", "std/text/regex"]);
+    }
+
+    // [CMD-06]
+    #[test]
     fn a_type_of_the_prelude_has_the_text_and_the_functions_of_its_module() {
         let texts = [
             (
