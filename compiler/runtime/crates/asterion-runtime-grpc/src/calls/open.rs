@@ -33,8 +33,10 @@ pub(crate) struct Call {
     deadline: Option<Instant>,
     /// Ends what waits when the program ends the use of the call.
     closed: Stopper,
-    /// Counts it for its connection, and for its server.
-    _counted: (Busy, Option<OwnedSemaphorePermit>),
+    /// Counts it for its connection.
+    _busy: Busy,
+    /// Its place among the calls that a server takes at once, until its answer ends.
+    place: Mutex<Option<OwnedSemaphorePermit>>,
 }
 
 /// The state of what comes.
@@ -87,7 +89,8 @@ impl Call {
             trailers: Mutex::new(HeaderMap::new()),
             deadline: around.deadline,
             closed: Stopper::new(),
-            _counted: (around.busy, around.place),
+            _busy: around.busy,
+            place: Mutex::new(around.place),
         }
     }
 
@@ -143,6 +146,15 @@ impl Call {
 
     /// Sends a part once the one before went out. False if the other side takes no more.
     pub(crate) async fn send(&self, part: Part) -> bool {
+        // Whoever hears the end can make the next call at once, and it finds this place.
+        if matches!(part, Part::End(_)) {
+            drop(
+                self.place
+                    .lock()
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .take(),
+            );
+        }
         let sent = self.in_time(self.parts.send(part)).await;
         sent.is_ok_and(|sent| sent.is_ok())
     }

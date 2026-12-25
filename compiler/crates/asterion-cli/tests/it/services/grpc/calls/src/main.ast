@@ -349,6 +349,24 @@ fn main() -> Unit does Grpc, Async, Clock, Console, Env, Fail[Status] {
       )?
     }
 
+    // Two tasks that make one call after the other, so that there are never more than two at once.
+    Some("in_turn") => {
+      wait_until_there(Target.new(url))
+
+      with letters.post_at(Target.new(url))
+      let refused = async.map([1, 2], 2, fn(_) {
+        let mut refused = 0
+        for _ in 0..10000 {
+          if Post.echo({ Letter.empty() with text: "quick" }).is_err() {
+            refused += 1
+          }
+        }
+        refused
+      })
+
+      print_line("refused: ${refused.sum()}")
+    }
+
     // Three calls at once that take a while each, on one connection.
     Some("slow") => {
       wait_until_there(Target.new(url))

@@ -130,6 +130,27 @@ fn a_server_that_is_asked_to_stop_finishes_its_calls_and_refuses_what_is_too_man
     );
 }
 
+// [PRG-239]
+#[test]
+fn a_call_that_ended_leaves_its_place_to_the_next_one_at_once() {
+    let program = built("grpc_in_turn");
+    let address = free_address();
+    // On two cores, the next call comes before the server is done with the one before it.
+    let on_two_cores = |mode: &str| {
+        let program = program.to_str().unwrap();
+        started(
+            Path::new("taskset"),
+            &["-c", "0,1", program, &address, mode],
+        )
+    };
+    let mut server = on_two_cores("serve");
+    let ran = on_two_cores("in_turn").wait_with_output().unwrap();
+    let (output, errors) = proto::texts(&ran);
+    server.kill().unwrap();
+    server.wait().unwrap();
+    assert_eq!(output, "refused: 0\n", "{errors}");
+}
+
 // [PRG-237]
 #[test]
 fn a_connection_that_began_before_the_stop_can_still_make_its_call() {
