@@ -110,6 +110,8 @@ pub(crate) struct Found {
     pub(crate) functions: Vec<UseAt>,
     pub(crate) operations: Vec<OperationUse>,
     pub(crate) placed: Vec<PlacedAt>,
+    /// The same for the sides of `&&` in a call of `assert` after the first one.
+    pub(crate) sides: Vec<PlacedAt>,
     /// The types and effects with bounds that the code names or creates values of (TYP-20).
     pub(crate) named: Vec<WithBounds>,
     pub(crate) arguments: UnorderedMap<ExprId, Box<[usize]>>,
@@ -235,10 +237,18 @@ impl Checker<'_, '_> {
             checked.functions.insert(id, used.clone());
             checked.uses.push(used);
         }
-        for PlacedAt { id, placed } in mem::take(&mut found.placed) {
-            let placed = self.finish_placed(placed, &mut checked.types, &mut done);
-            checked.uses.push(placed.function().clone());
-            checked.placed.insert(id, placed);
+        let (placed, sides) = (mem::take(&mut found.placed), mem::take(&mut found.sides));
+        for (all, is_side) in [(placed, false), (sides, true)] {
+            for PlacedAt { id, mut placed } in all {
+                self.finish_use(placed.function_mut(), &mut checked.types, &mut done);
+                checked.uses.push(placed.function().clone());
+                let known = if is_side {
+                    &mut checked.sides
+                } else {
+                    &mut checked.placed
+                };
+                known.insert(id, placed);
+            }
         }
         for used in mem::take(&mut found.operations) {
             let (id, performed) = self.finish_operation(used, &mut checked.types, &mut done);
@@ -316,21 +326,6 @@ impl Checker<'_, '_> {
             }
             checked.defaults.insert(call, defaulted);
         }
-    }
-
-    /// The types of a function that a call of `assert` or `panic` calls (MOD-23, MODE-26).
-    fn finish_placed(
-        &mut self,
-        mut placed: Placed,
-        types: &mut Types,
-        done: &mut UnorderedMap<TyId, TyId>,
-    ) -> Placed {
-        let (Placed::Panic(used)
-        | Placed::Assertion(used)
-        | Placed::Comparison(used)
-        | Placed::Library(used)) = &mut placed;
-        self.finish_use(used, types, done);
-        placed
     }
 
     /// The types of an operation with type parameters of its own, where it is used (EFF-02).

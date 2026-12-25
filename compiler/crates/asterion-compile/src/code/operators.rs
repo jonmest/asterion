@@ -8,7 +8,7 @@ use asterion_diag::ErrorReported;
 use asterion_resolve::{
     Argument, BinaryOperator, ExprId, PackageId, Primitive, Sign, UnaryOperator,
 };
-use asterion_span::Anchor;
+use asterion_span::{Anchor, NodeId};
 
 use crate::code::expressions;
 use crate::code::lowering::Lowering;
@@ -16,6 +16,9 @@ use crate::code::types;
 
 /// The most characters of a place and its code that `echo` shows.
 const ECHO: usize = 90;
+
+/// The most bytes of the code of a value that the message of an assertion repeats.
+const LONGEST_CODE: usize = 40;
 
 /// What an operator does in Core.
 enum Operation {
@@ -38,6 +41,15 @@ struct KeptComparison {
     steps: Vec<Step>,
     condition: asterion_core::ExprId,
     values: [VariableId; 2],
+}
+
+/// A condition of an assertion.
+struct Checked {
+    /// Keep the values that the message shows.
+    steps: Vec<Step>,
+    condition: asterion_core::ExprId,
+    /// The call if the condition is false.
+    fails: asterion_core::ExprId,
 }
 
 impl From<BinaryOperator> for Operation {
@@ -196,30 +208,62 @@ impl Lowering<'_, '_> {
         let [argument] = arguments else {
             return Err(self.broken(node, "this call has one argument"));
         };
-        let anchor = Anchor {
-            item: self.code.item,
-            node,
-        };
-        let file = self.code.project.file(anchor.item.file);
+        let item = self.code.item;
+        let file = self.code.project.file(item.file);
         let place = match placed {
-            Placed::Panic(_) => file.line(anchor),
-            Placed::Assertion(_) | Placed::Comparison(_) => file.place(anchor),
-            Placed::Library(_) => None,
+            Placed::Panic(_) => file.line(Anchor { item, node }),
+            Placed::Assertion(_)
+            | Placed::Comparison(_)
+            | Placed::Asked(_)
+            | Placed::Library(_) => file.place(Anchor { item, node }),
         };
         let place =
             place.ok_or_else(|| self.broken(node, "the place of this call is not known"))?;
+        if let Placed::Panic(used) = placed {
+            let place = self.value(Literal::String(place));
+            return Ok(Expr::Call {
+                used: self.used(used, node)?,
+                arguments: [place, self.expr(argument.value)?].into(),
+                effects: Effects::none(),
+            });
+        }
+        // Each side of `&&` is an assertion of its own, so that the message says which one is false.
+        let sides = self.code.body.sides(argument.value);
+        let is_one = sides.len() == 1;
+        let mut checks = Vec::new();
+        for side in sides {
+            let own = self.code.checked.sides.get(&side).unwrap_or(placed);
+            let code = file.code(Anchor {
+                item,
+                node: self.node(side),
+            });
+            let place = match code {
+                Some(code) if !is_one => format!("{place}\n    is false: {code}"),
+                _ => place.clone(),
+            };
+            checks.push(self.assertion(node, side, own, place)?);
+        }
+        let holds = self.value(Literal::Unit);
+        let mut rest = self.expressions[holds].clone();
+        for check in checks.into_iter().rev() {
+            let rest_of = self.expressions.alloc(rest);
+            let choice = self.choice(check.condition, rest_of, check.fails);
+            rest = self.after(check.steps, choice);
+        }
+        Ok(rest)
+    }
+
+    /// A condition of `assert`.
+    fn assertion(
+        &mut self,
+        node: NodeId,
+        condition: ExprId,
+        placed: &Placed,
+        place: String,
+    ) -> Result<Checked, ErrorReported> {
         let place = self.value(Literal::String(place));
-        let called = self.used(placed.function(), node)?;
-        let value = argument.value;
-        let content = &self.code.body.expressions[value].content;
-        let (steps, condition, arguments) = match (placed, content) {
-            (Placed::Panic(_), _) => {
-                return Ok(Expr::Call {
-                    used: called,
-                    arguments: [place, self.expr(value)?].into(),
-                    effects: Effects::none(),
-                });
-            }
+        let content = &self.code.body.expressions[condition].content;
+        let (steps, holds, arguments) = match (placed, content) {
             (
                 Placed::Comparison(_),
                 &asterion_resolve::Expr::Binary {
@@ -228,25 +272,52 @@ impl Lowering<'_, '_> {
                     right,
                 },
             ) => {
-                let compared = self.kept_comparison(value, operator, [left, right])?;
+                let compared = self.kept_comparison(condition, operator, [left, right])?;
                 let [left, right] = compared.values.map(|value| self.variable_value(value));
                 (compared.steps, compared.condition, vec![place, left, right])
             }
-            (Placed::Comparison(_) | Placed::Assertion(_), _) => {
-                (Vec::new(), self.expr(value)?, vec![place])
+            (Placed::Asked(_), _) => {
+                let Some(asked) = self.code.body.asked(condition) else {
+                    return Err(self.broken(node, "this assertion asks no value"));
+                };
+                let ty = self.ty_of(asked)?;
+                let value = self.expr(asked)?;
+                let variable = self.variable("asked".to_owned(), ty);
+                let step = self.keep(variable, value);
+                self.asked.insert(asked, variable);
+                let anchor = Anchor {
+                    item: self.code.item,
+                    node: self.node(asked),
+                };
+                let code = self.code.project.file(anchor.item.file).code(anchor);
+                let code = code.filter(|code| code.len() <= LONGEST_CODE);
+                let code = code.unwrap_or_else(|| "the value".to_owned());
+                let code = self.value(Literal::String(code));
+                let holds = self.expr(condition)?;
+                (
+                    vec![step],
+                    holds,
+                    vec![place, code, self.variable_value(variable)],
+                )
             }
-            (Placed::Library(_), _) => {
+            (Placed::Library(_) | Placed::Panic(_), _) => {
                 return Err(self.broken(node, "a call of a library function is an ordinary call"));
             }
+            (Placed::Comparison(_) | Placed::Assertion(_), _) => {
+                (Vec::new(), self.expr(condition)?, vec![place])
+            }
         };
+        let called = self.used(placed.function(), node)?;
         let fails = self.expressions.alloc(Expr::Call {
             used: called,
             arguments: arguments.into(),
             effects: Effects::none(),
         });
-        let holds = self.value(Literal::Unit);
-        let choice = self.choice(condition, holds, fails);
-        Ok(self.after(steps, choice))
+        Ok(Checked {
+            steps,
+            condition: holds,
+            fails,
+        })
     }
 
     /// A comparison whose two values are kept in variables, in the order of the code.

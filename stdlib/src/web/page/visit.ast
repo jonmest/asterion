@@ -440,6 +440,11 @@ pub fn click_until_call(
   (with_parts({ page with page: { after with now } }), waiting)
 }
 
+/// What the page shows, for the message of an `assert` that does not hold.
+impl Debug for Visit {
+  fn debug(self) -> String { tree.read_text(self.page.now.drawn.nodes) }
+}
+
 /// Whether the page shows `text` somewhere.
 pub fn shows(page: Visit, text: String) -> Bool {
   page.text().contains(text)

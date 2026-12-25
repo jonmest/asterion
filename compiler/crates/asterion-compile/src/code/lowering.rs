@@ -103,6 +103,8 @@ pub(crate) struct Lowering<'code, 'program> {
     pub(crate) points: Vec<NodeId>,
     /// The content of packed files, in place of their paths in the code (PRG-54).
     pub(crate) packed: Contents,
+    /// The values that an assertion asks something, which are in variables already (MOD-23).
+    pub(crate) asked: UnorderedMap<ExprId, VariableId>,
     diagnostics: &'code mut Diagnostics,
 }
 
@@ -129,6 +131,7 @@ pub(crate) fn body(
         variables: Arena::default(),
         known: UnorderedMap::default(),
         current: UnorderedMap::default(),
+        asked: UnorderedMap::default(),
         handlers: Vec::new(),
         kept: Vec::new(),
         loops: Vec::new(),

@@ -63,6 +63,14 @@ fn comparison_in_test_failed[T: Debug](#0 place: String, #1 left: T, #2 right: T
   }
   comparison_failed[T] by {#0}(#0, #1, #2)
 }
+fn question_failed[T: Debug](#0 place: String, #1 code: String, #2 value: T) {
+  let #3 text: String = debug[T] by {#0}(#2)
+  let #4 text: String = match is_long(#3) {
+    true => join("\n      ", indented(#3))
+    false => join(" ", #3)
+  }
+  panic!(join("an assertion does not hold\n  ", #0, "\n    ", #1, ":", #4))
+}
 fn is_long(#0 value: String) match usize.greater(byte_length(#0), 50usize) {
   true => true
   false => text_contains(#0, "\n")
@@ -52448,6 +52456,7 @@ fn click_until_call(#0 page: Visit, #1 label: String, #2 answers: Array[Result[R
     _ => return panic(join("the button `", #1, "` does not run code of its own"))
   }
 }
+fn impl Debug for Visit.debug(#0 self: Visit) read_text(#0.page.now.drawn.nodes)
 fn shows(#0 page: Visit, #1 text: String) contains(text(#0), #1)
 fn text(#0 page: Visit) read_text(#0.page.now.drawn.nodes)
 fn html(#0 page: Visit) written(#0.page.now.drawn.nodes)
@@ -61565,6 +61574,10 @@ impl Eq for Order {
 impl Debug for Order {
   debug = impl Debug for Order.debug
   debug_parts = impl Debug for Order.debug_parts
+}
+impl Debug for Visit {
+  debug = impl Debug for Visit.debug
+  debug_parts = Debug.debug_parts[Visit] by {own}
 }
 impl FromRow for SessionRow {
   from_row = impl FromRow for SessionRow.from_row

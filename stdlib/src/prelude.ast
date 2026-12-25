@@ -166,6 +166,13 @@ fn comparison_in_test_failed[T: Debug](place: local String, left: T, right: T) -
   comparison_failed(place, left, right)
 }
 
+/// The same in a test for a question to a value, such as `page.shows("tea")`: `code` is how the value is written.
+fn question_failed[T: Debug](place: local String, code: local String, value: T) -> Never {
+  let text = value.debug()
+  let text = if is_long(text) { "\n      ${indented(text)}" } else { " ${text}" }
+  stop("an assertion does not hold\n  ${place}\n    ${code}:${text}")
+}
+
 /// Whether a value in the message of an assertion goes on lines of its own.
 fn is_long(value: local String) -> Bool {
   byte_length(value) > 50 || text_contains(value, "\n")

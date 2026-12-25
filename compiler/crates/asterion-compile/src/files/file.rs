@@ -165,10 +165,15 @@ impl File {
 
     /// The same, and then the code there, on one line (MOD-23).
     pub(crate) fn place(&self, anchor: Anchor) -> Option<String> {
+        Some(format!("{}: {}", self.line(anchor)?, self.code(anchor)?))
+    }
+
+    /// The code at a place, on one line.
+    pub(crate) fn code(&self, anchor: Anchor) -> Option<String> {
         let range = self.parsed.find(anchor)?;
         let text = self.syntax().syntax().text().to_string();
         let code = text.get(usize::from(range.start())..usize::from(range.end()))?;
-        Some(format!("{}: {}", self.line(anchor)?, one_line(code)))
+        Some(one_line(code))
     }
 }
 

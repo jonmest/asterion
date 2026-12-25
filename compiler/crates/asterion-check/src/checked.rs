@@ -63,6 +63,8 @@ pub struct Checked {
     /// The calls of `assert` and `panic` from the prelude whose message says where they are, by
     /// the call (MOD-23, MODE-26).
     pub placed: UnorderedMap<ExprId, Placed>,
+    /// For an `assert` with `&&`: what it calls for each side after the first one, by the side (MOD-23).
+    pub sides: UnorderedMap<ExprId, Placed>,
     /// For a test: the failures that can end it, whose types implement `Debug` or `Display`
     /// (MOD-23).
     pub failures: Vec<Failure>,
@@ -98,6 +100,9 @@ pub enum Placed {
     /// The same, where the condition is a comparison of two values whose type implements `Debug`.
     /// The function also takes the two values.
     Comparison(Use),
+    /// The same in a test, where the condition is a question to a value whose type implements `Debug`, such as
+    /// `page.shows("tea")`. The function also takes that value.
+    Asked(Use),
     /// For a call of a function of the standard library that stops the program on behalf of its
     /// caller, such as `expect`: its twin, which takes the place before the other arguments.
     Library(Use),
@@ -160,6 +165,16 @@ impl Placed {
         let (Self::Panic(used)
         | Self::Assertion(used)
         | Self::Comparison(used)
+        | Self::Asked(used)
+        | Self::Library(used)) = self;
+        used
+    }
+
+    pub(crate) fn function_mut(&mut self) -> &mut Use {
+        let (Self::Panic(used)
+        | Self::Assertion(used)
+        | Self::Comparison(used)
+        | Self::Asked(used)
         | Self::Library(used)) = self;
         used
     }
