@@ -6,6 +6,7 @@ import std/encoding with Number, Value
 import std/encoding/hex
 import std/encoding/json
 import std/net/http with Client, Header, Http
+import std/net/http/observed/names with text_of
 import std/observe/log with Field, Log
 import std/observe/trace with Span, SpanContext, Trace
 import std/system/random with Random
@@ -182,9 +183,7 @@ fn send_all(collector: Collector, before: State) -> State does Waiting, Http, As
     if spans.is_empty() { return state }
     match send(collector, spans) {
       Taken => {
-        if state.problem.is_some() || lost > 0 {
-          say_again(state.lost + lost)
-        }
+        say_taken(state, state.lost + lost)
         state = State { problem: None, wait: pause, lost: 0 }
       }
 
@@ -214,10 +213,16 @@ fn say_away(before: State, problem: String) -> Unit does Log {
   }
 }
 
-fn say_again(lost: usize) -> Unit does Log {
+fn say_taken(before: State, lost: usize) -> Unit does Log {
+  let was_away = before.problem.is_some()
   if lost > 0 {
-    log.warning("traces are sent again, and some are lost", fields: [Field.new("lost", lost)])
-  } else {
+    let message = if was_away {
+      "traces are sent again, and some are lost"
+    } else {
+      "too many traces came at once, and some are lost"
+    }
+    log.warning(message, fields: [Field.new("lost", lost)])
+  } else if was_away {
     log.info("traces are sent again")
   }
 }
@@ -235,8 +240,8 @@ fn send(collector: Collector, spans: Array[Finished]) -> Outcome does Http {
   match Client.new(url, headers:, within: patience).post("", spans_json(service, spans)) {
     Ok(_) => Taken
     Err(error) => match error.status() {
-      Some(status) if ![429, 502, 503, 504].contains(status) => Refused("${error}")
-      _ => Away("${error}")
+      Some(status) if ![429, 502, 503, 504].contains(status) => Refused(text_of(error))
+      _ => Away(text_of(error))
     }
   }
 }

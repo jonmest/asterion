@@ -1,7 +1,7 @@
 /// The requests that a program sends, in numbers and traces.
 
 import std/net/http with Http, HttpCall, HttpError, HttpOpen, Request
-import std/net/http/observed/names with ends
+import std/net/http/observed/names with address_of, ends, text_of
 import std/net/http/sending with request_of, with_call_header
 import std/net/urls with Url
 import std/observe/log with Field
@@ -24,9 +24,9 @@ let durations: Histogram = Histogram.new(
 
 /// Runs `body`, and makes a span of each request that it sends with `Http`, up to the head of the
 /// answer. The request gets the header `traceparent`, so that the spans of the service that is asked
-/// are parts of that span. It has failed without an answer, and with a status from 400 on. The query
-/// of the address is left out, because it often has a secret. A request whose body is written in parts gets
-/// the header, but no span of its own.
+/// are parts of that span. It has failed without an answer, and with a status from 400 on. Its address
+/// has no query, because that often has a secret. A request whose body is written in parts gets the
+/// header, but no span of its own.
 ///
 /// The spans are parts of the one around this function, and not of one inside of `body`. So in a service
 /// it stands after `observed.traced(request)`: in `main`, each call would begin a trace of its own.
@@ -62,7 +62,7 @@ fn ask_traced(call: HttpCall) -> Result[HttpOpen, HttpError] does Http, Trace {
 
   let fields = [
     Field.new("http.request.method", "${request.method}"),
-    Field.new("url.full", address_of(request)),
+    Field.new("url.full", address_of(request.url)),
   ].concat(server)
 
   with trace.span_of("${request.method}", Client, fields, Trace.current())
@@ -79,7 +79,7 @@ fn ask_traced(call: HttpCall) -> Result[HttpOpen, HttpError] does Http, Trace {
   }
 
   if let Err(error) = answer {
-    fields = fields.push(Field.new("error.message", "${error}"))
+    fields = fields.push(Field.new("error.message", text_of(error)))
   }
 
   (answer, Ended { fields, has_failed: !problem.is_empty() })
@@ -188,18 +188,9 @@ fn uploads[T, E](body: fn() -> T does (Uploads, E)) -> T does E {
   }
 }
 
-/// The address of a request without its query and its fragment, and without a name and a password.
-fn address_of(request: Request) -> String {
-  let address = urls.without_password(request.url).replace("://***@", "://")
-  let address = address.split("?")[0].split("#")[0]
-  let Some((scheme, rest)) = address.split_once("://") else { return address }
-  let (server, path) = rest.split_once("/").unwrap_or((rest, ""))
-  "${scheme}://${server}/${path}"
-}
-
 /// The name and the port of the server that a request goes to, if its address can be read.
 fn server_of(request: Request) -> Option[(String, u16)] {
-  match Url.parse(address_of(request)) {
+  match Url.parse(address_of(request.url)) {
     Ok(url) => Some((
       url.host(),
       url.port().unwrap_or(if url.scheme() == "https" { 443 } else { 80 }),

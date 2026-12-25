@@ -303,6 +303,17 @@ test "a call without a good answer has failed, and so has an answer from status 
   }
 }
 
+test "a secret in an address is not in the failure of a call either" {
+  let lost = fn(request: Request) {
+    Err(HttpError { url: request.url, problem: NotConnected("no"), repeatable: true })
+  }
+  let ((_, spans), _) = log.collected {
+    trace.collected { against(lost) { service(Request.new(Get, "/")) } }
+  }
+  let text = "`http://stock.test:81/left` cannot be reached: no"
+  assert(spans[0].fields.last() == Some(Field.new("error.message", text)))
+}
+
 test "a header that has another form starts a new trace" {
   let ((_, spans), _) = log.collected {
     trace.collected {

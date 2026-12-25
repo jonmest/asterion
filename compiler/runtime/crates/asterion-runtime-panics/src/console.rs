@@ -6,6 +6,7 @@ use std::os::fd::AsFd;
 use std::os::unix::fs::FileTypeExt;
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::time::{Duration, Instant};
 
 /// Why text for the standard output was lost (PRG-11).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -81,32 +82,48 @@ pub fn print_error(text: &[u8]) {
         errors.write_all(text).ok();
         return;
     }
-    let lost = LOST.load(Ordering::Relaxed);
+    let patience = Instant::now() + PATIENCE;
+    let mut is_begun = false;
     // More than this can wait for the reader also if there is room.
     for part in text.chunks(libc::PIPE_BUF) {
-        if !has_room(if lost == 0 { PATIENCE } else { 0 }) {
+        let lost = LOST.load(Ordering::Relaxed);
+        if !has_room((lost == 0).then_some(patience)) {
             LOST.fetch_add(1, Ordering::Relaxed);
+            IS_CUT.fetch_or(is_begun, Ordering::Relaxed);
             return;
         }
-        if LOST.swap(0, Ordering::Relaxed) > 0 {
-            let note =
-                format!("nobody read the standard error for a while: {lost} texts are lost\n");
+        if lost > 0 {
+            LOST.store(0, Ordering::Relaxed);
+            let start = if IS_CUT.swap(false, Ordering::Relaxed) {
+                "\n"
+            } else {
+                ""
+            };
+            let count = match lost {
+                1 => "1 text is".to_owned(),
+                _ => format!("{lost} texts are"),
+            };
+            let note = format!("{start}nobody read the standard error for a while: {count} lost\n");
             errors.write_all(note.as_bytes()).ok();
         }
         errors.write_all(part).ok();
+        is_begun = true;
     }
 }
 
 /// How many texts were lost since the reader of the standard error stopped reading.
 static LOST: AtomicU64 = AtomicU64::new(0);
 
+/// Whether the first lost text has its start there, so that a new line has to begin after it.
+static IS_CUT: AtomicBool = AtomicBool::new(false);
+
 /// Whether the standard error is a pipe or a connection, whose reader can stop. Files always take
 /// more, and a terminal that a person stopped with Ctrl-S holds a program on purpose.
 static CAN_WAIT: OnceLock<bool> = OnceLock::new();
 
-/// How long a reader of the standard error may stop, in milliseconds. After that, texts are lost at
-/// once until it reads again: a program must not hang because nobody reads its log.
-const PATIENCE: i32 = 1000;
+/// How long one text waits for a reader of the standard error. After that, texts are lost at once
+/// until it reads again: a program must not hang because nobody reads its log.
+const PATIENCE: Duration = Duration::from_secs(1);
 
 fn can_wait() -> bool {
     let kind = || {
@@ -116,17 +133,26 @@ fn can_wait() -> bool {
     kind().is_some_and(|kind| kind.is_fifo() || kind.is_socket())
 }
 
-/// Whether the standard error takes at least `PIPE_BUF` bytes, now or within this time.
-fn has_room(millis: i32) -> bool {
-    let mut asked = libc::pollfd {
-        fd: libc::STDERR_FILENO,
-        events: libc::POLLOUT,
-        revents: 0,
-    };
-    // SAFETY: `asked` is one entry, and lives until the call is over.
-    let count = unsafe { libc::poll(&raw mut asked, 1, millis) };
-    // After a mistake, writing says what is wrong.
-    count != 0
+/// Whether the standard error takes at least `PIPE_BUF` bytes, now or until this time.
+fn has_room(until: Option<Instant>) -> bool {
+    loop {
+        let left = until.map_or(Duration::ZERO, |until| {
+            until.saturating_duration_since(Instant::now())
+        });
+        let mut asked = libc::pollfd {
+            fd: libc::STDERR_FILENO,
+            events: libc::POLLOUT,
+            revents: 0,
+        };
+        let millis = i32::try_from(left.as_millis()).unwrap_or(i32::MAX);
+        // SAFETY: `asked` is one entry, and lives until the call is over.
+        let count = unsafe { libc::poll(&raw mut asked, 1, millis) };
+        // A profile of the processor interrupts the program with signals, and has to ask again. After any
+        // other mistake, writing says what is wrong.
+        if count >= 0 || io::Error::last_os_error().kind() != ErrorKind::Interrupted {
+            return count != 0;
+        }
+    }
 }
 
 #[cfg(test)]

@@ -106,6 +106,10 @@ test "names and numbers that Prometheus would not take are mistakes in the code"
       assert_panics { Gauge.new("size", "", labels: ["__name__"]) },
       "the label `__name__`",
     ),
+    (
+      assert_panics { Gauge.new("size", "", labels: ["shop", "item", "shop"]) },
+      "the label `shop` twice",
+    ),
   ]
 
   for (message, words) in rows { assert(message.contains(words)) }

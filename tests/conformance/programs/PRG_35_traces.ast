@@ -114,6 +114,16 @@ test "a place is read and written as W3C Trace Context has it" {
   assert(SpanContext.parse(" ${text} ")?.is_kept)
 }
 
+test "what no header can pass on is left out, so that a stranger does not stop our own requests" {
+  let state = fn(state: String) {
+    SpanContext.parse("00-${trace_id}-${span_id}-01", state:)?.state
+  }
+  for text in ["a=1\r\nx-user: ada", "a=\u{7f}", "a=é", "a=\u{fffd}", "\u{0}"] {
+    assert(state(text)? == "")
+  }
+  assert(state("a=1,\tb=~ !")? == "a=1,\tb=~ !")
+}
+
 test "another form is no place" {
   for text in [
     "",

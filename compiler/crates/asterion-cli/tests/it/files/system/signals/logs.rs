@@ -49,6 +49,21 @@ fn main() {
 }
 "#;
 
+/// Writes an entry that is much longer than a pipe, and prints whether that held it for longer than the
+/// second that it may wait. Then it waits until its standard input ends, and writes once more.
+const LONG: &str = r#"import std/observe/log with Field
+import std/time with Clock, duration
+
+fn main() {
+  with log.to_standard_error
+  let start = Clock.elapsed()
+  log.info("much", fields: [Field.new("text", "x".repeat(400000))])
+  print_line("${Clock.elapsed() - start < duration"4s"}")
+  let _ = Console.read_all()
+  log.info("again")
+}
+"#;
+
 fn started(name: &str, source: &str, errors: Stdio) -> Child {
     let folder = folder::empty(name);
     folder::write(&folder.join("src/main.ast"), source);
@@ -113,6 +128,47 @@ fn a_program_goes_on_while_nobody_reads_its_log() {
         5000,
         "{note}"
     );
+}
+
+// [PRG-172]
+#[test]
+fn a_slow_reader_holds_a_long_entry_for_a_second_and_not_for_each_part_of_it() {
+    let (mut reader, writer) = io::pipe().unwrap();
+    let mut program = started("logs_slow", LONG, writer.into());
+    let mut output = program.stdout.take().unwrap();
+    let said = thread::spawn(move || {
+        let mut first = [0; 5];
+        output.read_exact(&mut first).unwrap();
+        first
+    });
+    // There is room for one more part before each second is over.
+    let mut text = Vec::new();
+    let mut part = [0; 4096];
+    while !said.is_finished() {
+        let count = reader.read(&mut part).unwrap();
+        text.extend_from_slice(&part[..count]);
+        thread::sleep(Duration::from_millis(400));
+    }
+    assert_eq!(&said.join().unwrap(), b"true\n");
+    let read = thread::spawn(move || {
+        reader.read_to_end(&mut text).unwrap();
+        String::from_utf8(text).unwrap()
+    });
+    // The pipe is empty again after this.
+    thread::sleep(Duration::from_millis(500));
+    drop(program.stdin.take());
+    assert!(program.wait().unwrap().success());
+    let text = read.join().unwrap();
+    let lines: Vec<&str> = text.lines().collect();
+    let [cut, note, last] = lines[..] else {
+        panic!("{} lines", lines.len())
+    };
+    assert!(cut.ends_with('x'), "{} bytes", cut.len());
+    assert_eq!(
+        note,
+        "nobody read the standard error for a while: 1 text is lost"
+    );
+    assert!(last.contains("\"message\":\"again\""), "{last}");
 }
 
 // [PRG-172], [EFF-33]

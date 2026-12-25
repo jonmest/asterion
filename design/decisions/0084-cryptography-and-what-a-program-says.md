@@ -25,7 +25,7 @@
 
 ## Logs
 - **`std/observe/log` needs no HTTP.** What goes around a request is in `std/net/http/observed`. The compiler reads 49 files with 10,190 lines for a program with one line of log, and read 71 with 16,290 before; the prelude alone is 16 with 4,916. Of JSON, it takes only the part that writes.
-- **What comes too often is left out, but never what a service says of its requests.** Others take a sample of everything (zap: the first hundred, then every hundredth). Then a request that somebody looks for is not there. So only warnings and errors are counted by their message, and anything else only if it is the same to the last field. The levels say which one is a mistake that repeats and which one is a record.
+- **What comes too often is left out, but not what a service says of the requests that it answers.** Others take a sample of everything (zap: the first hundred, then every hundredth). Then a request that somebody looks for is not there. So only warnings and errors are counted by their message, and anything else only if it is the same to the last field. The levels say which one is a mistake that repeats and which one is a record. An entry about a request with status 500 is an error like others: when everything fails, a hundred of them a second and their number say as much as all of them, and the numbers of `measured` have every one.
 - **A reader that stops does not stop the program.** A pipe that is full blocks the write, and one thread after the other, until a service that is fine hangs because of its log. After a second, text is lost and counted. Go, Rust, and Java hang here. A queue with a thread of its own would not lose anything in a short pause, but it loses the last lines of a program that crashes, which are the ones that matter.
 - **One operation, as before.** A second one that asks for the level first would save 50 ns of the 200 to 400 that an entry takes which nobody writes, and each handler of a test would have a clause more.
 
@@ -36,7 +36,8 @@
 - **The name of a span is the method and not the path**, because tools count by name. The path is a field. The route would be better, and needs that the request knows it.
 - **What a service cannot know is not written.** The conventions ask for `url.scheme` of a request that came, but TLS mostly ends in front of a service, so it would say `http` for a page that everybody sees with `https`. The histogram of a service has no `error_type`, because that would be the status once more. For the requests that a program sends, it tells a server that does not answer from one that refuses.
 - **A trace that is not kept says so to the next service.** Before, it said nothing, and the next one began a trace of its own without a start. Whether a new trace is kept follows from its ID, as OpenTelemetry has it, and not from another random number.
-- **What a stranger writes is bounded:** 512 bytes of `tracestate`, which is the least that the standard asks to pass on, and 1000 characters of the path, because 10000 spans can wait with it.
+- **What a stranger writes is bounded:** 512 bytes of `tracestate`, which is the least that the standard asks to pass on, and 1000 characters of the path, because 10000 spans can wait with it. A `tracestate` with characters that a header cannot have is dropped: it made every request fail that the service itself sent.
+- **An address has no query and no password**, also in the text of a failure and in the log of `traces_sent`, because collectors take their key there.
 - **Spans wait for a collector that is away**, 10000 of them, and the pause doubles up to 30 seconds. A collector that starts again takes seconds, and until now everything in these seconds was gone.
 
 ## What is not there

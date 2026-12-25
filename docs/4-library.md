@@ -3934,7 +3934,7 @@ pub type KeyError =
 /// The digest of `bytes`: a few bytes that are others as soon as one bit is another. It is fast, so
 /// it is not for passwords, which `std/crypto/passwords` is for.
 ///
-/// Also known as `sha256`, `sha512`, `sha1`, `checksum`.
+/// Also known as `hash`, `sha256`, `sha512`, `sha1`, `checksum`.
 fn digest(hash: Hash, bytes: local Array[u8]) -> Array[u8]
 
 /// The digest of bytes that come in parts, such as those of a large file, of which only one part is
@@ -4023,9 +4023,8 @@ fn checking(
 /// The keys that an issuer publishes to check its tokens with (JSON Web Key Set, RFC 7517).
 ///
 /// What is no such key is left out: keys that are not for signatures or not for the algorithm that
-/// they name, those of a kind that this module does not know, and all after the first hundred. So the
-/// result can be empty. A key that says itself which issuer it is for, as those of Microsoft do, checks
-/// only the tokens of that one.
+/// they name, those that name another issuer, as some of Microsoft do, those of a kind that this module
+/// does not know, and all after the first hundred. So the result can be empty.
 ///
 /// Also known as `jwks`, `key_set`.
 fn from_json(set: Value, issuer: String) -> Array[TokenKey]
@@ -4063,9 +4062,8 @@ pub type Claims = {
   /// Its own name (`jti`).
   id: Option[String],
 
-  /// Everything else, in its order. A number is an `f64`, so a token with one from 2^53 on, which
-  /// could stand for another one, is `Unreadable`: long numbers are text. `sign` leaves out what has
-  /// a field of its own above, and a name that was there before.
+  /// Everything else, in its order, and a number with all of its digits. `sign` leaves out what has a
+  /// field of its own above, and a name that was there before.
   more: Array[(String, Value)],
 } deriving (Eq, Debug)
 // Traits: Eq, Debug
@@ -9146,9 +9144,9 @@ fn calls_measured[T, E](body: fn() -> T does (Http, E)) -> T does Http, Metrics,
 
 /// Runs `body`, and makes a span of each request that it sends with `Http`, up to the head of the
 /// answer. The request gets the header `traceparent`, so that the spans of the service that is asked
-/// are parts of that span. It has failed without an answer, and with a status from 400 on. The query
-/// of the address is left out, because it often has a secret. A request whose body is written in parts gets
-/// the header, but no span of its own.
+/// are parts of that span. It has failed without an answer, and with a status from 400 on. Its address
+/// has no query, because that often has a secret. A request whose body is written in parts gets the
+/// header, but no span of its own.
 ///
 /// The spans are parts of the one around this function, and not of one inside of `body`. So in a service
 /// it stands after `observed.traced(request)`: in `main`, each call would begin a trace of its own.
@@ -10911,12 +10909,14 @@ and the text in which it reads them.
 ```ml
 import std/observe/metrics with Counter, Metrics
 
-let orders = Counter.new("orders_total", "Orders placed.", labels: ["item"])
+let orders: Counter = Counter.new("orders_total", "Orders placed.", labels: ["item"])
 
-with metrics.in_memory
-orders.count(labels: ["tea"])
-orders.count(labels: ["bread"], by: 2.0)
-assert(Metrics.text().contains("orders_total{item=\"bread\"} 2.0"))
+fn main() {
+  with metrics.in_memory
+  orders.count(labels: ["tea"])
+  orders.count(labels: ["bread"], by: 2.0)
+  assert(Metrics.text().contains("orders_total{item=\"bread\"} 2.0"))
+}
 ```
 
 A metric stands at the top level of a module, so that all of it can count. A service answers
@@ -11147,8 +11147,8 @@ fn collected[T, E](body: fn() -> T does (Trace, E)) -> (T, Array[Span]) does E
 fn to_text(context: SpanContext) -> String
 
 /// The place in the text of the header `traceparent`, with that of `tracestate`, of which the first
-/// entries count that have 512 bytes together. It has the form of W3C Trace Context, whose later
-/// versions may have more parts.
+/// entries count that have 512 bytes together, and none if it is not plain text. It has the form of W3C
+/// Trace Context, whose later versions may have more parts.
 ///
 /// Also known as `extract`, `from_text`.
 fn parse(text: String, state: String = "") -> SpanContext does Fail[String]

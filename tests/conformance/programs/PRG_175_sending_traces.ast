@@ -3,7 +3,7 @@
 import std/async with Async
 import std/encoding with Value
 import std/encoding/json
-import std/net/http with Header, Http, HttpError, Request
+import std/net/http with Header, Http, HttpError, Request, Response
 import std/net/http/observed
 import std/observe/log with Field, Log, LogEntry
 import std/observe/trace with Trace
@@ -201,6 +201,22 @@ test "spans wait for a collector that is away, and the log says it once" {
   ])
 }
 
+fn silent(request: Request) -> Response does Fail[HttpError] {
+  Fail.raise(HttpError { url: request.url, problem: TimedOut, repeatable: false })
+}
+
+test "a key in the address of the collector is not in the log" {
+  let ((), entries) = simulated {
+    log.collected {
+      http.answered(silent) {
+        observed.traces_sent("${url}?key=abc", "orders") { trace.span("one") { () } }
+      }
+    }
+  }
+  let problem = "`${url}` did not answer in time"
+  assert(entries.map(fn(entry) entry.fields) == [[Field.new("problem", problem)]])
+}
+
 test "a collector that is away is asked less and less often" {
   let (bodies, _) = sent(fn(_) away()) {
     for _ in 0..120 {
@@ -230,6 +246,17 @@ test "spans that have no room or are refused are lost, and the log says how many
     message: "traces are sent again, and some are lost",
     fields: [Field.new("lost", 3)],
   }))
+
+  let (_, entries) = sent(fn(_) Ok(200)) {
+    for _ in 0..10003 { trace.span("one") { () } }
+    Async.sleep(Duration.seconds(5))
+  }
+
+  assert(entries == [LogEntry {
+    level: Warning,
+    message: "too many traces came at once, and some are lost",
+    fields: [Field.new("lost", 3)],
+  }])
 
   let mut count = 0
   let (bodies, entries) = sent(

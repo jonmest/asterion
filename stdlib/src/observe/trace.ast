@@ -193,8 +193,8 @@ pub fn to_text(context: SpanContext) -> String {
 }
 
 /// The place in the text of the header `traceparent`, with that of `tracestate`, of which the first
-/// entries count that have 512 bytes together. It has the form of W3C Trace Context, whose later
-/// versions may have more parts.
+/// entries count that have 512 bytes together, and none if it is not plain text. It has the form of W3C
+/// Trace Context, whose later versions may have more parts.
 /// also: extract, from_text
 pub fn parse(text: String, state: String = "") -> SpanContext does Fail[String] {
   let (version, trace, span, flags) = match text.trim().split("-") {
@@ -216,15 +216,22 @@ pub fn parse(text: String, state: String = "") -> SpanContext does Fail[String] 
 /// span, so a stranger must not fill the memory with it. The standard asks for at least this much.
 let most_state: usize = 512
 
-/// As many whole entries of a `tracestate` as there is room for.
+/// As many whole entries of a `tracestate` as there is room for. With a character that the standard does
+/// not have there it is empty, because no header can pass it on.
 fn first_entries(state: String) -> String {
+  if !state.chars().all(fn(one) one >= ' ' && one <= '~' || one == '\t') {
+    return ""
+  }
+
   if state.byte_len() <= most_state { return state }
+
   let mut kept = ""
   for entry in state.split(",") {
     let next = if kept.is_empty() { entry } else { "${kept},${entry}" }
     if next.byte_len() > most_state { break }
     kept = next
   }
+
   kept
 }
 
