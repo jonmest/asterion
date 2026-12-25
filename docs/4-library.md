@@ -8009,7 +8009,8 @@ fn main() {
 
 `traced` stands first, so that the entries of the others have the trace, and `calls_traced` after it and not
 in `main`, where nothing says which call another one belongs to. `calls_logged` and `calls_measured` can stand
-in `main`. The names of numbers and spans are those of OpenTelemetry, so tools know them.
+in `main`, and so can
+`servers_logged`, which says that a server listens. The names of numbers and spans are those of OpenTelemetry, so tools know them.
 
 Works only in native programs.
 
@@ -8039,6 +8040,12 @@ fn logged[E](
 fn measured[E](
   body: fn() -> Answered does (GrpcCaller, Metrics, E),
 ) -> Answered does GrpcCaller, Metrics, Clock, E
+
+/// Runs `body`, and writes an entry `listens` with the address when a server of `grpc.serve` in it takes calls, and
+/// `listens no more` when it stops to: `with observed.servers_logged` in `main`, after the line of the log.
+///
+/// Also known as `listening`, `ready`, `started`.
+fn servers_logged[T, E](body: fn() -> T does (Grpc, E)) -> T does Grpc, Log, E
 
 /// Answers a call with `body` as a span with the name of the method. If the call has the header `traceparent`, the
 /// span is a part of the caller's. All entries of `body` have the field `trace_id`, so that a person finds what
@@ -9352,6 +9359,27 @@ fn measured[X, E](
   request: Request,
   body: fn() -> Response does (Fail[Refusal], Fail[X], Metrics, E),
 ) -> Response does Metrics, Clock, Fail[X], E
+
+/// Runs `body`, and writes an entry `listens` with the address when a server of `HttpServer.serve` in it takes
+/// connections, and `listens no more` when it stops to. An entry before `serve` would come too early, and one after it
+/// never.
+///
+/// ```ml
+/// import std/net/http with HttpServer, Route
+/// import std/net/http/observed
+/// import std/observe/log
+///
+/// fn main() {
+///   with log.to_standard_error
+///   with observed.servers_logged
+///   HttpServer.serve("127.0.0.1:8080", [Route.get("/", fn(_) http.text("hello"))])?
+/// }
+/// ```
+///
+/// Also known as `listening`, `ready`, `started`.
+fn servers_logged[T, E](
+  body: fn() -> T does (HttpServer, E),
+) -> T does HttpServer, Log, E
 
 /// Answers a request with `body` as a span. If the request has the header `traceparent`, the span is a
 /// part of the caller's. All entries of `body` have the field `trace_id`, so that a person finds what

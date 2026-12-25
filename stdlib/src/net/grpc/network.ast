@@ -39,6 +39,9 @@ type Held = { number: i32 }
 /// A server that listens.
 pub(pkg) opaque type Server = { number: i32, address: String, held: Held }
 
+/// The address where it listens, such as `127.0.0.1:50051`.
+pub(pkg) fn address(server: local Server) -> String { server.address }
+
 /// How a call begins.
 pub(pkg) type Outgoing = {
   url: String,

@@ -2,8 +2,10 @@
 
 import std/encoding/hex
 import std/net/grpc/caller with GrpcCaller
+import std/net/grpc/network with Grpc, Server
 import std/net/grpc/observed/names with code_of, ending, ends, is_fault, method_of, other
 import std/net/grpc/service with Answered
+import std/net/grpc/status with Status
 import std/net/http/headers with request_id
 import std/observe/log with Field, Log
 import std/observe/metrics with Histogram, Metrics
@@ -132,4 +134,30 @@ pub(pkg) fn traced[E](
     answered,
     Ended { name, fields: ending(status, has_failed), has_failed },
   )
+}
+
+/// Runs `body`, and writes an entry `listens` with the address when a server of `grpc.serve` in it takes calls, and
+/// `listens no more` when it stops to: `with observed.servers_logged` in `main`, after the line of the log.
+/// also: listening, ready, started
+pub(pkg) fn servers_logged[T, E](body: fn() -> T does (Grpc, E)) -> T does Grpc, Log, E {
+  handle body() {
+    Grpc.listen(address, settings) => {
+      let server: Result[Server, Status] = Grpc.listen(address, settings)
+      if let Ok(server) = server {
+        log.info("listens", fields: [Field.new("address", server.address())])
+      }
+      resume(server)
+    }
+
+    Grpc.stop(server) => {
+      let address = server.address()
+      Grpc.stop(server)
+      log.info("listens no more", fields: [Field.new("address", address)])
+      resume(())
+    }
+
+    Grpc.next(server) => resume(Grpc.next(server))
+    Grpc.open(call) => resume(Grpc.open(call))
+    Grpc.ended(link, status) => resume(Grpc.ended(link, status))
+  }
 }

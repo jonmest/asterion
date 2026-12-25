@@ -176,3 +176,45 @@ fn what_the_library_says_is_json_in_a_log_that_is_json() {
         assert!(message.starts_with(start), "{message}\n{start}");
     }
 }
+
+/// A server of HTTP and one of gRPC, whose log says when they listen and with which address.
+const LISTENS: &str = r#"import std/net/grpc
+import std/net/grpc/health
+import std/net/grpc/observed as calls
+import std/net/http with Http, HttpServer, Route
+import std/net/http/observed
+import std/observe/log
+import std/async
+import std/time with Duration
+
+fn main() {
+  let (_, entries) = log.collected {
+    with observed.servers_logged
+    with url = http.served(fn() HttpServer.serve("0.0.0.0:1", [Route.get("/", fn(_) http.empty())])?)?
+    let _ = Http.get(url)
+    let _ = async.timeout(Duration.millis(100)) {
+      with calls.servers_logged
+      grpc.serve("127.0.0.1:0", health.with_health([]))?
+    }?
+  }?
+  for entry in entries { print_line("${entry.message} ${entry.fields[0].debug().contains("127.0.0.1:")}") }
+}
+"#;
+
+// [PRG-174]
+#[test]
+fn the_log_says_when_a_server_listens_and_when_it_stops() {
+    let folder = folder::empty("http_listens");
+    folder::write(&folder.join("src/main.ast"), LISTENS);
+    let output = Command::new(env!("CARGO_BIN_EXE_asterion"))
+        .args(["run", "--target", "native", folder.to_str().unwrap()])
+        .env_remove("ASTERION_RUNTIME")
+        .output()
+        .unwrap();
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        "listens true\nlistens true\nlistens no more true\nlistens no more true\n",
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
