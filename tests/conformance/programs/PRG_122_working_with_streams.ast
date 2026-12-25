@@ -122,3 +122,27 @@ test "bytes that are no UTF-8" {
   assert(lines_of([[195, 169, 192, 175, 195, 169]], 100) == ["\u{e9}\u{fffd}\u{fffd}\u{e9}"])
   assert(lines_of([[128, 128, 10, 97]], 1) == ["\u{fffd}", "\u{fffd}", "a"])
 }
+
+/// A stream of `items` that notes when it is opened and closed.
+fn noted(name: String, items: Array[i32]) -> Stream[i32, Log] {
+  let first: usize = 0
+  let next = fn(at: usize) items.get(at).map(fn(item) (item, at + 1))
+  Stream.new(
+    fn() {
+      Log.note("open ${name}")
+      Stream.unfold(first, next, fn(_) ())
+    },
+    fn(stream) stream.next(),
+    fn(_) Log.note("close ${name}"),
+  )
+}
+
+test "`concat` opens the second stream when the first one has ended, and closes both" {
+  let whole = logged {
+    assert(noted("a", [1, 2]).concat(noted("b", [3])).to_array() == Some([1, 2, 3]))
+  }
+  assert(whole == ["open a", "close a", "open b", "close b"])
+
+  let part = logged { assert(noted("a", [1, 2]).concat(noted("b", [3])).take(1).to_array() == Some([1])) }
+  assert(part == ["open a", "close a"])
+}

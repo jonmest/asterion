@@ -19,8 +19,8 @@ pub(pkg) fn fail(at: usize, problem: String) -> Never does Fail[Wrong] {
 /// outside cannot use up the stack.
 pub(pkg) let deepest: usize = 128
 
-/// A text, or a part of one whose first character is at `base`.
-pub(pkg) type Window = { text: Source, base: Position }
+/// A text, or a part of one, in which the character at `from` is at `base`.
+pub(pkg) type Window = { text: Source, base: Position, from: usize }
 
 /// A whole text, without the mark of the byte order, which files from Windows begin with.
 pub(pkg) fn all_of(text: local String) -> Window {
@@ -29,12 +29,23 @@ pub(pkg) fn all_of(text: local String) -> Window {
   Window {
     text: Source.new(without_mark(text)),
     base: Position { line: 1, column: 1 },
+    from: 0,
   }
 }
 
-/// The line and the column of a position in the window.
+/// How far a position is counted at most, before `moved_to` counts it once for all that come after.
+let far: usize = 4096
+
+/// The same window for what comes from `at` on. So a text with many mistakes is not counted from its start for
+/// each of them.
+pub(pkg) fn moved_to(window: Window, at: usize) -> Window {
+  if at < window.from + far { return window }
+  { window with base: window.position(at), from: at }
+}
+
+/// The line and the column of a position in the window, which is not before `from`.
 pub(pkg) fn position(window: local Window, at: usize) -> Position {
-  let { line, column } = window.text.position(at)
+  let { line, column } = window.text.position(window.from, at)
   let { base, .. } = window
   Position {
     line: base.line + line - 1,

@@ -39,6 +39,9 @@ pub(pkg) type Open =
   /// After a quote in such a field, which ends it unless another quote follows.
   | Closing
 
+  /// In a row that is wrong, whose line has not ended.
+  | Broken
+
 /// Where a row is open after the text from `at` on, or `None` if it ends in there, or cannot be read.
 pub(pkg) fn goes_on(text: local Source, at: usize, open: Open, marks: Marks) -> Option[Open] {
   let mut open = open
@@ -49,6 +52,8 @@ pub(pkg) fn goes_on(text: local Source, at: usize, open: Open, marks: Marks) -> 
     match open {
       Start if code == 34 => open = Quoted
       Closing if code == 34 => open = Quoted
+
+      Broken => return if line_end(text, at) == text.units() { Some(Broken) } else { None }
 
       Quoted => {
         at = text.until(at, "\"")
@@ -67,6 +72,15 @@ pub(pkg) fn goes_on(text: local Source, at: usize, open: Open, marks: Marks) -> 
   }
 
   Some(open)
+}
+
+/// Where the line of `at` ends, or the end of the text.
+pub(pkg) fn line_end(text: local Source, at: usize) -> usize {
+  let mut at = text.until(at, "")
+  while text.unit(at) != end && text.unit(at) != 10 && text.unit(at) != 13 {
+    at = text.until(at + 1, "")
+  }
+  at
 }
 
 /// Reads the row that begins at `from`.

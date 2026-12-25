@@ -84,12 +84,12 @@ pub(pkg) fn breaks(text: local Source, from: usize, to: usize) -> usize {
 /// A position for people: both numbers begin with 1, and a column counts characters.
 pub(pkg) type Position = { line: usize, column: usize }
 
-/// The line and the column of a position.
-pub(pkg) fn position(text: local Source, at: usize) -> Position {
+/// The line and the column of `at` in the text from `from` on.
+pub(pkg) fn position(text: local Source, from: usize, at: usize) -> Position {
   let at = at.min(text.units())
   let mut line: usize = 1
-  let mut start: usize = 0
-  let mut next = text.until(0, "")
+  let mut start = from
+  let mut next = text.until(from, "")
 
   while next < at {
     if text.unit(next) == 10 {

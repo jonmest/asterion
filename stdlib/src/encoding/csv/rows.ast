@@ -1,7 +1,8 @@
 /// Rows of CSV with their texts, and `CsvRow`, for columns that are known only while the program runs.
 
 import std/core/stream with Stream
-import std/encoding/csv/scan with Marks, Open, field_start, goes_on, marks, row, row_start
+import std/encoding/csv/scan with
+  Marks, Open, field_start, goes_on, line_end, marks, row, row_start
 import std/encoding/error with DecodeError, at_position
 import std/encoding/inner/document with Window, all_of, reading
 import std/encoding/inner/parts with Step, pieces
@@ -47,17 +48,41 @@ pub(pkg) type Header =
   /// The names of the columns, and where the header is. There are none in a text without one.
   | Known(Names, Position)
 
+fn is_awaited(header: Header) -> Bool {
+  match header {
+    Awaited => true
+    Known(_, _) => false
+  }
+}
+
 /// A row with its place in the window.
 pub(pkg) type Placed = { names: Names, texts: Array[String], at: usize }
 
-/// Finds the next row after `at`, and reads the header before the first one.
-pub(pkg) fn next_row(
+/// The next row after `at`, whose mistakes are the end of the reading.
+fn next_right_row(
   window: Window,
   at: usize,
   header: Header,
   is_last: Bool,
   marks: Marks,
 ) -> Step[Header, Open, Placed] does Fail[DecodeError] {
+  match next_row(window, at, header, is_last, marks, false)? {
+    Found { value, end, state } => Found { value: value?, end, state }
+    More { at, state, open } => More { at, state, open }
+    Over => Over
+  }
+}
+
+/// Finds the next row after `at`, and reads the header before the first one. With `skips`, a row that is
+/// wrong is an `Err`, after which the next line comes.
+pub(pkg) fn next_row(
+  window: Window,
+  at: usize,
+  header: Header,
+  is_last: Bool,
+  marks: Marks,
+  skips: Bool,
+) -> Step[Header, Open, Result[Placed, DecodeError]] does Fail[DecodeError] {
   let { text, .. } = window
   let start = row_start(text, at)
 
@@ -72,7 +97,20 @@ pub(pkg) fn next_row(
   let open = if is_last { None } else { goes_on(text, start, Start, marks) }
   if open.is_some() { return More { at: start, state: header, open } }
 
-  let { texts, end } = reading(window, fn(text) row(text, start, marks)?)?
+  let { texts, end } = match reading(window, fn(text) row(text, start, marks)?) {
+    Ok(fields) => fields
+    // Without its header, no row can be read.
+    Err(error) if !skips || is_awaited(header) => Fail.raise(error)
+    Err(error) => {
+      let end = line_end(text, start)
+      return if end == text.units() && !is_last {
+        More { at: start, state: header, open: Some(Broken) }
+      } else {
+        Found { value: Err(error), end, state: header }
+      }
+    }
+  }
+
   match header {
     Awaited => next_row(
       window,
@@ -80,18 +118,18 @@ pub(pkg) fn next_row(
       Known(names_of(texts), window.position(start)),
       is_last,
       marks,
+      skips,
     )?
 
     Known(names, _) => {
       if !names.all.is_empty() && texts.len() != names.all.len() {
         let extra = if texts.len() > names.all.len() { names.all.len() } else { 0 }
         let place = reading(window, fn(text) field_start(text, start, marks, extra)?)?
-        Fail.raise(at_position(
-          window.position(place),
-          "the row has ${fields(texts.len())}, and the header has ${names.all.len()}",
-        ))
+        let problem = "the row has ${fields(texts.len())}, and the header has ${names.all.len()}"
+        let error = at_position(window.position(place), problem)
+        return Found { value: Err(error), end, state: header }
       }
-      Found { value: Placed { names, texts, at: start }, end, state: header }
+      Found { value: Ok(Placed { names, texts, at: start }), end, state: header }
     }
   }
 }
@@ -126,7 +164,7 @@ pub(pkg) fn parse(
   let mut line: usize = 1
   let mut counted: usize = 0
 
-  while let Found { value, end, state } = next_row(window, at, names, true, marks)? {
+  while let Found { value, end, state } = next_right_row(window, at, names, true, marks)? {
     line += window.text.breaks(counted, value.at)
     counted = value.at
     rows = rows.push(CsvRow { line, names: value.names, values: value.texts })
@@ -159,30 +197,17 @@ pub(pkg) fn parse_stream[E](
   pieces(
     bytes,
     most_bytes,
-    Counted { header: before(header), line: 1, counted: 0 },
-    fn(window, at, before, is_last) {
-      // The lines are counted on from row to row. Counting from the start of the window for each one takes
-      // a time that grows with the square of its size.
-      let line = fn(at: usize) before.line + window.text.breaks(before.counted, at)
-      match next_row(window, at, before.header, is_last, marks)? {
-        Found { value, end, state: header } => {
-          let line = line(value.at)
-          Found {
-            value: CsvRow { line, names: value.names, values: value.texts },
-            end,
-            state: Counted { header, line, counted: value.at },
-          }
+    before(header),
+    fn(window, at, header, is_last) {
+      match next_right_row(window, at, header, is_last, marks)? {
+        Found { value, end, state } => {
+          let line = window.base.line + window.text.breaks(window.from, value.at)
+          Found { value: CsvRow { line, names: value.names, values: value.texts }, end, state }
         }
-        // The next window begins at this place.
-        More { at, state: header, open } => {
-          More { at, state: Counted { header, line: line(at), counted: 0 }, open }
-        }
+        More { at, state, open } => More { at, state, open }
         Over => Over
       }
     },
     fn(text, open) goes_on(text, 0, open, marks),
   )
 }
-
-/// What `parse_stream` remembers: the header, and the line of the text at the position `counted` of the window.
-type Counted = { header: Header, line: usize, counted: usize }

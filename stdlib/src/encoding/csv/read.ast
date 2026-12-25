@@ -23,7 +23,7 @@ pub(pkg) fn decode[T: Decode](
   strict: Bool = false,
 ) -> Array[T] does Fail[DecodeError] {
   let window = all_of(text)
-  let how = Reading { shape: T.shape(), marks: marks(separator), is_strict: strict }
+  let how = Reading { shape: T.shape(), marks: marks(separator), is_strict: strict, skips: false }
   let mut found: Array[T] = []
   let mut mistakes: Array[Mistake] = []
   let mut state = start(header)
@@ -73,7 +73,7 @@ pub(pkg) fn decode_stream[T: Decode, E](
   strict: Bool = false,
   most_bytes: usize = 16777216,
 ) -> Stream[T, (Fail[DecodeError], E)] {
-  let how = Reading { shape: T.shape(), marks: marks(separator), is_strict: strict }
+  let how = Reading { shape: T.shape(), marks: marks(separator), is_strict: strict, skips: false }
   pieces(
     bytes,
     most_bytes,
@@ -89,8 +89,50 @@ pub(pkg) fn decode_stream[T: Decode, E](
   )
 }
 
-/// What stays the same for all rows.
-type Reading = { shape: Shape, marks: Marks, is_strict: Bool }
+/// `decode_stream` that does not stop at a row that is wrong: such a row is an `Err` that says where it is and
+/// what is wrong with it, and the next one comes after it. If a quote has no partner, the row ends with its
+/// line. What the header has wrong, a row of more than `most_bytes`, and bytes that are no UTF-8 are still
+/// failures.
+///
+/// ```ml
+/// import std/core/stream with Stream
+/// import std/encoding with DecodeError
+/// import std/encoding/csv
+///
+/// type Visit = { page: String, seconds: i32 } deriving (Codec)
+///
+/// let file = Stream.from_items(["page,seconds\nstart,12\nabout\nprices,soon\nend,3\n".to_bytes()])
+/// let mut seconds = 0
+/// let mut wrong: Array[String] = []
+/// for visit: Result[Visit, DecodeError] in csv.decode_results(file)? {
+///   match visit {
+///     Ok(visit) => seconds += visit.seconds
+///     Err(error) => wrong = wrong.push("${error}")
+///   }
+/// }
+/// assert(seconds == 15 && wrong.len() == 2)
+/// assert(wrong[0] == "line 3, column 1: the row has 1 field, and the header has 2")
+/// ```
+/// also: skip_errors, on_bad_lines, ignore_errors
+pub(pkg) fn decode_results[T: Decode, E](
+  bytes: Stream[Array[u8], E],
+  separator: Char = ',',
+  header: Bool = true,
+  strict: Bool = false,
+  most_bytes: usize = 16777216,
+) -> Stream[Result[T, DecodeError], (Fail[DecodeError], E)] {
+  let how = Reading { shape: T.shape(), marks: marks(separator), is_strict: strict, skips: true }
+  pieces(
+    bytes,
+    most_bytes,
+    start(header),
+    fn(window, at, state, is_last) next_record(window, at, state, is_last, how)?,
+    fn(text, open) goes_on(text, 0, open, how.marks),
+  )
+}
+
+/// What stays the same for all rows. `skips` is whether rows come after one that has no right form.
+type Reading = { shape: Shape, marks: Marks, is_strict: Bool, skips: Bool }
 
 /// What is known before a row. The columns are those of every row that has the names of the header,
 /// but not for a sum type.
@@ -109,15 +151,20 @@ fn next_record[T: Decode](
   is_last: Bool,
   how: Reading,
 ) -> Step[State, Open, Result[T, DecodeError]] does Fail[DecodeError] {
-  let { shape, marks, is_strict } = how
-  match next_row(window, at, state.header, is_last, marks)? {
+  let { shape, marks, is_strict, skips } = how
+  match next_row(window, at, state.header, is_last, marks, skips)? {
     More { at, state: header, open } => {
       More { at, state: { state with header: header }, open }
     }
 
     Over => Over
 
-    Found { value: row, end, state: header } => {
+    Found { value: Err(error), end, state: header } => {
+      if !skips { Fail.raise(error) }
+      Found { value: Err(error), end, state: { state with header: header } }
+    }
+
+    Found { value: Ok(row), end, state: header } => {
       if state.is_first { check_header(shape, header, is_strict)? }
 
       let columns = state.columns.unwrap_or_else(fn() columns_of(shape, row))

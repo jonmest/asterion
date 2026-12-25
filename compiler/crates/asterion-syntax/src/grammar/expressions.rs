@@ -285,7 +285,9 @@ fn unary(p: &mut Parser<'_>) -> Option<Value> {
     } else if p.at_try() {
         SyntaxKind::Error
     } else {
-        return postfix(p);
+        let value = postfix(p);
+        p.skip_cast();
+        return value;
     };
     p.nested(|p| {
         let unary_expr = p.start();

@@ -78,6 +78,7 @@ fn code_of_other_languages_gives_one_error_that_says_how_to_write_it() {
         "if a { b } c d e",
         "match x { 1 => 2 2 => 3 _ => 4 }",
         "let x: int = 1",
+        "let x = [(1, 450 as i64), (2, -5)]",
     ];
     let mut shown = String::new();
     for code in mistakes {

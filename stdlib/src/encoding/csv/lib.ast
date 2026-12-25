@@ -21,7 +21,7 @@
 /// many fields as the header: another number is a mistake, because it moves values to other columns.
 
 /// Rows as types of the program
-pub import std/encoding/csv/read with decode, decode_stream
+pub import std/encoding/csv/read with decode, decode_stream, decode_results
 pub import std/encoding/csv/write with encode, encode_stream
 
 /// Rows whose columns are known only while the program runs

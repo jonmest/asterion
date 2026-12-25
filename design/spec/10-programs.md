@@ -2424,7 +2424,7 @@ Each effect is in the module of the standard library with its name, such as `std
 
   | Function | What it gives |
   |---|---|
-  | `map(change)`, `filter(condition)`, `take(count)`, `chunks(size)` | A stream |
+  | `map(change)`, `filter(condition)`, `take(count)`, `chunks(size)`, and `concat(after)`, which opens `after` when the first stream has ended | A stream |
   | `map_err(change)` | The same values with another error |
   | `lines(most_bytes: 1048576)` | The lines of bytes in parts. What is no UTF-8 becomes `U+FFFD`, and a longer line comes in pieces |
   | `fold(start, add)` | One value of all |
@@ -2446,6 +2446,7 @@ Each effect is in the module of the standard library with its name, such as `std
   | `decode(text, strict: Bool = false)` | Reads a type with `Decode` |
   | `encode(value)` | Writes a type with `Encode`, also a `Value`. That of TOML can fail (`[PRG-145]`) |
   | `decode_stream`, `encode_stream` | The same for values that come one after the other, for JSON and CSV (`[PRG-144]`) |
+  | `decode_results` | Reads rows of CSV one after the other, also after one that is wrong (`[PRG-144]`) |
 
   - **The same on every target:** A text SHALL give the same value, or the same mistakes at the same lines and columns, in a native program and in JavaScript. Both begin with 1, and a column is counted in characters. For this, the readers go through a text by its units, which are bytes in a native program and 16 bits in JavaScript, and cut it only beside characters below 128.
   - **Text from outside is safe to read:** Lists and objects are at most 128 deep (`[TYP-42]`). The time and the memory that reading takes grow in proportion to the text. No text makes a program panic.
@@ -2470,6 +2471,7 @@ Each effect is in the module of the standard library with its name, such as `std
   - `by_check` is `true` if the value has the form of the type, and the function that checks an opaque type refused it (`[MOD-21]`).
 - **[PRG-143]** **Unknown names:** A field that the type does not have is left out without a word, so that a service can add one. With `strict: true` it is a mistake, for files that people write: `line 3, column 1: prot: there is no field with this name. Did you mean `port`?`. A `Map` and a `Value` take every name. For CSV it is a column of the header. Settings are always read so (`[PRG-66]`).
 - **[PRG-144]** **Many values:** `json.decode_stream(bytes)` reads values that stand one after the other, with any space between them, such as a file with a value on each line. With `in_list: true` the text is one list, and its elements come one by one. `csv.decode_stream(bytes)` reads rows. Each has a `Stream` of bytes and gives one of values (`[PRG-120]`), holds only the value that it reads, and ends with the first mistake, whose line is that in the whole text. The parts can end anywhere, also inside of a character. A value comes as soon as its end is there, so a program can answer one before it gets the next; a number at the end of a part waits for what follows it. A value of more than `most_bytes`, 16 MiB if nothing is said, is a mistake. `encode_stream` writes one JSON value on each line, or one row.
+  - `csv.decode_results(bytes)` does not end with a mistake in a row: that row is an `Err`, and the next one comes after it. A row whose quotes are wrong ends with its line. A mistake in the header, a row of more than `most_bytes`, and bytes that are no UTF-8 end the stream. Lines of JSON need no such function: each line is one value, so a program decodes the lines of `Files.lines` or of `bytes.lines()` one by one.
 - **[PRG-145]** **What a format does not have:** JSON and YAML have `null` for a `None`. TOML and CSV have none:
   - **TOML** leaves out a field that is `None`, which reads it back as `None`. `Some(None)` is an empty table. A `None` in a list, and a value at the top that is no object, are an `EncodeError` with the path and the problem. Nothing is a panic.
   - **CSV** has one text for each field, and an empty one is `None` for an `Option`. So an empty `String` in an `Option` is read back as `None`. A list or a record inside of a row is JSON in its field.

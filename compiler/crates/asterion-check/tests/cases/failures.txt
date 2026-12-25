@@ -108,3 +108,7 @@ fn show() -> i32 {
   let number = look(kept)
   number + 1
 }
+----
+fn load() -> i32 does Nope, Fail[String] { 1 }
+fn a() -> String { load().map_err(fn(error) error).unwrap_or(1).debug() }
+fn b() -> i32 { match load() { Ok(count) => count, Err(_) => 0 } }
