@@ -387,6 +387,29 @@ fn the_client_sends_accept_encoding_and_decodes_gzip_and_deflate_as_node_does() 
          bad gzip: Other\n"
     );
 }
+
+/// What the client keeps of the headers about a body.
+const DECODED: &str = r#"import std/net/http with Http
+
+fn main() {
+  for path in ["gzip", "ready"] {
+    let answer = Http.get("http://ADDRESS/${path}")?
+    let names = answer.headers.map(fn(header) header.name).filter(fn(name) name.starts_with("content"))
+    print_line("${path}: ${names.join(" ")}")
+  }
+}
+"#;
+
+// [PRG-16]
+#[test]
+fn the_headers_about_a_body_go_when_it_is_decoded() {
+    let printed = same::same_client("native_decoded", COMPRESSED_SERVER, DECODED);
+    assert_eq!(
+        printed,
+        "gzip: content-type\nready: content-length content-type\n"
+    );
+}
+
 /// A server that answers with the `user-agent` header that it received, in any case of its name.
 const AGENT_SERVER: &str = r#"import std/async
 import std/net/tcp with Connection, Tcp, TcpError

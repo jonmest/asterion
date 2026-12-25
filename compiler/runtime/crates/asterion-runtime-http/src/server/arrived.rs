@@ -14,6 +14,7 @@ use hyper::{Method, Request, Response, StatusCode, Version};
 use tokio::sync::{mpsc, oneshot};
 
 use super::ending::gone::{Gone, Watch};
+use super::lengths;
 use super::servers::MOST_OF_HEAD;
 use crate::io::upgraded::Running;
 use crate::outgoing::{Broken, Outgoing};
@@ -236,7 +237,10 @@ pub(crate) async fn arrived(
     arrival.queue.send(arrived).map_err(|_| Broken)?;
     // Dropped by hyper while it waits when the client goes away.
     let watch = Watch::new(gone);
-    let response = answered.await;
+    let mut response = answered.await;
+    if let Ok(response) = &mut response {
+        lengths::keep_right(response, &asked);
+    }
     // A whole answer is sent now; a body in parts has a watch of its own.
     match &response {
         // hyper drops a body that such an answer cannot have, and the client is still there.

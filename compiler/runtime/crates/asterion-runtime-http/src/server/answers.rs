@@ -123,9 +123,13 @@ fn response(status: u64, headers: &[Header], body: Outgoing) -> Option<Response<
     Some(response)
 }
 
-/// A response of hyper without headers, if its status can be sent.
+/// A response of hyper without headers, if its status can be sent. One below 200 is no answer: the client goes on
+/// waiting. Only [`go_on`] has one, after which the connection is no longer one of HTTP.
 fn with_status(status: u64, body: Outgoing) -> Option<Response<Outgoing>> {
     let status = StatusCode::from_u16(u16::try_from(status).ok()?).ok()?;
+    if status.is_informational() {
+        return None;
+    }
     let mut response = Response::new(body);
     *response.status_mut() = status;
     Some(response)
@@ -209,9 +213,11 @@ pub fn begin(arrival: u64, status: u64, headers: u64) -> Pair {
 fn go_on(number: u64, waiting: Waiting, upgrade: OnUpgrade, headers: u64) -> Pair {
     let from = Arc::clone(&waiting.peer.from);
     let headers = shapes::header_list(headers);
-    let Some(made) = response(GOES_ON, &headers, Outgoing::Whole(None)) else {
+    let mut made = Response::new(Outgoing::Whole(None));
+    *made.status_mut() = StatusCode::SWITCHING_PROTOCOLS;
+    if shapes::into_map(&headers, made.headers_mut()).is_none() {
         return unsendable(&from);
-    };
+    }
     let (parts, writer) = writers::for_connection(&from);
     let (work, came) = upgraded::carry(upgrade, parts);
     streams::keep_connection(number, &from, came);
