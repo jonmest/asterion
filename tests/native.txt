@@ -442,6 +442,7 @@ programs/PRG_140_times_in_every_format.ast
 programs/PRG_141_numbers_keep_their_digits.ast
 programs/PRG_142_mistakes.ast
 programs/PRG_143_unknown_names.ast
+programs/PRG_144_rows_after_a_wrong_one.ast
 programs/PRG_144_streams_of_values.ast
 programs/PRG_145_what_a_format_does_not_have.ast
 programs/PRG_146_bytes_as_text.ast
