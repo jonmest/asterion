@@ -7,7 +7,7 @@ use asterion_span::{ItemId, UnorderedMap, UnorderedSet};
 use asterion_spec::SpecRule;
 
 use crate::files::{File, Origin};
-use crate::project::{LookedAt, Project, Resolved};
+use crate::project::{Project, Resolved};
 
 /// Finds what the checker found out about a declaration.
 type FindChecked<'code> = dyn Fn(ItemId) -> Option<&'code Checked> + 'code;
@@ -58,11 +58,7 @@ pub(crate) fn warnings(
 /// Whether warnings about the declarations of a file are for whoever compiles it. A function in an
 /// example can be there only to be compiled (CMD-05).
 pub(crate) fn is_looked_at(project: &Project<'_>, file: &File) -> bool {
-    let looked_at = match project.looked_at {
-        LookedAt::Program => PackageId::PROGRAM,
-        LookedAt::Library(_) => PackageId::LIBRARY,
-    };
-    file.package == looked_at && file.origin != Origin::Example
+    file.package == project.looked_at.package() && file.origin != Origin::Example
 }
 
 /// Whether a declaration is a function that only code of its module can use, so that a warning

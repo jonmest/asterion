@@ -40,6 +40,8 @@ pub enum Indexed<'wanted> {
     All,
     /// Those with these paths, and those that changed.
     These(&'wanted BTreeSet<String>),
+    /// None. This is for the check of the whole library, which also says what takes the Core of all of it.
+    Nothing,
 }
 
 impl Library {
@@ -77,13 +79,17 @@ impl Library {
             looked_at,
             syntax,
         } = self.changed(sources, indexed, &symbols, &mut compilation)?;
+        let wanted = match indexed {
+            Indexed::All | Indexed::These(_) => Wanted::Index,
+            Indexed::Nothing => Wanted::Problems,
+        };
         let project = Project {
             symbols: &symbols,
             library: &prepared.files,
             others: files,
             packages: Vec::new(),
             packed: &compilation::no_files,
-            wanted: Wanted::Index,
+            wanted,
             left_out: &[],
             looked_at: LookedAt::Library(looked_at),
         };
@@ -122,6 +128,7 @@ impl Library {
             let is_wanted = match indexed {
                 Indexed::All => true,
                 Indexed::These(paths) => paths.contains(&path),
+                Indexed::Nothing => false,
             };
             if is_changed || is_wanted {
                 changed.looked_at.push(id);

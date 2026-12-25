@@ -2,7 +2,6 @@
 
 use asterion_core::{Expr, ExprId, Function, Holds, InPlace, Reason, Refusal, Repeat};
 use asterion_diag::{Diagnostics, Location, Report};
-use asterion_resolve::PackageId;
 use asterion_span::{FileId, ItemId, NodeId, UnorderedMap};
 use asterion_spec::SpecRule;
 
@@ -20,14 +19,14 @@ pub(crate) fn warnings(
     let mut diagnostics = Diagnostics::default();
     for refusal in &changed.refusals {
         let item = refusal.function;
-        let is_program = project.file(item.file).package == PackageId::PROGRAM;
+        let is_looked_at = project.file(item.file).package == project.looked_at.package();
         let functions = &changed.program.functions;
         let function = functions.iter().find(|found| found.id == item);
         if function.is_some_and(|it| is_state(it, refusal)) {
             continue;
         }
         // Without a reason, the warning could not say what to do.
-        if !refusal.is_worth_saying() || !is_program || is_test_file(item.file) {
+        if !refusal.is_worth_saying() || !is_looked_at || is_test_file(item.file) {
             continue;
         }
         if let (Some(function), Some(places)) = (function, places.get(&item))
