@@ -135,6 +135,14 @@ impl Taken {
             .unwrap_or_else(PoisonError::into_inner)
     }
 
+    /// Notes that whoever has it runs statements that can leave something, so that it is cleaned before the next
+    /// one gets it.
+    pub(crate) fn leaves_something(&self) {
+        if let Some(connection) = self.connection().as_mut() {
+            connection.after.used();
+        }
+    }
+
     fn kind(&self) -> Kind {
         *self.kind.lock().unwrap_or_else(PoisonError::into_inner)
     }

@@ -45,6 +45,32 @@ test "files are in the order of their numbers, and what is wrong with a name is 
   assert(problem(wrong, "1-a") == "is not text in UTF-8")
 }
 
+/// Applies a migration that sets much for its connection, and looks whether the program sees any of it.
+fn nothing_stays() -> Unit does Database, Fail[DatabaseError] {
+  let _ = Database.execute(sql"create table notes (text text check (text <> 'bad'))")?
+  let hiding = migration("1-hiding", """
+    create temporary table notes (hidden text);
+    create temporary trigger silent before insert on main.notes begin select raise(ignore); end;
+    pragma ignore_check_constraints = on;
+    """)
+  Database.migrate([hiding])?
+
+  let _ = Database.execute(sql"insert into notes (text) values ('tea')")?
+  assert(Database.query_one(sql"select count(text) from notes") == Ok(1_i64))
+  assert(Database.execute(sql"insert into notes (text) values ('bad')").is_err())
+
+  // One that fails without a transaction leaves nothing on the connection either.
+  let failing = migration("2-failing", "-- no transaction\npragma query_only = on;\ncreate table a (b text);")
+  assert(Database.migrate([hiding, failing]).is_err())
+  let _ = Database.execute(sql"insert into notes (text) values ('milk')")?
+}
+
+test "what a migration sets for its connection is gone after it" {
+  // With a file, `asterion-cli/tests/it/services/sqlite` looks.
+  with sqlite.in_memory
+  nothing_stays()?
+}
+
 test "each migration is applied once, and new ones after it" {
   with sqlite.in_memory
   Database.migrate([shops()])?

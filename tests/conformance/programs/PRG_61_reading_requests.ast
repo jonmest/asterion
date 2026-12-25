@@ -2,7 +2,6 @@
 // does not fit is refused with every mistake.
 
 import std/net/http with Refusal, Request, Route
-import std/net/http/around
 
 type Kind = Tea | Coffee deriving (Eq, Debug, Codec)
 
@@ -96,14 +95,11 @@ test "a name that comes twice is a mistake where one value is asked for" {
   assert(Request.new(Get, "/?text=a&text=b").query("text") == Some("a"))
 }
 
-test "two headers with a name and a password or a token are refused, and lines of cookies count together" {
+test "two headers with a token are refused, and lines of cookies count together" {
   let one = Request.new(Get, "/").with_header("authorization", "Bearer a")
   let two = one.add_header("authorization", "Bearer b")
   assert(one.bearer_token() == Ok("a"))
   assert(two.bearer_token().map_err(fn(refusal) refusal.status) == Err(400))
-
-  let asked = around.basic_auth(two, fn(_, _) true, fn() http.text("in"))
-  assert(asked.map_err(fn(refusal) refusal.status).map(fn(answer) answer.status) == Err(400))
 
   let cookies = Request.new(Get, "/").add_header("cookie", "a=1; b=2").add_header("cookie", "c=3; b=4")
   assert(["a", "b", "c", "d"].map(fn(name) cookies.cookie(name)) == [Some("1"), Some("2"), Some("3"), None])

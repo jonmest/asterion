@@ -612,8 +612,9 @@ mod tests {
             }
             let now = read_cell(cell);
             assert!(number(now) < 30);
-            if own == 1 {
-                let _ = replace_cell(cell, now, new);
+            if own == 1 && !replace_cell(cell, now, new) {
+                // Another one was faster.
+                thread::yield_now();
             }
             release(now);
             release(new);

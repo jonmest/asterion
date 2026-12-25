@@ -249,7 +249,7 @@ async fn give_up(
 /// Notes that a statement can leave something on the connection.
 fn leaves(connection: &mut Connection, manners: Manners) {
     if manners != Manners::Clean {
-        connection.after = connection.after.max(After::Used);
+        connection.after.used();
     }
 }
 

@@ -1327,7 +1327,8 @@ Each effect is in the module of the standard library with its name, such as `std
   - The database may have more migrations than the program, after all of those that the program has, so that an older version can start again. One that was changed after it was applied, or is at another place, is a `BadMigration`. How lines end does not count.
   - `within` is the time for each of them, and for waiting for another program. In Postgres, a statement waits two seconds for a lock, because others wait behind it. Then the migration is taken back and tried again, until its time is over.
   - With `-- no transaction` in its first line, the statements run one by one without a transaction, as `create index concurrently` of Postgres and `vacuum` need it. If an index of Postgres is not whole after them, that is a failure. In SQLite, two programs that start together can both run them.
-  - A statement that ends a transaction, such as `commit`, is refused, and `Database.migrate` inside of a transaction as well.
+  - A statement that ends a transaction, such as `commit` or `prepare transaction`, is refused, and `Database.migrate` inside of a transaction as well.
+  - What a migration sets for its connection, such as `search_path` in a file of `pg_dump`, a role, or a temporary table, is gone at its end (`[PRG-127]`).
   - In SQLite, references between tables are not checked while a migration runs, and nothing is deleted through them, so that a table can be made anew under its old name. At its end, a reference that leads nowhere is a failure.
 - **[PRG-223]** **What a program sees of its database:** `std/database/observed` has three blocks that handle `Database` with the one around them, and tell what happens. It is a module of its own, so that a program without them does not read them. They show the text of a statement, and never a value. Statements of several tasks still run at the same time.
 
