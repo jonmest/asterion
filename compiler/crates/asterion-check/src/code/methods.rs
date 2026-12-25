@@ -1,6 +1,8 @@
-//! Calls of the form `value.function(...)`, and what to say if there is no such function.
+//! Calls of the form `value.function(...)`, what to say if there is no such function, and the field of
+//! a record in `value.field`.
 
 mod beside;
+mod fields;
 mod foreign;
 pub(crate) mod found;
 mod of_traits;

@@ -83,6 +83,20 @@ fn many_types_that_implement_one_trait_are_not_compared_with_each_other() {
     assert_grows_with_the_text("check", "many_types", types, 300);
 }
 
+// [ARC-20], [TYP-06]
+#[test]
+fn a_field_of_a_large_record_takes_no_look_at_all_the_others() {
+    let record = |count: usize| {
+        let mut text = "type Large = {\n".to_owned();
+        for number in 0..count {
+            writeln!(text, "  field_{number}: i32,").unwrap();
+        }
+        text.push_str("} deriving (Eq, Debug)\n\nfn main() { print_line(1) }\n");
+        text
+    };
+    assert_grows_with_the_text("check", "large_record", record, 500);
+}
+
 // [ARC-20]
 #[test]
 fn a_long_table_in_the_program_takes_time_for_each_row_once() {

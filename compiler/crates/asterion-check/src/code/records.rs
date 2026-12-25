@@ -342,6 +342,9 @@ impl Checker<'_, '_> {
     pub(crate) fn field(&mut self, value: ExprId, name: Symbol, node: NodeId) -> TyId {
         let ty = self.expr(value, None);
         let ty = self.plain(value, ty);
+        if let Some(found) = self.one_field(ty, name, self.node(value)) {
+            return found;
+        }
         let record = match self.record_of(ty, self.node(value)) {
             Ok(record) => record,
             Err(error) => return error,
