@@ -150,6 +150,7 @@ expressions/EXP_29_template_forms.ast
 expressions/EXP_29_templates.ast
 expressions/EXP_30_closures_in_loops.ast
 expressions/EXP_30_constant_stack.ast
+expressions/EXP_30_names_for_changed_values.ast
 expressions/EXP_30_return_itself.ast
 expressions/EXP_30_rounds.ast
 expressions/EXP_30_rounds_that_change_an_array.ast

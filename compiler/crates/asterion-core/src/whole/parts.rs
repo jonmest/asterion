@@ -21,10 +21,11 @@ use std::mem;
 use asterion_span::UnorderedMap;
 
 use crate::copies;
-use crate::in_place::{self, Holds, Reach};
+use crate::in_place::{self, Holds};
 use crate::pattern::Pattern;
 use crate::tree::{Body, Expr, ExprId, Literal, Program, Step, Variable, VariableId};
 use crate::ty::Ty;
+use crate::whole::places::Places;
 use crate::whole::together;
 
 /// How deep tuples can be in each other.
@@ -68,8 +69,8 @@ fn split(program: &Program, body: &mut Body) -> bool {
     in_place::into_branches(body, |body, variable, value| {
         all.contains(&variable) && matches!(body.expressions[value], Expr::Tuple(_))
     });
-    let known = Known::of(body);
-    all.retain(|variable| known.can_split(*variable));
+    let places = Places::of(body);
+    all.retain(|variable| can_split(body, &places, *variable));
     let mut parts = UnorderedMap::default();
     for variable in all {
         parts.insert(variable, parts_of(body, variable));
@@ -81,104 +82,22 @@ fn split(program: &Program, body: &mut Body) -> bool {
     has_some
 }
 
-/// Where some code is: the code that runs later, such as a closure, and the code whose failure is caught, which it
-/// is in. Each is the innermost one.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-struct Place {
-    later: Option<ExprId>,
-    caught: Option<ExprId>,
-}
-
-/// A use of a variable.
-struct Used {
-    how: Use,
-    place: Place,
-}
-
-/// How a variable is used.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Use {
-    Read,
-    /// It gets a tuple that is written there.
-    Tuple,
-    /// It gets another value.
-    Other,
-}
-
-/// What a body does with its `mut` variables.
-#[derive(Default)]
-struct Known {
-    /// Where the step is that declares a variable.
-    declared: UnorderedMap<VariableId, Place>,
-    uses: UnorderedMap<VariableId, Vec<Used>>,
-}
-
-impl Known {
-    fn of(body: &Body) -> Self {
-        let mut known = Self::default();
-        for parameter in &body.parameters {
-            known.declared.insert(*parameter, Place::default());
-        }
-        let mut seen: UnorderedMap<ExprId, Place> = UnorderedMap::default();
-        let mut left = vec![(body.value, Place::default())];
-        while let Some((id, place)) = left.pop() {
-            if seen.insert(id, place) == Some(place) {
-                continue;
+/// Whether a variable can become one for each part. It is not worth it without a step that writes a new tuple.
+fn can_split(body: &Body, places: &Places, variable: VariableId) -> bool {
+    let Some(declared) = places.only(variable) else {
+        return false;
+    };
+    let mut has_tuple = false;
+    for used in places.uses(variable) {
+        if let Expr::Assign { value, .. } = body.expressions[used.by] {
+            let is_tuple = matches!(body.expressions[value], Expr::Tuple(_));
+            if !is_tuple || used.place.caught != declared.caught {
+                return false;
             }
-            let expression = &body.expressions[id];
-            if let Expr::Variable(variable) = expression {
-                known.add(*variable, Use::Read, place);
-            } else if let Expr::Assign { variable, value } = expression {
-                let is_tuple = matches!(body.expressions[*value], Expr::Tuple(_));
-                known.add(
-                    *variable,
-                    if is_tuple { Use::Tuple } else { Use::Other },
-                    place,
-                );
-            } else if let Expr::Block { steps, .. } = expression {
-                known.declare(body, steps, place);
-            }
-            let catches = matches!(expression, Expr::Try { .. } | Expr::Handle { .. });
-            left.extend(in_place::children(expression).into_iter().map(|link| {
-                let mut inside = place;
-                if link.reach == Reach::Later {
-                    inside.later = Some(id);
-                }
-                if link.reach == Reach::Later || catches {
-                    inside.caught = Some(id);
-                }
-                (link.expr, inside)
-            }));
-        }
-        known
-    }
-
-    fn declare(&mut self, body: &Body, steps: &[Step], place: Place) {
-        for step in steps {
-            if let Pattern::Variable(variable, None) = body.patterns[step.pattern] {
-                self.declared.insert(variable, place);
-            }
+            has_tuple = true;
         }
     }
-
-    fn add(&mut self, variable: VariableId, how: Use, place: Place) {
-        self.uses.or_default(variable).push(Used { how, place });
-    }
-
-    /// Whether a variable can become one for each part. It is not worth it without a step that writes a new
-    /// tuple.
-    fn can_split(&self, variable: VariableId) -> bool {
-        let Some(declared) = self.declared.get(&variable) else {
-            return false;
-        };
-        let uses = || self.uses.get(&variable).into_iter().flatten();
-        let stays = |one: &Used| {
-            let is_caught = one.place.caught != declared.caught;
-            one.place.later == declared.later && (one.how == Use::Read || !is_caught)
-        };
-        uses().any(|one| one.how == Use::Tuple)
-            && uses().all(|one| one.how != Use::Other && stays(one))
-    }
+    has_tuple
 }
 
 /// The variables for the parts of a tuple.

@@ -1,10 +1,12 @@
 //! What needs the whole program: what it uses, the order of its values, and what targets know of the
 //! standard library.
 
+mod joined;
 mod known;
 mod loops;
 mod maps;
 mod parts;
+mod places;
 mod rounds;
 mod tasks;
 mod together;

@@ -25,7 +25,7 @@ mod simple;
 mod steps;
 mod within;
 
-pub(crate) use body::{all_code, assigns, has_later, reads, without_unused};
+pub(crate) use body::{all_code, assigns, code_here, has_later, reads, without_unused};
 pub(crate) use children::children_mut;
 pub(crate) use closures::loops_of;
 pub(crate) use inside::Inside;

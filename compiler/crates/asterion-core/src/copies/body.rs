@@ -170,7 +170,7 @@ pub(crate) fn has_later(body: &Body, value: ExprId, parameter: VariableId) -> bo
 }
 
 /// The code that runs where it is written, and not that of closures, clauses, and `defer`.
-pub(super) fn code_here(body: &Body, start: ExprId) -> Vec<ExprId> {
+pub(crate) fn code_here(body: &Body, start: ExprId) -> Vec<ExprId> {
     let mut seen = UnorderedSet::default();
     let mut all = Vec::new();
     let mut left = vec![start];
