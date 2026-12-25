@@ -232,8 +232,8 @@ fn the_readme_of_the_extension_leads_to_addresses() {
     let links: Vec<&str> = readme.split("](").skip(1).collect();
     assert!(!links.is_empty());
     for link in links {
-        let end = link.find(')').unwrap();
-        assert!(link.starts_with("https://"), "{}", &link[..end]);
+        let (address, _) = link.split_once(')').unwrap();
+        assert!(address.starts_with("https://"), "{address}");
     }
 }
 
