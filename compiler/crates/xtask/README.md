@@ -34,7 +34,8 @@ patterns, the repository checks, and the specification checker.
 - **`ratchet`** updates `compiler/ratchet.toml` after an improvement. It refuses if a number went
   up; those numbers may only go down.
 - **`random-programs --seed <n> --count <k> --out <folder>`** writes random Asterion programs for
-  the cross-target differential tests.
+  the cross-target differential tests. With `--kind flows` they are about the order in which things
+  happen: handlers, code after `resume`, `defer`, failures, and code that is left early.
 
 ## Main parts
 

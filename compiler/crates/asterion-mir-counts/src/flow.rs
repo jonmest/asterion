@@ -9,6 +9,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use asterion_abi::RuntimeFunction;
 use asterion_mir::blocks;
+use asterion_mir::ownership;
 use asterion_mir::{Block, LabelId, LocalId, Statement, Value};
 
 /// Whether a way through the block changes `written` before it reads `read`.
@@ -244,7 +245,11 @@ impl Flow {
                 for found in blocks::locals_read(value) {
                     self.check(found, state);
                 }
-                if self.changes_value(value) {
+                // The new object can be changed, and the local that is read from then on counts as one
+                // that may be gone (`asterion-mir-verify`), so it needs a reference of its own.
+                let taken = ownership::taken_over(value);
+                let is_taken = taken.iter().any(|local| self.aliases.contains(local));
+                if is_taken || self.changes_value(value) {
                     state = state.write();
                 }
                 if *local == self.read {
@@ -259,11 +264,16 @@ impl Flow {
                     state = state.write();
                 }
             }
-            Statement::SetGlobal(_, value) => self.check(*value, state),
+            Statement::SetGlobal(_, value) => {
+                self.check(*value, state);
+                if self.aliases.contains(value) {
+                    state = state.write();
+                }
+            }
             Statement::SetField { object, value, .. } => {
                 self.check(*value, state);
                 self.check(*object, state);
-                if self.aliases.contains(object) {
+                if self.aliases.contains(object) || self.aliases.contains(value) {
                     state = state.write();
                 }
             }

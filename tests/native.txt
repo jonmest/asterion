@@ -12,6 +12,7 @@ effects/EFF_03_operation_versions.ast
 effects/EFF_04_calling_a_function_with_an_empty_row_variable.ast
 effects/EFF_04_function_type_rows.ast
 effects/EFF_05_pure_by_default.ast
+effects/EFF_07_failures_with_numbers.ast
 effects/EFF_07_kinds_of_failure.ast
 effects/EFF_07_one_effect_twice_in_an_implementation.ast
 effects/EFF_07_rows_inside_type_arguments.ast
@@ -25,7 +26,9 @@ effects/EFF_12_arrays_in_clause_state.ast
 effects/EFF_12_resume.ast
 effects/EFF_12_resume_inside_handle.ast
 effects/EFF_12_state_of_clauses.ast
+effects/EFF_12_type_parameters_in_resumed_code.ast
 effects/EFF_12_ways_out_of_resumed_code.ast
+effects/EFF_12_ways_out_of_two_handles.ast
 effects/EFF_13_stop.ast
 effects/EFF_16_implicit_return_clause.ast
 effects/EFF_17_fail_in_prelude.ast
@@ -235,6 +238,7 @@ opaque_types/MOD_21_reading_opaque_types.ast
 opaque_types/TYP_27_deriving.ast
 opaque_types/ids.ast
 programs/ARC_14_a_failure_that_is_caught_is_let_go.ast
+programs/ARC_14_a_field_read_before_its_record_went_into_another.ast
 programs/ARC_14_borrowed_fields_stay_alive.ast
 programs/PRG_04_value_forms.ast
 programs/PRG_04_values.ast

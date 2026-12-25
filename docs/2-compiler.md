@@ -410,7 +410,7 @@ A program can see these differences between the targets, which [decision 0029](.
 **The list of programs.** `tests/native.txt` names the conformance programs that the native target runs, with no value left alive. The test `native_programs_do_what_javascript_does` runs each of them on both targets, which have to give the same output and the same exit code. The programs in `tests/conformance/native/` use what a browser does not have, such as files and `std/crypto`: they run only natively, and a test checks that the compiler refuses them for the browser. The ratchet `conformance files not on the native target` in `compiler/ratchet.toml` counts the files that are not in the list yet. It only goes down: add a file to the list when it works, then run `cargo xtask ratchet`.
 
 **Two recipes.**
-- `just random-native seed count` makes random programs, runs them on both targets, and compares what they print and how they end. This is differential testing. The same test runs in `just check` with 40 programs. A program that the native target refuses is counted as skipped.
+- `just random-native seed count` makes random programs, runs them on both targets, and compares what they print and how they end. This is differential testing. There are two kinds: programs about values and calculations, and programs about what happens when, with handlers, code after `resume`, `defer`, failures, and loops and functions that are left early. The same test runs in `just check` with 40 programs. A program that the native target refuses is counted as skipped.
 - `just native-memory` runs the programs of `tests/native.txt` under valgrind. It stops with a message if valgrind is not installed.
 
 ## The Small Crates
