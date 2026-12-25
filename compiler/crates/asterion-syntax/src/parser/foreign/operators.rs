@@ -65,6 +65,17 @@ impl Parser<'_> {
             self.error_with(SpecRule::GRM_21, message, Some(change));
             self.bump();
             self.skip_token();
+        } else if kind == SyntaxKind::Lt && next == SyntaxKind::Gt {
+            let both = self.input.range(self.position);
+            let both = both.cover(self.input.range(self.position.saturating_add(1)));
+            let change = SyntaxFix::to("!=", both);
+            self.error_with(
+                SpecRule::GRM_21,
+                "there is no `<>`; write `!=`",
+                Some(change),
+            );
+            self.bump_as(SyntaxKind::BangEq);
+            self.skip_token();
         } else if kind == SyntaxKind::Star && next == SyntaxKind::Star {
             self.error(SpecRule::GRM_21, "there is no `**`; write `value.pow(3)`");
             self.bump();

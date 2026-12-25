@@ -48,6 +48,15 @@ impl Checker<'_, '_> {
             }
             WayOut::Nowhere => return None,
         };
+        // An effect cannot be written while its error is not known.
+        if matches!(way, WayOut::Closed(_)) && self.is_undecided(error) {
+            let message = format!(
+                "{start}, and say in the type of `{}` with what it fails",
+                self.text(self.item.name)
+            );
+            let edits = Vec::new();
+            return Some(Hint { message, edits });
+        }
         let question = Edit::Insert {
             location: self.place(self.node(of)),
             side: Edge::After,

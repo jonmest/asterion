@@ -60,6 +60,28 @@ fn an_effect_is_added_to_the_type_of_the_function() {
     assert!(main.contains("-> time.Time does Async, Clock {"), "{main}");
 }
 
+// [PKG-24], [EFF-06], [EFF-08]
+#[test]
+fn an_effect_is_added_before_the_parameter_for_all_others() {
+    let title = "Add `Console` to the effects of `twice`";
+    let text = "pub fn twice[E](body: fn() -> Unit does E) -> Unit does E {\n  ^print_line(\"a\")\n  body()\n}\n";
+    assert!(fixed(text, title).contains("-> Unit does Console, E {"));
+    let several = text.replace("-> Unit does E {", "-> Unit does Fail[String], E {");
+    let main = fixed(&several, title);
+    assert!(main.contains("does Fail[String], Console, E {"), "{main}");
+}
+
+// [PKG-24], [EXP-45]
+#[test]
+fn an_effect_whose_error_is_not_known_is_not_written() {
+    let text = "pub fn f() -> i32 {\n  ^Err(1).map_err(fn(_) todo())\n  1\n}\n";
+    let titles = titles(&World::file(text));
+    assert!(
+        titles.iter().all(|title| !title.contains("Fail[_]")),
+        "{titles:?}"
+    );
+}
+
 // [PKG-24], [EFF-19], [EXP-45]
 #[test]
 fn a_question_mark_is_written_after_a_call() {

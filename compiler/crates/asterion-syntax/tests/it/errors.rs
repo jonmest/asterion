@@ -132,6 +132,7 @@ fn operators_and_brackets_of_other_languages_say_what_to_write() {
         ("ok or c", 1, "there is no `or`; write `||`"),
         ("let a = not b", 1, "there is no `not`; write `!`"),
         ("if a === b { 1 }", 1, "there is no `===`; write `==`"),
+        ("if a <> b { 1 }", 1, "there is no `<>`; write `!=`"),
         ("a !== b", 1, "there is no `!==`; write `!=`"),
         ("i++", 1, "there is no `++`; write `i += 1`"),
         ("for i in a { n.b-- }", 1, "write `n.b -= 1`"),

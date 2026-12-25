@@ -135,6 +135,15 @@ impl<'source> Layout<'source> {
         })?;
         let effects = effects.join(", ");
         if let Some(row) = row {
+            // The parameter that stands for all other effects stays the last one (EFF-08).
+            let rest = row
+                .effects()
+                .last()
+                .filter(|last| self.is_parameter(last.syntax()));
+            if let Some(rest) = rest {
+                let start = code_range(rest.syntax())?.start();
+                return Some(inserted(start, format!("{effects}, ")));
+            }
             let last = row.effects().last().map(|effect| end_of(effect.syntax()));
             return Some(match last {
                 Some(end) => inserted(end, format!(", {effects}")),
@@ -147,6 +156,21 @@ impl<'source> Layout<'source> {
         }
         let end = result.map_or_else(|| end_of(&parameters), |result| end_of(result.syntax()));
         Some(inserted(end, format!(" does {effects}")))
+    }
+
+    /// Whether the code of `node` is the name of a type parameter of a declaration around it.
+    fn is_parameter(self, node: &SyntaxNode) -> bool {
+        let Some(range) = code_range(node) else {
+            return false;
+        };
+        let name = self.text(range);
+        let lists = node
+            .ancestors()
+            .flat_map(|around| around.children().filter_map(ast::GenericParams::cast));
+        let names = lists
+            .flat_map(|list| list.params())
+            .filter_map(|one| one.name());
+        names.into_iter().any(|one| one.text() == name)
     }
 
     /// Adds arms to the `match` at `range`, or clauses to the `handle`, each on its own line.
