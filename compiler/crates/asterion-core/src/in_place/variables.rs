@@ -9,9 +9,9 @@ use crate::in_place::elements::{self, Release};
 use crate::in_place::exits::Reorder;
 use crate::in_place::inlined::changers::Changers;
 use crate::in_place::library::Library;
-use crate::in_place::reasons;
 use crate::in_place::records::{self, Sharing};
-use crate::in_place::refusals::{self, Refusal};
+use crate::in_place::refusals::found::{self, Refusal};
+use crate::in_place::refusals::reasons;
 use crate::in_place::tree::{self, Tree};
 use crate::in_place::users::{self, Region};
 use crate::pattern::Pattern;
@@ -98,7 +98,7 @@ pub(super) struct Plan {
 fn change_in_place(body: &mut Body, library: &Library, function: Option<ItemId>) -> Vec<Refusal> {
     let code = Code::new(body, library);
     let plan = code.plan();
-    let refusals = function.map(|function| refusals::of(&code, &plan, function));
+    let refusals = function.map(|function| found::of(&code, &plan, function));
     let refusals = refusals.unwrap_or_default();
     apply(body, plan);
     refusals

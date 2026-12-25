@@ -14263,35 +14263,40 @@ fn count(#0 ranked: Ranked, #1 fits: fn(f64, Array[u8]) -> Bool) {
   }
   #2
 }
-fn slice(#0 ranked: Ranked, #1 from: usize, #2 to: usize) part(#0.tree, #1, #2, Array[(Array[u8], f64)].of())
-fn part(#0 tree: Tree, #1 from: usize, #2 to: usize, #3 found: Array[(Array[u8], f64)]) match #0 {
+fn slice(#0 ranked: Ranked, #1 from: usize, #2 to: usize) {
+  let mut #3 found: Array[(Array[u8], f64)] = Array[(Array[u8], f64)].of()
+  part[()](#0.tree, #1, #2, fn(#4 entry: (Array[u8], f64)) {
+    let #5 item: (Array[u8], f64) = #4
+    #3 = array_push_owned(#3, #5)
+    ()
+  })
+  array_share(#3)
+}
+fn part[E](mut #0 tree: Tree, mut #1 from: usize, mut #2 to: usize, #3 each: fn((Array[u8], f64)) -> Unit does E) does E loop0 return match #0 {
   Node{left: #4 left: Tree, score: #5 score: f64, value: #6 value: Array[u8], right: #7 right: Tree} => {
     let #8 middle: usize = size(#4)
-    let mut #9 found: Array[(Array[u8], f64)] = match usize.less(#1, #8) {
-      true => part(#4, #1, impl Ord for usize.min(#2, #8), #3)
-      false => #3
+    match usize.less(#1, #8) {
+      true => part[E](#4, #1, impl Ord for usize.min(#2, #8), #3)
+      false => ()
     }
     match match usize.less_or_equal(#1, #8) {
       true => usize.less(#8, #2)
       false => false
     } {
-      true => {
-        let #10 item: (Array[u8], f64) = (#6, #5)
-        #9 = array_push_owned(#9, #10)
-        ()
-      }
+      true => #3((#6, #5))
       false => ()
     }
     match usize.greater(#2, usize.add(#8, 1usize)) {
       true => {
-        #9 = part(#7, usize.subtract(usize.subtract(impl Ord for usize.max(#1, usize.add(#8, 1usize)), #8), 1usize), usize.subtract(usize.subtract(#2, #8), 1usize), array_share(#9))
-        ()
+        #0 = #7
+        #1 = usize.subtract(usize.subtract(impl Ord for usize.max(#1, usize.add(#8, 1usize)), #8), 1usize)
+        #2 = usize.subtract(usize.subtract(#2, #8), 1usize)
+        continue loop0
       }
       false => ()
     }
-    array_share(#9)
   }
-  _ => return #3
+  _ => return ()
 }
 fn size(#0 tree: Tree) match #0 {
   Leaf{} => 0usize

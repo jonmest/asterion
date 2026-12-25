@@ -1,6 +1,6 @@
 //! Changes of arrays in loops and clauses that copy the whole array (EXP-07).
 
-use asterion_core::{Around, Expr, ExprId, Function, Holds, InPlace, Reason, Refusal, Repeat};
+use asterion_core::{Expr, ExprId, Function, Holds, InPlace, Reason, Refusal, Repeat};
 use asterion_diag::{Diagnostics, Location, Report};
 use asterion_resolve::PackageId;
 use asterion_span::{FileId, ItemId, NodeId, UnorderedMap};
@@ -21,21 +21,17 @@ pub(crate) fn warnings(
     for refusal in &changed.refusals {
         let item = refusal.function;
         let is_program = project.file(item.file).package == PackageId::PROGRAM;
-        let Some(around) = refusal.around.filter(|around| around.grows) else {
-            continue;
-        };
         let functions = &changed.program.functions;
         let function = functions.iter().find(|found| found.id == item);
-        // The state of a `fold` is a variable of the library, which nobody can move or give another type.
-        if function.is_some_and(|it| it.body.variables[refusal.variable].holds == Holds::State) {
+        if function.is_some_and(|it| is_state(it, refusal)) {
             continue;
         }
         // Without a reason, the warning could not say what to do.
-        if refusal.reason == Reason::Other || !is_program || is_test_file(item.file) {
+        if !refusal.is_worth_saying() || !is_program || is_test_file(item.file) {
             continue;
         }
         if let (Some(function), Some(places)) = (function, places.get(&item))
-            && let Some(report) = report(functions, function, places, refusal, around)
+            && let Some(report) = report(functions, function, places, refusal)
         {
             diagnostics.warning(report);
         }
@@ -48,7 +44,6 @@ fn report(
     function: &Function,
     places: &Places,
     refusal: &Refusal,
-    around: Around,
 ) -> Option<Report> {
     let item = function.id;
     let at = |expr: ExprId| -> Option<Location> {
@@ -65,16 +60,17 @@ fn report(
     let changed = at(refusal.assign).or_else(assign)?;
     let array = &function.body.variables[refusal.variable].name;
     let name = |variable| format!("`{}`", function.body.variables[variable].name);
-    let what = match refusal.around?.repeat {
-        Repeat::Loop => "each step of this loop copies",
-        Repeat::Clause => "each run of this clause copies",
+    let what = match refusal.around.map(|around| around.repeat) {
+        Some(Repeat::Loop) => "each step of this loop copies",
+        Some(Repeat::Clause) => "each run of this clause copies",
+        None => "each call of this function copies",
     };
     let called = |id| {
         let mut functions = functions.iter();
         let found = functions.find(|function| function.id == id);
         found.map_or_else(String::new, |function| function.name.clone())
     };
-    let cause = cause(refusal.reason, array, &name, &called);
+    let cause = cause(refusal.reason, function, array, &name, &called);
     let message = format!("{what} `{array}`, because {}", cause.because);
     let mut report = Report::new(SpecRule::EXP_07, changed, message);
     if let Reason::GivenAway(read) = refusal.reason
@@ -82,7 +78,14 @@ fn report(
     {
         report = report.label(place, "the array is given away here");
     }
-    if let Some(place) = at(around.expr) {
+    if let Reason::CallsItself(call) = refusal.reason
+        && let Some(place) = at(call)
+    {
+        report = report.label(place, format!("`{}` calls itself here", function.name));
+    }
+    if let Some(around) = refusal.around
+        && let Some(place) = at(around.expr)
+    {
         let repeats = match around.repeat {
             Repeat::Loop => "the loop",
             Repeat::Clause => "the clause",
@@ -92,6 +95,17 @@ fn report(
     Some(report.note(cause.fix))
 }
 
+/// The state of a `fold` is a variable of the library, which nobody can move or give another type.
+fn is_state(function: &Function, refusal: &Refusal) -> bool {
+    let holds = function.body.variables[refusal.variable].holds;
+    refusal.around.is_some() && holds == Holds::State
+}
+
+/// What to do in a function that calls itself: a closure that changes the variable of who calls it makes the change
+/// in place.
+const WITH_A_CLOSURE: &str = "give the function a closure in place of the array, such as `fn(item) { all = all.push(item) }`, and keep \
+     `let mut all` where the first call is";
+
 /// Why the change copies, and what to do about it.
 struct Cause {
     because: String,
@@ -100,6 +114,7 @@ struct Cause {
 
 fn cause(
     reason: Reason,
+    around: &Function,
     array: &str,
     name: &dyn Fn(asterion_core::VariableId) -> String,
     called: &dyn Fn(ItemId) -> String,
@@ -146,17 +161,36 @@ fn cause(
             "the array is given away in each round, so the next change has to copy it".to_owned(),
             "give the array away after the loop, or keep a `List`",
         ),
-        Reason::InFunction(function) => (
-            format!(
-                "`{}` makes the change, and cannot know that nobody else needs the old one",
-                called(function)
-            ),
-            "change the array in the loop itself, or keep a `List` or a `Map`",
-        ),
+        Reason::InFunction(function) => return in_function(function, around, called),
+        Reason::CallsItself(_) => return calls_itself(&around.name),
         Reason::Other => (
             "the compiler cannot show that nothing else holds the array".to_owned(),
             "keep the array in its own `mut` variable, or use a `List`",
         ),
     };
     Cause { because, fix }
+}
+
+/// A change that a function makes, which can be the one that the loop is in.
+fn in_function(function: ItemId, around: &Function, called: &dyn Fn(ItemId) -> String) -> Cause {
+    let name = called(function);
+    Cause {
+        because: format!(
+            "`{name}` makes the change, and cannot know that nobody else needs the old one"
+        ),
+        fix: if function == around.id {
+            WITH_A_CLOSURE
+        } else {
+            "change the array in the loop itself, or keep a `List` or a `Map`"
+        },
+    }
+}
+
+fn calls_itself(name: &str) -> Cause {
+    Cause {
+        because: format!(
+            "`{name}` calls itself with the changed array, and cannot know that nobody else needs the old one"
+        ),
+        fix: WITH_A_CLOSURE,
+    }
 }

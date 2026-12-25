@@ -205,6 +205,14 @@ fn cases() -> Array[(String, fn(usize) -> usize)] {
       },
     ),
     (
+      "top",
+      fn(n) in_redis {
+        for number in 0..n { let _ = sorted_sets.set("a", number, number.to_f64())? }
+        let all: Array[(usize, f64)] = sorted_sets.top("a", n)?
+        assert(all.len() == n)
+      },
+    ),
+    (
       "streams",
       fn(n) in_redis {
         for number in 0..n { let _ = streams.add("a", number)? }
