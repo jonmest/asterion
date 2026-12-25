@@ -5,6 +5,7 @@
 pub mod blocks;
 mod calculations;
 pub mod ends;
+mod homes;
 pub mod names;
 pub mod ownership;
 pub mod print;
@@ -12,6 +13,7 @@ mod shared;
 mod tree;
 mod values;
 
+pub use homes::Homes;
 pub use shared::Shared;
 pub use tree::{
     Block, Class, Convention, Function, FunctionId, GlobalId, LabelId, Local, LocalId, Program,

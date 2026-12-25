@@ -12,7 +12,7 @@ use asterion_mir::Value;
 use asterion_mir::blocks;
 use asterion_mir::ends::Ends;
 use asterion_mir::ownership;
-use asterion_mir::{Block, Function, LabelId, LocalId, Shared, Statement};
+use asterion_mir::{Block, Function, Homes, LabelId, LocalId, Shared, Statement};
 
 use crate::held::{self, Held};
 use crate::reads::{self, Reads};
@@ -50,6 +50,8 @@ impl Uses {
             last_call: None,
             ending: false,
             frames: Vec::new(),
+            homes: Homes::of(function),
+            around: Vec::new(),
             held_at: BTreeMap::new(),
         };
         let initial = Some(initial_slots(function));
@@ -122,8 +124,34 @@ fn join(one: Flow, other: Flow) -> Flow {
     Some(out)
 }
 
+/// A block around the current statement that some locals are at home in.
+struct Home {
+    locals: Vec<LocalId>,
+    /// What held at its start.
+    start: Flow,
+}
+
+impl Home {
+    /// Forgets what a way that leaves the block did to these locals, which had no value before.
+    fn leave(&self, flow: &mut Flow) {
+        let (Some(slots), Some(start)) = (flow, &self.start) else {
+            return;
+        };
+        let positions = self.locals.iter().filter_map(|local| {
+            let position = usize::try_from(local.0).ok()?;
+            let is_new = start.get(position) == Some(&Held::Nothing);
+            let is_owner = slots.get(position).is_some_and(|held| held.owned());
+            (is_new && !is_owner).then_some(position)
+        });
+        let positions: Vec<usize> = positions.collect();
+        slots.take_back(positions, start);
+    }
+}
+
 struct Frame {
     label: LabelId,
+    /// How many blocks are around it.
+    outside: usize,
     breaks: Flow,
     continues: Flow,
 }
@@ -135,18 +163,30 @@ struct FlowWalker<'function> {
     last_call: Option<LocalId>,
     ending: bool,
     frames: Vec<Frame>,
+    /// Where the locals of the function are at home.
+    homes: Homes,
+    /// The blocks around the current statement, the innermost last.
+    around: Vec<Home>,
     held_at: BTreeMap<u32, Shared<Held>>,
 }
 
 impl FlowWalker<'_> {
-    fn block(&mut self, Block(statements): &Block, mut flow: Flow, mode: Mode) -> Flow {
-        for statement in statements {
+    fn block(&mut self, block: &Block, mut flow: Flow, mode: Mode) -> Flow {
+        self.around.push(Home {
+            locals: self.homes.in_block(block).to_vec(),
+            start: flow.clone(),
+        });
+        for statement in &block.0 {
             let position = self.next;
             self.next = self.next.saturating_add(1);
             flow = self.statement(statement, flow, position, mode);
         }
+        let home = self.around.pop();
         if mem::take(&mut self.ending) {
             return None;
+        }
+        if let Some(home) = home {
+            home.leave(&mut flow);
         }
         flow
     }
@@ -340,6 +380,7 @@ impl FlowWalker<'_> {
     fn labeled(&mut self, label: LabelId, body: &Block, flow: &Flow, mode: Mode) -> Flow {
         self.frames.push(Frame {
             label,
+            outside: self.around.len(),
             breaks: None,
             continues: None,
         });
@@ -348,11 +389,14 @@ impl FlowWalker<'_> {
         join(normal, breaks)
     }
 
-    fn leave(&mut self, statement: &Statement, label: LabelId, flow: Flow) {
+    fn leave(&mut self, statement: &Statement, label: LabelId, mut flow: Flow) {
         let found = self.frames.iter().rposition(|frame| frame.label == label);
         let Some(frame) = found.and_then(|position| self.frames.get_mut(position)) else {
             return;
         };
+        for home in self.around.iter().skip(frame.outside).rev() {
+            home.leave(&mut flow);
+        }
         if matches!(statement, Statement::Continue(_)) {
             frame.continues = join(frame.continues.take(), flow);
         } else {
@@ -371,6 +415,7 @@ impl FlowWalker<'_> {
             self.next = body_start;
             self.frames.push(Frame {
                 label,
+                outside: self.around.len(),
                 breaks: None,
                 continues: None,
             });

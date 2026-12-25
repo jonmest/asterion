@@ -2,6 +2,8 @@
 //! printed form of MIR shows what the counts added.
 
 #[cfg(test)]
+mod blocks;
+#[cfg(test)]
 mod counts;
 #[cfg(test)]
 mod long;
