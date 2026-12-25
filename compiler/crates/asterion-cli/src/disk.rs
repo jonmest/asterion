@@ -110,7 +110,9 @@ pub(crate) fn inside(folder: &Path, name: &str) -> io::Result<PathBuf> {
             return Err(io::Error::other(StrayError::Link(path)));
         }
         match fs::create_dir(&path) {
-            Err(error) if !path.as_os_str().is_empty() && !path.is_dir() => return Err(error),
+            Err(error) if !path.as_os_str().is_empty() && !path.is_dir() => {
+                return Err(naming("make the folder", &path, &error));
+            }
             Ok(()) | Err(_) => {}
         }
         path.push(part);
@@ -126,7 +128,14 @@ pub(crate) fn write_inside(folder: &Path, name: &str, content: &[u8], used: Use)
         Use::Reading => None,
         Use::Running => Some(Permissions::from_mode(0o755)),
     };
-    put(&inside(folder, name)?, content, permissions)
+    let path = inside(folder, name)?;
+    put(&path, content, permissions).map_err(|error| naming("write", &path, &error))
+}
+
+/// The error of the system says only what went wrong, and not with which file.
+fn naming(what: &str, path: &Path, error: &io::Error) -> io::Error {
+    let said = format!("cannot {what} `{}`: {error}", path.display());
+    io::Error::new(error.kind(), said)
 }
 
 /// Writes a file next to `path`, and then puts it there in one step, so that a crash never leaves
@@ -185,7 +194,7 @@ pub(crate) fn temporary_path(name: &str) -> PathBuf {
 /// Makes one folder, whose parent exists. An error of the kind `AlreadyExists` if something is
 /// there already, even if it came a moment ago.
 pub(crate) fn create_new_folder(path: &Path) -> io::Result<()> {
-    fs::create_dir(path)
+    fs::create_dir(path).map_err(|error| naming("make the folder", path, &error))
 }
 
 /// Writes the file `name` in `folder`, if it is not there yet, as [`inside`] says. `false` if

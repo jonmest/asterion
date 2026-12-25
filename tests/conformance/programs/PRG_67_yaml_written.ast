@@ -24,8 +24,12 @@ test "a text over several lines is a block" {
   let two = Map.from_array([("a", "x\ny\n")])
   assert(yaml.encode(two) == "a: |\n  x\n  y\n")
 
+  // Readers in other languages take a tab there for a wrong indentation.
+  assert(yaml.encode(["\tx\ny"]) == "- \"\\tx\\ny\"\n")
+
   for text in [
     "x\ny",
+    "\tx\ny",
     "x\n\n y\n\n",
     "\nx\n",
     " x\ny\n",

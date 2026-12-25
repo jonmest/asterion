@@ -4,6 +4,7 @@ use std::fs;
 use std::process::Command;
 
 use crate::files::folder;
+use crate::program;
 
 /// What `file_system.ast` writes, line by line.
 const WRITTEN: [&str; 32] = [
@@ -55,4 +56,19 @@ fn a_program_uses_files_and_folders() {
     assert_eq!(String::from_utf8(output.stderr).unwrap(), errors);
     assert_eq!(output.status.code(), Some(101));
     assert!(!folder.join("data/a.txt").exists());
+}
+
+// [PKG-19]
+#[test]
+fn a_build_names_what_it_cannot_write() {
+    let folder = folder::empty("system_unwritten");
+    let package = folder.to_str().unwrap();
+    fs::write(folder.join("src/main.ast"), "fn main() {}\n").unwrap();
+    fs::write(folder.join("dist"), "a file where the folder has to be").unwrap();
+    for target in ["native", "browser"] {
+        let output = program::asterion(&["build", "--target", target, package]);
+        let said = String::from_utf8(output.stderr).unwrap();
+        let expected = format!("error: cannot make the folder `{package}/dist`: ");
+        assert!(said.starts_with(&expected), "{said}");
+    }
 }

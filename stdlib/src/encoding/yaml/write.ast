@@ -185,11 +185,13 @@ fn needs_escape(code: u32) -> Bool {
     code == 0xFFFF
 }
 
-/// Whether a text of several lines can stand after `|`, where it looks as it is.
+/// Whether a text of several lines can stand after `|`, where it looks as it is. Many readers, such as those of Ruby
+/// and Python, take a tab at the start of the first line for a wrong indentation.
 fn is_block(text: String) -> Bool {
   let source = Source.new(text)
   let first = source.unit(0)
-  text.contains("\n") && first != 10 && first != 32 && !text.contains(" \n") && !has_hidden(text)
+  let begins_plainly = first != 9 && first != 10 && first != 32
+  text.contains("\n") && begins_plainly && !text.contains(" \n") && !has_hidden(text)
 }
 
 /// The text after `|`. The mark says how many line ends it has at its end.
