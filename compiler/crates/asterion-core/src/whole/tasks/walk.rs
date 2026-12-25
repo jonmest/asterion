@@ -1,6 +1,8 @@
 //! Follows each effect from where the code of a function uses it out to who handles it.
 
-use asterion_span::{ItemId, UnorderedMap, UnorderedSet};
+use std::mem;
+
+use asterion_span::{ItemId, UnorderedMap};
 
 use crate::built_in::{AsyncOperation, BuiltIn};
 use crate::in_place;
@@ -31,6 +33,9 @@ enum Around {
     },
     /// A scope, or a limit of time: the code runs in another task.
     Task,
+    /// A closure. Only code in one is run by the call around it: `sum(async.map(..))` has the result of its argument
+    /// before it begins.
+    Closure,
 }
 
 /// Whether a clause of a `handle` does something after `resume`.
@@ -51,11 +56,30 @@ enum End {
     Leaves(Task),
 }
 
+/// How a function value is used.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Use {
+    /// It is called where it is.
+    Called,
+    /// The call around it gets it.
+    Given,
+}
+
 /// Whether an effect is used in a task of its own, as seen from its handler.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Task {
     Same,
     Other,
+}
+
+/// An effect that some code uses.
+#[derive(Clone)]
+struct Uses {
+    at: ExprId,
+    effect: Ty,
+    task: Task,
+    /// The parameter of the function whose value uses it, if it is not the code itself.
+    parameter: Option<usize>,
 }
 
 /// A place where a task uses an effect that it cannot reach the handler of.
@@ -75,8 +99,10 @@ pub(super) struct Walk<'program> {
     numbers: usize,
     /// The closures that variables hold.
     closures: UnorderedMap<VariableId, ExprId>,
-    /// The closures that were looked at where a variable stands for them, with what was around it.
-    seen: UnorderedSet<(VariableId, usize)>,
+    /// What leaves the code of each of them. It is looked at once, however often the variable is used.
+    leaving_closures: UnorderedMap<VariableId, Vec<Uses>>,
+    /// What leaves the function, or the closure of a variable that is looked at.
+    leaving: Vec<Uses>,
     summary: Summary,
     found: Vec<Found>,
 }
@@ -89,11 +115,17 @@ impl<'program> Walk<'program> {
             around: Vec::new(),
             numbers: 0,
             closures: closures(body),
-            seen: UnorderedSet::default(),
+            leaving_closures: UnorderedMap::default(),
+            leaving: Vec::new(),
             summary: Summary::default(),
             found: Vec::new(),
         };
         walk.visit(body.value);
+        for uses in mem::take(&mut walk.leaving) {
+            if uses.task == Task::Other {
+                walk.summary.add_effect(&uses.effect);
+            }
+        }
         walk
     }
 
@@ -137,11 +169,16 @@ impl<'program> Walk<'program> {
                 self.inside(around, *argument);
             }
         } else if let Expr::Function(used) = expression {
-            for effect in self.known.of_call(used).effects {
-                self.used(id, &effect, Task::Other);
-            }
+            self.function(id, used, Use::Given);
         } else if let Expr::Variable(variable) = expression {
-            self.variable(id, *variable);
+            self.variable(id, *variable, Use::Given);
+        } else if let Expr::Closure { .. } = expression {
+            self.closure(id, Use::Given);
+        } else if let Expr::Block { steps, value } = expression {
+            for step in steps {
+                self.step(*step);
+            }
+            self.visit(*value);
         } else if let Expr::BuiltIn {
             function:
                 BuiltIn::Async(AsyncOperation::Scope | AsyncOperation::Spawn | AsyncOperation::Timeout),
@@ -163,11 +200,23 @@ impl<'program> Walk<'program> {
             self.handle(id, handlers, *value, *on_return);
         } else {
             if let Expr::Perform { effects, .. } = expression {
-                self.used(id, &effects.row, Task::Same);
+                self.used(id, &effects.row, Task::Same, Use::Called);
             }
             for link in in_place::children(expression) {
                 self.visit(link.expr);
             }
+        }
+    }
+
+    /// A step of a block. A closure that it gives a variable does nothing before somebody calls it, but what is wrong
+    /// inside of it is wrong.
+    fn step(&mut self, Step { pattern, value }: Step) {
+        if let Pattern::Variable(variable, ..) = self.body.patterns[pattern]
+            && self.closures.get(&variable) == Some(&value)
+        {
+            self.of_closure(variable, value);
+        } else {
+            self.visit(value);
         }
     }
 
@@ -201,14 +250,12 @@ impl<'program> Walk<'program> {
     }
 
     fn call(&mut self, id: ExprId, used: &Used, arguments: &[ExprId], effects: &Effects) {
-        self.used(id, &effects.row, Task::Same);
+        self.used(id, &effects.row, Task::Same, Use::Called);
         if self.known.calls_unknown(used) {
-            self.unknown(id, &effects.row);
+            self.unknown(id, &effects.row, Use::Called);
         }
+        self.function(id, used, Use::Called);
         let summary = self.known.of_call(used);
-        for effect in &summary.effects {
-            self.used(id, effect, Task::Other);
-        }
         for (position, argument) in arguments.iter().enumerate() {
             let under = summary.under.iter();
             let under = under.filter(|under| under.parameter == position);
@@ -223,24 +270,42 @@ impl<'program> Walk<'program> {
 
     /// A call of a function value.
     fn applied(&mut self, id: ExprId, function: ExprId, effects: &Effects) {
-        self.used(id, &effects.row, Task::Same);
-        self.visit(function);
-        // A variable says itself what it holds.
-        let is_known = matches!(
-            self.body.expressions[function],
-            Expr::Closure { .. } | Expr::Function(_) | Expr::Variable(_)
-        );
-        if !is_known {
-            self.unknown(id, &effects.row);
+        self.used(id, &effects.row, Task::Same, Use::Called);
+        let called = &self.body.expressions[function];
+        if let Expr::Variable(variable) = called {
+            self.variable(function, *variable, Use::Called);
+        } else if let Expr::Function(used) = called {
+            self.function(function, used, Use::Called);
+        } else if let Expr::Closure { .. } = called {
+            self.closure(function, Use::Called);
+        } else {
+            self.visit(function);
+            self.unknown(id, &effects.row, Use::Called);
         }
     }
 
-    /// A variable. If it holds a function, whoever gets it calls it.
-    fn variable(&mut self, id: ExprId, variable: VariableId) {
+    /// The code of a closure, which runs here or in the call around it.
+    fn closure(&mut self, id: ExprId, how: Use) {
+        if let Expr::Closure { value, .. } = &self.body.expressions[id] {
+            match how {
+                Use::Called => self.visit(*value),
+                Use::Given => self.inside(Around::Closure, *value),
+            }
+        }
+    }
+
+    /// What the tasks of a declared function use.
+    fn function(&mut self, id: ExprId, function: &Used, how: Use) {
+        for effect in self.known.of_call(function).effects {
+            self.used(id, &effect, Task::Other, how);
+        }
+    }
+
+    /// A variable. If it holds a function, it is called here, or whoever gets it calls it.
+    fn variable(&mut self, id: ExprId, variable: VariableId, how: Use) {
         if let Some(closure) = self.closures.get(&variable).copied() {
-            let innermost = self.around.last().map_or(0, |(number, _)| *number);
-            if self.seen.insert((variable, innermost)) {
-                self.visit(closure);
+            for uses in self.of_closure(variable, closure) {
+                self.goes_out(uses, how);
             }
             return;
         }
@@ -250,38 +315,79 @@ impl<'program> Walk<'program> {
         };
         let mut parameters = body.parameters.iter();
         let Some(parameter) = parameters.position(|parameter| *parameter == variable) else {
-            return self.unknown(id, effects);
+            return self.unknown(id, effects, how);
         };
         for effect in summary::single(effects) {
-            match self.end_of(&effect, Task::Same) {
-                End::GoesOn(_, _, Task::Same) => self.summary.add_under(parameter, &effect),
-                End::GoesOn(handler, number, Task::Other) => {
-                    self.report(id, &effect, handler, number);
-                }
-                End::Leaves(Task::Other) => self.summary.add_effect(&effect),
-                End::Leaves(Task::Same) | End::Handled => {}
+            let uses = Uses {
+                at: id,
+                effect,
+                task: Task::Same,
+                parameter: Some(parameter),
+            };
+            self.goes_out(uses, how);
+        }
+    }
+
+    /// What leaves the code of the closure that a variable holds, wherever it is called.
+    fn of_closure(&mut self, variable: VariableId, closure: ExprId) -> Vec<Uses> {
+        if let Some(known) = self.leaving_closures.get(&variable) {
+            return known.clone();
+        }
+        let around = mem::take(&mut self.around);
+        let leaving = mem::take(&mut self.leaving);
+        self.closure(closure, Use::Called);
+        self.around = around;
+        let own = mem::replace(&mut self.leaving, leaving);
+        self.leaving_closures.insert(variable, own.clone());
+        own
+    }
+
+    /// Takes an effect to whoever handles it.
+    fn goes_out(&mut self, uses: Uses, how: Use) {
+        match self.end_of(&uses.effect, uses.task, how) {
+            End::GoesOn(handler, number, Task::Other) => {
+                self.report(uses.at, &uses.effect, handler, number);
             }
+            End::GoesOn(_, _, Task::Same) => {
+                if let Some(parameter) = uses.parameter {
+                    self.summary.add_under(parameter, &uses.effect);
+                }
+            }
+            End::Leaves(task) => self.leaves(Uses { task, ..uses }),
+            End::Handled => {}
+        }
+    }
+
+    fn leaves(&mut self, uses: Uses) {
+        let mut others = self.leaving.iter();
+        let is_there = others.any(|other| {
+            (other.task, other.parameter) == (uses.task, uses.parameter)
+                && other.effect == uses.effect
+        });
+        if !is_there {
+            self.leaving.push(uses);
         }
     }
 
     /// A function value whose code is not known. If it can wait, it can also run tasks.
-    fn unknown(&mut self, id: ExprId, row: &Ty) {
+    fn unknown(&mut self, id: ExprId, row: &Ty, how: Use) {
         let can_wait = summary::single(row)
             .iter()
             .any(|ty| self.known.is_async(ty));
-        self.used(id, row, if can_wait { Task::Other } else { Task::Same });
+        let task = if can_wait { Task::Other } else { Task::Same };
+        self.used(id, row, task, how);
     }
 
     /// The effects of `row` are used at `id`, in this task or in others.
-    fn used(&mut self, id: ExprId, row: &Ty, task: Task) {
+    fn used(&mut self, id: ExprId, row: &Ty, task: Task, how: Use) {
         for effect in summary::single(row) {
-            match self.end_of(&effect, task) {
-                End::GoesOn(handler, number, Task::Other) => {
-                    self.report(id, &effect, handler, number);
-                }
-                End::Leaves(Task::Other) => self.summary.add_effect(&effect),
-                End::GoesOn(_, _, Task::Same) | End::Leaves(Task::Same) | End::Handled => {}
-            }
+            let uses = Uses {
+                at: id,
+                effect,
+                task,
+                parameter: None,
+            };
+            self.goes_out(uses, how);
         }
     }
 
@@ -299,13 +405,21 @@ impl<'program> Walk<'program> {
     }
 
     /// Goes out from the innermost thing around to the one that handles an effect.
-    fn end_of(&self, effect: &Ty, task: Task) -> End {
+    fn end_of(&self, effect: &Ty, task: Task, how: Use) -> End {
         if self.known.is_async(effect) {
             return End::Handled;
         }
         let mut task = task;
+        // Whether the next call or scope outwards is what runs the code.
+        let mut is_given = how == Use::Given;
         for (number, around) in self.around.iter().rev() {
+            if let Around::Call { .. } | Around::Task = around
+                && !mem::take(&mut is_given)
+            {
+                continue;
+            }
             match around {
+                Around::Closure => is_given = true,
                 Around::Task => task = Task::Other,
                 Around::Handle {
                     id,

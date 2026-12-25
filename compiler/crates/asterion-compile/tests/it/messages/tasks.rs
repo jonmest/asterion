@@ -1,6 +1,8 @@
 //! Tasks that use a handler that goes on after `resume` (EFF-58), and variables that a clause and the code
 //! under its `handle` both use through a call (EFF-33).
 
+use std::fmt::Write as _;
+
 use crate::program;
 
 /// An effect, handlers of it that go on after `resume` and that do not, and functions that use it in
@@ -70,6 +72,11 @@ fn a_task_under_a_handler_that_goes_on_is_an_error() {
         "later { twice(fn() Ask.ask(1)) }",
         "later { now { 1 } + twice(fn() Ask.ask(1)).0 }",
         "later { attempt { in_a_task() } }",
+        // As an argument, which has its value before the function that gets it begins.
+        "later { async.map([1, 2], at_once: 2, change: fn(n) Ask.ask(n)).sum() }",
+        "later { [in_a_task()].map(fn(n) n + 1) }",
+        "later { let body = fn() in_a_task(); [body(), body()].len() }",
+        "later { [async.timeout(Duration.seconds(1)) { waiting() }].len() }",
     ];
     for code in mistakes {
         compare(
@@ -118,6 +125,10 @@ fn whoever_only_waits_or_runs_the_tasks_itself_can_use_the_handler() {
         "later { now { in_a_task() } + Ask.ask(2) }",
         // The tasks do not use the effect, or handle it themselves.
         "later { Ask.ask(1) + twice(fn() 1).0 }",
+        "later { twice(fn() 1).0.max(Ask.ask(1)) }",
+        "later { [waiting(), waiting()].map(fn(n) n + 1).sum() }",
+        // What a closure does counts where it is called.
+        "later { let ask = fn() in_a_task(); now { ask() } }",
         "later { twice(fn() later { Ask.ask(1) }.0).0 + Ask.ask(3) }",
         "later { async.simulate { in_a_task() } }",
         "async.scope(fn(s) s.spawn(fn() later { waiting() }).wait())",
@@ -138,6 +149,49 @@ fn whoever_only_waits_or_runs_the_tasks_itself_can_use_the_handler() {
          pub fn g() -> Unit does Async { f(in_a_task) }\n",
         &["3 a task uses `Ask` here"],
     );
+}
+
+// [EFF-58], [EFF-33]
+#[test]
+fn a_long_chain_of_functions_is_followed_to_its_end() {
+    let mut asking = "pub fn f() -> Unit does Async { let _ = later { ask0() } }\n".to_owned();
+    let mut noting = String::new();
+    for number in 0..100 {
+        let next = number + 1;
+        let ask = "() -> i32 does (Ask, Async)";
+        writeln!(asking, "fn ask{number}{ask} {{ ask{next}() }}").unwrap();
+        let noted = "[T, E](note: fn(i32) -> Unit, body: fn() -> T does (Ask, E)) -> T does E";
+        writeln!(
+            noting,
+            "fn noted{number}{noted} {{ noted{next}(note, body) }}"
+        )
+        .unwrap();
+    }
+    asking += "fn ask100() -> i32 does (Ask, Async) { in_a_task() }\n";
+    compare(&asking, &["1 a task uses `Ask` here"]);
+
+    noting += "fn noted100[T, E](note: fn(i32) -> Unit, body: fn() -> T does (Ask, E)) -> T does E { \
+               noted(note, body) }\n";
+    let user = "fn f() -> i32 does Async { let mut sum = 0; let note = fn(n: i32) { sum += n }; \
+                noted0(note) { tasks(); sum = 3 }; sum }\n";
+    let problems = program::problems(&program::check(&format!("{NOTING}{noting}{user}")));
+    let found = problems
+        .iter()
+        .filter(|problem| problem.contains("error[EFF-33]"));
+    assert_eq!(found.count(), 1, "{problems:?}");
+}
+
+// [EFF-58], [ARC-20]
+#[test]
+fn closures_that_use_each_other_twice_are_looked_at_once() {
+    let mut code = "pub fn f() -> Unit does Async {\n  let call0 = fn() Ask.ask(1)\n".to_owned();
+    for number in 1..40 {
+        let before = number - 1;
+        let twice = format!("now {{ call{before}() }} + now {{ call{before}() }}");
+        writeln!(code, "  let call{number} = fn() {twice} + call{before}()").unwrap();
+    }
+    code += "  let _ = later { async.both(call39, call39) }\n}\n";
+    compare(&code, &["42 a task uses `Ask` here"]);
 }
 
 /// Functions that call one argument in a clause, and another one under its `handle`.
