@@ -422,19 +422,6 @@ impl Lowering<'_, '_> {
         self.assign("created", ty.clone(), value)
     }
 
-    /// `[a, b]`
-    fn array(&mut self, ty: &Ty, elements: &[ExprId]) -> Lowered<Valued> {
-        let mut locals = Vec::new();
-        for element in elements {
-            let constant = self.constant_object(*element)?;
-            locals.push(match constant {
-                Some(constant) => constant.local,
-                None => self.expression(*element)?.local,
-            });
-        }
-        self.assign("array", ty.clone(), Value::Array(locals))
-    }
-
     /// `pair.0`
     fn element(&mut self, value: ExprId, position: usize) -> Lowered<Valued> {
         let value = self.expression(value)?;
