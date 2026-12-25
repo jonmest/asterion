@@ -335,6 +335,8 @@ panic in the request GET /share/0: division by zero
 
 What the request changed before that stays, unless it was in a transaction: a line in a file, or the first of two operations of a handler. So make one operation, or one transaction, of what belongs together.
 
+**A calculation keeps a processor core.** A request that waits, as for a database, holds up nobody. One that calculates for seconds holds up nobody either while another core is free, but if as many of them run as there are cores, all others wait, `/health/live` too. `Async.check()` in the loop of a long calculation lets the others go first, and ends it if nobody wants the answer any more.
+
 **It has to be started again** by something else when it ends. That happens when a handler *around* the server panics, because all requests use the variables of that handler, and when the program runs out of stack or memory. With systemd, this file in `/etc/systemd/system/shop.service` does it, and starts the service with the machine:
 
 ```ini
