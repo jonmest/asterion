@@ -3531,6 +3531,72 @@ fn filter[T, E](stream: Stream[T, E], condition: kept fn(T) -> Bool does E) -> S
 /// Also known as `limit`, `first`.
 fn take[T, E](stream: Stream[T, E], count: usize) -> Stream[T, E]
 
+/// The values after the first `count`, which are read and dropped when the first value is asked for.
+///
+/// ```ml
+/// import std/core/stream with Stream
+///
+/// assert(Stream.from_items(1..=5).skip(3).to_array() == Some([4, 5]))
+/// ```
+///
+/// Also known as `drop`, `offset`.
+fn skip[T, E](stream: Stream[T, E], count: usize) -> Stream[T, E]
+
+/// The values before the first one for which `condition` is false. That one is read and lost, and the
+/// stream is closed after it.
+///
+/// ```ml
+/// import std/core/stream with Stream
+///
+/// let powers = Stream.unfold(1, fn(number) Some((number, number * 2)), fn(_) ())
+/// assert(powers.take_while(fn(number) number < 10).to_array() == Some([1, 2, 4, 8]))
+/// ```
+///
+/// Also known as `take_until`.
+fn take_while[T, E](
+  stream: Stream[T, E],
+  condition: kept fn(T) -> Bool does E,
+) -> Stream[T, E]
+
+/// Pairs of each position and its value. The first position is 0.
+///
+/// ```ml
+/// import std/core/stream with Stream
+///
+/// assert(Stream.from_items(["a", "b"]).enumerate().to_array() == Some([(0, "a"), (1, "b")]))
+/// ```
+///
+/// Also known as `with_index`, `indexed`.
+fn enumerate[T, E](stream: Stream[T, E]) -> Stream[(usize, T), E]
+
+/// Changes each value into an array, and gives the elements of all of them, one after the other.
+///
+/// ```ml
+/// import std/core/stream with Stream
+///
+/// let words = Stream.from_items(["a b", "", "c"]).flat_map(fn(line) line.words())
+/// assert(words.to_array() == Some(["a", "b", "c"]))
+/// ```
+///
+/// Also known as `concat_map`, `flatten`, `select_many`.
+fn flat_map[A, B, E](
+  stream: Stream[A, E],
+  change: kept fn(A) -> Array[B] does E,
+) -> Stream[B, E]
+
+/// Pairs of the values that both streams give at the same position, up to the end of the shorter one.
+/// Both streams are closed then.
+///
+/// ```ml
+/// import std/core/stream with Stream
+///
+/// let pairs = Stream.from_items(["a", "b"]).zip(Stream.from_items([1, 2, 3]))
+/// assert(pairs.to_array() == Some([("a", 1), ("b", 2)]))
+/// ```
+///
+/// Also known as `pair`, `combine`.
+fn zip[A, B, E](stream: Stream[A, E], others: Stream[B, E]) -> Stream[(A, B), E]
+
 /// The values of `stream`, and then those of `after`, which nobody reads before: what is there now, and then
 /// each change.
 ///

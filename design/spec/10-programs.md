@@ -2452,11 +2452,14 @@ Each effect is in the module of the standard library with its name, such as `std
   | Function | What it gives |
   |---|---|
   | `map(change)`, `filter(condition)`, `take(count)`, `chunks(size)`, and `concat(after)`, which opens `after` when the first stream has ended | A stream |
+  | `skip(count)`, `take_while(condition)`, `enumerate()`, `flat_map(change)`, where `change` gives an array, and `zip(others)`, which ends with the shorter one and closes both | A stream |
   | `map_err(change)` | The same values with another error |
   | `lines(most_bytes: 1048576)` | The lines of bytes in parts. What is no UTF-8 becomes `U+FFFD`, and a longer line comes in pieces |
   | `fold(start, add)` | One value of all |
   | `to_array(most: 100000)`, `to_bytes(most_bytes: 16777216)` | All of it together, or `None` if there is more |
 
+  - If reading fails and the stream is asked again, nothing is counted twice and no pair is shifted: `skip` skips only what is left, and `zip` keeps the value that it has for the next pair.
+  - `take_while` reads the first value that does not fit, which is lost, and nothing after it.
   - `take` reads no value more than it gives. Everything else that `Array` can do is there after `to_array`, or as a line in the loop.
   - The function that `map` and `filter` take has the effects of the stream. If it can fail in another way, its `Result` is the value: `for number in lines.map(fn(line) i32.parse(line))? { sum += number? }`.
 - **[PRG-123]** **`Writer`:** `Writer[E]` of `std/core/stream` is the one type for bytes that are written in parts. A function that makes one passes it to a block, and what is written is whole when the block ends. `Writer.new(write)` makes one of the function that takes the next bytes, `out.write(bytes)` writes them, and `out.write_text(text)` writes a text as UTF-8. A stream goes into it with a loop, where each side has its own `?`:

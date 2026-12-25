@@ -999,3 +999,56 @@ fn each_function_type_and_effect_that_core_names_is_declared_once() {
         assert_eq!(not_declared_once(&named.effects, &effects), [], "{text}");
     }
 }
+
+// [PRG-121]
+#[test]
+fn what_the_library_keeps_in_a_cell_is_an_object() {
+    // The native target reads the value as an address, so a number would crash there.
+    let found = without_objects(&program::library().program);
+    assert_eq!(found, Vec::<String>::new());
+
+    let own = "type Side = Left | Right\n\ntype Cell[T] = { value: T }\n\n\
+               fn f() -> (Cell[usize], Cell[Side], Cell[Option[usize]]) {\n  \
+               let number = Cell { value: 1 }\n  let side = Cell { value: Left }\n  \
+               (number, side, Cell { value: None })\n}\n";
+    let own = program::compile(own).program.unwrap();
+    assert_eq!(without_objects(&own), ["f: Cell[usize]", "f: Cell[Side]"]);
+}
+
+/// The types of the cells in the variables of a program whose value is no object.
+fn without_objects(program: &Program) -> Vec<String> {
+    let has_fields = |id: ItemId| {
+        let mut types = program.declared.types.iter();
+        let found = types.find(|declared| declared.id == id).unwrap();
+        match &found.definition {
+            Definition::Sum(variants) => variants.iter().any(|variant| !variant.fields.is_empty()),
+            Definition::Record(_) | Definition::Wrapper(_) => true,
+        }
+    };
+    let is_object = |ty: &Ty| match ty {
+        Ty::Integer(_) | Ty::Float(_) | Ty::Char | Ty::Bool | Ty::Unit => false,
+        Ty::Named { id, .. } => has_fields(*id),
+        _ => true,
+    };
+    let mut found = Vec::new();
+    for function in &program.functions {
+        for (_, variable) in function.body.variables.iter() {
+            let mut left = vec![&variable.ty];
+            while let Some(ty) = left.pop() {
+                left.extend(ty.parts());
+                let Ty::Named {
+                    name, arguments, ..
+                } = ty
+                else {
+                    continue;
+                };
+                let line = format!("{}: {ty}", function.name);
+                let is_wrong = name == "Cell" && !arguments.iter().all(is_object);
+                if is_wrong && !found.contains(&line) {
+                    found.push(line);
+                }
+            }
+        }
+    }
+    found
+}

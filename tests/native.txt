@@ -448,6 +448,7 @@ programs/PRG_113_joining_paths.ast
 programs/PRG_113_paths.ast
 programs/PRG_113_patterns.ast
 programs/PRG_121_making_streams.ast
+programs/PRG_122_streams_of_positions_and_pairs.ast
 programs/PRG_122_working_with_streams.ast
 programs/PRG_123_writers.ast
 programs/PRG_140_one_form_for_all_formats.ast

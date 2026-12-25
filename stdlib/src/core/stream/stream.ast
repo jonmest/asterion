@@ -156,6 +156,16 @@ fn end[T, E](stream: Stream[T, E]) -> Unit does E {
   end()
 }
 
+/// Closes both streams, the second one also if closing the first one fails.
+fn end_both[A, B, E](first: Stream[A, E], second: Stream[B, E]) -> Unit does E {
+  // A loop closes its stream however its body ends.
+  let guard = Stream { ask: fn() Some(()), end: second.end }
+  for _ in guard {
+    end(first)
+    break
+  }
+}
+
 /// The next value, and `None` at the end and from then on. At the end, it closes the stream.
 pub fn next[T, E](stream: Stream[T, E]) -> Option[T] does E {
   let found = read(stream)
@@ -209,6 +219,133 @@ pub fn take[T, E](stream: Stream[T, E], count: usize) -> Stream[T, E] {
   unfold(count, next, fn(_) end())
 }
 
+/// How many values `skip` still drops.
+type Left = { count: usize }
+
+/// The values after the first `count`, which are read and dropped when the first value is asked for.
+///
+/// ```ml
+/// import std/core/stream with Stream
+///
+/// assert(Stream.from_items(1..=5).skip(3).to_array() == Some([4, 5]))
+/// ```
+/// also: drop, offset
+pub fn skip[T, E](stream: Stream[T, E], count: usize) -> Stream[T, E] {
+  let { ask, end } = stream
+
+  // It is counted at each value, so that a read that fails can be done again.
+  let left = Cell { value: Left { count } }
+  let ask = fn() {
+    while left.now().count > 0 {
+      if ask().is_none() { return None }
+      let _ = left.swap(Left { count: left.now().count - 1 })
+    }
+    ask()
+  }
+
+  Stream { ask, end }
+}
+
+/// The values before the first one for which `condition` is false. That one is read and lost, and the
+/// stream is closed after it.
+///
+/// ```ml
+/// import std/core/stream with Stream
+///
+/// let powers = Stream.unfold(1, fn(number) Some((number, number * 2)), fn(_) ())
+/// assert(powers.take_while(fn(number) number < 10).to_array() == Some([1, 2, 4, 8]))
+/// ```
+/// also: take_until
+pub fn take_while[T, E](
+  stream: Stream[T, E],
+  condition: kept fn(T) -> Bool does E,
+) -> Stream[T, E] {
+  let { ask, end } = stream
+  let next = fn(_: Unit) {
+    let Some(value) = ask() else { return None }
+    if condition(value) { Some((value, ())) } else { None }
+  }
+  unfold((), next, fn(_) end())
+}
+
+/// Pairs of each position and its value. The first position is 0.
+///
+/// ```ml
+/// import std/core/stream with Stream
+///
+/// assert(Stream.from_items(["a", "b"]).enumerate().to_array() == Some([(0, "a"), (1, "b")]))
+/// ```
+/// also: with_index, indexed
+pub fn enumerate[T, E](stream: Stream[T, E]) -> Stream[(usize, T), E] {
+  let { ask, end } = stream
+  let next = fn(position: usize) match ask() {
+    Some(value) => Some(((position, value), position + 1))
+    None => None
+  }
+  unfold(0, next, fn(_) end())
+}
+
+/// Changes each value into an array, and gives the elements of all of them, one after the other.
+///
+/// ```ml
+/// import std/core/stream with Stream
+///
+/// let words = Stream.from_items(["a b", "", "c"]).flat_map(fn(line) line.words())
+/// assert(words.to_array() == Some(["a", "b", "c"]))
+/// ```
+/// also: concat_map, flatten, select_many
+pub fn flat_map[A, B, E](
+  stream: Stream[A, E],
+  change: kept fn(A) -> Array[B] does E,
+) -> Stream[B, E] {
+  let { ask, end } = stream
+  let start: (Array[B], usize) = ([], 0)
+
+  let next = fn((before, position): (Array[B], usize)) {
+    let mut items = before
+    let mut at = position
+    while at == items.len() {
+      let Some(value) = ask() else { return None }
+      items = change(value)
+      at = 0
+    }
+    Some((items[at], (items, at + 1)))
+  }
+
+  unfold(start, next, fn(_) end())
+}
+
+/// Pairs of the values that both streams give at the same position, up to the end of the shorter one.
+/// Both streams are closed then.
+///
+/// ```ml
+/// import std/core/stream with Stream
+///
+/// let pairs = Stream.from_items(["a", "b"]).zip(Stream.from_items([1, 2, 3]))
+/// assert(pairs.to_array() == Some([("a", 1), ("b", 2)]))
+/// ```
+/// also: pair, combine
+pub fn zip[A, B, E](stream: Stream[A, E], others: Stream[B, E]) -> Stream[(A, B), E] {
+  // The value that waits for the other half of its pair, also if reading that one fails.
+  let waiting: Cell[Option[A]] = Cell { value: None }
+  let ask = fn() {
+    let first = match waiting.now() {
+      Some(first) => first
+      None => {
+        let Some(first) = read(stream) else { return None }
+        let _ = waiting.swap(Some(first))
+        first
+      }
+    }
+
+    let Some(second) = read(others) else { return None }
+    let _ = waiting.swap(None)
+    Some((first, second))
+  }
+
+  Stream { ask, end: fn() end_both(stream, others) }
+}
+
 /// The values of `stream`, and then those of `after`, which nobody reads before: what is there now, and then
 /// each change.
 ///
@@ -229,10 +366,7 @@ pub fn concat[T, E](stream: Stream[T, E], after: Stream[T, E]) -> Stream[T, E] {
       }
       read(after).map(fn(value) (value, false))
     },
-    fn(_) {
-      end(stream)
-      end(after)
-    },
+    fn(_) end_both(stream, after),
   )
 }
 
