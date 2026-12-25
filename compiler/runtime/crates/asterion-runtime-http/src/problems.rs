@@ -133,12 +133,14 @@ pub(super) fn other_side_closed() -> HttpProblem {
 const ALERT: &str = "received fatal alert: ";
 
 /// The alerts with which a server refuses the certificate of its client.
-const REFUSALS: [&str; 7] = [
+const REFUSALS: [&str; 8] = [
     "AccessDenied",
     "BadCertificate",
     "CertificateExpired",
     "CertificateRevoked",
     "CertificateUnknown",
+    // The signature is not that of the authority, as after an authority with the same name got a new key.
+    "DecryptError",
     "UnknownCA",
     "UnsupportedCertificate",
 ];
@@ -208,7 +210,19 @@ pub(super) fn of_body(error: &hyper::Error) -> HttpProblem {
 mod tests {
     use std::io;
 
-    use super::{HttpProblem, of_listening};
+    use super::{HttpProblem, of_alert, of_listening};
+
+    // [PRG-16]
+    #[test]
+    fn an_alert_about_the_certificate_of_the_client_is_said_in_words() {
+        for alert in ["CertificateExpired", "UnknownCA", "DecryptError"] {
+            let error = io::Error::other(format!("received fatal alert: {alert}"));
+            let refused = "no answer came (the server did not accept the certificate of the client)";
+            assert_eq!(of_alert(&error), Some(HttpProblem::Other(refused.to_owned())));
+        }
+        let other = io::Error::other("received fatal alert: InternalError");
+        assert_eq!(of_alert(&other), None);
+    }
 
     #[test]
     fn errors_of_listening_are_problems() {
