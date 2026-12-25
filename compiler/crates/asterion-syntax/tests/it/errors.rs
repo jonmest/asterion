@@ -79,12 +79,15 @@ fn code_of_other_languages_gives_one_error_that_says_how_to_write_it() {
         "match x { 1 => 2 2 => 3 _ => 4 }",
         "let x: int = 1",
         "let x = [(1, 450 as i64), (2, -5)]",
+        "(a, b) = (b, a)",
     ];
     let mut shown = String::new();
     for code in mistakes {
         writeln!(shown, "{code}\n>>> {}", errors(Entry::Fragment, code)).unwrap();
     }
     let declarations = [
+        "fn second(_: i32, b: i32) -> i32 { b }",
+        "/// A program.\nimport std/async",
         "def add(a: i32) -> i32 { a }",
         "struct Point { x: i32 }",
         "class Point { x: i32 }",

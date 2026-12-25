@@ -98,7 +98,8 @@ impl Checker<'_, '_> {
                 (SpecRule::PRG_224, made)
             } else if self.context.is(used.item, names::RANDOM_SEEDED) && !is_library {
                 let guessed = "whoever knows the seed knows every value, so a key or a password \
-                               made with it is no secret; a simulation can handle `Random` itself";
+                               made with it is no secret; a simulation can handle `Random` itself, and a \
+                               function for tests stands in a file such as `orders_test.ast`";
                 (SpecRule::PRG_160, guessed)
             } else {
                 continue;

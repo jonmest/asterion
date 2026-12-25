@@ -64,6 +64,16 @@ let x: int = 1
 let x = [(1, 450 as i64), (2, -5)]
 >>> 1:18 GRM-21 there is no `as`: a number becomes one of another type with a function, as in `count.to_i64()`, and the type of a value is written after its name, as in `let count: i64 = 5`
 
+(a, b) = (b, a)
+>>> 1:8 GRM-10 only variables and their fields and elements can be assigned, one with each `=`
+
+fn second(_: i32, b: i32) -> i32 { b }
+>>> 1:11 GRM-21 a parameter needs a name, which begins with `_` if nothing uses it
+
+/// A program.
+import std/async
+>>> 1:1 LEX-05 a doc comment goes directly before what it describes; one about the whole file has an empty line after it
+
 def add(a: i32) -> i32 { a }
 >>> 1:1 GRM-21 a function is declared with `fn`
 

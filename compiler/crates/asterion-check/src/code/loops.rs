@@ -304,7 +304,8 @@ impl Checker<'_, '_> {
             start = value;
         }
         let content = &self.body.expressions[start].content;
-        if let Expr::Error(_) = content {
+        // The parser has already reported a tuple.
+        if let Expr::Error(_) | Expr::Tuple(_) = content {
             return false;
         }
         let Expr::Local(local) = *content else {

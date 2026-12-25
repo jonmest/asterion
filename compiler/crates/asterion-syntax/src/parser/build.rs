@@ -198,7 +198,12 @@ impl Builder<'_> {
         };
         for token in trivia.iter().skip(module_docs) {
             if token.kind == SyntaxKind::DocComment {
-                let message = "a doc comment goes directly before what it describes; use `//` here";
+                let message = if is_start {
+                    "a doc comment goes directly before what it describes; one about the whole file \
+                     has an empty line after it"
+                } else {
+                    "a doc comment goes directly before what it describes; use `//` here"
+                };
                 self.errors
                     .push(SyntaxError::new(SpecRule::LEX_05, token.range, message));
             }

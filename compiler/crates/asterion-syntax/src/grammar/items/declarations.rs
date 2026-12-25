@@ -246,7 +246,15 @@ fn param(p: &mut Parser<'_>) {
         );
     }
     let name = p.current_text().to_owned();
-    if p.expect(SyntaxKind::LowerIdent) {
+    let is_named = if p.current() == SyntaxKind::Underscore {
+        let message = "a parameter needs a name, which begins with `_` if nothing uses it";
+        p.error_meant(SpecRule::GRM_21, message.to_owned(), "_unused");
+        p.bump_as(SyntaxKind::LowerIdent);
+        true
+    } else {
+        p.expect(SyntaxKind::LowerIdent)
+    };
+    if is_named {
         if p.continues_with(SyntaxKind::Colon) {
             types::annotation(p);
         } else {

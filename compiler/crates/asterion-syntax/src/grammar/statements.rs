@@ -329,7 +329,7 @@ pub(super) fn body(p: &mut Parser<'_>) -> Option<Body> {
     if !matches!(shape, Shape::Name | Shape::Place) {
         p.error(
             SpecRule::GRM_10,
-            "only variables and their fields and elements can be assigned",
+            "only variables and their fields and elements can be assigned, one with each `=`",
         );
     }
     let assignment = node.precede(p);
