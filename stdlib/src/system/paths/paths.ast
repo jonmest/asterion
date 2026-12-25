@@ -1,6 +1,6 @@
 /// The functions of `std/system/paths`.
 
-import std/system/paths/inner/pattern with fits_names
+import std/system/paths/inner/pattern with fits_groups, fits_names, has_groups
 
 /// `path` below `folder`, also if `path` starts at the root: `/srv/etc` for `/srv` and `/etc`. A
 /// `..` stays, so a path from outside needs `inside`.
@@ -138,7 +138,12 @@ pub(pkg) fn inside(folder: String, path: String) -> Option[String] {
 /// `paths.matches("src/a/b.md", "src/**/*.md")`
 /// also: glob, fnmatch
 pub(pkg) fn matches(path: String, pattern: String) -> Bool {
-  fits_names(parts(path), pattern)
+  let names = parts(path)
+  if has_groups(pattern) {
+    fits_groups(names, pattern)
+  } else {
+    fits_names(names, parts(pattern))
+  }
 }
 
 /// The path as text for people: `r\xe9` for a name with the byte `e9`, which is not UTF-8.
