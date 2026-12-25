@@ -4061,8 +4061,9 @@ const $ = (() => {
     switch (cause?.code ?? error?.code) {
       case "ECONNREFUSED":
         return { tag: "NotConnected", _0: "nobody listens there" };
-      case "ENOTFOUND":
       case "EAI_AGAIN":
+        return { tag: "NotConnected", _0: "no name server says where it is" };
+      case "ENOTFOUND":
       case "EAI_NONAME":
       case "EAI_NODATA":
         return { tag: "NotConnected", _0: "there is no server with this name" };

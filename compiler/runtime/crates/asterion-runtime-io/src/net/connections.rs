@@ -20,6 +20,7 @@ use tokio::time;
 use super::problems::{self, NetProblem};
 use crate::addresses;
 use crate::handles::{self, Handle};
+use crate::names;
 use crate::race::{self, Stopper};
 use crate::reactor::{self, Work};
 use crate::results;
@@ -111,7 +112,8 @@ where
     };
     let target = address.clone();
     let connecting = async move {
-        let connected = TcpStream::connect((parsed.host.as_str(), parsed.port)).await;
+        let found = names::look_up(&parsed.host, parsed.port).await;
+        let connected = TcpStream::connect(&*found.map_err(problems::of_name)?).await;
         let stream = connected.map_err(|error| problems::of(&error, "connect", &target))?;
         drop(stream.set_nodelay(true));
         let peer = peer(&stream);

@@ -1,18 +1,18 @@
 //! Opens a connection to the first server of an address that will do.
 
 use std::io;
-use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::Duration;
 
 use asterion_runtime_database::Problem;
 use asterion_runtime_io::machine::name;
+use asterion_runtime_io::names::{self, Unknown};
 use bytes::BytesMut;
 use postgres_protocol::message::frontend;
 use ring::rand::{SecureRandom, SystemRandom};
 use rustls::ClientConfig;
 use tokio::io::{AsyncReadExt, AsyncWriteExt};
-use tokio::net::{self, TcpStream, UnixStream};
+use tokio::net::{TcpStream, UnixStream};
 use tokio::time::{self, Instant};
 
 use super::password::Login;
@@ -334,10 +334,16 @@ async fn ways(place: &Place, within: Duration) -> Result<Vec<Way>, Unopened> {
         }
         Host::Net { name, number } => (name, number.as_ref().unwrap_or(name)),
     };
-    let found = time::timeout(within, net::lookup_host((number.as_str(), place.port))).await;
-    let found: Vec<SocketAddr> = match found {
-        Ok(Ok(found)) => found.collect(),
-        Ok(Err(_)) => return Err(Unopened::NotYet(format!("there is no host `{name}`"))),
+    let found = time::timeout(within, names::look_up(number, place.port)).await;
+    let found = match found {
+        Ok(Ok(found)) => found,
+        Ok(Err(Unknown::NoSuchName)) => {
+            return Err(Unopened::NotYet(format!("there is no host `{name}`")));
+        }
+        Ok(Err(Unknown::NoAnswer)) => {
+            let problem = format!("no name server says where `{name}` is");
+            return Err(Unopened::NotYet(problem));
+        }
         Err(_) => {
             let problem = format!("the name `{name}` was not found within {within:?}");
             return Err(Unopened::Late(problem));

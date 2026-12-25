@@ -2,6 +2,7 @@
 
 use std::io;
 
+use crate::names::Unknown;
 use crate::results;
 
 /// What a connection can fail with: the variants of `TcpProblem` that this crate makes.
@@ -46,9 +47,15 @@ pub(crate) fn of(error: &io::Error, call: &str, address: &str) -> NetProblem {
         Some(libc::EACCES | libc::EPERM) => NetProblem::NotAllowed,
         Some(libc::EINVAL | libc::EADDRNOTAVAIL) => NetProblem::BadAddress,
         Some(number) => NetProblem::Other(message(number, error, call, address)),
-        // Names that cannot be found give no number of the system.
-        None if error.to_string().contains("lookup") => NetProblem::BadAddress,
         None => NetProblem::Other(error.to_string()),
+    }
+}
+
+/// The problem of a name without an address.
+pub(crate) fn of_name(unknown: Unknown) -> NetProblem {
+    match unknown {
+        Unknown::NoSuchName => NetProblem::BadAddress,
+        Unknown::NoAnswer => NetProblem::Other(unknown.to_string()),
     }
 }
 

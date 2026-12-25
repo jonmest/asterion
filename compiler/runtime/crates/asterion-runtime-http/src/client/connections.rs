@@ -8,6 +8,7 @@ use std::future::{self, Ready};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::Duration;
 
+use asterion_runtime_io::names::{self, Unknown};
 use asterion_runtime_io::reactor;
 use hyper::body::Incoming;
 use hyper::client::conn::http1;
@@ -18,7 +19,7 @@ use hyper::header::CONNECTION;
 use hyper::header::HOST;
 use hyper::rt::{Read, Write};
 use hyper::{Request, Response, Uri, Version};
-use tokio::net::{TcpStream, lookup_host};
+use tokio::net::TcpStream;
 use tokio::task::{AbortHandle, JoinSet};
 use tokio::time;
 #[cfg(feature = "tls")]
@@ -246,9 +247,9 @@ const NEXT_ADDRESS: Duration = Duration::from_millis(250);
 
 /// Connects to the first address of a host that answers.
 async fn reach(host: &str, port: u16) -> Result<TcpStream, HttpProblem> {
-    let found = lookup_host((host, port)).await;
-    let mut addresses = found.map_err(|_| problems::name_not_found())?;
-    let mut last = Err(problems::name_not_found());
+    let found = names::look_up(host, port).await;
+    let mut addresses = found.map_err(problems::of_name)?.into_iter();
+    let mut last = Err(problems::of_name(Unknown::NoSuchName));
     let mut trying = JoinSet::new();
     let mut has_more = true;
     loop {

@@ -3,6 +3,7 @@
 use std::error::Error;
 use std::io;
 
+use asterion_runtime_io::names::Unknown;
 use asterion_runtime_io::results;
 use asterion_runtime_values::{text, values};
 
@@ -119,9 +120,9 @@ pub(super) fn of_connecting(error: &io::Error) -> HttpProblem {
     HttpProblem::NotConnected(reason)
 }
 
-/// The problem of a name of a server that was not found.
-pub(super) fn name_not_found() -> HttpProblem {
-    HttpProblem::NotConnected("there is no server with this name".to_owned())
+/// The problem of a server whose name has no address.
+pub(super) fn of_name(unknown: Unknown) -> HttpProblem {
+    HttpProblem::NotConnected(unknown.to_string())
 }
 
 /// The problem of a connection that the other side ended too early.

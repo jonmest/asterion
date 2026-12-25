@@ -6,6 +6,7 @@ pub mod addresses;
 pub mod files;
 pub mod handles;
 pub mod machine;
+pub mod names;
 mod net;
 mod processes;
 pub mod race;
