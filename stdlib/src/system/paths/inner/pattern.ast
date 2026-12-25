@@ -1,5 +1,7 @@
 /// Patterns for paths, such as `src/**/*.{md,txt}`. `paths.matches` uses them.
 
+import std/core/list with List
+
 /// Whether a name fits a pattern for one name. `*` stands for any characters, `?` for one, and
 /// `[a-z]` and `[!a-z]` for one that is or is not in a set. A name that starts with a dot needs a
 /// pattern that starts with one.
@@ -141,38 +143,31 @@ pub(pkg) fn choices(pattern: String) -> Array[String] {
   }
 }
 
-/// Where the first `{` with a `}` is, the commas between them that belong to it, and the `}`.
+/// Where the first `{` is that has a comma and a `}`, the commas between them that belong to it, and the `}`.
 fn first_choice(characters: Array[Char]) -> Option[(usize, Array[usize], usize)] {
-  let mut from: usize = 0
+  let mut first: Option[(usize, Array[usize], usize)] = None
 
-  while from < characters.len() {
-    if characters[from] == '{' {
-      if let Some((commas, end)) = choice_at(characters, from) {
-        return Some((from, commas, end))
+  // The `{` that have no `}` yet, the last one first, each with its commas, of which the last one is first.
+  let mut open: List[(usize, List[usize])] = []
+
+  for (place, character) in characters.enumerate() {
+    match (character, open) {
+      ('{', _) => open = [(place, []), ..open]
+      (',', [(start, commas), ..others]) => open = [(start, [place, ..commas]), ..others]
+
+      ('}', [(start, commas), ..others]) => {
+        open = others
+        let is_first = first.map(fn(known) start < known.0).unwrap_or(true)
+        if is_first && !commas.is_empty() {
+          first = Some((start, commas.reverse().to_array(), place))
+        }
       }
-    }
-    from += 1
-  }
 
-  None
-}
-
-/// The commas and the `}` of the `{` at `start`. Without a comma, it is no choice.
-fn choice_at(characters: Array[Char], start: usize) -> Option[(Array[usize], usize)] {
-  let mut commas: Array[usize] = []
-  let mut depth: usize = 0
-
-  for place in start + 1..characters.len() {
-    match characters[place] {
-      '{' => depth += 1
-      ',' if depth == 0 => commas = commas.push(place)
-      '}' if depth == 0 => return if commas.is_empty() { None } else { Some((commas, place)) }
-      '}' => depth -= 1
       _ => {}
     }
   }
 
-  None
+  first
 }
 
 /// How the files that fit a pattern are found.

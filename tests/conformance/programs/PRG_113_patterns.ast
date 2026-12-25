@@ -57,6 +57,9 @@ let cases: Array[String] = [
   "yes x {a{b,c},x}",
   "no a {a{b,c},x}",
   "yes {a {a",
+  "yes {a {{a,b}",
+  "yes {a,{b} {a,{b}",
+  "no a {a,{b}",
   "yes a} a}",
   "yes src/a.md src/*.md",
   "no src/in/a.md src/*.md",
@@ -109,5 +112,6 @@ test "paths fit the patterns of the list" {
 test "many stars take no longer than the lengths of the two" {
   let name = "a".repeat(2000)
   assert(!paths.matches(name, "${"a*".repeat(200)}b"))
+  assert(!paths.matches("a", "{".repeat(100000)))
   assert(!paths.matches("a/".repeat(300), "${"**/a/".repeat(40)}b"))
 }

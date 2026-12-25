@@ -80,10 +80,10 @@ pub(pkg) fn written(claims: Claims) -> Value {
     }
   }
 
-  let mut names = registered
+  let mut names = Set.from_array(registered)
   for (name, value) in claims.more {
     if !names.contains(name) {
-      names = names.push(name)
+      names = names.insert(name)
       fields = fields.push((name, value))
     }
   }

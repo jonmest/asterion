@@ -75,10 +75,12 @@ pub(pkg) fn described(
     panic("`${name}` is no counter, so its name cannot end like this: Prometheus takes it for a part of another metric")
   }
 
-  for (position, label) in labels.enumerate() {
-    if labels.take(position).contains(label) {
+  let mut known = Set.new()
+  for label in labels {
+    if known.contains(label) {
       panic("`${name}` has the label `${label}` twice")
     }
+    known = known.insert(label)
     if label.starts_with("__") || label == "le" || label == "quantile" {
       panic("`${name}` cannot have the label `${label}`, which Prometheus uses itself")
     }
