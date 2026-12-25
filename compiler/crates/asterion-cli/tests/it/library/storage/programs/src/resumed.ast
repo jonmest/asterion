@@ -1,0 +1,35 @@
+//! A large file that is sent in parts, and goes on after the program was stopped in the middle.
+
+import std/cloud/storage with About, PartUpload, Storage, StorageError
+import std/encoding/json
+
+let part_bytes: usize = 5242880
+
+/// Sends the parts that are not there yet, at most `most` of them, and says how many it sent and whether all are there.
+fn go_on(
+  upload: PartUpload,
+  file: Array[u8],
+  most: usize,
+) -> (usize, Bool) does Storage, Fail[StorageError] {
+  let parts = file.chunks(part_bytes)
+  let there = upload.uploaded_parts()?.map(fn(part) part.number)
+  let missing = parts.enumerate().filter(fn(part) !there.contains(part.0 + 1))
+  for (place, bytes) in missing.take(most) { let _ = upload.put_part(place + 1, bytes)? }
+  if missing.len() > most { return (most, false) }
+  upload.finish(upload.uploaded_parts()?, only: IfAbsent)?
+  (missing.len(), true)
+}
+
+pub fn run() -> Unit does Storage, Console, Fail[StorageError] {
+  let film = "0123456789abcdef".repeat(720896).to_bytes()
+  let upload = Storage.start_upload("ten/large", About.new("video/mp4"))?
+  // What a program writes down before it begins, so that the next one finds it.
+  let note = json.encode(upload)
+  print_line("resumed: ${go_on(upload, film, 2)?.debug()}")
+
+  let upload: PartUpload = json.decode(note).expect("the note")
+  print_line("resumed: ${go_on(upload, film, 9)?.debug()}")
+  let mut size: usize = 0
+  for part in Storage.get_stream("ten/large")? { size += part.len() }
+  print_line("resumed: ${size == film.len()}")
+}

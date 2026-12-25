@@ -1,0 +1,44 @@
+//! An album: a browser sends a photo straight to the storage with a link, and shows it with another one.
+
+import std/async with Async
+import std/cloud/storage with About, Storage, StorageError
+import std/net/http with Client, Http, HttpError, Request
+import std/time with duration
+
+/// What the page does with a link.
+fn send(link: storage.UploadLink, photo: Array[u8]) -> u16 does Http, Fail[HttpError] {
+  let request = { Request.new(link.method, link.url) with headers: link.headers, body: photo }
+  let client = Client.new(link.url.split("?")[0])
+  match client.send(request) {
+    Ok(answer) => answer.status
+    Err(error) => error.status().ok_or(error)?
+  }
+}
+
+pub fn run(has_server: Bool) -> Unit does Storage, Http, Async, Console, Fail[StorageError], Fail[HttpError] {
+  let photo = "a photo of tea".to_bytes()
+  let about = About.new("image/png", cache: Some("private, max-age=3600"))
+  let size = photo.len().to_u64()
+  let link = Storage.upload_link("ten/album/tea", duration"5m", about, only: IfAbsent, size: Some(size))?
+
+  if has_server {
+    let sent = async.retry { send(link, photo)? }?
+    let again = send(link, photo)?
+    let larger = send(link, photo.concat(photo))?
+    print_line("album: ${sent / 100} ${again / 100} ${larger / 100}")
+  } else {
+    Storage.put("ten/album/tea", photo, about, only: IfAbsent)?
+    print_line("album: 2 4 4")
+  }
+
+  let page = Storage.page("ten/album/")?
+  for item in page.items {
+    let url = Storage.download_link(item.key, duration"1h", save_as: Some("tea.png"))?
+    if has_server {
+      let answer = Http.get(url)?
+      assert(answer.body == photo && answer.header("content-type") == Some("image/png"))
+      assert(answer.header("content-disposition").unwrap_or("").starts_with("attachment"))
+    }
+    print_line("album: ${item.key} ${item.size}")
+  }
+}

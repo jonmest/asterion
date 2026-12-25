@@ -1,0 +1,69 @@
+//! Ten programs as people write them with `std/cloud/storage`. The arguments are the storage: `memory`, `folder <path>
+//! <port>`, or `server <address> <bucket> <region> <key> <secret>`. All print the same.
+
+import std/async with Async
+import std/cloud/aws with Credentials
+import std/cloud/storage with FolderLinks, Storage, StorageError
+import std/crypto with Key
+import std/database with DatabaseError
+import std/encoding with DecodeError
+import std/encoding/compress with CompressError
+import std/system/env with Env
+import std/system/files with FileError, Files
+import std/net/http with Http, HttpError, HttpServer
+import std/system/random with Random
+import std/time with Clock
+
+import album
+import archive
+import backup
+import export
+import gallery
+import mirror
+import resumed
+import retention
+import settings_file
+import trash
+
+/// What the programs need besides a storage, and how they fail.
+effect World =
+  Storage, Files, Http, Async, Clock, Random, Console, Fail[StorageError], Fail[FileError],
+    Fail[HttpError], Fail[DatabaseError], Fail[DecodeError], Fail[CompressError]
+
+/// `has_server` says whether somebody answers the links.
+fn run(has_server: Bool) -> Unit does World {
+  for item in Storage.list("ten/")? { Storage.remove(item.key)? }
+  with folder = files.temporary_folder?
+  album.run(has_server)?
+  backup.run(folder)?
+  export.run()?
+  gallery.run()?
+  mirror.run(folder)?
+  retention.run()?
+  resumed.run()?
+  archive.run()?
+  settings_file.run()?
+  trash.run()?
+}
+
+fn main() {
+  match Env.args() {
+    ["folder", path, port] => {
+      let links = FolderLinks.new("http://127.0.0.1:${port}/files", Key.new())
+      with storage.in_folder(path, links: Some(links))
+      with tasks = async.scope
+      let serving = tasks.spawn { HttpServer.serve("127.0.0.1:${port}", links.routes()) }
+      defer serving.cancel()
+      run(true)?
+    }
+    ["server", address, bucket, region, key, secret] => {
+      with aws.keys(Credentials.new(key, secret))
+      with storage.connect_s3(address, bucket, region)
+      run(true)?
+    }
+    _ => {
+      with storage.in_memory
+      run(false)?
+    }
+  }
+}

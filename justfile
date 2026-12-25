@@ -29,9 +29,9 @@ lint:
     cargo machete
 
 # The browser test passes without a browser, those of Kafka without its start programs, and those with a
-# real Postgres without its address, so the last lines say whether they ran.
+# real Postgres, Redis, or server for files without its address, so the last lines say whether they ran.
 test: runtime
-    rm -f target/tmp/browser-test.txt target/tmp/kafka-tests.txt target/tmp/postgres-tests.txt target/tmp/redis-tests.txt target/tmp/sign-in-tests.txt target/tmp/debugger-*.txt target/tmp/h2spec.txt
+    rm -f target/tmp/browser-test.txt target/tmp/kafka-tests.txt target/tmp/postgres-tests.txt target/tmp/redis-tests.txt target/tmp/storage-tests.txt target/tmp/sign-in-tests.txt target/tmp/debugger-*.txt target/tmp/h2spec.txt
     @# Whoever built the client of Kafka once has it built again, so that it fits the compiler.
     if [ -e target/debug/asterion-start-kafka ]; then just runtime-kafka; fi
     @# The same for the start programs of the other machine.
@@ -47,6 +47,7 @@ test: runtime
     @cat target/tmp/kafka-tests.txt 2>/dev/null || echo "the tests of programs with Kafka did not run: they wrote no report"
     @cat target/tmp/postgres-tests.txt 2>/dev/null || echo "the tests with a real Postgres did not run: they wrote no report"
     @cat target/tmp/redis-tests.txt 2>/dev/null || echo "the tests with a real Redis did not run: they wrote no report"
+    @cat target/tmp/storage-tests.txt 2>/dev/null || echo "the tests with a real server for files did not run: they wrote no report"
     @cat target/tmp/sign-in-tests.txt 2>/dev/null || echo "the tests with a real Keycloak did not run: they wrote no report"
     @cat target/tmp/debugger-*.txt 2>/dev/null || echo "the tests with a debugger did not run: they wrote no report"
     @cat target/tmp/h2spec.txt 2>/dev/null || echo "h2spec did not run: its test wrote no report"
@@ -152,6 +153,16 @@ check-postgres: runtime
 # 0090). Needs Docker.
 check-redis: runtime
     ./crates/asterion-cli/tests/it/services/redis/with-servers.sh
+
+# The tests of `std/cloud/storage` with real servers that speak S3: MinIO, Garage, the Versity gateway, and
+# RustFS (decision 0092). Needs Docker and `curl`, and loads the images once, 1.1 GB.
+check-storage: runtime
+    ./crates/asterion-cli/tests/it/library/storage/with-servers.sh
+
+# The package `dynamodb` with the DynamoDB that AWS gives for tests (decision 0092). Needs Docker.
+check-dynamodb: runtime
+    cargo build --package asterion-cli --locked
+    ../packages/dynamodb/checks/with-server.sh target/debug/asterion
 
 # The tests of `std/web/oauth` with a real provider, Keycloak 26.4, or the version in `KEYCLOAK` (decision
 # 0091). Needs Docker, and loads the image once, 460 MB.

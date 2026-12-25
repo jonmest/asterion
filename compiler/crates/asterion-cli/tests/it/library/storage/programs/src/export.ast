@@ -1,0 +1,36 @@
+//! The export of a table that does not fit into the memory, as CSV, and reading it again.
+
+import std/async with Async
+import std/cloud/storage with About, Storage, StorageError, attachment
+import std/core/stream with Stream
+import std/database with Database, DatabaseError, sql
+import std/database/sqlite
+import std/encoding with DecodeError
+import std/encoding/csv
+
+type Sale = { id: i64, item: String, price: i64 } deriving (Eq, FromRow, ToRow, Codec)
+
+fn export(
+  key: String,
+) -> Unit does Database, Storage, Async, Fail[DatabaseError], Fail[StorageError] {
+  let about = About.new("text/csv", disposition: Some(attachment("sales.csv")))
+  with out = storage.write(key, about)?
+  let sales: Stream[Sale, (Database, Fail[DatabaseError])] =
+    Database.query_stream(sql"select id, item, price from sales order by id")
+  for part in csv.encode_stream(sales)? { out.write(part)? }
+}
+
+fn total(key: String) -> i64 does Storage, Fail[StorageError], Fail[DecodeError] {
+  let mut total = 0
+  for sale: Sale in csv.decode_stream(Storage.get_stream(key))? { total += sale.price }
+  total
+}
+
+pub fn run() -> Unit does Storage, Async, Console, Fail[StorageError], Fail[DatabaseError], Fail[DecodeError] {
+  with sqlite.in_memory
+  Database.execute(sql"create table sales (id integer primary key, item text, price integer)")?
+  let sales = (0..20000).map(fn(id: i64) Sale { id, item: "tea, \"green\"", price: id % 100 })
+  Database.insert_all("sales", sales)?
+  export("ten/sales.csv")?
+  print_line("export: ${Storage.info("ten/sales.csv")?.size} ${total("ten/sales.csv")?}")
+}

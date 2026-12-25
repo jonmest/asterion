@@ -4,6 +4,7 @@ mod compress;
 mod crypto;
 mod encodings;
 mod proto;
+mod signatures;
 mod tar;
 mod tokens;
 mod zip;

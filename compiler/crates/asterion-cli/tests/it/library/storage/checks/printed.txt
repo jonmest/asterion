@@ -1,0 +1,8 @@
+strange keys: true
+fifty at once: true
+a link that ended: Ok(200) true
+signed in parts: Ok(200)
+a clock that is wrong: done 200000
+another secret: not allowed not allowed
+another bucket: ["NoSuchBucket"]
+nobody there: true

@@ -1,0 +1,26 @@
+//! Events of a day as lines of JSON, packed while they are written, and read one after the other.
+
+import std/async with Async
+import std/cloud/storage with About, Storage, StorageError
+import std/encoding with DecodeError
+import std/encoding/compress with CompressError
+import std/encoding/json
+
+type Event = { number: i32, name: String } deriving (Codec)
+
+fn write(key: String, count: i32) -> Unit does Storage, Async, Fail[StorageError] {
+  with out = storage.write(key, About.new("application/jsonl", encoding: Some("gzip")))?
+  with lines = compress.writer(Gzip, out)
+  for number in 0..count {
+    lines.write_text("${json.encode(Event { number, name: "visit" })}\n")?
+  }
+}
+
+pub fn run() -> Unit does Storage, Async, Console, Fail[StorageError], Fail[CompressError], Fail[DecodeError] {
+  write("ten/events/2026-12-24.jsonl.gz", 50000)?
+  let packed = Storage.get_stream("ten/events/2026-12-24.jsonl.gz")
+  let mut sum: i64 = 0
+  for event: Event in json.decode_stream(compress.unpack_stream(Gzip, packed))? { sum += event.number.to_i64() }
+  let info = Storage.info("ten/events/2026-12-24.jsonl.gz")?
+  print_line("archive: ${sum} ${info.size < 400000} ${info.about.encoding.debug()}")
+}

@@ -1,0 +1,25 @@
+//! Keeping only the newest backups.
+
+import std/async with Async
+import std/cloud/storage with About, Storage, StorageError
+
+fn keep_newest(
+  prefix: String,
+  count: usize,
+) -> usize does Storage, Async, Fail[StorageError] {
+  let mut names: Array[String] = []
+  for item in Storage.list(prefix)? { names = names.push(item.key) }
+  // The name begins with the date, so the order of the names is that of the days.
+  let old = names.take(names.len().saturating_sub(count))
+  let _ = async.map(old, 8, fn(name) Storage.remove(name)?)?
+  old.len()
+}
+
+pub fn run() -> Unit does Storage, Async, Console, Fail[StorageError] {
+  for day in 10..40 {
+    Storage.put("ten/daily/2026-${day}.sql", [], About.new("application/sql"))?
+  }
+  let removed = keep_newest("ten/daily/", 7)?
+  let left = Storage.page("ten/daily/")?.items
+  print_line("retention: ${removed} ${left.len()} ${left[0].key}")
+}

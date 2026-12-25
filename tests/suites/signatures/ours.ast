@@ -1,0 +1,58 @@
+//! What the library has for the signatures of AWS, for the harness of the suites.
+
+import std/cloud/aws with Credentials
+import std/net/http with Method, Request
+import std/time with Duration, Time
+
+import cases
+
+/// The fields are: whether the signature is in a header or in the URL, the request, the ID of the key, its secret, the
+/// token of a temporary key or nothing, and the time.
+fn main() {
+  cases.answer_all(fn(fields) {
+    let text = fn(at: usize) cases.text(fields, at)
+    let request = read(text(1))
+    let session = if text(4).is_empty() { None } else { Some(text(4)) }
+    let credentials = Credentials.new(text(2), text(3), session:)
+    let Ok(time) = Time.parse(text(5)) else { panic("the suite has a wrong time") }
+
+    let signed = if text(0) == "header" {
+      let signed = aws.sign(request, credentials, "us-east-1", "service", time)
+      signed.header("authorization").unwrap_or("").split("Signature=")
+    } else {
+      let lives = Duration.hours(1)
+      let url = aws.sign_url(request, credentials, "us-east-1", "service", time, lives)
+      url.split("X-Amz-Signature=")
+    }
+
+    Ok(signed.last().unwrap_or(""))
+  })
+}
+
+/// Reads a request as HTTP/1.1 writes it.
+fn read(text: String) -> Request {
+  let (head, body) = text.split_once("\n\n").unwrap_or((text, ""))
+
+  // A line that begins with a space goes on with the header before it.
+  let lines = head.lines().fold([], fn(lines: Array[String], line) match lines.last() {
+    Some(last) if line.starts_with(" ") =>
+      lines.take(lines.len() - 1).push("${last} ${line.trim()}")
+    _ => lines.push(line)
+  })
+
+  let first = lines[0].strip_suffix(" HTTP/1.1").unwrap_or(lines[0])
+  let (method, path) = first.split_once(" ").unwrap_or(("GET", "/"))
+  let method: Method = if method == "POST" { Post } else { Get }
+  let start = Request.new(method, "https://example.amazonaws.com${path}")
+
+  let request = lines.skip(1).fold(start, fn(request, line) {
+    let (name, value) = line.split_once(":").unwrap_or((line, ""))
+    if name.to_lower() == "host" {
+      request
+    } else {
+      request.add_header(name, value)
+    }
+  })
+
+  { request with body: body.to_bytes() }
+}

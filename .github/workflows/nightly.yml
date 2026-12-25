@@ -43,6 +43,16 @@ jobs:
       - run: just check-redis
         env:
           NEXTEST_PROFILE: ci
+  storage:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - run: cargo install --locked just cargo-nextest@0.9.128
+      - run: just check-storage
+        env:
+          NEXTEST_PROFILE: ci
+      - run: just check-dynamodb
   random:
     runs-on: ubuntu-24.04
     timeout-minutes: 60

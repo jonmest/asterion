@@ -1,0 +1,63 @@
+text: Ok("tea")
+the same is known: true
+the same is said: true
+3 Some("a9f74d1ec36ebdeb2da3f6e5868090cd2a2d20b3dcca7b62f60304b1d3d9ef42")
+empty: Ok([])
+missing: Err(NotFound("story/none"))
+missing info: Ok(None)
+too large: Err(TooLarge { key: "story/a letter+ä.txt", most_bytes: 2 })
+some: Ok(Some("e"))
+more than there is: Ok(Some("ea"))
+behind the end: Ok(Some(""))
+nothing of it: Ok(Some(""))
+another version: Err(Changed("story/a letter+ä.txt"))
+copied: true true
+copied with another kind: Ok(About { content_type: "text/html", metadata: [], cache: None, disposition: None, encoding: None })
+copy of nothing: Err(NotFound("story/none"))
+removed: Ok(None)
+removed twice: Ok(())
+first: Ok(())
+second: Err(Changed("story/turn"))
+with the version: Ok(())
+with the old version: Err(Changed("story/turn"))
+what is there: Ok("three")
+all: ["a", "b-c", "b/1", "b/2", "b/3", "c/d/e", "z & <y>"] true
+sizes: [1, 3, 3, 3, 3, 5, 7]
+versions: true
+page: ["a", "b-c"] []
+page: [] ["story/list/b/", "story/list/c/"]
+page: ["z & <y>"] []
+each: 4
+nothing: Ok([])
+large: 18874371 text/large None
+read: 18874371 Some("efend")
+over two parts: Some("89abcdef0123456789ab")
+stopped: Err(Invalid("no more"))
+nothing is left: Ok(None)
+small: Ok("tea")
+parts: true false
+not there yet: Ok(None)
+a part that is gone: invalid
+own: Ok(5242883)
+parts with a condition: Err(Changed("story/own"))
+no parts: Err(Invalid("the parts of `story/own` have to be in the order of their numbers, and at least one"))
+the wrong order: Err(Invalid("the parts of `story/own` have to be in the order of their numbers, and at least one"))
+a part 0: Err(Invalid("the number of a part is from 1 to 10000, and not 0"))
+cancelled: Err(Invalid("the object `story/own` is not being written in parts any more"))
+a bad key: Err(Invalid("\"\" cannot be a key: it has no text"))
+a bad key: Err(Invalid("\"/a\" cannot be a key: it has a `/` at the beginning, or two together"))
+a bad key: Err(Invalid("\"a//b\" cannot be a key: it has a `/` at the beginning, or two together"))
+a bad key: Err(Invalid("\"a/../b\" cannot be a key: it has a step `.` or `..`"))
+a bad key: Err(Invalid("\"a/.\" cannot be a key: it has a step `.` or `..`"))
+a bad key: Err(Invalid("\"a\\u{7}\" cannot be a key: it has a control character"))
+a bad key: Err(Invalid("\"éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé\" cannot be a key: it has more than 1024 bytes"))
+removed without a name: Err(Invalid("\"\" cannot be a key: it has no text"))
+written above: Err(Invalid("\"../a\" cannot be a key: it has a step `.` or `..`"))
+begun without a name: Err(Invalid("\"\" cannot be a key: it has no text"))
+metadata: Err(Invalid("\"Big\" cannot be a name in the metadata of an object, or is there twice"))
+metadata: Err(Invalid("\"asterion-write\" cannot be a name in the metadata of an object, or is there twice"))
+metadata: Err(Invalid("the metadata of an object has more than 1900 bytes"))
+twice: Err(Invalid("\"a\" cannot be a name in the metadata of an object, or is there twice"))
+a line end: Err(Invalid("\"text/plain\\r\\na: b\" cannot be the `content_type` of an object"))
+a long link: Err(Invalid("a link lives at least 1 second and at most 7 days"))
+clean: Ok([])

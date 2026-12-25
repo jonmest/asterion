@@ -1,0 +1,110 @@
+//! What a program is told when its storage does not work. The argument is the address of `server.rs`, which does what a key
+//! tells it to.
+
+import std/async with Async
+import std/cloud/aws with Credentials
+import std/cloud/storage with About, Storage, StorageError
+import std/cloud/storage/observed
+import std/system/env with Env
+import std/observe/log with Log
+import std/observe/metrics
+import std/observe/trace
+import std/time with Clock, duration
+
+fn show[T: Debug, E](
+  name: String,
+  body: fn() -> T does (Fail[StorageError], E),
+) -> Unit does Console, E {
+  print_line("${name}: ${body().debug()}")
+}
+
+fn put(key: String) -> Unit does Storage, Fail[StorageError] {
+  Storage.put(key, "tea".to_bytes(), About.new("text/plain"))?
+}
+
+/// How many bytes a stream gives, and whether each is the right one.
+fn read(key: String) -> (usize, Bool) does Storage, Fail[StorageError] {
+  let letters = "abcdefghij".to_bytes()
+  let mut size = 0
+  let mut is_right = true
+  for part in Storage.get_stream(key)? {
+    is_right = is_right && part.enumerate().all(fn(one) one.1 == letters[(size + one.0) % 10])
+    size += part.len()
+  }
+  (size, is_right)
+}
+
+fn reading() -> Unit does Storage, Console {
+  show("cut, and it goes on", fn() read("cut")?)
+  show("cut, and all at once", fn() Storage.get("cut")?.bytes.len())
+  show("another one meanwhile", fn() read("changed")?)
+  show("cut each time", fn() read("stuck")?)
+  show("other bytes", fn() Storage.get("damaged")?)
+  show("other bytes in a stream", fn() read("damaged")?)
+}
+
+fn asking() -> Unit does Storage, Console {
+  show("too much to do twice", fn() put("busy")?)
+  show("does not work", fn() put("away")?)
+  show("says nothing", fn() Storage.find("silent")?)
+  show("another clock", fn() put("clock")?)
+  show("and the next time", fn() put("clock")?)
+  show("the time of the key is over", fn() put("over")?)
+  show("points elsewhere", fn() Storage.get("moved")?)
+}
+
+fn writing() -> Unit does Storage, Async, Console {
+  let once = fn(key: String) Storage.put(key, [], About.new("text/plain"), only: IfAbsent)?
+  show("the answer was lost", fn() once("ours")?)
+  show("somebody else was first", fn() once("theirs")?)
+
+  let mebibyte = "0123456789abcdef".repeat(65536).to_bytes()
+  let large = fn(key: String) {
+    with out = storage.write(key, About.new("text/plain"))?
+    for _ in 0..16 { out.write(mebibyte)? }
+    out.write_text("end")?
+  }
+  show("a part that fails once", fn() large("large")?)
+  show("a part that is refused", fn() large("refused")?)
+}
+
+fn listing() -> Unit does Storage, Console {
+  for prefix in ["deep", "cut", "page", "large"] {
+    show("a list that is ${prefix}", fn() Storage.page(prefix)?)
+  }
+  show("a list without an end", fn() {
+    let mut keys: Array[String] = []
+    for item in Storage.list("")? { keys = keys.push(item.key) }
+    keys
+  })
+}
+
+/// Five at once with everything that looks at them, against a server that needs half a second for each.
+fn at_once() -> Bool does Storage, Async, Clock, Fail[StorageError] {
+  let (is_fast, _) = log.collected { looked_at()? }?
+  is_fast
+}
+
+fn looked_at() -> Bool does Storage, Async, Clock, Log, Fail[StorageError] {
+  with metrics.in_memory
+  with trace.ignored
+  with observed.logged
+  with observed.measured
+  with observed.traced
+  with storage.failing("another", TimedOut("no"))
+  let start = Clock.elapsed()
+  let _ = async.map((0..10).to_array(), 10, fn(number) {
+    if number % 2 == 0 { let _ = Storage.get("slow")? } else { let _ = Storage.info("slow")? }
+  })?
+  Clock.elapsed() - start < duration"2s"
+}
+
+fn main() {
+  with aws.keys(Credentials.new("AKIDEXAMPLE", "a secret", session: Some("a token")))
+  with storage.connect_s3(Env.args()[0], "photos", "us-east-1", within: duration"700ms")
+  reading()
+  asking()
+  writing()
+  listing()
+  show("ten at once", fn() at_once()?)
+}

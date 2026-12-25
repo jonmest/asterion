@@ -1,0 +1,30 @@
+//! Moving objects into a bin and back, with a note of where they were.
+
+import std/cloud/storage with About, Storage, StorageError
+
+fn throw_away(key: String) -> String does Storage, Fail[StorageError] {
+  let about = Storage.info(key)?.about
+  let bin = "ten/bin/${key}"
+  Storage.copy(key, bin, about: Some({ about with metadata: about.metadata.push(("was", key)) }))?
+  Storage.remove(key)?
+  bin
+}
+
+fn bring_back(bin: String) -> Unit does Storage, Fail[StorageError] {
+  let about = Storage.info(bin)?.about
+  let was = about.metadata.find(fn(pair) pair.0 == "was").map(fn(pair) pair.1)
+  let key = was.ok_or(StorageError.Invalid("nobody knows where `${bin}` was"))?
+  let metadata = about.metadata.filter(fn(pair) pair.0 != "was")
+  Storage.copy(bin, key, about: Some({ about with metadata }))?
+  Storage.remove(bin)?
+}
+
+pub fn run() -> Unit does Storage, Console, Fail[StorageError] {
+  let about = About.new("text/plain", metadata: [("by", "Ada")])
+  Storage.put("ten/letter ü.txt", "Dear Ben".to_bytes(), about)?
+  let bin = throw_away("ten/letter ü.txt")?
+  print_line("trash: ${bin} ${Storage.find("ten/letter ü.txt")?.is_some()}")
+  bring_back(bin)?
+  let found = Storage.get("ten/letter ü.txt")?
+  print_line("trash: ${found.read_text()?} ${found.info.about == about} ${Storage.find(bin)?.is_some()}")
+}

@@ -1,0 +1,215 @@
+//! Programs made at random that do something with files under keys, and print what comes of each step. A storage in memory, one in a
+//! folder, and a server have to print the same. The arguments are the first seed, how many seeds, `within` or `apart`, and the storage:
+//! `memory`, `folder <path>`, or `server <address> <bucket> <region> <key> <secret>`.
+
+import std/async with Async
+import std/cloud/aws with Credentials
+import std/cloud/storage with About, ObjectInfo, PartUpload, PutCondition, Storage, StorageError, UploadedPart
+import std/system/env with Env
+
+/// Numbers that look like chance, the same for the same seed.
+effect Chance {
+  fn below(count: i64) -> i64
+  /// Whether a key can be the beginning of another one, up to a `/`.
+  fn within() -> Bool
+}
+
+fn from_seed[T, E](seed: i64, within: Bool, body: fn() -> T does (Chance, E)) -> T does E {
+  let mut state = seed * 7919 + 13
+  handle body() {
+    Chance.below(count) => {
+      state = (state * 1103515245 + 12345) % 2147483648
+      resume(state / 65536 % count)
+    }
+    Chance.within() => resume(within)
+  }
+}
+
+fn one[T](items: Array[T]) -> T does Chance {
+  items[Chance.below(items.len().to_i64()).to_usize()]
+}
+
+let start: String = "random/"
+
+/// Some look the same to a careless program. Those of `within` go on with others, which AWS and Garage take, and many servers
+/// that keep files on a disk do not. These refuse a step of more than 255 bytes as well.
+fn key() -> String does Chance {
+  let within = ["a/b", "a/b/c", "a/", "b", "y".repeat(700), "${"y".repeat(700)}/z"]
+  let key = one(if Chance.within() { within } else { [] }.concat([
+    "a", "a.b", "a b", "A", "b/1", "b/2", "b/3", "\u{e9}", "e\u{301}", "z & <y>", "%2e",
+    "a%", "50%/x", "+ +", ".hidden", ".objects", ".asterion-1", "~*!()'", "a\\b", "q?x=1#y", "日本/語", "x".repeat(200),
+  ]))
+  "${start}${key}"
+}
+
+fn content() -> Array[u8] does Chance {
+  let text = one(["", "tea", "coffee", "a longer text of some words", "0123456789".repeat(700)])
+  "${text}${Chance.below(4)}".skip(Chance.below(2).to_usize()).to_bytes()
+}
+
+fn about() -> About does Chance {
+  About.new(
+    one(["text/plain", "image/png", "text/html; charset=utf-8"]),
+    metadata: one([[], [("by", "Zoë")], [("place", " a  b "), ("by", "50%")], [("empty", "")]]),
+    cache: one([None, Some("max-age=60")]),
+    encoding: one([None, None, Some("gzip")]),
+  )
+}
+
+/// What can be said the same way by all: not the date, and not the version, which is a text of the storage.
+fn shown(info: ObjectInfo) -> String {
+  let About { content_type, metadata, cache, encoding, .. } = info.about
+  "${info.key.skip(7)} ${info.size} ${content_type} ${metadata.debug()} ${cache.debug()} ${encoding.debug()}"
+}
+
+fn say[T, E](
+  name: String,
+  body: fn() -> T does (Fail[StorageError], E),
+  then: fn(T) -> String,
+) -> Unit does Console, E {
+  let text = match body() {
+    Ok(value) => then(value)
+    // Each storage has words of its own for what is not possible.
+    Err(Invalid(_)) => "invalid"
+    Err(error) => "${error}"
+  }
+  print_line("${name}: ${text}")
+}
+
+/// An upload that has begun, and the parts that were written.
+type Open = { upload: PartUpload, parts: Map[usize, UploadedPart] }
+
+/// The program that one seed stands for.
+fn program() -> Unit does Chance, Storage, Async, Console, Fail[StorageError] {
+  let mut old: Map[String, Array[String]] = Map.new()
+  let mut open: Option[Open] = None
+
+  for _ in 0..60 {
+    let (key, other) = (key(), key())
+    let short = key.skip(7).take(12)
+    let versions = old.get(key).unwrap_or([])
+    let condition = fn() match Chance.below(4) {
+      0 => PutCondition.IfAbsent
+      1 => versions.last().map(PutCondition.IfVersion).unwrap_or(PutCondition.IfAbsent)
+      2 => versions.first().map(PutCondition.IfVersion).unwrap_or(PutCondition.Always)
+      _ => PutCondition.Always
+    }
+
+    match Chance.below(16) {
+      0 | 1 | 2 => {
+        let (bytes, about, only) = (content(), about(), condition())
+        say("put ${short}", fn() Storage.put(key, bytes, about, only:)?, fn(_) "done")
+        if let Some(info) = Storage.find(key)? { old = old.insert(key, versions.push(info.version)) }
+      }
+      3 => {
+        let (one, two, about, only) = (content(), content(), about(), condition())
+        say("write ${short}", fn() {
+          with out = storage.write(key, about, only:)?
+          out.write(one)?
+          out.write([])?
+          out.write(two)?
+          one.len() + two.len()
+        }, fn(size) "${size}")
+        if let Some(info) = Storage.find(key)? { old = old.insert(key, versions.push(info.version)) }
+      }
+      4 | 5 => say("get ${short}", fn() Storage.get(key)?, fn(found) {
+        "${shown(found.info)} ${String.from_bytes(found.bytes).map(fn(text) text.take(30)).debug()}"
+      })
+      6 => {
+        let (from, count) = (Chance.below(12).to_u64(), Chance.below(9).to_usize())
+        say("part ${short} ${from} ${count}", fn() Storage.get_range(key, from, count)?, fn(found) {
+          "${found.info.size} ${found.bytes.debug()}"
+        })
+      }
+      7 => say("stream ${short}", fn() {
+        let mut size = 0
+        for part in Storage.get_stream(key, version: versions.last())? { size += part.len() }
+        size
+      }, fn(size) "${size}")
+      8 => say("info ${short}", fn() Storage.find(key)?, fn(found) found.map(shown).unwrap_or("-"))
+      9 => {
+        let (to, about) = (other, if Chance.below(2) == 0 { None } else { Some(about()) })
+        if to != key || about.is_some() {
+          say("copy ${short} ${to.skip(7).take(12)}", fn() Storage.copy(key, to, about:)?, fn(_) "done")
+        }
+      }
+      10 => say("remove ${short}", fn() Storage.remove(key)?, fn(_) "done")
+      11 | 12 => pages()?
+      13 => {
+        if let Some({ upload, .. }) = open { say("cancel", fn() upload.cancel()?, fn(_) "done") }
+        // Garage ends an upload when somebody writes an object with its key, so these have keys of their own.
+        let key = "${start}own/${Chance.below(3)}"
+        open = Storage.start_upload(key, about()).ok().map(fn(upload) Open { upload, parts: Map.new() })
+      }
+      14 => {
+        if let Some({ upload, parts }) = open {
+          let (number, bytes) = (one([1usize, 2]), "part ${Chance.below(1000)}".to_bytes())
+          let part = upload.put_part(number, bytes)
+          print_line("part ${number}: ${part.map(fn(part) part.size).debug()}")
+          if let Ok(part) = part { open = Some(Open { upload, parts: parts.insert(number, part) }) }
+          say("parts", fn() upload.uploaded_parts()?, fn(parts) {
+            parts.map(fn(part) (part.number, part.size)).debug()
+          })
+        }
+      }
+      _ => {
+        if let Some({ upload, parts }) = open {
+          // Only the last part can be so small.
+          let last = parts.values().skip(parts.len().saturating_sub(1))
+          let only = one([PutCondition.Always, PutCondition.IfAbsent])
+          say("finish", fn() upload.finish(last, only:)?, fn(_) "done")
+          say("again", fn() Storage.find(upload.key)?, fn(found) found.map(shown).unwrap_or("-"))
+          let _ = upload.cancel()
+          open = None
+        }
+      }
+    }
+  }
+  if let Some({ upload, .. }) = open { upload.cancel()? }
+}
+
+/// A list, page after page.
+fn pages() -> Unit does Chance, Storage, Console, Fail[StorageError] {
+  let prefix = "${start}${one(["", "", "a", "a/", "b/", "a/b", ".", "e", "nothing/", "a//", "../"])}"
+  let (by_folder, most) = (Chance.below(2) == 0, Chance.below(5).to_usize() + 1)
+  let mut keys: Array[String] = []
+  let mut folders: Array[String] = []
+  let mut next = Some(None)
+  while let Some(after) = next {
+    let page = Storage.page(prefix, by_folder:, most:, after:)?
+    assert(page.items.len() + page.folders.len() <= most)
+    keys = keys.concat(page.items.map(fn(item) "${item.key.skip(7)} ${item.size}"))
+    folders = folders.concat(page.folders)
+    next = page.next.map(Some)
+  }
+  print_line("list ${prefix} ${by_folder}: ${keys.debug()} ${folders.debug()}")
+}
+
+fn programs(first: i64, count: i64, within: Bool) -> Unit does Storage, Async, Console, Fail[StorageError] {
+  for seed in first..first + count {
+    for item in Storage.list(start)? { Storage.remove(item.key)? }
+    print_line("seed ${seed}")
+    from_seed(seed, within) { program()? }?
+  }
+  for item in Storage.list(start)? { Storage.remove(item.key)? }
+}
+
+fn main() {
+  let args = Env.args()
+  let (first, count) = (i64.parse(args[0])?, i64.parse(args[1])?)
+  match args.skip(3) {
+    ["folder", path] => {
+      with storage.in_folder(path)
+      programs(first, count, args[2] == "within")?
+    }
+    ["server", address, bucket, region, key, secret] => {
+      with aws.keys(Credentials.new(key, secret))
+      with storage.connect_s3(address, bucket, region)
+      programs(first, count, args[2] == "within")?
+    }
+    _ => {
+      with storage.in_memory
+      programs(first, count, args[2] == "within")?
+    }
+  }
+}

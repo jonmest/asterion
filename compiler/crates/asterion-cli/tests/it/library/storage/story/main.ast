@@ -1,0 +1,218 @@
+//! Everything that `std/cloud/storage` can do, with each of its storages: `memory`, `folder <path>`, or `server
+//! <address> <bucket> <region> <key> <secret>`. All print the same.
+
+import std/async with Async
+import std/cloud/aws with Credentials
+import std/cloud/storage with
+  About, FolderLinks, ObjectPage, PutCondition, Storage, StorageError, attachment
+import std/crypto with Key
+import std/system/env with Env
+import std/time with Duration
+
+/// Shows how something ended.
+fn show[T: Debug, E](
+  name: String,
+  body: fn() -> T does (Fail[StorageError], E),
+) -> Unit does Console, E {
+  print_line("${name}: ${body().debug()}")
+}
+
+fn clean() -> Unit does Storage, Fail[StorageError] {
+  for item in Storage.list("story/")? { Storage.remove(item.key)? }
+}
+
+fn whole() -> Unit does Storage, Console, Fail[StorageError] {
+  let letter = About.new(
+    "text/plain; charset=utf-8",
+    metadata: [("by", " Zoë  50% "), ("place", "here")],
+    cache: Some("max-age=60"),
+    disposition: Some(attachment("ä letter.txt")),
+  )
+  Storage.put("story/a letter+ä.txt", "tea".to_bytes(), letter)?
+  let found = Storage.get("story/a letter+ä.txt")?
+  show("text", fn() found.read_text()?)
+  print_line("the same is known: ${found.info == Storage.info("story/a letter+ä.txt")?}")
+  print_line("the same is said: ${found.info.about == letter}")
+  print_line("${found.info.size} ${found.info.sha256.debug()}")
+  Storage.put("story/empty", [], About.new("text/plain"))?
+  show("empty", fn() Storage.get("story/empty")?.bytes)
+  show("missing", fn() Storage.get("story/none")?)
+  show("missing info", fn() Storage.find("story/none")?)
+  show("too large", fn() Storage.get("story/a letter+ä.txt", most_bytes: 2)?)
+
+  let part = fn(from: u64, count: usize) {
+    String.from_bytes(Storage.get_range("story/a letter+ä.txt", from, count)?.bytes)
+  }
+  show("some", fn() part(1, 1)?)
+  show("more than there is", fn() part(1, 100)?)
+  show("behind the end", fn() part(3, 5)?)
+  show("nothing of it", fn() part(1, 0)?)
+  show("another version", fn() {
+    Storage.get_range("story/a letter+ä.txt", 0, 5, version: Some("old"))?.bytes
+  })
+
+  Storage.copy("story/a letter+ä.txt", "story/copy")?
+  let copied = Storage.get("story/copy")?
+  print_line(
+    "copied: ${copied.bytes == found.bytes && copied.info.about == letter} ${copied.info.sha256 == found.info.sha256}",
+  )
+  Storage.copy("story/a letter+ä.txt", "story/copy", about: Some(About.new("text/html")))?
+  show("copied with another kind", fn() Storage.info("story/copy")?.about)
+  show("copy of nothing", fn() Storage.copy("story/none", "story/copy")?)
+  Storage.remove("story/copy")?
+  show("removed", fn() Storage.find("story/copy")?)
+  show("removed twice", fn() Storage.remove("story/copy")?)
+}
+
+fn conditions() -> Unit does Storage, Console, Fail[StorageError] {
+  let put = fn(text: String, only: PutCondition) {
+    Storage.put("story/turn", text.to_bytes(), About.new("text/plain"), only:)?
+  }
+  show("first", fn() put("one", IfAbsent)?)
+  show("second", fn() put("two", IfAbsent)?)
+  let version = Storage.info("story/turn")?.version
+  show("with the version", fn() put("three", IfVersion(version))?)
+  show("with the old version", fn() put("four", IfVersion(version))?)
+  show("what is there", fn() Storage.get("story/turn")?.read_text()?)
+}
+
+fn lists() -> Unit does Storage, Console, Fail[StorageError] {
+  for name in ["b/1", "b/2", "b-c", "a", "c/d/e", "b/3", "z & <y>"] {
+    Storage.put("story/list/${name}", name.to_bytes(), About.new("text/plain"))?
+  }
+  let keys = fn(page: ObjectPage) page.items.map(fn(item) item.key.skip(11))
+  let whole = Storage.page("story/list/")?
+  print_line("all: ${keys(whole).debug()} ${whole.next.is_none()}")
+  print_line("sizes: ${whole.items.map(fn(item) item.size).debug()}")
+  print_line("versions: ${whole.items[0].version == Storage.info("story/list/a")?.version}")
+
+  let mut page = Storage.page("story/list/", by_folder: true, most: 2)?
+  while true {
+    print_line("page: ${keys(page).debug()} ${page.folders.debug()}")
+    let Some(after) = page.next else { break }
+    page = Storage.page("story/list/", by_folder: true, most: 2, after: Some(after))?
+  }
+
+  let mut count = 0
+  for _ in Storage.list("story/list/b")? { count += 1 }
+  print_line("each: ${count}")
+  show("nothing", fn() keys(Storage.page("story/nothing")?))
+}
+
+fn parts() -> Unit does Storage, Async, Console, Fail[StorageError] {
+  let piece = "0123456789abcdef".repeat(65536).to_bytes()
+  {
+    with out = storage.write("story/large", About.new("text/large"))?
+    for _ in 0..18 { out.write(piece)? }
+    out.write("end".to_bytes())?
+  }
+  let info = Storage.info("story/large")?
+  print_line("large: ${info.size} ${info.about.content_type} ${info.sha256.debug()}")
+  let mut size: usize = 0
+  let mut last: Array[u8] = []
+  for part in Storage.get_stream("story/large")? {
+    size += part.len()
+    let end = last.concat(part)
+    last = end.skip(end.len().saturating_sub(5))
+  }
+  print_line("read: ${size} ${String.from_bytes(last).debug()}")
+  let mut middle: Array[u8] = []
+  for part in Storage.get_stream("story/large", from: 8388600, count: Some(20))? {
+    middle = middle.concat(part)
+  }
+  print_line("over two parts: ${String.from_bytes(middle).debug()}")
+
+  show("stopped", fn() {
+    with out = storage.write("story/stopped", About.new("text/large"))?
+    for _ in 0..18 { out.write(piece)? }
+    Fail.raise(StorageError.Invalid("no more"))
+  })
+  show("nothing is left", fn() Storage.find("story/stopped")?)
+  {
+    with out = storage.write("story/small", About.new("text/plain"), only: IfAbsent)?
+    out.write_text("te")?
+    out.write_text("a")?
+  }
+  show("small", fn() Storage.get("story/small")?.read_text()?)
+}
+
+fn own_parts() -> Unit does Storage, Console, Fail[StorageError] {
+  let first = "0123456789abcdef".repeat(327680).to_bytes()
+  let upload = Storage.start_upload("story/own", About.new("text/plain"))?
+  let one = upload.put_part(1, first)?
+  let old = upload.put_part(2, "old".to_bytes())?
+  let two = upload.put_part(2, "new".to_bytes())?
+  let known = upload.uploaded_parts()?.map(fn(part) (part.number, part.version, part.size))
+  let sent = [one, two].map(fn(part) (part.number, part.version, part.size))
+  print_line("parts: ${known == sent} ${old == two}")
+  show("not there yet", fn() Storage.find("story/own")?)
+  let gone = upload.finish([one, old])
+  print_line("a part that is gone: ${match gone { Err(Invalid(_)) => "invalid", _ => "?" }}")
+  upload.finish([one, two], only: IfAbsent)?
+  show("own", fn() Storage.info("story/own")?.size)
+
+  let upload = Storage.start_upload("story/own", About.new("text/plain"))?
+  let part = upload.put_part(1, "tea".to_bytes())?
+  show("parts with a condition", fn() upload.finish([part], only: IfAbsent)?)
+  show("no parts", fn() upload.finish([])?)
+  show("the wrong order", fn() upload.finish([{ part with number: 2 }, part])?)
+  show("a part 0", fn() upload.put_part(0, [])?)
+  upload.cancel()?
+  upload.cancel()?
+  show("cancelled", fn() upload.put_part(1, [])?)
+}
+
+fn refusals() -> Unit does Storage, Console {
+  for key in ["", "/a", "a//b", "a/../b", "a/.", "a\u{7}", "é".repeat(513)] {
+    show("a bad key", fn() Storage.find(key)?.is_none())
+  }
+
+  show("removed without a name", fn() Storage.remove("")?)
+  show("written above", fn() Storage.put("../a", [], About.new("text/plain"))?)
+  show("begun without a name", fn() Storage.start_upload("", About.new("text/plain"))?)
+  let with_metadata = fn(name: String, value: String) {
+    show("metadata", fn() {
+      Storage.put("story/bad", [], About.new("text/plain", metadata: [(name, value)]))?
+    })
+  }
+  with_metadata("Big", "")
+  with_metadata("asterion-write", "")
+  with_metadata("long", "x".repeat(2000))
+  show("twice", fn() {
+    let about = About.new("text/plain", metadata: [("a", "1"), ("a", "2")])
+    Storage.put("story/bad", [], about)?
+  })
+  show("a line end", fn() Storage.put("story/bad", [], About.new("text/plain\r\na: b"))?)
+  show("a long link", fn() Storage.download_link("story/a", Duration.seconds(604801))?)
+}
+
+fn story() -> Unit does Storage, Async, Console, Fail[StorageError] {
+  clean()?
+  whole()?
+  conditions()?
+  lists()?
+  parts()?
+  own_parts()?
+  refusals()
+  clean()?
+  show("clean", fn() Storage.page("story/")?.items)
+}
+
+fn main() {
+  match Env.args() {
+    ["folder", path] => {
+      let links = FolderLinks.new("http://localhost/files", Key.new())
+      with storage.in_folder(path, links: Some(links))
+      story()?
+    }
+    ["server", address, bucket, region, key, secret] => {
+      with aws.keys(Credentials.new(key, secret))
+      with storage.connect_s3(address, bucket, region)
+      story()?
+    }
+    _ => {
+      with storage.in_memory
+      story()?
+    }
+  }
+}

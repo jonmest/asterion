@@ -9,5 +9,6 @@ mod files_and_others;
 mod http;
 mod operations;
 mod regex;
+mod storage;
 mod suites;
 mod types;

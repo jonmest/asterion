@@ -1,0 +1,100 @@
+//! What only a real server can say: whether signatures are right, also with a clock that is wrong, and what it does with
+//! a wrong key, a wrong bucket, and a link whose time is over. The arguments are the address, the bucket, the region, the
+//! name of the key, and the secret.
+
+import std/async with Async
+import std/cloud/aws with Credentials
+import std/cloud/storage with About, Storage, StorageError
+import std/system/env with Env
+import std/net/http with Client, Http, Request
+import std/time with Clock, duration
+
+/// Runs `body` with a clock that is two hours behind.
+fn too_late[T, E](body: fn() -> T does (Clock, E)) -> T does Clock, E {
+  handle body() {
+    Clock.now() => resume(Clock.now().minus(duration"2h"))
+    Clock.elapsed() => resume(Clock.elapsed())
+    Clock.zone() => resume(Clock.zone())
+  }
+}
+
+fn code[T](result: Result[T, StorageError]) -> String {
+  match result {
+    Ok(_) => "done"
+    Err(Rejected { code, .. }) => code
+    Err(NotAllowed(_)) => "not allowed"
+    Err(NotFound(_)) => "not found"
+    Err(error) => "${error}"
+  }
+}
+
+fn put(key: String) -> Unit does Storage, Fail[StorageError] {
+  Storage.put(key, "tea".to_bytes(), About.new("text/plain"))?
+}
+
+fn main() {
+  let args = Env.args()
+  let (address, bucket, region) = (args[0], args[1], args[2])
+  let credentials = Credentials.new(args[3], args[4])
+
+  {
+    with aws.keys(credentials)
+    with storage.connect_s3(address, bucket, region)
+    for item in Storage.list("checks/")? { Storage.remove(item.key)? }
+
+    // Strange keys, of which some differ only for a computer, in a path that is signed.
+    let keys = ["~*!()'&$=,;:@+ ", "%2e%2e", "e\u{301}", "\u{e9}", "a\\b", "?#", "日本/語", "${"d/".repeat(500)}x"]
+    for key in keys { put("checks/${key}")? }
+    let mut found: Array[String] = []
+    for item in Storage.list("checks/")? { found = found.push(item.key.skip(7)) }
+    print_line("strange keys: ${found == keys.sort()}")
+
+    let many = async.map((0..50).to_array(), 50, fn(number) {
+      put("checks/many/${number}")?
+      Storage.get("checks/many/${number}")?.read_text()?
+    })?
+    print_line("fifty at once: ${many.all(fn(text) text == "tea")}")
+
+    let link = Storage.download_link("checks/many/1", duration"1s")?
+    let first = Http.get(link).map(fn(answer) answer.status)
+    Async.sleep(duration"2500ms")
+    print_line("a link that ended: ${first.debug()} ${Http.get(link).is_err()}")
+  }
+
+  // A body whose parts are signed one after the other.
+  let size: usize = 200000
+  let request = Request.new(Put, "${address}/${bucket}/checks/signed")
+  let signed = aws.sign_stream(request, credentials, region, Clock.now(), size: size.to_u64())
+  let sent = Client.new(address).send_stream(signed.request, fn(out) {
+    with out = signed.parts.write(out)
+    for _ in 0..size / 10 { out.write_text("0123456789")? }
+  })
+  print_line("signed in parts: ${sent.map(fn(answer) answer.status).debug()}")
+
+  {
+    with too_late
+    with aws.keys(credentials)
+    with storage.connect_s3(address, bucket, region)
+    print_line("a clock that is wrong: ${code(attempt { put("checks/late")? })} ${Storage.get("checks/signed")?.bytes.len()}")
+  }
+  {
+    with aws.keys(Credentials.new(args[3], "another secret"))
+    with storage.connect_s3(address, bucket, region)
+    print_line("another secret: ${code(Storage.find("checks/late"))} ${code(attempt { put("checks/no")? })}")
+  }
+  {
+    with aws.keys(credentials)
+    with storage.connect_s3(address, "a-bucket-that-nobody-made", region)
+    let about = About.new("text/plain")
+    let all = [
+      code(Storage.find("a")), code(Storage.get("a")), code(attempt { put("a")? }), code(Storage.remove("a")),
+      code(Storage.page("")), code(Storage.start_upload("a", about)), code(Storage.copy("a", "b")),
+    ]
+    print_line("another bucket: ${Set.from_array(all).to_array().debug()}")
+  }
+  {
+    with aws.keys(credentials)
+    with storage.connect_s3("http://127.0.0.1:1", bucket, region)
+    print_line("nobody there: ${code(Storage.find("a")).contains("cannot be reached")}")
+  }
+}
