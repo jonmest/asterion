@@ -1,6 +1,6 @@
 # Example Programs
 
-Complete programs written to test the specification. They follow the grammar and were checked against the rules by hand, because no compiler exists yet. The libraries `postgres` and `kafka` are imagined, so their functions show what such libraries could look like.
+Complete programs written to test the specification. They follow the grammar and were checked against the rules by hand, because there was no compiler when they were written. The programs in `examples/` are the ones that run. The libraries `postgres` and `kafka` are imagined, so their functions show what such libraries could look like.
 
 | Program | Shows |
 |---|---|
