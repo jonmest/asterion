@@ -50,7 +50,9 @@ type Line =
 ///   }
 /// }
 /// ```
-pub(pkg) fn listen[E](topics: Array[Topic]) -> Stream[TopicEvent, (Redis, Async, Fail[RedisError], E)] {
+pub(pkg) fn listen[E](
+  topics: Array[Topic],
+) -> Stream[TopicEvent, (Redis, Async, Fail[RedisError], E)] {
   if topics.is_empty() { panic("there is nothing to listen to") }
 
   // The place changes as soon as something is opened or closed, so a task that stops in between leaves

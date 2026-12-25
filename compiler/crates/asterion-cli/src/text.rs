@@ -118,7 +118,9 @@ impl Error for NobodyReads {}
 
 /// Whether `error` is only that whoever read the output wants no more.
 pub(crate) fn nobody_reads(error: &io::Error) -> bool {
-    error.get_ref().is_some_and(|inner| inner.is::<NobodyReads>())
+    error
+        .get_ref()
+        .is_some_and(|inner| inner.is::<NobodyReads>())
 }
 
 impl Output {

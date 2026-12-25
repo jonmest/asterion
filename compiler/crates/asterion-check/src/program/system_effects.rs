@@ -57,7 +57,10 @@ impl ForTests {
     }
 }
 
-const EMPTY: [&str; 2] = ["write `with ", "` before it, which is empty and needs no server"];
+const EMPTY: [&str; 2] = [
+    "write `with ",
+    "` before it, which is empty and needs no server",
+];
 const IGNORED: [&str; 2] = ["write `with ", "` before it, which drops all of it"];
 
 /// The effects that the library can handle in a test.
@@ -132,7 +135,10 @@ pub(crate) const FOR_TESTS: &[ForTests] = &[
     ForTests::new(
         names::HTTP_STREAM,
         names::HTTP_WITHOUT_SERVER,
-        ["write `with ", "` before it, for routes whose answers come in parts"],
+        [
+            "write `with ",
+            "` before it, for routes whose answers come in parts",
+        ],
     ),
     ForTests::new(names::REDIS, names::REDIS_IN_MEMORY, EMPTY),
     ForTests::new(names::STORAGE, names::STORAGE_IN_MEMORY, EMPTY),
@@ -152,7 +158,10 @@ pub(crate) const FOR_TESTS: &[ForTests] = &[
     ForTests::new(
         names::OAUTH,
         names::OAUTH_IN_MEMORY,
-        ["write `with ", "([...])` before it, which plays the provider"],
+        [
+            "write `with ",
+            "([...])` before it, which plays the provider",
+        ],
     ),
     ForTests::new(
         names::TCP,

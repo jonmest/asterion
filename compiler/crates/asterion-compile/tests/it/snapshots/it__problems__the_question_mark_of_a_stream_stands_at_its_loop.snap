@@ -56,8 +56,8 @@ fn read() -> Unit does Files, Fail[FileError] {
 fn read() -> Unit does Files, Fail[FileError] {
   for _ in Files.lines("a").map(fn(line) i32.parse(line)?)? {}
 }
-main.ast:15 error[EFF-06] `Integer.parse` can fail with `NumberError`, but this closure should not
-  leave out `?`, and look at the `Result` of the call
+main.ast:15 error[EFF-06] this can fail with `NumberError`, but the type of `read` does not say so
+  add `Fail[NumberError]` to the effects of `read`
 fn read() -> Unit does Files {
   files.lines("a").to_array()
 }

@@ -128,7 +128,10 @@ pub fn error_stream[E](process: Process) -> Stream[Array[u8], (Processes, Fail[P
   stream_of(process, true)
 }
 
-fn stream_of[E](process: Process, errors: Bool) -> Stream[Array[u8], (Processes, Fail[ProcessError], E)] {
+fn stream_of[E](
+  process: Process,
+  errors: Bool,
+) -> Stream[Array[u8], (Processes, Fail[ProcessError], E)] {
   let next = fn(_: Unit) {
     let part = Processes.read_part(process, errors, 65536)?
     if part.is_empty() { None } else { Some((part, ())) }

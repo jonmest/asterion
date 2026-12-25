@@ -5707,7 +5707,9 @@ fn publish[T: Encode](topic: String, message: T) -> usize does Redis, Fail[Redis
 /// ```
 ///
 /// Also known as `subscribe`, `psubscribe`, `pubsub`.
-fn listen[E](topics: Array[Topic]) -> Stream[TopicEvent, (Redis, Async, Fail[RedisError], E)]
+fn listen[E](
+  topics: Array[Topic],
+) -> Stream[TopicEvent, (Redis, Async, Fail[RedisError], E)]
 ```
 
 ### Every other command

@@ -34479,9 +34479,26 @@ fn Call.gives_stream[Self: Call](#0 self: Self) false
 fn Call.reads[Self: Call](#0 operation: String) false
 fn impl Debug for Feed[T].debug[T](#0 self: Feed[T]) "Feed"
 fn new[T](#0 values: Stream[T, Async]) Feed[T].Own { _0: #0 }
+fn values[T, E](#0 feed: Feed[T]) match #0 {
+  Own{_0: #1 values: Stream[T, Async]} => with_effects[T, (E, Http, Fail[CallProblem])](#1)
+  Read{source: #2 source: Source, decode: #3 decode: fn(Value) -> Result[T, String]} => {
+    let #6 values: Stream[Value, (Async, E, Http, Fail[CallProblem])] = match #2 {
+      Pulled{_0: #4 values: Stream[Value, Async]} => with_effects[Value, (E, Http, Fail[CallProblem])](#4)
+      Body{_0: #5 values: Stream[Value, (Async, Http, Fail[CallProblem])]} => over_http[Value, E](#5)
+    }
+    map[Value, T, (Async, E, Http, Fail[CallProblem])](#6, fn(#7 json: Value) does (Async, E, Http, Fail[CallProblem]) match #3(#7) {
+      Ok{_0: #8 value: T} => #8
+      Err{_0: #9 error: String} => perform Fail[CallProblem].raise(fn(#10 value: String) CallProblem.Unreadable { _0: #10 }(#9))
+    })
+  }
+}
 fn with_effects[T, E](#0 values: Stream[T, Async]) {
   let #3 next: fn(Unit) -> Option[(T, Unit)] does Async = fn(#1 value: Unit) does Async map[T, (T, Unit), ()](next[T, Async](#0), fn(#2 value: T) (#2, ()))
   unfold[Unit, T, (E, Async)]((), #3, fn(#4 value: Unit) does (E, Async) close[T, Async](#0))
+}
+fn over_http[T, E](#0 values: Stream[T, (Http, Async, Fail[CallProblem])]) {
+  let #3 next: fn(Unit) -> Option[(T, Unit)] does (Http, Async, Fail[CallProblem]) = fn(#1 value: Unit) does (Http, Async, Fail[CallProblem]) map[T, (T, Unit), ()](next[T, (Http, Async, Fail[CallProblem])](#0), fn(#2 value: T) (#2, ()))
+  unfold[Unit, T, (E, Http, Async, Fail[CallProblem])]((), #3, fn(#4 value: Unit) does (E, Http, Async, Fail[CallProblem]) close[T, (Http, Async, Fail[CallProblem])](#0))
 }
 fn encoded[T: Encode](#0 feed: Feed[T]) match #0 {
   Own{_0: #1 values: Stream[T, Async]} => Feed[Value].Own { _0: map[T, Value, Async](#1, fn(#2 value: T) does Async encode[T] by {#0}(#2)) }
@@ -34814,7 +34831,7 @@ fn answer_in_parts[C: Decode + Call, E](#0 api: Api, #1 request: Request, #2 ser
 }
 fn version_header(#0 api: Api) Header { name: "api-version", value: #0.version }
 fn send_events(#0 api: Api, #1 feed: Feed[Value]) does (Http, Async, HttpStream) {
-  let #2 values: Stream[Event, (Http, Async, Fail[CallProblem])] = map[Value, Event, (Http, Async, Fail[CallProblem])](?[Value, ()](#1), json[Value] by {impl Encode for Value})
+  let #2 values: Stream[Event, (Http, Async, Fail[CallProblem])] = map[Value, Event, (Http, Async, Fail[CallProblem])](values[Value, ()](#1), json[Value] by {impl Encode for Value})
   let #4 sent: Result[Response, CallProblem] = try #3 handler: Fail[CallProblem] answer[(Http, Fail[CallProblem])](#2, Array[Header].of(version_header(#0))) with #3
   unwrap_or[Response, CallProblem](#4, empty(500u16))
 }
