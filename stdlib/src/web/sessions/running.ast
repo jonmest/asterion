@@ -144,6 +144,10 @@ pub(pkg) fn run[T: Encode + Decode, E](
   with_cookies(response, first, visit)
 }
 
+/// How much the clocks of two servers may differ. A session that began later than that from now was made by a clock that
+/// was wrong, so nobody knows whether it began before the moment that `since` gives.
+let most_ahead: Duration = Duration.minutes(1)
+
 /// The browser as it comes: its session, if that still counts, and noted as used if it is time.
 fn opened[E](
   settings: SessionSettings,
@@ -156,7 +160,7 @@ fn opened[E](
     let { person, started, used, ends, .. } = found
     let first = person.and_then(since)
     is_there(settings, started, used, ends, now)
-      && first.map(fn(first) started >= first).unwrap_or(true)
+      && first.map(fn(first) started >= first && started <= now.plus(most_ahead)).unwrap_or(true)
   }
 
   let session = request
