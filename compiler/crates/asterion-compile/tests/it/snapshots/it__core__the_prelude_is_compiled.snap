@@ -8832,6 +8832,7 @@ fn write[E](#0 out: Writer[E], #1 bytes: Array[u8]) does E {
 fn write_text[E](#0 out: Writer[E], #1 text: String) does E write[E](#0, to_bytes(#1))
 fn from_chars(#0 characters: Array[Char]) text_from_chars(#0)
 fn from_bytes(#0 bytes: Array[u8]) text_from_bytes(#0)
+fn from_bytes_lossy(#0 bytes: Array[u8]) text(#0)
 fn from_part(#0 bytes: Array[u8]) {
   match from_bytes(#0) {
     Some{_0: #1 text: String} => return Option[(String, Array[u8])].Some { _0: (#1, Array[u8].of()) }
@@ -8935,6 +8936,90 @@ fn pad_start(#0 text: String, #1 count: usize, #2 fill: Char) text_pad_start(#0,
 fn pad_end(#0 text: String, #1 count: usize, #2 fill: Char) text_pad_end(#0, #1, #2)
 fn to_upper(#0 text: String) text_to_upper(#0)
 fn to_lower(#0 text: String) text_to_lower(#0)
+fn new(#0 text: String) Source(#0)
+fn units(#0 text: Source) {
+  let wrapped(#1 text: String) = #0
+  text_units(#1)
+}
+fn length(#0 text: String) text_units(#0)
+fn unit(#0 text: Source, #1 at: usize) {
+  let wrapped(#2 text: String) = #0
+  text_unit(#2, #1)
+}
+fn end() 4294967295u32
+fn part(#0 text: Source, #1 from: usize, #2 to: usize) {
+  let wrapped(#3 text: String) = #0
+  text_part(#3, #1, #2)
+}
+fn after(#0 text: Source, #1 at: usize) part(#0, #1, units(#0))
+fn until(#0 text: Source, #1 at: usize, #2 marks: String) {
+  let wrapped(#3 text: String) = #0
+  text_until(#3, #1, #2)
+}
+fn stands_at(#0 text: Source, #1 at: usize, #2 other: String) {
+  let wrapped(#3 text: String) = #0
+  text_stands_at(#3, #1, #2)
+}
+fn digit(#0 code: u32) match match u32.greater_or_equal(#0, 48u32) {
+  true => u32.less_or_equal(#0, 57u32)
+  false => false
+} {
+  true => Option[u32].Some { _0: u32.subtract(#0, 48u32) }
+  false => match match u32.greater_or_equal(#0, 97u32) {
+    true => u32.less_or_equal(#0, 102u32)
+    false => false
+  } {
+    true => Option[u32].Some { _0: u32.subtract(#0, 87u32) }
+    false => match match u32.greater_or_equal(#0, 65u32) {
+      true => u32.less_or_equal(#0, 70u32)
+      false => false
+    } {
+      true => Option[u32].Some { _0: u32.subtract(#0, 55u32) }
+      false => Option[u32].None { }
+    }
+  }
+}
+fn breaks(#0 text: Source, #1 from: usize, #2 to: usize) {
+  let mut #3 count: usize = 0usize
+  let mut #4 next: usize = until(#0, #1, "")
+  loop0 match usize.less(#4, #2) {
+    true => {
+      match u32.equal(unit(#0, #4), 10u32) {
+        true => {
+          #3 = usize.add(#3, 1usize)
+          ()
+        }
+        false => ()
+      }
+      #4 = until(#0, usize.add(#4, 1usize), "")
+      ()
+    }
+    false => break loop0
+  }
+  #3
+}
+fn position(#0 text: Source, #1 from: usize, #2 at: usize) {
+  let #3 at: usize = impl Ord for usize.min(#2, units(#0))
+  let mut #4 line: usize = 1usize
+  let mut #5 start: usize = #1
+  let mut #6 next: usize = until(#0, #1, "")
+  loop0 match usize.less(#6, #3) {
+    true => {
+      match u32.equal(unit(#0, #6), 10u32) {
+        true => {
+          #4 = usize.add(#4, 1usize)
+          #5 = usize.add(#6, 1usize)
+          ()
+        }
+        false => ()
+      }
+      #6 = until(#0, usize.add(#6, 1usize), "")
+      ()
+    }
+    false => break loop0
+  }
+  Position { line: #4, column: usize.add(char_len(part(#0, #5, #3)), 1usize) }
+}
 fn impl Eq for Hash.eq(#0 self: Hash, #1 other: Hash) match #0 {
   Sha256{} => match #1 {
     Sha256{} => true
@@ -13375,11 +13460,6 @@ fn answer(#0 call: Call) does (Store, Fail[Reply]) {
   Option[Reply].None { }
 }
 fn names() Array[String].of("rpush", "lpush", "lpop", "rpop", "blpop", "lrange", "ltrim", "llen", "sadd", "srem", "sismember", "spop", "smembers", "scard", "sinter", "sunion", "sdiff", "hset", "hget", "hmget", "hgetall", "hincrby", "hdel", "hexists", "hlen", "hkeys", "hvals")
-fn line(#0 key: Array[u8]) does (Store, Fail[Reply]) match perform Store.find(#0) {
-  None{} => empty[Array[u8]]()
-  Some{_0: {content: Line{_0: #1 items: Items[Array[u8]]}}} => #1
-  Some{_0: _} => wrong_type()
-}
 fn lists(#0 call: Call) does (Store, Fail[Reply]) Option[Reply].Some { _0: match (#0.name, #0.given) {
   ("rpush", [#1 key: Array[u8], _, ..]) => {
     let #2 items: Items[Array[u8]] = followed[Array[u8]](line(#1), skip[Array[u8]](#0.given, 1usize))
@@ -14331,19 +14411,19 @@ fn run(#0 script: String, #1 keys: Array[Array[u8]], #2 given: Array[Array[u8]])
     let #38 found: Ranked = scores(#32)
     let #41 gone: usize = count(#38, fn(#39 score: f64, #40 value: Array[u8]) f64.less_or_equal(#39, #37))
     let #44 left: Ranked = {
-      let #53 self: Array[(Array[u8], f64)] = slice(#38, 0usize, #41)
+      let #56 self: Array[(Array[u8], f64)] = slice(#38, 0usize, #41)
       {
-        let mut #54 left: Ranked = #38
+        let mut #57 left: Ranked = #38
         {
-          let #55 items: Array[(Array[u8], f64)] = #53
-          let mut #56 state: usize = impl Iter for Array[T].start[(Array[u8], f64)](#55)
-          loop0 match impl Iter for Array[T].next[(Array[u8], f64)](#55, #56) {
-            Some{_0: (#57 item: (Array[u8], f64), #58 next: usize)} => {
-              #56 = #58
+          let #58 items: Array[(Array[u8], f64)] = #56
+          let mut #59 state: usize = impl Iter for Array[T].start[(Array[u8], f64)](#58)
+          loop0 match impl Iter for Array[T].next[(Array[u8], f64)](#58, #59) {
+            Some{_0: (#60 item: (Array[u8], f64), #61 next: usize)} => {
+              #59 = #61
               {
                 {
-                  let #43 pair: (Array[u8], f64) = #57
-                  #54 = without(#54, #43.0)
+                  let #43 pair: (Array[u8], f64) = #60
+                  #57 = without(#57, #43.0)
                 }
                 ()
               }
@@ -14351,7 +14431,7 @@ fn run(#0 script: String, #1 keys: Array[Array[u8]], #2 given: Array[Array[u8]])
             _ => break loop0
           }
         }
-        #54
+        #57
       }
     }
     let #45 all: Ranked = with_score(#44, #33, convert_i64_to_f64(#36))
@@ -14368,7 +14448,30 @@ fn run(#0 script: String, #1 keys: Array[Array[u8]], #2 given: Array[Array[u8]])
     }
     yes(#52)
   }
+  ([#53 times: Array[u8]], [#54 most: Array[u8], #55 each: Array[u8]]) if String.equal(#0, counting) => Reply.Count { _0: counted(#53, count_of(#54), whole(#55)) }
   _ => refuse("ERR", "the server in memory cannot run a script in Lua; ask a real one")
+}
+fn counted(#0 key: Array[u8], #1 most: usize, #2 each: i64) does (Store, Fail[Reply]) {
+  let #3 times: Items[Array[u8]] = line(#0)
+  let #4 now: i64 = to_unix_micros(perform Store.now())
+  match usize.greater_or_equal(len[Array[u8]](#3), #1) {
+    true => {
+      let #5 at: usize = usize.subtract(len[Array[u8]](#3), #1)
+      let #7 first: i64 = unwrap_or[i64](map[Array[u8], i64, Fail[Reply]](first[Array[u8]](slice[Array[u8]](#3, #5, usize.add(#5, 1usize))), fn(#6 time: Array[u8]) does Fail[Reply] whole(#6)), 0i64)
+      match match i64.greater_or_equal(#4, #7) {
+        true => i64.less(i64.subtract(#4, #7), #2)
+        false => false
+      } {
+        true => return i64.subtract(#2, i64.subtract(#4, #7))
+        false => ()
+      }
+    }
+    false => ()
+  }
+  let #8 more: Items[Array[u8]] = followed[Array[u8]](#3, Array[Array[u8]].of(to_bytes(join(i64.text(#4)))))
+  change(#0, Content.Line { _0: kept[Array[u8]](#8, usize.subtract(len[Array[u8]](#8), impl Ord for usize.min(len[Array[u8]](#8), #1)), len[Array[u8]](#8)) })
+  set_end(#0, i64.add(to_unix_millis(perform Store.now()), i64.divide(i64.add(#2, 999i64), 1000i64)))
+  0i64
 }
 fn in_millis(#0 count: Array[u8]) does (Fail[Reply], Store) match impl Integer for i64.try_add(whole(#0), to_unix_millis(perform Store.now())) {
   Some{_0: #1 millis: i64} => #1
@@ -15025,6 +15128,11 @@ fn part(#0 count: usize, #1 from: i64, #2 to: i64) {
   }
   (unwrap_or[usize](impl Numeric for i64.try_to_usize(#6), 0usize), unwrap_or[usize](impl Numeric for i64.try_to_usize(#7), 0usize))
 }
+fn line(#0 key: Array[u8]) does (Store, Fail[Reply]) match perform Store.find(#0) {
+  None{} => empty[Array[u8]]()
+  Some{_0: {content: Line{_0: #1 items: Items[Array[u8]]}}} => #1
+  Some{_0: _} => wrong_type()
+}
 fn answer(#0 call: Call) does (Store, Fail[Reply]) {
   let {name: #1 name: String, given: #2 given: Array[Array[u8]]} = #0
   Option[Reply].Some { _0: match (#1, #2) {
@@ -15576,6 +15684,22 @@ fn kind(#0 error: RedisError) match #0 {
   BadValue{_0: _} => "BadValue"
   Unhandled{} => "Unhandled"
 }
+fn take(#0 key: String, #1 most: usize, #2 each: Duration) does (Redis, Fail[RedisError], Fail[TooMany]) {
+  match usize.equal(#1, 0usize) {
+    true => panic("a rate needs room for at least one")
+    false => ()
+  }
+  match i64.equal(#2, impl Zero for Duration.zero()) {
+    true => panic("a rate needs a time longer than none")
+    false => ()
+  }
+  let #3 given: Array[String] = Array[String].of(join(usize.text(#1)), join(i64.text(to_micros(#2))))
+  let #4 wait: i64 = script[i64] by {impl FromReply for i64}(counting, Array[String].of(join("{", #0, "}:rate")), #3)
+  match i64.greater(#4, 0i64) {
+    true => perform Fail[TooMany].raise(TooMany { wait: micros(#4) })
+    false => ()
+  }
+}
 fn impl Eq for Reply.eq(#0 self: Reply, #1 other: Reply) match #0 {
   Nothing{} => match #1 {
     Nothing{} => true
@@ -15733,6 +15857,7 @@ fn claiming() "local found = {}\nfor _, left in ipairs(redis.call('xpending', KE
 fn holding() "local lost = {}\nfor place = 4, #ARGV do\n  local held = redis.call('xpending', KEYS[1], ARGV[1], ARGV[place], ARGV[place], 1)\n  if not held[1] or held[1][2] ~= ARGV[2] then\n    table.insert(lost, ARGV[place])\n  elseif ARGV[3] == '0' then\n    redis.call('xclaim', KEYS[1], ARGV[1], ARGV[2], 0, ARGV[place], 'justid')\n  else\n    redis.call('xclaim', KEYS[1], ARGV[1], ARGV[2], 0, ARGV[place], 'idle', ARGV[3], 'retrycount',\n      held[1][4] - 1, 'justid')\n  end\nend\nreturn lost"
 fn noting() "redis.call('zremrangebyscore', KEYS[1], '-inf', ARGV[3])\nredis.call('zadd', KEYS[1], ARGV[2], ARGV[1])\nlocal last = redis.call('zrange', KEYS[1], -1, -1, 'withscores')\nredis.call('pexpireat', KEYS[1], last[2])\nreturn 1"
 fn swapping() "if redis.call('get', KEYS[1]) ~= ARGV[1] then return 0 end\nredis.call('set', KEYS[1], ARGV[2], 'keepttl')\nreturn 1"
+fn counting() "local time = redis.call('time')\nlocal now = tonumber(time[1]) * 1000000 + tonumber(time[2])\nlocal each = tonumber(ARGV[2])\nlocal first = tonumber(redis.call('lindex', KEYS[1], -ARGV[1]) or '')\nif first and now >= first and now - first < each then return each - (now - first) end\nredis.call('rpush', KEYS[1], string.format('%.0f', now))\nredis.call('ltrim', KEYS[1], -ARGV[1], -1)\nredis.call('pexpire', KEYS[1], math.ceil(each / 1000))\nreturn 0"
 fn add[T: Encode](#0 set: String, #1 value: T) does (Redis, Fail[RedisError]) ask[Bool] by {impl FromReply for Bool}(cmd(Array[String].of("sadd ", " ", ""), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#0), embed[Array[u8]] by {impl ToParts for Array[T][u8] by {impl ToParts for u8}}(stored[T] by {#0}(#1)))), duration(Array[String].of("0s"), Array[Never].of()))
 fn remove[T: Encode](#0 set: String, #1 value: T) does (Redis, Fail[RedisError]) ask[Bool] by {impl FromReply for Bool}(cmd(Array[String].of("srem ", " ", ""), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#0), embed[Array[u8]] by {impl ToParts for Array[T][u8] by {impl ToParts for u8}}(stored[T] by {#0}(#1)))), duration(Array[String].of("0s"), Array[Never].of()))
 fn contains[T: Encode](#0 set: String, #1 value: T) does (Redis, Fail[RedisError]) ask[Bool] by {impl FromReply for Bool}(cmd(Array[String].of("sismember ", " ", ""), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#0), embed[Array[u8]] by {impl ToParts for Array[T][u8] by {impl ToParts for u8}}(stored[T] by {#0}(#1)))), duration(Array[String].of("0s"), Array[Never].of()))
@@ -19016,89 +19141,6 @@ fn fields_at(#0 found: Array[(String, Value)], #1 fields: Array[(String, Shape)]
       None{} => Array[Unknown].of(Unknown { path: #8, name: #6, known: #4 })
     }
   })
-}
-fn new(#0 text: String) Source(#0)
-fn units(#0 text: Source) {
-  let wrapped(#1 text: String) = #0
-  text_units(#1)
-}
-fn unit(#0 text: Source, #1 at: usize) {
-  let wrapped(#2 text: String) = #0
-  text_unit(#2, #1)
-}
-fn end() 4294967295u32
-fn part(#0 text: Source, #1 from: usize, #2 to: usize) {
-  let wrapped(#3 text: String) = #0
-  text_part(#3, #1, #2)
-}
-fn after(#0 text: Source, #1 at: usize) part(#0, #1, units(#0))
-fn until(#0 text: Source, #1 at: usize, #2 marks: String) {
-  let wrapped(#3 text: String) = #0
-  text_until(#3, #1, #2)
-}
-fn stands_at(#0 text: Source, #1 at: usize, #2 other: String) {
-  let wrapped(#3 text: String) = #0
-  text_stands_at(#3, #1, #2)
-}
-fn digit(#0 code: u32) match match u32.greater_or_equal(#0, 48u32) {
-  true => u32.less_or_equal(#0, 57u32)
-  false => false
-} {
-  true => Option[u32].Some { _0: u32.subtract(#0, 48u32) }
-  false => match match u32.greater_or_equal(#0, 97u32) {
-    true => u32.less_or_equal(#0, 102u32)
-    false => false
-  } {
-    true => Option[u32].Some { _0: u32.subtract(#0, 87u32) }
-    false => match match u32.greater_or_equal(#0, 65u32) {
-      true => u32.less_or_equal(#0, 70u32)
-      false => false
-    } {
-      true => Option[u32].Some { _0: u32.subtract(#0, 55u32) }
-      false => Option[u32].None { }
-    }
-  }
-}
-fn breaks(#0 text: Source, #1 from: usize, #2 to: usize) {
-  let mut #3 count: usize = 0usize
-  let mut #4 next: usize = until(#0, #1, "")
-  loop0 match usize.less(#4, #2) {
-    true => {
-      match u32.equal(unit(#0, #4), 10u32) {
-        true => {
-          #3 = usize.add(#3, 1usize)
-          ()
-        }
-        false => ()
-      }
-      #4 = until(#0, usize.add(#4, 1usize), "")
-      ()
-    }
-    false => break loop0
-  }
-  #3
-}
-fn position(#0 text: Source, #1 from: usize, #2 at: usize) {
-  let #3 at: usize = impl Ord for usize.min(#2, units(#0))
-  let mut #4 line: usize = 1usize
-  let mut #5 start: usize = #1
-  let mut #6 next: usize = until(#0, #1, "")
-  loop0 match usize.less(#6, #3) {
-    true => {
-      match u32.equal(unit(#0, #6), 10u32) {
-        true => {
-          #4 = usize.add(#4, 1usize)
-          #5 = usize.add(#6, 1usize)
-          ()
-        }
-        false => ()
-      }
-      #6 = until(#0, usize.add(#6, 1usize), "")
-      ()
-    }
-    false => break loop0
-  }
-  Position { line: #4, column: usize.add(char_len(part(#0, #5, #3)), 1usize) }
 }
 fn parse(#0 text: String) does Fail[DecodeError] reading[Value](all_of(#0), whole)
 fn decode[T: Decode](#0 text: String, #1 strict: Bool) does Fail[DecodeError] {
@@ -35430,6 +35472,57 @@ fn database_connections() new("asterion_database_connections", "The open connect
 fn database_busy() new("asterion_database_busy", "The connections to a database that are used now.", Array[String].of("database"))
 fn database_waiting() new("asterion_database_waiting", "The tasks that wait for a connection to a database.", Array[String].of("database"))
 fn database_most() new("asterion_database_most", "How many connections to a database can be open.", Array[String].of("database"))
+fn repeated[W: Display, X: Display, Y: Display, Z: Display, E](#0 name: String, #1 each: Duration, #2 longest: Duration, #3 body: fn() -> Unit does (E, Async, Log, Fail[W], Fail[X], Fail[Y], Fail[Z])) does (E, Async, Log) {
+  let mut #4 failed: usize = 0usize
+  let mut #5 wait: Duration = #1
+  loop0 match true {
+    true => {
+      let #14 ended: Ended = handle {
+        #3() with #7, #9, #11, #13
+        Ended.Done { }
+      } {
+        #7 handler: Fail[W]
+          raise(#6 problem: W) => Ended.Failed { _0: join(display[W] by {#0}(#6)) }
+        #9 handler: Fail[X]
+          raise(#8 problem: X) => Ended.Failed { _0: join(display[X] by {#1}(#8)) }
+        #11 handler: Fail[Y]
+          raise(#10 problem: Y) => Ended.Failed { _0: join(display[Y] by {#2}(#10)) }
+        #13 handler: Fail[Z]
+          raise(#12 problem: Z) => Ended.Failed { _0: join(display[Z] by {#3}(#12)) }
+      }
+      let #15 job: Field = new[String] by {impl Debug for String}("job", #0)
+      match #14 {
+        Done{} => {
+          match usize.greater(#4, 0usize) {
+            true => info("a job works again", Array[Field].of(#15, new[usize] by {impl Debug for usize}("failed", #4)))
+            false => ()
+          }
+          #4 = 0usize
+          #5 = #1
+          ()
+        }
+        Failed{_0: #16 problem: String} => {
+          #4 = usize.add(#4, 1usize)
+          warning("a job failed", Array[Field].of(#15, new[String] by {impl Debug for String}("failure", #16)))
+        }
+      }
+      sleep_about(#5)
+      match usize.greater(#4, 0usize) {
+        true => {
+          let #17 longest: Duration = impl Ord for Duration.max(#2, #1)
+          #5 = match try_sub(#17, #5) {
+            Some{_0: #18 rest: Duration} if i64.greater(#18, #5) => impl Add for Duration.add(#5, #5)
+            _ => #17
+          }
+          ()
+        }
+        false => ()
+      }
+    }
+    false => break loop0
+  }
+  panic("unreachable")
+}
 fn impl Eq for LogLevel.eq(#0 self: LogLevel, #1 other: LogLevel) match #0 {
   Debug{} => match #1 {
     Debug{} => true
@@ -44891,6 +44984,18 @@ fn assert_panics_at[T, E](#0 place: String, #1 body: fn() -> T does E) does E ma
   Some{_0: #2 message: String} => #2
   None{} => panic_at(#0, "the function did not panic")
 }
+fn from_windows_1252(#0 bytes: Array[u8]) from_chars(impl Iter for Array[T].map[u8, Char, ()](#0, fn(#1 byte: u8) character(#1)))
+fn character(#0 byte: u8) {
+  match match u8.greater_or_equal(#0, 128u8) {
+    true => u8.less(#0, 160u8)
+    false => false
+  } {
+    true => return array_element(others, convert_u8_to_usize(u8.subtract(#0, 128u8)))
+    false => ()
+  }
+  unwrap_or[Char](from_code(convert_u8_to_u32(#0)), '�')
+}
+fn others() Array[Char].of('€', '\u{81}', '‚', 'ƒ', '„', '…', '†', '‡', 'ˆ', '‰', 'Š', '‹', 'Œ', '\u{8d}', 'Ž', '\u{8f}', '\u{90}', '‘', '’', '“', '”', '•', '–', '—', '˜', '™', 'š', '›', 'œ', '\u{9d}', 'ž', 'Ÿ')
 fn impl Eq for Html.eq(#0 self: Html, #1 other: Html) String.equal(written(#0), written(#1))
 fn impl Debug for Html.debug(#0 self: Html) join("Html { text: ", impl Debug for String.debug(written(#0)), " }")
 fn impl Display for Html.display(#0 self: Html) written(#0)
@@ -45652,13 +45757,13 @@ fn from_week(#0 week: Week, #1 day: Weekday) does Fail[TimeError] {
     _ => perform Fail[TimeError].raise(TimeError { text: join(impl Display for Week.display(#0)), form: "a week such as `2027-W05`", problem: TimeProblem.OutOfRange { } })
   }
 }
-fn parse(#0 text: String) does Fail[TimeError] match try #1 handler: Fail[TimeProblem] read(chars(#0)) with #1 {
+fn parse(#0 text: String) does Fail[TimeError] match try #1 handler: Fail[TimeProblem] read(new(#0)) with #1 {
   Ok{_0: #2 date: Date} => #2
   Err{_0: #3 problem: TimeProblem} => perform Fail[TimeError].raise(TimeError { text: #0, form: form(), problem: #3 })
 }
-fn read(#0 characters: Array[Char]) does Fail[TimeProblem] {
+fn read(#0 characters: Source) does Fail[TimeProblem] {
   let (#1 days: i64, #2 end: usize) = date(#0, 0usize)
-  match usize.not_equal(#2, len[Char](#0)) {
+  match usize.not_equal(#2, units(#0)) {
     true => perform Fail[TimeProblem].raise(TimeProblem.NotRead { })
     false => ()
   }
@@ -45826,7 +45931,7 @@ fn impl Display for Duration.display(#0 self: Duration) {
   }
   let #2 parts: DurationParts = parts(#0)
   let #3 whole: Array[(i64, String)] = Array[(i64, String)].of((#2.days, "d"), (#2.hours, "h"), (#2.minutes, "m"))
-  let #6 units: Array[String] = impl Iter for Array[T].map[(i64, String), String, ()](impl Iter for Array[T].filter[(i64, String), ()](#3, fn(#4 unit: (i64, String)) i64.greater(#4.0, 0i64)), fn(#5 unit: (i64, String)) join(i64.text(#5.0), #5.1))
+  let #6 shown: Array[String] = impl Iter for Array[T].map[(i64, String), String, ()](impl Iter for Array[T].filter[(i64, String), ()](#3, fn(#4 unit: (i64, String)) i64.greater(#4.0, 0i64)), fn(#5 unit: (i64, String)) join(i64.text(#5.0), #5.1))
   let #7 of_second: i64 = i64.remainder(#1, 1000000i64)
   match i64.equal(i64.add(#2.seconds, #7), 0i64) {
     true => return join(#6, " ")
@@ -45874,7 +45979,7 @@ fn parse(#0 text: String) does Fail[TimeError] {
     false => false
   } {
     true => try #1 handler: Fail[TimeProblem] iso(#0) with #1
-    false => try #2 handler: Fail[TimeProblem] units(#0) with #2
+    false => try #2 handler: Fail[TimeProblem] in_units(#0) with #2
   }
   match #3 {
     Ok{_0: #4 micros: i64} => Duration(#4)
@@ -45884,8 +45989,8 @@ fn parse(#0 text: String) does Fail[TimeError] {
     }
   }
 }
-fn units(#0 text: String) does Fail[TimeProblem] {
-  let #1 units: Array[(String, i64)] = Array[(String, i64)].of(("d", 86400000000i64), ("h", 3600000000i64), ("m", 60000000i64), ("s", 1000000i64), ("ms", 1000i64), ("us", 1i64))
+fn in_units(#0 text: String) does Fail[TimeProblem] {
+  let #1 all: Array[(String, i64)] = Array[(String, i64)].of(("d", 86400000000i64), ("h", 3600000000i64), ("m", 60000000i64), ("s", 1000000i64), ("ms", 1000i64), ("us", 1i64))
   sum_of(#0, #1)
 }
 fn iso(#0 text: String) does Fail[TimeProblem] {
@@ -45900,8 +46005,8 @@ fn iso(#0 text: String) does Fail[TimeProblem] {
     }
   }
 }
-fn sum_of(#0 text: String, #1 units: Array[(String, i64)]) does Fail[TimeProblem] {
-  let #2 characters: Array[Char] = chars(#0)
+fn sum_of(#0 text: String, #1 all: Array[(String, i64)]) does Fail[TimeProblem] {
+  let #2 characters: Source = new(#0)
   let mut #3 at: usize = 0usize
   let mut #4 sum: i64 = 0i64
   {
@@ -45916,8 +46021,8 @@ fn sum_of(#0 text: String, #1 units: Array[(String, i64)]) does Fail[TimeProblem
               Some{_0: #12 value: i64} => #12
               None{} => perform Fail[TimeProblem].raise(TimeProblem.OutOfRange { })
             }
-            let #13 is_spaced: Bool = match impl Eq for Option[T].eq[Char] by {impl Eq for Char}(get[Char](#2, #11), Option[Char].Some { _0: ' ' }) {
-              true => usize.less(usize.add(#11, 1usize), len[Char](#2))
+            let #13 is_spaced: Bool = match u32.equal(unit(#2, #11), 32u32) {
+              true => usize.less(usize.add(#11, 1usize), units(#2))
               false => false
             }
             #3 = match #13 {
@@ -45932,7 +46037,7 @@ fn sum_of(#0 text: String, #1 units: Array[(String, i64)]) does Fail[TimeProblem
       _ => break loop0
     }
   }
-  match match usize.less(#3, len[Char](#2)) {
+  match match usize.less(#3, units(#2)) {
     true => true
     false => usize.equal(#3, 0usize)
   } {
@@ -45941,39 +46046,46 @@ fn sum_of(#0 text: String, #1 units: Array[(String, i64)]) does Fail[TimeProblem
   }
   #4
 }
-fn counted(#0 characters: Array[Char], #1 start: usize, #2 unit: String, #3 size: i64) does Fail[TimeProblem] {
-  match usize.equal(#1, len[Char](#0)) {
-    true => return Option[(i64, usize)].None { }
-    false => ()
-  }
-  let (#4 whole: i64, #5 after: usize) = number(#0, #1, 1usize, len[Char](#0))
-  let (#6 fraction: i64, #7 of_unit: usize) = fraction(#0, #5)
-  let #8 end: usize = usize.add(#7, byte_len(#2))
-  let #9 is_unit: Bool = match usize.less_or_equal(#8, len[Char](#0)) {
-    true => String.equal(from_chars(slice[Char](#0, #7, #8)), #2)
+fn is_letter(#0 unit: u32) match match u32.greater_or_equal(#0, 65u32) {
+  true => u32.less_or_equal(#0, 90u32)
+  false => false
+} {
+  true => true
+  false => match u32.greater_or_equal(#0, 97u32) {
+    true => u32.less_or_equal(#0, 122u32)
     false => false
   }
-  match match not(#9) {
-    true => true
-    false => impl Eq for Option[T].eq[Bool] by {impl Eq for Bool}(map[Char, Bool, ()](get[Char](#0, #8), fn(#10 next: Char) is_ascii_letter(#10)), Option[Bool].Some { _0: true })
-  } {
+}
+fn counted(#0 characters: Source, #1 start: usize, #2 unit: String, #3 size: i64) does Fail[TimeProblem] {
+  match usize.equal(#1, units(#0)) {
     true => return Option[(i64, usize)].None { }
     false => ()
   }
-  let #11 can_have_fraction: Bool = match i64.equal(#3, 1000000i64) {
+  let (#4 whole: i64, #5 after: usize) = number(#0, #1, 1usize, units(#0))
+  let (#6 fraction: i64, #7 of_unit: usize) = fraction(#0, #5)
+  match not(stands_at(#0, #7, #2)) {
+    true => return Option[(i64, usize)].None { }
+    false => ()
+  }
+  let #8 end: usize = usize.add(#7, length(#2))
+  match is_letter(unit(#0, #8)) {
+    true => return Option[(i64, usize)].None { }
+    false => ()
+  }
+  let #9 can_have_fraction: Bool = match i64.equal(#3, 1000000i64) {
     true => true
     false => i64.equal(#3, 1000i64)
   }
   match match usize.greater(#7, #5) {
-    true => not(#11)
+    true => not(#9)
     false => false
   } {
     true => perform Fail[TimeProblem].raise(TimeProblem.NotRead { })
     false => ()
   }
-  let #13 micros: Option[i64] = and_then[i64, i64, ()](impl Integer for i64.try_mul(#4, #3), fn(#12 micros: i64) impl Integer for i64.try_add(#12, i64.divide(i64.multiply(#6, #3), 1000000i64)))
-  Option[(i64, usize)].Some { _0: (match #13 {
-    Some{_0: #14 value: i64} => #14
+  let #11 micros: Option[i64] = and_then[i64, i64, ()](impl Integer for i64.try_mul(#4, #3), fn(#10 micros: i64) impl Integer for i64.try_add(#10, i64.divide(i64.multiply(#6, #3), 1000000i64)))
+  Option[(i64, usize)].Some { _0: (match #11 {
+    Some{_0: #12 value: i64} => #12
     None{} => perform Fail[TimeProblem].raise(TimeProblem.OutOfRange { })
   }, #8) }
 }
@@ -46013,12 +46125,17 @@ fn text(#0 micros: i64) {
   let #2 days: i64 = floor_div(#0, 86400000000i64)
   text_of(#1, Shown { days: #2, micros: Option[i64].Some { _0: impl Numeric for i64.modulo(#0, 86400000000i64) }, offset: Option[i64].None { } })
 }
-fn read(#0 characters: Array[Char]) does Fail[TimeProblem] match position[Char, ()](#0, fn(#1 one: Char) Char.equal(#1, ',')) {
-  Some{_0: 3usize} => usual_date(#0)
-  Some{_0: _} => old_date(#0)
-  None{} => date_of_c(#0)
+fn read(#0 characters: Source) does Fail[TimeProblem] {
+  let #1 mark: usize = until(#0, 0usize, ",")
+  match u32.not_equal(unit(#0, #1), 44u32) {
+    true => date_of_c(#0)
+    false => match usize.equal(#1, 3usize) {
+      true => usual_date(#0)
+      false => old_date(#0)
+    }
+  }
 }
-fn usual_date(#0 characters: Array[Char]) does Fail[TimeProblem] {
+fn usual_date(#0 characters: Source) does Fail[TimeProblem] {
   let (#1 weekday: i64, #2 at: usize) = name(#0, 0usize, short(weekdays))
   let (#3 day: i64, #4 at: usize) = number(#0, text(#0, #2, ", "), 2usize, 2usize)
   let (#5 month: i64, #6 at: usize) = month_after(#0, #4, " ")
@@ -46026,7 +46143,7 @@ fn usual_date(#0 characters: Array[Char]) does Fail[TimeProblem] {
   let #9 of_day: i64 = last_clock(#0, #8)
   moment(Array[i64].of(#7), #5, #3, #1, #9)
 }
-fn old_date(#0 characters: Array[Char]) does Fail[TimeProblem] {
+fn old_date(#0 characters: Source) does Fail[TimeProblem] {
   let (#1 weekday: i64, #2 at: usize) = name(#0, 0usize, weekdays)
   let (#3 day: i64, #4 at: usize) = number(#0, text(#0, #2, ", "), 2usize, 2usize)
   let (#5 month: i64, #6 at: usize) = month_after(#0, #4, "-")
@@ -46034,28 +46151,28 @@ fn old_date(#0 characters: Array[Char]) does Fail[TimeProblem] {
   let #9 of_day: i64 = last_clock(#0, #8)
   moment(Array[i64].of(i64.add(1900i64, #7), i64.add(2000i64, #7), i64.add(2100i64, #7)), #5, #3, #1, #9)
 }
-fn date_of_c(#0 characters: Array[Char]) does Fail[TimeProblem] {
+fn date_of_c(#0 characters: Source) does Fail[TimeProblem] {
   let (#1 weekday: i64, #2 at: usize) = name(#0, 0usize, short(weekdays))
   let (#3 month: i64, #4 at: usize) = month_after(#0, #2, " ")
   let #5 at: usize = text(#0, #4, " ")
-  let (#6 day: i64, #7 at: usize) = match impl Eq for Option[T].eq[Char] by {impl Eq for Char}(get[Char](#0, #5), Option[Char].Some { _0: ' ' }) {
+  let (#6 day: i64, #7 at: usize) = match u32.equal(unit(#0, #5), 32u32) {
     true => number(#0, usize.add(#5, 1usize), 1usize, 1usize)
     false => number(#0, #5, 2usize, 2usize)
   }
   let (#8 of_day: i64, #9 at: usize) = clock_after(#0, #7)
   let (#10 year: i64, #11 end: usize) = number(#0, text(#0, #9, " "), 4usize, 4usize)
-  match usize.not_equal(#11, len[Char](#0)) {
+  match usize.not_equal(#11, units(#0)) {
     true => perform Fail[TimeProblem].raise(TimeProblem.NotRead { })
     false => ()
   }
   moment(Array[i64].of(#10), #3, #6, #1, #8)
 }
-fn month_after(#0 characters: Array[Char], #1 start: usize, #2 mark: String) does Fail[TimeProblem] {
+fn month_after(#0 characters: Source, #1 start: usize, #2 mark: String) does Fail[TimeProblem] {
   let #3 at: usize = text(#0, #1, #2)
   let (#4 position: i64, #5 end: usize) = name(#0, #3, short(months))
   (i64.add(#4, 1i64), #5)
 }
-fn clock_after(#0 characters: Array[Char], #1 start: usize) does Fail[TimeProblem] {
+fn clock_after(#0 characters: Source, #1 start: usize) does Fail[TimeProblem] {
   let #2 at: usize = text(#0, #1, " ")
   let (#3 micros: i64, #4 end: usize) = clock(#0, #2, 60i64)
   match usize.not_equal(#4, usize.add(#2, 8usize)) {
@@ -46064,9 +46181,9 @@ fn clock_after(#0 characters: Array[Char], #1 start: usize) does Fail[TimeProble
   }
   (#3, #4)
 }
-fn last_clock(#0 characters: Array[Char], #1 start: usize) does Fail[TimeProblem] {
+fn last_clock(#0 characters: Source, #1 start: usize) does Fail[TimeProblem] {
   let (#2 micros: i64, #3 at: usize) = clock_after(#0, #1)
-  match usize.not_equal(text(#0, #3, " GMT"), len[Char](#0)) {
+  match usize.not_equal(text(#0, #3, " GMT"), units(#0)) {
     true => perform Fail[TimeProblem].raise(TimeProblem.NotRead { })
     false => ()
   }
@@ -46104,17 +46221,17 @@ fn impl Ord for LocalDateTime.compare(#0 self: LocalDateTime, #1 other: LocalDat
   #2 result: Ordering => #2
 }
 fn at(#0 date: Date, #1 time: TimeOfDay) LocalDateTime { date: #0, time: #1 }
-fn parse(#0 text: String) does Fail[TimeError] match try #1 handler: Fail[TimeProblem] read(chars(#0)) with #1 {
+fn parse(#0 text: String) does Fail[TimeError] match try #1 handler: Fail[TimeProblem] read(new(#0)) with #1 {
   Ok{_0: #2 shown: LocalDateTime} => #2
   Err{_0: #3 problem: TimeProblem} => {
     let #4 form: String = "a date and a time such as `2027-01-31T09:30:00`"
     perform Fail[TimeError].raise(TimeError { text: #0, form: #4, problem: #3 })
   }
 }
-fn read(#0 characters: Array[Char]) does Fail[TimeProblem] {
+fn read(#0 characters: Source) does Fail[TimeProblem] {
   let (#1 days: i64, #2 at: usize) = date(#0, 0usize)
   let (#3 micros: i64, #4 end: usize) = clock_or_minutes(#0, one_of(#0, #2, "T"))
-  match usize.not_equal(#4, len[Char](#0)) {
+  match usize.not_equal(#4, units(#0)) {
     true => perform Fail[TimeProblem].raise(TimeProblem.NotRead { })
     false => ()
   }
@@ -46367,7 +46484,7 @@ fn offset_text(#0 seconds: i64) {
 }
 fn read(#0 text: String, #1 pattern: Pattern) does Fail[TimeError] {
   check(content(#1).1)
-  match try #2 handler: Fail[TimeProblem] shown(numbers(chars(#0), #1) with #2) with #2 {
+  match try #2 handler: Fail[TimeProblem] shown(numbers(new(#0), #1) with #2) with #2 {
     Ok{_0: #3 shown: Shown} => #3
     Err{_0: #4 problem: TimeProblem} => perform Fail[TimeError].raise(TimeError { text: #0, form: join("text such as `", example(#1), "`"), problem: #4 })
   }
@@ -46394,7 +46511,7 @@ fn check(#0 parts: Array[DatePart]) {
 }
 fn month_parts() Array[DatePart].of(DatePart.Month { }, DatePart.MonthNumber { }, DatePart.MonthName { }, DatePart.MonthShort { })
 fn day_parts() Array[DatePart].of(DatePart.Day { }, DatePart.DayNumber { })
-fn numbers(#0 characters: Array[Char], #1 pattern: Pattern) does Fail[TimeProblem] {
+fn numbers(#0 characters: Source, #1 pattern: Pattern) does Fail[TimeProblem] {
   let (#2 fragments: Array[String], #3 parts: Array[DatePart]) = content(#1)
   let mut #4 at: usize = text(#0, 0usize, array_element(#2, 0usize))
   let mut #5 found: Array[Found] = Array[Found].of()
@@ -46415,13 +46532,13 @@ fn numbers(#0 characters: Array[Char], #1 pattern: Pattern) does Fail[TimeProble
       _ => break loop0
     }
   }
-  match usize.not_equal(#4, len[Char](#0)) {
+  match usize.not_equal(#4, units(#0)) {
     true => perform Fail[TimeProblem].raise(TimeProblem.NotRead { })
     false => ()
   }
   array_share(#5)
 }
-fn number_of(#0 part: DatePart, #1 characters: Array[Char], #2 at: usize) does Fail[TimeProblem] match #0 {
+fn number_of(#0 part: DatePart, #1 characters: Source, #2 at: usize) does Fail[TimeProblem] match #0 {
   (Year{} | WeekYear{}) => year(#1, #2)
   Offset{} => offset(#1, #2)
   _ => match names(#0) {
@@ -46489,25 +46606,30 @@ fn example(#0 pattern: Pattern) {
   let #1 micros: Option[i64] = Option[i64].Some { _0: 34200000000i64 }
   text_of(#0, Shown { days: days_of(2027i64, 1i64, 31i64), micros: #1, offset: Option[i64].Some { _0: 3600i64 } })
 }
-fn number(#0 characters: Array[Char], #1 start: usize, #2 least: usize, #3 most: usize) does Fail[TimeProblem] {
+fn number(#0 characters: Source, #1 start: usize, #2 least: usize, #3 most: usize) does Fail[TimeProblem] {
   let mut #4 at: usize = #1
   let mut #5 number: i64 = 0i64
-  loop0 match match usize.less(#4, len[Char](#0)) {
+  loop0 match match usize.less(#4, units(#0)) {
     true => usize.less(#4, usize.add(#1, #3))
     false => false
   } {
-    true => match to_digit(array_element(#0, #4), 10u32) {
-      Some{_0: #6 digit: u32} => {
-        let #7 digit: i64 = convert_u32_to_i64(#6)
-        match i64.greater(#5, i64.divide(i64.subtract(9223372036854775807i64, #7), 10i64)) {
-          true => perform Fail[TimeProblem].raise(TimeProblem.OutOfRange { })
-          false => ()
-        }
-        #5 = i64.add(i64.multiply(#5, 10i64), #7)
-        #4 = usize.add(#4, 1usize)
-        ()
+    true => {
+      let #6 unit: u32 = unit(#0, #4)
+      match match u32.less(#6, 48u32) {
+        true => true
+        false => u32.greater(#6, 57u32)
+      } {
+        true => break loop0
+        false => ()
       }
-      _ => break loop0
+      let #7 digit: i64 = convert_u32_to_i64(u32.subtract(#6, 48u32))
+      match i64.greater(#5, i64.divide(i64.subtract(9223372036854775807i64, #7), 10i64)) {
+        true => perform Fail[TimeProblem].raise(TimeProblem.OutOfRange { })
+        false => ()
+      }
+      #5 = i64.add(i64.multiply(#5, 10i64), #7)
+      #4 = usize.add(#4, 1usize)
+      ()
     }
     false => break loop0
   }
@@ -46517,12 +46639,23 @@ fn number(#0 characters: Array[Char], #1 start: usize, #2 least: usize, #3 most:
   }
   (#5, #4)
 }
-fn one_of(#0 characters: Array[Char], #1 start: usize, #2 marks: String) does Fail[TimeProblem] match get[Char](#0, #1) {
-  Some{_0: #3 mark: Char} if contains(#2, join(Char.text(#3))) => usize.add(#1, 1usize)
-  _ => perform Fail[TimeProblem].raise(TimeProblem.NotRead { })
+fn one_of(#0 characters: Source, #1 start: usize, #2 marks: String) does Fail[TimeProblem] {
+  let #3 unit: u32 = unit(#0, #1)
+  let #4 marks: Source = new(#2)
+  match match u32.equal(#3, end) {
+    true => true
+    false => match u32.not_equal(#3, unit(#4, 0usize)) {
+      true => u32.not_equal(#3, unit(#4, 1usize))
+      false => false
+    }
+  } {
+    true => perform Fail[TimeProblem].raise(TimeProblem.NotRead { })
+    false => ()
+  }
+  usize.add(#1, 1usize)
 }
-fn fraction(#0 characters: Array[Char], #1 start: usize) does Fail[TimeProblem] {
-  match not(impl Eq for Option[T].eq[Char] by {impl Eq for Char}(get[Char](#0, #1), Option[Char].Some { _0: '.' })) {
+fn fraction(#0 characters: Source, #1 start: usize) does Fail[TimeProblem] {
+  match u32.not_equal(unit(#0, #1), 46u32) {
     true => return (0i64, #1)
     false => ()
   }
@@ -46543,8 +46676,8 @@ fn fraction(#0 characters: Array[Char], #1 start: usize) does Fail[TimeProblem] 
     }
   }
   let mut #8 end: usize = #3
-  loop1 match match usize.less(#8, len[Char](#0)) {
-    true => is_digit(array_element(#0, #8))
+  loop1 match match u32.greater_or_equal(unit(#0, #8), 48u32) {
+    true => u32.less_or_equal(unit(#0, #8), 57u32)
     false => false
   } {
     true => {
@@ -46555,24 +46688,24 @@ fn fraction(#0 characters: Array[Char], #1 start: usize) does Fail[TimeProblem] 
   }
   (#4, #8)
 }
-fn year(#0 characters: Array[Char], #1 start: usize) does Fail[TimeProblem] match get[Char](#0, #1) {
-  Some{_0: '+'} => number(#0, usize.add(#1, 1usize), 6usize, 9usize)
-  Some{_0: '-'} => {
+fn year(#0 characters: Source, #1 start: usize) does Fail[TimeProblem] match unit(#0, #1) {
+  43u32 => number(#0, usize.add(#1, 1usize), 6usize, 9usize)
+  45u32 => {
     let (#2 year: i64, #3 end: usize) = number(#0, usize.add(#1, 1usize), 6usize, 9usize)
     (i64.negate(#2), #3)
   }
   _ => number(#0, #1, 4usize, 4usize)
 }
-fn offset(#0 characters: Array[Char], #1 start: usize) does Fail[TimeProblem] {
-  let #2 sign: i64 = match get[Char](#0, #1) {
-    Some{_0: 'Z'} => return (0i64, usize.add(#1, 1usize))
-    Some{_0: '+'} => 1i64
-    Some{_0: '-'} => -1i64
+fn offset(#0 characters: Source, #1 start: usize) does Fail[TimeProblem] {
+  let #2 sign: i64 = match unit(#0, #1) {
+    90u32 => return (0i64, usize.add(#1, 1usize))
+    43u32 => 1i64
+    45u32 => -1i64
     _ => perform Fail[TimeProblem].raise(TimeProblem.NotRead { })
   }
   let (#3 hours: i64, #4 at: usize) = number(#0, usize.add(#1, 1usize), 2usize, 2usize)
   let (#5 minutes: i64, #6 at: usize) = number(#0, one_of(#0, #4, ":"), 2usize, 2usize)
-  let (#7 seconds: i64, #8 at: usize) = match impl Eq for Option[T].eq[Char] by {impl Eq for Char}(get[Char](#0, #6), Option[Char].Some { _0: ':' }) {
+  let (#7 seconds: i64, #8 at: usize) = match u32.equal(unit(#0, #6), 58u32) {
     true => number(#0, usize.add(#6, 1usize), 2usize, 2usize)
     false => (0i64, #6)
   }
@@ -46588,7 +46721,7 @@ fn offset(#0 characters: Array[Char], #1 start: usize) does Fail[TimeProblem] {
   }
   (i64.multiply(#2, i64.add(i64.multiply(i64.add(i64.multiply(#3, 60i64), #5), 60i64), #7)), #8)
 }
-fn date(#0 characters: Array[Char], #1 start: usize) does Fail[TimeProblem] {
+fn date(#0 characters: Source, #1 start: usize) does Fail[TimeProblem] {
   let (#2 year: i64, #3 at: usize) = year(#0, #1)
   let (#4 month: i64, #5 at: usize) = number(#0, one_of(#0, #3, "-"), 2usize, 2usize)
   let (#6 day: i64, #7 at: usize) = number(#0, one_of(#0, #5, "-"), 2usize, 2usize)
@@ -46598,7 +46731,7 @@ fn date(#0 characters: Array[Char], #1 start: usize) does Fail[TimeProblem] {
   }
   (days_of(#2, #4, #6), #7)
 }
-fn clock(#0 characters: Array[Char], #1 start: usize, #2 last: i64) does Fail[TimeProblem] {
+fn clock(#0 characters: Source, #1 start: usize, #2 last: i64) does Fail[TimeProblem] {
   let (#3 hour: i64, #4 at: usize) = number(#0, #1, 2usize, 2usize)
   let (#5 minute: i64, #6 at: usize) = number(#0, one_of(#0, #4, ":"), 2usize, 2usize)
   let (#7 second: i64, #8 at: usize) = number(#0, one_of(#0, #6, ":"), 2usize, 2usize)
@@ -46615,8 +46748,8 @@ fn clock(#0 characters: Array[Char], #1 start: usize, #2 last: i64) does Fail[Ti
   }
   (i64.add(i64.multiply(i64.add(i64.multiply(i64.add(i64.multiply(#3, 60i64), #5), 60i64), #7), 1000000i64), #9), #10)
 }
-fn clock_or_minutes(#0 characters: Array[Char], #1 start: usize) does Fail[TimeProblem] {
-  match usize.not_equal(len[Char](#0), usize.add(#1, 5usize)) {
+fn clock_or_minutes(#0 characters: Source, #1 start: usize) does Fail[TimeProblem] {
+  match usize.not_equal(units(#0), usize.add(#1, 5usize)) {
     true => return clock(#0, #1, 59i64)
     false => ()
   }
@@ -46631,29 +46764,14 @@ fn clock_or_minutes(#0 characters: Array[Char], #1 start: usize) does Fail[TimeP
   }
   (i64.multiply(i64.add(i64.multiply(#2, 60i64), #4), 60000000i64), #5)
 }
-fn text(#0 characters: Array[Char], #1 start: usize, #2 text: String) does Fail[TimeProblem] {
-  let mut #3 at: usize = #1
-  {
-    let #4 items: Array[Char] = chars(#2)
-    let mut #5 state: usize = impl Iter for Array[T].start[Char](#4)
-    loop0 match impl Iter for Array[T].next[Char](#4, #5) {
-      Some{_0: (#7 character: Char, #6 next: usize)} => {
-        #5 = #6
-        {
-          match not(impl Eq for Option[T].eq[Char] by {impl Eq for Char}(get[Char](#0, #3), Option[Char].Some { _0: #7 })) {
-            true => perform Fail[TimeProblem].raise(TimeProblem.NotRead { })
-            false => ()
-          }
-          #3 = usize.add(#3, 1usize)
-          ()
-        }
-      }
-      _ => break loop0
-    }
+fn text(#0 characters: Source, #1 start: usize, #2 text: String) does Fail[TimeProblem] {
+  match not(stands_at(#0, #1, #2)) {
+    true => perform Fail[TimeProblem].raise(TimeProblem.NotRead { })
+    false => ()
   }
-  #3
+  usize.add(#1, length(#2))
 }
-fn name(#0 characters: Array[Char], #1 start: usize, #2 names: Array[String]) does Fail[TimeProblem] {
+fn name(#0 characters: Source, #1 start: usize, #2 names: Array[String]) does Fail[TimeProblem] {
   {
     let #3 items: Array[(usize, String)] = enumerate[String](#2)
     let mut #4 state: usize = impl Iter for Array[T].start[(usize, String)](#3)
@@ -46720,24 +46838,24 @@ fn impl Display for Time.display(#0 self: Time) {
   join(#2, "T", clock_text(#3), ".", #4, "Z")
 }
 fn impl Debug for Time.debug(#0 self: Time) join(impl Display for Time.display(#0))
-fn parse(#0 text: String) does Fail[TimeError] match try #1 handler: Fail[TimeProblem] moment(chars(#0)) with #1 {
+fn parse(#0 text: String) does Fail[TimeError] match try #1 handler: Fail[TimeProblem] moment(new(#0)) with #1 {
   Ok{_0: #2 time: Time} => #2
   Err{_0: #3 problem: TimeProblem} => perform Fail[TimeError].raise(TimeError { text: #0, form: "a time such as `2027-01-31T08:30:00Z`", problem: #3 })
 }
 fn to_http_date(#0 time: Time) text(to_unix_micros(#0))
-fn parse_http_date(#0 text: String) does Fail[TimeError] match try #1 handler: Fail[TimeProblem] read(chars(#0)) with #1 {
+fn parse_http_date(#0 text: String) does Fail[TimeError] match try #1 handler: Fail[TimeProblem] read(new(#0)) with #1 {
   Ok{_0: #2 micros: i64} => Time(#2)
   Err{_0: #3 problem: TimeProblem} => perform Fail[TimeError].raise(TimeError { text: #0, form: "a date such as `Sun, 06 Nov 1994 08:49:37 GMT`", problem: #3 })
 }
-fn moment(#0 characters: Array[Char]) does Fail[TimeProblem] {
+fn moment(#0 characters: Source) does Fail[TimeProblem] {
   let (#1 days: i64, #2 at: usize) = date(#0, 0usize)
   let #3 at: usize = one_of(#0, #2, "Tt")
   let (#4 of_day: i64, #5 at: usize) = clock(#0, #3, 60i64)
-  let (#6 offset: i64, #7 end: usize) = match impl Eq for Option[T].eq[Char] by {impl Eq for Char}(get[Char](#0, #5), Option[Char].Some { _0: 'z' }) {
+  let (#6 offset: i64, #7 end: usize) = match u32.equal(unit(#0, #5), 122u32) {
     true => (0i64, usize.add(#5, 1usize))
     false => offset(#0, #5)
   }
-  match match usize.not_equal(#7, len[Char](#0)) {
+  match match usize.not_equal(#7, units(#0)) {
     true => true
     false => usize.greater(#7, usize.add(#5, 6usize))
   } {
@@ -46775,13 +46893,13 @@ fn new(#0 hour: i32, #1 minute: i32, #2 second: i32) does Fail[TimeError] {
   }
   TimeOfDay(i64.multiply(convert_i32_to_i64(i32.add(i32.multiply(i32.add(i32.multiply(#0, 60i32), #1), 60i32), #2)), 1000000i64))
 }
-fn parse(#0 text: String) does Fail[TimeError] match try #1 handler: Fail[TimeProblem] read(chars(#0)) with #1 {
+fn parse(#0 text: String) does Fail[TimeError] match try #1 handler: Fail[TimeProblem] read(new(#0)) with #1 {
   Ok{_0: #2 time: TimeOfDay} => #2
   Err{_0: #3 problem: TimeProblem} => perform Fail[TimeError].raise(TimeError { text: #0, form: form(), problem: #3 })
 }
-fn read(#0 characters: Array[Char]) does Fail[TimeProblem] {
+fn read(#0 characters: Source) does Fail[TimeProblem] {
   let (#1 micros: i64, #2 end: usize) = clock_or_minutes(#0, 0usize)
-  match usize.not_equal(#2, len[Char](#0)) {
+  match usize.not_equal(#2, units(#0)) {
     true => perform Fail[TimeProblem].raise(TimeProblem.NotRead { })
     false => ()
   }
@@ -55785,6 +55903,7 @@ let base
 let most_places
 let width
 let few
+let end
 let registered
 let most_keys
 let number_tag
@@ -55820,6 +55939,7 @@ let claiming
 let holding
 let noting
 let swapping
+let counting
 let silent
 let most_tries
 let most_aside
@@ -55835,7 +55955,6 @@ let deepest
 let far
 let no_names
 let few
-let end
 let largest_whole
 let most_zeros
 let kept_digits
@@ -55971,6 +56090,7 @@ let digits
 let most_of_records
 let holes
 let most_zeros
+let others
 let special
 let all
 let months
