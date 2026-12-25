@@ -8,4 +8,5 @@ mod doc;
 mod lines;
 mod mistyped;
 mod places;
+mod tasks;
 mod watch;

@@ -99,7 +99,7 @@ fn a_name_that_a_module_does_not_have_is_named() {
         ),
         (
             "import std/system/files\n\nfn f() -> Unit { files.read(\"x.txt\") }",
-            "`files` does not declare `read`: `read` is called `read_bytes` or `read_text` here",
+            "`files` does not declare `read`: `read` is called `read_text` or `read_bytes` here",
         ),
         (
             "import std/system/files with Files\n\nfn f() -> Unit does Files { Files.mkdir(\"x\") }",

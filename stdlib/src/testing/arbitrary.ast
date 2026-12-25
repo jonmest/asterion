@@ -4,7 +4,8 @@ import std/core/decimal with Decimal
 import std/core/list with List
 import std/time with Date, Duration, Time
 
-/// The numbers that a value is made of.
+/// The numbers that a value is made of. Its operations are for a handler, and can change:
+/// `forall` handles them, and an `Arbitrary` of your own is made of those that are there.
 pub(pkg) effect Choices {
   /// A number from 0 to `most`. A failing input is made smaller with smaller numbers, so 0 should
   /// stand for what is simplest.

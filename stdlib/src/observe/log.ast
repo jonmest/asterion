@@ -85,7 +85,8 @@ pub type LogEntry = {
   fields: Array[Field],
 } deriving (Eq, Debug)
 
-/// Writing entries into a log, wherever its handler puts them.
+/// Writing entries into a log, wherever its handler puts them: call `log.info(text)` and the others. Its
+/// operations are for a handler.
 /// also: Logger
 pub effect Log {
   /// Writes one entry. `log.info` and the others make it.

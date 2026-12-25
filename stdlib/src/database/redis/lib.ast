@@ -6,40 +6,48 @@
 /// import std/time with Duration
 /// import std/database/redis with Redis, RedisError
 ///
-/// type Visitor = { name: String, visits: i64 } deriving (Codec)
+/// type Visitor = { name: String, visits: i64 } deriving (Debug, Codec)
 ///
 /// fn welcome(session: String, name: String) -> Option[Visitor] does Redis, Fail[RedisError] {
 ///   let visits = Redis.increment("visits:${name}")?
 ///   Redis.set(session, Visitor { name, visits }, expires: After(Duration.minutes(30)))?
 ///   Redis.get(session)?
 /// }
+///
+/// fn main() {
+///   with redis.connect("redis://localhost:6379")?
+///   print_line(welcome("session:7", "Ada")?.debug())
+/// }
 /// ```
 
-/// Reaching a server.
+/// Reaching a server
 pub import std/database/redis/client/connect with connect
 
 pub import std/database/redis/memory/server with in_memory
 
 pub import std/database/redis/error with RedisError
 
-/// Values under a key.
+/// Values under a key
 pub import std/database/redis/values with
-  Expiry, cached, contains, expire, get, get_all, increment, keys, remove, remove_all, set,
-  set_if_absent, take, time_left
+  get, set, remove, increment, cached, contains, expire, time_left, take, set_if_absent, get_all,
+  remove_all, keys, Expiry
 
 pub import std/database/redis/encoded with read
 
-/// Messages for everybody who listens now.
-pub import std/database/redis/topics with listen, publish
+/// Messages for everybody who listens now
+pub import std/database/redis/topics with publish, listen
 
-/// Every other command.
-pub import std/database/redis/command with CommandParts, RedisCommand, ToParts, cmd, embed
+pub import std/database/redis/driver with Topic, TopicEvent
 
-pub import std/database/redis/asking with ask, ask_all, script, transaction
+/// Every other command
+pub import std/database/redis/asking with ask, ask_all, transaction, script
 
-pub import std/database/redis/reply with FromReply, Reply
+pub import std/database/redis/command with cmd, embed, RedisCommand, CommandParts, ToParts
 
-pub import std/database/redis/driver with Answers, TopicEvent, Redis, Subscription, Topic
+pub import std/database/redis/reply with Reply, FromReply
 
-/// Seeing what happens.
+/// Seeing what happens
 pub import std/database/redis/observed with logged, measured, traced
+
+/// The effect
+pub import std/database/redis/driver with Redis, Answers, Subscription

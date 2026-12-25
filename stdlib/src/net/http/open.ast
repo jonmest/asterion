@@ -2,8 +2,8 @@
 
 import std/net/http/headers as fields with Header
 
-/// Something that the runtime library holds open: a server, an answer that is read, or a body that is sent.
-/// Only the operations of the three effects have one.
+/// For a handler of `Http`, `HttpServer`, or `HttpStream`: something that is open, as a server, an answer
+/// that is read, or a body that is sent.
 pub(pkg) opaque type HttpOpen = {
   number: i32,
   /// The status and the headers of an answer that is read.

@@ -12,8 +12,8 @@ import std/time with Duration
 /// of which the first one also has the certificates that lead to a root.
 pub(pkg) type Tls = { certificate: String, key: String } deriving (Eq, Debug)
 
-/// Requests to other services. Its operations may change: call `Http.get(url)` and a `Client`, and answer
-/// them in a test with `http.answered`.
+/// Requests to other services. Its operations are for a handler, and can change: call
+/// `Http.get(url)` and a `Client`, and answer them in a test with `http.answered`.
 /// also: HttpClient, Fetch, Requests
 pub(pkg) effect Http {
   /// Sends a request with its whole body, and waits for the status and the headers of the answer.
@@ -38,7 +38,7 @@ pub(pkg) effect Http {
   fn drop_answer(incoming: HttpOpen) -> Unit
 }
 
-/// A request with how it is sent.
+/// For a handler of `Http`: a request with how it is sent.
 pub(pkg) opaque type HttpCall = {
   method: Method,
   url: String,

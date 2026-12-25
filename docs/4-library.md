@@ -1151,6 +1151,8 @@ pub trait Debug {
 /// Functions with this effect can fail. A call of one gives a `Result`, and `?` after the call passes
 /// the failure on.
 pub effect Fail[E] {
+  /// Ends the block with a failure, which `?`, `match`, or `attempt` of a caller gets.
+  ///
   /// also: throw, fail
   fn raise(err: E) -> Never
 }
@@ -1219,6 +1221,273 @@ fn main() {
 }
 ```
 
+### Waiting, and several things at the same time
+
+- `Scope[E]`, an opaque type. A scope that runs tasks with the handlers for `E` and ends only after all of them do.
+- `Task[T]`, an opaque type. A task whose result has type `T`. Also known as `Promise`, `Future`, `Thread`.
+
+```ml
+/// Waiting, while other tasks run. What needs it can be cancelled while it waits, and a test handles it with
+/// `async.simulate`, where waiting takes no time.
+pub effect Async {
+  /// Waits for at least `duration`. In a loop, it does something again and again:
+  ///
+  /// ```ml
+  /// import std/async with Async
+  /// import std/time with duration
+  ///
+  /// fn every_minute(work: fn() -> Unit) -> Unit does Async {
+  ///   while true {
+  ///     work()
+  ///     Async.sleep(duration"1m")
+  ///   }
+  /// }
+  /// ```
+  /// also: delay, pause
+  fn sleep(duration: Duration) -> Unit
+}
+```
+
+```ml
+/// Gives `change` of each item, in the order of the items, with at most `at_once` of them running at
+/// the same time. If one fails, the others are cancelled and the failure goes on. Panics if
+/// `at_once` is zero.
+///
+/// ```ml
+/// import std/async with Async
+/// import std/time with duration
+///
+/// let lengths = async.simulate {
+///   with word = async.map(["tea", "bread"], at_once: 8)
+///   Async.sleep(duration"1s")
+///   word.char_len()
+/// }
+/// assert(lengths == [3, 5])
+/// ```
+///
+/// Also known as `gather`, `parallel_map`.
+fn map[A, B, E](
+  items: Array[A],
+  at_once: usize,
+  change: kept fn(A) -> B does (Async, E),
+) -> Array[B] does (Async, E)
+
+/// Runs two things at the same time and gives both results. If one fails, the other one is
+/// cancelled and the failure goes on.
+///
+/// ```ml
+/// import std/async
+///
+/// let (name, price) = async.simulate { async.both(fn() "tea", fn() 3) }
+/// assert(name == "tea" && price == 3)
+/// ```
+///
+/// Also known as `join`, `zip`.
+fn both[A, B, E](
+  one: kept fn() -> A does (Async, E),
+  other: kept fn() -> B does (Async, E),
+) -> (A, B) does (Async, E)
+
+/// Runs all of `bodies` at the same time, gives the result of the one that ends first, and cancels
+/// the others. If one fails before that, the failure goes on. Panics if there is no body.
+///
+/// The others can have ended as well by then, and their results are lost. So two bodies that receive
+/// from two channels lose values: let tasks that have different things to say send them to one channel.
+///
+/// Also known as `race`, `select`, `any`.
+fn first[T, E](bodies: Array[fn() -> T does (Async, E)]) -> T does (Async, E)
+
+/// Runs `body`, and gives `Some` with its result, or `None` when the time is up. Then `body` is
+/// cancelled where it waits, as by `cancel`: its `defer` expressions run, its tasks end, and its
+/// locks and files are free again. `timeout` waits for this, so nothing of `body` goes on after it.
+///
+/// ```ml
+/// import std/async with Async
+/// import std/time with duration
+///
+/// let answer = async.simulate {
+///   async.timeout(duration"5s") {
+///     Async.sleep(duration"1h")
+///     "late"
+///   }
+/// }
+/// assert(answer == None)
+/// ```
+///
+/// Also known as `with_timeout`, `deadline`, `within`.
+fn timeout[T, E](
+  within: Duration,
+  body: fn() -> T does (Async, E),
+) -> Option[T] does (Async, E)
+
+/// Runs `body` with a new scope, and waits until `body` and every task in the scope have ended. If
+/// one of them fails, the others are cancelled and the failure goes on.
+///
+/// Also known as `nursery`, `task_group`.
+fn scope[T, E](body: fn(local Scope[E]) -> T does (Async, E)) -> T does (Async, E)
+```
+
+### Trying again
+
+```ml
+/// What a failure knows about trying again. `async.retry` asks it, and so does everything that goes
+/// through work by itself, such as a consumer of messages. An empty `impl CanRetry for OrderError {}`
+/// says that trying again does not help.
+///
+/// ```ml
+/// import std/async with CanRetry
+///
+/// type PrinterError = | Busy | NoPaper | Unclear deriving (Eq)
+///
+/// impl CanRetry for PrinterError {
+///   fn can_retry(self) -> Bool { self == Busy }             // nothing was printed
+///   fn is_temporary(self) -> Bool { true }                  // after `Unclear`, there may be a page
+/// }
+/// ```
+pub trait CanRetry {
+  /// Whether trying again is safe and can help: nothing was done, or doing it twice does no more than
+  /// doing it once. It is `false` if nobody knows whether something was done.
+  fn can_retry(self) -> Bool
+
+  /// Whether the same thing can work later, because it failed for a reason that is not in what was
+  /// asked, such as a service that is away. It may have been done already.
+  fn is_temporary(self) -> Bool
+
+  /// How long the other side asks to be left alone.
+  fn retry_after(self) -> Option[Duration]
+}
+```
+
+```ml
+/// Runs `body`, and again if it fails and `can_retry` of the failure is true, at most `tries` times
+/// together. All of `body` is done again: of two requests in it, the first is sent twice if the second
+/// fails. A failure that is only a `String` does not say that it helps, so it is never tried again.
+///
+/// The pause between two tries begins with `first`, doubles up to `longest`, and is up to
+/// half shorter by chance. A server that asks for a pause gets it before that, and if it asks for
+/// more than `longest`, the failure goes on at once, as the last one does.
+///
+/// With `repeatable: true` you say that `body` can be done twice, as a payment with a key by which the
+/// other side knows it again. Then `is_temporary` decides, so it is also tried again when nobody
+/// knows whether it was done.
+///
+/// ```ml
+/// import std/async with Async
+/// import std/net/http with Client, Http, HttpError
+///
+/// fn title(id: u32) -> String does Http, Async, Fail[HttpError] {
+///   let shop = Client.new("https://shop.example.com")
+///   async.retry(tries: 3) { shop.get("/books/${id}/title")? }?.read_text()?
+/// }
+/// ```
+///
+/// Also known as `backoff`, `again`, `attempts`.
+fn retry[T, X: CanRetry, Y: CanRetry, Z: CanRetry, E](
+  tries: usize = 5,
+  first: Duration = duration"100ms",
+  longest: Duration = duration"5s",
+  repeatable: Bool = false,
+  body: fn() -> T does (Async, Fail[X], Fail[Y], Fail[Z], E),
+) -> T does (Async, Fail[X], Fail[Y], Fail[Z], E)
+```
+
+### What tasks share
+
+- `Channel[T]`, an opaque type. A line of values of type `T` that tasks send each other, made for a scope. `for value in channel { .. }` goes through it and closes it. Also known as `Queue`, `Mailbox`.
+- `Publisher[T]`, an opaque type. Values that go to every task that subscribed, each through a channel of its own, made for a scope. Also known as `EventEmitter`, `Broadcast`, `Subject`.
+- `Lock`, an opaque type. A lock that lets one task at a time run code under it, or as many as it has places. Also known as `Mutex`, `Semaphore`.
+
+```ml
+/// What `send` raises when the channel is closed.
+pub type Closed = | Closed deriving (Eq, Debug)
+// Traits: Eq, Display, Debug, CanRetry
+```
+
+```ml
+/// Makes a channel in `scope` in which up to `capacity` values can wait. The channel is closed when
+/// the scope ends, and a scope that goes on, such as that of a service, keeps it until somebody closes
+/// it. Panics if `capacity` is zero.
+fn channel[T, E](scope: local Scope[E], capacity: usize) -> Channel[T] does Async
+
+/// Makes a publisher in `scope`. When the scope ends, the channels of its subscribers are closed.
+fn publisher[T, E](scope: local Scope[E]) -> Publisher[T] does Async
+```
+
+### Tests
+
+- `epoch: Time`, a value. The start of 1970 in UTC, at which a simulation begins if nobody says another time.
+
+```ml
+/// Runs `body` in a test, where waiting takes no time: the clock jumps to the next moment at which
+/// something happens, so a day is over at once. Tasks take turns in a fixed order, so two runs do the
+/// same. `Clock.now()` is `start` at first, and the zone is UTC. If every task waits and nothing can
+/// wake one, it panics and says where each of them waits.
+///
+/// ```ml
+/// import std/async with Async
+/// import std/time with Clock, duration
+///
+/// let slept = async.simulate {
+///   let start = Clock.now()
+///   Async.sleep(duration"24h")
+///   Clock.now().since(start)
+/// }
+/// assert(slept == duration"24h")
+/// ```
+///
+/// Also known as `fake_timers`, `virtual_time`, `run_test`.
+fn simulate[T, E](
+  start: Time = epoch,
+  body: fn() -> T does (Async, Clock, E),
+) -> T does E
+```
+
+### Functions of `Async`
+
+```ml
+/// Stops the task here if it has been cancelled, and lets other tasks take a turn, as
+/// `Async.check()` in a long calculation.
+///
+/// Also known as `yield`.
+fn check() -> Unit does Async
+
+/// Waits for between half of `duration` and all of it, by chance, so that many programs that wait
+/// for the same thing do not come back at the same moment. In `async.simulate` it is all of it.
+///
+/// Also known as `jitter`.
+fn sleep_about(duration: Duration) -> Unit does Async
+```
+
+### Functions of `Scope`
+
+```ml
+/// Starts `task` in `scope`. A task that gives nothing can stand alone, and `wait` gives the result
+/// of any other.
+///
+/// Also known as `launch`, `go`, `start`.
+fn spawn[T, E](
+  scope: local Scope[E],
+  task: kept fn() -> T does (Async, E),
+) -> Task[T] does Async
+```
+
+### Functions of `Task`
+
+```ml
+/// Waits until `task` ends and gives its result. Panics if the task has none, because `cancel` stopped it
+/// or because it is of another scope that failed or was cancelled.
+///
+/// Also known as `await`, `join`.
+fn wait[T](task: Task[T]) -> T does Async
+
+/// Stops `task` where it waits, or at its next operation of `Async`, and runs its `defer`
+/// expressions. It does not wait for them, and does nothing to a task that ended. The other tasks of
+/// the scope go on, and one that waits for the result of `task` panics: cancel that one first.
+///
+/// Also known as `abort`, `kill`.
+fn cancel[T](task: Task[T]) -> Unit does Async
+```
+
 ### Functions of `Channel`
 
 ```ml
@@ -1271,6 +1540,23 @@ fn stream[T, E](channel: Channel[T]) -> Stream[T, (Async, E)]
 fn ask[M, T](inbox: Channel[M], question: fn(Channel[T]) -> M) -> Option[T] does Async
 ```
 
+### Functions of `Publisher`
+
+```ml
+/// A channel in which up to `capacity` of the values that `publisher` publishes from now on wait.
+/// Closing it ends the subscription.
+fn subscribe[T](publisher: Publisher[T], capacity: usize) -> Channel[T] does Async
+
+/// Puts `value` into the channel of every subscriber, and never waits. A subscriber whose channel
+/// is full is dropped: its channel is closed, so it gets the values in it and then `None`.
+///
+/// Also known as `emit`, `broadcast`.
+fn publish[T](publisher: Publisher[T], value: T) -> Unit does Async
+
+/// The number of subscribers whose channels are open.
+fn subscribers[T](publisher: Publisher[T]) -> usize does Async
+```
+
 ### Functions of `Lock`
 
 ```ml
@@ -1300,259 +1586,6 @@ fn run[T, E](lock: Lock, body: fn() -> T does (Async, E)) -> T does (Async, E)
 ///
 /// Also known as `try_lock`, `try_acquire`.
 fn run_now[T, E](lock: Lock, body: fn() -> T does (Async, E)) -> Option[T] does (Async, E)
-```
-
-### Functions of `Publisher`
-
-```ml
-/// A channel in which up to `capacity` of the values that `publisher` publishes from now on wait.
-/// Closing it ends the subscription.
-fn subscribe[T](publisher: Publisher[T], capacity: usize) -> Channel[T] does Async
-
-/// Puts `value` into the channel of every subscriber, and never waits. A subscriber whose channel
-/// is full is dropped: its channel is closed, so it gets the values in it and then `None`.
-///
-/// Also known as `emit`, `broadcast`.
-fn publish[T](publisher: Publisher[T], value: T) -> Unit does Async
-
-/// The number of subscribers whose channels are open.
-fn subscribers[T](publisher: Publisher[T]) -> usize does Async
-```
-
-### Functions of `Scope`
-
-```ml
-/// Starts `task` in `scope`. A task that gives nothing can stand alone, and `wait` gives the result
-/// of any other.
-///
-/// Also known as `launch`, `go`, `start`.
-fn spawn[T, E](
-  scope: local Scope[E],
-  task: kept fn() -> T does (Async, E),
-) -> Task[T] does Async
-```
-
-### Functions of `Task`
-
-```ml
-/// Waits until `task` ends and gives its result. Panics if the task has none, because `cancel` stopped it
-/// or because it is of another scope that failed or was cancelled.
-///
-/// Also known as `await`, `join`.
-fn wait[T](task: Task[T]) -> T does Async
-
-/// Stops `task` where it waits, or at its next operation of `Async`, and runs its `defer`
-/// expressions. It does not wait for them, and does nothing to a task that ended. The other tasks of
-/// the scope go on, and one that waits for the result of `task` panics: cancel that one first.
-///
-/// Also known as `abort`, `kill`.
-fn cancel[T](task: Task[T]) -> Unit does Async
-```
-
-### Functions of `Async`
-
-```ml
-/// Stops the task here if it has been cancelled, and lets other tasks take a turn, as
-/// `Async.check()` in a long calculation.
-///
-/// Also known as `yield`.
-fn check() -> Unit does Async
-
-/// Waits for between half of `duration` and all of it, by chance, so that many programs that wait
-/// for the same thing do not come back at the same moment. In `async.simulate` it is all of it.
-///
-/// Also known as `jitter`.
-fn sleep_about(duration: Duration) -> Unit does Async
-```
-
-### More
-
-- `Channel[T]`, an opaque type. A line of values of type `T` that tasks send each other, made for a scope. `for value in channel { .. }` goes through it and closes it. Also known as `Queue`, `Mailbox`.
-- `Lock`, an opaque type. A lock that lets one task at a time run code under it, or as many as it has places. Also known as `Mutex`, `Semaphore`.
-- `Publisher[T]`, an opaque type. Values that go to every task that subscribed, each through a channel of its own, made for a scope. Also known as `EventEmitter`, `Broadcast`, `Subject`.
-- `Scope[E]`, an opaque type. A scope that runs tasks with the handlers for `E` and ends only after all of them do.
-- `Task[T]`, an opaque type. A task whose result has type `T`. Also known as `Promise`, `Future`, `Thread`.
-- `epoch: Time`, a value. The start of 1970 in UTC, at which a simulation begins if nobody says another time.
-
-```ml
-/// What `send` raises when the channel is closed.
-pub type Closed = | Closed deriving (Eq, Debug)
-// Traits: Eq, Display, Debug, CanRetry
-
-/// What a failure knows about trying again. `async.retry` asks it, and so does everything that goes
-/// through work by itself, such as a consumer of messages. An empty `impl CanRetry for OrderError {}`
-/// says that trying again does not help.
-///
-/// ```ml
-/// import std/async with CanRetry
-///
-/// type PrinterError = | Busy | NoPaper | Unclear deriving (Eq)
-///
-/// impl CanRetry for PrinterError {
-///   fn can_retry(self) -> Bool { self == Busy }             // nothing was printed
-///   fn is_temporary(self) -> Bool { true }                  // after `Unclear`, there may be a page
-/// }
-/// ```
-pub trait CanRetry {
-  /// Whether trying again is safe and can help: nothing was done, or doing it twice does no more than
-  /// doing it once. It is `false` if nobody knows whether something was done.
-  fn can_retry(self) -> Bool
-
-  /// Whether the same thing can work later, because it failed for a reason that is not in what was
-  /// asked, such as a service that is away. It may have been done already.
-  fn is_temporary(self) -> Bool
-
-  /// How long the other side asks to be left alone.
-  fn retry_after(self) -> Option[Duration]
-}
-
-/// Waiting for a timer.
-pub effect Async {
-  /// Waits for at least `duration`.
-  /// also: delay, pause
-  fn sleep(duration: Duration) -> Unit
-}
-```
-
-```ml
-/// Makes a channel in `scope` in which up to `capacity` values can wait. The channel is closed when
-/// the scope ends, and a scope that goes on, such as that of a service, keeps it until somebody closes
-/// it. Panics if `capacity` is zero.
-fn channel[T, E](scope: local Scope[E], capacity: usize) -> Channel[T] does Async
-
-/// Makes a publisher in `scope`. When the scope ends, the channels of its subscribers are closed.
-fn publisher[T, E](scope: local Scope[E]) -> Publisher[T] does Async
-
-/// Runs `body`, and again if it fails and `can_retry` of the failure is true, at most `tries` times
-/// together. All of `body` is done again: of two requests in it, the first is sent twice if the second
-/// fails. A failure that is only a `String` does not say that it helps, so it is never tried again.
-///
-/// The pause between two tries begins with `first`, doubles up to `longest`, and is up to
-/// half shorter by chance. A server that asks for a pause gets it before that, and if it asks for
-/// more than `longest`, the failure goes on at once, as the last one does.
-///
-/// With `repeatable: true` you say that `body` can be done twice, as a payment with a key by which the
-/// other side knows it again. Then `is_temporary` decides, so it is also tried again when nobody
-/// knows whether it was done.
-///
-/// ```ml
-/// import std/async with Async
-/// import std/net/http with Client, Http, HttpError
-///
-/// fn title(id: u32) -> String does Http, Async, Fail[HttpError] {
-///   let shop = Client.new("https://shop.example.com")
-///   async.retry(tries: 3) { shop.get("/books/${id}/title")? }?.read_text()?
-/// }
-/// ```
-///
-/// Also known as `backoff`, `again`, `attempts`.
-fn retry[T, X: CanRetry, Y: CanRetry, Z: CanRetry, E](
-  tries: usize = 5,
-  first: Duration = duration"100ms",
-  longest: Duration = duration"5s",
-  repeatable: Bool = false,
-  body: fn() -> T does (Async, Fail[X], Fail[Y], Fail[Z], E),
-) -> T does (Async, Fail[X], Fail[Y], Fail[Z], E)
-
-/// Runs `body` with a new scope, and waits until `body` and every task in the scope have ended. If
-/// one of them fails, the others are cancelled and the failure goes on.
-///
-/// Also known as `nursery`, `task_group`.
-fn scope[T, E](body: fn(local Scope[E]) -> T does (Async, E)) -> T does (Async, E)
-
-/// Runs `body`, and gives `Some` with its result, or `None` when the time is up. Then `body` is
-/// cancelled where it waits, as by `cancel`: its `defer` expressions run, its tasks end, and its
-/// locks and files are free again. `timeout` waits for this, so nothing of `body` goes on after it.
-///
-/// ```ml
-/// import std/async with Async
-/// import std/time with duration
-///
-/// let answer = async.simulate {
-///   async.timeout(duration"5s") {
-///     Async.sleep(duration"1h")
-///     "late"
-///   }
-/// }
-/// assert(answer == None)
-/// ```
-///
-/// Also known as `with_timeout`, `deadline`, `within`.
-fn timeout[T, E](
-  within: Duration,
-  body: fn() -> T does (Async, E),
-) -> Option[T] does (Async, E)
-
-/// Runs `body` in a test, where waiting takes no time: the clock jumps to the next moment at which
-/// something happens, so a day is over at once. Tasks take turns in a fixed order, so two runs do the
-/// same. `Clock.now()` is `start` at first, and the zone is UTC. If every task waits and nothing can
-/// wake one, it panics and says where each of them waits.
-///
-/// ```ml
-/// import std/async with Async
-/// import std/time with Clock, duration
-///
-/// let slept = async.simulate {
-///   let start = Clock.now()
-///   Async.sleep(duration"24h")
-///   Clock.now().since(start)
-/// }
-/// assert(slept == duration"24h")
-/// ```
-///
-/// Also known as `fake_timers`, `virtual_time`, `run_test`.
-fn simulate[T, E](
-  start: Time = epoch,
-  body: fn() -> T does (Async, Clock, E),
-) -> T does E
-
-/// Runs two things at the same time and gives both results. If one fails, the other one is
-/// cancelled and the failure goes on.
-///
-/// ```ml
-/// import std/async
-///
-/// let (name, price) = async.simulate { async.both(fn() "tea", fn() 3) }
-/// assert(name == "tea" && price == 3)
-/// ```
-///
-/// Also known as `join`, `zip`.
-fn both[A, B, E](
-  one: kept fn() -> A does (Async, E),
-  other: kept fn() -> B does (Async, E),
-) -> (A, B) does (Async, E)
-
-/// Runs all of `bodies` at the same time, gives the result of the one that ends first, and cancels
-/// the others. If one fails before that, the failure goes on. Panics if there is no body.
-///
-/// The others can have ended as well by then, and their results are lost. So two bodies that receive
-/// from two channels lose values: let tasks that have different things to say send them to one channel.
-///
-/// Also known as `race`, `select`, `any`.
-fn first[T, E](bodies: Array[fn() -> T does (Async, E)]) -> T does (Async, E)
-
-/// Gives `change` of each item, in the order of the items, with at most `at_once` of them running at
-/// the same time. If one fails, the others are cancelled and the failure goes on. Panics if
-/// `at_once` is zero.
-///
-/// ```ml
-/// import std/async with Async
-/// import std/time with duration
-///
-/// let lengths = async.simulate {
-///   with word = async.map(["tea", "bread"], at_once: 8)
-///   Async.sleep(duration"1s")
-///   word.char_len()
-/// }
-/// assert(lengths == [3, 5])
-/// ```
-///
-/// Also known as `gather`, `parallel_map`.
-fn map[A, B, E](
-  items: Array[A],
-  at_once: usize,
-  change: kept fn(A) -> B does (Async, E),
-) -> Array[B] does (Async, E)
 ```
 
 ## `std/async/cache`
@@ -1710,6 +1743,7 @@ pub type AwsError =
 
 /// The keys with which requests to AWS are signed. `aws.connect` finds them where the tools of AWS do, and
 /// `aws.keys` has one that is given. `aws.send` asks for them.
+/// Its operations are for a handler, and can change.
 pub effect AwsKeys {
   /// The keys. Temporary ones are renewed before they end.
   fn current() -> Credentials does Fail[AwsError]
@@ -1921,8 +1955,6 @@ Works only in native programs.
 
 ### Where the objects are
 
-- `FolderLinks`, an opaque type. Where the links of a folder go, and the key that shows that this program made them. Traits: `Debug`.
-
 ```ml
 /// Runs `body` with the objects of a bucket on the server at `address`, such as `https://storage.example.com`, with the
 /// keys of `aws.keys` or `aws.connect` around it. Nothing is sent before the first operation.
@@ -2023,12 +2055,275 @@ fn failing[T, E](
 ) -> T does Storage, E
 ```
 
-### Objects
+### Writing
 
 ```ml
-/// A storage of objects: files that many programs read and write, each under a key. Programs call the functions
-/// `Storage.put`, `Storage.get`, and so on. Only a handler has to know the operations, and there may be more of them in another
-/// version. While one waits, other tasks run.
+/// What is said about an object when it is written, and to everybody who reads it. `About.new("image/png")` makes
+/// one.
+///
+/// Also known as `ObjectMetadata`, `PutObjectOptions`.
+pub type About = {
+  /// The kind of its content, such as `image/png`.
+  content_type: String,
+
+  /// Names and values that the program keeps with it. A name has small letters, digits, and `-`, and a
+  /// value is any text. All of them together have at most 1900 bytes, where a character that is not ASCII
+  /// counts as its `%` codes: 6 for `é`.
+  metadata: Array[(String, String)],
+
+  /// How long a browser keeps it, such as `max-age=3600`.
+  cache: Option[String],
+
+  /// What a browser does with it. `attachment` makes one with which it saves a file.
+  disposition: Option[String],
+
+  /// How its bytes are packed, such as `gzip`. A browser unpacks them, and `Storage` gives them as they are.
+  encoding: Option[String],
+} deriving (Eq, Debug, Codec)
+// Traits: Eq, Debug, Encode, Decode
+```
+
+```ml
+/// Writes an object, in place of the one that is there. It is there as a whole or not at all. With `only`, it
+/// fails with `Changed` if the condition does not hold: `IfAbsent` for a name that nobody has yet, and
+/// `IfVersion(object.info.version)` for one that was read and changed.
+///
+/// Also known as `put_object`, `upload`, `save`.
+fn put(
+  key: String,
+  bytes: Array[u8],
+  about: About,
+  only: PutCondition = Always,
+) -> Unit does Storage, Fail[StorageError]
+
+/// Writes an object whose bytes `body` writes one after the other, so that it can be larger than the memory. It is
+/// there when `body` has ended. If that fails or is cancelled, nothing of it is left but at most the name of an
+/// upload without parts, and what was there before stays. Several tasks can write, in any order.
+///
+/// ```ml
+/// import std/async with Async
+/// import std/cloud/storage with About, Storage, StorageError
+///
+/// fn report() -> Unit does Storage, Async, Fail[StorageError] {
+///   with out = storage.write("reports/2026.csv", About.new("text/csv"))?
+///   for number in 1..=1000 { out.write_text("${number}\n")? }
+/// }
+/// ```
+///
+/// The bytes go out in parts of 8 MiB, `at_once` of them at the same time, and all of these are in memory: up to
+/// 500 MB, because a byte in an array takes eight. With `at_once: 1`, it is 300 MB. An
+/// object that is much larger has larger parts, because it can have only 10,000: `size`, if you know
+/// about how many bytes there will be, chooses them right from the start.
+///
+/// Also known as `upload`, `multipart`, `writer`.
+fn write[T, E](
+  key: String,
+  about: About,
+  only: PutCondition = Always,
+  size: Option[u64] = None,
+  at_once: usize = 4,
+  body: fn(Writer[(Storage, Async, Fail[StorageError])]) -> T does (
+    Storage,
+    Async,
+    Fail[StorageError],
+    E,
+  ),
+) -> T does Storage, Async, Fail[StorageError], E
+
+/// Writes the file at `path` as an object, in the same way as `write`.
+///
+/// Also known as `upload_file`.
+fn put_file(
+  key: String,
+  path: String,
+  about: About,
+  only: PutCondition = Always,
+  at_once: usize = 4,
+) -> Unit does Storage, Files, Async, Fail[StorageError], Fail[FileError]
+
+/// Copies an object inside of the storage, with what is said about it unless there is something new to say. Its
+/// bytes do not go through this program.
+///
+/// Also known as `copy_object`, `rename`, `move`.
+fn copy(
+  from: String,
+  to: String,
+  about: Option[About] = None,
+) -> Unit does Storage, Fail[StorageError]
+
+/// Removes an object. Does nothing if there is none with this key.
+///
+/// Also known as `delete`, `delete_object`.
+fn remove(key: String) -> Unit does Storage, Fail[StorageError]
+
+/// The `disposition` with which a browser saves an object as a file with this name.
+///
+/// Also known as `content_disposition`, `save_as`.
+fn attachment(name: String) -> String
+```
+
+### Reading
+
+```ml
+/// The object with this key, all of it in memory. Fails with `TooLarge` before it reads one that has more than
+/// `most_bytes`, and with `Damaged` if its bytes are not those that were written, as far as the storage knows a
+/// sum of them.
+///
+/// Also known as `read`, `download`, `get_object`.
+fn get(
+  key: String,
+  most_bytes: usize = 16777216,
+) -> StoredObject does Storage, Fail[StorageError]
+
+/// `info`, or `None` if there is no object with this key.
+///
+/// Also known as `exists`.
+fn find(key: String) -> Option[ObjectInfo] does Storage, Fail[StorageError]
+
+/// The bytes of an object one part after the other, of which only one is in memory. If the connection is lost, it
+/// goes on where it was. It fails with `Changed` if somebody writes the object meanwhile, and at the end
+/// with `Damaged` if the bytes are not those that were written, so what was made of them counts only when the loop
+/// is over.
+///
+/// `from` and `count` are for a part of it, as for a video in which somebody jumps.
+///
+/// Also known as `download`, `reader`, `open`.
+fn get_stream(
+  key: String,
+  from: u64 = 0,
+  count: Option[u64] = None,
+  version: Option[String] = None,
+) -> Stream[Array[u8], (Storage, Fail[StorageError])]
+
+/// `count` bytes of an object from the position `from` on, or fewer if it ends before. With `version`, it fails with
+/// `Changed` if the object has another one, so that several parts belong together.
+///
+/// Also known as `read_at`, `range`.
+fn get_range(
+  key: String,
+  from: u64,
+  count: usize,
+  version: Option[String] = None,
+) -> StoredObject does Storage, Fail[StorageError]
+
+/// Writes an object into the file at `path`, which stays as it was if something fails. A large object comes
+/// in parts of 8 MiB, `at_once` of them at the same time, and all of these are in memory.
+///
+/// Also known as `download_file`.
+fn get_file(
+  key: String,
+  path: String,
+  at_once: usize = 4,
+) -> Unit does Storage, Files, Async, Fail[StorageError], Fail[FileError]
+
+/// What is known about an object, without its bytes.
+///
+/// Also known as `stat`, `head`.
+fn info(key: String) -> ObjectInfo does Storage, Fail[StorageError]
+
+/// The objects whose keys begin with `prefix`, in the order of the bytes of their keys, such as all with `photos/`.
+/// 1000 of them are in memory. If others write meanwhile, each key comes at most once, those that are
+/// there all the time come, and those that come or go may or may not.
+///
+/// Also known as `list_objects`, `iterate`, `keys`.
+fn list(prefix: String) -> Stream[ObjectItem, (Storage, Fail[StorageError])]
+
+/// One page of the same list, for a page of a program that shows it. With `by_folder`, keys that have a `/` after the
+/// prefix are put together, as files in a folder are. `most` is at most 1000, and a page can have fewer although
+/// there are more: only `next` says whether it was the last one.
+fn page(
+  prefix: String,
+  by_folder: Bool = false,
+  most: usize = 1000,
+  after: Option[String] = None,
+) -> ObjectPage does Storage, Fail[StorageError]
+```
+
+### Links that anybody can use for a while
+
+- `FolderLinks`, an opaque type. Where the links of a folder go, and the key that shows that this program made them. Traits: `Debug`.
+
+```ml
+/// A URL with which anybody can read the object for as long as it `lives`: from a second to seven days, and with
+/// temporary keys at most as long as these. A browser shows the object, or saves it under the name `save_as`. Making one asks
+/// nobody, so it is made also if there is no such object.
+///
+/// Also known as `presigned_url`, `signed_url`, `share`.
+fn download_link(
+  key: String,
+  lives: Duration,
+  save_as: Option[String] = None,
+) -> String does Storage, Fail[StorageError]
+
+/// A request with which anybody can write this one object, for as long as it `lives`. It has to have the headers of the
+/// link, and with a `size` exactly this many bytes. Without a size, the storage takes any, so a page
+/// should say how large its file is. A page of another server needs the permission of the storage for it (CORS).
+///
+/// Also known as `presigned_put`.
+fn upload_link(
+  key: String,
+  lives: Duration,
+  about: About,
+  only: PutCondition = Always,
+  size: Option[u64] = None,
+) -> UploadLink does Storage, Fail[StorageError]
+```
+
+### Uploads in parts, which can go on after a break
+
+```ml
+/// Begins an object that others send in parts: a page through links from `part_link`, or several programs with `put_part`.
+/// It is there when `finish` made it of its parts. Until then or until `cancel`, a server keeps the parts and may
+/// want money for them, so set up a rule there that removes what nobody finished.
+///
+/// A program that lets a page choose the upload for the other functions lets it choose the key as well, so
+/// it compares them.
+///
+/// Also known as `create_multipart_upload`.
+fn start_upload(key: String, about: About) -> PartUpload does Storage, Fail[StorageError]
+
+/// Writes the part `number`, or writes it again: from 1 to 10000, each but the last one with at least 5 MiB.
+fn put_part(
+  upload: PartUpload,
+  number: usize,
+  bytes: Array[u8],
+) -> UploadedPart does Storage, Fail[StorageError]
+
+/// A request with which anybody can write the part `number`, as with `upload_link`.
+fn part_link(
+  upload: PartUpload,
+  number: usize,
+  lives: Duration,
+  size: Option[u64] = None,
+) -> UploadLink does Storage, Fail[StorageError]
+
+/// The parts that are there, for `finish`, or for going on after an interruption.
+///
+/// Also known as `list_parts`.
+fn uploaded_parts(
+  upload: PartUpload,
+) -> Array[UploadedPart] does Storage, Fail[StorageError]
+
+/// Makes the object of these parts, in the order of their numbers.
+///
+/// Also known as `complete_multipart_upload`.
+fn finish(
+  upload: PartUpload,
+  parts: Array[UploadedPart],
+  only: PutCondition = Always,
+) -> Unit does Storage, Fail[StorageError]
+
+/// Removes the parts. Does nothing if there are none any more.
+///
+/// Also known as `abort_multipart_upload`.
+fn cancel(upload: PartUpload) -> Unit does Storage, Fail[StorageError]
+```
+
+### The effect, and what the functions take and give
+
+```ml
+/// A storage of objects: files that many programs read and write, each under a key. Programs call
+/// `Storage.put`, `Storage.get`, and so on. Its operations are for a handler, and can change. While one waits, other tasks run.
 ///
 /// Also known as `S3`, `Bucket`, `ObjectStore`, `BlobStorage`.
 pub effect Storage {
@@ -2088,27 +2383,82 @@ pub effect Storage {
   fn cancel_upload(upload: CheckedUpload) -> Unit does Fail[StorageError]
 }
 
-/// What is said about an object when it is written, and to everybody who reads it. `About.new("image/png")` makes
-/// one.
+/// An object with its bytes, or with some of them.
+pub type StoredObject = { info: ObjectInfo, bytes: Array[u8] } deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// What is known about an object.
 ///
-/// Also known as `ObjectMetadata`, `PutObjectOptions`.
-pub type About = {
-  /// The kind of its content, such as `image/png`.
-  content_type: String,
+/// Also known as `Stat`, `Head`, `FileStatus`.
+pub type ObjectInfo = {
+  key: String,
+  size: u64,
+  /// When it was written.
+  changed: Time,
+  /// A text that is another one when the bytes are, for `IfVersion`. Others call it the ETag.
+  version: String,
+  about: About,
+  /// The SHA-256 of its bytes in hexadecimal digits, if the storage knows it. It does for an object that was
+  /// written at once by `Storage.put`.
+  sha256: Option[String],
+} deriving (Eq, Debug)
+// Traits: Eq, Debug
 
-  /// Names and values that the program keeps with it. A name has small letters, digits, and `-`, and a
-  /// value is any text. All of them together have at most 1900 bytes, where a character that is not ASCII
-  /// counts as its `%` codes: 6 for `é`.
-  metadata: Array[(String, String)],
+/// An object in a list.
+pub type ObjectItem = {
+  key: String,
+  size: u64,
+  changed: Time,
+  version: String,
+} deriving (Eq, Debug)
+// Traits: Eq, Debug
 
-  /// How long a browser keeps it, such as `max-age=3600`.
-  cache: Option[String],
+/// A part of a list.
+pub type ObjectPage = {
+  items: Array[ObjectItem],
+  /// The beginnings that keys were put together by, such as `photos/2026/`.
+  folders: Array[String],
+  /// Where the next page begins, if there is one, for `after`.
+  next: Option[String],
+} deriving (Eq, Debug)
+// Traits: Eq, Debug
 
-  /// What a browser does with it. `attachment` makes one with which it saves a file.
-  disposition: Option[String],
+/// When an object is written.
+///
+/// Also known as `IfNoneMatch`, `IfMatch`, `precondition`.
+pub type PutCondition =
+  | Always
+  /// Only if there is none with this key.
+  | IfAbsent
+  /// Only if the one that is there has this version.
+  | IfVersion(String)
+  deriving (Eq, Debug, Codec)
+// Traits: Eq, Debug, Encode, Decode
 
-  /// How its bytes are packed, such as `gzip`. A browser unpacks them, and `Storage` gives them as they are.
-  encoding: Option[String],
+/// A request with which anybody can write one object or one part for some time. It has to have these headers.
+///
+/// Also known as `PresignedRequest`.
+pub type UploadLink = {
+  method: Method,
+  url: String,
+  headers: Array[Header],
+} deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// An object that is being written in parts, by somebody with links or by several programs. It can be kept as
+/// JSON, so that another program goes on.
+///
+/// Also known as `MultipartUpload`.
+pub type PartUpload = { key: String, id: String } deriving (Eq, Debug, Codec)
+// Traits: Eq, Debug, Encode, Decode
+
+/// A part that was written. The first one has the number 1.
+pub type UploadedPart = {
+  number: usize,
+  version: String,
+  size: u64,
+  /// The CRC-32 of its bytes, if the storage was told one.
+  crc32: Option[u32],
 } deriving (Eq, Debug, Codec)
 // Traits: Eq, Debug, Encode, Decode
 
@@ -2148,318 +2498,19 @@ pub type StorageError =
   | Other(String)
   deriving (Eq, Debug)
 // Traits: Eq, Display, Debug, CanRetry
-
-/// What is known about an object.
-///
-/// Also known as `Stat`, `Head`, `FileStatus`.
-pub type ObjectInfo = {
-  key: String,
-  size: u64,
-  /// When it was written.
-  changed: Time,
-  /// A text that is another one when the bytes are, for `IfVersion`. Others call it the ETag.
-  version: String,
-  about: About,
-  /// The SHA-256 of its bytes in hexadecimal digits, if the storage knows it. It does for an object that was
-  /// written at once by `Storage.put`.
-  sha256: Option[String],
-} deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// An object in a list.
-pub type ObjectItem = {
-  key: String,
-  size: u64,
-  changed: Time,
-  version: String,
-} deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// A part of a list.
-pub type ObjectPage = {
-  items: Array[ObjectItem],
-  /// The beginnings that keys were put together by, such as `photos/2026/`.
-  folders: Array[String],
-  /// Where the next page begins, if there is one, for `after`.
-  next: Option[String],
-} deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// An object that is being written in parts, by somebody with links or by several programs. It can be kept as
-/// JSON, so that another program goes on.
-///
-/// Also known as `MultipartUpload`.
-pub type PartUpload = { key: String, id: String } deriving (Eq, Debug, Codec)
-// Traits: Eq, Debug, Encode, Decode
-
-/// When an object is written.
-/// also: If-None-Match, If-Match, precondition
-pub type PutCondition =
-  | Always
-  /// Only if there is none with this key.
-  | IfAbsent
-  /// Only if the one that is there has this version.
-  | IfVersion(String)
-  deriving (Eq, Debug, Codec)
-// Traits: Eq, Debug, Encode, Decode
-
-/// An object with its bytes, or with some of them.
-pub type StoredObject = { info: ObjectInfo, bytes: Array[u8] } deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// A request with which anybody can write one object or one part for some time. It has to have these headers.
-///
-/// Also known as `PresignedRequest`.
-pub type UploadLink = {
-  method: Method,
-  url: String,
-  headers: Array[Header],
-} deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// A part that was written. The first one has the number 1.
-pub type UploadedPart = {
-  number: usize,
-  version: String,
-  size: u64,
-  /// The CRC-32 of its bytes, if the storage was told one.
-  crc32: Option[u32],
-} deriving (Eq, Debug, Codec)
-// Traits: Eq, Debug, Encode, Decode
 ```
 
-```ml
-/// The `disposition` with which a browser saves an object as a file with this name.
-///
-/// Also known as `content_disposition`, `save_as`.
-fn attachment(name: String) -> String
-```
-
-### Writing
+### Functions of `About`
 
 ```ml
-/// Copies an object inside of the storage, with what is said about it unless there is something new to say. Its
-/// bytes do not go through this program.
-///
-/// Also known as `copy_object`, `rename`, `move`.
-fn copy(
-  from: String,
-  to: String,
-  about: Option[About] = None,
-) -> Unit does Storage, Fail[StorageError]
-
-/// Writes an object, in place of the one that is there. It is there as a whole or not at all. With `only`, it
-/// fails with `Changed` if the condition does not hold: `IfAbsent` for a name that nobody has yet, and
-/// `IfVersion(object.info.version)` for one that was read and changed.
-///
-/// Also known as `put_object`, `upload`, `save`.
-fn put(
-  key: String,
-  bytes: Array[u8],
-  about: About,
-  only: PutCondition = Always,
-) -> Unit does Storage, Fail[StorageError]
-
-/// Writes the file at `path` as an object, in the same way as `write`.
-///
-/// Also known as `upload_file`.
-fn put_file(
-  key: String,
-  path: String,
-  about: About,
-  only: PutCondition = Always,
-  at_once: usize = 4,
-) -> Unit does Storage, Files, Async, Fail[StorageError], Fail[FileError]
-
-/// Removes an object. Does nothing if there is none with this key.
-///
-/// Also known as `delete`, `delete_object`.
-fn remove(key: String) -> Unit does Storage, Fail[StorageError]
-
-/// Writes an object whose bytes `body` writes one after the other, so that it can be larger than the memory. It is
-/// there when `body` has ended. If that fails or is cancelled, nothing of it is left but at most the name of an
-/// upload without parts, and what was there before stays. Several tasks can write, in any order.
-///
-/// ```ml
-/// import std/async with Async
-/// import std/cloud/storage with About, Storage, StorageError
-///
-/// fn report() -> Unit does Storage, Async, Fail[StorageError] {
-///   with out = storage.write("reports/2026.csv", About.new("text/csv"))?
-///   for number in 1..=1000 { out.write_text("${number}\n")? }
-/// }
-/// ```
-///
-/// The bytes go out in parts of 8 MiB, `at_once` of them at the same time, and all of these are in memory: up to
-/// 500 MB, because a byte in an array takes eight. With `at_once: 1`, it is 300 MB. An
-/// object that is much larger has larger parts, because it can have only 10,000: `size`, if you know
-/// about how many bytes there will be, chooses them right from the start.
-///
-/// Also known as `upload`, `multipart`, `writer`.
-fn write[T, E](
-  key: String,
-  about: About,
-  only: PutCondition = Always,
-  size: Option[u64] = None,
-  at_once: usize = 4,
-  body: fn(Writer[(Storage, Async, Fail[StorageError])]) -> T does (
-    Storage,
-    Async,
-    Fail[StorageError],
-    E,
-  ),
-) -> T does Storage, Async, Fail[StorageError], E
-```
-
-### Reading
-
-```ml
-/// `info`, or `None` if there is no object with this key.
-///
-/// Also known as `exists`.
-fn find(key: String) -> Option[ObjectInfo] does Storage, Fail[StorageError]
-
-/// The object with this key, all of it in memory. Fails with `TooLarge` before it reads one that has more than
-/// `most_bytes`, and with `Damaged` if its bytes are not those that were written, as far as the storage knows a
-/// sum of them.
-///
-/// Also known as `read`, `download`, `get_object`.
-fn get(
-  key: String,
-  most_bytes: usize = 16777216,
-) -> StoredObject does Storage, Fail[StorageError]
-
-/// Writes an object into the file at `path`, which stays as it was if something fails. A large object comes
-/// in parts of 8 MiB, `at_once` of them at the same time, and all of these are in memory.
-///
-/// Also known as `download_file`.
-fn get_file(
-  key: String,
-  path: String,
-  at_once: usize = 4,
-) -> Unit does Storage, Files, Async, Fail[StorageError], Fail[FileError]
-
-/// `count` bytes of an object from the position `from` on, or fewer if it ends before. With `version`, it fails with
-/// `Changed` if the object has another one, so that several parts belong together.
-///
-/// Also known as `read_at`, `range`.
-fn get_range(
-  key: String,
-  from: u64,
-  count: usize,
-  version: Option[String] = None,
-) -> StoredObject does Storage, Fail[StorageError]
-
-/// The bytes of an object one part after the other, of which only one is in memory. If the connection is lost, it
-/// goes on where it was. It fails with `Changed` if somebody writes the object meanwhile, and at the end
-/// with `Damaged` if the bytes are not those that were written, so what was made of them counts only when the loop
-/// is over.
-///
-/// `from` and `count` are for a part of it, as for a video in which somebody jumps.
-///
-/// Also known as `download`, `reader`, `open`.
-fn get_stream(
-  key: String,
-  from: u64 = 0,
-  count: Option[u64] = None,
-  version: Option[String] = None,
-) -> Stream[Array[u8], (Storage, Fail[StorageError])]
-
-/// What is known about an object, without its bytes.
-///
-/// Also known as `stat`, `head`.
-fn info(key: String) -> ObjectInfo does Storage, Fail[StorageError]
-
-/// The objects whose keys begin with `prefix`, in the order of the bytes of their keys, such as all with `photos/`.
-/// 1000 of them are in memory. If others write meanwhile, each key comes at most once, those that are
-/// there all the time come, and those that come or go may or may not.
-///
-/// Also known as `list_objects`, `iterate`, `keys`.
-fn list(prefix: String) -> Stream[ObjectItem, (Storage, Fail[StorageError])]
-
-/// One page of the same list, for a page of a program that shows it. With `by_folder`, keys that have a `/` after the
-/// prefix are put together, as files in a folder are. `most` is at most 1000, and a page can have fewer although
-/// there are more: only `next` says whether it was the last one.
-fn page(
-  prefix: String,
-  by_folder: Bool = false,
-  most: usize = 1000,
-  after: Option[String] = None,
-) -> ObjectPage does Storage, Fail[StorageError]
-```
-
-### Others
-
-```ml
-/// A URL with which anybody can read the object for as long as it `lives`: from a second to seven days, and with
-/// temporary keys at most as long as these. A browser shows the object, or saves it under the name `save_as`. Making one asks
-/// nobody, so it is made also if there is no such object.
-///
-/// Also known as `presigned_url`, `signed_url`, `share`.
-fn download_link(
-  key: String,
-  lives: Duration,
-  save_as: Option[String] = None,
-) -> String does Storage, Fail[StorageError]
-
-/// A request with which anybody can write this one object, for as long as it `lives`. It has to have the headers of the
-/// link, and with a `size` exactly this many bytes. Without a size, the storage takes any, so a page
-/// should say how large its file is. A page of another server needs the permission of the storage for it (CORS).
-///
-/// Also known as `presigned_put`.
-fn upload_link(
-  key: String,
-  lives: Duration,
-  about: About,
-  only: PutCondition = Always,
-  size: Option[u64] = None,
-) -> UploadLink does Storage, Fail[StorageError]
-
-/// Removes the parts. Does nothing if there are none any more.
-///
-/// Also known as `abort_multipart_upload`.
-fn cancel(upload: PartUpload) -> Unit does Storage, Fail[StorageError]
-
-/// Makes the object of these parts, in the order of their numbers.
-///
-/// Also known as `complete_multipart_upload`.
-fn finish(
-  upload: PartUpload,
-  parts: Array[UploadedPart],
-  only: PutCondition = Always,
-) -> Unit does Storage, Fail[StorageError]
-
-/// A request with which anybody can write the part `number`, as with `upload_link`.
-fn part_link(
-  upload: PartUpload,
-  number: usize,
-  lives: Duration,
-  size: Option[u64] = None,
-) -> UploadLink does Storage, Fail[StorageError]
-
-/// Writes the part `number`, or writes it again: from 1 to 10000, each but the last one with at least 5 MiB.
-fn put_part(
-  upload: PartUpload,
-  number: usize,
-  bytes: Array[u8],
-) -> UploadedPart does Storage, Fail[StorageError]
-
-/// Begins an object that others send in parts: a page through links from `part_link`, or several programs with `put_part`.
-/// It is there when `finish` made it of its parts. Until then or until `cancel`, a server keeps the parts and may
-/// want money for them, so set up a rule there that removes what nobody finished.
-///
-/// A program that lets a page choose the upload for the other functions lets it choose the key as well, so
-/// it compares them.
-///
-/// Also known as `create_multipart_upload`.
-fn start_upload(key: String, about: About) -> PartUpload does Storage, Fail[StorageError]
-
-/// The parts that are there, for `finish`, or for going on after an interruption.
-///
-/// Also known as `list_parts`.
-fn uploaded_parts(
-  upload: PartUpload,
-) -> Array[UploadedPart] does Storage, Fail[StorageError]
+/// What is said about an object, as in `About.new("image/png")`.
+fn new(
+  content_type: String,
+  metadata: Array[(String, String)] = [],
+  cache: Option[String] = None,
+  disposition: Option[String] = None,
+  encoding: Option[String] = None,
+) -> About
 ```
 
 ### Functions of `FolderLinks`
@@ -2475,18 +2526,6 @@ fn routes[E](
   links: FolderLinks,
   most_bytes: usize = 16777216,
 ) -> Array[Route[(Storage, Clock, HttpStream, E)]]
-```
-
-### Functions of `About`
-
-```ml
-fn new(
-  content_type: String,
-  metadata: Array[(String, String)] = [],
-  cache: Option[String] = None,
-  disposition: Option[String] = None,
-  encoding: Option[String] = None,
-) -> About
 ```
 
 ### Functions of `StoredObject`
@@ -2983,7 +3022,7 @@ fn windows[T](items: local Array[T], size: usize) -> Array[Array[T]]
 ```
 
 ## `std/core/char`
-Characters.
+Single characters: letters, digits, signs, and their numbers in Unicode.
 
 ```ml
 assert('é'.is_letter() && !'é'.is_ascii_letter())
@@ -3568,7 +3607,7 @@ fn write_text[E](out: Writer[E], text: String) -> Unit does E
 - `Writer[E]`, an opaque type. Where bytes are written in parts, such as a file, the answer to a request, or an archive. A function that makes one passes it to a block, and what was written is complete when the block ends. `E` are the effects of writing. Also known as `Sink`, `OutputStream`.
 
 ## `std/core/string`
-Text.
+Text: taking it apart, putting it together, and looking for something in it.
 
 ```ml
 let line = "  Ada Lovelace, 1815 "
@@ -3892,7 +3931,7 @@ fn open(
 /// import std/system/random with Random
 ///
 /// fn back_up(key: Key) -> Unit does Files, Random, Fail[FileError] {
-///   with file = Files.write("orders.sealed")?
+///   with file = files.write("orders.sealed")?
 ///   for part in key.seal_stream(Files.parts("orders.db"))? { file.write(part)? }
 /// }
 /// ```
@@ -4619,9 +4658,8 @@ fn column[T: FromColumn](row: local Row, name: String) -> T does Fail[DatabaseEr
 
 ```ml
 /// A database. `postgres.connect` and `sqlite.connect` give one to the code in their block, and
-/// `sqlite.in_memory` and `postgres.in_test` to a test. Programs use the functions, such as
-/// `Database.query`, which perform the operations. Only a handler, as `driver.answered` is one, has to
-/// know these, and there may be more of them in another version.
+/// `sqlite.in_memory` and `postgres.in_test` to a test. Programs call `Database.query`
+/// and the others. Its operations are for a handler, and can change: `driver.answered` is one.
 pub effect Database {
   /// Runs a statement inside a transaction, or on its own.
   fn run_query(within: Option[Transaction], query: Query) -> Rows does Fail[DatabaseError]
@@ -5162,12 +5200,12 @@ fn main() {
 
 Works only in native programs.
 
-- `PostgresPool`, an opaque type. Connections to a server. `Postgres.close` ends their use.
-- `Notifications`, an opaque type. A connection that hears what others send to a channel.
+- `PostgresPool`, an opaque type. For a handler of `Postgres`: connections to a server. `Postgres.close` ends their use.
+- `Notifications`, an opaque type. For a handler of `Postgres`: a connection that hears what others send to a channel.
 
 ```ml
 /// The client of Postgres, which only the native target has. `connect`, `Postgres.listen`, and
-/// `in_test` perform its operations.
+/// `in_test` perform its operations. Its operations are for a handler, and can change.
 pub effect Postgres {
   /// Opens a first connection, so that a wrong address or password is a failure at once.
   fn open(
@@ -5327,18 +5365,23 @@ sets, sorted sets, streams, and locks.
 import std/time with Duration
 import std/database/redis with Redis, RedisError
 
-type Visitor = { name: String, visits: i64 } deriving (Codec)
+type Visitor = { name: String, visits: i64 } deriving (Debug, Codec)
 
 fn welcome(session: String, name: String) -> Option[Visitor] does Redis, Fail[RedisError] {
   let visits = Redis.increment("visits:${name}")?
   Redis.set(session, Visitor { name, visits }, expires: After(Duration.minutes(30)))?
   Redis.get(session)?
 }
+
+fn main() {
+  with redis.connect("redis://localhost:6379")?
+  print_line(welcome("session:7", "Ada")?.debug())
+}
 ```
 
 Works only in native programs.
 
-### Reaching a server.
+### Reaching a server
 
 ```ml
 /// Why Redis did not do what was asked. Each variant says what is known: whether something was
@@ -5419,7 +5462,7 @@ fn connect[T, E](
 fn in_memory[T, E](body: fn() -> T does (Redis, E)) -> T does Async, Clock, E
 ```
 
-### Values under a key.
+### Values under a key
 
 ```ml
 /// When a value is gone by itself.
@@ -5436,6 +5479,27 @@ pub type Expiry =
 ```
 
 ```ml
+/// The value of a key, or `None` if there is none.
+fn get[T: Decode](key: String) -> Option[T] does Redis, Fail[RedisError]
+
+/// Gives a key a value, in place of the one before, whatever that was. Without `expires`, the end of the
+/// one before is gone too.
+fn set[T: Encode](
+  key: String,
+  value: T,
+  expires: Expiry = Never,
+) -> Unit does Redis, Fail[RedisError]
+
+/// Removes a key with everything in it, and says whether it was there.
+///
+/// Also known as `del`, `delete`, `unlink`.
+fn remove(key: String) -> Bool does Redis, Fail[RedisError]
+
+/// Adds to the number of a key, which is 0 if there is none, and gives the sum. The end of the key stays.
+///
+/// Also known as `incr`, `decr`, `add`, `increase`.
+fn increment(key: String, by: i64 = 1) -> i64 does Redis, Fail[RedisError]
+
 /// The value of a key, or else what `make` gives, which is kept under the key for the next ones. It is
 /// a cache, and never the reason why something fails: a value that cannot be read, as after a new
 /// version of the program, is made again, and so is every value while Redis is away. `redis.logged`
@@ -5467,43 +5531,15 @@ fn contains(key: String) -> Bool does Redis, Fail[RedisError]
 /// Also known as `pexpire`, `persist`, `ttl`, `set_ttl`.
 fn expire(key: String, expires: Expiry) -> Bool does Redis, Fail[RedisError]
 
-/// The value of a key, or `None` if there is none.
-fn get[T: Decode](key: String) -> Option[T] does Redis, Fail[RedisError]
-
-/// The values of several keys, in the same order.
+/// How long a key is still there, or `None` if it has no end or is not there.
 ///
-/// Also known as `mget`.
-fn get_all[T: Decode](
-  keys: Array[String],
-) -> Array[Option[T]] does Redis, Fail[RedisError]
+/// Also known as `ttl`, `pttl`.
+fn time_left(key: String) -> Option[Duration] does Redis, Fail[RedisError]
 
-/// Adds to the number of a key, which is 0 if there is none, and gives the sum. The end of the key stays.
+/// The value of a key, which is gone then: only one of those who ask at the same time gets it.
 ///
-/// Also known as `incr`, `decr`, `add`, `increase`.
-fn increment(key: String, by: i64 = 1) -> i64 does Redis, Fail[RedisError]
-
-/// Every key that fits a pattern such as `user:*`. They are read a few at a time, so that the server
-/// goes on with other work, and it looks at all keys for it. A key that comes or goes meanwhile may be
-/// left out, and one can come twice.
-///
-/// Also known as `scan`.
-fn keys(pattern: String) -> Stream[String, (Redis, Fail[RedisError])]
-
-/// Removes a key with everything in it, and says whether it was there.
-///
-/// Also known as `del`, `delete`, `unlink`.
-fn remove(key: String) -> Bool does Redis, Fail[RedisError]
-
-/// Removes several keys, and gives the number of those that were there.
-fn remove_all(keys: Array[String]) -> usize does Redis, Fail[RedisError]
-
-/// Gives a key a value, in place of the one before, whatever that was. Without `expires`, the end of the
-/// one before is gone too.
-fn set[T: Encode](
-  key: String,
-  value: T,
-  expires: Expiry = Never,
-) -> Unit does Redis, Fail[RedisError]
+/// Also known as `getdel`, `pop`.
+fn take[T: Decode](key: String) -> Option[T] does Redis, Fail[RedisError]
 
 /// Gives a key a value if it has none, and says whether it did.
 ///
@@ -5514,24 +5550,55 @@ fn set_if_absent[T: Encode](
   expires: Expiry = Never,
 ) -> Bool does Redis, Fail[RedisError]
 
-/// The value of a key, which is gone then: only one of those who ask at the same time gets it.
+/// The values of several keys, in the same order.
 ///
-/// Also known as `getdel`, `pop`.
-fn take[T: Decode](key: String) -> Option[T] does Redis, Fail[RedisError]
+/// Also known as `mget`.
+fn get_all[T: Decode](
+  keys: Array[String],
+) -> Array[Option[T]] does Redis, Fail[RedisError]
 
-/// How long a key is still there, or `None` if it has no end or is not there.
+/// Removes several keys, and gives the number of those that were there.
+fn remove_all(keys: Array[String]) -> usize does Redis, Fail[RedisError]
+
+/// Every key that fits a pattern such as `user:*`. They are read a few at a time, so that the server
+/// goes on with other work, and it looks at all keys for it. A key that comes or goes meanwhile may be
+/// left out, and one can come twice.
 ///
-/// Also known as `ttl`, `pttl`.
-fn time_left(key: String) -> Option[Duration] does Redis, Fail[RedisError]
+/// Also known as `scan`.
+fn keys(pattern: String) -> Stream[String, (Redis, Fail[RedisError])]
 
 /// Reads what `set` and the other functions kept, or another program did: a text and bytes as they
 /// are, a number as its digits, and everything else as JSON.
 fn read[T: Decode](bytes: Array[u8]) -> T does Fail[RedisError]
 ```
 
-### Messages for everybody who listens now.
+### Messages for everybody who listens now
 
 ```ml
+/// What to listen to.
+pub type Topic =
+  /// What is published under this name.
+  | Named(String)
+  /// What is published under every name that fits a pattern such as `orders:*`.
+  | Like(String)
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// What comes to somebody who listens.
+pub type TopicEvent =
+  /// It begins, or it begins again after the connection was lost: what was published before is
+  /// missing, so this is the time to look up how things are.
+  | Listening
+  | Message { topic: String, content: Array[u8] }
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+```
+
+```ml
+/// Sends a message to everybody who listens to a topic now, and gives how many heard it. Nobody
+/// keeps it: `streams.add` of `std/database/redis/streams` is for what must not be lost.
+fn publish[T: Encode](topic: String, message: T) -> usize does Redis, Fail[RedisError]
+
 /// What is published to the topics from now on, and `Listening` before that. If the connection is
 /// lost, it connects again, for as long as that takes, and `Listening` comes once more, because
 /// messages can be missing. It fails if the first connection does, or if the server refuses it. A
@@ -5557,17 +5624,12 @@ fn read[T: Decode](bytes: Array[u8]) -> T does Fail[RedisError]
 ///
 /// Also known as `subscribe`, `psubscribe`, `pubsub`.
 fn listen(topics: Array[Topic]) -> Stream[TopicEvent, (Redis, Async, Fail[RedisError])]
-
-/// Sends a message to everybody who listens to a topic now, and gives how many heard it. Nobody
-/// keeps it: `streams.add` of `std/database/redis/streams` is for what must not be lost.
-fn publish[T: Encode](topic: String, message: T) -> usize does Redis, Fail[RedisError]
 ```
 
-### Every other command.
+### Every other command
 
-- `CommandParts`, an opaque type. What a `${}` of `cmd` stands for: one part, or several.
 - `RedisCommand`, an opaque type. A command as a list of parts, which go to the server apart from each other. `cmd` makes one. Its `Debug` text has `$1` where a value is. Traits: `Eq`, `Debug`, `ToParts`.
-- `Subscription`, an opaque type. Somebody who listens. `Redis.unsubscribe` ends it.
+- `CommandParts`, an opaque type. What a `${}` of `cmd` stands for: one part, or several.
 
 ```ml
 /// Types whose values can stand in a `${}` of `cmd`.
@@ -5577,15 +5639,6 @@ pub trait ToParts {
 
   /// The parts that an array of the type stands for.
   fn array_to_parts(items: Array[Self]) -> Array[Array[u8]]
-}
-
-/// Types that a reply can be read as, as in `let size: usize = Redis.ask(cmd"strlen ${key}")?`.
-pub trait FromReply {
-  /// Reads a reply that is no refusal.
-  fn from_reply(reply: Reply) -> Self does Fail[RedisError]
-
-  /// Reads an array of the type.
-  fn array_from_reply(reply: Reply) -> Array[Self] does Fail[RedisError]
 }
 
 /// What the server replies to a command.
@@ -5601,52 +5654,17 @@ pub type Reply =
   deriving (Eq, Debug)
 // Traits: Eq, Debug, FromReply
 
-/// The reply to each command, and how long the commands waited for a connection.
-pub type Answers = { replies: Array[Reply], waited: Duration }
+/// Types that a reply can be read as, as in `let size: usize = Redis.ask(cmd"strlen ${key}")?`.
+pub trait FromReply {
+  /// Reads a reply that is no refusal.
+  fn from_reply(reply: Reply) -> Self does Fail[RedisError]
 
-/// What comes to somebody who listens.
-pub type TopicEvent =
-  /// It begins, or it begins again after the connection was lost: what was published before is
-  /// missing, so this is the time to look up how things are.
-  | Listening
-  | Message { topic: String, content: Array[u8] }
-  deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// A server of Redis or Valkey. The functions of `std/database/redis` and the modules below it perform
-/// its operations, and `redis.connect` and `redis.in_memory` handle them. While an operation waits,
-/// other tasks run.
-pub effect Redis {
-  /// Sends commands one right after the other over one connection, and gives the reply to each.
-  /// `wait` is how long the server may take because a command asks it to wait.
-  fn send_commands(commands: Array[RedisCommand], wait: Duration) -> Answers does Fail[RedisError]
-  /// Begins to listen to what is published to the topics.
-  fn subscribe(topics: Array[Topic]) -> Subscription does Fail[RedisError]
-  /// Waits for the next messages.
-  fn next_messages(subscription: Subscription) -> Array[TopicEvent] does Fail[RedisError]
-  /// Ends the use of a subscription.
-  fn unsubscribe(subscription: Subscription) -> Unit
+  /// Reads an array of the type.
+  fn array_from_reply(reply: Reply) -> Array[Self] does Fail[RedisError]
 }
-
-/// What to listen to.
-pub type Topic =
-  /// What is published under this name.
-  | Named(String)
-  /// What is published under every name that fits a pattern such as `orders:*`.
-  | Like(String)
-  deriving (Eq, Debug)
-// Traits: Eq, Debug
 ```
 
 ```ml
-/// The tag of a command, such as `cmd"set ${key} ${value} ex ${60}"`. Its words are the parts, and
-/// each `${}` is one part, or a piece of one, whatever is in it. An array is as many parts as it has
-/// elements.
-fn cmd(text: Array[String], values: Array[CommandParts]) -> RedisCommand
-
-/// Makes the parts of what stands in a `${}` of `cmd`.
-fn embed[T: ToParts](value: T) -> CommandParts
-
 /// Sends a command and reads its reply, as in `let count: i64 = Redis.ask(cmd"strlen ${key}")?`. For a
 /// command that lets the server wait, such as `blpop`, `wait` says for how long, and it gets a
 /// connection beside the others. A command that changes the connection, such as `select`, is a
@@ -5662,6 +5680,16 @@ fn ask[T: FromReply](
 ///
 /// Also known as `pipeline`.
 fn ask_all(commands: Array[RedisCommand]) -> Array[Reply] does Redis, Fail[RedisError]
+
+/// Runs several commands with nothing in between, and gives the reply to each. If one of them is no
+/// command, or the server cannot do any now, none runs. One that is refused for what is stored, such as
+/// `incr` of a text, is left out, the others are done, and this fails with `Partly`: Redis takes
+/// nothing back. What depends on a value that is there needs `Redis.script`.
+///
+/// Also known as `multi`, `exec`, `atomic`.
+fn transaction(
+  commands: Array[RedisCommand],
+) -> Array[Reply] does Redis, Fail[RedisError]
 
 /// Runs a script in Lua, which does everything it does with nothing in between. It finds `keys` in
 /// `KEYS` and `values` in `ARGV`. What it changed before a failure stays.
@@ -5683,18 +5711,16 @@ fn script[T: FromReply](
   values: Array[String],
 ) -> T does Redis, Fail[RedisError]
 
-/// Runs several commands with nothing in between, and gives the reply to each. If one of them is no
-/// command, or the server cannot do any now, none runs. One that is refused for what is stored, such as
-/// `incr` of a text, is left out, the others are done, and this fails with `Partly`: Redis takes
-/// nothing back. What depends on a value that is there needs `Redis.script`.
-///
-/// Also known as `multi`, `exec`, `atomic`.
-fn transaction(
-  commands: Array[RedisCommand],
-) -> Array[Reply] does Redis, Fail[RedisError]
+/// The tag of a command, such as `cmd"set ${key} ${value} ex ${60}"`. Its words are the parts, and
+/// each `${}` is one part, or a piece of one, whatever is in it. An array is as many parts as it has
+/// elements.
+fn cmd(text: Array[String], values: Array[CommandParts]) -> RedisCommand
+
+/// Makes the parts of what stands in a `${}` of `cmd`.
+fn embed[T: ToParts](value: T) -> CommandParts
 ```
 
-### Seeing what happens.
+### Seeing what happens
 
 ```ml
 /// Runs `body`, and writes a warning into the log for everything that fails, and for what takes longer
@@ -5733,6 +5759,31 @@ fn measured[T, E](body: fn() -> T does (Redis, E)) -> T does Redis, Metrics, Clo
 /// of its own. The field `db.query.text` has the commands, and never a value. A span has failed if
 /// the server refused one of its commands.
 fn traced[T, E](body: fn() -> T does (Redis, E)) -> T does Redis, Trace, E
+```
+
+### The effect
+
+- `Subscription`, an opaque type. For a handler of `Redis`: somebody who listens. `Redis.unsubscribe` ends it.
+
+```ml
+/// A server of Redis or Valkey: call `Redis.get(key)` and the others, also those of the modules below this one.
+/// `redis.connect` and `redis.in_memory` handle it. Its operations are for a handler, and can change. While one
+/// waits, other tasks run.
+pub effect Redis {
+  /// Sends commands one right after the other over one connection, and gives the reply to each.
+  /// `wait` is how long the server may take because a command asks it to wait.
+  fn send_commands(commands: Array[RedisCommand], wait: Duration) -> Answers does Fail[RedisError]
+  /// Begins to listen to what is published to the topics.
+  fn subscribe(topics: Array[Topic]) -> Subscription does Fail[RedisError]
+  /// Waits for the next messages.
+  fn next_messages(subscription: Subscription) -> Array[TopicEvent] does Fail[RedisError]
+  /// Ends the use of a subscription.
+  fn unsubscribe(subscription: Subscription) -> Unit
+}
+
+/// For a handler of `Redis`: the reply to each command, and how long the commands waited for a
+/// connection.
+pub type Answers = { replies: Array[Reply], waited: Duration }
 ```
 
 ### Functions of `RedisCommand`
@@ -6127,10 +6178,11 @@ fn main() {
 
 Works only in native programs.
 
-- `SqlitePool`, an opaque type. A database that is open. `Sqlite.close` ends its use.
+- `SqlitePool`, an opaque type. For a handler of `Sqlite`: a database that is open. `Sqlite.close` ends its use.
 
 ```ml
 /// Files with a database, which only the native target has. `connect` performs its operations.
+/// Its operations are for a handler, and can change.
 pub effect Sqlite {
   /// Opens the file, so that one that is no database is a failure at once.
   fn open(
@@ -6207,9 +6259,10 @@ fn in_memory[T, E](body: fn() -> T does (Database, E)) -> T does E
 ```
 
 ## `std/debug`
-The value that `Debug` shows as data, of which `std/observe/log` makes the JSON of a log.
+The value that `Debug` shows, taken apart: `std/observe/log` makes the JSON of a log from it. A
+program needs this module only for a `Debug` by hand, which `deriving (Debug)` makes unnecessary.
 
-The type has the variants of `Value`, and is not `Value` itself, because every program has the
+The type `DebugParts` has the variants of `Value`, and is not `Value` itself, because every program has the
 prelude, and would have all of `std/encoding` with it.
 
 ```ml
@@ -6845,11 +6898,6 @@ texts `"NaN"`, `"Infinity"`, and `"-Infinity"`, which an `f64` is read from.
 ### Reading
 
 ```ml
-/// The value of a text, for JSON whose form is not known.
-///
-/// Also known as `loads`.
-fn parse(text: local String) -> Value does Fail[DecodeError]
-
 /// Reads a value of the program. With `strict`, a name that the type does not have is a mistake too.
 ///
 /// Also known as `deserialize`, `unmarshal`, `from_text`, `from_json`.
@@ -6857,6 +6905,11 @@ fn decode[T: Decode](
   text: local String,
   strict: Bool = false,
 ) -> T does Fail[DecodeError]
+
+/// The value of a text, for JSON whose form is not known.
+///
+/// Also known as `loads`.
+fn parse(text: local String) -> Value does Fail[DecodeError]
 
 /// Reads a value from the bytes of a text in UTF-8, such as the body of a request.
 ///
@@ -6951,14 +7004,6 @@ fn main() {
 - `Unknown`, an opaque type. The fields of a message that the program does not know, because it was built with an older `.proto` file than whoever sent the message. They are written again with the others. Traits: `Eq`, `Debug`.
 
 ```ml
-/// An `enum` of a `.proto` file. `asterion proto` writes the implementation.
-pub trait Enumeration {
-  fn number(self) -> i32
-
-  /// The value with this number, or `Other(number)`.
-  fn from_number(number: i32) -> Self
-}
-
 /// A message of a `.proto` file. `asterion proto` writes the implementation.
 pub trait ProtoMessage {
   /// Its whole name, such as `shop.v1.Order`.
@@ -6974,18 +7019,26 @@ pub trait ProtoMessage {
   fn to_fields(self) -> Array[Field]
   fn from_fields(read: Fields) -> Self does Fail[DecodeError]
 }
+
+/// An `enum` of a `.proto` file. `asterion proto` writes the implementation.
+pub trait Enumeration {
+  fn number(self) -> i32
+
+  /// The value with this number, or `Other(number)`.
+  fn from_number(number: i32) -> Self
+}
 ```
 
 ```ml
-/// The message in bytes. What the program does not know stays in its field `unknown`.
-///
-/// Also known as `unmarshal`, `parse`, `from_bytes`.
-fn decode[T: ProtoMessage](bytes: local Array[u8]) -> T does Fail[DecodeError]
-
 /// The bytes of a message.
 ///
 /// Also known as `marshal`, `serialize`, `to_bytes`.
 fn encode[T: ProtoMessage](message: T) -> Array[u8]
+
+/// The message in bytes. What the program does not know stays in its field `unknown`.
+///
+/// Also known as `unmarshal`, `parse`, `from_bytes`.
+fn decode[T: ProtoMessage](bytes: local Array[u8]) -> T does Fail[DecodeError]
 
 /// No unknown fields, for a message that is written with all of its fields.
 fn no_unknown() -> Unknown
@@ -7006,15 +7059,6 @@ pub type ProtoJsonError = {
 ```
 
 ```ml
-/// `from_value` of a text.
-///
-/// Also known as `ignoringUnknownFields`, `DiscardUnknown`, `from_json`.
-fn decode_json[T: ProtoMessage](
-  text: local String,
-  ignore_unknown: Bool = false,
-  types: Array[File] = [],
-) -> T does Fail[DecodeError]
-
 /// `to_value` as text, on one line, or with `indent` spaces before each level.
 ///
 /// Also known as `MessageToJson`, `protojson`, `to_json`.
@@ -7024,13 +7068,11 @@ fn encode_json[T: ProtoMessage](
   types: Array[File] = [],
 ) -> String does Fail[ProtoJsonError]
 
-/// The message in JSON. Fields can have the names of the `.proto` file as well. A name that the
-/// message does not have is a mistake, unless `ignore_unknown` leaves it out, as for the answer of a
-/// service that may be newer than the program.
+/// `from_value` of a text.
 ///
-/// Also known as `ParseDict`, `from_json`.
-fn from_value[T: ProtoMessage](
-  value: Value,
+/// Also known as `ignoringUnknownFields`, `DiscardUnknown`, `from_json`.
+fn decode_json[T: ProtoMessage](
+  text: local String,
   ignore_unknown: Bool = false,
   types: Array[File] = [],
 ) -> T does Fail[DecodeError]
@@ -7044,6 +7086,17 @@ fn to_value[T: ProtoMessage](
   message: T,
   types: Array[File] = [],
 ) -> Value does Fail[ProtoJsonError]
+
+/// The message in JSON. Fields can have the names of the `.proto` file as well. A name that the
+/// message does not have is a mistake, unless `ignore_unknown` leaves it out, as for the answer of a
+/// service that may be newer than the program.
+///
+/// Also known as `ParseDict`, `from_json`.
+fn from_value[T: ProtoMessage](
+  value: Value,
+  ignore_unknown: Bool = false,
+  types: Array[File] = [],
+) -> T does Fail[DecodeError]
 ```
 
 ## `std/encoding/proto/coding`
@@ -7481,11 +7534,6 @@ Whole numbers and those with a point are two types, and dates and times are valu
 ### Reading
 
 ```ml
-/// The value of a text, which is an object.
-///
-/// Also known as `loads`.
-fn parse(text: local String) -> Value does Fail[DecodeError]
-
 /// Reads a value of the program. With `strict`, a name that the type does not have is a mistake too,
 /// as for a file that a person writes.
 ///
@@ -7494,6 +7542,11 @@ fn decode[T: Decode](
   text: local String,
   strict: Bool = false,
 ) -> T does Fail[DecodeError]
+
+/// The value of a text, which is an object.
+///
+/// Also known as `loads`.
+fn parse(text: local String) -> Value does Fail[DecodeError]
 ```
 
 ### Writing
@@ -7552,6 +7605,15 @@ most 10000 values, and the time is in proportion to the text.
 ### Reading
 
 ```ml
+/// Reads a value of the program. With `strict`, a name that the type does not have is a mistake too,
+/// as for a file that a person writes.
+///
+/// Also known as `from_yaml`, `unmarshal`.
+fn decode[T: Decode](
+  text: local String,
+  strict: Bool = false,
+) -> T does Fail[DecodeError]
+
 /// The value of a text with one document. A text without any is `Null`.
 ///
 /// Also known as `load`, `safe_load`.
@@ -7561,15 +7623,6 @@ fn parse(text: local String) -> Value does Fail[DecodeError]
 ///
 /// Also known as `load_all`, `safe_load_all`.
 fn parse_all(text: local String) -> Array[Value] does Fail[DecodeError]
-
-/// Reads a value of the program. With `strict`, a name that the type does not have is a mistake too,
-/// as for a file that a person writes.
-///
-/// Also known as `from_yaml`, `unmarshal`.
-fn decode[T: Decode](
-  text: local String,
-  strict: Bool = false,
-) -> T does Fail[DecodeError]
 ```
 
 ### Writing
@@ -7622,6 +7675,106 @@ fn main() {
 ```
 
 Works only in native programs.
+
+### Calls
+
+- `Target`, an opaque type. Where a service is, and how it is called. Its headers are not shown in a log. Also known as `Channel`, `Dial`, `Stub`. Traits: `Debug`.
+
+```ml
+/// Runs `body`, and gives each of its calls these headers as well, such as the ID of the request that
+/// they are for: `with grpc.request_headers([..])` below the line of the service.
+fn request_headers[T, E](
+  headers: Array[Header],
+  body: fn() -> T does (Grpc, E),
+) -> T does Grpc, E
+```
+
+### Servers
+
+- `Service[E]`, an opaque type. A service for `serve`. The function of each service that `asterion proto` makes gives one.
+
+```ml
+/// Who calls, and what is said besides the messages. The code of a service performs it.
+///
+/// Also known as `metadata`, `context`, `ServerContext`.
+pub effect GrpcCaller {
+  /// The service and the method, such as `/shop.v1.Orders/Place`.
+  fn method() -> String
+
+  /// What the caller said besides the request.
+  fn headers() -> Array[Header]
+
+  /// The address of the caller, or of the proxy before the server.
+  fn address() -> String
+
+  /// The name in the certificate that the caller presented, if the server asks for one.
+  fn name() -> Option[String]
+
+  /// Says something before the answer. It goes out at once, and only the first time counts.
+  fn send_headers(headers: Array[Header]) -> Unit
+
+  /// Says something after the answer.
+  fn add_trailers(trailers: Array[Header]) -> Unit
+}
+```
+
+```ml
+/// Takes the calls at `address`, such as `0.0.0.0:50051`, and answers each with one of the services in
+/// a task of its own. When the client leaves or the time that it gave is up, the task is cancelled. A
+/// panic ends only its call, which then fails with `Internal`.
+///
+/// `most` connections and as many calls are open at once, and `most_calls` of them on one connection:
+/// more than 100 are needed behind a proxy that sends the calls of all clients over a few. A message
+/// with more than `most_bytes` is refused before it is read. `tls` is for `https`, and `clients` says
+/// whether clients have to present a certificate.
+fn serve[E](
+  address: String,
+  services: Array[Service[E]],
+  tls: Option[Tls] = None,
+  clients: ClientCertificates = NotAsked,
+  most: usize = 10000,
+  most_calls: usize = 100,
+  most_bytes: usize = 4194304,
+) -> Unit does Grpc, Async, Fail[Status], E
+
+/// Runs the code of a service in a test, as if a caller said these headers.
+fn called_with[T, E](
+  headers: Array[Header],
+  body: fn() -> T does (GrpcCaller, E),
+) -> T does E
+```
+
+### Messages one after the other
+
+```ml
+/// Messages that come one after the other, or are sent so: a `Stream` of the library that waits, and
+/// that fails as the call does.
+pub type MessageStream[T] = Stream[T, (Async, Fail[Status])]
+```
+
+```ml
+/// A stream that fails at once, as the answer of a service that does not have what is asked for.
+fn failed[T](status: Status) -> MessageStream[T]
+
+/// A stream whose values need more effects than a call has, such as `Database`, as one for a call: a
+/// task of `scope` reads it, one message ahead.
+///
+/// ```ml
+/// import std/async with Async, Scope
+/// import std/time with Clock
+/// import std/core/stream with Stream
+/// import std/encoding/proto/well_known with Timestamp
+/// import std/net/grpc with MessageStream
+///
+/// fn times[E](scope: local Scope[(Clock, E)]) -> MessageStream[Timestamp] does Async {
+///   grpc.messages(scope, Stream.from_items(0..3).map(fn(_) Timestamp.from_time(Clock.now())))
+/// }
+/// ```
+fn messages[T, E](
+  scope: local Scope[E],
+  stream: Stream[T, (Async, Fail[Status], E)],
+) -> MessageStream[T] does Async
+```
 
 ### Failures
 
@@ -7696,113 +7849,13 @@ pub type Status = {
 // Traits: Eq, Display, Debug, CanRetry
 ```
 
-### Messages one after the other
+### The effect of the system
+
+- `Server`, an opaque type. For a handler of `Grpc`: a server that listens.
+- `Link`, an opaque type. For a handler of `Grpc`: a call that is open, on either side.
 
 ```ml
-/// Messages that come one after the other, or are sent so: a `Stream` of the library that waits, and
-/// that fails as the call does.
-pub type MessageStream[T] = Stream[T, (Async, Fail[Status])]
-```
-
-```ml
-/// A stream that fails at once, as the answer of a service that does not have what is asked for.
-fn failed[T](status: Status) -> MessageStream[T]
-
-/// A stream whose values need more effects than a call has, such as `Database`, as one for a call: a
-/// task of `scope` reads it, one message ahead.
-///
-/// ```ml
-/// import std/async with Async, Scope
-/// import std/time with Clock
-/// import std/core/stream with Stream
-/// import std/encoding/proto/well_known with Timestamp
-/// import std/net/grpc with MessageStream
-///
-/// fn times[E](scope: local Scope[(Clock, E)]) -> MessageStream[Timestamp] does Async {
-///   grpc.messages(scope, Stream.from_items(0..3).map(fn(_) Timestamp.from_time(Clock.now())))
-/// }
-/// ```
-fn messages[T, E](
-  scope: local Scope[E],
-  stream: Stream[T, (Async, Fail[Status], E)],
-) -> MessageStream[T] does Async
-```
-
-### Calls
-
-- `Target`, an opaque type. Where a service is, and how it is called. Its headers are not shown in a log. Also known as `Channel`, `Dial`, `Stub`. Traits: `Debug`.
-
-```ml
-/// Runs `body`, and gives each of its calls these headers as well, such as the ID of the request that
-/// they are for: `with grpc.request_headers([..])` below the line of the service.
-fn request_headers[T, E](
-  headers: Array[Header],
-  body: fn() -> T does (Grpc, E),
-) -> T does Grpc, E
-```
-
-### Servers
-
-- `Service[E]`, an opaque type. A service for `serve`. The function of each service that `asterion proto` makes gives one.
-
-```ml
-/// Who calls, and what is said besides the messages. The code of a service performs it.
-///
-/// Also known as `metadata`, `context`, `ServerContext`.
-pub effect GrpcCaller {
-  /// The service and the method, such as `/shop.v1.Orders/Place`.
-  fn method() -> String
-
-  /// What the caller said besides the request.
-  fn headers() -> Array[Header]
-
-  /// The address of the caller, or of the proxy before the server.
-  fn address() -> String
-
-  /// The name in the certificate that the caller presented, if the server asks for one.
-  fn name() -> Option[String]
-
-  /// Says something before the answer. It goes out at once, and only the first time counts.
-  fn send_headers(headers: Array[Header]) -> Unit
-
-  /// Says something after the answer.
-  fn add_trailers(trailers: Array[Header]) -> Unit
-}
-```
-
-```ml
-/// Takes the calls at `address`, such as `0.0.0.0:50051`, and answers each with one of the services in
-/// a task of its own. When the client leaves or the time that it gave is up, the task is cancelled. A
-/// panic ends only its call, which then fails with `Internal`.
-///
-/// `most` connections and as many calls are open at once, and `most_calls` of them on one connection:
-/// more than 100 are needed behind a proxy that sends the calls of all clients over a few. A message
-/// with more than `most_bytes` is refused before it is read. `tls` is for `https`, and `clients` says
-/// whether clients have to present a certificate.
-fn serve[E](
-  address: String,
-  services: Array[Service[E]],
-  tls: Option[Tls] = None,
-  clients: ClientCertificates = NotAsked,
-  most: usize = 10000,
-  most_calls: usize = 100,
-  most_bytes: usize = 4194304,
-) -> Unit does Grpc, Async, Fail[Status], E
-
-/// Runs the code of a service in a test, as if a caller said these headers.
-fn called_with[T, E](
-  headers: Array[Header],
-  body: fn() -> T does (GrpcCaller, E),
-) -> T does E
-```
-
-### The effect of the system, and what its operations take and give
-
-- `Server`, an opaque type. A server that listens.
-- `Link`, an opaque type. A call that is open, on either side.
-
-```ml
-/// A call that came to a server.
+/// For a handler of `Grpc`: a call that came to a server.
 pub type Arrived = {
   link: Link,
   method: String,
@@ -7817,7 +7870,7 @@ pub type Arrived = {
 }
 
 /// Connections of gRPC: those of the caller, and servers. Only `std/net/grpc` performs and handles
-/// it.
+/// it. Its operations are for a handler, and can change.
 pub effect Grpc {
   /// Starts to take calls at `address`, such as `0.0.0.0:50051`. Port 0 lets the system choose.
   fn listen(address: String, settings: Settings) -> Server does Fail[Status]
@@ -7836,7 +7889,7 @@ pub effect Grpc {
   fn ended(link: Link, status: Option[Status]) -> Unit
 }
 
-/// How a call begins.
+/// For a handler of `Grpc`: how a call begins.
 pub type Outgoing = {
   url: String,
   certificate: Option[Tls],
@@ -7848,7 +7901,7 @@ pub type Outgoing = {
   most_bytes: usize,
 }
 
-/// How a server works.
+/// For a handler of `Grpc`: how a server works.
 pub type Settings = {
   most: usize,
   most_calls: usize,
@@ -7856,24 +7909,6 @@ pub type Settings = {
   tls: Option[Tls],
   clients: ClientCertificates,
 }
-```
-
-### Functions of `Code`
-
-```ml
-/// The failure of a call, as in `Fail.raise(Status.new(NotFound, "there is no order 7"))`.
-fn new(code: Code, message: String) -> Status
-```
-
-### Functions of `Status`
-
-```ml
-/// The status with one more detail for programs: a message of your own, or one of those that all
-/// languages have, such as `BadRequest`, which are in the package `grpc_extras`.
-fn with_detail[T: ProtoMessage](status: Status, detail: T) -> Status
-
-/// The first detail of a type, as in `let wrong: Option[BadRequest] = status.detail()`.
-fn detail[T: ProtoMessage](status: Status) -> Option[T]
 ```
 
 ### Functions of `Target`
@@ -7945,6 +7980,24 @@ fn around[E, F](
 ```ml
 /// The value of the first header of the caller with this name, without regard to case.
 fn header(name: local String) -> Option[String] does GrpcCaller
+```
+
+### Functions of `Code`
+
+```ml
+/// The failure of a call, as in `Fail.raise(Status.new(NotFound, "there is no order 7"))`.
+fn new(code: Code, message: String) -> Status
+```
+
+### Functions of `Status`
+
+```ml
+/// The status with one more detail for programs: a message of your own, or one of those that all
+/// languages have, such as `BadRequest`, which are in the package `grpc_extras`.
+fn with_detail[T: ProtoMessage](status: Status, detail: T) -> Status
+
+/// The first detail of a type, as in `let wrong: Option[BadRequest] = status.detail()`.
+fn detail[T: ProtoMessage](status: Status) -> Option[T]
 ```
 
 ## `std/net/grpc/health`
@@ -8267,7 +8320,7 @@ fn around[E, F](
 ```
 
 ## `std/net/http`
-Services, and clients of services.
+HTTP: services that answer requests, and requests to other services.
 
 ```ml
 import std/net/http with HttpServer, Refusal, Request, Response, Route
@@ -8291,9 +8344,21 @@ test "a note is found" {
 }
 ```
 
-A client is `Client.new("https://shop.example.com/api")`, and `Http.get(url)?` asks one address. What goes around
-routes is in `std/net/http/around` and `std/net/http/observed`; files, forms with files, events, and web
-sockets are in `static`, `upload`, `events`, and `socket` below this module.
+`Http` asks one address, and a `Client` asks a service again and again:
+
+```ml
+import std/net/http with Client, Http
+
+fn main() {
+  print_line(Http.get("https://example.com")?.read_text()?)
+  let shop = Client.new("https://shop.example.com/api").with_header("accept", "application/json")
+  print_line(shop.get("/books")?.read_text()?)
+}
+```
+
+What goes around routes, such as a log and a limit of time, is in `std/net/http/around` and
+`std/net/http/observed`. Files, forms with files, events, and web sockets are in `static`, `upload`, `events`, and
+`socket` below this module.
 
 `HttpServer` and `HttpStream` work only in native programs.
 
@@ -8346,6 +8411,7 @@ pub type HttpError = {
 } deriving (Eq)
 // Traits: Eq, Display, Debug, CanRetry
 
+/// What went wrong, in an `HttpError`.
 pub type HttpProblem =
   /// There was no connection to the server, so it got nothing. The text says why.
   | NotConnected(String)
@@ -8409,8 +8475,8 @@ pub type SameSite =
 
 ### The answers of a service
 
-- `Arrival`, an opaque type. A request that came to a server and waits for its answer. Traits: `Eq`, `Debug`.
-- `HttpOpen`, an opaque type. Something that the runtime library holds open: a server, an answer that is read, or a body that is sent. Only the operations of the three effects have one.
+- `Arrival`, an opaque type. For a handler of `HttpStream`: a request that came to a server and waits for its answer. Traits: `Eq`, `Debug`.
+- `HttpOpen`, an opaque type. For a handler of `Http`, `HttpServer`, or `HttpStream`: something that is open, as a server, an answer that is read, or a body that is sent.
 
 ```ml
 /// Why a request is refused. A route that fails with it answers with it, as JSON of the kind
@@ -8429,8 +8495,8 @@ pub type Refusal = {
 } deriving (Eq, Debug)
 // Traits: Eq, Display, Debug, CanRetry
 
-/// The body of the request that a route answers, and its answer, in parts. Its operations may change: a
-/// route calls `request.body_stream()` and `http.stream_answer`.
+/// The body of the request that a route answers, and its answer, in parts. Its operations are for a handler,
+/// and can change: a route calls `request.body_stream()` and `http.stream_answer`.
 pub effect HttpStream {
   /// The next bytes of the body of a request, at most `count`, and none at its end. After an answer with
   /// the status 101, they come from the connection itself.
@@ -8541,7 +8607,7 @@ fn stream_answer[E](
 ### Servers
 
 - `Route[E]`, an opaque type. One kind of request that a server answers, and the function that answers it. An array of them is all that a server is. A path is a text with parts that have a name: `/orders/:id` answers `/orders/7`, and `request.param("id")` is the 7. `*` at the end stands for all that is left: `/files/*path`. If several routes fit, the one that says most counts, whatever their order: `/orders/new` before `/orders/:id`, and that before `/*path`. `E` are the effects of its function, and those of one array are the same. An app gives them one name, `effect App = Database, Log`, and has an `Array[Route[App]]`. A part of it that is used elsewhere can leave the others open: `fn health[E]() -> Array[Route[(Clock, E)]]`. Also known as `Router`, `Handler`, `Endpoint`.
-- `HttpSettings`, an opaque type. How a server listens. Lengths of time are in milliseconds.
+- `HttpSettings`, an opaque type. For a handler of `HttpServer`: how a server listens. Lengths of time are in milliseconds.
 
 ```ml
 /// Whether a server asks its clients for certificates. The path is that of a PEM file with the roots that
@@ -8557,7 +8623,8 @@ pub type ClientCertificates =
   deriving (Eq, Debug)
 // Traits: Eq, Debug
 
-/// Servers that answer requests. Its operations may change: call `HttpServer.serve`.
+/// Servers that answer requests. Its operations are for a handler, and can change:
+/// call `HttpServer.serve`.
 pub effect HttpServer {
   /// Starts to take requests at `address`. Port 0 lets the system choose.
   fn listen_at(address: String, settings: HttpSettings) -> HttpOpen does Fail[HttpError]
@@ -8633,12 +8700,12 @@ fn served[T, E](
 
 ### Clients
 
-- `HttpCall`, an opaque type. A request with how it is sent.
+- `HttpCall`, an opaque type. For a handler of `Http`: a request with how it is sent.
 - `Client`, an opaque type. A service and how to ask it. Its headers never go to another address, also if an answer points there. Also known as `Session`, `Agent`. Traits: `Eq`, `Debug`.
 
 ```ml
-/// Requests to other services. Its operations may change: call `Http.get(url)` and a `Client`, and answer
-/// them in a test with `http.answered`.
+/// Requests to other services. Its operations are for a handler, and can change: call
+/// `Http.get(url)` and a `Client`, and answer them in a test with `http.answered`.
 ///
 /// Also known as `HttpClient`, `Fetch`, `Requests`.
 pub effect Http {
@@ -9544,7 +9611,7 @@ fn collected[E](
 ```
 
 ## `std/net/http/static`
-The files of a site.
+Answering with the files of a folder, such as the pictures and scripts of a site.
 
 ```ml
 import std/system/files with Files
@@ -9685,77 +9752,32 @@ import std/net/kafka with Kafka, KafkaError
 
 type Order = { id: i64, sum: i64 } deriving (Codec)
 
-fn show() -> Unit does Kafka, Async, Console, Fail[KafkaError], Fail[DecodeError] {
+fn place(order: Order) -> Unit does Kafka, Fail[KafkaError] {
+  kafka.send(kafka.json("orders", order).with_key("${order.id}"))?
+}
+
+fn bill() -> Unit does Kafka, Async, Console, Fail[KafkaError], Fail[DecodeError] {
   with received = kafka.consume("billing", ["orders"], set_aside: Some("broken"))?
   let order: Order = received.decode()?
   print_line("order ${order.id} from ${received.place}")
+}
+
+fn main() {
+  with kafka.connect("localhost:9092")?
+  place(Order { id: 7, sum: 1200 })?
+  bill()?
 }
 ```
 
 Works only in native programs.
 
-### Functions of `Message`
+### Connecting
 
-```ml
-/// The message with a key.
-fn with_key(message: Message, key: local String) -> Message
-
-/// The message with one more header.
-fn with_header(message: Message, name: String, value: local String) -> Message
-```
-
-### Functions of `Received`
-
-```ml
-/// Reads the value as JSON, with or without the number of a schema in front. A message that removes
-/// its key has no value, and fails.
-fn decode[T: Decode](received: local Received) -> T does Fail[DecodeError]
-
-/// The value without what programs with a schema registry put in front of it: a zero and the number
-/// of the schema, and for Protocol Buffers which message of the schema it is. For Avro, take `value` and leave out
-/// five bytes, because its data can look like the numbers of Protocol Buffers.
-///
-/// Also known as `value`, `payload`.
-fn content(received: local Received) -> Array[u8] does Fail[DecodeError]
-
-/// The CloudEvent in the message as the text of one JSON object, whichever of the two forms it came
-/// in: all in the value, or with its attributes in headers.
-///
-/// ```ml
-/// import std/encoding with DecodeError
-/// import std/encoding/json
-/// import std/net/kafka with Received
-///
-/// type AppEvent =
-///   | Created as "app.created" { source: String, data: Map[String, String] }
-///   | Removed as "app.removed" { source: String }
-///   deriving (Decode)
-///
-/// fn event(received: Received) -> AppEvent does Fail[DecodeError] {
-///   json.decode(received.cloud_event()?)?
-/// }
-/// ```
-fn cloud_event(received: local Received) -> String does Fail[DecodeError]
-
-/// The key, if it is a text.
-fn key_text(received: local Received) -> Option[String]
-
-/// The last header with this name, if it is a text.
-fn header(received: local Received, name: local String) -> Option[String]
-
-/// A message for another topic with the same key, value, and headers.
-fn forward(received: Received, topic: String) -> Message
-```
-
-### More
-
-- `KafkaConnection`, an opaque type. Connections that are open.
-- `KafkaMember`, an opaque type. A member of a group.
-- `KafkaReader`, an opaque type. Someone who reads a topic without a group.
+- `KafkaConnection`, an opaque type. For a handler of `KafkaClient`: connections that are open.
 
 ```ml
 /// The client of Kafka, which only native programs have. `connect` performs its operations, which
-/// are those of `Kafka` but for the connections themselves.
+/// are those of `Kafka` but for the connections themselves. Its operations are for a handler, and can change.
 pub effect KafkaClient {
   fn open(
     servers: String,
@@ -9821,7 +9843,242 @@ pub type Login =
   | Certificate { chain: String, key: Secret[String] }
   deriving (Debug)
 // Traits: Debug
+```
 
+```ml
+/// Runs `body` with connections to `servers`, such as `one.example.com:9093,two.example.com:9093`,
+/// which name the others, and closes them however `body` ends. Servers that are not there yet are
+/// tried again for `within`, and a wrong password fails at once. `within` is also how long a message
+/// can take until it is kept.
+///
+/// Connections are encrypted, and the certificates of the servers checked, unless `plaintext://`
+/// stands in front. `certificates` are the roots to trust instead of those of the system, as a text in
+/// the format PEM.
+///
+/// ```ml
+/// import std/net/kafka
+/// import std/core/secret with Secret
+/// import std/system/env with Env
+///
+/// fn main() {
+///   let password = Secret.new(Env.var("KAFKA_PASSWORD")?)
+///   with kafka.connect("one.example.com:9093", login: Scram512 { user: "billing", password })?
+///   kafka.send(kafka.text("greetings", "hello"))?
+/// }
+/// ```
+fn connect[T, E](
+  servers: String,
+  login: Login = Nobody,
+  certificates: Option[String] = None,
+  within: Duration = duration"30s",
+  body: fn() -> T does (Kafka, E),
+) -> T does KafkaClient, Fail[KafkaError], E
+```
+
+### Sending
+
+```ml
+/// A message to send. Messages of a topic with the same key stay in order. A topic that keeps only
+/// the last message of each key forgets a key whose `value` is `None`.
+pub type Message = {
+  topic: String,
+  key: Option[Array[u8]],
+  value: Option[Array[u8]],
+  headers: Array[KafkaHeader],
+} deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// A name and a value that go with a message, next to its key and its value.
+pub type KafkaHeader = { name: String, value: Array[u8] } deriving (Eq, Debug)
+// Traits: Eq, Debug
+```
+
+```ml
+/// Sends a message, and waits until every replica that is in step keeps it.
+///
+/// Also known as `produce`, `publish`.
+fn send(message: Message) -> Unit does Kafka, Fail[KafkaError]
+
+/// Sends messages in their order, and waits until every replica that is in step keeps them. If it
+/// fails, some may be kept: send all of them again.
+fn send_all(messages: Array[Message]) -> Unit does Kafka, Fail[KafkaError]
+
+/// A message with a text.
+fn text(topic: String, value: local String) -> Message
+
+/// A message with a value as JSON. Without `with_key`, a later message can overtake it.
+///
+/// ```ml
+/// import std/net/kafka with Message
+///
+/// type Order = { id: i64, customer: String } deriving (Encode)
+///
+/// fn placed(order: Order) -> Message {
+///   kafka.json("orders", order).with_key(order.customer)
+/// }
+/// ```
+fn json[T: Encode](topic: String, value: T) -> Message
+
+/// A message with bytes, such as those of Protocol Buffers.
+fn bytes(topic: String, value: Array[u8]) -> Message
+
+/// A message that removes `key` from a topic that keeps only the last message of each key.
+///
+/// Also known as `tombstone`, `delete`.
+fn removal(topic: String, key: local String) -> Message
+```
+
+### Reading as a group, whose members share the work
+
+```ml
+/// Where Kafka keeps a message: its topic, one of the partitions of the topic, and its number there.
+/// It is no name for a message in a database: a cluster that was made anew counts from 0 again.
+pub type KafkaPlace = {
+  topic: String,
+  partition: i32,
+  offset: i64,
+} deriving (Eq, Ord, Debug)
+// Traits: Eq, Ord, Display, Debug
+
+/// A message that came.
+pub type Received = {
+  place: KafkaPlace,
+  /// When it was sent, or kept, as the topic is set.
+  time: Time,
+  key: Option[Array[u8]],
+  value: Option[Array[u8]],
+  headers: Array[KafkaHeader],
+} deriving (Eq, Debug)
+// Traits: Eq, Debug
+```
+
+```ml
+/// Runs `each` with every message that the group gives this member, until it is cancelled or fails.
+/// The messages of one partition come in order, and those of `at_once` partitions at the same time.
+///
+/// A message is done when `each` has ended for it. After a crash, or when partitions move, one comes
+/// twice, so `each` has to be safe to repeat, as with `on conflict do nothing` in a database.
+///
+/// If `each` fails because of something that can go away (`is_temporary`), or takes longer than
+/// `within`, the message is tried again for `retry_for`. A message that is wrong goes to the topic
+/// `set_aside` with the reason in its headers, but at most ten in a row. Without `set_aside`, `consume`
+/// ends with the failure of `each`, and the message comes again after the next start.
+///
+/// ```ml
+/// import std/async with Async
+/// import std/database with Database, DatabaseError, sql
+/// import std/encoding with DecodeError
+/// import std/net/kafka with Kafka, KafkaError
+///
+/// type Order = { id: i64, sum: i64 } deriving (Decode)
+///
+/// fn bill_all() -> Unit does Kafka, Async, Database, Fail[KafkaError], Fail[DecodeError], Fail[DatabaseError] {
+///   with received = kafka.consume("billing", ["orders"], set_aside: Some("billing-failed"))?
+///   let order: Order = received.decode()?
+///   Database.execute(
+///     sql"insert into bills (id, sum) values (${order.id}, ${order.sum}) on conflict do nothing",
+///   )?
+/// }
+/// ```
+///
+/// Also known as `subscribe`, `consumer`, `worker`.
+fn consume[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E](
+  group: String,
+  topics: Array[String],
+  start: KafkaStart = Oldest,
+  at_once: usize = 10,
+  within: Duration = duration"1m",
+  retry_for: Duration = duration"15m",
+  set_aside: Option[String] = None,
+  each: kept fn(Received) -> Unit does (Async, Fail[X], Fail[Y], Fail[Z], E),
+) -> Unit does Kafka, Async, Fail[KafkaError], Fail[X], Fail[Y], Fail[Z], E
+
+/// Runs `each` with one batch of messages after the other: up to `most` of all partitions, with up to
+/// 16 MiB, or what came within `wait` after the first one. They are all done when `each` has ended.
+///
+/// What fails is tried again and set aside as by `consume`. A batch in which something is wrong is
+/// halved until the messages are alone that are wrong.
+///
+/// ```ml
+/// import std/async with Async
+/// import std/crypto
+/// import std/encoding/hex
+/// import std/encoding with DecodeError
+/// import std/net/kafka with Kafka, KafkaError
+/// import std/system/files with FileError, Files
+/// import std/time with duration
+///
+/// fn archive() -> Unit does Kafka, Async, Files, Fail[KafkaError], Fail[FileError], Fail[DecodeError] {
+///   with batch = kafka.consume_batches("archive", ["orders"], most: 10000, wait: duration"1m")?
+///   let lines = batch.map(fn(received) String.from_bytes(received.content()?).unwrap_or("?"))?
+///   let text = lines.join("\n")
+///   // The name is made of what is in the file, so a batch that comes twice is one file.
+///   files.write_text("orders/${hex.encode(crypto.digest(Sha256, text.to_bytes()))}.jsonl", text)?
+/// }
+/// ```
+///
+/// Also known as `bulk`.
+fn consume_batches[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E](
+  group: String,
+  topics: Array[String],
+  most: usize,
+  wait: Duration = duration"1s",
+  start: KafkaStart = Oldest,
+  within: Duration = duration"1m",
+  retry_for: Duration = duration"15m",
+  set_aside: Option[String] = None,
+  each: fn(Array[Received]) -> Unit does (Async, Fail[X], Fail[Y], Fail[Z], E),
+) -> Unit does Kafka, Async, Fail[KafkaError], Fail[X], Fail[Y], Fail[Z], E
+```
+
+### Reading everything that a topic keeps
+
+```ml
+/// Every message of a topic that is kept when the first one is asked for. Every program that reads
+/// gets all of them, and nothing is noted.
+///
+/// ```ml
+/// import std/net/kafka with Kafka, KafkaError
+/// import std/time with Clock, duration
+///
+/// fn last_day() -> i64 does Kafka, Clock, Fail[KafkaError] {
+///   let mut count = 0
+///   let start = Clock.now().minus(duration"24h")
+///   for _ in kafka.read("orders", from: Since(start))? { count += 1 }
+///   count
+/// }
+/// ```
+fn read(
+  topic: String,
+  from: KafkaStart = Oldest,
+) -> Stream[Received, (Kafka, Fail[KafkaError])]
+
+/// Every message of a topic that is kept, `CaughtUp`, and then each new one, without an end. For a
+/// table in memory from a topic that keeps the last message of each key.
+///
+/// ```ml
+/// import std/net/kafka with Kafka, KafkaError, Received
+///
+/// fn keep_prices(change: fn(Received) -> Unit, ready: fn() -> Unit) -> Unit does Kafka, Fail[KafkaError] {
+///   for step in kafka.follow("prices")? {
+///     match step {
+///       Came(received) => change(received)
+///       CaughtUp => ready()
+///     }
+///   }
+/// }
+/// ```
+///
+/// Also known as `tail`, `subscribe`.
+fn follow(
+  topic: String,
+  from: KafkaStart = Oldest,
+) -> Stream[Followed, (Kafka, Fail[KafkaError])]
+```
+
+### Seeing what happens, and what goes wrong
+
+```ml
 /// Why Kafka did not do what was asked.
 pub type KafkaError =
   /// No server could be reached, or it refused the login, with the reason.
@@ -9844,21 +10101,88 @@ pub type KafkaError =
   | Rejected { code: String, message: String }
   deriving (Eq, Debug)
 // Traits: Eq, Display, Debug, CanRetry
+```
 
-/// A name and a value that go with a message, next to its key and its value.
-pub type KafkaHeader = { name: String, value: Array[u8] } deriving (Eq, Debug)
-// Traits: Eq, Debug
+```ml
+/// Writes what happens with Kafka into the log while `body` runs, and not to the standard error:
+/// servers that go away, members that come, messages that are tried again.
+///
+/// ```ml
+/// import std/observe/log
+/// import std/net/kafka
+/// import std/system/env with Env
+///
+/// fn main() {
+///   with log.to_standard_error(style: JsonLines)
+///   with kafka.connect(Env.var("KAFKA_SERVERS")?)?
+///   with kafka.logged
+///   with received = kafka.consume("billing", ["orders"])?
+///   print_line("${received.place}")
+/// }
+/// ```
+fn logged[T, E](body: fn() -> T does (Kafka, E)) -> T does Kafka, Async, Log, E
 
-/// A message to send. Messages of a topic with the same key stay in order. A topic that keeps only
-/// the last message of each key forgets a key whose `value` is `None`.
-pub type Message = {
-  topic: String,
-  key: Option[Array[u8]],
-  value: Option[Array[u8]],
-  headers: Array[KafkaHeader],
-} deriving (Eq, Debug)
-// Traits: Eq, Debug
+/// Counts in `Metrics` what `body` does with Kafka: how many messages are not done, how long each
+/// took, how many were tried again, set aside, and sent. All names begin with `kafka_`.
+fn measured[T, E](
+  body: fn() -> T does (Kafka, E),
+) -> T does Kafka, Async, Metrics, Clock, E
 
+/// What is wrong now, in words: servers that are away, messages that are tried again and again. Empty:
+/// all is well. It is for alarms, and not for deciding whether to start the program again, which
+/// brings no server back.
+///
+/// ```ml
+/// import std/net/http with Response
+/// import std/net/kafka with Kafka
+///
+/// fn state() -> Response does Kafka {
+///   let problems = kafka.problems()
+///   http.json(problems, status: if problems.is_empty() { 200 } else { 503 })
+/// }
+/// ```
+///
+/// Also known as `health`, `healthy`, `status`.
+fn problems() -> Array[String] does Kafka
+```
+
+### Tests
+
+```ml
+/// Runs `body` with topics that are only in memory, in which `given` are the first messages. Gives
+/// its result and what it sent. `consume` and `follow` end when nothing is left to do. In
+/// `async.simulate`, no time passes for tries and limits.
+///
+/// Topics have three partitions, as on real servers messages without the same key are in no order.
+/// With `twice`, every message comes a second time after it is done, as after a crash.
+///
+/// ```ml
+/// import std/async
+/// import std/net/kafka with Received
+///
+/// let shout = fn(received: Received) {
+///   let text = String.from_bytes(received.content()?).unwrap_or("")
+///   kafka.send(kafka.text("loud", text.to_upper()))?
+/// }
+/// let (_, sent) = async.simulate {
+///   with kafka.collected([kafka.text("quiet", "hello")])
+///   kafka.consume("shouting", ["quiet"], each: shout)?
+/// }?
+/// assert(sent == [kafka.text("loud", "HELLO")])
+/// ```
+fn collected[T, E](
+  given: Array[Message] = [],
+  twice: Bool = false,
+  body: fn() -> T does (Kafka, E),
+) -> (T, Array[Message]) does Async, Clock, E
+```
+
+### The effect, and what the functions take
+
+- `KafkaMember`, an opaque type. For a handler of `Kafka`: a member of a group.
+- `KafkaReader`, an opaque type. For a handler of `Kafka`: someone who reads a topic without a group.
+
+```ml
 /// What `follow` gives.
 pub type Followed =
   | Came(Received)
@@ -9867,8 +10191,8 @@ pub type Followed =
   deriving (Eq, Debug)
 // Traits: Eq, Debug
 
-/// Topics of messages. Programs call the functions of `std/net/kafka`, which perform its operations,
-/// and only the library handles it.
+/// Topics of messages: call `kafka.send(message)` and the others. Its operations are for a handler, and can
+/// change.
 pub effect Kafka {
   /// Sends messages in their order, and waits until every one is kept.
   fn keep(messages: Array[Message]) -> Unit does Fail[KafkaError]
@@ -9927,7 +10251,7 @@ pub effect Kafka {
   fn changes() -> Array[(String, i64)]
 }
 
-/// What a member of a group wants to read, and how it works.
+/// For a handler of `Kafka`: what a member of a group wants to read, and how it works.
 pub type KafkaMembership = {
   group: String,
   topics: Array[String],
@@ -9938,7 +10262,8 @@ pub type KafkaMembership = {
   set_aside: Option[String],
 }
 
-/// Something that a person should hear of. The same `about` is said once a minute at most.
+/// For a handler of `Kafka`: something that a person should hear of. The same `about` is said once a
+/// minute at most.
 pub type KafkaNotice = {
   level: LogLevel,
   about: String,
@@ -9959,275 +10284,59 @@ pub type KafkaStart =
   | Since(Time)
   deriving (Eq, Debug)
 // Traits: Eq, Debug
-
-/// Where Kafka keeps a message: its topic, one of the partitions of the topic, and its number there.
-/// It is no name for a message in a database: a cluster that was made anew counts from 0 again.
-pub type KafkaPlace = {
-  topic: String,
-  partition: i32,
-  offset: i64,
-} deriving (Eq, Ord, Debug)
-// Traits: Eq, Ord, Display, Debug
-
-/// A message that came.
-pub type Received = {
-  place: KafkaPlace,
-  /// When it was sent, or kept, as the topic is set.
-  time: Time,
-  key: Option[Array[u8]],
-  value: Option[Array[u8]],
-  headers: Array[KafkaHeader],
-} deriving (Eq, Debug)
-// Traits: Eq, Debug
 ```
 
+### Functions of `Message`
+
 ```ml
-/// Runs `each` with one batch of messages after the other: up to `most` of all partitions, with up to
-/// 16 MiB, or what came within `wait` after the first one. They are all done when `each` has ended.
+/// The message with a key.
+fn with_key(message: Message, key: local String) -> Message
+
+/// The message with one more header.
+fn with_header(message: Message, name: String, value: local String) -> Message
+```
+
+### Functions of `Received`
+
+```ml
+/// Reads the value as JSON, with or without the number of a schema in front. A message that removes
+/// its key has no value, and fails.
+fn decode[T: Decode](received: local Received) -> T does Fail[DecodeError]
+
+/// The value without what programs with a schema registry put in front of it: a zero and the number
+/// of the schema, and for Protocol Buffers which message of the schema it is. For Avro, take `value` and leave out
+/// five bytes, because its data can look like the numbers of Protocol Buffers.
 ///
-/// What fails is tried again and set aside as by `consume`. A batch in which something is wrong is
-/// halved until the messages are alone that are wrong.
+/// Also known as `value`, `payload`.
+fn content(received: local Received) -> Array[u8] does Fail[DecodeError]
+
+/// The CloudEvent in the message as the text of one JSON object, whichever of the two forms it came
+/// in: all in the value, or with its attributes in headers.
 ///
 /// ```ml
-/// import std/async with Async
-/// import std/crypto
-/// import std/encoding/hex
 /// import std/encoding with DecodeError
-/// import std/net/kafka with Kafka, KafkaError
-/// import std/system/files with FileError, Files
-/// import std/time with duration
-///
-/// fn archive() -> Unit does Kafka, Async, Files, Fail[KafkaError], Fail[FileError], Fail[DecodeError] {
-///   with batch = kafka.consume_batches("archive", ["orders"], most: 10000, wait: duration"1m")?
-///   let lines = batch.map(fn(received) String.from_bytes(received.content()?).unwrap_or("?"))?
-///   let text = lines.join("\n")
-///   // The name is made of what is in the file, so a batch that comes twice is one file.
-///   files.write_text("orders/${hex.encode(crypto.digest(Sha256, text.to_bytes()))}.jsonl", text)?
-/// }
-/// ```
-///
-/// Also known as `bulk`.
-fn consume_batches[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E](
-  group: String,
-  topics: Array[String],
-  most: usize,
-  wait: Duration = duration"1s",
-  start: KafkaStart = Oldest,
-  within: Duration = duration"1m",
-  retry_for: Duration = duration"15m",
-  set_aside: Option[String] = None,
-  each: fn(Array[Received]) -> Unit does (Async, Fail[X], Fail[Y], Fail[Z], E),
-) -> Unit does Kafka, Async, Fail[KafkaError], Fail[X], Fail[Y], Fail[Z], E
-
-/// Runs `body` with connections to `servers`, such as `one.example.com:9093,two.example.com:9093`,
-/// which name the others, and closes them however `body` ends. Servers that are not there yet are
-/// tried again for `within`, and a wrong password fails at once. `within` is also how long a message
-/// can take until it is kept.
-///
-/// Connections are encrypted, and the certificates of the servers checked, unless `plaintext://`
-/// stands in front. `certificates` are the roots to trust instead of those of the system, as a text in
-/// the format PEM.
-///
-/// ```ml
-/// import std/net/kafka
-/// import std/core/secret with Secret
-/// import std/system/env with Env
-///
-/// fn main() {
-///   let password = Secret.new(Env.var("KAFKA_PASSWORD")?)
-///   with kafka.connect("one.example.com:9093", login: Scram512 { user: "billing", password })?
-///   kafka.send(kafka.text("greetings", "hello"))?
-/// }
-/// ```
-fn connect[T, E](
-  servers: String,
-  login: Login = Nobody,
-  certificates: Option[String] = None,
-  within: Duration = duration"30s",
-  body: fn() -> T does (Kafka, E),
-) -> T does KafkaClient, Fail[KafkaError], E
-
-/// Runs `each` with every message that the group gives this member, until it is cancelled or fails.
-/// The messages of one partition come in order, and those of `at_once` partitions at the same time.
-///
-/// A message is done when `each` has ended for it. After a crash, or when partitions move, one comes
-/// twice, so `each` has to be safe to repeat, as with `on conflict do nothing` in a database.
-///
-/// If `each` fails because of something that can go away (`is_temporary`), or takes longer than
-/// `within`, the message is tried again for `retry_for`. A message that is wrong goes to the topic
-/// `set_aside` with the reason in its headers, but at most ten in a row. Without `set_aside`, `consume`
-/// ends with the failure of `each`, and the message comes again after the next start.
-///
-/// ```ml
-/// import std/async with Async
-/// import std/database with Database, DatabaseError, sql
-/// import std/encoding with DecodeError
-/// import std/net/kafka with Kafka, KafkaError
-///
-/// type Order = { id: i64, sum: i64 } deriving (Decode)
-///
-/// fn bill_all() -> Unit does Kafka, Async, Database, Fail[KafkaError], Fail[DecodeError], Fail[DatabaseError] {
-///   with received = kafka.consume("billing", ["orders"], set_aside: Some("billing-failed"))?
-///   let order: Order = received.decode()?
-///   Database.execute(
-///     sql"insert into bills (id, sum) values (${order.id}, ${order.sum}) on conflict do nothing",
-///   )?
-/// }
-/// ```
-///
-/// Also known as `subscribe`, `consumer`, `worker`.
-fn consume[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E](
-  group: String,
-  topics: Array[String],
-  start: KafkaStart = Oldest,
-  at_once: usize = 10,
-  within: Duration = duration"1m",
-  retry_for: Duration = duration"15m",
-  set_aside: Option[String] = None,
-  each: kept fn(Received) -> Unit does (Async, Fail[X], Fail[Y], Fail[Z], E),
-) -> Unit does Kafka, Async, Fail[KafkaError], Fail[X], Fail[Y], Fail[Z], E
-
-/// A message with bytes, such as those of Protocol Buffers.
-fn bytes(topic: String, value: Array[u8]) -> Message
-
-/// A message with a value as JSON. Without `with_key`, a later message can overtake it.
-///
-/// ```ml
-/// import std/net/kafka with Message
-///
-/// type Order = { id: i64, customer: String } deriving (Encode)
-///
-/// fn placed(order: Order) -> Message {
-///   kafka.json("orders", order).with_key(order.customer)
-/// }
-/// ```
-fn json[T: Encode](topic: String, value: T) -> Message
-
-/// A message that removes `key` from a topic that keeps only the last message of each key.
-///
-/// Also known as `tombstone`, `delete`.
-fn removal(topic: String, key: local String) -> Message
-
-/// A message with a text.
-fn text(topic: String, value: local String) -> Message
-
-/// Writes what happens with Kafka into the log while `body` runs, and not to the standard error:
-/// servers that go away, members that come, messages that are tried again.
-///
-/// ```ml
-/// import std/observe/log
-/// import std/net/kafka
-/// import std/system/env with Env
-///
-/// fn main() {
-///   with log.to_standard_error(style: JsonLines)
-///   with kafka.connect(Env.var("KAFKA_SERVERS")?)?
-///   with kafka.logged
-///   with received = kafka.consume("billing", ["orders"])?
-///   print_line("${received.place}")
-/// }
-/// ```
-fn logged[T, E](body: fn() -> T does (Kafka, E)) -> T does Kafka, Async, Log, E
-
-/// Counts in `Metrics` what `body` does with Kafka: how many messages are not done, how long each
-/// took, how many were tried again, set aside, and sent. All names begin with `kafka_`.
-fn measured[T, E](
-  body: fn() -> T does (Kafka, E),
-) -> T does Kafka, Async, Metrics, Clock, E
-
-/// What is wrong now, in words: servers that are away, messages that are tried again and again. Empty:
-/// all is well. It is for alarms, and not for deciding whether to start the program again, which
-/// brings no server back.
-///
-/// ```ml
-/// import std/net/http with Response
-/// import std/net/kafka with Kafka
-///
-/// fn state() -> Response does Kafka {
-///   let problems = kafka.problems()
-///   http.json(problems, status: if problems.is_empty() { 200 } else { 503 })
-/// }
-/// ```
-///
-/// Also known as `health`, `healthy`, `status`.
-fn problems() -> Array[String] does Kafka
-
-/// Every message of a topic that is kept, `CaughtUp`, and then each new one, without an end. For a
-/// table in memory from a topic that keeps the last message of each key.
-///
-/// ```ml
-/// import std/net/kafka with Kafka, KafkaError, Received
-///
-/// fn keep_prices(change: fn(Received) -> Unit, ready: fn() -> Unit) -> Unit does Kafka, Fail[KafkaError] {
-///   for step in kafka.follow("prices")? {
-///     match step {
-///       Came(received) => change(received)
-///       CaughtUp => ready()
-///     }
-///   }
-/// }
-/// ```
-///
-/// Also known as `tail`, `subscribe`.
-fn follow(
-  topic: String,
-  from: KafkaStart = Oldest,
-) -> Stream[Followed, (Kafka, Fail[KafkaError])]
-
-/// Every message of a topic that is kept when the first one is asked for. Every program that reads
-/// gets all of them, and nothing is noted.
-///
-/// ```ml
-/// import std/net/kafka with Kafka, KafkaError
-/// import std/time with Clock, duration
-///
-/// fn last_day() -> i64 does Kafka, Clock, Fail[KafkaError] {
-///   let mut count = 0
-///   let start = Clock.now().minus(duration"24h")
-///   for _ in kafka.read("orders", from: Since(start))? { count += 1 }
-///   count
-/// }
-/// ```
-fn read(
-  topic: String,
-  from: KafkaStart = Oldest,
-) -> Stream[Received, (Kafka, Fail[KafkaError])]
-
-/// Sends a message, and waits until every replica that is in step keeps it.
-///
-/// Also known as `produce`, `publish`.
-fn send(message: Message) -> Unit does Kafka, Fail[KafkaError]
-
-/// Sends messages in their order, and waits until every replica that is in step keeps them. If it
-/// fails, some may be kept: send all of them again.
-fn send_all(messages: Array[Message]) -> Unit does Kafka, Fail[KafkaError]
-
-/// Runs `body` with topics that are only in memory, in which `given` are the first messages. Gives
-/// its result and what it sent. `consume` and `follow` end when nothing is left to do. In
-/// `async.simulate`, no time passes for tries and limits.
-///
-/// Topics have three partitions, as on real servers messages without the same key are in no order.
-/// With `twice`, every message comes a second time after it is done, as after a crash.
-///
-/// ```ml
-/// import std/async
+/// import std/encoding/json
 /// import std/net/kafka with Received
 ///
-/// let shout = fn(received: Received) {
-///   let text = String.from_bytes(received.content()?).unwrap_or("")
-///   kafka.send(kafka.text("loud", text.to_upper()))?
+/// type AppEvent =
+///   | Created as "app.created" { source: String, data: Map[String, String] }
+///   | Removed as "app.removed" { source: String }
+///   deriving (Decode)
+///
+/// fn event(received: Received) -> AppEvent does Fail[DecodeError] {
+///   json.decode(received.cloud_event()?)?
 /// }
-/// let (_, sent) = async.simulate {
-///   with kafka.collected([kafka.text("quiet", "hello")])
-///   kafka.consume("shouting", ["quiet"], each: shout)?
-/// }?
-/// assert(sent == [kafka.text("loud", "HELLO")])
 /// ```
-fn collected[T, E](
-  given: Array[Message] = [],
-  twice: Bool = false,
-  body: fn() -> T does (Kafka, E),
-) -> (T, Array[Message]) does Async, Clock, E
+fn cloud_event(received: local Received) -> String does Fail[DecodeError]
+
+/// The key, if it is a text.
+fn key_text(received: local Received) -> Option[String]
+
+/// The last header with this name, if it is a text.
+fn header(received: local Received, name: local String) -> Option[String]
+
+/// A message for another topic with the same key, value, and headers.
+fn forward(received: Received, topic: String) -> Message
 ```
 
 ## `std/net/remote`
@@ -10678,13 +10787,14 @@ Works only in native programs.
 
 - `Listener`, an opaque type. What takes connections at an address.
 - `Connection`, an opaque type. A connection to another program. Several tasks can share it: one reads, and others write. Also known as `Socket`, `Stream`.
-- `TcpOpen`, an opaque type. What the system knows of a connection.
+- `TcpOpen`, an opaque type. For a handler of `Tcp`: what the system knows of a connection.
 
 ```ml
 /// Why something with a connection did not work.
 pub type TcpError = { address: String, problem: TcpProblem } deriving (Eq, Debug)
 // Traits: Eq, Display, Debug, CanRetry
 
+/// What went wrong, in a `TcpError`.
 pub type TcpProblem =
   /// The address cannot be read, or its name was not found.
   | BadAddress
@@ -10715,7 +10825,7 @@ pub type TcpProblem =
   deriving (Eq, Debug)
 // Traits: Eq, Debug
 
-/// Connections. Its operations may change: call the functions below.
+/// Connections: call `tcp.connected` and the others. Its operations are for a handler, and can change.
 ///
 /// Also known as `Net`, `Socket`.
 pub effect Tcp {
@@ -11100,7 +11210,8 @@ pub type LogEntry = {
 } deriving (Eq, Debug)
 // Traits: Eq, Debug
 
-/// Writing entries into a log, wherever its handler puts them.
+/// Writing entries into a log, wherever its handler puts them: call `log.info(text)` and the others. Its
+/// operations are for a handler.
 ///
 /// Also known as `Logger`.
 pub effect Log {
@@ -11270,7 +11381,7 @@ fn labels(metric: local Metric) -> Array[String]
 - `Metric`, an opaque type. What is measured, as Prometheus describes it. Traits: `Eq`.
 
 ```ml
-/// A change of a number.
+/// For a handler of `Metrics`: a change of a number.
 pub type MetricChange =
   /// The number is this much larger, or smaller if it is negative.
   | Added(f64)
@@ -11385,6 +11496,7 @@ pub type Span = {
 // Traits: Eq, Debug
 
 /// Following the work of a program, wherever its handler sends the spans. Code uses `trace.span`.
+/// Its operations are for a handler, and can change.
 ///
 /// Also known as `Tracer`.
 pub effect Trace {
@@ -11699,6 +11811,12 @@ with an open file stands behind its dot. `std/system/paths` changes paths as tex
 ```ml
 import std/system/files with Files, FileError
 
+fn main() {
+  Files.write_text("tea.txt", "green\nblack\n")?
+  print_line(Files.read_text("tea.txt")?)
+  Files.remove("tea.txt")?
+}
+
 fn count_words(folder: String) -> usize does Files, Fail[FileError] {
   let mut words: usize = 0
   for path in Files.find("${folder}/**/*.txt")? {
@@ -11717,97 +11835,283 @@ test "the words of all texts are counted" {
 
 Works only in native programs.
 
-### Functions of `File`
+### Whole files
 
 ```ml
-/// The next bytes, at most `count`, and at least one unless the file has ended. At the end, the
-/// array is empty.
-fn read(file: local File, count: usize) -> Array[u8] does Files, Fail[FileError]
-
-/// The next line without its line end, and `None` at the end. Fails with `NotText` if the line is
-/// not UTF-8.
+/// The whole content of a file. Fails with `NotText` if it is not UTF-8.
 ///
-/// Also known as `readline`, `gets`.
-fn read_line(file: local File) -> Option[String] does Files, Fail[FileError]
+/// Also known as `read`, `read_file`, `read_to_string`, `slurp`.
+fn read_text(path: String) -> String does Files, Fail[FileError]
 
-/// The bytes from `position` on, as `read` gives them. The place of the next `read` stays.
+/// The lines of a file without their line ends, for a file of any size:
+/// `for line in Files.lines("server.log")? { ... }`
 ///
-/// Also known as `pread`.
-fn read_at(
-  file: local File,
-  position: u64,
-  count: usize,
-) -> Array[u8] does Files, Fail[FileError]
+/// Also known as `read_lines`, `readlines`.
+fn lines(path: String) -> Stream[String, (Files, Fail[FileError])]
 
-/// Writes all bytes.
-fn write(file: local File, bytes: Array[u8]) -> Unit does Files, Fail[FileError]
-
-/// Writes text as UTF-8.
-fn write_text(file: local File, text: local String) -> Unit does Files, Fail[FileError]
-
-/// Writes all bytes from `position` on. The place of the next `write` stays. Not for `Append`.
-///
-/// Also known as `pwrite`.
-fn write_at(
-  file: local File,
-  position: u64,
-  bytes: Array[u8],
+/// Replaces the whole file at `path` with text in UTF-8, or creates it. With `private: true`, only
+/// the user can ever read it. See `files.write`.
+fn write_text(
+  path: String,
+  text: local String,
+  private: Bool = false,
 ) -> Unit does Files, Fail[FileError]
 
-/// A `Writer` to the file, for what writes in parts, such as `zip.create`.
+/// Writes text in UTF-8 at the end of the file at `path`, and creates the file if needed. With
+/// `private: true`, only the user can read and write the file, also one that is there already.
 ///
-/// Also known as `BufWriter`, `stream`.
-fn writer[E](file: File) -> Writer[(Files, Fail[FileError], E)]
+/// Also known as `append`.
+fn append_text(
+  path: String,
+  text: local String,
+  private: Bool = false,
+) -> Unit does Files, Fail[FileError]
 
-/// Sets the place of the next `read` or `write`, counted in bytes from the start of the file.
-fn seek(file: local File, position: u64) -> Unit does Files, Fail[FileError]
-
-/// The place of the next `read` or `write`.
+/// Copies the file at `from` to `to`, and replaces a file there, whose permissions stay. A new file
+/// has the permissions of the one at `from`. As with `write`, a crash or a failure leaves the whole
+/// old file or the whole new one. With `keep_dates: true`, the copy is as old as the file.
 ///
-/// Also known as `tell`.
-fn position(file: local File) -> u64 does Files, Fail[FileError]
+/// Also known as `cp`, `copy2`.
+fn copy(
+  from: String,
+  to: String,
+  keep_dates: Bool = false,
+) -> Unit does Files, Fail[FileError]
 
-/// Cuts the file after `size` bytes, or makes it longer with zeros.
+/// The whole content of a file.
 ///
-/// Also known as `truncate`, `set_len`.
-fn set_size(file: local File, size: u64) -> Unit does Files, Fail[FileError]
+/// Also known as `read`, `read_file`.
+fn read_bytes(path: String) -> Array[u8] does Files, Fail[FileError]
 
-/// Describes the file that is open, whatever is at its path now.
+/// Replaces the whole file at `path` with bytes, or creates it. With `private: true`, only the user
+/// can ever read it. See `files.write`.
+fn write_bytes(
+  path: String,
+  bytes: Array[u8],
+  private: Bool = false,
+) -> Unit does Files, Fail[FileError]
+
+/// The bytes of a file in parts of at most `size` bytes, for a file of any size.
 ///
-/// Also known as `fstat`, `len`, `size`, `metadata`.
-fn info(file: local File) -> FileInfo does Files, Fail[FileError]
+/// Also known as `chunks`, `read_chunks`.
+fn parts(
+  path: String,
+  size: usize = 65536,
+) -> Stream[Array[u8], (Files, Fail[FileError])]
 
-/// Waits until everything that was written is on the disk, where it survives a power failure.
-///
-/// Also known as `fsync`, `flush`, `sync_all`.
-fn sync(file: local File) -> Unit does Files, Fail[FileError]
-
-/// Waits until this file can have a lock, and takes it. Only programs that ask for locks notice it.
-/// It ends with `unlock`, `close`, and the program, however that ends. `files.locked` is for a
-/// block.
-///
-/// Also known as `flock`.
-fn lock(file: local File, kind: LockKind) -> Unit does Files, Fail[FileError]
-
-/// Takes a lock if nobody has one that is in the way, and says whether it did. It never waits.
-///
-/// Also known as `try_lock`.
-fn lock_now(file: local File, kind: LockKind) -> Bool does Files, Fail[FileError]
-
-/// Lets go of the lock of this file.
-fn unlock(file: local File) -> Unit does Files, Fail[FileError]
-
-/// Ends the use of the file now, and not when nothing has it any more. Using it afterwards, or
-/// closing it twice, is a panic.
-fn close(file: File) -> Unit does Files
+/// Replaces the whole file at `path`, or creates it, with what `body` writes to the file that it
+/// gets. A crash, or a failure of `body`, leaves the whole old file, and nobody ever sees a part of
+/// the new one. So small pieces are written together, and many of them take no longer than a few
+/// large ones. The new file has the permissions of the old one. With `private: true`, only the user
+/// can read and write it, as a file with a key or a token needs it.
+fn write[T, E](
+  path: String,
+  private: Bool = false,
+  body: fn(File) -> T does (Files, E),
+) -> T does Files, Fail[FileError], E
 ```
 
-### More
+### Folders
 
-- `OpenFile`, an opaque type. A file that the handler of `Files` opened. A program has a `File` around it.
-- `FileWalk`, an opaque type. A walk through a folder that the handler of `Files` goes on with. `Files.walk` uses it.
-- `FileWatch`, an opaque type. A folder that the handler of `Files` watches. `Files.watch` uses it.
+```ml
+/// The names in a folder, without the path, in the order of `Ord` for `String`.
+///
+/// Also known as `read_dir`, `readdir`, `list_files`, `listdir`.
+fn list(folder: String) -> Array[String] does Files, Fail[FileError]
+
+/// The paths of the files that fit a pattern of `paths.matches`, in their order:
+/// `Files.find("src/**/*.md")`. Names that fit a pattern in `leave_out` are left out with all that
+/// is in them. A link counts if it leads to a file, and no folder is in the result.
+///
+/// Also known as `glob`, `search`.
+fn find(
+  pattern: String,
+  leave_out: Array[String] = [],
+) -> Array[String] does Files, Fail[FileError]
+
+/// Everything below a folder, a folder before what is in it, and otherwise in the order of
+/// `entries`. Links are in it and are not followed, so the walk always ends and stays in the
+/// folder. Names that fit a pattern in `leave_out`, such as `.git` or `*.tmp`, are left out with
+/// all that is in them. With `depth: Some(1)`, it is only what is directly in the folder. Fails
+/// when it comes to a folder that cannot be read: `walk_results` goes on.
+///
+/// Also known as `walk_dir`, `list_recursive`, `rglob`.
+fn walk(
+  folder: String,
+  leave_out: Array[String] = [],
+  depth: Option[usize] = None,
+) -> Stream[FileEntry, (Files, Fail[FileError])]
+
+/// `walk` that does not stop at a folder that cannot be read: after the entry of the folder comes
+/// its error, and then what is behind it. If `folder` itself cannot be read, its error is all there
+/// is.
+///
+/// Also known as `each`, `onerror`.
+fn walk_results(
+  folder: String,
+  leave_out: Array[String] = [],
+  depth: Option[usize] = None,
+) -> Stream[Result[FileEntry, FileError], Files]
+
+/// Copies a folder with everything in it to `to`, with permissions and dates. If `to` is there
+/// already, it gets what is missing, and its files are replaced. Names that fit a pattern in
+/// `leave_out`, such as `.git` or `*.tmp`, are left out, and so are pipes, sockets, and devices.
+///
+/// Also known as `copytree`, `cp_r`, `copy_dir`.
+fn copy_folder(
+  from: String,
+  to: String,
+  links: LinkRule = Kept,
+  leave_out: Array[String] = [],
+) -> Unit does Files, Fail[FileError]
+
+/// The bytes in all files below a folder. A file with several paths counts once.
+///
+/// Also known as `du`, `dir_size`.
+fn folder_size(folder: String) -> u64 does Files, Fail[FileError]
+
+/// What changes in a folder and everything below it, or in a file. Each value has the changes that
+/// came soon after each other, so a program that saves a file is one value:
+/// `for changes in Files.watch("src", leave_out: ["*.tmp"])? { build() }`
+///
+/// It begins with this call and not with the loop, so that no change before the loop is lost, and
+/// ends when the folder is removed. If it cannot begin, that is the failure of the first value. A
+/// task that waits for the next changes can be cancelled. Links are not followed, and what the
+/// program changes itself counts too.
+///
+/// Also known as `notify`, `on_change`.
+fn watch(
+  path: String,
+  leave_out: Array[String] = [],
+) -> Stream[Array[FileChange], (Files, Fail[FileError])] does Files
+```
+
+### Paths, dates, locks, and places for a while
+
+```ml
+/// Whether there is something at a path. Fails if that cannot be known, as in a folder that the
+/// program may not open.
+fn exists(path: String) -> Bool does Files, Fail[FileError]
+
+/// `path` in `folder`, for a path that comes from outside, such as a name in a request or an
+/// archive. `None` if it leads out of the folder: from the root, with `..`, or through a link.
+///
+/// Whoever can make links in the folder can still do so after this. `paths.inside` looks at the
+/// text only.
+///
+/// Also known as `safe_join`, `secure_join`.
+fn inside(folder: String, path: String) -> Option[String] does Files, Fail[FileError]
+
+/// The path from the root on, as text: links and `..` stay. `Files.real_path` finds where they
+/// lead.
+///
+/// Also known as `abspath`.
+fn absolute(path: String) -> String does Files, Fail[FileError]
+
+/// Whether two paths lead to the same file or folder.
+///
+/// Also known as `samefile`, `same_file`.
+fn is_same(path: String, other: String) -> Bool does Files, Fail[FileError]
+
+/// Changes when a file or folder was changed and read. `None` keeps a date.
+/// `Files.set_dates(path, changed: Some(Clock.now()))`
+///
+/// Also known as `utime`, `set_times`, `touch`.
+fn set_dates(
+  path: String,
+  changed: Option[Time] = None,
+  read: Option[Time] = None,
+) -> Unit does Files, Fail[FileError]
+
+/// Runs `body` while no other program that asks can have the lock of the file at `path`, and first
+/// waits for it. The file is created if needed, and stays. The lock ends however `body` or the
+/// program ends.
+///
+/// Also known as `filelock`, `mutex`.
+fn locked[T, E](
+  path: String,
+  body: fn() -> T does (Files, E),
+) -> T does Files, Fail[FileError], E
+
+/// `locked` that never waits: `None` if somebody else has the lock.
+fn locked_now[T, E](
+  path: String,
+  body: fn() -> T does (Files, E),
+) -> Option[T] does Files, Fail[FileError], E
+
+/// Runs `body` with the path of a new empty file that only the user can open, and removes the file
+/// however `body` ends.
+///
+/// Also known as `tempfile`, `mkstemp`.
+fn temporary_file[T, E](
+  body: fn(String) -> T does (Files, E),
+) -> T does Files, Fail[FileError], E
+
+/// Runs `body` with the path of a new empty folder that only the user can open, and removes the
+/// folder with everything in it however `body` ends.
+///
+/// Also known as `temp_dir`, `tempdir`, `mkdtemp`.
+fn temporary_folder[T, E](
+  body: fn(String) -> T does (Files, E),
+) -> T does Files, Fail[FileError], E
+```
+
+### Open files
+
 - `File`, an opaque type. A file that is open. It is closed when nothing in the program has it any more, or by `close`. Also known as `FileHandle`, `fd`. Traits: `Debug`.
+
+```ml
+/// Opens a file. A new one has the permissions of the files of other programs, so usually
+/// everybody can read it, unless the mode is `Private`. A named pipe is not opened, because that
+/// would wait for another program.
+///
+/// Also known as `fopen`, `OpenOptions`.
+fn open(path: String, mode: FileMode) -> File does Files, Fail[FileError]
+```
+
+### Tests, and limits for code of others
+
+```ml
+/// Runs `body` with files in memory instead of a disk, for a test: `contents` has the path and the
+/// text of each one, and their folders are there too. They behave as files on a disk do, except
+/// that permissions forbid nothing, that a file is open until `close`, and that nothing waits: a
+/// watch ends when nothing changed since the last look, and `lock` fails if another open file has
+/// the lock. Each change is one second later than the one before.
+///
+/// What `body` does with a path of `failing`, or with something below it, fails with the problem
+/// that is there, so that a test sees what happens then: `failing: [("/work/out", NoSpace)]`.
+///
+/// Also known as `mock`, `fake`, `memfs`.
+fn in_memory[T, E](
+  contents: Array[(String, String)] = [],
+  failing: Array[(String, FileProblem)] = [],
+  body: fn() -> T does (Files, E),
+) -> T does E
+
+/// Runs `body`, and asks `check` before each use of a file or folder in it: `Err(problem)` makes
+/// the operation fail with this problem. `check` can also note the use, or wait. Everything that it
+/// lets through reaches the files outside, on the disk or `in_memory`. What is done with an open
+/// file counts as a use of the path that it was opened with.
+///
+/// Also known as `spy`, `mock`, `intercept`.
+fn checked[T, E](
+  check: fn(FileUse) -> Result[Unit, FileProblem] does E,
+  body: fn() -> T does (Files, E),
+) -> T does Files, E
+
+/// Runs `body`, which can read all that the program can read and change nothing: every change fails
+/// with `NotAllowed`. For code of others, and for a program that should show at one place that it
+/// only reads.
+///
+/// Also known as `read_only`, `readonly`.
+fn only_reading[T, E](body: fn() -> T does (Files, E)) -> T does Files, E
+```
+
+### What these take and give
+
+- `OpenFile`, an opaque type. For a handler of `Files`: a file that it opened. A program has a `File` around it.
+- `FileWalk`, an opaque type. For a handler of `Files`: a walk through a folder that it goes on with. `Files.walk` uses it.
+- `FileWatch`, an opaque type. For a handler of `Files`: a folder that it watches. `Files.watch` uses it.
 
 ```ml
 /// The file system. A path is text with `/` between folders. If it does not start at the root, it
@@ -11995,29 +12299,6 @@ pub effect Files {
   fn next_changes(watch: local FileWatch) -> Option[Array[FileChange]] does Fail[FileError]
 }
 
-/// How something in a watched folder is different.
-pub type ChangeKind = Created | Changed | Removed deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// The room on a disk, in bytes.
-pub type DiskSpace = {
-  /// What this user can still fill.
-  free: u64,
-
-  /// The size of the disk.
-  whole: u64,
-} deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// Something that is different in a watched folder. A new name for a file is `Removed` for the old
-/// path and `Created` for the new one.
-pub type FileChange = { path: String, kind: ChangeKind } deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// What is directly in a folder.
-pub type FileEntry = { path: String, kind: FileKind } deriving (Eq, Debug)
-// Traits: Eq, Debug
-
 /// Why something could not be done with a file or folder: `cannot open "a.txt": it does not exist`.
 pub type FileError = {
   path: String,
@@ -12027,6 +12308,43 @@ pub type FileError = {
   problem: FileProblem,
 } deriving (Eq, Debug)
 // Traits: Eq, Display, Debug, CanRetry
+
+/// The kind of problem that a file or folder operation can have.
+pub type FileProblem =
+  /// There is nothing at the path.
+  | NotFound
+
+  /// The folder in which something should be made does not exist.
+  | NoFolder
+
+  /// The system does not give the program permission for this.
+  | NotAllowed
+
+  /// The file was not opened for this: it is read after `Write`, or written after `Read`.
+  | WrongMode
+
+  /// The path is a folder, where a file was needed.
+  | IsFolder
+
+  /// The path is no folder, where one was needed.
+  | NotFolder
+
+  /// Something is already at the path.
+  | Exists
+
+  /// There is something in the folder.
+  | NotEmpty
+
+  /// The content is not UTF-8.
+  | NotText
+
+  /// There is no room on the disk, or none for this user.
+  | NoSpace
+
+  /// Another problem, in words.
+  | Other(String)
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
 
 /// What is known about a file or folder.
 ///
@@ -12083,6 +12401,10 @@ pub type FileKind =
   deriving (Eq, Debug)
 // Traits: Eq, Debug
 
+/// What is directly in a folder.
+pub type FileEntry = { path: String, kind: FileKind } deriving (Eq, Debug)
+// Traits: Eq, Debug
+
 /// What a file is opened for.
 pub type FileMode =
   /// Reads a file that exists.
@@ -12107,41 +12429,13 @@ pub type FileMode =
   deriving (Eq, Debug)
 // Traits: Eq, Debug
 
-/// The kind of problem that a file or folder operation can have.
-pub type FileProblem =
-  /// There is nothing at the path.
-  | NotFound
+/// Something that is different in a watched folder. A new name for a file is `Removed` for the old
+/// path and `Created` for the new one.
+pub type FileChange = { path: String, kind: ChangeKind } deriving (Eq, Debug)
+// Traits: Eq, Debug
 
-  /// The folder in which something should be made does not exist.
-  | NoFolder
-
-  /// The system does not give the program permission for this.
-  | NotAllowed
-
-  /// The file was not opened for this: it is read after `Write`, or written after `Read`.
-  | WrongMode
-
-  /// The path is a folder, where a file was needed.
-  | IsFolder
-
-  /// The path is no folder, where one was needed.
-  | NotFolder
-
-  /// Something is already at the path.
-  | Exists
-
-  /// There is something in the folder.
-  | NotEmpty
-
-  /// The content is not UTF-8.
-  | NotText
-
-  /// There is no room on the disk, or none for this user.
-  | NoSpace
-
-  /// Another problem, in words.
-  | Other(String)
-  deriving (Eq, Debug)
+/// How something in a watched folder is different.
+pub type ChangeKind = Created | Changed | Removed deriving (Eq, Debug)
 // Traits: Eq, Debug
 
 /// What `checked` is asked about: a path, and whether something there is written, made, or removed.
@@ -12169,6 +12463,16 @@ pub type LockKind =
   deriving (Eq, Debug)
 // Traits: Eq, Debug
 
+/// The room on a disk, in bytes.
+pub type DiskSpace = {
+  /// What this user can still fill.
+  free: u64,
+
+  /// The size of the disk.
+  whole: u64,
+} deriving (Eq, Debug)
+// Traits: Eq, Debug
+
 /// A folder that a system has for its users.
 pub type UserFolder =
   /// The one that the program was started in.
@@ -12192,256 +12496,89 @@ pub type UserFolder =
 // Traits: Eq, Debug
 ```
 
+### Functions of `File`
+
 ```ml
-/// Runs `body`, and asks `check` before each use of a file or folder in it: `Err(problem)` makes
-/// the operation fail with this problem. `check` can also note the use, or wait. Everything that it
-/// lets through reaches the files outside, on the disk or `in_memory`. What is done with an open
-/// file counts as a use of the path that it was opened with.
-///
-/// Also known as `spy`, `mock`, `intercept`.
-fn checked[T, E](
-  check: fn(FileUse) -> Result[Unit, FileProblem] does E,
-  body: fn() -> T does (Files, E),
-) -> T does Files, E
+/// The next bytes, at most `count`, and at least one unless the file has ended. At the end, the
+/// array is empty.
+fn read(file: local File, count: usize) -> Array[u8] does Files, Fail[FileError]
 
-/// Runs `body`, which can read all that the program can read and change nothing: every change fails
-/// with `NotAllowed`. For code of others, and for a program that should show at one place that it
-/// only reads.
+/// The next line without its line end, and `None` at the end. Fails with `NotText` if the line is
+/// not UTF-8.
 ///
-/// Also known as `read_only`, `readonly`.
-fn only_reading[T, E](body: fn() -> T does (Files, E)) -> T does Files, E
+/// Also known as `readline`, `gets`.
+fn read_line(file: local File) -> Option[String] does Files, Fail[FileError]
 
-/// Opens a file. A new one has the permissions of the files of other programs, so usually
-/// everybody can read it, unless the mode is `Private`. A named pipe is not opened, because that
-/// would wait for another program.
+/// The bytes from `position` on, as `read` gives them. The place of the next `read` stays.
 ///
-/// Also known as `fopen`, `OpenOptions`.
-fn open(path: String, mode: FileMode) -> File does Files, Fail[FileError]
+/// Also known as `pread`.
+fn read_at(
+  file: local File,
+  position: u64,
+  count: usize,
+) -> Array[u8] does Files, Fail[FileError]
 
-/// Copies a folder with everything in it to `to`, with permissions and dates. If `to` is there
-/// already, it gets what is missing, and its files are replaced. Names that fit a pattern in
-/// `leave_out`, such as `.git` or `*.tmp`, are left out, and so are pipes, sockets, and devices.
+/// Writes all bytes.
+fn write(file: local File, bytes: Array[u8]) -> Unit does Files, Fail[FileError]
+
+/// Writes text as UTF-8.
+fn write_text(file: local File, text: local String) -> Unit does Files, Fail[FileError]
+
+/// Writes all bytes from `position` on. The place of the next `write` stays. Not for `Append`.
 ///
-/// Also known as `copytree`, `cp_r`, `copy_dir`.
-fn copy_folder(
-  from: String,
-  to: String,
-  links: LinkRule = Kept,
-  leave_out: Array[String] = [],
-) -> Unit does Files, Fail[FileError]
-
-/// The paths of the files that fit a pattern of `paths.matches`, in their order:
-/// `Files.find("src/**/*.md")`. Names that fit a pattern in `leave_out` are left out with all that
-/// is in them. A link counts if it leads to a file, and no folder is in the result.
-///
-/// Also known as `glob`, `search`.
-fn find(
-  pattern: String,
-  leave_out: Array[String] = [],
-) -> Array[String] does Files, Fail[FileError]
-
-/// The bytes in all files below a folder. A file with several paths counts once.
-///
-/// Also known as `du`, `dir_size`.
-fn folder_size(folder: String) -> u64 does Files, Fail[FileError]
-
-/// The names in a folder, without the path, in the order of `Ord` for `String`.
-///
-/// Also known as `read_dir`, `readdir`, `list_files`, `listdir`.
-fn list(folder: String) -> Array[String] does Files, Fail[FileError]
-
-/// Everything below a folder, a folder before what is in it, and otherwise in the order of
-/// `entries`. Links are in it and are not followed, so the walk always ends and stays in the
-/// folder. Names that fit a pattern in `leave_out`, such as `.git` or `*.tmp`, are left out with
-/// all that is in them. With `depth: Some(1)`, it is only what is directly in the folder. Fails
-/// when it comes to a folder that cannot be read: `walk_results` goes on.
-///
-/// Also known as `walk_dir`, `list_recursive`, `rglob`.
-fn walk(
-  folder: String,
-  leave_out: Array[String] = [],
-  depth: Option[usize] = None,
-) -> Stream[FileEntry, (Files, Fail[FileError])]
-
-/// `walk` that does not stop at a folder that cannot be read: after the entry of the folder comes
-/// its error, and then what is behind it. If `folder` itself cannot be read, its error is all there
-/// is.
-///
-/// Also known as `each`, `onerror`.
-fn walk_results(
-  folder: String,
-  leave_out: Array[String] = [],
-  depth: Option[usize] = None,
-) -> Stream[Result[FileEntry, FileError], Files]
-
-/// What changes in a folder and everything below it, or in a file. Each value has the changes that
-/// came soon after each other, so a program that saves a file is one value:
-/// `for changes in Files.watch("src", leave_out: ["*.tmp"])? { build() }`
-///
-/// It begins with this call and not with the loop, so that no change before the loop is lost, and
-/// ends when the folder is removed. If it cannot begin, that is the failure of the first value. A
-/// task that waits for the next changes can be cancelled. Links are not followed, and what the
-/// program changes itself counts too.
-///
-/// Also known as `notify`, `on_change`.
-fn watch(
-  path: String,
-  leave_out: Array[String] = [],
-) -> Stream[Array[FileChange], (Files, Fail[FileError])] does Files
-
-/// Runs `body` with files in memory instead of a disk, for a test: `contents` has the path and the
-/// text of each one, and their folders are there too. They behave as files on a disk do, except
-/// that permissions forbid nothing, that a file is open until `close`, and that nothing waits: a
-/// watch ends when nothing changed since the last look, and `lock` fails if another open file has
-/// the lock. Each change is one second later than the one before.
-///
-/// What `body` does with a path of `failing`, or with something below it, fails with the problem
-/// that is there, so that a test sees what happens then: `failing: [("/work/out", NoSpace)]`.
-///
-/// Also known as `mock`, `fake`, `memfs`.
-fn in_memory[T, E](
-  contents: Array[(String, String)] = [],
-  failing: Array[(String, FileProblem)] = [],
-  body: fn() -> T does (Files, E),
-) -> T does E
-
-/// The path from the root on, as text: links and `..` stay. `Files.real_path` finds where they
-/// lead.
-///
-/// Also known as `abspath`.
-fn absolute(path: String) -> String does Files, Fail[FileError]
-
-/// Whether there is something at a path. Fails if that cannot be known, as in a folder that the
-/// program may not open.
-fn exists(path: String) -> Bool does Files, Fail[FileError]
-
-/// `path` in `folder`, for a path that comes from outside, such as a name in a request or an
-/// archive. `None` if it leads out of the folder: from the root, with `..`, or through a link.
-///
-/// Whoever can make links in the folder can still do so after this. `paths.inside` looks at the
-/// text only.
-///
-/// Also known as `safe_join`, `secure_join`.
-fn inside(folder: String, path: String) -> Option[String] does Files, Fail[FileError]
-
-/// Whether two paths lead to the same file or folder.
-///
-/// Also known as `samefile`, `same_file`.
-fn is_same(path: String, other: String) -> Bool does Files, Fail[FileError]
-
-/// Runs `body` while no other program that asks can have the lock of the file at `path`, and first
-/// waits for it. The file is created if needed, and stays. The lock ends however `body` or the
-/// program ends.
-///
-/// Also known as `filelock`, `mutex`.
-fn locked[T, E](
-  path: String,
-  body: fn() -> T does (Files, E),
-) -> T does Files, Fail[FileError], E
-
-/// `locked` that never waits: `None` if somebody else has the lock.
-fn locked_now[T, E](
-  path: String,
-  body: fn() -> T does (Files, E),
-) -> Option[T] does Files, Fail[FileError], E
-
-/// Changes when a file or folder was changed and read. `None` keeps a date.
-/// `Files.set_dates(path, changed: Some(Clock.now()))`
-///
-/// Also known as `utime`, `set_times`, `touch`.
-fn set_dates(
-  path: String,
-  changed: Option[Time] = None,
-  read: Option[Time] = None,
-) -> Unit does Files, Fail[FileError]
-
-/// Runs `body` with the path of a new empty file that only the user can open, and removes the file
-/// however `body` ends.
-///
-/// Also known as `tempfile`, `mkstemp`.
-fn temporary_file[T, E](
-  body: fn(String) -> T does (Files, E),
-) -> T does Files, Fail[FileError], E
-
-/// Runs `body` with the path of a new empty folder that only the user can open, and removes the
-/// folder with everything in it however `body` ends.
-///
-/// Also known as `temp_dir`, `tempdir`, `mkdtemp`.
-fn temporary_folder[T, E](
-  body: fn(String) -> T does (Files, E),
-) -> T does Files, Fail[FileError], E
-
-/// Writes text in UTF-8 at the end of the file at `path`, and creates the file if needed. With
-/// `private: true`, only the user can read and write the file, also one that is there already.
-///
-/// Also known as `append`.
-fn append_text(
-  path: String,
-  text: local String,
-  private: Bool = false,
-) -> Unit does Files, Fail[FileError]
-
-/// Copies the file at `from` to `to`, and replaces a file there, whose permissions stay. A new file
-/// has the permissions of the one at `from`. As with `write`, a crash or a failure leaves the whole
-/// old file or the whole new one. With `keep_dates: true`, the copy is as old as the file.
-///
-/// Also known as `cp`, `copy2`.
-fn copy(
-  from: String,
-  to: String,
-  keep_dates: Bool = false,
-) -> Unit does Files, Fail[FileError]
-
-/// The lines of a file without their line ends, for a file of any size:
-/// `for line in Files.lines("server.log")? { ... }`
-///
-/// Also known as `read_lines`, `readlines`.
-fn lines(path: String) -> Stream[String, (Files, Fail[FileError])]
-
-/// The bytes of a file in parts of at most `size` bytes, for a file of any size.
-///
-/// Also known as `chunks`, `read_chunks`.
-fn parts(
-  path: String,
-  size: usize = 65536,
-) -> Stream[Array[u8], (Files, Fail[FileError])]
-
-/// The whole content of a file.
-///
-/// Also known as `read`, `read_file`.
-fn read_bytes(path: String) -> Array[u8] does Files, Fail[FileError]
-
-/// The whole content of a file. Fails with `NotText` if it is not UTF-8.
-///
-/// Also known as `read`, `read_file`, `read_to_string`, `slurp`.
-fn read_text(path: String) -> String does Files, Fail[FileError]
-
-/// Replaces the whole file at `path`, or creates it, with what `body` writes to the file that it
-/// gets. A crash, or a failure of `body`, leaves the whole old file, and nobody ever sees a part of
-/// the new one. So small pieces are written together, and many of them take no longer than a few
-/// large ones. The new file has the permissions of the old one. With `private: true`, only the user
-/// can read and write it, as a file with a key or a token needs it.
-fn write[T, E](
-  path: String,
-  private: Bool = false,
-  body: fn(File) -> T does (Files, E),
-) -> T does Files, Fail[FileError], E
-
-/// Replaces the whole file at `path` with bytes, or creates it. With `private: true`, only the user
-/// can ever read it. See `files.write`.
-fn write_bytes(
-  path: String,
+/// Also known as `pwrite`.
+fn write_at(
+  file: local File,
+  position: u64,
   bytes: Array[u8],
-  private: Bool = false,
 ) -> Unit does Files, Fail[FileError]
 
-/// Replaces the whole file at `path` with text in UTF-8, or creates it. With `private: true`, only
-/// the user can ever read it. See `files.write`.
-fn write_text(
-  path: String,
-  text: local String,
-  private: Bool = false,
-) -> Unit does Files, Fail[FileError]
+/// A `Writer` to the file, for what writes in parts, such as `zip.create`.
+///
+/// Also known as `BufWriter`, `stream`.
+fn writer[E](file: File) -> Writer[(Files, Fail[FileError], E)]
+
+/// Sets the place of the next `read` or `write`, counted in bytes from the start of the file.
+fn seek(file: local File, position: u64) -> Unit does Files, Fail[FileError]
+
+/// The place of the next `read` or `write`.
+///
+/// Also known as `tell`.
+fn position(file: local File) -> u64 does Files, Fail[FileError]
+
+/// Cuts the file after `size` bytes, or makes it longer with zeros.
+///
+/// Also known as `truncate`, `set_len`.
+fn set_size(file: local File, size: u64) -> Unit does Files, Fail[FileError]
+
+/// Describes the file that is open, whatever is at its path now.
+///
+/// Also known as `fstat`, `len`, `size`, `metadata`.
+fn info(file: local File) -> FileInfo does Files, Fail[FileError]
+
+/// Waits until everything that was written is on the disk, where it survives a power failure.
+///
+/// Also known as `fsync`, `flush`, `sync_all`.
+fn sync(file: local File) -> Unit does Files, Fail[FileError]
+
+/// Waits until this file can have a lock, and takes it. Only programs that ask for locks notice it.
+/// It ends with `unlock`, `close`, and the program, however that ends. `files.locked` is for a
+/// block.
+///
+/// Also known as `flock`.
+fn lock(file: local File, kind: LockKind) -> Unit does Files, Fail[FileError]
+
+/// Takes a lock if nobody has one that is in the way, and says whether it did. It never waits.
+///
+/// Also known as `try_lock`.
+fn lock_now(file: local File, kind: LockKind) -> Bool does Files, Fail[FileError]
+
+/// Lets go of the lock of this file.
+fn unlock(file: local File) -> Unit does Files, Fail[FileError]
+
+/// Ends the use of the file now, and not when nothing has it any more. Using it afterwards, or
+/// closing it twice, is a panic.
+fn close(file: File) -> Unit does Files
 ```
 
 ## `std/system/paths`
@@ -12561,17 +12698,249 @@ so an argument reaches the program as it is, with its spaces, quotes, and `*`.
 ```ml
 import std/system/processes with Command, ProcessError, Processes
 
-fn main() -> Unit does Processes, Fail[ProcessError] {
+fn main() -> Unit does Processes, Console, Fail[ProcessError] {
+  print_line(Processes.output(Command.new("uname", ["-s"]))?)
+
+  // `printf .. | sort | uniq -c` in a shell.
   let words = Command.new("printf", ["pear\\napple\\npear\\n"])
   let sorted = words.pipe(Command.new("sort", [])).pipe(Command.new("uniq", ["-c"]))
   assert(Processes.output(sorted)?.contains("2 pear"))
 
+  // A program that runs beside this one, and is stopped at the end of the block.
   with clock = processes.started(Command.new("sh", ["-c", "while true; do date; sleep 1; done"]))?
   for part in clock.output_stream().take(1)? { assert(part.len() > 0) }
 }
 ```
 
 Works only in native programs.
+
+### Running a program
+
+- `Process`, an opaque type. A program that was started, or a pipe of several. Also known as `Child`, `Popen`.
+- `Command`, an opaque type. A program to run, with its arguments and what it gets. `Command.new` makes one. Also known as `Popen`, `ProcessBuilder`. Traits: `Eq`.
+
+```ml
+/// What a program can be told with a signal. What it does then is its own decision.
+pub type ProcessSignal =
+  /// `SIGTERM`: please end.
+  | Terminate
+
+  /// `SIGINT`, as Ctrl-C sends it.
+  | Interrupt
+
+  /// `SIGHUP`, at which many servers read their settings again.
+  | HangUp
+  | User1
+  | User2
+
+  /// `SIGKILL`, which ends the program at once, without asking it.
+  | Kill
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// Other programs: call `Processes.run(command)` and the others. A test answers for them with
+/// `processes.answered`. Its operations are for a handler, and can change.
+///
+/// Also known as `subprocess`, `exec`, `shell`.
+pub effect Processes {
+  /// Runs all programs of a command to their ends. `Processes.finish` puts together what they gave.
+  fn run_to_end(command: Command) -> Array[Finished] does Fail[ProcessError]
+
+  /// Starts a program, or all of a pipe. `processes.started` also stops it.
+  fn start(command: Command) -> Process does Fail[ProcessError]
+
+  /// The next bytes of the output, or of the errors, at most `count`. At the end, the array is
+  /// empty.
+  fn read_part(process: Process, errors: Bool, count: usize) -> Array[u8] does Fail[ProcessError]
+
+  /// Writes to the input, after what the command has for it.
+  fn write_part(process: Process, bytes: Array[u8]) -> Unit does Fail[ProcessError]
+
+  /// Ends the input, and does nothing if it has ended.
+  fn close_input(process: Process) -> Unit
+
+  /// How each program of a process ended. It waits for them, and keeps what nobody read yet.
+  fn wait_for_end(process: Process) -> Array[Exit] does Fail[ProcessError]
+
+  /// Sends a signal to a program and all that it started.
+  fn send_signal(process: Process, signal: ProcessSignal) -> Unit
+
+  /// Stops a program with everything that it started, and waits until it is gone. Using the process
+  /// afterwards, or stopping it twice, is a panic. `processes.started` does it at the end.
+  fn stop(process: Process) -> Unit
+}
+
+/// What a program reads from its standard input.
+pub type ProcessInput =
+  /// Nothing. What `process.input()` writes comes after it, as after `Bytes`.
+  | Empty
+  | Bytes(Array[u8])
+
+  /// What this program itself reads. If that is a terminal, the other program has it until it ends,
+  /// with Ctrl-C and all, as an editor or a program that asks for a password needs it.
+  | Terminal
+  deriving (Eq)
+// Traits: Eq
+
+/// Where an output of a program goes.
+pub type Destination =
+  /// This program reads it.
+  | Kept
+
+  /// Where this program writes its own, such as a terminal.
+  | Shown
+
+  /// Nowhere.
+  | Dropped
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+```
+
+```ml
+/// Runs a program as `run` does, and gives its output as text.
+///
+/// Also known as `check_output`, `capture`.
+fn output(command: Command) -> String does Processes, Fail[ProcessError]
+
+/// Runs a program, and waits until it has ended. Fails with `Failed` unless its exit code is 0. In
+/// a pipe, each program has to end well.
+///
+/// Also known as `check_call`, `exec`.
+fn run(command: Command) -> Unit does Processes, Fail[ProcessError]
+
+/// Runs a program, and gives how it ended and what it wrote. Every exit code is a result here, and
+/// only a program that could not run, or that was stopped for a limit, is a failure.
+fn finish(command: Command) -> Finished does Processes, Fail[ProcessError]
+
+/// Starts a program, runs `body` with it, and stops it with everything that it started, however
+/// `body` ends. `with server = processes.started(command)?`
+fn started[T, E](
+  command: Command,
+  body: fn(Process) -> T does (Processes, E),
+) -> T does Processes, Fail[ProcessError], E
+```
+
+### How it ended, and what went wrong
+
+```ml
+/// A program that has ended, and what it wrote. For a pipe of several programs, `exit` is that of
+/// the last one that failed, and `errors` has what all of them wrote there.
+pub type Finished = { exit: Exit, output: Array[u8], errors: Array[u8] } deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// How a program ended.
+pub type Exit =
+  /// On its own, with an exit code. 0 means that all went well.
+  | Code(i32)
+
+  /// By a signal, such as 9 for `SIGKILL`.
+  | Signal(i32)
+  deriving (Eq, Debug)
+// Traits: Eq, Display, Debug
+
+/// Why a program could not be run or used.
+pub type ProcessError = { program: String, problem: ProcessProblem } deriving (Eq, Debug)
+// Traits: Eq, Display, Debug, CanRetry
+
+/// What went wrong with a program.
+pub type ProcessProblem =
+  /// There is no such program.
+  | NotFound
+
+  /// This program may not run it.
+  | NotAllowed
+
+  /// The folder to start in is not there.
+  | NoFolder(String)
+
+  /// It did not end with the exit code 0. `errors` is what it wrote to its error output,
+  /// with `U+FFFD` for bytes that are no UTF-8.
+  | Failed { exit: Exit, errors: String }
+
+  /// It wrote more bytes than `most_bytes` of its command.
+  | TooMuchOutput(usize)
+
+  /// It ran longer than `within` of its command.
+  | TimedOut(Duration)
+
+  /// It reads no more input.
+  | InputEnded
+
+  /// Its output is not UTF-8.
+  | NotText
+
+  /// Another problem, with the message of the system.
+  | Other(String)
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+```
+
+### Tests
+
+```ml
+/// Runs `body` without running any program, for a test. `answer` gets each command, also each one
+/// of a pipe, and says how it ended and what it wrote, or why it does not run. It answers for one
+/// program after the other, also if several tasks ask. A program that is started has written
+/// everything at once, and what is written to it goes nowhere.
+///
+/// ```ml
+/// import std/system/processes with Command, Processes
+///
+/// test "the branch is read from Git" {
+///   with processes.answered(fn(command) {
+///     assert(command.arguments() == ["branch"])
+///     Ok(processes.prints("main\n"))
+///   })
+///   assert(Processes.output(Command.new("git", ["branch"])) == Ok("main\n"))
+/// }
+/// ```
+///
+/// Also known as `mock`, `fake`.
+fn answered[T, E](
+  answer: fn(Command) -> Result[Finished, ProcessProblem] does E,
+  body: fn() -> T does (Processes, E),
+) -> T does E
+
+/// A program that ended with the exit code 0 and wrote this text, as an answer for `answered`.
+fn prints(text: String) -> Finished
+```
+
+### Functions of `Process`
+
+```ml
+/// What the program writes to its standard output, as it comes: `for line in
+/// process.output_stream().lines()? { }`. A program waits when nobody reads the last 64 KiB.
+///
+/// Also known as `stdout`.
+fn output_stream(process: Process) -> Stream[Array[u8], (Processes, Fail[ProcessError])]
+
+/// What the program writes to its standard error.
+///
+/// Also known as `stderr`.
+fn error_stream(process: Process) -> Stream[Array[u8], (Processes, Fail[ProcessError])]
+
+/// The input of the program, after what its command has for it:
+/// `process.input().write_text("yes\n")?`. Writing waits while the program reads nothing.
+/// `end_input` ends it.
+///
+/// Also known as `stdin`.
+fn input[E](process: Process) -> Writer[(Processes, Fail[ProcessError], E)]
+
+/// Ends the input of the program, for which programs such as `sort` wait.
+///
+/// Also known as `close_stdin`.
+fn end_input(process: Process) -> Unit does Processes
+
+/// Ends the input of the program, and waits until it has ended. What it writes meanwhile and nobody
+/// reads is kept, up to `most_bytes` of its command, so it does not wait for somebody who reads it.
+/// Fails if the program had to be stopped for a limit; every exit code is a result.
+fn wait(process: Process) -> Exit does Processes, Fail[ProcessError]
+
+/// Tells the program something with a signal: `server.signal(HangUp)`.
+///
+/// Also known as `kill`, `send_signal`.
+fn signal(process: Process, signal: ProcessSignal) -> Unit does Processes
+```
 
 ### Functions of `Command`
 
@@ -12612,225 +12981,6 @@ fn arguments(command: Command) -> Array[String]
 
 /// The folder that it starts in, or `None` for that of this program, for `processes.answered`.
 fn folder(command: Command) -> Option[String]
-```
-
-### Functions of `Process`
-
-```ml
-/// What the program writes to its standard output, as it comes: `for line in
-/// process.output_stream().lines()? { }`. A program waits when nobody reads the last 64 KiB.
-///
-/// Also known as `stdout`.
-fn output_stream(process: Process) -> Stream[Array[u8], (Processes, Fail[ProcessError])]
-
-/// What the program writes to its standard error.
-///
-/// Also known as `stderr`.
-fn error_stream(process: Process) -> Stream[Array[u8], (Processes, Fail[ProcessError])]
-
-/// The input of the program, after what its command has for it:
-/// `process.input().write_text("yes\n")?`. Writing waits while the program reads nothing.
-/// `end_input` ends it.
-///
-/// Also known as `stdin`.
-fn input[E](process: Process) -> Writer[(Processes, Fail[ProcessError], E)]
-
-/// Ends the input of the program, for which programs such as `sort` wait.
-///
-/// Also known as `close_stdin`.
-fn end_input(process: Process) -> Unit does Processes
-
-/// Ends the input of the program, and waits until it has ended. What it writes meanwhile and nobody
-/// reads is kept, up to `most_bytes` of its command, so it does not wait for somebody who reads it.
-/// Fails if the program had to be stopped for a limit; every exit code is a result.
-fn wait(process: Process) -> Exit does Processes, Fail[ProcessError]
-
-/// Tells the program something with a signal: `server.signal(HangUp)`.
-///
-/// Also known as `kill`, `send_signal`.
-fn signal(process: Process, signal: ProcessSignal) -> Unit does Processes
-```
-
-### More
-
-- `Command`, an opaque type. A program to run, with its arguments and what it gets. `Command.new` makes one. Also known as `Popen`, `ProcessBuilder`. Traits: `Eq`.
-- `Process`, an opaque type. A program that was started, or a pipe of several. Also known as `Child`, `Popen`.
-
-```ml
-/// Where an output of a program goes.
-pub type Destination =
-  /// This program reads it.
-  | Kept
-
-  /// Where this program writes its own, such as a terminal.
-  | Shown
-
-  /// Nowhere.
-  | Dropped
-  deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// What a program reads from its standard input.
-pub type ProcessInput =
-  /// Nothing. What `process.input()` writes comes after it, as after `Bytes`.
-  | Empty
-  | Bytes(Array[u8])
-
-  /// What this program itself reads. If that is a terminal, the other program has it until it ends,
-  /// with Ctrl-C and all, as an editor or a program that asks for a password needs it.
-  | Terminal
-  deriving (Eq)
-// Traits: Eq
-
-/// How a program ended.
-pub type Exit =
-  /// On its own, with an exit code. 0 means that all went well.
-  | Code(i32)
-
-  /// By a signal, such as 9 for `SIGKILL`.
-  | Signal(i32)
-  deriving (Eq, Debug)
-// Traits: Eq, Display, Debug
-
-/// A program that has ended, and what it wrote. For a pipe of several programs, `exit` is that of
-/// the last one that failed, and `errors` has what all of them wrote there.
-pub type Finished = { exit: Exit, output: Array[u8], errors: Array[u8] } deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// Why a program could not be run or used.
-pub type ProcessError = { program: String, problem: ProcessProblem } deriving (Eq, Debug)
-// Traits: Eq, Display, Debug, CanRetry
-
-/// What went wrong with a program.
-pub type ProcessProblem =
-  /// There is no such program.
-  | NotFound
-
-  /// This program may not run it.
-  | NotAllowed
-
-  /// The folder to start in is not there.
-  | NoFolder(String)
-
-  /// It did not end with the exit code 0. `errors` is what it wrote to its error output,
-  /// with `U+FFFD` for bytes that are no UTF-8.
-  | Failed { exit: Exit, errors: String }
-
-  /// It wrote more bytes than `most_bytes` of its command.
-  | TooMuchOutput(usize)
-
-  /// It ran longer than `within` of its command.
-  | TimedOut(Duration)
-
-  /// It reads no more input.
-  | InputEnded
-
-  /// Its output is not UTF-8.
-  | NotText
-
-  /// Another problem, with the message of the system.
-  | Other(String)
-  deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// Other programs. A test answers for them with `processes.answered`.
-///
-/// Also known as `subprocess`, `exec`, `shell`.
-pub effect Processes {
-  /// Runs all programs of a command to their ends. `Processes.finish` puts together what they gave.
-  fn run_to_end(command: Command) -> Array[Finished] does Fail[ProcessError]
-
-  /// Starts a program, or all of a pipe. `processes.started` also stops it.
-  fn start(command: Command) -> Process does Fail[ProcessError]
-
-  /// The next bytes of the output, or of the errors, at most `count`. At the end, the array is
-  /// empty.
-  fn read_part(process: Process, errors: Bool, count: usize) -> Array[u8] does Fail[ProcessError]
-
-  /// Writes to the input, after what the command has for it.
-  fn write_part(process: Process, bytes: Array[u8]) -> Unit does Fail[ProcessError]
-
-  /// Ends the input, and does nothing if it has ended.
-  fn close_input(process: Process) -> Unit
-
-  /// How each program of a process ended. It waits for them, and keeps what nobody read yet.
-  fn wait_for_end(process: Process) -> Array[Exit] does Fail[ProcessError]
-
-  /// Sends a signal to a program and all that it started.
-  fn send_signal(process: Process, signal: ProcessSignal) -> Unit
-
-  /// Stops a program with everything that it started, and waits until it is gone. Using the process
-  /// afterwards, or stopping it twice, is a panic. `processes.started` does it at the end.
-  fn stop(process: Process) -> Unit
-}
-
-/// What a program can be told with a signal. What it does then is its own decision.
-pub type ProcessSignal =
-  /// `SIGTERM`: please end.
-  | Terminate
-
-  /// `SIGINT`, as Ctrl-C sends it.
-  | Interrupt
-
-  /// `SIGHUP`, at which many servers read their settings again.
-  | HangUp
-  | User1
-  | User2
-
-  /// `SIGKILL`, which ends the program at once, without asking it.
-  | Kill
-  deriving (Eq, Debug)
-// Traits: Eq, Debug
-```
-
-```ml
-/// Runs `body` without running any program, for a test. `answer` gets each command, also each one
-/// of a pipe, and says how it ended and what it wrote, or why it does not run. It answers for one
-/// program after the other, also if several tasks ask. A program that is started has written
-/// everything at once, and what is written to it goes nowhere.
-///
-/// ```ml
-/// import std/system/processes with Command, Processes
-///
-/// test "the branch is read from Git" {
-///   with processes.answered(fn(command) {
-///     assert(command.arguments() == ["branch"])
-///     Ok(processes.prints("main\n"))
-///   })
-///   assert(Processes.output(Command.new("git", ["branch"])) == Ok("main\n"))
-/// }
-/// ```
-///
-/// Also known as `mock`, `fake`.
-fn answered[T, E](
-  answer: fn(Command) -> Result[Finished, ProcessProblem] does E,
-  body: fn() -> T does (Processes, E),
-) -> T does E
-
-/// A program that ended with the exit code 0 and wrote this text, as an answer for `answered`.
-fn prints(text: String) -> Finished
-
-/// Runs a program, and gives how it ended and what it wrote. Every exit code is a result here, and
-/// only a program that could not run, or that was stopped for a limit, is a failure.
-fn finish(command: Command) -> Finished does Processes, Fail[ProcessError]
-
-/// Runs a program as `run` does, and gives its output as text.
-///
-/// Also known as `check_output`, `capture`.
-fn output(command: Command) -> String does Processes, Fail[ProcessError]
-
-/// Runs a program, and waits until it has ended. Fails with `Failed` unless its exit code is 0. In
-/// a pipe, each program has to end well.
-///
-/// Also known as `check_call`, `exec`.
-fn run(command: Command) -> Unit does Processes, Fail[ProcessError]
-
-/// Starts a program, runs `body` with it, and stops it with everything that it started, however
-/// `body` ends. `with server = processes.started(command)?`
-fn started[T, E](
-  command: Command,
-  body: fn(Process) -> T does (Processes, E),
-) -> T does Processes, Fail[ProcessError], E
 ```
 
 ## `std/system/random`
@@ -13460,7 +13610,8 @@ pub trait Arbitrary {
   fn arbitrary() -> Self does Choices
 }
 
-/// The numbers that a value is made of.
+/// The numbers that a value is made of. Its operations are for a handler, and can change:
+/// `forall` handles them, and an `Arbitrary` of your own is made of those that are there.
 pub effect Choices {
   /// A number from 0 to `most`. A failing input is made smaller with smaller numbers, so 0 should
   /// stand for what is simplest.
@@ -14607,8 +14758,8 @@ fn apple_app(id: String, team: String, key: PrivateKey, key_id: String) -> Optio
 
 - `Provider`, an opaque type. A service that has the accounts of people or of programs and gives tokens for them. What each does in its own way is inside. Also known as `IdentityProvider`, `Issuer`, `AuthorizationServer`. Traits: `Eq`, `Debug`.
 - `App`, an opaque type. This program as a provider knows it. It never shows its secret. Also known as `Client`, `ClientCredentials`. Traits: `Debug`.
-- `ProviderAnswer`, an opaque type. What it says.
-- `ProviderQuestion`, an opaque type. What a provider is asked.
+- `ProviderAnswer`, an opaque type. For a handler of `OAuth`: what a provider says.
+- `ProviderQuestion`, an opaque type. For a handler of `OAuth`: what a provider is asked.
 
 ```ml
 /// Why something with a provider did not work. No text of it has a secret or a token.
@@ -14653,7 +14804,7 @@ pub type OAuthError =
 // Traits: Eq, Display, Debug, CanRetry
 
 /// Asking providers. `oauth.connect` is its handler, and `pretend.in_memory` of `std/web/oauth/pretend` in a test. Programs
-/// use `sign_in`, `bearer`, and `tokens`, which ask.
+/// use `sign_in`, `bearer`, and `tokens`, which ask. Its operations are for a handler, and can change.
 pub effect OAuth {
   fn ask_provider(question: ProviderQuestion) -> ProviderAnswer does Fail[OAuthError]
 }
@@ -15194,7 +15345,9 @@ fn service(key: Key) -> Array[Route[(Clock, Random)]] {
 
 Works only in native programs.
 
-### Around the routes.
+### Around the routes
+
+- `SessionSettings`, an opaque type. How long sessions live, and what their cookie is like. Traits: `Debug`.
 
 ```ml
 /// Runs `body` with the session in the cookie, sealed so that nobody can read or change it. It needs no store. If a
@@ -15230,125 +15383,7 @@ fn in_store[T: Encode + Decode, E](
 ) -> Response does SessionStore, Clock, Random, E
 ```
 
-### Where `in_store` keeps them.
-
-```ml
-/// Why a session was not kept or not found.
-pub type SessionError =
-  /// The store does not answer, for this reason.
-  | NoStore(String)
-  deriving (Eq, Debug)
-// Traits: Eq, Display, Debug, CanRetry
-
-/// Where `in_store` keeps sessions. `in_database`, `in_redis`, and `in_memory` are its handlers, and a program can
-/// have its own. It stands in `main`: each operation can fail, so a store that is away ends one request, and
-/// not the service.
-///
-/// `id` is a digest of what the browser has, so that whoever reads the store cannot sign in with it.
-pub effect SessionStore {
-  fn find(id: String) -> Option[StoredSession] does Fail[SessionError]
-
-  fn add(id: String, session: StoredSession) -> Unit does Fail[SessionError]
-
-  /// Puts `after` in place of the value, if that is `before`, and says whether it was. So nobody writes over
-  /// what somebody else wrote meanwhile. It is `false` for a session that is not there.
-  fn change(id: String, before: String, after: String) -> Bool does Fail[SessionError]
-
-  /// Notes that a session was used, if it is still there. It does not change the value.
-  fn renew(id: String, used: Time, ends: Time) -> Unit does Fail[SessionError]
-
-  fn remove(id: String) -> Unit does Fail[SessionError]
-
-  /// Signs a person out everywhere, as after a new password.
-  fn remove_all(person: String) -> Unit does Fail[SessionError]
-}
-
-/// A session as a store keeps it.
-pub type StoredSession = {
-  /// Who is signed in, or `None` for a visitor.
-  person: Option[String],
-  /// What the program and this module keep in it, as JSON.
-  value: String,
-  started: Time,
-  used: Time,
-  /// From when on it does not count and can be removed.
-  ends: Time,
-} deriving (Eq, Debug, Codec)
-// Traits: Eq, Debug, Encode, Decode
-```
-
-```ml
-/// Runs `body` with a store of at most `most` sessions in memory, for a test and for a service with one
-/// machine. When it is full, one of a visitor makes room before one of a person. They are gone when the
-/// program ends. Panics if `most` is zero.
-fn in_memory[T, E](
-  most: usize = 10000,
-  body: fn() -> T does (SessionStore, E),
-) -> T does E
-
-/// Handles `SessionStore` with the table of `migration`, so that every machine of a service knows who is signed in.
-/// Each new session removes some that are over. What it asks is never a part of a transaction of the program.
-///
-/// ```ml
-/// import std/database with Database, DatabaseError
-/// import std/web/sessions with SessionStore
-///
-/// fn ready(service: fn() -> Unit does (SessionStore, Database)) -> Unit
-///   does (Database, Fail[DatabaseError])
-/// {
-///   Database.migrate([sessions.migration()])?
-///   with sessions.in_database
-///   service()
-/// }
-/// ```
-fn in_database[T, E](body: fn() -> T does (SessionStore, E)) -> T does Database, E
-
-/// The migration that makes the table of `in_database`, for Postgres and for SQLite. It goes into the list of the
-/// program, as in `Database.migrate([sessions.migration(), ..own])?`, and stays at its place there. Its times are
-/// texts such as `2027-01-15T08:10:00.000000Z`, because the two databases have no type for a time in common.
-fn migration() -> Migration
-
-/// Handles `SessionStore` with Redis, so that every machine of a service knows who is signed in. A session is
-/// gone by itself when it ends.
-///
-/// ```ml
-/// import std/database/redis with Redis
-/// import std/web/sessions with SessionStore
-///
-/// fn ready(service: fn() -> Unit does (SessionStore, Redis)) -> Unit does Redis {
-///   with sessions.in_redis
-///   service()
-/// }
-/// ```
-fn in_redis[T, E](body: fn() -> T does (SessionStore, E)) -> T does Redis, E
-```
-
-### Functions of `SessionSettings`
-
-```ml
-/// Sessions that end when nobody used them for `idle`, and `longest` after somebody signed in, however often
-/// they are used. Panics if one of the two is no time at all, or if no cookie can have the name.
-///
-/// - `key` is the secret of the service, as `Key.parse` reads it. With an old one behind a new one in its text,
-///   everybody stays signed in while it is changed.
-/// - `name` is that of the cookie. Over `https` it has `__Host-` in front, with which a browser takes it only
-///   from this host.
-/// - `https_only: false` is for a service that people reach with `http`, as during development.
-/// - With `same_site: Strict`, somebody who follows a link from another site, or comes back from signing in
-///   there, is not signed in on the first page.
-fn new(
-  key: Key,
-  name: String = "session",
-  idle: Duration = duration"7d",
-  longest: Duration = duration"30d",
-  https_only: Bool = true,
-  same_site: SameSite = Lax,
-) -> SessionSettings
-```
-
-### More
-
-- `SessionSettings`, an opaque type. How long sessions live, and what their cookie is like. Traits: `Debug`.
+### In the code of a route
 
 ```ml
 /// The session of the browser that sent the request. `T` is what the program keeps with it, such as a basket, or
@@ -15418,4 +15453,121 @@ pub type SignedIn = {
 ///
 /// Also known as `csrf`, `verify_csrf`.
 fn check_form[T](request: Request) -> Unit does Session[T], Fail[Refusal]
+```
+
+### Where `in_store` keeps them
+
+```ml
+/// Where `in_store` keeps sessions. `in_database`, `in_redis`, and `in_memory` are its handlers, and a program can
+/// have its own. It stands in `main`: each operation can fail, so a store that is away ends one request, and
+/// not the service.
+///
+/// `id` is a digest of what the browser has, so that whoever reads the store cannot sign in with it.
+pub effect SessionStore {
+  fn find(id: String) -> Option[StoredSession] does Fail[SessionError]
+
+  fn add(id: String, session: StoredSession) -> Unit does Fail[SessionError]
+
+  /// Puts `after` in place of the value, if that is `before`, and says whether it was. So nobody writes over
+  /// what somebody else wrote meanwhile. It is `false` for a session that is not there.
+  fn change(id: String, before: String, after: String) -> Bool does Fail[SessionError]
+
+  /// Notes that a session was used, if it is still there. It does not change the value.
+  fn renew(id: String, used: Time, ends: Time) -> Unit does Fail[SessionError]
+
+  /// Ends one session, as when a person signs out. Does nothing if it is not there.
+  fn remove(id: String) -> Unit does Fail[SessionError]
+
+  /// Signs a person out everywhere, as after a new password.
+  fn remove_all(person: String) -> Unit does Fail[SessionError]
+}
+
+/// Why a session was not kept or not found.
+pub type SessionError =
+  /// The store does not answer, for this reason.
+  | NoStore(String)
+  deriving (Eq, Debug)
+// Traits: Eq, Display, Debug, CanRetry
+
+/// For a handler of `SessionStore`: a session as a store keeps it.
+pub type StoredSession = {
+  /// Who is signed in, or `None` for a visitor.
+  person: Option[String],
+  /// What the program and this module keep in it, as JSON.
+  value: String,
+  started: Time,
+  used: Time,
+  /// From when on it does not count and can be removed.
+  ends: Time,
+} deriving (Eq, Debug, Codec)
+// Traits: Eq, Debug, Encode, Decode
+```
+
+```ml
+/// Handles `SessionStore` with the table of `migration`, so that every machine of a service knows who is signed in.
+/// Each new session removes some that are over. What it asks is never a part of a transaction of the program.
+///
+/// ```ml
+/// import std/database with Database, DatabaseError
+/// import std/web/sessions with SessionStore
+///
+/// fn ready(service: fn() -> Unit does (SessionStore, Database)) -> Unit
+///   does (Database, Fail[DatabaseError])
+/// {
+///   Database.migrate([sessions.migration()])?
+///   with sessions.in_database
+///   service()
+/// }
+/// ```
+fn in_database[T, E](body: fn() -> T does (SessionStore, E)) -> T does Database, E
+
+/// The migration that makes the table of `in_database`, for Postgres and for SQLite. It goes into the list of the
+/// program, as in `Database.migrate([sessions.migration(), ..own])?`, and stays at its place there. Its times are
+/// texts such as `2027-01-15T08:10:00.000000Z`, because the two databases have no type for a time in common.
+fn migration() -> Migration
+
+/// Handles `SessionStore` with Redis, so that every machine of a service knows who is signed in. A session is
+/// gone by itself when it ends.
+///
+/// ```ml
+/// import std/database/redis with Redis
+/// import std/web/sessions with SessionStore
+///
+/// fn ready(service: fn() -> Unit does (SessionStore, Redis)) -> Unit does Redis {
+///   with sessions.in_redis
+///   service()
+/// }
+/// ```
+fn in_redis[T, E](body: fn() -> T does (SessionStore, E)) -> T does Redis, E
+
+/// Runs `body` with a store of at most `most` sessions in memory, for a test and for a service with one
+/// machine. When it is full, one of a visitor makes room before one of a person. They are gone when the
+/// program ends. Panics if `most` is zero.
+fn in_memory[T, E](
+  most: usize = 10000,
+  body: fn() -> T does (SessionStore, E),
+) -> T does E
+```
+
+### Functions of `SessionSettings`
+
+```ml
+/// Sessions that end when nobody used them for `idle`, and `longest` after somebody signed in, however often
+/// they are used. Panics if one of the two is no time at all, or if no cookie can have the name.
+///
+/// - `key` is the secret of the service, as `Key.parse` reads it. With an old one behind a new one in its text,
+///   everybody stays signed in while it is changed.
+/// - `name` is that of the cookie. Over `https` it has `__Host-` in front, with which a browser takes it only
+///   from this host.
+/// - `https_only: false` is for a service that people reach with `http`, as during development.
+/// - With `same_site: Strict`, somebody who follows a link from another site, or comes back from signing in
+///   there, is not signed in on the first page.
+fn new(
+  key: Key,
+  name: String = "session",
+  idle: Duration = duration"7d",
+  longest: Duration = duration"30d",
+  https_only: Bool = true,
+  same_site: SameSite = Lax,
+) -> SessionSettings
 ```

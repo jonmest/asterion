@@ -29,6 +29,8 @@
 /// }
 /// ```
 
+pub import std/web/oauth/connect with connect
+
 pub import std/web/oauth/provider with Provider
 
 pub import std/web/oauth/app with App
@@ -36,5 +38,3 @@ pub import std/web/oauth/app with App
 pub import std/web/oauth/error with OAuthError
 
 pub import std/web/oauth/asking with OAuth, ProviderAnswer, ProviderQuestion
-
-pub import std/web/oauth/connect with connect

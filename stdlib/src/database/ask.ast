@@ -27,9 +27,8 @@ pub(pkg) type Isolation =
   deriving (Eq, Debug)
 
 /// A database. `postgres.connect` and `sqlite.connect` give one to the code in their block, and
-/// `sqlite.in_memory` and `postgres.in_test` to a test. Programs use the functions, such as
-/// `Database.query`, which perform the operations. Only a handler, as `driver.answered` is one, has to
-/// know these, and there may be more of them in another version.
+/// `sqlite.in_memory` and `postgres.in_test` to a test. Programs call `Database.query`
+/// and the others. Its operations are for a handler, and can change: `driver.answered` is one.
 pub(pkg) effect Database {
   /// Runs a statement inside a transaction, or on its own.
   fn run_query(within: Option[Transaction], query: Query) -> Rows does Fail[DatabaseError]

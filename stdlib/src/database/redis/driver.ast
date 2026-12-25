@@ -24,7 +24,7 @@ pub(pkg) type TopicEvent =
   | Message { topic: String, content: Array[u8] }
   deriving (Eq, Debug)
 
-/// Somebody who listens. `Redis.unsubscribe` ends it.
+/// For a handler of `Redis`: somebody who listens. `Redis.unsubscribe` ends it.
 pub(pkg) opaque type Subscription = Source
 
 /// Where the messages of a subscription come from.
@@ -46,12 +46,13 @@ pub(pkg) fn source(subscription: Subscription) -> Source {
   source
 }
 
-/// The reply to each command, and how long the commands waited for a connection.
+/// For a handler of `Redis`: the reply to each command, and how long the commands waited for a
+/// connection.
 pub(pkg) type Answers = { replies: Array[Reply], waited: Duration }
 
-/// A server of Redis or Valkey. The functions of `std/database/redis` and the modules below it perform
-/// its operations, and `redis.connect` and `redis.in_memory` handle them. While an operation waits,
-/// other tasks run.
+/// A server of Redis or Valkey: call `Redis.get(key)` and the others, also those of the modules below this one.
+/// `redis.connect` and `redis.in_memory` handle it. Its operations are for a handler, and can change. While one
+/// waits, other tasks run.
 pub(pkg) effect Redis {
   /// Sends commands one right after the other over one connection, and gives the reply to each.
   /// `wait` is how long the server may take because a command asks it to wait.

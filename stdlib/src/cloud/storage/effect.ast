@@ -8,9 +8,8 @@ import std/cloud/storage/kinds with
 import std/cloud/storage/source with OpenObject
 import std/time with Duration
 
-/// A storage of objects: files that many programs read and write, each under a key. Programs call the functions
-/// `Storage.put`, `Storage.get`, and so on. Only a handler has to know the operations, and there may be more of them in another
-/// version. While one waits, other tasks run.
+/// A storage of objects: files that many programs read and write, each under a key. Programs call
+/// `Storage.put`, `Storage.get`, and so on. Its operations are for a handler, and can change. While one waits, other tasks run.
 /// also: S3, Bucket, ObjectStore, BlobStorage
 pub(pkg) effect Storage {
   fn put_object(
