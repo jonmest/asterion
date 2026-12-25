@@ -192,6 +192,15 @@ fn a_mistake_in_the_file_of_a_package_is_reported() {
 ";
     assert_eq!(problem("packages_key", key), expected);
 
+    // Whoever adds a line at the end of a new file writes it under `[package]`.
+    let below = "[package]\nname = \"shop\"\n\nmoney = { git = \"../money\", version = \"1\" }\n";
+    let below = problem("packages_dependency_elsewhere", below);
+    let expected =
+        "error[PKG-01]: `money` is not a key of `[package]`\n --> shop/asterion.toml:4:1\n";
+    assert!(below.starts_with(expected), "{below}");
+    let note = "  = note: a dependency belongs under `[dependencies]`\n";
+    assert!(below.contains(note), "{below}");
+
     let version = "[package]\nname = \"shop\"\n[dependencies]\njson = \"1.8\"\n";
     let version = problem("packages_version", version);
     let expected = "error[PKG-13]: a version needs the repository that has it: write `json = { git \
