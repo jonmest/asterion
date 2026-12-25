@@ -1,10 +1,10 @@
 /// JSON whose values come one after the other, in constant memory.
 
 import std/core/stream with Stream
+import std/core/units with Source, end
 import std/encoding/error with DecodeError
 import std/encoding/inner/document with Wrong, fail, fitting, reading
 import std/encoding/inner/parts with pieces
-import std/encoding/inner/units with Source, end
 import std/encoding/json/read with places, read_value, space
 import std/encoding/json/write with encode
 import std/encoding/value with Decode, Encode

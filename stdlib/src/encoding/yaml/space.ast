@@ -1,7 +1,7 @@
 /// The space between the parts of YAML: indents, comments, and the ends of lines (6.1 to 6.7).
 
+import std/core/units with Source, end
 import std/encoding/inner/document with Wrong, fail
-import std/encoding/inner/units with Source, end
 import std/encoding/yaml/tree with Spot, column
 
 /// Whether the character ends a line or the text.

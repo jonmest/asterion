@@ -1,8 +1,8 @@
 /// Plain scalars and scalars in quotes (7.3), which can go over several lines.
 
+import std/core/units with Source, end
 import std/encoding/inner/document with Wrong, fail
 import std/encoding/inner/escapes with escape
-import std/encoding/inner/units with Source, end
 import std/encoding/yaml/space with
   blanks, fold, folded, is_blank, is_break, is_flow_mark, is_marker, is_space
 import std/encoding/yaml/tree with Spot, at

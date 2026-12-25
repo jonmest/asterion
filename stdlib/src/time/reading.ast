@@ -1,12 +1,13 @@
 /// The numbers in the texts of times and lengths of time. Each function reads what stands at a place
 /// and gives where the text goes on after it.
 
+import std/core/units with Source, end
 import std/time/calendar
 import std/time/error with TimeProblem
 
 /// A number of `least` to `most` digits.
 pub(pkg) fn number(
-  characters: local Array[Char],
+  characters: local Source,
   start: usize,
   least: usize,
   most: usize,
@@ -14,9 +15,10 @@ pub(pkg) fn number(
   let mut at = start
   let mut number: i64 = 0
 
-  while at < characters.len() && at < start + most {
-    let Some(digit) = characters[at].to_digit() else { break }
-    let digit = digit.to_i64()
+  while at < characters.units() && at < start + most {
+    let unit = characters.unit(at)
+    if unit < 48 || unit > 57 { break }
+    let digit = (unit - 48).to_i64()
     if number > (9223372036854775807 - digit) / 10 {
       Fail.raise(OutOfRange)
     }
@@ -28,43 +30,43 @@ pub(pkg) fn number(
   (number, at)
 }
 
-/// One of the characters `marks`.
+/// One of the characters `marks`, which are one or two below 128.
 pub(pkg) fn one_of(
-  characters: local Array[Char],
+  characters: local Source,
   start: usize,
   marks: String,
 ) -> usize does Fail[TimeProblem] {
-  match characters.get(start) {
-    Some(mark) if marks.contains("${mark}") => start + 1
-    _ => Fail.raise(NotRead)
+  let unit = characters.unit(start)
+  let marks = units.new(marks)
+  if unit == end || unit != marks.unit(0) && unit != marks.unit(1) {
+    Fail.raise(NotRead)
   }
+  start + 1
 }
 
 /// The microseconds of `.` and the digits after it, if there is a point. Digits after the sixth are
 /// dropped.
 pub(pkg) fn fraction(
-  characters: local Array[Char],
+  characters: local Source,
   start: usize,
 ) -> (i64, usize) does Fail[TimeProblem] {
-  if characters.get(start) != Some('.') { return (0, start) }
+  if characters.unit(start) != 46 { return (0, start) }
   let (six, end) = number(characters, start + 1, 1, 6)?
   let mut micros = six
   for _ in end..start + 7 { micros *= 10 }
   let mut end = end
-  while end < characters.len() && characters[end].is_digit() {
+  while characters.unit(end) >= 48 && characters.unit(end) <= 57 {
     end += 1
   }
   (micros, end)
 }
 
 /// A year of four digits, or of six to nine with a sign, which years before 0 and after 9999 have.
-pub(pkg) fn year(
-  characters: local Array[Char],
-  start: usize,
-) -> (i64, usize) does Fail[TimeProblem] {
-  match characters.get(start) {
-    Some('+') => number(characters, start + 1, 6, 9)?
-    Some('-') => {
+pub(pkg) fn year(characters: local Source, start: usize) -> (i64, usize) does Fail[TimeProblem] {
+  match characters.unit(start) {
+    // `+` and `-`
+    43 => number(characters, start + 1, 6, 9)?
+    45 => {
       let (year, end) = number(characters, start + 1, 6, 9)?
       (-year, end)
     }
@@ -73,21 +75,19 @@ pub(pkg) fn year(
 }
 
 /// The seconds of `Z`, or of an offset such as `+02:00` or `+01:12:12`.
-pub(pkg) fn offset(
-  characters: local Array[Char],
-  start: usize,
-) -> (i64, usize) does Fail[TimeProblem] {
-  let sign = match characters.get(start) {
-    Some('Z') => return (0, start + 1)
-    Some('+') => 1i64
-    Some('-') => -1
+pub(pkg) fn offset(characters: local Source, start: usize) -> (i64, usize) does Fail[TimeProblem] {
+  let sign = match characters.unit(start) {
+    // `Z`, `+`, and `-`
+    90 => return (0, start + 1)
+    43 => 1i64
+    45 => -1
     _ => Fail.raise(NotRead)
   }
 
   let (hours, at) = number(characters, start + 1, 2, 2)?
   let (minutes, at) = number(characters, one_of(characters, at, ":")?, 2, 2)?
 
-  let (seconds, at) = if characters.get(at) == Some(':') {
+  let (seconds, at) = if characters.unit(at) == 58 {
     number(characters, at + 1, 2, 2)?
   } else {
     (0, at)
@@ -101,10 +101,7 @@ pub(pkg) fn offset(
 }
 
 /// The day of a date such as `2027-01-31`.
-pub(pkg) fn date(
-  characters: local Array[Char],
-  start: usize,
-) -> (i64, usize) does Fail[TimeProblem] {
+pub(pkg) fn date(characters: local Source, start: usize) -> (i64, usize) does Fail[TimeProblem] {
   let (year, at) = year(characters, start)?
   let (month, at) = number(characters, one_of(characters, at, "-")?, 2, 2)?
   let (day, at) = number(characters, one_of(characters, at, "-")?, 2, 2)?
@@ -116,7 +113,7 @@ pub(pkg) fn date(
 /// second `last`. The second 60, which a moment has when the clocks of the world wait for the earth, is
 /// the first one of the next minute.
 pub(pkg) fn clock(
-  characters: local Array[Char],
+  characters: local Source,
   start: usize,
   last: i64,
 ) -> (i64, usize) does Fail[TimeProblem] {
@@ -133,10 +130,10 @@ pub(pkg) fn clock(
 /// `clock` for a clock on the wall, which has no second 60, also without the seconds, as the fields of
 /// forms in a page send it.
 pub(pkg) fn clock_or_minutes(
-  characters: local Array[Char],
+  characters: local Source,
   start: usize,
 ) -> (i64, usize) does Fail[TimeProblem] {
-  if characters.len() != start + 5 {
+  if characters.units() != start + 5 {
     return clock(characters, start, 59)?
   }
   let (hour, at) = number(characters, start, 2, 2)?
@@ -147,21 +144,17 @@ pub(pkg) fn clock_or_minutes(
 
 /// A text that is the same each time.
 pub(pkg) fn text(
-  characters: local Array[Char],
+  characters: local Source,
   start: usize,
   text: local String,
 ) -> usize does Fail[TimeProblem] {
-  let mut at = start
-  for character in text.chars() {
-    if characters.get(at) != Some(character) { Fail.raise(NotRead) }
-    at += 1
-  }
-  at
+  if !characters.stands_at(start, text) { Fail.raise(NotRead) }
+  start + units.length(text)
 }
 
 /// One of `names`, given as its position.
 pub(pkg) fn name(
-  characters: local Array[Char],
+  characters: local Source,
   start: usize,
   names: local Array[String],
 ) -> (i64, usize) does Fail[TimeProblem] {

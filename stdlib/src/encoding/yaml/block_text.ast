@@ -1,7 +1,7 @@
 /// Block texts after `|` and `>` (8.1), whose lines are taken as they are, or folded.
 
+import std/core/units with Source, end
 import std/encoding/inner/document with Wrong, fail
-import std/encoding/inner/units with Source, end
 import std/encoding/yaml/scalars with Scalar, check_character
 import std/encoding/yaml/space with
   blanks, is_blank, is_break, is_marker, line_end, next_line, spaces

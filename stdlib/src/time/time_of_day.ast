@@ -1,5 +1,6 @@
 /// The type `TimeOfDay` of `std/time`.
 
+import std/core/units with Source
 import std/time/calendar
 import std/time/duration with Duration
 import std/time/error with TimeError, TimeProblem
@@ -30,15 +31,15 @@ pub fn new(hour: i32, minute: i32, second: i32 = 0) -> TimeOfDay does Fail[TimeE
 /// Reads a time of day such as `09:30`, `09:30:00`, or `09:30:00.25`. Digits after the microseconds
 /// are dropped, and the second 60 of a leap second is out of range.
 pub fn parse(text: String) -> TimeOfDay does Fail[TimeError] {
-  match (attempt { read(text.chars())? }) {
+  match (attempt { read(units.new(text))? }) {
     Ok(time) => time
     Err(problem) => Fail.raise(TimeError { text, form: form(), problem })
   }
 }
 
-fn read(characters: local Array[Char]) -> TimeOfDay does Fail[TimeProblem] {
+fn read(characters: local Source) -> TimeOfDay does Fail[TimeProblem] {
   let (micros, end) = reading.clock_or_minutes(characters, 0)?
-  if end != characters.len() { Fail.raise(NotRead) }
+  if end != characters.units() { Fail.raise(NotRead) }
   TimeOfDay(micros)
 }
 

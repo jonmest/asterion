@@ -1,7 +1,7 @@
 /// Lists and maps in brackets (7.4 and 7.5), which are JSON with fewer quotes.
 
+import std/core/units with Source
 import std/encoding/inner/document with Wrong, deepest, fail
-import std/encoding/inner/units with Source
 import std/encoding/yaml/properties with name_end, read_properties
 import std/encoding/yaml/scalars with Around, is_mapping_mark, plain, quoted
 import std/encoding/yaml/space with gap, is_over, is_space, spaces

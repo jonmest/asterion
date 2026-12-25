@@ -1,8 +1,8 @@
 /// Reads TOML, line by line.
 
+import std/core/units with Source, end
 import std/encoding/error with DecodeError
 import std/encoding/inner/document with Window, Wrong, all_of, fail, fitting, reading
-import std/encoding/inner/units with Source, end
 import std/encoding/toml/lines with line_end, name, space
 import std/encoding/toml/tables with Tables, no_tables, places_of, value_of, with_header, with_value
 import std/encoding/toml/values with entry, place, value

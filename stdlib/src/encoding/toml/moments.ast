@@ -1,6 +1,6 @@
 /// Dates and times of TOML, in the form of RFC 3339.
 
-import std/encoding/inner/units with Source
+import std/core/units with Source
 import std/time/calendar with is_date
 
 /// The position after the date, the time, or both that begin at `at`. `None` if there are none, or

@@ -2,9 +2,9 @@
 /// header.
 
 import std/async with CanRetry
+import std/core/units with Source
 import std/encoding/base64
 import std/encoding/error with text_of
-import std/encoding/inner/units with Source
 import std/encoding/number with Number
 import std/encoding/toml/lines with is_bare
 import std/encoding/toml/moments with moment_end

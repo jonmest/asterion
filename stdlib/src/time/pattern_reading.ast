@@ -1,5 +1,6 @@
 /// Reading the text of a date or a time in the form of a `Pattern` of `std/time`.
 
+import std/core/units with Source
 import std/time/calendar
 import std/time/error with TimeError, TimeProblem
 import std/time/pattern with DatePart, Pattern, Shown
@@ -12,7 +13,7 @@ type Found = { part: DatePart, number: i64 }
 /// Panics if the pattern has no year, month, or day.
 pub(pkg) fn read(text: String, pattern: local Pattern) -> Shown does Fail[TimeError] {
   check(pattern.content().1)
-  match (attempt { shown(numbers(text.chars(), pattern)?)? }) {
+  match (attempt { shown(numbers(units.new(text), pattern)?)? }) {
     Ok(shown) => shown
     Err(problem) => {
       Fail.raise(TimeError { text, form: "text such as `${example(pattern)}`", problem })
@@ -38,7 +39,7 @@ let day_parts: Array[DatePart] = [Day, DayNumber]
 
 /// The parts of a text and their numbers.
 fn numbers(
-  characters: local Array[Char],
+  characters: local Source,
   pattern: local Pattern,
 ) -> Array[Found] does Fail[TimeProblem] {
   let (fragments, parts) = pattern.content()
@@ -51,14 +52,14 @@ fn numbers(
     at = reading.text(characters, end, fragments[index + 1])?
   }
 
-  if at != characters.len() { Fail.raise(NotRead) }
+  if at != characters.units() { Fail.raise(NotRead) }
   found
 }
 
 /// The number of a part at a place, and where the text goes on.
 fn number_of(
   part: DatePart,
-  characters: local Array[Char],
+  characters: local Source,
   at: usize,
 ) -> (i64, usize) does Fail[TimeProblem] {
   match part {

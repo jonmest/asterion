@@ -1,5 +1,6 @@
 /// The type `Duration` of `std/time`.
 
+import std/core/units with Source
 import std/debug with DebugParts
 import std/time/error with TimeError, TimeProblem
 import std/time/reading
@@ -223,10 +224,10 @@ impl Display for Duration {
 
     let parts = self.parts()
     let whole = [(parts.days, "d"), (parts.hours, "h"), (parts.minutes, "m")]
-    let units = whole.filter(fn(unit) unit.0 > 0).map(fn(unit) "${unit.0}${unit.1}")
+    let shown = whole.filter(fn(unit) unit.0 > 0).map(fn(unit) "${unit.0}${unit.1}")
     let of_second = micros % 1000000
-    if parts.seconds + of_second == 0 { return units.join(" ") }
-    units.push("${with_fraction(parts.seconds, of_second, 6)}s").join(" ")
+    if parts.seconds + of_second == 0 { return shown.join(" ") }
+    shown.push("${with_fraction(parts.seconds, of_second, 6)}s").join(" ")
   }
 }
 
@@ -286,7 +287,7 @@ pub fn parse(text: String) -> Duration does Fail[TimeError] {
   let read = if text.starts_with("P") && !text.contains(" ") {
     attempt { iso(text)? }
   } else {
-    attempt { units(text)? }
+    attempt { in_units(text)? }
   }
 
   match read {
@@ -298,8 +299,8 @@ pub fn parse(text: String) -> Duration does Fail[TimeError] {
   }
 }
 
-fn units(text: String) -> i64 does Fail[TimeProblem] {
-  let units = [
+fn in_units(text: String) -> i64 does Fail[TimeProblem] {
+  let all = [
     ("d", 86400000000),
     ("h", 3600000000),
     ("m", 60000000),
@@ -307,7 +308,7 @@ fn units(text: String) -> i64 does Fail[TimeProblem] {
     ("ms", 1000),
     ("us", 1),
   ]
-  sum_of(text, units)?
+  sum_of(text, all)?
 }
 
 /// The microseconds of `P`, weeks and days, `T`, and hours, minutes, and seconds.
@@ -321,46 +322,51 @@ fn iso(text: String) -> i64 does Fail[TimeProblem] {
   }
 }
 
-/// The microseconds of a text of numbers, each with one of `units`, in this order.
-fn sum_of(text: String, units: local Array[(String, i64)]) -> i64 does Fail[TimeProblem] {
-  let characters = text.chars()
+/// The microseconds of a text of numbers, each with one of the units `all`, in this order.
+fn sum_of(text: String, all: local Array[(String, i64)]) -> i64 does Fail[TimeProblem] {
+  let characters = units.new(text)
   let mut at = 0
   let mut sum: i64 = 0
 
-  for (unit, size) in units {
+  for (unit, size) in all {
     if let Some((micros, end)) = counted(characters, at, unit, size)? {
       sum = sum.try_add(micros).ok_or(OutOfRange)?
       // A space only stands between two numbers.
-      let is_spaced = characters.get(end) == Some(' ') && end + 1 < characters.len()
+      let is_spaced = characters.unit(end) == 32 && end + 1 < characters.units()
       at = if is_spaced { end + 1 } else { end }
     }
   }
 
-  if at < characters.len() || at == 0 {
+  if at < characters.units() || at == 0 {
     Fail.raise(NotRead)
   }
 
   sum
 }
 
+/// Whether a unit of a text is a letter of ASCII.
+fn is_letter(unit: u32) -> Bool {
+  unit >= 65 && unit <= 90 || unit >= 97 && unit <= 122
+}
+
 /// The microseconds of a number with `unit`, and where the text goes on, or `None` if there is another
 /// unit after the number.
 fn counted(
-  characters: local Array[Char],
+  characters: local Source,
   start: usize,
   unit: local String,
   size: i64,
 ) -> Option[(i64, usize)] does Fail[TimeProblem] {
-  if start == characters.len() { return None }
+  if start == characters.units() { return None }
 
-  let (whole, after) = reading.number(characters, start, 1, characters.len())?
+  let (whole, after) = reading.number(characters, start, 1, characters.units())?
   let (fraction, of_unit) = reading.fraction(characters, after)?
-  let end = of_unit + unit.byte_len()
-  let is_unit = end <= characters.len() && String.from_chars(characters.slice(of_unit, end)) == unit
+  if !characters.stands_at(of_unit, unit) { return None }
 
-  if !is_unit || characters.get(end).map(fn(next) next.is_ascii_letter()) == Some(true) {
-    return None
-  }
+  let end = of_unit + units.length(unit)
+
+  // A longer unit goes on with another letter.
+  if is_letter(characters.unit(end)) { return None }
 
   let can_have_fraction = size == 1000000 || size == 1000
   if of_unit > after && !can_have_fraction { Fail.raise(NotRead) }

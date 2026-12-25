@@ -1,8 +1,8 @@
 /// Writes YAML as people do: one name on each line, and quotes only where a text would be taken for
 /// something else.
 
+import std/core/units with Source, end
 import std/encoding/base64
-import std/encoding/inner/units with Source, end
 import std/encoding/number with Number
 import std/encoding/value with Encode, Value
 import std/encoding/yaml/schema with value_of

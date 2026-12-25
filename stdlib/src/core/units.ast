@@ -24,6 +24,9 @@ pub(pkg) fn units(text: local Source) -> usize {
   text_units(text)
 }
 
+/// The same for a text that nobody reads.
+pub(pkg) fn length(text: local String) -> usize { text_units(text) }
+
 /// The unit at `at`, and `end` from the end of the text on.
 pub(pkg) fn unit(text: local Source, at: usize) -> u32 {
   let Source(text) = text

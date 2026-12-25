@@ -1,8 +1,8 @@
 /// The values of TOML: what stands after a `=`.
 
+import std/core/units with Source, digit
 import std/encoding/inner/document with Wrong, deepest, fail
 import std/encoding/inner/places with Inside, Place, single
-import std/encoding/inner/units with Source, digit
 import std/encoding/number with Number, of_base, written
 import std/encoding/toml/lines with blanks, name, space
 import std/encoding/toml/moments with in_one_form, looks_like_moment, moment_end

@@ -1,11 +1,11 @@
 /// What reading a text has in common for all formats: how a reader fails, the line and the column of
 /// each mistake, and names that nobody asked for.
 
+import std/core/units with Position, Source
 import std/encoding/error with DecodeError, at_position, most_mistakes, problem, together, wrong
 import std/encoding/inner/near with hint
 import std/encoding/inner/places with Place, single, start_of
 import std/encoding/inner/strict with unknown_names
-import std/encoding/inner/units with Position, Source
 import std/encoding/value with Decode, Value
 
 /// How a reader fails: something is wrong at a position of the text.

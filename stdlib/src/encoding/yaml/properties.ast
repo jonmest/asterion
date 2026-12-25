@@ -1,7 +1,7 @@
 /// Anchors, aliases, and tags (6.9 and 7.1): what stands before a node.
 
+import std/core/units with Source
 import std/encoding/inner/document with Wrong, fail
-import std/encoding/inner/units with Source
 import std/encoding/yaml/space with blanks, is_flow_mark, is_space
 import std/encoding/yaml/tree with Document, Properties, Tag, no_properties
 

@@ -1,7 +1,7 @@
 /// One text as a value of a shape, for what has no types of its own: a field of CSV, or a variable
 /// of the environment.
 
-import std/encoding/inner/units with Source
+import std/core/units with Source
 import std/encoding/number with written
 import std/encoding/shape with Shape
 import std/encoding/value with Value

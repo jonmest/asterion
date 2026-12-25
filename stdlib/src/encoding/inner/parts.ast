@@ -2,9 +2,9 @@
 /// The same reader as for a whole text sees a window of it, which has whole values.
 
 import std/core/stream with Stream
+import std/core/units with Position, Source
 import std/encoding/error with DecodeError, at_position, problem
 import std/encoding/inner/document with Window, without_mark
-import std/encoding/inner/units with Position, Source
 
 /// What a reader finds in a window.
 pub(pkg) type Step[S, P, T] =

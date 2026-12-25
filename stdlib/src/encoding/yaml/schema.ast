@@ -1,7 +1,7 @@
 /// What a scalar without quotes means: the core schema of YAML 1.2.2 (10.3). `no`, `on`, and `012` are
 /// what they look like: two texts and the number 12.
 
-import std/encoding/inner/units with Source
+import std/core/units with Source
 import std/encoding/number with Number, of_base, written
 import std/encoding/value with Value
 

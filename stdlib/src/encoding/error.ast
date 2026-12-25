@@ -1,6 +1,6 @@
 /// The types `DecodeError` and `Mistake` of `std/encoding`.
 
-import std/encoding/inner/units with Position
+import std/core/units with Position
 
 /// Why a text could not be read, or does not fit a type. It has all mistakes that were found, in
 /// their order, and at most 50. As text, each is on a line of its own.

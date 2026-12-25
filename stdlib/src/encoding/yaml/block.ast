@@ -1,8 +1,8 @@
 /// Lists, maps, and all other nodes by their indent (8.2). The reader goes through the text once: the
 /// indent that a node needs is passed down, and what does not have it belongs to a node further out.
 
+import std/core/units with Source, end
 import std/encoding/inner/document with Wrong, deepest, fail
-import std/encoding/inner/units with Source, end
 import std/encoding/yaml/block_text with read_lines
 import std/encoding/yaml/flow with brackets
 import std/encoding/yaml/properties with joined, name_end, read_properties

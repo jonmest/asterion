@@ -1,7 +1,7 @@
 /// Escapes in the strings of JSON, TOML, and YAML, which differ only in the letters that they have.
 
+import std/core/units with Source, digit
 import std/encoding/inner/document with Wrong, fail
-import std/encoding/inner/units with Source, digit
 
 /// What an escape stands for, and the position after it.
 pub(pkg) type Escaped = { text: String, end: usize }

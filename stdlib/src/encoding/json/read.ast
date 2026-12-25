@@ -1,11 +1,11 @@
 /// Reads JSON, going through the text once.
 
+import std/core/units with Source, end
 import std/encoding/error with DecodeError
 import std/encoding/inner/document with Wrong, all_of, deepest, fail, fitting, reading, utf_8
 import std/encoding/inner/escapes with escape
 import std/encoding/inner/names with no_names
 import std/encoding/inner/places as spots with Inside, Place, single
-import std/encoding/inner/units with Source, end
 import std/encoding/number with scan
 import std/encoding/value with Decode, Value
 

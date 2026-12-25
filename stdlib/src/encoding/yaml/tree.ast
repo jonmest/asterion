@@ -1,7 +1,7 @@
 /// What the reader of YAML makes of a text before it knows what anchors, tags, and plain scalars
 /// mean: the syntax of YAML 1.2.2, chapters 6 to 9.
 
-import std/encoding/inner/units with Source
+import std/core/units with Source
 
 /// A node, with where it begins in the text.
 pub(pkg) type Node = {

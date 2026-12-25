@@ -2,7 +2,7 @@
 /// Attributes, comments, and the prefixes of names say nothing there and are left out.
 
 import std/core/list with List
-import std/encoding/inner/units as source with Source, part, stands_at, unit, units, until
+import std/core/units as source with Source, part, stands_at, unit, units, until
 
 /// An element with the text that is directly in it and the elements in it.
 pub(pkg) type Element = { name: String, text: String, inside: Array[Element] }

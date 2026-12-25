@@ -1,7 +1,7 @@
 /// The documents of a text (9.1 and 9.2): the lines `---` and `...` between them, and directives.
 
+import std/core/units with Source, end
 import std/encoding/inner/document with Wrong, fail
-import std/encoding/inner/units with Source, end
 import std/encoding/yaml/block with Around, read_node
 import std/encoding/yaml/space with gap, is_marker, line_end, rest_of_line
 import std/encoding/yaml/tree with Document, Node, Spot, at, column

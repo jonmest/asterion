@@ -1,9 +1,9 @@
 /// Reads YAML.
 
+import std/core/units with Source
 import std/encoding/error with DecodeError
 import std/encoding/inner/document with Wrong, all_of, fail, fitting, reading
 import std/encoding/inner/places with Inside, Place, list, single
-import std/encoding/inner/units with Source
 import std/encoding/value with Decode, Value
 import std/encoding/yaml/compose with value_of_node
 import std/encoding/yaml/documents with read_documents

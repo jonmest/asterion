@@ -8,7 +8,7 @@
 /// assert(hex.decode("1fe") == None)
 /// ```
 
-import std/encoding/inner/units with Source, digit
+import std/core/units with Source, digit
 
 let digits: Array[u8] = "0123456789abcdef".to_bytes()
 

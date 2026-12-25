@@ -1,7 +1,7 @@
 /// The fields of one row of CSV.
 
+import std/core/units with Source, end
 import std/encoding/inner/document with Wrong, fail
-import std/encoding/inner/units with Source, end
 
 /// The marks of a text: the separator, and what ends a field without quotes.
 pub(pkg) type Marks = { separator: u32, of_field: String }

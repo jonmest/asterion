@@ -1,5 +1,6 @@
 /// The type `Time` of `std/time`.
 
+import std/core/units with Source
 import std/time/calendar with floor_div
 import std/time/duration with Duration
 import std/time/error with TimeError, TimeProblem
@@ -186,7 +187,7 @@ impl Debug for Time {
 /// assert(Time.parse("2027-01-31T08:30:00").is_err())
 /// ```
 pub fn parse(text: String) -> Time does Fail[TimeError] {
-  match (attempt { moment(text.chars())? }) {
+  match (attempt { moment(units.new(text))? }) {
     Ok(time) => time
     Err(problem) => {
       Fail.raise(TimeError { text, form: "a time such as `2027-01-31T08:30:00Z`", problem })
@@ -204,7 +205,7 @@ pub fn to_http_date(time: local Time) -> String {
 /// GMT`, and from old programs `Sunday, 06-Nov-94 08:49:37 GMT` and `Sun Nov  6 08:49:37 1994`. The year
 /// of two digits is the one in which the day of the week is right.
 pub fn parse_http_date(text: String) -> Time does Fail[TimeError] {
-  match http_date.read(text.chars()) {
+  match http_date.read(units.new(text)) {
     Ok(micros) => Time(micros)
     Err(problem) => {
       Fail.raise(TimeError {
@@ -216,19 +217,19 @@ pub fn parse_http_date(text: String) -> Time does Fail[TimeError] {
   }
 }
 
-fn moment(characters: local Array[Char]) -> Time does Fail[TimeProblem] {
+fn moment(characters: local Source) -> Time does Fail[TimeProblem] {
   let (days, at) = reading.date(characters, 0)?
   let at = reading.one_of(characters, at, "Tt")?
   let (of_day, at) = reading.clock(characters, at, 60)?
 
-  let (offset, end) = if characters.get(at) == Some('z') {
+  let (offset, end) = if characters.unit(at) == 122 {
     (0, at + 1)
   } else {
     reading.offset(characters, at)?
   }
 
   // An offset with seconds is not in this form.
-  if end != characters.len() || end > at + 6 { Fail.raise(NotRead) }
+  if end != characters.units() || end > at + 6 { Fail.raise(NotRead) }
 
   Time(calendar.moment(days, of_day - offset * 1000000).ok_or(OutOfRange)?)
 }

@@ -1,6 +1,7 @@
 /// The type `LocalDateTime` of `std/time`, and the way between a moment and what the calendars and clocks
 /// of a zone show.
 
+import std/core/units with Source
 import std/time/calendar with floor_div
 import std/time/date with Date
 import std/time/error with TimeError, TimeProblem
@@ -33,7 +34,7 @@ pub(pkg) fn at(date: Date, time: TimeOfDay) -> LocalDateTime {
 /// Reads a date and a time of day such as `2027-01-31T09:30:00`, also without the seconds, as a form in a
 /// page sends it, and with digits after a point.
 pub fn parse(text: String) -> LocalDateTime does Fail[TimeError] {
-  match (attempt { read(text.chars())? }) {
+  match (attempt { read(units.new(text))? }) {
     Ok(shown) => shown
     Err(problem) => {
       let form = "a date and a time such as `2027-01-31T09:30:00`"
@@ -42,10 +43,10 @@ pub fn parse(text: String) -> LocalDateTime does Fail[TimeError] {
   }
 }
 
-fn read(characters: local Array[Char]) -> LocalDateTime does Fail[TimeProblem] {
+fn read(characters: local Source) -> LocalDateTime does Fail[TimeProblem] {
   let (days, at) = reading.date(characters, 0)?
   let (micros, end) = reading.clock_or_minutes(characters, reading.one_of(characters, at, "T")?)?
-  if end != characters.len() { Fail.raise(NotRead) }
+  if end != characters.units() { Fail.raise(NotRead) }
   of_parts(date.checked(days).ok_or(OutOfRange)?, micros)
 }
 

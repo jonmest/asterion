@@ -1,5 +1,6 @@
 /// The dates in the headers of HTTP, as RFC 9110 says in part 5.6.7.
 
+import std/core/units with Source
 import std/time/calendar
 import std/time/error with TimeProblem
 import std/time/pattern with Shown, months, short, weekdays
@@ -17,16 +18,19 @@ pub(pkg) fn text(micros: i64) -> String {
 }
 
 /// The microseconds since 1970 of a text in one of the three forms.
-pub(pkg) fn read(characters: local Array[Char]) -> i64 does Fail[TimeProblem] {
-  match characters.position(fn(one) one == ',') {
-    Some(3) => usual_date(characters)?
-    Some(_) => old_date(characters)?
-    None => date_of_c(characters)?
+pub(pkg) fn read(characters: local Source) -> i64 does Fail[TimeProblem] {
+  let mark = characters.until(0, ",")
+  if characters.unit(mark) != 44 {
+    date_of_c(characters)?
+  } else if mark == 3 {
+    usual_date(characters)?
+  } else {
+    old_date(characters)?
   }
 }
 
 /// `Sun, 06 Nov 1994 08:49:37 GMT`
-fn usual_date(characters: local Array[Char]) -> i64 does Fail[TimeProblem] {
+fn usual_date(characters: local Source) -> i64 does Fail[TimeProblem] {
   let (weekday, at) = reading.name(characters, 0, short(weekdays))?
   let (day, at) = reading.number(characters, reading.text(characters, at, ", ")?, 2, 2)?
   let (month, at) = month_after(characters, at, " ")?
@@ -36,7 +40,7 @@ fn usual_date(characters: local Array[Char]) -> i64 does Fail[TimeProblem] {
 }
 
 /// `Sunday, 06-Nov-94 08:49:37 GMT`
-fn old_date(characters: local Array[Char]) -> i64 does Fail[TimeProblem] {
+fn old_date(characters: local Source) -> i64 does Fail[TimeProblem] {
   let (weekday, at) = reading.name(characters, 0, weekdays)?
   let (day, at) = reading.number(characters, reading.text(characters, at, ", ")?, 2, 2)?
   let (month, at) = month_after(characters, at, "-")?
@@ -46,12 +50,12 @@ fn old_date(characters: local Array[Char]) -> i64 does Fail[TimeProblem] {
 }
 
 /// `Sun Nov  6 08:49:37 1994`, as the function `asctime` of C writes it.
-fn date_of_c(characters: local Array[Char]) -> i64 does Fail[TimeProblem] {
+fn date_of_c(characters: local Source) -> i64 does Fail[TimeProblem] {
   let (weekday, at) = reading.name(characters, 0, short(weekdays))?
   let (month, at) = month_after(characters, at, " ")?
   let at = reading.text(characters, at, " ")?
 
-  let (day, at) = if characters.get(at) == Some(' ') {
+  let (day, at) = if characters.unit(at) == 32 {
     reading.number(characters, at + 1, 1, 1)?
   } else {
     reading.number(characters, at, 2, 2)?
@@ -59,12 +63,12 @@ fn date_of_c(characters: local Array[Char]) -> i64 does Fail[TimeProblem] {
 
   let (of_day, at) = clock_after(characters, at)?
   let (year, end) = reading.number(characters, reading.text(characters, at, " ")?, 4, 4)?
-  if end != characters.len() { Fail.raise(NotRead) }
+  if end != characters.units() { Fail.raise(NotRead) }
   moment([year], month, day, weekday, of_day)?
 }
 
 fn month_after(
-  characters: local Array[Char],
+  characters: local Source,
   start: usize,
   mark: String,
 ) -> (i64, usize) does Fail[TimeProblem] {
@@ -74,7 +78,7 @@ fn month_after(
 }
 
 /// A space and a time of day without a fraction.
-fn clock_after(characters: local Array[Char], start: usize) -> (i64, usize) does Fail[TimeProblem] {
+fn clock_after(characters: local Source, start: usize) -> (i64, usize) does Fail[TimeProblem] {
   let at = reading.text(characters, start, " ")?
   let (micros, end) = reading.clock(characters, at, 60)?
   if end != at + 8 { Fail.raise(NotRead) }
@@ -82,9 +86,9 @@ fn clock_after(characters: local Array[Char], start: usize) -> (i64, usize) does
 }
 
 /// `clock_after` with ` GMT` at the end of the text.
-fn last_clock(characters: local Array[Char], start: usize) -> i64 does Fail[TimeProblem] {
+fn last_clock(characters: local Source, start: usize) -> i64 does Fail[TimeProblem] {
   let (micros, at) = clock_after(characters, start)?
-  if reading.text(characters, at, " GMT")? != characters.len() {
+  if reading.text(characters, at, " GMT")? != characters.units() {
     Fail.raise(NotRead)
   }
   micros
