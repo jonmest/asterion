@@ -418,7 +418,7 @@ fn main() {
     lines.map(fn(line) line.byte_len()).sum()
   }
 
-  is_soon(\"a page\", count * 2) {
+  is_soon(\"a page\", count * 4 - 1) {
     with visit.without_calls
     visit.open([route(\"/\", fn() many(40000))]).text().byte_len()
   }

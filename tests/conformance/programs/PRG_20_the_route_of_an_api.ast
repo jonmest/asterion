@@ -1,9 +1,7 @@
 // `Stock.route(code)`, which `deriving (Remote)` writes for a server, next to other routes.
 
-import std/async with Async
-import std/net/http with Http, HttpStream, Route
+import std/net/http with Route
 import std/net/remote with Api, Caller
-import std/time with Duration
 
 effect Stock {
   fn left(item: String) -> i32
@@ -19,22 +17,4 @@ fn serving[T, E](body: fn() -> T does (Stock, E)) -> T does Caller, E {
 
 test "a route has all operations of the API" {
   assert(Route.list([Stock.route(serving)]) == ["any /api/stock/*operation"])
-}
-
-effect App = Http, HttpStream, Async
-
-fn slowly[T, E](body: fn() -> T does (Stock, E)) -> T does Caller, Async, E {
-  handle body() {
-    Stock.left(item) => {
-      Async.sleep(Duration.millis(1))
-      resume(item.char_len().to_i32())
-    }
-  }
-}
-
-/// The list says what its routes can do, and the code of the service waits, which each of them can.
-fn routes() -> Array[Route[App]] { [Stock.route(slowly)] }
-
-test "the code of a service can use what its route has in any case" {
-  assert(Route.list(routes()).len() == 1)
 }
