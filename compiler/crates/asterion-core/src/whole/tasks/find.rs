@@ -16,12 +16,8 @@ use asterion_span::ItemId;
 use crate::tree::{Body, Expr, ExprId, Program};
 use crate::ty::Ty;
 use crate::whole::tasks::later;
-use crate::whole::tasks::summary::Known;
+use crate::whole::tasks::summary::{self, Known};
 use crate::whole::tasks::walk::Walk;
-
-/// How often the summaries are made again, at most. Each time follows the calls one function further. Only
-/// functions that call themselves with larger and larger types need more (ARC-20).
-const ROUNDS: usize = 64;
 
 /// Where the code of a [`Unreachable`] is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -89,9 +85,9 @@ impl Program {
     }
 
     fn summaries<'program>(&'program self, mut known: Known<'program>) -> Known<'program> {
-        for _ in 0..ROUNDS {
+        for order in summary::orders(&self.functions) {
             let mut has_more = false;
-            for function in &self.functions {
+            for function in order {
                 let summary = Walk::new(&known, &function.body).summary();
                 if known.summaries.get(&function.id) != Some(&summary) {
                     known.summaries.insert(function.id, summary);

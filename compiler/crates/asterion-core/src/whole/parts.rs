@@ -348,7 +348,7 @@ impl Split<'_> {
             return None;
         };
         let values: Vec<_> = parts.iter().copied().zip(values.iter().copied()).collect();
-        Some(together::changes(self.body, &values))
+        Some(together::changes(self.body, &values, Some(variable)))
     }
 
     /// The steps for `let mut state = value`.

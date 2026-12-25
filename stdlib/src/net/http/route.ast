@@ -29,8 +29,8 @@ pub(pkg) opaque type Route[E] = {
 }
 
 /// Answers `Get` at `path` with `answer`, and `Head` as well. A refusal of `answer` is its answer, and each other
-/// failure an answer with status 500, whose text goes to the people who run the server. Up to three kinds
-/// of them fit.
+/// failure an answer with status 503 if it `is_temporary` and 500 if not, whose text goes to the people who run the
+/// server. Up to three kinds of them fit.
 pub fn get[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E](
   path: String,
   answer: kept fn(Request) -> Response does (Fail[Refusal], Fail[X], Fail[Y], Fail[Z], E),

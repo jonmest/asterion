@@ -10,9 +10,9 @@ use asterion_span::UnorderedSet;
 
 use crate::built_in::{BuiltIn, CollectionOperation};
 use crate::in_place::exits::{self, Reorder};
+use crate::in_place::tree;
 use crate::in_place::users::Region;
 use crate::in_place::variables::{Change, Code};
-use crate::pattern::Pattern;
 use crate::tree::{Expr, ExprId, Step, VariableId};
 
 /// The names of fields, from the record in the variable inward.
@@ -217,9 +217,7 @@ impl Walk<'_, '_> {
     /// `let c = x`, or `let c = x.f`, where `path` is `f`.
     fn copy(&mut self, step: Step, path: &[String]) -> Option<()> {
         let body = self.code.body;
-        let Pattern::Variable(copy, None) = body.patterns[step.pattern] else {
-            return None;
-        };
+        let copy = tree::kept(body, step)?;
         let place = self.read(step.value)?;
         if place.path != path {
             return None;

@@ -43,9 +43,10 @@ fn brought(headers: Array[Header]) -> Option[Array[Header]] {
 /// Runs `body` with every request that it sends answered by `answer`, whatever its address, without a
 /// network: a client in a test against the routes of a service, as in
 /// `with http.answered(fn(request) http.answer(routes(), request)?)`. If `answer` fails with an `HttpError`, the
-/// request fails with it, as if the network did. Any other failure is an answer with status 500. An answer
-/// that points elsewhere is not followed, and nobody waits for a limit of time: `Fail.raise(HttpError { url: "",
-/// problem: TimedOut, repeatable: false })` plays a service that is too slow.
+/// request fails with it, as if the network did. The failure of a route is the answer that a server gives, with
+/// status 503 or 500, and any other failure one with 500. An answer that points elsewhere is not followed, and
+/// nobody waits for a limit of time: `Fail.raise(HttpError { url: "", problem: TimedOut, repeatable: false })`
+/// plays a service that is too slow.
 /// also: mock, stub, fake, intercept
 ///
 /// ```ml

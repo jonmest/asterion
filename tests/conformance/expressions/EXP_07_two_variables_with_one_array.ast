@@ -1,0 +1,88 @@
+type State = { items: Array[i32], count: i32 } deriving (Eq, Debug)
+
+fn through_another(start: Array[i32]) -> Array[i32] {
+  let mut all = start
+  let mut other = all
+  // Nobody reads `other` after it was given back.
+  other = all.push(3)
+  all = other.push(4)
+  all
+}
+
+fn state_through_another(start: State) -> State {
+  let mut state = start
+  let mut other = state
+  other = { state with items: state.items.push(2), count: 5 }
+  state = { other with items: other.items.push(3) }
+  state
+}
+
+test "a second variable that nobody reads any more" {
+  let start = [1]
+  assert(through_another(start) == [1, 3, 4] && start == [1])
+  let first = State { items: [1], count: 0 }
+  assert(state_through_another(first) == State { items: [1, 2, 3], count: 5 })
+  assert(first.items == [1])
+}
+
+test "a second variable that gets another array before it goes back" {
+  let mut all = [1, 2]
+  let mut other = all
+  other = all.push(3)
+  all = other.push(4)
+  assert(all == [1, 2, 3, 4] && other == [1, 2, 3])
+
+  for item in 0..3 {
+    let mut longer = all
+    longer = all.push(item)
+    all = if item == 1 { longer } else { longer.push(9) }
+  }
+
+  assert(all == [1, 2, 3, 4, 0, 9, 1, 2, 9])
+
+  let mut text = "a"
+  let mut more = text
+  more = "${text}b"
+  text = "${more}c"
+  assert(text == "abc" && more == "ab")
+
+  let mut table = Map.from_array([(1, 1)])
+  let mut changed = table
+  changed = table.insert(2, 2)
+  table = changed.insert(3, 3)
+  assert(table.keys() == [1, 2, 3] && changed.keys() == [1, 2])
+}
+
+test "a second variable with a record or an element" {
+  let mut state = State { items: [1], count: 0 }
+  let mut other = state
+  other = { state with items: state.items.push(2), count: 5 }
+  state = { other with items: other.items.push(3) }
+  assert(state == State { items: [1, 2, 3], count: 5 } && other.items == [1, 2])
+
+  for item in 0..2 {
+    state = {
+      let mut old = state
+      { old with
+        count: {
+          old = State { items: [7], count: 0 }
+          item
+        },
+        items: old.items.push(item),
+      }
+    }
+  }
+
+  assert(state == State { items: [7, 1], count: 1 })
+
+  let mut states = [State { items: [1], count: 0 }]
+  for item in 0..2 {
+    states[0] = {
+      let mut old = states[0]
+      old = { old with count: item }
+      { old with items: old.items.push(item) }
+    }
+  }
+
+  assert(states == [State { items: [1, 0, 1], count: 1 }])
+}

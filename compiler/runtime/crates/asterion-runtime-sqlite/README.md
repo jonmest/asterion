@@ -24,7 +24,7 @@ settings in `compiler/runtime/.cargo/config.toml`.
 
 ## What callers rely on
 
-- The order of the fields of `Options` is that of `stdlib/src/sqlite.ast`.
+- The order of the fields of `Options` is that of `stdlib/src/database/sqlite.ast`.
 - `close` moves the log of the database into its file before it returns, if no thread works any more.
 - A statement stops within about a thousand steps of SQLite after its time is up or its task was
   cancelled.

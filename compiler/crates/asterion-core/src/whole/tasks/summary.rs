@@ -140,6 +140,20 @@ impl<'program> Known<'program> {
     }
 }
 
+/// The orders in which the summaries of all functions are made again until none changes. Each follows the calls one
+/// function further at least, and all of a chain of them if the called functions come first. So every other order is
+/// backwards, and there are more than the longest chain can need. Only functions that call themselves with larger and
+/// larger types would need more (ARC-20).
+pub(super) fn orders<T>(all: &[T]) -> impl Iterator<Item = Vec<&T>> {
+    (0..all.len().saturating_add(2)).map(|round| {
+        let mut order: Vec<&T> = all.iter().collect();
+        if round % 2 == 1 {
+            order.reverse();
+        }
+        order
+    })
+}
+
 /// The effects in a row, which can have other rows in it after a type parameter was replaced.
 pub(super) fn single(row: &Ty) -> Vec<Ty> {
     if let Ty::Row(effects) = row {

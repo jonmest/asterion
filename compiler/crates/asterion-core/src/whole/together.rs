@@ -6,18 +6,28 @@ use crate::pattern::Pattern;
 use crate::tree::{Body, Expr, ExprId, Step, Variable, VariableId};
 
 /// The steps that calculate these values in their order, and give them to the variables. One waits in a variable
-/// of its own if the code for a later one needs the old value. Otherwise the change is `all = all.push(x)`, which
-/// the step for arrays in place knows.
-pub(super) fn changes(body: &mut Body, values: &[(VariableId, ExprId)]) -> Vec<Step> {
+/// of its own if the code for a later one needs the old value, or gives the variable another one that this one
+/// replaces. Otherwise the change is `all = all.push(x)`, which the step for arrays in place knows. `whole` is the
+/// tuple whose parts the variables have, if code can still assign to that.
+pub(super) fn changes(
+    body: &mut Body,
+    values: &[(VariableId, ExprId)],
+    whole: Option<VariableId>,
+) -> Vec<Step> {
     let mut steps = Vec::new();
     let mut last = Vec::new();
     for (position, (variable, value)) in values.iter().enumerate() {
-        if body.expressions[*value] == Expr::Variable(*variable) {
-            continue;
-        }
+        let is_same = body.expressions[*value] == Expr::Variable(*variable);
+        let assigned: Vec<VariableId> = whole.into_iter().chain([*variable]).collect();
         let mut later = values.iter().skip(position + 1);
-        if !later.any(|(_, other)| copies::needs(body, *other, *variable)) {
-            steps.push(change(body, *variable, *value));
+        let waits = later.any(|(_, other)| {
+            copies::assigns(body, *other, &assigned)
+                || (!is_same && copies::reads(body, *other, *variable))
+        });
+        if !waits {
+            if !is_same {
+                steps.push(change(body, *variable, *value));
+            }
             continue;
         }
         let next = body.variables.alloc(Variable {

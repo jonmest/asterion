@@ -67,6 +67,7 @@ To take a new version, copy the same files, write `SHA256SUMS` again with the ne
 | Program | What it compares |
 |---|---|
 | `both.py` | Every function of the library that needs nothing outside, called with values by chance: the native target with Node. It reads the functions from `docs/4-library.md`, so a new one takes part by itself |
+| `states.py` | Programs that change arrays, records, maps, and texts, with a reader of them in Python whose values never change. This is the one that sees a mistake in what both targets share. `just states 7 100000` runs many more, of which each night has its part |
 | `model.py` | Dates, weeks, patterns, local times around the changes of clocks, paths, ranges, and streams with Python |
 | `written.py` | YAML, TOML, CSV, and JSON that the library writes with what Ruby and Python read |
 | `urls.py` | URLs, links on a page, and queries with those that Node reads as browsers do |
@@ -74,6 +75,7 @@ To take a new version, copy the same files, write `SHA256SUMS` again with the ne
 | `files.py` | Files on the disk with those of `files.in_memory`, step by step, with links, open files, and failures |
 | `requests.py` | Requests to a server on this machine with those that `http.answered` and `http.answer` answer in a test |
 | `connections.py` | A connection of this machine with one of `tcp.answered`, step by step |
+| `races.py` | Programs in which tasks, handlers, and the code around them use the same variables, with what the compiler has to say to each: it refuses those with a race, and takes the others, which run with the right result |
 | `editor.py` | A file after hundreds of changes in an editor with the same text opened anew, for all that the language server says |
 | `renamed.py` | A program before and after something in it got another name in an editor |
 | `fixed.py` | Programs with a mistake, and what an editor offers for it: afterwards an error is gone, and nothing new is written wrong |

@@ -236,3 +236,22 @@ test "tasks that wait in it" {
   assert(all == [[0, 1], [0, 2, 1], [0, 3, 2, 1]])
   assert(Clock.elapsed() - started == Duration.seconds(3))
 }
+
+fn replaced(left: i32, mut all: Array[i32], other: Array[i32]) -> Array[i32] {
+  if left == 0 { return all.concat(other) }
+  replaced(
+    {
+      all = all.push(left * 10)
+      left - 1
+    },
+    all.push(left),
+    {
+      all = [99]
+      other.push(left)
+    },
+  )
+}
+
+test "an argument that gives a parameter a value" {
+  assert(replaced(2, [], [7]) == [20, 2, 10, 1, 7, 2, 1])
+}

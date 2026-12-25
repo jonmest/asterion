@@ -19,9 +19,11 @@ docker network create "$name" >/dev/null
 # The port of this machine that leads to a container.
 port() { docker port "$1" 5432/tcp | head -n 1 | sed 's/.*://'; }
 
+# What the server keeps is in memory, because the tests wait for its disk many times.
 server() {
     docker run --detach --rm --name "$name-$1" --network "$name" --publish 127.0.0.1::5432 \
-        --memory 1g --shm-size 256m --env POSTGRES_PASSWORD=pw --volume "$crate/src/tests:/given:ro" \
+        --memory 2g --shm-size 256m --tmpfs /var/lib/postgresql --tmpfs /var/lib/postgresql/data \
+        --env PGDATA=/var/lib/postgresql/data/pg --env POSTGRES_PASSWORD=pw --volume "$crate/src/tests:/given:ro" \
         --entrypoint sh "postgres:$1-alpine" -c '
             mkdir /certificates && cp /given/server.* /given/authority.pem /certificates/
             chown -R postgres /certificates && chmod 600 /certificates/server.key

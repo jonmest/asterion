@@ -309,14 +309,26 @@ autobahn:
 random-native seed="1" count="500":
     ASTERION_RANDOM_SEED={{seed}} ASTERION_RANDOM_COUNT={{count}} cargo test -p asterion-cli --locked random_programs_do_the_same -- --nocapture
 
+# Runs the tests of the memory of objects in Miri, with `seeds` different orders of the threads. It finds an order of
+# memory that is too weak, which x86-64 hides and arm64 does not. Left out is what Miri cannot run or see: tasks on their
+# own stacks, the reserved region, which freed block comes next, and an object that is never freed on purpose. The compiler of the project has no Miri, so this needs
+# `rustup toolchain install nightly-2026-02-23 --component miri,rust-src`.
+miri toolchain="nightly-2026-02-23" seeds="64":
+    cd runtime && RUSTFLAGS="--cap-lints warn" CARGO_TARGET_DIR=target/miri \
+        MIRIFLAGS="-Zmiri-permissive-provenance -Zmiri-disable-isolation -Zmiri-many-seeds=0..{{seeds}}" \
+        cargo +{{toolchain}} miri test --locked --package asterion-runtime-objects --lib -- objects:: \
+        --skip is_overwritten_when_it_is_freed --skip in_the_same_order --skip as_the_inline_code_does
+
 # Comparisons by chance that take longer than a test may (tests/suites/chance): both targets with each other for every
-# function, dates and streams with Python, the formats that the library writes with Ruby and Python, programs of the
-# tests that are changed, and those that are formatted. Needs `node`, `python3`, and `ruby`.
+# function, changes in place with a reader that copies everything, dates and streams with Python, the formats that the
+# library writes with Ruby and Python, programs of the tests that are changed, and those that are formatted. Needs
+# `node`, `python3`, and `ruby`.
 chance seed="1":
     cargo build --quiet --locked --package asterion-cli
     rm -rf target/tmp/chance
     mkdir -p target/tmp/chance
     python3 ../tests/suites/chance/both.py target/debug/asterion target/tmp/chance {{seed}} 10
+    python3 ../tests/suites/chance/states.py $PWD/target/debug/asterion target/tmp/chance/states {{seed}} 1200
     python3 ../tests/suites/chance/model.py target/debug/asterion target/tmp/chance {{seed}} 20
     python3 ../tests/suites/chance/written.py $PWD/target/debug/asterion target/tmp/chance {{seed}} 2000
     python3 ../tests/suites/chance/urls.py $PWD/target/debug/asterion target/tmp/chance {{seed}} 8000
@@ -330,6 +342,13 @@ chance seed="1":
     python3 ../tests/suites/chance/fixed.py $PWD/target/debug/asterion target/tmp/chance {{seed}} 25 ../tests/conformance/programs/PRG_1[2-5]*.ast
     python3 ../tests/suites/chance/shaken.py target/debug/asterion target/tmp/chance/shaken {{seed}} 3000
     python3 ../tests/suites/chance/mutants.py $PWD/target/debug/asterion $PWD/target/tmp/chance/mutants {{seed}} 300
+
+# Many more programs of `states.py` than `just chance` has, for `target` alone: arrays, records, and texts that change in
+# place, beside a reader that copies everything. A hundred thousand take ten minutes for `browser`, and a quarter of that
+# number for `native`.
+states seed="1" count="20000" target="browser":
+    cargo build --quiet --locked --package asterion-cli
+    python3 ../tests/suites/chance/states.py $PWD/target/debug/asterion target/tmp/states-{{target}} {{seed}} {{count}} {{target}}
 
 # Runs the programs of tests/native.txt for the other machine and compares them with JavaScript.
 # `emulator` is a program that runs them here, such as `qemu-aarch64-static`. Needs `just runtime-for`.

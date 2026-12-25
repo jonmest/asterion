@@ -4024,6 +4024,13 @@ fn call_for_work(#0 bucket: Bucket, #1 request: Request, #2 expected: Array[u16]
     true => perform Fail[Refused].raise(refusal(#3))
     false => ()
   }
+  match match u16.less(#3.status, 300u16) {
+    true => is_none[Element](read(text_of(#3)))
+    false => false
+  } {
+    true => perform Fail[Refused].raise(refused(StorageError.ConnectionLost { _0: "the storage did not say how its work ended" }))
+    false => ()
+  }
   #3
 })
 fn request_for(#0 bucket: Bucket, #1 method: Method, #2 key: ObjectKey, #3 query: Array[(String, String)], #4 headers: Array[(String, String)]) {
@@ -4416,14 +4423,14 @@ fn extent_of(#0 head: Response, #1 range: ObjectRange) {
     }
   }
   filter[Extent, ()](#17, fn(#18 value: Extent) {
-    let {at: #19 at: u64, end: #20 end: u64} = #18
+    let {at: #19 at: u64, end: #20 end: u64, size: #21 size: u64} = #18
     {
-      let #21 given: u64 = u64.subtract(#20, #19)
+      let (#22 given: u64, #23 left: u64) = (u64.subtract(#20, #19), u64.subtract(#21, #19))
       match match u64.equal(#19, #1.from) {
-        true => u64.less_or_equal(#21, unwrap_or[u64](#1.count, #21))
+        true => u64.equal(#22, impl Ord for u64.min(#23, unwrap_or[u64](#1.count, #23)))
         false => false
       } {
-        true => u64.equal(#21, unwrap_or[u64](#4, #21))
+        true => u64.equal(#22, unwrap_or[u64](#4, #22))
         false => false
       }
     }
@@ -20638,6 +20645,44 @@ fn read_which(#0 fields: Fields, #1 numbers: Array[u32]) {
   }
   #4
 }
+fn read_chosen[T](#0 fields: Fields, #1 number: u32, #2 others: Array[u32], #3 kind: Kind[T]) does Fail[DecodeError] {
+  match match not(has_several(#0, #1)) {
+    true => true
+    false => not(impl Iter for Array[T].any[u32, ()](#2, fn(#4 other: u32) has(#0, #4)))
+  } {
+    true => return read_one[T](#0, #1, #3)
+    false => ()
+  }
+  let mut #5 parts: Array[Wire] = Array[Wire].of()
+  {
+    let #6 items: Array[Field] = all(#0)
+    let mut #7 state: usize = impl Iter for Array[T].start[Field](#6)
+    loop0 match impl Iter for Array[T].next[Field](#6, #7) {
+      Some{_0: (#9 field: Field, #8 next: usize)} => {
+        #7 = #8
+        match u32.equal(#9.number, #1) {
+          true => {
+            let #11 item: Wire = #9.value
+            #5 = array_push_owned(#5, #11)
+            ()
+          }
+          false => match contains(#2, #9.number) {
+            true => {
+              #5 = Array[Wire].of()
+              ()
+            }
+            false => ()
+          }
+        }
+      }
+      _ => break loop0
+    }
+  }
+  match joined(#5) {
+    Some{_0: #10 value: Wire} => read[T](#3, #10, depth(#0))
+    None{} => usual[T](#3)
+  }
+}
 fn read_unknown(#0 fields: Fields) unknown_of(unknown(#0))
 fn fields(#0 known: Array[Array[Field]], #1 unknown: Unknown) flatten[Field](push[Array[Field]](#0, unknown_fields(#1)))
 fn one[T](#0 number: u32, #1 kind: Kind[T], #2 value: T) match is_usual[T](#1, #2) {
@@ -22290,8 +22335,8 @@ fn impl proto.ProtoMessage for Value.from_fields(#0 read: Fields) does Fail[Deco
   2u32 => Option[ValueKind].Some { _0: ValueKind.NumberValue { _0: read_one[f64](#0, 2u32, double) } }
   3u32 => Option[ValueKind].Some { _0: ValueKind.StringValue { _0: read_one[String](#0, 3u32, string) } }
   4u32 => Option[ValueKind].Some { _0: ValueKind.BoolValue { _0: read_one[Bool](#0, 4u32, bool) } }
-  5u32 => Option[ValueKind].Some { _0: ValueKind.StructValue { _0: read_one[Struct](#0, 5u32, message[Struct] by {impl proto.ProtoMessage for Struct}()) } }
-  6u32 => Option[ValueKind].Some { _0: ValueKind.ListValue { _0: read_one[ListValue](#0, 6u32, message[ListValue] by {impl proto.ProtoMessage for ListValue}()) } }
+  5u32 => Option[ValueKind].Some { _0: ValueKind.StructValue { _0: read_chosen[Struct](#0, 5u32, Array[u32].of(1u32, 2u32, 3u32, 4u32, 6u32), message[Struct] by {impl proto.ProtoMessage for Struct}()) } }
+  6u32 => Option[ValueKind].Some { _0: ValueKind.ListValue { _0: read_chosen[ListValue](#0, 6u32, Array[u32].of(1u32, 2u32, 3u32, 4u32, 5u32), message[ListValue] by {impl proto.ProtoMessage for ListValue}()) } }
   _ => Option[ValueKind].None { }
 }, unknown: read_unknown(#0) }
 fn impl proto.ProtoMessage for ListValue.full_name() "google.protobuf.ListValue"
@@ -27468,7 +27513,7 @@ fn rate_limit[E](#0 key: String, #1 rate: Rate, #2 body: fn() -> Response does (
   #2()
 }
 fn basic_auth[E](#0 request: Request, #1 check: fn(String, String) -> Bool does E, #2 body: fn() -> Response does (E, Fail[Refusal])) does (E, Fail[Refusal]) {
-  let #4 given: Option[(String, String)] = and_then[String, (String, String), ()](header(#0, "authorization"), fn(#3 text: String) split_once(#3, " "))
+  let #4 given: Option[(String, String)] = and_then[String, (String, String), ()](one_authorization(#0), fn(#3 text: String) split_once(#3, " "))
   let #8 both: Option[(String, String)] = and_then[String, (String, String), ()](and_then[Array[u8], String, ()](and_then[(String, String), Array[u8], ()](filter[(String, String), ()](#4, fn(#5 parts: (String, String)) String.equal(to_lower(#5.0), "basic")), fn(#6 parts: (String, String)) decode(trim(#6.1))), from_bytes), fn(#7 text: String) split_once(#7, ":"))
   let #11 is_right: Bool = match #8 {
     Some{_0: (#9 name: String, #10 password: String)} => #1(#9, #10)
@@ -30179,8 +30224,13 @@ fn body_stream[E](#0 request: Request) match filter[Arrival, ()](#0.arrival, fn(
   }
   _ => return from_items[(E, HttpStream, Fail[Refusal])](impl Iter for Array[T].filter[Array[u8], ()](Array[Array[u8]].of(#0.body), fn(#15 part: Array[u8]) not(is_empty[u8](#15))))
 }
+fn one_authorization(#0 request: Request) does Fail[Refusal] match header_values(#0, "authorization") {
+  [] => Option[String].None { }
+  [#1 value: String] => Option[String].Some { _0: #1 }
+  _ => refuse(400u16, "there is more than one header `authorization`")
+}
 fn bearer_token(#0 request: Request) does Fail[Refusal] {
-  let #1 given: String = unwrap_or[String](header(#0, "authorization"), "")
+  let #1 given: String = unwrap_or[String](one_authorization(#0), "")
   match split_once(#1, " ") {
     Some{_0: (#2 kind: String, #3 token: String)} if match String.equal(to_lower(#2), "bearer") {
       true => not(is_empty(trim(#3)))
@@ -32137,29 +32187,67 @@ fn read[T: Decode](#0 pairs: Array[(String, String)]) does Fail[DecodeError] {
     Fields{_0: #6 fields: fn() -> Array[(String, Shape)]} => #6()
     _ => impl Iter for Array[T].map[String, (String, Shape), ()](keys[String, Array[(String, String)]](#2), fn(#7 name: String) (#7, Shape.AnyValue { }))
   }
-  let #13 fields: Array[(String, Value)] = impl Iter for Array[T].filter_map[(String, Shape), (String, Value), ()](#8, fn(#9 field: (String, Shape)) {
+  let #13 twice: Array[Mistake] = impl Iter for Array[T].filter_map[(String, Shape), Mistake, ()](#8, fn(#9 value: (String, Shape)) {
     let (#10 name: String, #11 shape: Shape) = #9
-    map[Value, (String, Value), ()](value_of(#5(#10), #11), fn(#12 value: Value) (#10, #12))
+    map[String, Mistake, ()](too_many(#5(#10), #11), fn(#12 problem: String) Mistake { path: Array[String].of(#10), line: Option[usize].None { }, column: Option[usize].None { }, problem: #12, by_check: false })
   })
-  match try #14 handler: Fail[DecodeError] decode[T] by {#0}(Value.Object { _0: #13 }) with #14 {
-    Ok{_0: #15 value: T} => #15
-    Err{_0: #16 error: DecodeError} => perform Fail[DecodeError].raise(fn(#17 error: DecodeError) worded(#17, fn(#18 path: Array[String]) match #18 {
-      [#19 name: String] => #5(#19)
-      [#20 name: String, #21 position: String] => {
-        let #23 position: Option[usize] = ok[usize, NumberError](try #22 handler: Fail[NumberError] impl Integer for usize.parse(#21) with #22)
-        let #25 word: Option[String] = and_then[usize, String, ()](#23, fn(#24 position: usize) get[String](#5(#20), #24))
-        unwrap_or[Array[String]](map[String, Array[String], ()](#25, fn(#26 word: String) Array[String].of(#26)), Array[String].of())
-      }
-      _ => Array[String].of()
-    })(#16))
+  let #18 fields: Array[(String, Value)] = impl Iter for Array[T].filter_map[(String, Shape), (String, Value), ()](#8, fn(#14 field: (String, Shape)) {
+    let (#15 name: String, #16 shape: Shape) = #14
+    map[Value, (String, Value), ()](value_of(#5(#15), #16), fn(#17 value: Value) (#15, #17))
+  })
+  let #30 read: Result[T, DecodeError] = map_err[T, DecodeError, DecodeError, ()](try #19 handler: Fail[DecodeError] decode[T] by {#0}(Value.Object { _0: #18 }) with #19, fn(#20 error: DecodeError) worded(#20, fn(#21 path: Array[String]) match #21 {
+    [#22 name: String] => #5(#22)
+    [#23 name: String, #24 position: String] => {
+      let #26 position: Option[usize] = ok[usize, NumberError](try #25 handler: Fail[NumberError] impl Integer for usize.parse(#24) with #25)
+      let #28 word: Option[String] = and_then[usize, String, ()](#26, fn(#27 position: usize) get[String](#5(#23), #27))
+      unwrap_or[Array[String]](map[String, Array[String], ()](#28, fn(#29 word: String) Array[String].of(#29)), Array[String].of())
+    }
+    _ => Array[String].of()
+  }))
+  match is_empty[Mistake](#13) {
+    true => return match #30 {
+      Ok{_0: #31 value: T} => #31
+      Err{_0: #32 error: DecodeError} => perform Fail[DecodeError].raise(#32)
+    }
+    false => ()
   }
+  let #34 names: Array[String] = impl Iter for Array[T].map[Mistake, String, ()](#13, fn(#33 mistake: Mistake) array_element(#33.path, 0usize))
+  let #38 others: Array[Mistake] = unwrap_or[Array[Mistake]](map[DecodeError, Array[Mistake], ()](err[T, DecodeError](#30), fn(#35 error: DecodeError) impl Iter for Array[T].filter[Mistake, ()](#35.mistakes, fn(#36 mistake: Mistake) match #36.path {
+    [#37 name: String, ..] => not(contains[String] by {impl Eq for String}(#34, #37))
+    _ => true
+  })), Array[Mistake].of())
+  perform Fail[DecodeError].raise(DecodeError { mistakes: concat[Mistake](#13, #38) })
+}
+fn too_many(#0 words: Array[String], #1 shape: Shape) {
+  let #3 takes_many: Bool = match #1 {
+    Nullable{_0: #2 inside: fn() -> Shape} => is_list(#2())
+    _ => is_list(#1)
+  }
+  match match usize.less(len[String](#0), 2usize) {
+    true => true
+    false => #3
+  } {
+    true => Option[String].None { }
+    false => Option[String].Some { _0: join("it is there ", usize.text(len[String](#0)), " times, and can be there once") }
+  }
+}
+fn is_list(#0 shape: Shape) match #0 {
+  (Elements{_0: _} | Distinct{_0: _} | Together{_0: _} | AnyValue{}) => true
+  _ => false
 }
 fn read_one[T: Decode](#0 text: String) does Fail[DecodeError] read_texts[T] by {#0}(Array[String].of(#0))
 fn read_texts[T: Decode](#0 texts: Array[String]) does Fail[DecodeError] {
-  let #1 value: Value = unwrap_or[Value](value_of(#0, shape[T] by {#0.Shaped}()), Value.Null { })
-  match try #2 handler: Fail[DecodeError] decode[T] by {#0}(#1) with #2 {
-    Ok{_0: #3 value: T} => #3
-    Err{_0: #4 error: DecodeError} => perform Fail[DecodeError].raise(fn(#5 error: DecodeError) worded(#5, fn(#6 value: Array[String]) #0)(#4))
+  match too_many(#0, shape[T] by {#0.Shaped}()) {
+    Some{_0: #1 problem: String} => {
+      let #2 mistake: Mistake = Mistake { path: Array[String].of(), line: Option[usize].None { }, column: Option[usize].None { }, problem: #1, by_check: false }
+      perform Fail[DecodeError].raise(DecodeError { mistakes: Array[Mistake].of(#2) })
+    }
+    _ => ()
+  }
+  let #3 value: Value = unwrap_or[Value](value_of(#0, shape[T] by {#0.Shaped}()), Value.Null { })
+  match try #4 handler: Fail[DecodeError] decode[T] by {#0}(#3) with #4 {
+    Ok{_0: #5 value: T} => #5
+    Err{_0: #6 error: DecodeError} => perform Fail[DecodeError].raise(fn(#7 error: DecodeError) worded(#7, fn(#8 value: Array[String]) #0)(#6))
   }
 }
 fn value_of(#0 words: Array[String], mut #13 shape: Shape) loop0 {
@@ -34381,14 +34469,20 @@ fn query_arguments(#0 request: Request) does Fail[Response] match split_once(#0.
       loop0 match impl Iter for Array[T].next[(String, String)](#3, #4) {
         Some{_0: ((#6 name: String, #7 value: String), #5 next: usize)} => {
           #4 = #5
-          match try #8 handler: Fail[DecodeError] parse(#7) with #8 {
-            Ok{_0: #9 json: Value} => {
-              let #11 item: (String, Value) = (#6, #9)
-              #2 = array_push_owned(#2, #11)
+          {
+            match impl Iter for Array[T].any[(String, Value), ()](#2, fn(#8 argument: (String, Value)) String.equal(#8.0, #6)) {
+              true => perform Fail[Response].raise(problem(400u16, join("the argument `", #6, "` is in the query twice")))
+              false => ()
             }
-            Err{_0: _} => {
-              let #10 text: String = join("the argument `", #6, "` in the query is not JSON; a text is in quotes, as in `", #6, "=%22tea%22`")
-              perform Fail[Response].raise(problem(400u16, #10))
+            match try #9 handler: Fail[DecodeError] parse(#7) with #9 {
+              Ok{_0: #10 json: Value} => {
+                let #12 item: (String, Value) = (#6, #10)
+                #2 = array_push_owned(#2, #12)
+              }
+              Err{_0: _} => {
+                let #11 text: String = join("the argument `", #6, "` in the query is not JSON; a text is in quotes, as in `", #6, "=%22tea%22`")
+                perform Fail[Response].raise(problem(400u16, #11))
+              }
             }
           }
         }
@@ -38985,14 +39079,14 @@ fn kept_in_memory[T, E](#0 contents: Array[(String, String)], #1 body: fn() -> T
         #2
       }, number_of_file(#54)) with #56))
       close_file(#57 file: OpenFile) => {
-        let #127 file: i32 = number_of_file(#57)
+        let #132 file: i32 = number_of_file(#57)
         opened({
           array_share(#2.open)
           #2
-        }, #127)
-        let #128 key: i32 = #127
-        let #129 place: usize = map_find(#2.open, #128, impl Ord for i32.compare)
-        #2 = Memory { open: map_without_owned(#2.open, #129), disk: #2.disk, count: #2.count, walks: #2.walks, watches: #2.watches }
+        }, #132)
+        let #133 key: i32 = #132
+        let #134 place: usize = map_find(#2.open, #133, impl Ord for i32.compare)
+        #2 = Memory { open: map_without_owned(#2.open, #134), disk: #2.disk, count: #2.count, walks: #2.walks, watches: #2.watches }
         resume(())
       }
       info(#58 path: String) => resume(try #59 handler: Fail[FileError] info(disk_of({
@@ -39023,61 +39117,72 @@ fn kept_in_memory[T, E](#0 contents: Array[(String, String)], #1 body: fn() -> T
         array_share(#2.open)
         #2
       }, #79, #80, #81) with #82))
-      copy_tree(#83 from: String, #84 to: String, #85 links: LinkRule, #86 leave_out: Array[String]) => resume(#8(fn(#87 disk: Disk) does Fail[FileError] copy(#87, #83, #84, #85, #86)))
-      remove(#88 path: String) => resume(#8(fn(#89 disk: Disk) does Fail[FileError] remove(#89, #88)))
-      remove_all(#90 path: String) => resume(#8(fn(#91 disk: Disk) does Fail[FileError] remove_all(#91, #90)))
-      set_permissions(#92 path: String, #93 permissions: u32) => resume(#8(fn(#94 disk: Disk) does Fail[FileError] set_permissions(#94, #92, #93)))
-      set_owner(#95 path: String, #96 user: u32, #97 group: u32) => resume(#8(fn(#98 disk: Disk) does Fail[FileError] set_owner(#98, #95, #96, #97)))
-      change_dates(#99 path: String, #100 changed: Option[Time], #101 read: Option[Time]) => resume(#8(fn(#102 disk: Disk) does Fail[FileError] set_dates(#102, #99, #100, #101)))
-      create_temporary_folder() => resume(map[(Memory, String), String, FileError, ()](try #103 handler: Fail[FileError] create_temporary_folder({
+      copy_tree(#83 from: String, #84 to: String, #85 links: LinkRule, #86 leave_out: Array[String]) => {
+        let mut #87 so_far: Option[Disk] = Option[Disk].None { }
+        let #90 copied: Result[Unit, FileError] = #8(fn(#88 disk: Disk) does Fail[FileError] copy(#88, #83, #84, #85, #86, fn(#89 disk: Disk) #87 = Option[Disk].Some { _0: #89 }))
+        match (#90, #87) {
+          (Err{_0: _}, Some{_0: #91 disk: Disk}) => {
+            #8(fn(#92 value: Disk) does Fail[FileError] #91)
+            ()
+          }
+          _ => ()
+        }
+        resume(#90)
+      }
+      remove(#93 path: String) => resume(#8(fn(#94 disk: Disk) does Fail[FileError] remove(#94, #93)))
+      remove_all(#95 path: String) => resume(#8(fn(#96 disk: Disk) does Fail[FileError] remove_all(#96, #95)))
+      set_permissions(#97 path: String, #98 permissions: u32) => resume(#8(fn(#99 disk: Disk) does Fail[FileError] set_permissions(#99, #97, #98)))
+      set_owner(#100 path: String, #101 user: u32, #102 group: u32) => resume(#8(fn(#103 disk: Disk) does Fail[FileError] set_owner(#103, #100, #101, #102)))
+      change_dates(#104 path: String, #105 changed: Option[Time], #106 read: Option[Time]) => resume(#8(fn(#107 disk: Disk) does Fail[FileError] set_dates(#107, #104, #105, #106)))
+      create_temporary_folder() => resume(map[(Memory, String), String, FileError, ()](try #108 handler: Fail[FileError] create_temporary_folder({
         array_share(#2.open)
         #2
-      }) with #103, fn(#104 made: (Memory, String)) {
-        #2 = #104.0
-        #104.1
+      }) with #108, fn(#109 made: (Memory, String)) {
+        #2 = #109.0
+        #109.1
       }))
-      folder(#105 place: UserFolder) => resume(Result[String, FileError].Ok { _0: folder(#105) })
-      space(#106 path: String) => resume(try #107 handler: Fail[FileError] space({
+      folder(#110 place: UserFolder) => resume(Result[String, FileError].Ok { _0: folder(#110) })
+      space(#111 path: String) => resume(try #112 handler: Fail[FileError] space({
         array_share(#2.open)
         #2
-      }, #106) with #107)
-      start_walk(#108 folder: String, #109 leave_out: Array[String], #110 depth: Option[usize]) => {
-        let #112 begun: Result[Unit, FileError] = #5(try #111 handler: Fail[FileError] start_walk({
+      }, #111) with #112)
+      start_walk(#113 folder: String, #114 leave_out: Array[String], #115 depth: Option[usize]) => {
+        let #117 begun: Result[Unit, FileError] = #5(try #116 handler: Fail[FileError] start_walk({
           array_share(#2.open)
           #2
-        }, #108, #109, #110) with #111)
-        let #113 last: i32 = last({
-          array_share(#2.open)
-          #2
-        })
-        resume(map[Unit, FileWalk, FileError, ()](#112, fn(#114 value: Unit) numbered_walk(#113)))
-      }
-      next_entry(#115 walk: FileWalk) => {
-        let (#116 next: Memory, #117 found: Option[Result[FileEntry, FileError]]) = next_entry({
-          array_share(#2.open)
-          #2
-        }, number_of_walk(#115))
-        #2 = #116
-        resume(#117)
-      }
-      start_watch(#118 path: String, #119 leave_out: Array[String]) => {
-        let #121 begun: Result[Unit, FileError] = #5(try #120 handler: Fail[FileError] start_watch({
-          array_share(#2.open)
-          #2
-        }, #118, #119) with #120)
-        let #122 last: i32 = last({
+        }, #113, #114, #115) with #116)
+        let #118 last: i32 = last({
           array_share(#2.open)
           #2
         })
-        resume(map[Unit, FileWatch, FileError, ()](#121, fn(#123 value: Unit) numbered_watch(#122)))
+        resume(map[Unit, FileWalk, FileError, ()](#117, fn(#119 value: Unit) numbered_walk(#118)))
       }
-      next_changes(#124 watch: FileWatch) => {
-        let (#125 next: Memory, #126 changes: Option[Array[FileChange]]) = next_changes({
+      next_entry(#120 walk: FileWalk) => {
+        let (#121 next: Memory, #122 found: Option[Result[FileEntry, FileError]]) = next_entry({
           array_share(#2.open)
           #2
-        }, number_of_watch(#124))
-        #2 = #125
-        resume(Result[Option[Array[FileChange]], FileError].Ok { _0: #126 })
+        }, number_of_walk(#120))
+        #2 = #121
+        resume(#122)
+      }
+      start_watch(#123 path: String, #124 leave_out: Array[String]) => {
+        let #126 begun: Result[Unit, FileError] = #5(try #125 handler: Fail[FileError] start_watch({
+          array_share(#2.open)
+          #2
+        }, #123, #124) with #125)
+        let #127 last: i32 = last({
+          array_share(#2.open)
+          #2
+        })
+        resume(map[Unit, FileWatch, FileError, ()](#126, fn(#128 value: Unit) numbered_watch(#127)))
+      }
+      next_changes(#129 watch: FileWatch) => {
+        let (#130 next: Memory, #131 changes: Option[Array[FileChange]]) = next_changes({
+          array_share(#2.open)
+          #2
+        }, number_of_watch(#129))
+        #2 = #130
+        resume(Result[Option[Array[FileChange]], FileError].Ok { _0: #131 })
       }
   }
 }
@@ -40030,17 +40135,17 @@ fn changes(#0 disk: Disk, #1 watch: Watch) {
   let #14 all: Array[FileChange] = sort_by[FileChange, String, ()] by {impl Ord for String}(concat[FileChange](#9, #12), fn(#13 change: FileChange) #13.path, false)
   (Watch { root: #2, leave_out: #3, seen: #5 }, #14)
 }
-fn copy(#0 disk: Disk, #1 from: String, #2 to: String, #3 links: LinkRule, #4 leave_out: Array[String]) does Fail[FileError] {
-  let #5 tried: String = join("copy `", #1, "` to")
+fn copy(#0 disk: Disk, #1 from: String, #2 to: String, #3 links: LinkRule, #4 leave_out: Array[String], #5 so_far: fn(Disk) -> Unit) does Fail[FileError] {
+  let #6 tried: String = join("copy `", #1, "` to")
   entries(#0, "copy", #1)
   match is_inside(nearest(#0, #2), real_path(#0, #1)) {
     true => {
-      let #6 problem: FileProblem = FileProblem.Other { _0: join("it would be inside of `", #1, "`") }
-      perform Fail[FileError].raise(FileError { path: #2, tried: #5, problem: #6 })
+      let #7 problem: FileProblem = FileProblem.Other { _0: join("it would be inside of `", #1, "`") }
+      perform Fail[FileError].raise(FileError { path: #2, tried: #6, problem: #7 })
     }
     false => ()
   }
-  copy_folder(#0, #1, #2, Copying { from: #1, links: #3, leave_out: #4, above: Array[String].of() })
+  copy_folder(#0, #1, #2, Copying { from: #1, links: #3, leave_out: #4, above: Array[String].of() }, #5)
 }
 fn nearest(#0 disk: Disk, mut #1 path: String) loop0 return match (try #2 handler: Fail[FileError] real_path(#0, #1) with #2, parent(#1)) {
   (Ok{_0: #3 real: String}, _) => #3
@@ -40050,36 +40155,45 @@ fn nearest(#0 disk: Disk, mut #1 path: String) loop0 return match (try #2 handle
   }
   (Err{_0: _}, None{}) => unwrap_or[String, FileError](try #5 handler: Fail[FileError] real_path(#0, ".") with #5, "/")
 }
-fn copy_folder(#0 disk: Disk, #1 from: String, #2 to: String, #3 how: Copying) does Fail[FileError] {
-  let #4 tried: String = join("copy `", #3.from, "` to")
-  let #5 real: String = real_path(#0, #1)
-  match contains[String] by {impl Eq for String}(#3.above, #5) {
+fn copy_folder(#0 disk: Disk, #1 from: String, #2 to: String, #3 how: Copying, #4 so_far: fn(Disk) -> Unit) does Fail[FileError] {
+  let #5 tried: String = join("copy `", #3.from, "` to")
+  let #6 real: String = real_path(#0, #1)
+  match contains[String] by {impl Eq for String}(#3.above, #6) {
     true => {
-      let #6 problem: FileProblem = FileProblem.Other { _0: "its links lead in a circle" }
-      perform Fail[FileError].raise(FileError { path: #1, tried: "copy", problem: #6 })
+      let #7 problem: FileProblem = FileProblem.Other { _0: "its links lead in a circle" }
+      perform Fail[FileError].raise(FileError { path: #1, tried: "copy", problem: #7 })
     }
     false => ()
   }
-  let #7 how: Copying = Copying { above: push[String](#3.above, #5), from: #3.from, links: #3.links, leave_out: #3.leave_out }
-  let #8 is_new: Bool = is_free(#0, #2)
-  let #13 made: Disk = match try #9 handler: Fail[FileError] create_folder(#0, #2) with #9 {
-    Ok{_0: #10 value: Disk} => #10
-    Err{_0: #11 error: FileError} => perform Fail[FileError].raise(fn(#12 error: FileError) FileError { tried: #4, path: #12.path, problem: #12.problem }(#11))
+  let #8 how: Copying = Copying { above: push[String](#3.above, #6), from: #3.from, links: #3.links, leave_out: #3.leave_out }
+  let #9 is_new: Bool = is_free(#0, #2)
+  let #14 made: Disk = match try #10 handler: Fail[FileError] create_folder(#0, #2) with #10 {
+    Ok{_0: #11 value: Disk} => #11
+    Err{_0: #12 error: FileError} => perform Fail[FileError].raise(fn(#13 error: FileError) FileError { tried: #5, path: #13.path, problem: #13.problem }(#12))
   }
-  let #16 copied: Disk = {
-    let #17 self: Array[FileEntry] = wanted(entries(#0, "copy", #1), #7.leave_out)
+  let #15 made: Disk = match #9 {
+    true => set_permissions(#14, #2, 448u32)
+    false => #14
+  }
+  #4(#15)
+  let #19 copied: Disk = {
+    let #20 self: Array[FileEntry] = wanted(entries(#0, "copy", #1), #8.leave_out)
     {
-      let mut #18 disk: Disk = #13
+      let mut #21 disk: Disk = #15
       {
-        let #19 items: Array[FileEntry] = #17
-        let mut #20 state: usize = impl Iter for Array[T].start[FileEntry](#19)
-        loop0 match impl Iter for Array[T].next[FileEntry](#19, #20) {
-          Some{_0: (#21 item: FileEntry, #22 next: usize)} => {
-            #20 = #22
+        let #22 items: Array[FileEntry] = #20
+        let mut #23 state: usize = impl Iter for Array[T].start[FileEntry](#22)
+        loop0 match impl Iter for Array[T].next[FileEntry](#22, #23) {
+          Some{_0: (#24 item: FileEntry, #25 next: usize)} => {
+            #23 = #25
             {
               {
-                let #15 entry: FileEntry = #21
-                #18 = copy_entry(#18, #15, join(#2, name(#15.path)), #7)
+                let #17 entry: FileEntry = #24
+                #21 = {
+                  let #18 copied: Disk = copy_entry(#21, #17, join(#2, name(#17.path)), #8, #4)
+                  #4(#18)
+                  #18
+                }
               }
               ()
             }
@@ -40087,48 +40201,48 @@ fn copy_folder(#0 disk: Disk, #1 from: String, #2 to: String, #3 how: Copying) d
           _ => break loop0
         }
       }
-      #18
+      #21
     }
   }
-  match #8 {
-    true => with_facts_of(#16, #1, #2)
-    false => #16
+  match #9 {
+    true => with_facts_of(#19, #1, #2)
+    false => #19
   }
 }
-fn copy_entry(#0 disk: Disk, #1 entry: FileEntry, #2 to: String, #3 how: Copying) does Fail[FileError] {
-  let #9 kind: FileKind = match match impl Eq for FileKind.eq(#1.kind, FileKind.Link { }) {
+fn copy_entry(#0 disk: Disk, #1 entry: FileEntry, #2 to: String, #3 how: Copying, #4 so_far: fn(Disk) -> Unit) does Fail[FileError] {
+  let #10 kind: FileKind = match match impl Eq for FileKind.eq(#1.kind, FileKind.Link { }) {
     true => impl Eq for LinkRule.eq(#3.links, LinkRule.Followed { })
     false => false
   } {
     true => {
-      let #5 found: Result[FileInfo, FileError] = try #4 handler: Fail[FileError] info(#0, #1.path, Last.Through { }) with #4
-      match #5 {
-        Ok{_0: #6 value: FileInfo} => #6
-        Err{_0: #7 error: FileError} => perform Fail[FileError].raise(fn(#8 error: FileError) FileError { tried: "copy", path: #8.path, problem: #8.problem }(#7))
+      let #6 found: Result[FileInfo, FileError] = try #5 handler: Fail[FileError] info(#0, #1.path, Last.Through { }) with #5
+      match #6 {
+        Ok{_0: #7 value: FileInfo} => #7
+        Err{_0: #8 error: FileError} => perform Fail[FileError].raise(fn(#9 error: FileError) FileError { tried: "copy", path: #9.path, problem: #9.problem }(#8))
       }.kind
     }
     false => #1.kind
   }
-  match #9 {
+  match #10 {
     Folder{} => {
-      match impl Eq for Result[T,E].eq[Bool, FileError] by {impl Eq for Bool, impl Eq for FileError}(map[FileInfo, Bool, FileError, ()](try #10 handler: Fail[FileError] info(#0, #2, Last.Itself { }) with #10, fn(#11 info: FileInfo) not(impl Eq for FileKind.eq(#11.kind, FileKind.Folder { }))), Result[Bool, FileError].Ok { _0: true }) {
+      match impl Eq for Result[T,E].eq[Bool, FileError] by {impl Eq for Bool, impl Eq for FileError}(map[FileInfo, Bool, FileError, ()](try #11 handler: Fail[FileError] info(#0, #2, Last.Itself { }) with #11, fn(#12 info: FileInfo) not(impl Eq for FileKind.eq(#12.kind, FileKind.Folder { }))), Result[Bool, FileError].Ok { _0: true }) {
         true => {
-          let #12 tried: String = join("copy `", #3.from, "` to")
-          perform Fail[FileError].raise(FileError { path: #2, tried: #12, problem: FileProblem.NotFolder { } })
+          let #13 tried: String = join("copy `", #3.from, "` to")
+          perform Fail[FileError].raise(FileError { path: #2, tried: #13, problem: FileProblem.NotFolder { } })
         }
         false => ()
       }
-      copy_folder(#0, #1.path, #2, #3)
+      copy_folder(#0, #1.path, #2, #3, #4)
     }
     PlainFile{} => {
-      let #13 bytes: Content = bytes(#0, file(#0, "copy", #1.path))
-      let (#14 disk: Disk, #15 new: usize) = with_file(free_file(#0, #2, join("copy `", #3.from, "` to")))
-      let #16 copied: Disk = put_file(with_bytes(#14, #15, #13), place_in(#14, #2), #15, Access.Usual { })
-      with_facts_of(#16, #1.path, #2)
+      let #14 bytes: Content = bytes(#0, file(#0, "copy", #1.path))
+      let (#15 disk: Disk, #16 new: usize) = with_file(free_file(#0, #2, join("copy `", #3.from, "` to")))
+      let #17 copied: Disk = put_file(with_bytes(#15, #16, #14), place_in(#15, #2), #16, Access.Usual { })
+      with_facts_of(#17, #1.path, #2)
     }
     Link{} if impl Eq for LinkRule.eq(#3.links, LinkRule.Kept { }) => {
-      let #17 target: String = read_link(#0, #1.path)
-      create_link(free_file(#0, #2, join("copy `", #3.from, "` to")), #2, #17)
+      let #18 target: String = read_link(#0, #1.path)
+      create_link(free_file(#0, #2, join("copy `", #3.from, "` to")), #2, #18)
     }
     (Link{} | Pipe{} | Socket{} | Device{}) => #0
   }
@@ -51117,12 +51231,13 @@ fn method_name(#0 method: Method) match #0 {
   Options{} => "OPTIONS"
 }
 fn fields(#0 headers: Array[Header]) impl Iter for Array[T].map[Header, AnswerHeader, ()](#0, fn(#1 header: Header) AnswerHeader { name: #1.name, value: #1.value })
+fn seen(#0 response: Response) impl Iter for Array[T].filter[Header, ()](#0.headers, fn(#1 header: Header) String.not_equal(to_lower(#1.name), "set-cookie"))
 fn recorded(#0 request: Request, #1 response: Response) {
   let (#4 body: String, #5 answer: String) = match (from_bytes(#0.body), from_bytes(#1.body)) {
     (Some{_0: #2 body: String}, Some{_0: #3 answer: String}) => (#2, #3)
     ((None{}, _) | (_, None{})) => return Option[Answered].None { }
   }
-  Option[Answered].Some { _0: Answered { method: method_name(#0.method), url: #0.url, headers: fields(#0.headers), body: #4, status: #1.status, answer_headers: fields(#1.headers), answer: #5 } }
+  Option[Answered].Some { _0: Answered { method: method_name(#0.method), url: #0.url, headers: fields(#0.headers), body: #4, status: #1.status, answer_headers: fields(seen(#1)), answer: #5 } }
 }
 fn is_for(#0 answered: Answered, #1 request: Request) match match match String.equal(#0.method, method_name(#1.method)) {
   true => String.equal(#0.url, #1.url)

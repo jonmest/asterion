@@ -1,6 +1,7 @@
 //! Changes of the tables that belong to a version of a program, each made once. `SQLite` lets one
 //! program in at a time, so those that start together take turns without more to do.
 
+use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
 use asterion_runtime_database::{Applied, Migration, Problem};
@@ -26,6 +27,15 @@ const APPLIED: &str = "select name, sql from asterion_migrations order by positi
 const REMEMBER: &str =
     "insert into asterion_migrations (position, name, sql, took_ms) values (?1, ?2, ?3, ?4)";
 
+/// The settings of a connection that a migration can change, as they are at first.
+const AS_BEFORE: &str = "pragma ignore_check_constraints = off; pragma recursive_triggers = off; \
+     pragma case_sensitive_like = off; pragma reverse_unordered_selects = off; \
+     pragma writable_schema = off; pragma query_only = off; pragma foreign_keys = on;";
+
+/// What is only there for one connection, and hides a table of the database with the same name.
+const TEMPORARY: &str = "select 'drop ' || type || ' if exists temp.\"' || replace(name, '\"', '\"\"') || '\"' \
+     from temp.sqlite_schema where type in ('table', 'view', 'trigger') and name not like 'sqlite!_%' escape '!'";
+
 impl Desk<'_> {
     /// Applies the first migration that the database does not have, and says whether there was one.
     /// Another program that changes something has at most `within` to end.
@@ -35,7 +45,23 @@ impl Desk<'_> {
         waits.map_err(|error| failed(&error))?;
         let done = self.apply_next(all);
         self.connection.busy_timeout(self.settings.wait).ok();
+        // A database in memory is gone with its connection, so that is cleaned instead.
+        if self.settings.path.is_none() {
+            self.clean_after()
+                .map_err(|error| problems::of(&error, self.settings))?;
+        }
         done
+    }
+
+    /// Takes away what a migration left on the connection.
+    fn clean_after(&self) -> rusqlite::Result<()> {
+        let mut temporary = self.connection.prepare(TEMPORARY)?;
+        let drops: rusqlite::Result<Vec<String>> =
+            temporary.query_map([], |row| row.get(0))?.collect();
+        for drop in drops? {
+            self.connection.execute_batch(&drop)?;
+        }
+        self.connection.execute_batch(AS_BEFORE)
     }
 
     fn apply_next(&mut self, all: &[Migration]) -> Result<bool, Problem> {
@@ -49,6 +75,9 @@ impl Desk<'_> {
             return Ok(false);
         };
         let began = Instant::now();
+        self.link
+            .is_spent
+            .store(self.settings.path.is_some(), Ordering::Release);
         if migration.is_alone() {
             // The statements are not in a transaction, so nothing keeps another program out.
             self.commit()?;

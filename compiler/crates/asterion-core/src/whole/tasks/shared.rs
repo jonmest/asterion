@@ -17,9 +17,6 @@ use crate::whole::tasks::names::{Name, Names};
 use crate::whole::tasks::sites::{self, Simulated, Site, What};
 use crate::whole::tasks::summary::{self, Known};
 
-/// How often the summaries are made again, at most, as for the other check of tasks (ARC-20).
-const ROUNDS: usize = 64;
-
 /// A variable that two functions use, which can run at the same time.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SharedArguments {
@@ -109,9 +106,9 @@ fn pairs(known: &Known<'_>, codes: &[(ItemId, Code<'_>)]) -> Pairs {
         .iter()
         .filter(|(_, code)| takes_functions(code))
         .collect();
-    for _ in 0..ROUNDS {
+    for order in summary::orders(&codes) {
         let mut has_more = false;
-        for (id, code) in &codes {
+        for (id, code) in order {
             let mut own: Vec<Pair> = Vec::new();
             for pair in code.meetings(known, &pairs).iter().flat_map(Meeting::pairs) {
                 if !own.contains(&pair) {

@@ -7385,6 +7385,15 @@ fn repeated[T](number: u32, kind: Kind[T], values: Array[T]) -> Array[Field]
 ### Reading
 
 ```ml
+/// The message `number` of a `oneof`, of which it is the last one that is there. Its parts become one
+/// message, but for those before one of `others`: that took the place of the message.
+fn read_chosen[T](
+  fields: Fields,
+  number: u32,
+  others: Array[u32],
+  kind: Kind[T],
+) -> T does Fail[DecodeError]
+
 /// The entries of a `map` field.
 fn read_map[K: Ord, V](
   fields: Fields,
@@ -8969,9 +8978,10 @@ pub type Download = {
 /// Runs `body` with every request that it sends answered by `answer`, whatever its address, without a
 /// network: a client in a test against the routes of a service, as in
 /// `with http.answered(fn(request) http.answer(routes(), request)?)`. If `answer` fails with an `HttpError`, the
-/// request fails with it, as if the network did. Any other failure is an answer with status 500. An answer
-/// that points elsewhere is not followed, and nobody waits for a limit of time: `Fail.raise(HttpError { url: "",
-/// problem: TimedOut, repeatable: false })` plays a service that is too slow.
+/// request fails with it, as if the network did. The failure of a route is the answer that a server gives, with
+/// status 503 or 500, and any other failure one with 500. An answer that points elsewhere is not followed, and
+/// nobody waits for a limit of time: `Fail.raise(HttpError { url: "", problem: TimedOut, repeatable: false })`
+/// plays a service that is too slow.
 ///
 /// ```ml
 /// import std/net/http with Http
@@ -9040,11 +9050,11 @@ fn param[T: Decode](request: Request, name: String) -> T does Fail[Refusal]
 /// The first value in the query with `name`. `read_query` reads the whole query into a record.
 fn query(request: local Request, name: String) -> Option[String]
 
-/// The value of a cookie that the browser sent.
+/// The value of a cookie that the browser sent, the first one if there are several with this name.
 fn cookie(request: local Request, name: String) -> Option[String]
 
 /// The query as a record: `type Search = { text: String, page: Option[i32], tags: Array[String] }` with
-/// `Decode` reads `?text=tea&tags=a&tags=b`. A query that does not fit gives 400, with every mistake.
+/// `Decode` reads `?text=tea&tags=a&tags=b`. A name that is there twice and takes one value does not fit. A query that does not fit gives 400, with every mistake.
 fn read_query[T: Decode](request: Request) -> T does Fail[Refusal]
 
 /// The fields of a form of a page as a record, in the same way as `read_query`. The files of a form are
@@ -9174,8 +9184,8 @@ fn with_cause(refusal: Refusal, cause: String) -> Refusal
 
 ```ml
 /// Answers `Get` at `path` with `answer`, and `Head` as well. A refusal of `answer` is its answer, and each other
-/// failure an answer with status 500, whose text goes to the people who run the server. Up to three kinds
-/// of them fit.
+/// failure an answer with status 503 if it `is_temporary` and 500 if not, whose text goes to the people who run the
+/// server. Up to three kinds of them fit.
 fn get[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E](
   path: String,
   answer: kept fn(Request) -> Response does (Fail[Refusal], Fail[X], Fail[Y], Fail[Z], E),
@@ -9274,8 +9284,8 @@ fn list[E](routes: Array[Route[E]]) -> Array[String]
 
 ```ml
 /// Listens at `address`, such as `0.0.0.0:8080`, and answers each request with the route for it, in a task of its
-/// own. A failure or a panic of a route gives that request a 500, its text goes to the standard error, and
-/// the server goes on. Panics if two routes answer the same requests.
+/// own. A failure of a route gives that request a 500, or a 503 if it `is_temporary`, and a panic a 500. The text goes
+/// to the standard error, and the server goes on. Panics if two routes answer the same requests.
 ///
 /// A path that no route has gets 404, and a method that the path does not have 405 with the header `allow`.
 /// `Head` is answered by the route for `Get`, and `Options` with `allow`.
@@ -14521,7 +14531,7 @@ fn to_times(shown: local LocalDateTime, zone: local Zone) -> Array[Time]
 
 ```ml
 /// RFC 3339 without a fraction and with the offset of the zone, such as `2027-01-31T09:30:00+01:00`.
-/// `Time.parse` reads it.
+/// `Time.parse` reads it, but for a time from before there were zones, whose offset has seconds.
 fn rfc3339() -> Pattern
 ```
 

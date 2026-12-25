@@ -35,6 +35,10 @@ const REMEMBER: [&str; 5] = [
 /// meanwhile, so it gives up soon, and tries again later.
 const LOCK: &str = "set local lock_timeout = '2s'";
 
+/// Takes back what a migration set for its connection, as the files of `pg_dump` do with `search_path`: the table
+/// that remembers is not found without it, and a pooler gives the connection to others.
+const AS_BEFORE: &str = "reset session authorization; reset role; reset all";
+
 /// How long to wait before the next try, and at most.
 const PAUSE: Duration = Duration::from_secs(1);
 const LONGEST_PAUSE: Duration = Duration::from_secs(30);
@@ -245,10 +249,12 @@ impl Step<'_> {
     async fn statements(&self, turn: &Turn) -> Result<(), Problem> {
         let began = Instant::now();
         turn.command(LOCK).await?;
+        turn.taken.leaves_something();
         for (number, statement) in self.script.statements.iter().enumerate() {
             let done = turn.command(statement).await;
             done.map_err(|problem| self.problem(number, problem))?;
         }
+        turn.command(AS_BEFORE).await?;
         self.remember(turn, began).await
     }
 

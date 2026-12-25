@@ -39,6 +39,8 @@ pub(crate) struct Link {
     watch: Arc<Mutex<Watch>>,
     /// Settings of the connection were changed for one transaction.
     pub(crate) is_changed: AtomicBool,
+    /// It has what only a migration may see, so nobody uses it after that.
+    pub(crate) is_spent: AtomicBool,
 }
 
 /// What a connection is for.
@@ -98,6 +100,7 @@ impl Link {
             connection: Mutex::new(connection),
             watch,
             is_changed: AtomicBool::new(false),
+            is_spent: AtomicBool::new(false),
         })
     }
 

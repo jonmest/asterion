@@ -30,6 +30,9 @@ npm-debug.log*
 yarn-debug.log*
 pnpm-debug.log*
 
+# Python, for the comparisons in tests/suites
+__pycache__/
+
 # Environment & local tooling
 .env
 .env.local

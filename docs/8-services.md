@@ -164,7 +164,7 @@ fn routes() -> Array[Route[Orders]] {
 }
 ```
 
-`:id` is a part of the path, and `request.param("id")` reads it as the type that the program asks for. `read_json`, `read_query`, and `read_form` read a record. What does not fit is answered with status 422, or 400 for a query, and every mistake:
+`:id` is a part of the path, and `request.param("id")` reads it as the type that the program asks for. `read_json`, `read_query`, and `read_form` read a record. A name that is there twice is an array, and a mistake where the type takes one value. What does not fit is answered with status 422, or 400 for a query, and every mistake:
 
 ```json
 {"title":"Unprocessable Content","status":422,"detail":"the body does not fit","mistakes":[
@@ -276,7 +276,7 @@ fn main() {
 ```
 
 ### When Saving Fails
-A clause can fail, for example because the disk is full. Without more, the failure goes to where the handler stands. That is around `HttpServer.serve`, so one failed save ends the whole service. Let the operation fail instead: declare the failure in the effect, and resume with the `Result` in the clause. Then only the request that wanted to save gets status 500:
+A clause can fail, for example because the disk is full. Without more, the failure goes to where the handler stands. That is around `HttpServer.serve`, so one failed save ends the whole service. Let the operation fail instead: declare the failure in the effect, and resume with the `Result` in the clause. Then only the request that wanted to save gets status 503, or 500 if saving again would not help:
 
 ```ml
 import std/net/http with HttpServer, Request, Response, Route

@@ -110,6 +110,33 @@ fn a_migration_that_fails_leaves_nothing_and_keeps_those_before_it() {
     });
 }
 
+// [PRG-127], [PRG-222]
+#[test]
+fn what_a_migration_sets_for_its_connection_is_gone_after_it() {
+    with_schema("migration_settings", |schema| {
+        // As the files of `pg_dump` begin.
+        let mut all = vec![migration(
+            "1",
+            "set statement_timeout = 1234; create temporary table shops (hidden int); \
+             select pg_advisory_lock(77), pg_catalog.set_config('search_path', '', false)",
+        )];
+        migrate(schema, &all, seconds(60)).unwrap();
+        // It would not find the table without its `search_path`.
+        all.push(migration(
+            "2",
+            "create table shops (name text); set role pg_monitor",
+        ));
+        migrate(schema, &all, seconds(60)).unwrap();
+        for _ in 0..5 {
+            assert_eq!(schema.number("select count(name) from shops"), 0);
+            let settings = "select current_setting('statement_timeout'), current_user = session_user, \
+                 (select count(*) from pg_locks where locktype = 'advisory' and objid = 77)";
+            let expected = [[text("0"), Value::Flag(true), Value::Whole(0)]];
+            assert_eq!(schema.run(settings), expected);
+        }
+    });
+}
+
 // [PRG-129]
 #[test]
 fn an_index_that_was_not_finished_is_a_failure() {
