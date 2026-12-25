@@ -238,12 +238,14 @@ impl Client {
         Ok(!is_stop)
     }
 
-    /// Lets the client in without a password.
+    /// Lets the client in without a password, and does what every client asks for first: that the server notices
+    /// when it is gone.
     pub(super) fn welcome(&mut self) -> io::Result<()> {
         self.say(&message(b'R', &[0; 4]))?;
         self.say(&message(b'S', b"in_hot_standby\0off\0"))?;
         self.say(&message(b'K', &[0, 0, 0, 7, 0, 0, 0, 2]))?;
-        self.say(&ready())
+        self.say(&ready())?;
+        self.answer().map(drop)
     }
 
     pub(super) fn say(&mut self, bytes: &[u8]) -> io::Result<()> {
@@ -279,7 +281,10 @@ impl Client {
                 // The name of a statement has to be empty.
                 text = content.trim_matches('\0').to_owned();
                 assert!(kind == b'Q' || content.starts_with('\0'), "{content:?}");
-                self.note(&text);
+                // Every connection begins with it, also after it was cleaned, and no test is about it.
+                if !text.contains("tcp_keepalives_idle") {
+                    self.note(&text);
+                }
             }
             if matches!(kind, b'S' | b'H' | b'Q') {
                 return Ok((kinds, text));

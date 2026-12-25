@@ -18,6 +18,14 @@ use crate::sql::{self, Manners};
 use crate::value::encode;
 use crate::wire::{Given, Incoming, MOST_VALUES, Status, Unwritable};
 
+/// Lets the server ask an idle program after 15 seconds whether it is there, three times, and give up what it sent
+/// after a minute without an answer. A time that is shorter already stays, and 0 stands for none. The view
+/// `pg_settings` would be the longer half of a login.
+const WATCHED: &str = "select pg_catalog.set_config(name, most::text, false) \
+    from (values ('tcp_keepalives_idle', 15), ('tcp_keepalives_interval', 5), \
+    ('tcp_keepalives_count', 3), ('tcp_user_timeout', 60000)) wanted (name, most) \
+    where coalesce(nullif(pg_catalog.current_setting(name, true), '0')::int8, 9999999) > most";
+
 /// A statement whose whole answer is read.
 pub(crate) struct Ask<'work> {
     pub(crate) text: &'work str,
@@ -303,6 +311,20 @@ impl Connection {
         matches!(self.next().await, Ok(Incoming::Ready(Status::Idle)))
     }
 
+    /// Asks the server to notice by itself when this program is gone without a word, as when its machine lost the
+    /// network. A server does not, for two hours, and keeps the locks of an open transaction until then. Everybody may
+    /// ask for it. A pooler looks after its own connections, so nothing is changed behind one, and a server
+    /// that does not know these settings goes on without them.
+    pub(crate) async fn be_watched(&mut self) -> Result<(), Trouble> {
+        let process = self.key.process;
+        let text = format!("{WATCHED} and pg_catalog.pg_backend_pid() = {process}");
+        // The text has no character that cannot be written.
+        self.statement().command(&text).ok();
+        self.send().await?;
+        while !matches!(self.next().await?, Incoming::Ready(_)) {}
+        Ok(())
+    }
+
     /// Whether this is a connection to the server itself, and not to a pooler, which gives each
     /// transaction another one of the server.
     pub(crate) async fn is_direct(&mut self, memory: &Memory) -> Result<bool, Trouble> {
@@ -330,6 +352,8 @@ impl Connection {
             text: "discard all",
             memory,
         };
-        discard.run(self).await.is_ok() && self.status == Status::Idle
+        discard.run(self).await.is_ok()
+            && self.status == Status::Idle
+            && self.be_watched().await.is_ok()
     }
 }
