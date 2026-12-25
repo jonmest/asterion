@@ -48,7 +48,8 @@ impl Project<'_> {
         found.append(&mut lowered.found);
         own.main = main;
         let is_test_file = |file| whole.known.program.modules.is_test_file(file);
-        let needed = self.needed_for_problems(&own, &is_test_file);
+        let async_effect = context.async_effect();
+        let needed = self.needed_for_problems(&own, async_effect, &is_test_file);
         if needed.as_ref().is_some_and(Vec::is_empty) {
             return own;
         }
@@ -63,7 +64,7 @@ impl Project<'_> {
             }
             Reuse::Again => self.behind_checked_library(whole, own, context, found),
         };
-        found.push(tasks::errors(&program, &lowered, context.async_effect()));
+        found.push(tasks::errors(&program, &lowered, async_effect));
         // The steps below take longer than all others together if they look at the whole library.
         let changed = with_steps_for_all(program);
         found.push(copies::warnings(
@@ -81,13 +82,15 @@ impl Project<'_> {
     fn needed_for_problems(
         &self,
         own: &Program,
+        async_effect: Option<ItemId>,
         is_test_file: &dyn Fn(FileId) -> bool,
     ) -> Option<Vec<ItemId>> {
         let has_foreign = own.foreign.iter().any(|foreign| foreign.package > 0);
         // What a task of the program uses can be known only with the functions that it calls.
         let tests = own.tests.iter().map(|test| &test.body);
         let mut bodies = own.functions.iter().map(|one| &one.body).chain(tests);
-        let has_tasks_to_follow = bodies.any(Body::has_later_handler);
+        let has_tasks_to_follow = bodies
+            .any(|body| body.has_later_handler() || body.passes_shared_variables(async_effect));
         if !self.wanted.is_only_read() || has_foreign || has_tasks_to_follow {
             return None;
         }

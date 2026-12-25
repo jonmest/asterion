@@ -38,5 +38,5 @@ pub use ty::{
 };
 pub use whole::{
     CodeOf, Collection, Entry, ForLoop, HandlerOf, Known, LibraryCode, OrderOf, Reach, ReachedFrom,
-    Unreachable, Walk, Walked, goes_on_after_resume,
+    SharedArguments, Unreachable, Walk, Walked, goes_on_after_resume,
 };

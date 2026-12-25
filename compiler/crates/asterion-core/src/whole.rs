@@ -13,6 +13,6 @@ mod values;
 
 pub use known::{Collection, Known, OrderOf, Walk, Walked};
 pub use loops::ForLoop;
-pub use tasks::{CodeOf, HandlerOf, Unreachable, goes_on_after_resume};
+pub use tasks::{CodeOf, HandlerOf, SharedArguments, Unreachable, goes_on_after_resume};
 pub(crate) use used::Search;
 pub use used::{Entry, LibraryCode, Reach, ReachedFrom};

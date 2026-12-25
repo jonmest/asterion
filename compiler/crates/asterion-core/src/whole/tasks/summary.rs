@@ -87,6 +87,15 @@ impl<'program> Known<'program> {
         }
     }
 
+    pub(super) fn function(&self, item: ItemId) -> Option<&'program Function> {
+        self.functions.get(&item).copied()
+    }
+
+    /// The functions of implementations for a function of a trait.
+    pub(super) fn members(&self, item: ItemId) -> &[ItemId] {
+        self.members.get(&item).map_or(&[], Vec::as_slice)
+    }
+
     pub(super) fn is_async(&self, ty: &Ty) -> bool {
         matches!(ty, Ty::Effect { id, .. } if Some(*id) == self.async_effect)
     }
