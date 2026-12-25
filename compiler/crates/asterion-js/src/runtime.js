@@ -4187,7 +4187,9 @@ const $ = (() => {
       const response = await globalThis.fetch(url.href, next);
       const place = response.headers.get("location");
       if (![301, 302, 303, 307, 308].includes(response.status) || place === null) return response;
-      const to = new globalThis.URL(place, url);
+      // One character for each byte, as in `readable` of `redirects.rs`.
+      const readable = place.replace(/[\x80-\xff]/g, (byte) => `%${byte.charCodeAt(0).toString(16).toUpperCase()}`);
+      const to = new globalThis.URL(readable, url);
       if (to.protocol !== "http:" && to.protocol !== "https:") {
         throw new TypeError("URL scheme must be a HTTP(S) scheme");
       }

@@ -5,6 +5,7 @@
 //! is, and no certificate of the client is presented: any other header can be a key. A request can
 //! say that it is only for its address; then the answer that points elsewhere is the answer.
 
+use std::fmt::Write as _;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 
@@ -197,8 +198,8 @@ pub(super) fn next(
         return Ok(None);
     };
     let invalid = || HttpProblem::Other("it points to an address that cannot be read".into());
-    let location = location.to_str().map_err(|_| invalid())?;
-    let url = resolve(&asked.url, location).ok_or_else(invalid)?;
+    let location = readable(location.as_bytes());
+    let url = resolve(&asked.url, &location).ok_or_else(invalid)?;
     let mut next = match target(&url) {
         Ok(next) => next,
         Err(HttpProblem::BadUrl) if has_scheme(&url) && !is_http(&url) => {
@@ -259,6 +260,20 @@ fn is_http(url: &str) -> bool {
     })
 }
 
+/// The value of a header `location` with each byte that is not ASCII as a `%` code, as in browsers: many
+/// servers write letters there as they are.
+fn readable(location: &[u8]) -> String {
+    let mut text = String::with_capacity(location.len());
+    for byte in location {
+        if byte.is_ascii() {
+            text.push(char::from(*byte));
+        } else {
+            write!(text, "%{byte:02X}").ok();
+        }
+    }
+    text
+}
+
 /// `location` read relative to `base`, as a URL is read on the web, without its fragment.
 fn resolve(base: &str, location: &str) -> Option<String> {
     let location = location.trim();
@@ -302,7 +317,15 @@ fn resolve(base: &str, location: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::resolve;
+    use super::{readable, resolve};
+
+    // [PRG-16]
+    #[test]
+    fn letters_in_a_location_become_codes_of_their_bytes() {
+        assert_eq!(readable("/ä?q=ö#x".as_bytes()), "/%C3%A4?q=%C3%B6#x");
+        // Not UTF-8, and what is a code already.
+        assert_eq!(readable(b"/\xe4/%C3%A4"), "/%E4/%C3%A4");
+    }
 
     // [PRG-16]
     #[test]
