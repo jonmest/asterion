@@ -23,7 +23,7 @@ import std/net/remote/feed with Feed, values_here
 /// refused before it is read.
 pub(pkg) fn route[C: Decode + Call, E](
   api: Api,
-  serve: kept fn(C) -> Answer does (Caller, E),
+  serve: kept fn(C) -> Answer does (Caller, Http, HttpStream, Async, E),
   origins: Array[String] = [],
   most_bytes: usize = 1048576,
 ) -> Route[(Http, HttpStream, Async, E)] {

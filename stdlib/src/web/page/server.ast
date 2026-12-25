@@ -40,9 +40,9 @@ import std/web/page/routes with PageRoute
 pub fn pages[E](
   app: Array[PageRoute],
   folder: String,
-  answer: kept fn(Request) -> Option[Response] does E,
+  answer: kept fn(Request) -> Option[Response] does (Files, HttpStream, E),
 ) -> Array[Route[(Files, HttpStream, E)]] {
-  let first = fn(request: Request) -> Response does Files, E {
+  let first = fn(request: Request) -> Response does Files, HttpStream, E {
     match Files.read_text("${folder}/index.html") {
       Ok(index) => first_page(app, request, index, answer)
       Err(_) => http.text("there is no index.html: build the page first", status: 404)

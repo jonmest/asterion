@@ -949,7 +949,8 @@ Each effect is in the module of the standard library with its name, such as `std
     }
 
     pub fn route[E](
-      code: kept fn(fn() -> Answer does Notes) -> Answer does (Caller, E),
+      code: kept fn(fn() -> Answer does Notes) -> Answer
+        does (Caller, Http, HttpStream, Async, E),
       origins: Array[String] = [],
       most_bytes: usize = 1048576,
     ) -> Route[(Http, HttpStream, Async, E)] {
@@ -1020,6 +1021,7 @@ Each effect is in the module of the standard library with its name, such as `std
   | 400 | The body is not a JSON object with the arguments of the operation | `{"problem": "<why>"}`, and when only functions that check opaque types refused values, also `"invalid": [{"at": [...], "reason": "<why>"}, ...]` with each of them |
   | 401 | `serve` found nobody signed in (`[PRG-22]`) | `{"problem": "nobody is signed in"}` |
   | 403 | `serve` denied the call (`[PRG-22]`) | `{"problem": "<reason>"}` |
+  | The one of the refusal | `serve` refused the call (`[PRG-22]`) | `{"problem": "<message>"}` |
   | 404 | There is no operation with this name; a name that is not in lower case, such as `Small`, names none | `{"problem": "<why>"}` |
   | 405 | The method is not `POST`, or for an operation that only reads, neither `GET` nor `POST`; the header `allow` names the methods | `{"problem": "<why>"}` |
   | 409 | The request has an `api-version` that is not the version of the service | `{"problem": "<why>"}` |
@@ -1040,9 +1042,10 @@ Each effect is in the module of the standard library with its name, such as `std
     fn request() -> Request
     fn sign_in() -> Never
     fn deny(reason: String) -> Never
+    fn refuse(refusal: Refusal) -> Never
   }
   ```
-  `request` gives the request of the call, so that `Caller.request().header("authorization")` and `Caller.request().cookie("session")` are those of `[PRG-16]`. `sign_in` ends the call because nobody is signed in: the caller gets status 401, which `read` gives as `SignedOut`, so that a page can ask the person to sign in. `deny` ends it because this caller may not make it: the caller gets status 403 with the reason, which `read` gives as `Denied(reason)`. A handler of the API that uses `Caller` is installed for each call, as in `Notes.route(signed_in)` (`[PRG-20]`), so that the clauses of its operations reach the `Caller` of that request.
+  `request` gives the request of the call, so that `Caller.request().header("authorization")` and `Caller.request().cookie("session")` are those of `[PRG-16]`. `sign_in` ends the call because nobody is signed in: the caller gets status 401, which `read` gives as `SignedOut`, so that a page can ask the person to sign in. `deny` ends it because this caller may not make it: the caller gets status 403 with the reason, which `read` gives as `Denied(reason)`. `refuse` ends it with the status, the message, and the headers of a `Refusal` (`[PRG-61]`), for a service that cannot answer now, as when its database is away: the caller gets `Refused { status, message }`, and the cause of the refusal is only in the log of the service. A refusal with status 422, which stands for a failure that the operation declares, gets 400. A handler of the API that uses `Caller` is installed for each call, as in `Notes.route(signed_in)` (`[PRG-20]`), so that the clauses of its operations reach the `Caller` of that request.
   - **Calls of other sites:** A call that changes something is refused with status 403 before its code runs when `sec-fetch-site` is there and is neither `same-origin` nor `none`, or when `origin` is there and its host and port are not those of `host`. A call with a body that a browser sends must have the media type `application/json`, or it is refused with status 415. A program without a browser sends none of these headers and still works. A service that wants calls from other origins names them in code, as in `Notes.route(serving, origins: ["https://app.example.com"])`.
 
 - **[PRG-23]** **A call as a value:** A page that keeps what it sends as values, so that a test can compare them, needs the request of a call and the function that reads its response. `calling.exchange` makes both from the code of one call, and `Notes.exchange` (`[PRG-20]`) is it for one API. In a page (`[PRG-204]`), `ask` sends the request and waits for what the function gives:

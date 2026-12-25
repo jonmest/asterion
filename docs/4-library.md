@@ -10082,6 +10082,13 @@ pub effect Caller {
 
   /// Ends the call with the answer that this caller may not make it, with the reason.
   fn deny(reason: String) -> Never
+
+  /// Ends the call because the service cannot answer it now, as when its database is away:
+  /// `Caller.refuse(http.refusal(503, "try again in a moment").with_cause("${error}"))`. The caller
+  /// gets `Refused` with the status and the message, and only the log of the service gets the cause.
+  /// Status 422 belongs to the failures that an operation declares, so 400 takes its place.
+  /// also: unavailable, abort
+  fn refuse(refusal: Refusal) -> Never
 }
 ```
 
@@ -10105,7 +10112,7 @@ fn answered[C: Decode + Call, T, E](
 /// refused before it is read.
 fn route[C: Decode + Call, E](
   api: Api,
-  serve: kept fn(C) -> Answer does (Caller, E),
+  serve: kept fn(C) -> Answer does (Caller, Http, HttpStream, Async, E),
   origins: Array[String] = [],
   most_bytes: usize = 1048576,
 ) -> Route[(Http, HttpStream, Async, E)]
@@ -14564,6 +14571,9 @@ fn token_for(
 /// Runs `body` with the providers `there` as the only thing that can be reached, and with `oauth.connect` around it. Two
 /// with the same `Provider` are one provider that knows two apps.
 ///
+/// `main` can have it as well, in place of `oauth.connect` while a service is developed: `pretend.agree` then answers
+/// for the browser in a route that only such a program has. All that the service asks others is answered here.
+///
 /// `instead` is asked first about each request, and its answer counts if it gives one: for another service that the
 /// program asks, and for a provider that is away, as in
 /// `instead: Some(fn(_) Some(http.empty(status: 503)))`.
@@ -14571,11 +14581,8 @@ fn token_for(
 /// Also known as `mock`, `fake`.
 fn in_memory[T, E](
   there: Array[Pretend],
-/// `main` can have it as well, in place of `oauth.connect` while a service is developed: `pretend.agree` then answers
-/// for the browser in a route that only such a program has. All that the service asks others is answered here.
-///
   instead: Option[fn(Request) -> Option[Response] does E] = None,
-  body: fn() -> T does (OAuth, Http, HttpStream, E),
+  body: fn() -> T does (OAuth, Http, E),
 ) -> T does Async, Clock, Random, E
 
 /// What the browser of `subject` sends to the service after they signed in at the provider: the request that the second

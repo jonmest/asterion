@@ -1124,7 +1124,7 @@ Works only in native programs.
 fn pages[E](
   app: Array[PageRoute],
   folder: String,
-  answer: kept fn(Request) -> Option[Response] does E,
+  answer: kept fn(Request) -> Option[Response] does (Files, HttpStream, E),
 ) -> Array[Route[(Files, HttpStream, E)]]
 ```
 

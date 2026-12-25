@@ -16,6 +16,12 @@ fn serving[T, E](body: fn() -> T does (Notes, E)) -> T does Caller, E {
   handle body() {
     Notes.mine() => match Caller.request().cookie("session") {
       Some("ada") => resume("tea")
+      Some("away") => Caller.refuse(
+        http.refusal(503, "try again in a moment")
+          .with_header("retry-after", "2")
+          .with_cause("no connection to db.example.com"),
+      )
+      Some("wrong") => Caller.refuse(http.refusal(422, "no"))
       Some(name) => Caller.deny("${name} has no notes")
       None => Caller.sign_in()
     }
@@ -47,6 +53,19 @@ test "a caller that may not make the call learns the reason" {
   assert(answer("session=bob").status == 403)
   assert(read(answer("session=bob")) == Err(Denied("bob has no notes")))
   assert(read(answer("theme=dark; session=ada")) == Ok("tea"))
+}
+
+test "a service that cannot answer now says so, and why only to its own log" {
+  let away = answer("session=away")
+  assert(away.status == 503 && away.header("retry-after") == Some("2"))
+  assert(away.header("api-version") == Some("1"))
+  assert(!away.read_text()?.contains("example.com"))
+  assert(away.cause == Some("no connection to db.example.com"))
+  assert(read(away) == Err(Refused { status: 503, message: "try again in a moment" }))
+}
+
+test "a refusal does not look like a failure of the operation" {
+  assert(read(answer("session=wrong")) == Err(Refused { status: 400, message: "no" }))
 }
 
 test "both sides run in one process" {
