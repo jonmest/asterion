@@ -18,6 +18,8 @@
 /// `chars` gives an array for what needs positions. Each function takes a time that fits the length of
 /// its texts, and `text = "${text}${more}"` in a loop only that of what comes after.
 
+import std/core/stream/text_lines as of_bytes
+
 extern "intrinsic" {
   fn byte_length(text: local String) -> usize does ()
   fn text_chars(text: local String) -> Array[Char] does ()
@@ -52,10 +54,22 @@ pub fn from_chars(characters: local Array[Char]) -> String {
   text_from_chars(characters)
 }
 
-/// The text that the bytes are in UTF-8, or `None` if they are not UTF-8.
-/// also: from_utf8, from_utf8_lossy, decode
+/// The text that the bytes are in UTF-8, or `None` if they are not UTF-8. `from_bytes_lossy` reads those that are
+/// broken as well, and `std/text/encodings` those of old programs.
+/// also: from_utf8, decode
 pub fn from_bytes(bytes: local Array[u8]) -> Option[String] {
   text_from_bytes(bytes)
+}
+
+/// The text that the bytes are in UTF-8, with `U+FFFD` for each group of them that is no character, as the web does
+/// it. It is for people to read: two different rows of bytes can give the same text.
+///
+/// ```ml
+/// assert(String.from_bytes_lossy([116, 101, 255, 97]) == "te\u{fffd}a")
+/// ```
+/// also: from_utf8_lossy, decode_lossy
+pub fn from_bytes_lossy(bytes: Array[u8]) -> String {
+  of_bytes.text(bytes)
 }
 
 /// The text of a part of a longer row of bytes, and the bytes at its end that only begin a character.

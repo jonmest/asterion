@@ -3596,10 +3596,21 @@ Traits give `String` more functions, which need no import either:
 /// The text with these characters.
 fn from_chars(characters: local Array[Char]) -> String
 
-/// The text that the bytes are in UTF-8, or `None` if they are not UTF-8.
+/// The text that the bytes are in UTF-8, or `None` if they are not UTF-8. `from_bytes_lossy` reads those that are
+/// broken as well, and `std/text/encodings` those of old programs.
 ///
-/// Also known as `from_utf8`, `from_utf8_lossy`, `decode`.
+/// Also known as `from_utf8`, `decode`.
 fn from_bytes(bytes: local Array[u8]) -> Option[String]
+
+/// The text that the bytes are in UTF-8, with `U+FFFD` for each group of them that is no character, as the web does
+/// it. It is for people to read: two different rows of bytes can give the same text.
+///
+/// ```ml
+/// assert(String.from_bytes_lossy([116, 101, 255, 97]) == "te\u{fffd}a")
+/// ```
+///
+/// Also known as `from_utf8_lossy`, `decode_lossy`.
+fn from_bytes_lossy(bytes: Array[u8]) -> String
 
 /// The characters.
 ///
@@ -13485,6 +13496,39 @@ fn forall[T: Arbitrary + Debug, X: Display, E](
 ///
 /// Also known as `assert_throws`, `expect_panic`, `should_panic`.
 fn assert_panics[T, E](body: fn() -> T does E) -> String does E
+```
+
+## `std/text/encodings`
+Text in the encodings of old programs. Everything new is UTF-8, which `String.from_bytes` reads.
+
+```ml
+import std/text/encodings
+
+// A line of a file that may be in either.
+fn line(bytes: Array[u8]) -> String {
+  String.from_bytes(bytes).unwrap_or_else(fn() encodings.from_windows_1252(bytes))
+}
+
+assert(line([84, 101, 101, 58, 32, 53, 32, 128]) == "Tee: 5 €")
+```
+
+```ml
+/// The text of bytes in Windows-1252, which old programs of Windows write in Western Europe, and Excel when it is
+/// asked for a plain CSV. Text in Latin-1 (ISO 8859-1) is the same but for control characters that nobody uses,
+/// so this is for both, as in browsers. Each byte is a character of its own, so bytes that come in parts
+/// can be read part by part. Nothing in the bytes says that they are in this encoding: `String.from_bytes` gives
+/// `None` for most of them, and somebody has to know the rest.
+///
+/// ```ml
+/// import std/text/encodings
+///
+/// let bytes: Array[u8] = [74, 252, 114, 103, 101, 110, 58, 32, 53, 32, 128]
+/// assert(String.from_bytes(bytes) == None)
+/// assert(encodings.from_windows_1252(bytes) == "Jürgen: 5 €")
+/// ```
+///
+/// Also known as `latin1`, `iso_8859_1`, `cp1252`.
+fn from_windows_1252(bytes: local Array[u8]) -> String
 ```
 
 ## `std/text/html`

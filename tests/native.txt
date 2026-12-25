@@ -399,6 +399,7 @@ types/TYP_48_bits.ast
 types/TYP_48_bits_of_floats.ast
 types/TYP_48_checked_shifts.ast
 types/TYP_49_bytes_of_text.ast
+types/TYP_49_bytes_that_are_no_utf8.ast
 types/TYP_49_equal_text.ast
 types/TYP_49_more_text_functions.ast
 types/TYP_49_order_of_text.ast
