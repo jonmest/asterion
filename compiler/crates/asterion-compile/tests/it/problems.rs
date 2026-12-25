@@ -379,6 +379,28 @@ fn a_module_that_gives_only_implementations_is_used_by_its_import() {
 
 // [ARC-21]
 #[test]
+fn an_import_is_not_called_unused_in_a_file_that_is_not_right_yet() {
+    let unused = "import std/core/list\nimport std/time\n";
+    let found = |main: &str| {
+        let other = format!("//! file: other\n{unused}pub fn one() -> i32 {{ 1 }}\n");
+        let main = format!("{other}//! file: main\n{unused}import other\n{main}");
+        program::problems(&program::compile(&main))
+    };
+    let warnings = |file: &str| {
+        ["list", "time"].map(|name| {
+            let line = if name == "list" { 1 } else { 2 };
+            format!("{file}.ast:{line} warning[ARC-21] `{name}` is imported but not used")
+        })
+    };
+    let right = "fn main() { print_line(other.one()) }\n";
+    assert_eq!(found(right), [warnings("main"), warnings("other")].concat());
+    let wrong = found("fn main() { print_line(other.two()) }\n");
+    assert_eq!(wrong.len(), 3, "{wrong:?}");
+    assert_eq!(wrong[1..], warnings("other"));
+}
+
+// [ARC-21]
+#[test]
 fn unused_parameters_and_variables_that_only_get_values() {
     let compilation = program::compile(
         "import std/foreign with IO\n\

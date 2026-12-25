@@ -4,7 +4,7 @@ use std::mem;
 use std::sync::Arc;
 
 use asterion_core::Program;
-use asterion_diag::{Diagnostic, Diagnostics, ErrorReported, Location};
+use asterion_diag::{Diagnostic, Diagnostics, Edit, ErrorReported, Location, Severity};
 use asterion_resolve::PackageId;
 use asterion_span::{
     Anchor, FileId, ItemId, SourceFiles, Span, SymbolTable, TextSize, UnorderedMap, UnorderedSet,
@@ -107,14 +107,25 @@ impl Compilation {
     }
 
     /// Puts the messages in the order of the code, and leaves out those that say again what one
-    /// before them in the file said.
+    /// before them in the file said, and which imports are unused in a file with a mistake: the code that
+    /// uses them may still be missing.
     fn sort(&mut self) {
         let mut diagnostics = mem::take(&mut self.diagnostics);
         diagnostics.sort_by_cached_key(|diagnostic| self.position(diagnostic));
+        let file_of = |diagnostic: &Diagnostic| self.position(diagnostic).map(|(file, _)| file);
+        let mut wrong = UnorderedSet::default();
+        for diagnostic in &diagnostics {
+            if diagnostic.severity() != Severity::Warning {
+                wrong.insert(file_of(diagnostic));
+            }
+        }
         let mut seen = UnorderedSet::default();
         diagnostics.retain(|diagnostic| {
             let report = diagnostic.report();
-            let file = self.position(diagnostic).map(|(file, _)| file);
+            let file = file_of(diagnostic);
+            if is_unused_import(diagnostic) && wrong.contains(&file) {
+                return false;
+            }
             !report.is_once() || seen.insert((file, report.message().to_owned()))
         });
         self.diagnostics = diagnostics;
@@ -129,6 +140,17 @@ impl Compilation {
         let path = self.files[span.file].path().to_owned();
         Some((path, span.range.start()))
     }
+}
+
+/// Whether a message is a warning about an import that nothing uses.
+fn is_unused_import(diagnostic: &Diagnostic) -> bool {
+    let mut edits = diagnostic
+        .report()
+        .fixes()
+        .iter()
+        .flat_map(|fix| &fix.edits);
+    diagnostic.severity() == Severity::Warning
+        && edits.any(|edit| matches!(edit, Edit::DropImported(_)))
 }
 
 /// Compiles the files of a program that is one package without dependencies.
