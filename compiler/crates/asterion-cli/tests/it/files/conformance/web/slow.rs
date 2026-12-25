@@ -93,7 +93,12 @@ fn a_connection_that_is_reset_while_it_waits_costs_no_place() {
     let server = serving("slow_resets", ECHO);
     let printed = by_node(RESETS, &server.port);
     assert_eq!(printed, "/a /b\n/c /d\n");
-    assert_eq!(server.problems(), "");
+    let port = &server.port;
+    let full = format!(
+        "warning: 127.0.0.1:{port}: 2 connections are open, which is `most` of the server, and others wait \
+         until one closes\n"
+    );
+    assert_eq!(server.problems(), full);
 }
 
 // [PRG-183]

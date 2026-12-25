@@ -25,7 +25,7 @@ use hyper::service::service_fn;
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::Mutex as Lock;
-use tokio::sync::{OwnedSemaphorePermit, Semaphore, mpsc};
+use tokio::sync::{OwnedSemaphorePermit, mpsc};
 use tokio::task::JoinHandle;
 use tokio::time;
 
@@ -33,6 +33,7 @@ use super::answers::{self, Waiting};
 use super::arrived::{self, Arrival, Arrived, Peer};
 use super::ending::finishing::{Finishing, Open};
 use super::limits::busy::{self, Requests};
+use super::limits::full::Places;
 use super::limits::patience::Patient;
 use super::open_files;
 use super::secure::{self, Keys};
@@ -152,15 +153,16 @@ impl Taking {
     /// as many are open as may be, it takes no more: they wait in the system until one closes. When the program ends,
     /// those that wait there are the last ones.
     async fn run(self, listener: TcpListener) {
-        let most = self.setup.settings.most.clamp(1, Semaphore::MAX_PERMITS);
-        let places = Arc::new(Semaphore::new(most));
+        let mut places = Places::new(self.setup.settings.most, &self.server.address);
         let finishing = &self.server.finishing;
         let coming = async {
-            while let Ok(place) = Arc::clone(&places).acquire_owned().await {
-                if let Ok((stream, peer)) = listener.accept().await {
-                    self.begin(stream, peer, (place, finishing.opened()));
-                } else {
-                    time::sleep(AFTER_A_REFUSAL).await;
+            while let Some(place) = places.next(&listener).await {
+                match listener.accept().await {
+                    Ok((stream, peer)) => self.begin(stream, peer, (place, finishing.opened())),
+                    Err(error) => {
+                        places.refused(&error);
+                        time::sleep(AFTER_A_REFUSAL).await;
+                    }
                 }
             }
         };
@@ -169,7 +171,7 @@ impl Taking {
         let last: Vec<_> = last.map(|one| (one, finishing.opened())).collect();
         finishing.end().has_left();
         for (one, open) in last {
-            let Ok(place) = Arc::clone(&places).acquire_owned().await else {
+            let Some(place) = places.last().await else {
                 return;
             };
             self.begin(one.stream, one.peer, (place, open));
