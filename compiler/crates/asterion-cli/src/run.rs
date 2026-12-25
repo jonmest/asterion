@@ -238,7 +238,8 @@ fn node_error(error: io::Error, err: &mut impl Write) -> io::Result<ExitCode> {
     writeln!(
         err,
         "the JavaScript of a page runs here with Node, which is not installed: \
-         https://nodejs.org. Native programs do not need it"
+         https://nodejs.org. Native programs do not need it: `targets = [\"native\"]` under \
+         `[package]` in `asterion.toml` says that a package is only for these"
     )?;
     Ok(ExitCode::FAILURE)
 }
