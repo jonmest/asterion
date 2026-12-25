@@ -62,5 +62,15 @@ To take a new version, copy the same files, write `SHA256SUMS` again with the ne
 ## Comparing with another program
 `compare.py` makes values by chance with a seed, and shows the smallest ones that our library and PyYAML, `tomllib`, or `csv` of Python see differently: `python3 tests/suites/compare.py yaml 2000 1`, after the tests of the suite ran once. `compare.py store` wrote `yaml/python.json`, which the tests read, so that they need no Python.
 
+`just chance` runs the programs in `chance/`, which need more time than a test has, with a seed. Each prints what differs, and fails then. They run every night with another seed:
+
+| Program | What it compares |
+|---|---|
+| `both.py` | Every function of the library that needs nothing outside, called with values by chance: the native target with Node. It reads the functions from `docs/4-library.md`, so a new one takes part by itself |
+| `model.py` | Dates, weeks, patterns, local times around the changes of clocks, paths, ranges, and streams with Python |
+| `written.py` | YAML, TOML, CSV, and JSON that the library writes with what Ruby and Python read |
+| `shaken.py` | Files of this repository that are changed by chance and then formatted: twice gives the same, and no word and no comment is lost |
+| `mutants.py` | Programs of the tests that are changed by chance: the compiler never fails itself, and both targets say the same |
+
 ## Cases of our own
 Where a suite has gaps, the test in Rust adds cases: scalars of YAML and what has to be in quotes, `null` in TOML, numbers of JSON that are read into a type, and values by chance that `serde_json` reads again. `csv/rules.json` has the rules of RFC 4180, each with its number. `text/times.rs` has moments that RFC 3339 allows and refuses, and compares dates by chance with a calendar of our own. The zones of a page are those of the browser and are not tested here: of the 883 cases, 33 have another answer in Node 26, nearly all before 1970. The examples of RFC 4648 are in `bytes/encodings.rs`. Numbers by chance are printed and compared with what the standard library of Rust prints. `arithmetic` has no files of others: `text/arithmetic.rs` compares every operation with what Rust calculates, for all pairs of the numbers at the edges of each type.

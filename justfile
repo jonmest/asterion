@@ -308,6 +308,19 @@ autobahn:
 random-native seed="1" count="500":
     ASTERION_RANDOM_SEED={{seed}} ASTERION_RANDOM_COUNT={{count}} cargo test -p asterion-cli --locked random_programs_do_the_same -- --nocapture
 
+# Comparisons by chance that take longer than a test may (tests/suites/chance): both targets with each other for every
+# function, dates and streams with Python, the formats that the library writes with Ruby and Python, programs of the
+# tests that are changed, and those that are formatted. Needs `node`, `python3`, and `ruby`.
+chance seed="1":
+    cargo build --quiet --locked --package asterion-cli
+    rm -rf target/tmp/chance
+    mkdir -p target/tmp/chance
+    python3 ../tests/suites/chance/both.py target/debug/asterion target/tmp/chance {{seed}} 10
+    python3 ../tests/suites/chance/model.py target/debug/asterion target/tmp/chance {{seed}} 20
+    python3 ../tests/suites/chance/written.py $PWD/target/debug/asterion target/tmp/chance {{seed}} 2000
+    python3 ../tests/suites/chance/shaken.py target/debug/asterion target/tmp/chance/shaken {{seed}} 3000
+    python3 ../tests/suites/chance/mutants.py $PWD/target/debug/asterion $PWD/target/tmp/chance/mutants {{seed}} 300
+
 # Runs the programs of tests/native.txt for the other machine and compares them with JavaScript.
 # `emulator` is a program that runs them here, such as `qemu-aarch64-static`. Needs `just runtime-for`.
 # On a machine of that kind it is left out, and `just runtime` is enough.

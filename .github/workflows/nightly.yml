@@ -81,3 +81,15 @@ jobs:
       # The parser reads a text in microseconds, and a mistake in it can need a million of them.
       - run: PROPTEST_RNG_SEED=$RANDOM PROPTEST_CASES=3000000 cargo test --release --locked --package asterion-syntax properties
         working-directory: compiler
+  # Comparisons by chance with other programs, and of both targets with each other (tests/suites/chance).
+  chance:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: cargo install --locked just@1.46.0
+      - run: just runtime
+      - run: just chance $RANDOM

@@ -17,10 +17,10 @@ use tokio::net::TcpStream;
 use tokio::sync::Mutex as Lock;
 use tokio::time;
 
+use super::names;
 use super::problems::{self, NetProblem};
 use crate::addresses;
 use crate::handles::{self, Handle};
-use crate::names;
 use crate::race::{self, Stopper};
 use crate::reactor::{self, Work};
 use crate::results;

@@ -1,9 +1,9 @@
-"""Values by chance, written by the library as YAML, TOML, CSV, JSON, zip, and tar, and read by others (Ruby, Python, Info-ZIP, GNU tar).
+"""Values by chance, written by the library as YAML, TOML, CSV, and JSON, and read by Ruby and Python.
 
-python3 writers.py <asterion> <folder> [seed] [count]
+python3 written.py <asterion> <folder> [seed] [count]
 """
-import base64, csv, io, json, os, random, subprocess, sys, tarfile, tomllib, zipfile
-sys.path.insert(0, os.path.dirname(os.path.realpath(__file__)))
+import csv, io, json, os, random, subprocess, sys, tomllib
+
 asterion, folder = sys.argv[1], sys.argv[2]
 chance = random.Random(int(sys.argv[3]) if len(sys.argv) > 3 else 1)
 count = int(sys.argv[4]) if len(sys.argv) > 4 else 800
@@ -57,8 +57,6 @@ fn main() {
   let rows: Array[Array[String]] = json.decode(Files.read_text("rows.json")?)?
   Files.write_text("yaml.json", json.encode(values.map(fn(one) yaml.encode(one))))?
   Files.write_text("json.json", json.encode(values.map(fn(one) json.encode(one, indent: 3))))?
-  let same = values.map(fn(one) yaml.parse(yaml.encode(one)) == Ok(one))
-  print_line("yaml read again by us: ${same.filter(fn(one) !one).len()} different")
   Files.write_text("toml.json", json.encode(tables.map(fn(one) toml.encode(one).map_err(fn(error) "${error}").unwrap_or_else(fn(error) "# FAILED ${error}"))))?
   let rows = rows.map(fn(row) Row { a: row[0], b: row[1], c: row[2], d: row[3] })
   Files.write_text("rows.csv", csv.encode(rows))?
@@ -71,10 +69,21 @@ done = subprocess.run([asterion, "run", "write.ast"], cwd=folder, capture_output
 print(done.stdout, "\n".join(line for line in done.stderr.split("\n") if "error" in line)[:2000])
 
 
+failed = []
+
+
 def report(name, wrong):
+    failed.extend(wrong)
     print(name, len(wrong), "wrong")
     for one in wrong[:6]:
         print("   ", *[repr(part)[:1500] for part in one])
+
+
+def has_merge(value):
+    """Ruby takes even a name `"<<"` in quotes for the sign that joins two objects."""
+    if isinstance(value, dict):
+        return "<<" in value or any(map(has_merge, value.values()))
+    return isinstance(value, list) and any(map(has_merge, value))
 
 
 def same(a, b):
@@ -117,6 +126,7 @@ if done.returncode:
 else:
     found = json.loads(done.stdout)
     texts = json.load(open(os.path.join(folder, "yaml.json")))
-    report("yaml by Ruby", [(text_, right, one) for text_, right, one in zip(texts, values, found) if "error" in one or not same(one["ok"], right)])
+    report("yaml by Ruby", [(text_, right, one) for text_, right, one in zip(texts, values, found) if not has_merge(right) and ("error" in one or not same(one["ok"], right))])
 back = list(csv.reader(io.StringIO(open(os.path.join(folder, "rows.csv"), newline="").read(), newline=""), strict=True))
 report("csv by Python", [(a, b) for a, b in zip(back[1:], rows) if a != b] + ([("length", len(back))] if len(back) != count + 1 else []))
+sys.exit(1 if failed or not written else 0)

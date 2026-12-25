@@ -6,7 +6,6 @@ pub mod addresses;
 pub mod files;
 pub mod handles;
 pub mod machine;
-pub mod names;
 mod net;
 mod processes;
 pub mod race;
@@ -18,9 +17,9 @@ pub mod tls;
 
 pub use net::{
     accept as net_accept, close as net_close, connect as net_connect,
-    connect_tls as net_connect_tls, listen as net_listen, read as net_read, stop as net_stop,
-    unused_connection as net_unused_connection, unused_listener as net_unused_listener,
-    write as net_write,
+    connect_tls as net_connect_tls, listen as net_listen, names, read as net_read,
+    stop as net_stop, unused_connection as net_unused_connection,
+    unused_listener as net_unused_listener, write as net_write,
 };
 pub use processes::{
     end_all as end_processes, end_all_now as end_processes_now, end_input as process_end_input,

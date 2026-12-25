@@ -2,7 +2,7 @@
 
 use std::io;
 
-use crate::names::Unknown;
+use super::names::Unknown;
 use crate::results;
 
 /// What a connection can fail with: the variants of `TcpProblem` that this crate makes.
