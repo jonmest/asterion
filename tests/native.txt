@@ -27,6 +27,7 @@ effects/EFF_12_resume_inside_handle.ast
 effects/EFF_12_state_of_clauses.ast
 effects/EFF_12_type_parameters_in_resumed_code.ast
 effects/EFF_12_ways_out_of_resumed_code.ast
+effects/EFF_12_ways_out_of_two_handles.ast
 effects/EFF_13_stop.ast
 effects/EFF_16_implicit_return_clause.ast
 effects/EFF_17_fail_in_prelude.ast

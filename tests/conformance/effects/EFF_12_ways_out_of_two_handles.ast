@@ -1,0 +1,95 @@
+// return, break, and continue leave two and three handles at once whose clauses go on after resume,
+// also with a handle between them that only answers. The deferred code of each runs, the inner first,
+// and nothing after resume runs, because the code never came to its end.
+
+effect Ask { fn ask(n: i32) -> i32 }
+effect Log { fn write(text: String) -> Unit }
+
+fn found(first: i32) -> String does Log {
+  let mut total = 0
+
+  for i in first..9 {
+    defer Log.write("round ${i}")
+
+    let text = handle {
+      defer Log.write("outer")
+
+      let number = handle {
+        let inner = handle {
+          defer Log.write("inner")
+          let value = Ask.ask(i)
+          if value == 2 { continue }
+          if value == 6 { return "six of ${total}" }
+          if value == 10 { break }
+          value
+        } {
+          Ask.ask(n) => {
+            let rest = resume(Ask.ask(n))
+            Log.write("inner after ${n}")
+            rest + 1
+          }
+        }
+
+        inner + Ask.ask(1)
+      } {
+        Ask.ask(n) => resume(n * 2)
+      }
+
+      "${number} ${Ask.ask(7)}"
+    } {
+      Ask.ask(n) => {
+        let rest = resume(n)
+        Log.write("outer after ${n}")
+        "${rest}!"
+      }
+    }
+
+    Log.write(text)
+    total += 1
+  }
+
+  "end with ${total}"
+}
+
+fn logged(code: fn() -> String does Log) -> (String, Array[String]) {
+  let mut lines = []
+  let value = handle code() {
+    Log.write(text) => {
+      lines = lines.push(text)
+      resume(())
+    }
+  }
+  (value, lines)
+}
+
+test "return leaves all of them, and the next round comes after continue" {
+  let (value, lines) = logged(fn() found(0))
+  assert(value == "six of 2")
+
+  assert(lines == [
+    "inner",
+    "inner after 0",
+    "outer",
+    "outer after 7",
+    "3 7!",
+    "round 0",
+    "inner",
+    "outer",
+    "round 1",
+    "inner",
+    "inner after 2",
+    "outer",
+    "outer after 7",
+    "7 7!",
+    "round 2",
+    "inner",
+    "outer",
+    "round 3",
+  ])
+}
+
+test "break leaves all of them" {
+  let (value, lines) = logged(fn() found(5))
+  assert(value == "end with 0")
+  assert(lines == ["inner", "outer", "round 5"])
+}
