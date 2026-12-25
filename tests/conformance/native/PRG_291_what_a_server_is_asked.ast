@@ -256,8 +256,9 @@ test "an object in parts whose last answer was lost" {
 
   // Nobody knows what was done if the text ends before it says so.
   let unclear = Says(200, [], "<?xml version=\"1.0\"?>\n  ")
-  assert(finish([unclear, ok]) .0 == Ok(()))
+  assert(finish([unclear, ok]).0 == Ok(()))
   assert(finish([unclear, failure(404, "NoSuchUpload"), Says(200, [mark], "")]).0 == Ok(()))
+
   let lost = Err(StorageError.ConnectionLost("the storage did not say how its work ended"))
   assert(finish(Array.repeat(unclear, 5)).0 == lost)
 
@@ -322,7 +323,13 @@ test "a copy" {
   assert(asked[1].header("content-type") == Some("image/png"))
 
   // One that ends before the server says how it went is asked for again.
-  let (answer, asked) = against([Says(200, head, ""), Says(200, [], ""), Says(200, [], "<CopyObjectResult/>")]) {
+  let (answer, asked) = against(
+    [
+      Says(200, head, ""),
+      Says(200, [], ""),
+      Says(200, [], "<CopyObjectResult/>"),
+    ],
+  ) {
     Storage.copy("a b", "c")?
   }
   assert(answer == Ok(()) && asked.len() == 3)

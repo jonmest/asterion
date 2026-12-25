@@ -91,8 +91,11 @@ test "a message that comes in several parts is one, whatever is between them" {
 test "a message of a choice has nothing of what was there before another field of it" {
   let part = fn(name: String) {
     let fields = Map.from_array([(name, Value.empty())])
-    proto.encode({ Value.empty() with kind: Some(StructValue({ Struct.empty() with fields: fields })) })
+    proto.encode({ Value.empty() with
+      kind: Some(StructValue({ Struct.empty() with fields: fields })),
+    })
   }
+
   let names = fn(parts: Array[Array[u8]]) {
     let read: Result[Value, DecodeError] = proto.decode(parts.flatten())
     match read.map(fn(read) read.kind) {
@@ -100,6 +103,7 @@ test "a message of a choice has nothing of what was there before another field o
       _ => panic("the bytes are a `Struct`")
     }
   }
+
   let number = proto.encode({ Value.empty() with kind: Some(NumberValue(1.5)) })
   assert(names([part("a"), part("b")]) == ["a", "b"])
   assert(names([number, part("a"), part("b")]) == ["a", "b"])

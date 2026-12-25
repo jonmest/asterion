@@ -82,14 +82,26 @@ test "every mistake in a query is told, with the text that is wrong" {
 
 test "a name that comes twice is a mistake where one value is asked for" {
   let twice = "it is there 2 times, and can be there once"
-  assert(search("/?text=a&text=b&page=1&page=1&tags=x&tags=y&more=1&more=2") == Err((400, [("text", twice), ("page", twice)])))
+  assert(
+    search("/?text=a&text=b&page=1&page=1&tags=x&tags=y&more=1&more=2")
+      == Err((400, [("text", twice), ("page", twice)])),
+  )
+
   // With the others that are wrong, and each name once.
   assert(search("/?page=two&page=3&kind=Milk&text=a&is_open=0&is_open=on") == Err((
     400,
-    [("page", twice), ("is_open", twice), ("kind", "there is no variant `Milk`")],
+    [
+      ("page", twice),
+      ("is_open", twice),
+      ("kind", "there is no variant `Milk`"),
+    ],
   )))
 
-  let form = Request.new(Post, "/").with_body("text=a&text=b".to_bytes(), "application/x-www-form-urlencoded")
+  let form = Request.new(Post, "/").with_body(
+    "text=a&text=b".to_bytes(),
+    "application/x-www-form-urlencoded",
+  )
+
   let read: Result[Search, (u16, Array[(String, String)])] = read(form, fn(it) it.read_form()?)
   assert(read == Err((422, [("text", twice)])))
   assert(Request.new(Get, "/?text=a&text=b").query("text") == Some("a"))
@@ -101,8 +113,12 @@ test "two headers with a token are refused, and lines of cookies count together"
   assert(one.bearer_token() == Ok("a"))
   assert(two.bearer_token().map_err(fn(refusal) refusal.status) == Err(400))
 
-  let cookies = Request.new(Get, "/").add_header("cookie", "a=1; b=2").add_header("cookie", "c=3; b=4")
-  assert(["a", "b", "c", "d"].map(fn(name) cookies.cookie(name)) == [Some("1"), Some("2"), Some("3"), None])
+  let cookies =
+    Request.new(Get, "/").add_header("cookie", "a=1; b=2").add_header("cookie", "c=3; b=4")
+  assert(
+    ["a", "b", "c", "d"].map(fn(name) cookies.cookie(name))
+      == [Some("1"), Some("2"), Some("3"), None],
+  )
 }
 
 fn order(request: Request) -> Result[Order, (u16, Array[(String, String)])] {

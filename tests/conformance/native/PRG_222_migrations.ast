@@ -60,8 +60,12 @@ fn nothing_stays() -> Unit does Database, Fail[DatabaseError] {
   assert(Database.execute(sql"insert into notes (text) values ('bad')").is_err())
 
   // One that fails without a transaction leaves nothing on the connection either.
-  let failing = migration("2-failing", "-- no transaction\npragma query_only = on;\ncreate table a (b text);")
+  let failing = migration(
+    "2-failing",
+    "-- no transaction\npragma query_only = on;\ncreate table a (b text);",
+  )
   assert(Database.migrate([hiding, failing]).is_err())
+
   let _ = Database.execute(sql"insert into notes (text) values ('milk')")?
 }
 

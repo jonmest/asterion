@@ -1,7 +1,7 @@
 //! Whether one side of an API reads what the other side writes, when the two were built from
 //! different states of it (PRG-26).
 
-use crate::surface::wire::{Answer, Api, Field, Payload, Shape, Ty, Variant};
+use crate::surface::wire::{Api, Field, Payload, Shape, Ty, Variant};
 use crate::surface::{describe, numbers};
 
 /// How deep types are followed, which ends a type that contains itself with new arguments.
@@ -64,8 +64,8 @@ pub(crate) fn problems(meeting: Meeting<'_>) -> Vec<String> {
             answer.found.push(format!(
                 "{service_name} answers `{operation}` with {}, and {caller_name} reads {}: \
                  `Unreadable`",
-                kind(served.answer),
-                kind(call.answer)
+                served.answer.kind(),
+                call.answer.kind()
             ));
         }
         match (&call.failure, &served.failure) {
@@ -88,13 +88,6 @@ pub(crate) fn problems(meeting: Meeting<'_>) -> Vec<String> {
         }
     }
     unique
-}
-
-fn kind(answer: Answer) -> &'static str {
-    match answer {
-        Answer::One => "one value",
-        Answer::Stream => "a stream",
-    }
 }
 
 /// Whose fields are compared.

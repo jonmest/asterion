@@ -604,8 +604,8 @@ mod tests {
     fn a_value_that_was_read_from_a_cell_stays_while_threads_change_the_cell() {
         let cell = three([three([1, 0, 0], 0), 0, 0], 0b001);
         share(cell);
-        let round = |own: u64, round: u64| {
-            let new = three([own * 10 + round, 0, 0], 0);
+        let round = |own: u64, count: u64| {
+            let new = three([own * 10 + count, 0, 0], 0);
             if own == 0 {
                 release(swap_cell(cell, new));
                 return;
@@ -621,7 +621,7 @@ mod tests {
         };
         thread::scope(|scope| {
             for own in 0..3 {
-                scope.spawn(move || (0..3).for_each(|number| round(own, number)));
+                scope.spawn(move || [0, 1, 2].map(|number| round(own, number)));
             }
         });
         release(cell);
