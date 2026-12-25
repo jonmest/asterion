@@ -227,7 +227,8 @@ fn too_large(most: usize) -> Response {
 }
 
 /// The answer of `routes` to `request`, without a server: what a test calls. A failure of the route goes on. For
-/// routes with `HttpStream`, `with http.without_server` comes before it.
+/// routes with `HttpStream`, `with http.without_server` comes before it. Panics if two routes answer the same
+/// requests, as a server does when it starts.
 ///
 /// ```ml
 /// import std/net/http with Request, Route
@@ -244,6 +245,7 @@ pub(pkg) fn answer[E](
   routes: Array[Route[E]],
   request: Request,
 ) -> Response does Fail[HttpError], E {
+  let _ = list(routes)
   let { route, request } = chosen(routes, request)
   match limit(route) {
     Some(most) if request.body.len() > most => too_large(most)

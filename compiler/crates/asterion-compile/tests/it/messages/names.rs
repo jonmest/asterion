@@ -340,3 +340,55 @@ fn a_part_of_an_array_and_the_text_of_a_value_are_explained() {
         ),
     ]);
 }
+
+// [LEX-19]
+#[test]
+fn a_tag_with_its_module_says_how_a_tag_is_written() {
+    compare(&[(
+        "import std/text/regex\n\nfn f() -> Bool { regex.regex\"a+\".is_match(\"a\") }",
+        "a tag stands alone before its text: import it by its name, with `with regex`, and write \
+         `regex\"...\"`: ",
+    )]);
+}
+
+// [EFF-07]
+#[test]
+fn a_stream_that_fails_in_two_ways_says_how_one_is_named() {
+    compare(&[(
+        "import std/core/stream with Stream\n\nfn f(s: Stream[i32, (Fail[i64], Fail[String])]) -> Unit {\n  \
+         let _ = s.map_err(fn(error) \"${error}\")\n}",
+        "`stream` of `map_err` is `Stream[i32, (Fail[i64], Fail[String])]`, and it is not clear which \
+         of its effects is which one in `Stream[_, Fail[_]]`: write the type of the one that is \
+         meant, as in `fn(error: i64) ...`",
+    )]);
+}
+
+// [EFF-07], [PRG-120]
+#[test]
+fn a_stream_with_fewer_effects_says_how_a_function_leaves_room_for_more() {
+    let source = "import std/core/stream with Stream\nimport std/time with Clock\n\n\
+                  effect Shop { fn next() -> i32 }\n\n\
+                  fn sales() -> Stream[i32, Shop] { Stream.unfold(1, fn(at) Some((Shop.next(), at)), fn(_) ()) }\n\n\
+                  fn all(sales: Stream[i32, (Clock, Shop)]) -> Unit { let _ = sales }\n\n\
+                  fn f() -> Unit { all(sales().map(fn(sale) sale + 1)) }";
+    let said = said(&program::compile(source));
+    let advice = "the function that it comes from can leave room for more effects, as in \
+                  `fn f[E](...) -> Stream[i32, (Shop, E)]`";
+    assert!(said.contains(advice), "{said}");
+}
+
+// [TYP-15]
+#[test]
+fn a_range_and_a_text_say_how_they_become_an_array() {
+    compare(&[
+        (
+            "fn sum(all: Array[i32]) -> i32 { all.sum() }\n\nfn f() -> i32 { sum(0..3) }",
+            "`all` of `sum` should be `Array[i32]`, but is `Range[i32]`: an array of the same values is \
+             `value.to_array()`",
+        ),
+        (
+            "fn send(bytes: Array[u8]) -> Unit { let _ = bytes }\n\nfn f() -> Unit { send(\"a\") }",
+            "`bytes` of `send` should be `Array[u8]`, but is `String`: its bytes are `text.to_bytes()`",
+        ),
+    ]);
+}

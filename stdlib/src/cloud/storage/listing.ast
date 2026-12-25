@@ -10,7 +10,7 @@ import std/core/stream with Stream
 /// 1000 of them are in memory. If others write meanwhile, each key comes at most once, those that are
 /// there all the time come, and those that come or go may or may not.
 /// also: list_objects, iterate, keys
-pub(pkg) fn list(prefix: String) -> Stream[ObjectItem, (Storage, Fail[StorageError])] {
+pub(pkg) fn list[E](prefix: String) -> Stream[ObjectItem, (Storage, Fail[StorageError], E)] {
   let more = Listing { items: [], at: 0, next: Some(None) }
   let next = fn(listing: Listing) {
     let mut listing = listing

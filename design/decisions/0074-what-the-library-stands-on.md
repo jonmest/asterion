@@ -42,6 +42,8 @@ The list of the files of the library is made by `cargo xtask codegen`. It was wr
 
 No two modules end with the same word, with one exception by name: a module `observed` stands beside each part of the library that shows what it does, such as `std/net/http/observed` and `std/database/observed`. They say the same about another subject, and a program with one of them reads best with the word that all others have. A program that imports two gives one another name with `as`, and the message says so.
 
+**A stream leaves room for more effects (added 2026-12-25).** `Files.lines` gave a `Stream[String, (Files, Fail[FileError])]`, which has exactly these effects. So it did not go before the rows of a table, and `grpc.messages`, which is for streams with `Database`, took none of `Database.query_stream`. Now each has a type parameter at the end of its row (`[PRG-120]`), as `channel.stream()` had already. We looked at letting the compiler take a stream with fewer effects where more are allowed: it would have to know for each type whether its row is only read, which is a rule of the language that nothing else needs yet.
+
 ## A tool that knows what a name stands for
 2,382 names change. `asterion-rename` is a crate of its own, which only developers use:
 

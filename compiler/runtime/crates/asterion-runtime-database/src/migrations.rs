@@ -20,6 +20,10 @@ pub struct Applied {
     pub text: String,
 }
 
+/// What a migration that the program does not know can mean.
+const ANOTHER_PROGRAM: &str = "; if another program made this database, this one needs its own, or \
+                               a schema of its own";
+
 /// An older version of the language kept the statements of a migration as an array.
 const OLD_TABLE: &str = "the table `asterion_migrations` is from an older version of Asterion: rename \
      its column `statements` to `sql`, put the whole `sql` of each migration into it, and add the \
@@ -127,10 +131,13 @@ impl Migration {
                 return Ok(Some(position));
             };
             if *name != migration.name {
+                // Two programs with one database look like this.
+                let is_known = all.iter().any(|own| own.name == *name);
+                let advice = if is_known { "" } else { ANOTHER_PROGRAM };
                 return Err(Problem::BadMigration {
                     name: name.clone(),
                     problem: format!(
-                        "was applied, but the program has `{}` at its place",
+                        "was applied, but the program has `{}` at its place{advice}",
                         migration.name
                     ),
                 });
@@ -180,6 +187,9 @@ mod tests {
         assert_eq!(Migration::next(&all, &more), Ok(None));
         assert!(Migration::next(&all, &applied(&[("1", "c")])).is_err());
         assert!(Migration::next(&all, &applied(&[("2", "b")])).is_err());
+        let told = |names: &[(&str, &str)]| format!("{:?}", Migration::next(&all, &applied(names)));
+        assert!(told(&[("books", "a")]).contains("if another program made this database"));
+        assert!(!told(&[("2", "b")]).contains("another program"));
         let twice = [migration("1", "a"), migration("1", "b")];
         assert!(Migration::next(&twice, &[]).is_err());
         assert!(Migration::next(&[migration(" ", "a")], &[]).is_err());

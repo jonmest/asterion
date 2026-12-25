@@ -111,7 +111,7 @@ pub(pkg) effect Files {
   fn entries(path: String) -> Array[FileEntry] does Fail[FileError]
 
   /// Creates a folder, and the folders above it that are missing. Does nothing if it exists.
-  /// also: mkdir, create_dir, make_dir
+  /// also: mkdir, create_dir, make_dir, make_folder
   fn create_folder(path: String) -> Unit does Fail[FileError]
 
   /// Creates a symbolic link at `path` that leads to `to`, whether something is there or not. If

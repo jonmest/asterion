@@ -148,6 +148,22 @@ impl Parser<'_> {
         }
     }
 
+    /// Reports a string right after a name that a dot is before, as in `redis.cmd"get ${key}"`, and says whether
+    /// there is one: a tag is a name alone (LEX-19).
+    pub(crate) fn report_tag_after_dot(&mut self) -> bool {
+        let is_string = self.at(SyntaxKind::Quote) || self.at(SyntaxKind::RawQuote);
+        if !is_string || self.spacing(0) != Spacing::Joined {
+            return false;
+        }
+        let tag = self.input.text(self.position.saturating_sub(1));
+        let message = format!(
+            "a tag stands alone before its text: import it by its name, with `with {tag}`, and \
+             write `{tag}\"...\"`"
+        );
+        self.error(SpecRule::GRM_21, message);
+        true
+    }
+
     /// Reports `as i64` after an expression, and skips it.
     pub(crate) fn skip_cast(&mut self) {
         let has_type =

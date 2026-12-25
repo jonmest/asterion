@@ -1,5 +1,7 @@
 //! Source files as text, and messages about them.
 
+use std::error::Error;
+use std::fmt;
 use std::io::{self, IsTerminal, StderrLock, StdoutLock, Write};
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -95,8 +97,50 @@ pub(crate) fn errors() -> Shown<StderrLock<'static>> {
 }
 
 /// The standard output, for what a command says.
-pub(crate) fn output() -> Shown<StdoutLock<'static>> {
-    Shown(io::stdout().lock())
+pub(crate) fn output() -> Shown<Output> {
+    Shown(Output(io::stdout().lock()))
+}
+
+/// The standard output, whose reader can be gone.
+pub(crate) struct Output(StdoutLock<'static>);
+
+/// Nobody reads the standard output any more, as after `head` has its lines.
+#[derive(Debug)]
+struct NobodyReads;
+
+impl fmt::Display for NobodyReads {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("nobody reads the standard output")
+    }
+}
+
+impl Error for NobodyReads {}
+
+/// Whether `error` is only that whoever read the output wants no more.
+pub(crate) fn nobody_reads(error: &io::Error) -> bool {
+    let inner = error.get_ref();
+    let gone = inner.and_then(|inner| inner.downcast_ref::<NobodyReads>());
+    gone.is_some()
+}
+
+impl Output {
+    fn told(error: io::Error) -> io::Error {
+        if error.kind() == io::ErrorKind::BrokenPipe {
+            io::Error::new(io::ErrorKind::BrokenPipe, NobodyReads)
+        } else {
+            error
+        }
+    }
+}
+
+impl Write for Output {
+    fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
+        self.0.write(bytes).map_err(Self::told)
+    }
+
+    fn flush(&mut self) -> io::Result<()> {
+        self.0.flush().map_err(Self::told)
+    }
 }
 
 /// Clears the terminal, if the standard output is one, for what `--watch` shows next.

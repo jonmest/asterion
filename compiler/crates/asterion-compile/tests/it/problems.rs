@@ -1429,7 +1429,7 @@ fn an_exact_number_in_the_program_is_checked_and_reading_one_names_the_tag() {
 // [MOD-23]
 #[test]
 fn an_effect_in_a_test_names_what_the_library_has_for_it() {
-    for (import, code, advice) in [
+    handled(&[
         (
             "std/system/files with Files",
             "Files.remove(\"a\")",
@@ -1466,7 +1466,60 @@ fn an_effect_in_a_test_names_what_the_library_has_for_it() {
             "let _ = Database.execute(sql\"a\")",
             "`with sqlite.in_memory`",
         ),
-    ] {
+    ]);
+}
+
+// [MOD-23]
+#[test]
+fn an_effect_of_a_service_in_a_test_names_what_the_library_has_for_it() {
+    handled(&[
+        (
+            "std/database/redis with Redis",
+            "let _ = Redis.increment(\"a\")",
+            "`with redis.in_memory`",
+        ),
+        (
+            "std/cloud/storage with Storage",
+            "let _ = Storage.remove(\"a\")",
+            "`with storage.in_memory`",
+        ),
+        (
+            "std/web/sessions with SessionStore",
+            "let _ = SessionStore.remove_all(\"a\")",
+            "`with sessions.in_memory`",
+        ),
+        (
+            "std/net/kafka",
+            "let _ = kafka.send(kafka.text(\"a\", \"b\"))",
+            "`kafka.collected { ... }`",
+        ),
+        (
+            "std/net/http",
+            "let _ = http.stream_answer(\"text/plain\", body: fn(_) ())",
+            "`with http.without_server`",
+        ),
+        (
+            "std/net/http with HttpServer",
+            "let _ = HttpServer.serve(\"127.0.0.1:0\", [])",
+            "`http.answer`",
+        ),
+        ("std/observe/log", "log.info(\"a\")", "`with log.ignored`"),
+        (
+            "std/observe/trace",
+            "trace.span(\"a\") { () }",
+            "`with trace.ignored`",
+        ),
+        (
+            "std/observe/metrics with Metrics",
+            "let _ = Metrics.text()",
+            "`with metrics.in_memory`",
+        ),
+    ]);
+}
+
+/// Compares what is said about each effect that a test does not handle: an import, the code, and the advice.
+fn handled(cases: &[(&str, &str, &str)]) {
+    for (import, code, advice) in cases {
         let source = format!("import {import}\n\ntest \"it works\" {{ {code} }}\n");
         let problems = problems_with_advice(&source);
         assert!(problems.contains("error[MOD-23]"), "{problems}");

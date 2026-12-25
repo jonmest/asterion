@@ -2470,7 +2470,7 @@ fn read(#0 request: Request, #1 key: String, #2 save_as: Option[String]) does (S
   stream_answer[(Storage, Fail[StorageError])](#3.about.content_type, #10, #15, fn(#16 out: Writer[HttpStream]) does (Storage, Fail[StorageError], HttpStream) {
     let #17 version: Option[String] = Option[String].Some { _0: #3.version }
     {
-      let #18 source: Stream[Array[u8], (Storage, Fail[StorageError])] = get_stream(#1, #11, Option[u64].Some { _0: #12 }, #17)
+      let #18 source: Stream[Array[u8], (Storage, Fail[StorageError])] = get_stream[()](#1, #11, Option[u64].Some { _0: #12 }, #17)
       defer (which a handler can stop) end[Array[u8], (Storage, Fail[StorageError])](#18)
       loop0 match read[Array[u8], (Storage, Fail[StorageError])](#18) {
         Some{_0: #19 part: Array[u8]} => write[HttpStream](#16, #19)
@@ -3290,7 +3290,7 @@ fn link(#0 purpose: LinkPurpose, #1 lives: Duration) does (Fail[StorageError], S
     Err{_0: #4 error: StorageError} => perform Fail[StorageError].raise(#4)
   }
 }
-fn list(#0 prefix: String) {
+fn list[E](#0 prefix: String) {
   let #1 more: Listing = Listing { items: Array[ObjectItem].of(), at: 0usize, next: Option[Option[String]].Some { _0: Option[String].None { } } }
   let #8 next: fn(Listing) -> Option[(ObjectItem, Listing)] does (Storage, Fail[StorageError]) = fn(#2 listing: Listing) does (Storage, Fail[StorageError]) {
     let mut #3 listing: Listing = #2
@@ -3310,7 +3310,7 @@ fn list(#0 prefix: String) {
       Listing { at: usize.add(#3.at, 1usize), items: #7.items, next: #7.next }
     }) }
   }
-  unfold[Listing, ObjectItem, (Storage, Fail[StorageError])](#1, #8, fn(#9 value: Listing) does (Storage, Fail[StorageError]) ())
+  unfold[Listing, ObjectItem, (Storage, Fail[StorageError], E)](#1, #8, fn(#9 value: Listing) does (Storage, Fail[StorageError], E) ())
 }
 fn page(#0 prefix: String, #1 by_folder: Bool, #2 most: usize, #3 after: Option[String]) does (Storage, Fail[StorageError]) {
   match not(can_begin(#0)) {
@@ -3652,13 +3652,13 @@ fn get_range(#0 key: String, #1 from: u64, #2 count: usize, #3 version: Option[S
   defer perform Storage.close_object(#7)
   StoredObject { info: info(#7), bytes: rest_of(#7) }
 }
-fn get_stream(#0 key: String, #1 from: u64, #2 count: Option[u64], #3 version: Option[String]) new[(OpenObject, Summing), Array[u8], (Storage, Fail[StorageError])](fn() does (Storage, Fail[StorageError]) {
+fn get_stream[E](#0 key: String, #1 from: u64, #2 count: Option[u64], #3 version: Option[String]) new[(OpenObject, Summing), Array[u8], (E, Storage, Fail[StorageError])](fn() does (E, Storage, Fail[StorageError]) {
   let #6 open: OpenObject = match perform Storage.open_object(checked_key(#0), ObjectRange { from: #1, count: #2, version: #3 }) {
     Ok{_0: #4 value: OpenObject} => #4
     Err{_0: #5 error: StorageError} => perform Fail[StorageError].raise(#5)
   }
   (#6, new(sum(#6)))
-}, fn(#7 begun: (OpenObject, Summing)) does (Storage, Fail[StorageError]) {
+}, fn(#7 begun: (OpenObject, Summing)) does (E, Storage, Fail[StorageError]) {
   let (#8 open: OpenObject, #9 sum: Summing) = #7
   let #12 bytes: Array[u8] = match perform Storage.next_bytes(#8) {
     Ok{_0: #10 value: Array[u8]} => #10
@@ -3677,7 +3677,7 @@ fn get_stream(#0 key: String, #1 from: u64, #2 count: Option[u64], #3 version: O
       Option[Array[u8]].Some { _0: #12 }
     }
   }
-}, fn(#13 begun: (OpenObject, Summing)) does (Storage, Fail[StorageError]) perform Storage.close_object(#13.0))
+}, fn(#13 begun: (OpenObject, Summing)) does (E, Storage, Fail[StorageError]) perform Storage.close_object(#13.0))
 fn all_of(#0 version: Option[String]) ObjectRange { from: 0u64, count: Option[u64].None { }, version: #0 }
 fn rest_of(#0 open: OpenObject) does (Storage, Fail[StorageError]) flatten[u8](pieces_of(#0))
 fn pieces_of(#0 open: OpenObject) does (Storage, Fail[StorageError]) {
@@ -4312,7 +4312,7 @@ fn sent(#0 bucket: Bucket, #1 key: ObjectKey, #2 range: ObjectRange) does (Http,
       true => {
         let #12 headers: Array[Header] = headers(#10)
         let #13 head: Response = Response { status: #11, headers: #12, body: Array[u8].of(), url: #9.url, cause: Option[String].None { } }
-        Answer { head: #13, body: body_of(#10) }
+        Answer { head: #13, body: body_of[()](#10) }
       }
       false => {
         defer perform Http.drop_answer(#10)
@@ -5011,7 +5011,7 @@ fn put_file(#0 key: String, #1 path: String, #2 about: About, #3 only: PutCondit
     Err{_0: #6 error: FileError} => perform Fail[FileError].raise(#6)
   }.size
   write[Unit, (Files, Fail[FileError])](#0, #2, #3, Option[u64].Some { _0: #7 }, #4, fn(#8 out: Writer[(Storage, Async, Fail[StorageError])]) does (Files, Fail[FileError], Storage, Async, Fail[StorageError]) {
-    let #9 source: Stream[Array[u8], (Files, Fail[FileError])] = parts(#1, 65536usize)
+    let #9 source: Stream[Array[u8], (Files, Fail[FileError])] = parts[()](#1, 65536usize)
     defer (which a handler can stop) end[Array[u8], (Files, Fail[FileError])](#9)
     loop0 match read[Array[u8], (Files, Fail[FileError])](#9) {
       Some{_0: #10 part: Array[u8]} => write[(Storage, Async, Fail[StorageError])](#8, #10)
@@ -7956,7 +7956,7 @@ fn read_all() does Console {
   }
   text(array_share(#0))
 }
-fn input() {
+fn input[E]() {
   let #2 next: fn(Unit) -> Option[(Array[u8], Unit)] does Console = fn(#0 value: Unit) does Console {
     let #1 part: Array[u8] = perform Console.read_bytes(65536usize)
     match is_empty[u8](#1) {
@@ -7964,7 +7964,7 @@ fn input() {
       false => Option[(Array[u8], Unit)].Some { _0: (#1, ()) }
     }
   }
-  unfold[Unit, Array[u8], Console]((), #2, fn(#3 value: Unit) does Console ())
+  unfold[Unit, Array[u8], (Console, E)]((), #2, fn(#3 value: Unit) does (Console, E) ())
 }
 fn output[E]() new[(E, Console)](fn(#0 bytes: Array[u8]) does (E, Console) perform Console.write_bytes(#0))
 fn styled(#0 text: String, #1 style: TextStyle, #2 part: ConsolePart) does Console {
@@ -9002,6 +9002,13 @@ fn from_part(#0 bytes: Array[u8]) {
         {
           let #6 end: usize = usize.subtract(len[u8](#0), #5)
           let #7 byte: u8 = array_element(#0, #6)
+          match match u8.greater_or_equal(#7, 128u8) {
+            true => u8.less(#7, 192u8)
+            false => false
+          } {
+            true => continue loop0
+            false => ()
+          }
           let #8 length: usize = match u8.greater_or_equal(#7, 240u8) {
             true => 4usize
             false => match u8.greater_or_equal(#7, 224u8) {
@@ -9009,16 +9016,17 @@ fn from_part(#0 bytes: Array[u8]) {
               false => 2usize
             }
           }
-          match match match u8.greater_or_equal(#7, 194u8) {
-            true => u8.less_or_equal(#7, 244u8)
-            false => false
+          match match match u8.less(#7, 194u8) {
+            true => true
+            false => u8.greater(#7, 244u8)
           } {
-            true => usize.greater(#8, #5)
-            false => false
+            true => true
+            false => usize.less_or_equal(#8, #5)
           } {
-            true => return map[String, (String, Array[u8]), ()](from_bytes(take[u8](#0, #6)), fn(#9 text: String) (#9, skip[u8](#0, #6)))
+            true => return Option[(String, Array[u8])].None { }
             false => ()
           }
+          return map[String, (String, Array[u8]), ()](from_bytes(take[u8](#0, #6)), fn(#9 text: String) (#9, skip[u8](#0, #6)))
         }
       }
       _ => break loop0
@@ -10850,7 +10858,7 @@ fn query_optional[T: FromRow](#0 query: Query) does (Database, Fail[DatabaseErro
   [#3 row: Row] => Option[T].Some { _0: from_row[T] by {#0}(#3) }
   _ => perform Fail[DatabaseError].raise(DatabaseError.ManyRows { })
 }
-fn query_stream[T: FromRow](#0 query: Query) unfold[Reading, T, (Database, Fail[DatabaseError])](Reading.NotBegun { }, fn(#1 reading: Reading) does (Database, Fail[DatabaseError]) {
+fn query_stream[T: FromRow, E](#0 query: Query) unfold[Reading, T, (E, Database, Fail[DatabaseError])](Reading.NotBegun { }, fn(#1 reading: Reading) does (E, Database, Fail[DatabaseError]) {
   let mut #4 reading: Reading = match #1 {
     NotBegun{} => Reading.Open { rows: match perform Database.open_rows(Option[Transaction].None { }, #0) {
       Ok{_0: #2 value: OpenRows} => #2
@@ -10878,7 +10886,7 @@ fn query_stream[T: FromRow](#0 query: Query) unfold[Reading, T, (Database, Fail[
     _ => break loop0
   }
   Option[(T, Reading)].None { }
-}, fn(#12 reading: Reading) does (Database, Fail[DatabaseError]) match #12 {
+}, fn(#12 reading: Reading) does (E, Database, Fail[DatabaseError]) match #12 {
   Open{rows: #13 rows: OpenRows} => perform Database.close_rows(#13)
   _ => ()
 })
@@ -11681,10 +11689,10 @@ fn serving[T, E](#0 pool: PostgresPool, #1 body: fn() -> T does (E, Database)) d
     commit(#18 transaction: Transaction) => resume(perform Postgres.commit(#18))
     finish(#19 transaction: Transaction) => resume(perform Postgres.finish(#19))
 }
-fn listen(#0 url: String, #1 channel: String) new[Notifications, Option[String], (Postgres, Fail[DatabaseError])](fn() does (Postgres, Fail[DatabaseError]) match perform Postgres.start_listening(#0, #1) {
+fn listen[E](#0 url: String, #1 channel: String) new[Notifications, Option[String], (E, Postgres, Fail[DatabaseError])](fn() does (E, Postgres, Fail[DatabaseError]) match perform Postgres.start_listening(#0, #1) {
   Ok{_0: #2 value: Notifications} => #2
   Err{_0: #3 error: DatabaseError} => perform Fail[DatabaseError].raise(#3)
-}, fn(#4 listening: Notifications) does (Postgres, Fail[DatabaseError]) Option[Option[String]].Some { _0: perform Postgres.next_notification(#4) }, fn(#5 listening: Notifications) does (Postgres, Fail[DatabaseError]) perform Postgres.stop_listening(#5))
+}, fn(#4 listening: Notifications) does (E, Postgres, Fail[DatabaseError]) Option[Option[String]].Some { _0: perform Postgres.next_notification(#4) }, fn(#5 listening: Notifications) does (E, Postgres, Fail[DatabaseError]) perform Postgres.stop_listening(#5))
 fn in_test[T, E](#0 migrations: Array[Migration], #1 body: fn() -> T does (Async, Clock, E, Database)) does E with_system(fn() does (Async, Clock, Postgres, E) {
   let #2 name: String = made[String](perform Postgres.create_test_database(#0))
   defer {
@@ -16374,7 +16382,7 @@ fn entries(#0 stream: String, #1 after: Option[String], #2 most: usize) does (Fa
   }
   entries_of(ask[Reply] by {impl FromReply for Reply}(cmd(Array[String].of("xrange ", " ", " + count ", ""), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#0), embed[String] by {impl ToParts for String}(#4), embed[usize] by {impl ToParts for usize}(#2))), duration(Array[String].of("0s"), Array[Never].of())))
 }
-fn follow(#0 stream: String, #1 after: Option[String]) {
+fn follow[E](#0 stream: String, #1 after: Option[String]) {
   let #2 line: Cell[Line] = Cell[Line] { value: Line { after: #1, waiting: Array[StreamEntry].of(), was_there: false } }
   let #13 next: fn(Unit) -> Option[(StreamEntry, Unit)] does (Redis, Async, Fail[RedisError]) = fn(#3 value: Unit) does (Redis, Async, Fail[RedisError]) {
     let mut #4 pause: Duration = duration(Array[String].of("100ms"), Array[Never].of())
@@ -16410,7 +16418,7 @@ fn follow(#0 stream: String, #1 after: Option[String]) {
     }
     Option[(StreamEntry, Unit)].None { }
   }
-  unfold[Unit, StreamEntry, (Redis, Async, Fail[RedisError])]((), #13, fn(#14 value: Unit) does (Redis, Async, Fail[RedisError]) ())
+  unfold[Unit, StreamEntry, (E, Redis, Async, Fail[RedisError])]((), #13, fn(#14 value: Unit) does (E, Redis, Async, Fail[RedisError]) ())
 }
 fn more(#0 stream: String, #1 after: Option[String]) does (Redis, Fail[RedisError]) match #1 {
   Some{_0: #2 after: String} => {
@@ -16475,7 +16483,7 @@ fn tried[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E]
   Option[String].None { }
 }
 fn publish[T: Encode](#0 topic: String, #1 message: T) does (Redis, Fail[RedisError]) ask[usize] by {impl FromReply for usize}(cmd(Array[String].of("publish ", " ", ""), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#0), embed[Array[u8]] by {impl ToParts for Array[T][u8] by {impl ToParts for u8}}(stored[T] by {#0}(#1)))), duration(Array[String].of("0s"), Array[Never].of()))
-fn listen(#0 topics: Array[Topic]) {
+fn listen[E](#0 topics: Array[Topic]) {
   match is_empty[Topic](#0) {
     true => panic("there is nothing to listen to")
     false => ()
@@ -16516,7 +16524,7 @@ fn listen(#0 topics: Array[Topic]) {
     }
     Option[(TopicEvent, Unit)].None { }
   }
-  unfold[Unit, TopicEvent, (Redis, Async, Fail[RedisError])]((), #13, fn(#14 value: Unit) does (Redis, Async, Fail[RedisError]) match swap[Line](#1, Line.Closed { }) {
+  unfold[Unit, TopicEvent, (E, Redis, Async, Fail[RedisError])]((), #13, fn(#14 value: Unit) does (E, Redis, Async, Fail[RedisError]) match swap[Line](#1, Line.Closed { }) {
     Open{_0: #15 subscription: Subscription, _1: _, _2: _} => perform Redis.unsubscribe(#15)
     _ => ()
   })
@@ -16608,7 +16616,7 @@ fn time_left(#0 key: String) does (Redis, Fail[RedisError]) {
     false => Option[Duration].Some { _0: millis(#1) }
   }
 }
-fn keys(#0 pattern: String) {
+fn keys[E](#0 pattern: String) {
   let #8 next: fn(Scan) -> Option[(String, Scan)] does (Redis, Fail[RedisError]) = fn(#1 state: Scan) does (Redis, Fail[RedisError]) {
     let mut #2 place: Option[String] = #1.place
     let mut #3 found: Array[String] = #1.found
@@ -16635,7 +16643,7 @@ fn keys(#0 pattern: String) {
     }
     Option[(String, Scan)].None { }
   }
-  unfold[Scan, String, (Redis, Fail[RedisError])](Scan { place: Option[String].Some { _0: "0" }, found: Array[String].of() }, #8, fn(#9 value: Scan) does (Redis, Fail[RedisError]) ())
+  unfold[Scan, String, (Redis, Fail[RedisError], E)](Scan { place: Option[String].Some { _0: "0" }, found: Array[String].of() }, #8, fn(#9 value: Scan) does (Redis, Fail[RedisError], E) ())
 }
 fn cached[T: Encode + Decode, E](#0 key: String, #1 expires: Expiry, #2 make: fn() -> T does E) does (Redis, E) {
   let #4 found: Result[Option[T], RedisError] = try #3 handler: Fail[RedisError] get[T] by {#1}(#0) with #3
@@ -27412,7 +27420,7 @@ fn open(#0 client: Client, #1 request: Request) does (Fail[HttpError], Http) {
     false => ()
   }
   let #7 headers: Array[Header] = headers(#5)
-  Download { status: #6, headers: #7, url: #2.url, body: body_of(#5) }
+  Download { status: #6, headers: #7, url: #2.url, body: body_of[()](#5) }
 }
 fn header(#0 download: Download, #1 name: String) found(#0.headers, #1)
 fn prepared(#0 client: Client, #1 request: Request) does Fail[HttpError] {
@@ -27674,7 +27682,7 @@ fn keep_alive(#0 out: Writer[HttpStream], #1 sent: Channel[Unit]) does (Async, H
   }
   false => break loop0
 }
-fn listen(#0 client: Client, #1 path: String) {
+fn listen[E](#0 client: Client, #1 path: String) {
   let #7 open: fn() -> Reader does (Http, Fail[EventError]) = fn() does (Http, Fail[EventError]) {
     let #2 request: Request = with_header(new(Method.Get { }, #1), "accept", "text/event-stream")
     let #6 answer: Download = handle open(#0, #2) with #5 {
@@ -27683,7 +27691,7 @@ fn listen(#0 client: Client, #1 path: String) {
     }
     reader(#6.body)
   }
-  new[Reader, Event, (Http, Fail[EventError])](#7, next_of, fn(#8 reader: Reader) does (Http, Fail[EventError]) handle close(#8) with #11 {
+  new[Reader, Event, (Http, Fail[EventError], E)](#7, next_of, fn(#8 reader: Reader) does (Http, Fail[EventError], E) handle close(#8) with #11 {
     #11 handler: Fail[HttpError]
       raise(#9 error: HttpError) => perform Fail[EventError].raise(fn(#10 value: HttpError) EventError.NoAnswer { _0: #10 }(#9))
   })
@@ -29948,7 +29956,7 @@ fn read_text(#0 request: Request) does Fail[Refusal] {
     Err{_0: #2 error: Refusal} => perform Fail[Refusal].raise(#2)
   }
 }
-fn body_stream(#0 request: Request) match filter[Arrival, ()](#0.arrival, fn(#1 value: Arrival) is_empty[u8](#0.body)) {
+fn body_stream[E](#0 request: Request) match filter[Arrival, ()](#0.arrival, fn(#1 value: Arrival) is_empty[u8](#0.body)) {
   Some{_0: #2 arrival: Arrival} => {
     let #3 most_bytes: Option[usize] = most_bytes(#2)
     let #5 too_large: fn(usize) -> Refusal = fn(#4 most: usize) refusal(413u16, join("the body has more than ", usize.text(#4), " bytes"))
@@ -29971,9 +29979,9 @@ fn body_stream(#0 request: Request) match filter[Arrival, ()](#0.arrival, fn(#1 
       }
       Option[(Array[u8], usize)].Some { _0: (#10, #11) }
     }
-    unfold[usize, Array[u8], (HttpStream, Fail[Refusal])](0usize, #13, fn(#14 value: usize) does (HttpStream, Fail[Refusal]) ())
+    unfold[usize, Array[u8], (E, HttpStream, Fail[Refusal])](0usize, #13, fn(#14 value: usize) does (E, HttpStream, Fail[Refusal]) ())
   }
-  _ => return from_items[(HttpStream, Fail[Refusal])](impl Iter for Array[T].filter[Array[u8], ()](Array[Array[u8]].of(#0.body), fn(#15 part: Array[u8]) not(is_empty[u8](#15))))
+  _ => return from_items[(E, HttpStream, Fail[Refusal])](impl Iter for Array[T].filter[Array[u8], ()](Array[Array[u8]].of(#0.body), fn(#15 part: Array[u8]) not(is_empty[u8](#15))))
 }
 fn bearer_token(#0 request: Request) does Fail[Refusal] {
   let #1 given: String = unwrap_or[String](header(#0, "authorization"), "")
@@ -30254,12 +30262,18 @@ fn list[E](#0 routes: Array[Route[E]]) {
       let #5 method: String = unwrap_or[String](map[Method, String, ()](#2.method, fn(#4 method: Method) join(impl Display for Method.display(#4))), "any")
       let #6 shape: String = join(#5, " ", text_of(#3, false))
       match contains[String] by {impl Ord for String}(array_share(#1), #6) {
-        true => panic(join("two routes answer `", #6, "`"))
+        true => {
+          let #7 why: String = match is_none[Method](#2.method) {
+            true => ": each API needs a path of its own"
+            false => ""
+          }
+          panic(join("two routes answer `", #6, "`", #7))
+        }
         false => ()
       }
-      let #7 item: String = #6
-      let #8 place: usize = map_find(#1, #7, compare[String] by {impl Ord for String})
-      #1 = map_put_owned(#1, #8, #7, ())
+      let #8 item: String = #6
+      let #9 place: usize = map_find(#1, #8, compare[String] by {impl Ord for String})
+      #1 = map_put_owned(#1, #9, #8, ())
       Option[String].Some { _0: join(#5, " ", text_of(#3, true)) }
     }
     _ => return Option[String].None { }
@@ -30494,7 +30508,7 @@ fn whole(#0 request: Request, #1 incoming: HttpOpen, #2 most_bytes: usize) does 
   }
   Response { status: #3, headers: #4, body: array_share(#8), url: #0.url, cause: Option[String].None { } }
 }
-fn body_of(#0 incoming: HttpOpen) {
+fn body_of[E](#0 incoming: HttpOpen) {
   let #5 next: fn(HttpOpen) -> Option[(Array[u8], HttpOpen)] does (Http, Fail[HttpError]) = fn(#1 incoming: HttpOpen) does (Http, Fail[HttpError]) {
     let #4 part: Array[u8] = match perform Http.download(#1, 65536usize) {
       Ok{_0: #2 value: Array[u8]} => #2
@@ -30505,7 +30519,7 @@ fn body_of(#0 incoming: HttpOpen) {
       false => Option[(Array[u8], HttpOpen)].Some { _0: (#4, #1) }
     }
   }
-  unfold[HttpOpen, Array[u8], (Http, Fail[HttpError])](#0, #5, fn(#6 incoming: HttpOpen) does (Http, Fail[HttpError]) perform Http.drop_answer(#6))
+  unfold[HttpOpen, Array[u8], (Http, Fail[HttpError], E)](#0, #5, fn(#6 incoming: HttpOpen) does (Http, Fail[HttpError], E) perform Http.drop_answer(#6))
 }
 fn impl Eq for ClientCertificates.eq(#0 self: ClientCertificates, #1 other: ClientCertificates) match #0 {
   NotAsked{} => match #1 {
@@ -30642,6 +30656,7 @@ fn served_by[E](#0 routes: Array[Route[E]], #1 proxies: Proxies, #2 request: Req
 }
 fn too_large(#0 most: usize) answer_of(refusal(413u16, join("the body has more than ", usize.text(#0), " bytes")))
 fn answer[E](#0 routes: Array[Route[E]], #1 request: Request) does (E, Fail[HttpError]) {
+  list[E](#0)
   let {route: #2 route: Route[E], request: #3 request: Request} = chosen[E](#0, #1)
   match limit[E](#2) {
     Some{_0: #4 most: usize} if usize.greater(len[u8](#3.body), #4) => too_large(#4)
@@ -31058,13 +31073,13 @@ fn more[E](#0 link: Link[E], #1 outgoing: Channel[Sent]) does (E, Async) {
   }
   Option[Array[u8]].None { }
 }
-fn messages(#0 socket: Socket) {
+fn messages[E](#0 socket: Socket) {
   let #4 next: fn(Unit) -> Option[(SocketMessage, Unit)] does (Async, Fail[SocketError]) = fn(#1 value: Unit) does (Async, Fail[SocketError]) match receive[Result[SocketMessage, SocketError]](#0.incoming) {
     Some{_0: Ok{_0: #2 message: SocketMessage}} => Option[(SocketMessage, Unit)].Some { _0: (#2, ()) }
     Some{_0: Err{_0: #3 error: SocketError}} => perform Fail[SocketError].raise(#3)
     None{} => Option[(SocketMessage, Unit)].None { }
   }
-  unfold[Unit, SocketMessage, (Async, Fail[SocketError])]((), #4, fn(#5 value: Unit) does (Async, Fail[SocketError]) ())
+  unfold[Unit, SocketMessage, (E, Async, Fail[SocketError])]((), #4, fn(#5 value: Unit) does (E, Async, Fail[SocketError]) ())
 }
 fn send(#0 socket: Socket, #1 message: SocketMessage) does (Async, Fail[SocketError]) {
   let #4 sent: Sent = match #1 {
@@ -31392,7 +31407,7 @@ fn save[T: Decode](#0 request: Request, #1 folder: String, #2 most: usize, #3 mo
     true => forget(#6)
     false => ()
   }
-  let #9 parts: Stream[(FormPart, Stream[Array[u8], (HttpStream, Fail[Refusal])]), (HttpStream, Fail[Refusal])] = parts(#0, #2, #3, #4, #5)
+  let #9 parts: Stream[(FormPart, Stream[Array[u8], (HttpStream, Fail[Refusal])]), (HttpStream, Fail[Refusal])] = parts[()](#0, #2, #3, #4, #5)
   {
     let #10 source: Stream[(FormPart, Stream[Array[u8], (HttpStream, Fail[Refusal])]), (HttpStream, Fail[Refusal])] = #9
     defer (which a handler can stop) end[(FormPart, Stream[Array[u8], (HttpStream, Fail[Refusal])]), (HttpStream, Fail[Refusal])](#10)
@@ -31473,9 +31488,9 @@ fn write_all(#0 path: String, #1 content: Stream[Array[u8], (HttpStream, Fail[Re
   }
   #3
 }
-fn parts(#0 request: Request, #1 most: usize, #2 most_text_bytes: usize, #3 most_file_bytes: usize, #4 most_bytes: usize) {
+fn parts[E](#0 request: Request, #1 most: usize, #2 most_text_bytes: usize, #3 most_file_bytes: usize, #4 most_bytes: usize) {
   let #5 limits: Limits = Limits { parts: #1, text: #2, file: #3, whole: #4 }
-  let #6 body: Stream[Array[u8], (HttpStream, Fail[Refusal])] = body_stream(#0)
+  let #6 body: Stream[Array[u8], (HttpStream, Fail[Refusal])] = body_stream[()](#0)
   let #8 open: fn() -> Form[HttpStream] does Fail[Refusal] = fn() does Fail[Refusal] {
     let #7 kind: String = unwrap_or[String](header(#0, "content-type"), "")
     form[HttpStream](#7, #5, fn() does (HttpStream, Fail[Refusal]) unwrap_or[Array[u8]](next[Array[u8], (HttpStream, Fail[Refusal])](#6), Array[u8].of()))
@@ -31493,7 +31508,7 @@ fn parts(#0 request: Request, #1 most: usize, #2 most_text_bytes: usize, #3 most
     }
     None{} => Option[(FormPart, Stream[Array[u8], (HttpStream, Fail[Refusal])])].None { }
   }
-  new[Form[HttpStream], (FormPart, Stream[Array[u8], (HttpStream, Fail[Refusal])]), (HttpStream, Fail[Refusal])](#8, #17, fn(#18 value: Form[HttpStream]) does (HttpStream, Fail[Refusal]) close[Array[u8], (HttpStream, Fail[Refusal])](#6))
+  new[Form[HttpStream], (FormPart, Stream[Array[u8], (HttpStream, Fail[Refusal])]), (HttpStream, Fail[Refusal], E)](#8, #17, fn(#18 value: Form[HttpStream]) does (HttpStream, Fail[Refusal], E) close[Array[u8], (HttpStream, Fail[Refusal])](#6))
 }
 fn text(#0 name: String, #1 content: String) (FormPart { name: #0, file: Option[String].None { }, content_type: Option[String].None { } }, to_bytes(#1))
 fn file(#0 name: String, #1 file: String, #2 content_type: String, #3 content: Array[u8]) (FormPart { name: #0, file: Option[String].Some { _0: #1 }, content_type: Option[String].Some { _0: #2 } }, #3)
@@ -33280,23 +33295,23 @@ fn murmur2(#0 bytes: Array[u8]) {
   #2 = wrapping_mul_u32(bit_xor_u32(#2, shift_right_u32(#2, 13usize)), factor)
   bit_xor_u32(#2, shift_right_u32(#2, 15usize))
 }
-fn read(#0 topic: String, #1 from: KafkaStart) new[KafkaReader, Received, (Kafka, Fail[KafkaError])](fn() does (Kafka, Fail[KafkaError]) match perform Kafka.open_reader(#0, #1, false) {
+fn read[E](#0 topic: String, #1 from: KafkaStart) new[KafkaReader, Received, (E, Kafka, Fail[KafkaError])](fn() does (E, Kafka, Fail[KafkaError]) match perform Kafka.open_reader(#0, #1, false) {
   Ok{_0: #2 value: KafkaReader} => #2
   Err{_0: #3 error: KafkaError} => perform Fail[KafkaError].raise(#3)
-}, fn(#4 reader: KafkaReader) does (Kafka, Fail[KafkaError]) match match perform Kafka.next_read(#4) {
+}, fn(#4 reader: KafkaReader) does (E, Kafka, Fail[KafkaError]) match match perform Kafka.next_read(#4) {
   Ok{_0: #5 value: Option[Followed]} => #5
   Err{_0: #6 error: KafkaError} => perform Fail[KafkaError].raise(#6)
 } {
   Some{_0: Came{_0: #7 received: Received}} => Option[Received].Some { _0: #7 }
   (Some{_0: CaughtUp{}} | None{}) => Option[Received].None { }
-}, fn(#8 reader: KafkaReader) does (Kafka, Fail[KafkaError]) perform Kafka.close_reader(#8))
-fn follow(#0 topic: String, #1 from: KafkaStart) new[KafkaReader, Followed, (Kafka, Fail[KafkaError])](fn() does (Kafka, Fail[KafkaError]) match perform Kafka.open_reader(#0, #1, true) {
+}, fn(#8 reader: KafkaReader) does (E, Kafka, Fail[KafkaError]) perform Kafka.close_reader(#8))
+fn follow[E](#0 topic: String, #1 from: KafkaStart) new[KafkaReader, Followed, (E, Kafka, Fail[KafkaError])](fn() does (E, Kafka, Fail[KafkaError]) match perform Kafka.open_reader(#0, #1, true) {
   Ok{_0: #2 value: KafkaReader} => #2
   Err{_0: #3 error: KafkaError} => perform Fail[KafkaError].raise(#3)
-}, fn(#4 reader: KafkaReader) does (Kafka, Fail[KafkaError]) match perform Kafka.next_read(#4) {
+}, fn(#4 reader: KafkaReader) does (E, Kafka, Fail[KafkaError]) match perform Kafka.next_read(#4) {
   Ok{_0: #5 value: Option[Followed]} => #5
   Err{_0: #6 error: KafkaError} => perform Fail[KafkaError].raise(#6)
-}, fn(#7 reader: KafkaReader) does (Kafka, Fail[KafkaError]) perform Kafka.close_reader(#7))
+}, fn(#7 reader: KafkaReader) does (E, Kafka, Fail[KafkaError]) perform Kafka.close_reader(#7))
 fn impl Eq for KafkaPlace.eq(#0 self: KafkaPlace, #1 other: KafkaPlace) match String.equal(#0.topic, #1.topic) {
   true => match i32.equal(#0.partition, #1.partition) {
     true => i64.equal(#0.offset, #1.offset)
@@ -34489,7 +34504,7 @@ fn opens_stream(#0 incoming: HttpOpen) match u16.equal(status(#0), 200u16) {
   true => String.equal(kind_of(headers(#0)), "text/event-stream")
   false => false
 }
-fn events_of(#0 incoming: HttpOpen) {
+fn events_of[E](#0 incoming: HttpOpen) {
   let #11 next: fn(Reader) -> Option[(Value, Reader)] does (Http, Fail[CallProblem]) = fn(#1 coming: Reader) does (Http, Fail[CallProblem]) match try #2 handler: Fail[EventError] next_of(#1) with #2 {
     Ok{_0: Some{_0: #3 event: Event}} => {
       let #8 value: Value = match try #4 handler: Fail[DecodeError] parse(#3.data) with #4 {
@@ -34502,7 +34517,7 @@ fn events_of(#0 incoming: HttpOpen) {
     Err{_0: NoAnswer{_0: #9 error: HttpError}} => perform Fail[CallProblem].raise(lost(#9))
     Err{_0: #10 error: EventError} => perform Fail[CallProblem].raise(CallProblem.Unreadable { _0: impl Display for EventError.display(#10) })
   }
-  unfold[Reader, Value, (Http, Fail[CallProblem], Async)](reader(body_of(#0)), #11, fn(#12 coming: Reader) does (Http, Fail[CallProblem], Async) match try #13 handler: Fail[HttpError] close(#12) with #13 {
+  unfold[Reader, Value, (Http, Fail[CallProblem], E, Async)](reader(body_of[()](#0)), #11, fn(#12 coming: Reader) does (Http, Fail[CallProblem], E, Async) match try #13 handler: Fail[HttpError] close(#12) with #13 {
     Ok{_0: #14 value: Unit} => #14
     Err{_0: #15 error: HttpError} => perform Fail[CallProblem].raise(lost(#15))
   })
@@ -34523,7 +34538,7 @@ fn sent[C: Encode + Call](#0 api: Api, #1 address: String, #2 within: Duration, 
     Err{_0: #9 error: HttpError} => perform Fail[CallProblem].raise(lost(#9))
   }
   match opens_stream(#10) {
-    true => return Answer.Values { _0: of_body(events_of(#10)) }
+    true => return Answer.Values { _0: of_body(events_of[()](#10)) }
     false => ()
   }
   defer perform Http.drop_answer(#10)
@@ -34544,14 +34559,14 @@ fn Call.gives_stream[Self: Call](#0 self: Self) false
 fn Call.reads[Self: Call](#0 operation: String) false
 fn impl Debug for Feed[T].debug[T](#0 self: Feed[T]) "Feed"
 fn new[T](#0 values: Stream[T, Async]) Feed[T].Own { _0: #0 }
-fn values[T](#0 feed: Feed[T]) match #0 {
-  Own{_0: #1 values: Stream[T, Async]} => with_effects[T, (Http, Fail[CallProblem])](#1)
+fn values[T, E](#0 feed: Feed[T]) match #0 {
+  Own{_0: #1 values: Stream[T, Async]} => with_effects[T, (E, Http, Fail[CallProblem])](#1)
   Read{source: #2 source: Source, decode: #3 decode: fn(Value) -> Result[T, String]} => {
-    let #6 values: Stream[Value, (Async, Http, Fail[CallProblem])] = match #2 {
-      Pulled{_0: #4 values: Stream[Value, Async]} => with_effects[Value, (Http, Fail[CallProblem])](#4)
-      Body{_0: #5 values: Stream[Value, (Async, Http, Fail[CallProblem])]} => #5
+    let #6 values: Stream[Value, (Async, E, Http, Fail[CallProblem])] = match #2 {
+      Pulled{_0: #4 values: Stream[Value, Async]} => with_effects[Value, (E, Http, Fail[CallProblem])](#4)
+      Body{_0: #5 values: Stream[Value, (Async, Http, Fail[CallProblem])]} => over_http[Value, E](#5)
     }
-    map[Value, T, (Async, Http, Fail[CallProblem])](#6, fn(#7 json: Value) does (Async, Http, Fail[CallProblem]) match #3(#7) {
+    map[Value, T, (Async, E, Http, Fail[CallProblem])](#6, fn(#7 json: Value) does (Async, E, Http, Fail[CallProblem]) match #3(#7) {
       Ok{_0: #8 value: T} => #8
       Err{_0: #9 error: String} => perform Fail[CallProblem].raise(fn(#10 value: String) CallProblem.Unreadable { _0: #10 }(#9))
     })
@@ -34560,6 +34575,10 @@ fn values[T](#0 feed: Feed[T]) match #0 {
 fn with_effects[T, E](#0 values: Stream[T, Async]) {
   let #3 next: fn(Unit) -> Option[(T, Unit)] does Async = fn(#1 value: Unit) does Async map[T, (T, Unit), ()](next[T, Async](#0), fn(#2 value: T) (#2, ()))
   unfold[Unit, T, (E, Async)]((), #3, fn(#4 value: Unit) does (E, Async) close[T, Async](#0))
+}
+fn over_http[T, E](#0 values: Stream[T, (Http, Async, Fail[CallProblem])]) {
+  let #3 next: fn(Unit) -> Option[(T, Unit)] does (Http, Async, Fail[CallProblem]) = fn(#1 value: Unit) does (Http, Async, Fail[CallProblem]) map[T, (T, Unit), ()](next[T, (Http, Async, Fail[CallProblem])](#0), fn(#2 value: T) (#2, ()))
+  unfold[Unit, T, (E, Http, Async, Fail[CallProblem])]((), #3, fn(#4 value: Unit) does (E, Http, Async, Fail[CallProblem]) close[T, (Http, Async, Fail[CallProblem])](#0))
 }
 fn encoded[T: Encode](#0 feed: Feed[T]) match #0 {
   Own{_0: #1 values: Stream[T, Async]} => Feed[Value].Own { _0: map[T, Value, Async](#1, fn(#2 value: T) does Async encode[T] by {#0}(#2)) }
@@ -34863,7 +34882,7 @@ fn follow[E](#0 request: Request, #1 each: fn(Event) -> Unit does E) does (Http,
   }
   let (#10 status: u16, #11 headers: Array[Header]) = (status(#6), headers(#6))
   #1(Event.Answered { _0: Response { status: #10, headers: #11, body: Array[u8].of(), url: #0.url, cause: Option[String].None { } } })
-  let #12 coming: Reader = reader(body_of(#6))
+  let #12 coming: Reader = reader(body_of[()](#6))
   defer {
     try #13 handler: Fail[HttpError] close(#12) with #13
     ()
@@ -34892,7 +34911,7 @@ fn answer_in_parts[C: Decode + Call, E](#0 api: Api, #1 request: Request, #2 ser
 }
 fn version_header(#0 api: Api) Header { name: "api-version", value: #0.version }
 fn send_events(#0 api: Api, #1 feed: Feed[Value]) does (Http, Async, HttpStream) {
-  let #2 values: Stream[Event, (Http, Async, Fail[CallProblem])] = map[Value, Event, (Http, Async, Fail[CallProblem])](values[Value](#1), json[Value] by {impl Encode for Value})
+  let #2 values: Stream[Event, (Http, Async, Fail[CallProblem])] = map[Value, Event, (Http, Async, Fail[CallProblem])](values[Value, ()](#1), json[Value] by {impl Encode for Value})
   let #4 sent: Result[Response, CallProblem] = try #3 handler: Fail[CallProblem] answer[(Http, Fail[CallProblem])](#2, Array[Header].of(version_header(#0))) with #3
   unwrap_or[Response, CallProblem](#4, empty(500u16))
 }
@@ -38516,11 +38535,11 @@ fn copy_folder(#0 from: String, #1 to: String, #2 links: LinkRule, #3 leave_out:
   Ok{_0: #4 value: Unit} => #4
   Err{_0: #5 error: FileError} => perform Fail[FileError].raise(#5)
 }
-fn walk(#0 folder: String, #1 leave_out: Array[String], #2 depth: Option[usize]) map[Result[FileEntry, FileError], FileEntry, (Files, Fail[FileError])](walking[Fail[FileError]](#0, #1, #2), fn(#3 found: Result[FileEntry, FileError]) does (Files, Fail[FileError]) match #3 {
+fn walk[E](#0 folder: String, #1 leave_out: Array[String], #2 depth: Option[usize]) map[Result[FileEntry, FileError], FileEntry, (Files, E, Fail[FileError])](walking[(E, Fail[FileError])](#0, #1, #2), fn(#3 found: Result[FileEntry, FileError]) does (Files, E, Fail[FileError]) match #3 {
   Ok{_0: #4 value: FileEntry} => #4
   Err{_0: #5 error: FileError} => perform Fail[FileError].raise(#5)
 })
-fn walk_results(#0 folder: String, #1 leave_out: Array[String], #2 depth: Option[usize]) walking[()](#0, #1, #2)
+fn walk_results[E](#0 folder: String, #1 leave_out: Array[String], #2 depth: Option[usize]) walking[E](#0, #1, #2)
 fn walking[E](#0 folder: String, #1 leave_out: Array[String], #2 depth: Option[usize]) {
   let #5 go_on: fn(FileWalk) -> Option[(Result[FileEntry, FileError], Walking)] does Files = fn(#3 walk: FileWalk) does Files map[Result[FileEntry, FileError], (Result[FileEntry, FileError], Walking), ()](perform Files.next_entry(#3), fn(#4 found: Result[FileEntry, FileError]) (#4, Walking.Below { _0: #3 }))
   let #10 next: fn(Walking) -> Option[(Result[FileEntry, FileError], Walking)] does Files = fn(#6 walking: Walking) does Files match #6 {
@@ -38547,7 +38566,7 @@ fn find(#0 pattern: String, #1 leave_out: Array[String]) does (Files, Fail[FileE
   }
   let mut #7 found: Array[String] = Array[String].of()
   {
-    let #8 source: Stream[FileEntry, (Files, Fail[FileError])] = walk(#2, concat[String](#1, #4), #3)
+    let #8 source: Stream[FileEntry, (Files, Fail[FileError])] = walk[()](#2, concat[String](#1, #4), #3)
     defer (which a handler can stop) end[FileEntry, (Files, Fail[FileError])](#8)
     loop0 match read[FileEntry, (Files, Fail[FileError])](#8) {
       Some{_0: #9 entry: FileEntry} => {
@@ -38583,7 +38602,7 @@ fn folder_size(#0 folder: String) does (Files, Fail[FileError]) {
   let mut #1 size: u64 = 0u64
   let mut #2 seen: Map[String, Unit] = new[String, Unit]()
   {
-    let #3 source: Stream[FileEntry, (Files, Fail[FileError])] = walk(#0, Array[String].of(), Option[usize].None { })
+    let #3 source: Stream[FileEntry, (Files, Fail[FileError])] = walk[()](#0, Array[String].of(), Option[usize].None { })
     defer (which a handler can stop) end[FileEntry, (Files, Fail[FileError])](#3)
     loop0 match read[FileEntry, (Files, Fail[FileError])](#3) {
       Some{_0: #4 entry: FileEntry} => match impl Eq for FileKind.eq(#4.kind, FileKind.PlainFile { }) {
@@ -38625,13 +38644,13 @@ fn folder_size(#0 folder: String) does (Files, Fail[FileError]) {
   }
   #1
 }
-fn watch(#0 path: String, #1 leave_out: Array[String]) does Files unfold[Result[FileWatch, FileError], Array[FileChange], (Files, Fail[FileError])](perform Files.start_watch(#0, #1), fn(#2 begun: Result[FileWatch, FileError]) does (Files, Fail[FileError]) map[Array[FileChange], (Array[FileChange], Result[FileWatch, FileError]), ()](match perform Files.next_changes(match #2 {
+fn watch[E](#0 path: String, #1 leave_out: Array[String]) does Files unfold[Result[FileWatch, FileError], Array[FileChange], (E, Files, Fail[FileError])](perform Files.start_watch(#0, #1), fn(#2 begun: Result[FileWatch, FileError]) does (E, Files, Fail[FileError]) map[Array[FileChange], (Array[FileChange], Result[FileWatch, FileError]), ()](match perform Files.next_changes(match #2 {
   Ok{_0: #3 value: FileWatch} => #3
   Err{_0: #4 error: FileError} => perform Fail[FileError].raise(#4)
 }) {
   Ok{_0: #5 value: Option[Array[FileChange]]} => #5
   Err{_0: #6 error: FileError} => perform Fail[FileError].raise(#6)
-}, fn(#7 changes: Array[FileChange]) (#7, #2)), fn(#8 value: Result[FileWatch, FileError]) does (Files, Fail[FileError]) ())
+}, fn(#7 changes: Array[FileChange]) (#7, #2)), fn(#8 value: Result[FileWatch, FileError]) does (E, Files, Fail[FileError]) ())
 fn in_memory[T, E](#0 contents: Array[(String, String)], #1 failing: Array[(String, FileProblem)], #2 body: fn() -> T does (Files, E)) does E {
   match is_empty[(String, FileProblem)](#1) {
     true => return kept_in_memory[T, E](#0, #2)
@@ -40343,8 +40362,8 @@ fn impl CanRetry for FileError.is_temporary(#0 self: FileError) match #0.problem
   (NoSpace{} | NotAllowed{} | Other{_0: _}) => true
   _ => false
 }
-fn lines(#0 path: String) new[File, String, (Files, Fail[FileError])](fn() does (Files, Fail[FileError]) open(#0, FileMode.Read { }), fn(#1 file: File) does (Files, Fail[FileError]) read_line(#1), fn(#2 file: File) does (Files, Fail[FileError]) close(#2))
-fn parts(#0 path: String, #1 size: usize) {
+fn lines[E](#0 path: String) new[File, String, (E, Files, Fail[FileError])](fn() does (E, Files, Fail[FileError]) open(#0, FileMode.Read { }), fn(#1 file: File) does (E, Files, Fail[FileError]) read_line(#1), fn(#2 file: File) does (E, Files, Fail[FileError]) close(#2))
+fn parts[E](#0 path: String, #1 size: usize) {
   match usize.equal(#1, 0usize) {
     true => panic("a part of a file has at least one byte")
     false => ()
@@ -40356,12 +40375,12 @@ fn parts(#0 path: String, #1 size: usize) {
       false => Option[Array[u8]].Some { _0: #3 }
     }
   }
-  new[File, Array[u8], (Files, Fail[FileError])](fn() does (Files, Fail[FileError]) open(#0, FileMode.Read { }), #4, fn(#5 file: File) does (Files, Fail[FileError]) close(#5))
+  new[File, Array[u8], (E, Files, Fail[FileError])](fn() does (E, Files, Fail[FileError]) open(#0, FileMode.Read { }), #4, fn(#5 file: File) does (E, Files, Fail[FileError]) close(#5))
 }
 fn read_bytes(#0 path: String) does (Files, Fail[FileError]) {
   let mut #1 all: Array[u8] = Array[u8].of()
   {
-    let #2 source: Stream[Array[u8], (Files, Fail[FileError])] = parts(#0, 1048576usize)
+    let #2 source: Stream[Array[u8], (Files, Fail[FileError])] = parts[()](#0, 1048576usize)
     defer (which a handler can stop) end[Array[u8], (Files, Fail[FileError])](#2)
     loop0 match read[Array[u8], (Files, Fail[FileError])](#2) {
       Some{_0: #3 part: Array[u8]} => {
@@ -40384,7 +40403,7 @@ fn read_text(#0 path: String) does (Files, Fail[FileError]) {
   let mut #2 rest: Array[u8] = Array[u8].of()
   let #3 error: FileError = FileError { path: #0, tried: "read", problem: FileProblem.NotText { } }
   {
-    let #4 source: Stream[Array[u8], (Files, Fail[FileError])] = parts(#0, 65536usize)
+    let #4 source: Stream[Array[u8], (Files, Fail[FileError])] = parts[()](#0, 65536usize)
     defer (which a handler can stop) end[Array[u8], (Files, Fail[FileError])](#4)
     loop0 match read[Array[u8], (Files, Fail[FileError])](#4) {
       Some{_0: #5 part: Array[u8]} => {
@@ -41601,9 +41620,9 @@ fn started[T, E](#0 command: Command, #1 body: fn(Process) -> T does (Processes,
   defer perform Processes.stop(#4)
   #1(#4)
 }
-fn output_stream(#0 process: Process) stream_of(#0, false)
-fn error_stream(#0 process: Process) stream_of(#0, true)
-fn stream_of(#0 process: Process, #1 errors: Bool) {
+fn output_stream[E](#0 process: Process) stream_of[E](#0, false)
+fn error_stream[E](#0 process: Process) stream_of[E](#0, true)
+fn stream_of[E](#0 process: Process, #1 errors: Bool) {
   let #6 next: fn(Unit) -> Option[(Array[u8], Unit)] does (Processes, Fail[ProcessError]) = fn(#2 value: Unit) does (Processes, Fail[ProcessError]) {
     let #5 part: Array[u8] = match perform Processes.read_part(#0, #1, 65536usize) {
       Ok{_0: #3 value: Array[u8]} => #3
@@ -41614,7 +41633,7 @@ fn stream_of(#0 process: Process, #1 errors: Bool) {
       false => Option[(Array[u8], Unit)].Some { _0: (#5, ()) }
     }
   }
-  unfold[Unit, Array[u8], (Processes, Fail[ProcessError])]((), #6, fn(#7 value: Unit) does (Processes, Fail[ProcessError]) ())
+  unfold[Unit, Array[u8], (Processes, Fail[ProcessError], E)]((), #6, fn(#7 value: Unit) does (Processes, Fail[ProcessError], E) ())
 }
 fn input[E](#0 process: Process) new[(E, Processes, Fail[ProcessError])](fn(#1 bytes: Array[u8]) does (E, Processes, Fail[ProcessError]) match perform Processes.write_part(#0, #1) {
   Ok{_0: #2 value: Unit} => #2
@@ -43353,7 +43372,7 @@ fn add_file[E](#0 archive: TarWriter[E], #1 name: String, #2 path: String) does 
   })
 }
 fn add_folder[E](#0 archive: TarWriter[E], #1 name: String, #2 path: String, #3 leave_out: Array[String]) does (Files, Fail[FileError], E, Fail[TarError]) {
-  let #4 source: Stream[FileEntry, (Files, Fail[FileError])] = walk(#2, #3, Option[usize].None { })
+  let #4 source: Stream[FileEntry, (Files, Fail[FileError])] = walk[()](#2, #3, Option[usize].None { })
   defer (which a handler can stop) end[FileEntry, (Files, Fail[FileError])](#4)
   loop0 match read[FileEntry, (Files, Fail[FileError])](#4) {
     Some{_0: #5 entry: FileEntry} => {
@@ -44545,7 +44564,7 @@ fn add_file[E](#0 archive: ZipWriter[E], #1 name: String, #2 path: String) does 
   alone[Turn, Unit, (Files, Fail[FileError], E, Fail[ZipError])](#0.turn, fn() does (Files, Fail[FileError], E, Fail[ZipError]) {
     let mut #7 packing: Packing = begin_stream[E](#0, #1, Option[Time].Some { _0: #5.changed }, #6)
     {
-      let #8 source: Stream[Array[u8], (Files, Fail[FileError])] = parts(#2, 65536usize)
+      let #8 source: Stream[Array[u8], (Files, Fail[FileError])] = parts[()](#2, 65536usize)
       defer (which a handler can stop) end[Array[u8], (Files, Fail[FileError])](#8)
       loop0 match read[Array[u8], (Files, Fail[FileError])](#8) {
         Some{_0: #9 part: Array[u8]} => {
@@ -44564,7 +44583,7 @@ fn add_file[E](#0 archive: ZipWriter[E], #1 name: String, #2 path: String) does 
   })
 }
 fn add_folder[E](#0 archive: ZipWriter[E], #1 name: String, #2 path: String, #3 leave_out: Array[String]) does (Files, Fail[FileError], E, Fail[ZipError]) {
-  let #4 source: Stream[FileEntry, (Files, Fail[FileError])] = walk(#2, #3, Option[usize].None { })
+  let #4 source: Stream[FileEntry, (Files, Fail[FileError])] = walk[()](#2, #3, Option[usize].None { })
   defer (which a handler can stop) end[FileEntry, (Files, Fail[FileError])](#4)
   loop0 match read[FileEntry, (Files, Fail[FileError])](#4) {
     Some{_0: #5 entry: FileEntry} => {

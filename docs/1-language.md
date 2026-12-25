@@ -792,7 +792,7 @@ The type says what to read, so write it where nothing else decides it. A field t
 
 `Decode(email)` after `deriving` lets an `opaque` type check what it reads with its function `email`.
 
-A type whose variants hold nothing is a text, and also the name of a field when it is the key of a map. Any other variant is an object with its name in `type`, such as `{"type":"Paid","amount":5}`.
+A type whose variants hold nothing is a text, and also the name of a field when it is the key of a map. Any other variant is an object with its name in `type`, such as `{"type":"Paid","amount":5}` for `Paid { amount: i64 }`. The values of `Paid(i64)` have no names, so they are a list: `{"type":"Paid","values":[5]}`.
 
 Other programs often have other names. `as` after a name gives the one outside, and after the name of a type it says how all names in it are written there:
 
@@ -1132,6 +1132,8 @@ fn main() {
 ```
 
 Nothing is read before the loop asks for it, so a function that gives a stream does not fail itself. `map`, `filter`, `take`, `concat`, `chunks`, and `fold` are those of arrays, `to_array` gives all values together, and `lines` makes lines of bytes from anywhere. An array is still the simplest thing for values that are all there: it can be used again, and a loop through it needs no `?`.
+
+The type of `names` says exactly which effects its values have. To put such a stream together with one of another kind, as with `concat` and the rows of a table, leave room for more, as the functions of the library do: `fn names[E](path: String) -> Stream[String, (Files, Fail[FileError], E)]`.
 
 A stream of your own has three parts: `Stream.new` takes what opens it, what gives the next value, and what closes it. `Stream.unfold` is for everything that is there already, such as a connection, or that is calculated. It remembers something from value to value:
 
@@ -1514,7 +1516,7 @@ pub fn taking_orders[T, E](body: fn() -> T does (Orders, E)) -> T does Stock, Bo
 }
 ```
 
-Next to `fn api() -> Api`, `deriving (Remote)` writes one phrase for each side. `Stock.at(address) { ... }` says that `Stock` is answered by the service at that address, `Orders.route(taking_orders)` is the route of a server that answers `Orders` with `taking_orders`, and `Orders.answered(taking_orders) { ... }` answers the calls of a test in the same process. This service puts something around each call, so it asks `calling.answer` itself, which gives `None` for a request that is not a call of `Orders`. `main` starts what the service keeps, the orders, and serves; each request is answered by `answer`, and `observed.logged` of `std/net/http/observed` writes a line for it:
+Next to `fn api() -> Api`, `deriving (Remote)` writes one phrase for each side. `Stock.at(address) { ... }` says that `Stock` is answered by the service at that address, `Orders.route(taking_orders)` is the route of a server that answers `Orders` with `taking_orders`, and `Orders.answered(taking_orders) { ... }` answers the calls of a test in the same process. A module has one `api()`, so a second effect that others can call goes into a module of its own. This service puts something around each call, so it asks `calling.answer` itself, which gives `None` for a request that is not a call of `Orders`. `main` starts what the service keeps, the orders, and serves; each request is answered by `answer`, and `observed.logged` of `std/net/http/observed` writes a line for it:
 
 <!-- from: examples/orders/src/main.ast -->
 ```ml

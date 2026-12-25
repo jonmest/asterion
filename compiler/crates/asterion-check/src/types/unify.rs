@@ -251,6 +251,15 @@ impl Unifier {
         }
     }
 
+    /// Whether two types could be equal in several ways, because it is not known which effect is which
+    /// (EFF-07). Changes nothing.
+    pub(crate) fn is_unclear(&mut self, left: TyId, right: TyId) -> bool {
+        let count = self.history.len();
+        let result = self.equal(left, right, 0);
+        self.undo(count);
+        result == Err(Mismatch::Unclear)
+    }
+
     pub(super) fn equal(&mut self, left: TyId, right: TyId, depth: usize) -> Result<(), Mismatch> {
         let (left, right) = (self.resolve(left), self.resolve(right));
         if left == right {

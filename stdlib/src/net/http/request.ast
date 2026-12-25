@@ -194,7 +194,7 @@ pub fn read_text(request: Request) -> String does Fail[Refusal] {
 /// The body in parts, so that it is never all in memory. It is for a route with `streamed`, whose body can
 /// be as long as the program allows. A body that was read already comes in one part.
 /// also: body_reader, chunks
-pub fn body_stream(request: Request) -> Stream[Array[u8], (HttpStream, Fail[Refusal])] {
+pub fn body_stream[E](request: Request) -> Stream[Array[u8], (HttpStream, Fail[Refusal], E)] {
   let Some(arrival) = request.arrival.filter(fn(_) request.body.is_empty()) else {
     return Stream.from_items([request.body].filter(fn(part) !part.is_empty()))
   }

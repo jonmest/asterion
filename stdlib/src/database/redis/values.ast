@@ -120,7 +120,7 @@ pub(pkg) fn time_left(key: String) -> Option[Duration] does Redis, Fail[RedisErr
 /// goes on with other work, and it looks at all keys for it. A key that comes or goes meanwhile may be
 /// left out, and one can come twice.
 /// also: scan
-pub(pkg) fn keys(pattern: String) -> Stream[String, (Redis, Fail[RedisError])] {
+pub(pkg) fn keys[E](pattern: String) -> Stream[String, (Redis, Fail[RedisError], E)] {
   let next = fn(state: Scan) {
     let mut place = state.place
     let mut found = state.found

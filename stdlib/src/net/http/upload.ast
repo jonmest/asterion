@@ -138,7 +138,7 @@ fn write_all(
 /// `save`, such as sending them on. What nobody reads of a part is left out when the next one is asked for. The limits
 /// are those of `save`.
 /// also: multipart, iter_parts
-pub fn parts(
+pub fn parts[E](
   request: Request,
   most: usize = 100,
   most_text_bytes: usize = 65536,
@@ -146,7 +146,7 @@ pub fn parts(
   most_bytes: usize = 67108864,
 ) -> Stream[
   (FormPart, Stream[Array[u8], (HttpStream, Fail[Refusal])]),
-  (HttpStream, Fail[Refusal]),
+  (HttpStream, Fail[Refusal], E),
 ] {
   let limits = Limits {
     parts: most,

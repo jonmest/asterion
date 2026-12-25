@@ -36,13 +36,13 @@ pub fn new[T](values: Stream[T, Async]) -> Feed[T] { Own(values) }
 /// one left, and nothing after its end. Reading fails with `Unreachable` when the connection breaks,
 /// and with `Unreadable` for a value that the API does not know. When the loop ends, the service sees
 /// the caller go away.
-pub fn values[T](feed: Feed[T]) -> Stream[T, (Http, Async, Fail[CallProblem])] {
+pub fn values[T, E](feed: Feed[T]) -> Stream[T, (Http, Async, Fail[CallProblem], E)] {
   match feed {
     Own(values) => with_effects(values)
     Read { source, decode } => {
       let values = match source {
         Pulled(values) => with_effects(values)
-        Body(values) => values
+        Body(values) => over_http(values)
       }
       values.map(fn(json) decode(json).map_err(Unreadable)?)
     }
@@ -53,6 +53,14 @@ pub fn values[T](feed: Feed[T]) -> Stream[T, (Http, Async, Fail[CallProblem])] {
 fn with_effects[T, E](values: Stream[T, Async]) -> Stream[T, (Async, E)] {
   let next = fn(_) values.next().map(fn(value) (value, ()))
   Stream.unfold((), next, fn(_) values.close())
+}
+
+/// The same for a stream of another program.
+fn over_http[T, E](
+  values: Stream[T, (Http, Async, Fail[CallProblem])],
+) -> Stream[T, (Http, Async, Fail[CallProblem], E)] {
+  let next = fn(_) values.next()?.map(fn(value) (value, ()))
+  Stream.unfold((), next, fn(_) values.close()?)
 }
 
 /// The feed of the JSON of these values.

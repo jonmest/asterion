@@ -6,6 +6,22 @@ import std/core/cell with Cell
 /// Where bytes are written in parts, such as a file, the answer to a request, or an archive. A
 /// function that makes one passes it to a block, and what was written is complete when the block
 /// ends. `E` are the effects of writing.
+///
+/// What packs the bytes on their way, such as `zip.create` and `compress.writer`, can only do what `out` does. If
+/// it has to read a file or a table as well, give it a writer of your own, which leaves room for that:
+///
+/// ```ml
+/// import std/core/stream with Writer
+/// import std/encoding/compress
+/// import std/net/http with HttpStream, Request, Response
+/// import std/system/files with FileError, Files
+///
+/// fn log(_request: Request) -> Response does HttpStream, Files, Fail[FileError] {
+///   with out = http.stream_answer("application/gzip")
+///   with packed = compress.writer(Gzip, Writer.new(fn(bytes) out.write(bytes)))
+///   for part in Files.parts("server.log")? { packed.write(part)? }
+/// }
+/// ```
 /// also: Sink, OutputStream
 pub(pkg) opaque type Writer[E] = fn(Array[u8]) -> Unit does E
 

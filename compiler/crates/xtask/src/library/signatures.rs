@@ -105,12 +105,24 @@ fn of_name(name: &str, about: &Signature) -> Vec<&'static str> {
             "the first element of a `Stream` tells what went wrong",
         ),
         (
+            gives_stream && !leaves_room(&about.result),
+            "a `Stream` leaves room for more effects, with `E` at the end of its row",
+        ),
+        (
             name.starts_with("with_") && runs_block,
             "what runs a block has no `with_` in its name",
         ),
     ];
     let broken = checks.into_iter().filter(|(is_broken, _)| *is_broken);
     broken.map(|(_, what)| what).collect()
+}
+
+/// Whether the effects of a `Stream` end with a type parameter for more of them, so that it fits beside one of
+/// another kind.
+fn leaves_room(stream: &str) -> bool {
+    let inside = stream.trim_end_matches([']', ')', ',', ' ', '\n']);
+    let (_, last) = inside.rsplit_once([',', '(']).unwrap_or(("", "E"));
+    last.trim() == "E"
 }
 
 /// Whether a module has the functions of a type that every module knows, and is not imported.

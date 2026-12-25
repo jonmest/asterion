@@ -135,7 +135,7 @@ fn keep_alive(out: Writer[HttpStream], sent: Channel[Unit]) -> Unit does HttpStr
 
 /// The events that a service sends at `path`, until it ends them. Nothing is sent before the first one is asked for.
 /// also: subscribe, EventSource
-pub fn listen(client: Client, path: String) -> Stream[Event, (Http, Fail[EventError])] {
+pub fn listen[E](client: Client, path: String) -> Stream[Event, (Http, Fail[EventError], E)] {
   let open = fn() {
     let request = Request.new(Get, path).with_header("accept", "text/event-stream")
     let answer: Download = client.open(request).map_err(NoAnswer)?

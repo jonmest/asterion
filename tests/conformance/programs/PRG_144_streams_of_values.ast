@@ -155,3 +155,15 @@ test "empty lines take no memory" {
   let values: Stream[Value, Fail[DecodeError]] = json.decode_stream(lines, most_bytes: 100)
   assert(read(values) == (0, "done"))
 }
+
+test "bytes that are no UTF-8 say so, also at the very end, and a character that is cut says that" {
+  let read = fn(bytes: Array[u8]) -> String {
+    let numbers = json.decode_stream(Stream.from_items([bytes]))
+    let found: Result[Option[Array[i32]], DecodeError] = numbers.to_array()
+    found.map_err(fn(error) "${error}").err().unwrap_or("")
+  }
+  // Latin-1 has `ä` as 228, which begins a character of three bytes in UTF-8.
+  assert(read([49, 32, 228, 10]).starts_with("the bytes are no text in UTF-8"))
+  assert(read([49, 32, 228, 10, 50, 51, 52, 53, 54]).starts_with("the bytes are no text in UTF-8"))
+  assert(read([49, 32, 226, 130]) == "the text ends inside of a character")
+}

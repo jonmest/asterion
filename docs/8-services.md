@@ -1039,6 +1039,27 @@ fn numbers(_request: Request) -> Response does HttpStream {
 }
 ```
 
+An answer can be packed while it goes out, such as a zip file with the rows of a table in it. `zip.create` and `compress.writer` do no more than the writer that they get, so give them one that leaves room for the table:
+
+```ml
+import std/core/stream with Writer
+import std/database with Database, DatabaseError, sql
+import std/encoding/csv
+import std/net/http with HttpStream, Request, Response
+import std/system/zip with ZipError
+
+type Sale = { item: String, cents: i64 } deriving (Encode, FromRow)
+
+fn export(_request: Request) -> Response
+  does (Database, HttpStream, Fail[DatabaseError], Fail[ZipError])
+{
+  with out = http.stream_answer("application/zip")
+  with archive = zip.create(Writer.new(fn(bytes) out.write(bytes)))?
+  let sales = Database.query_stream(sql"select item, cents from sales").map(fn(sale: Sale) sale)
+  archive.add_stream("sales.csv", csv.encode_stream(sales))?
+}
+```
+
 `std/net/http/events` sends **events**, which a page reads with `EventSource`, and another service with `events.listen`. This sends one each second until the client goes away, which stops the function:
 
 ```ml

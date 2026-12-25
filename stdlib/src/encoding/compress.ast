@@ -146,6 +146,8 @@ fn next(worker: local Held, format: Format) -> Array[u8] does Fail[CompressError
 ///   for line in lines { packed.write_text("${line}\n") }
 /// }
 /// ```
+///
+/// `body` can do what `out` does. `Writer` shows how it can do more, such as read a table.
 /// also: GzipWriter, GZIPOutputStream, createGzip
 pub fn writer[T, E](
   format: Format,
