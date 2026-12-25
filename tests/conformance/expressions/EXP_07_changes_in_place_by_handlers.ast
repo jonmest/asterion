@@ -291,3 +291,31 @@ test "a function that expects a panic can change the array inside of a change" {
   items = items.push(if assert_panics(grow).is_empty() { 1 } else { 0 })
   assert(items == [1, 2, 3, 0])
 }
+
+fn added(first: i32, second: i32) -> i32 = first + second
+
+test "a function that is one call is left in the middle of two changes" {
+  let mut seen: Array[i32] = []
+  let answer = fn(asked: i32) added(100, handle {
+    let ticked = Ask.number()
+    seen = seen.push(ticked).push(if asked == 1 { return 7 } else { 5 })
+    asked
+  } {
+    Ask.number() => resume(asked)
+  })
+
+  assert(answer(1) == 7 && seen == [])
+  assert(answer(2) == 102 && seen == [2, 5])
+}
+
+test "a clause goes on in the middle of two changes that are an argument" {
+  let mut seen: Array[i32] = []
+  let result = handle { Ask.number() + Ask.number() } {
+    Ask.number() => added(100, {
+      seen = seen.push(1).push(added(1, resume(2)))
+      3
+    })
+  }
+
+  assert(result == 103 && seen == [1, 104])
+}

@@ -6,7 +6,7 @@
 
 use asterion_core::{Body, Clause, Expr, ExprId, Handler, Return, Ty};
 use asterion_span::ItemId;
-use asterion_span::UnorderedSet;
+use asterion_span::{UnorderedMap, UnorderedSet};
 
 use crate::code::loops::{Around, FrameState};
 use crate::code::statements;
@@ -42,11 +42,21 @@ pub(crate) fn name_clause_evidence(body: &Body, evidence: &mut Vec<String>, name
 
 /// Finds the expressions that contain one like this, but not in a closure or another function.
 pub(crate) fn containing(body: &Body, is_one: impl Fn(&Expr) -> bool) -> UnorderedSet<ExprId> {
-    let mut found = UnorderedSet::default();
-    // The parts of an expression come before it.
+    // A part can stand after what contains it: passes over Core put new expressions at the end.
+    let mut around: UnorderedMap<ExprId, Vec<ExprId>> = UnorderedMap::default();
+    let mut left = Vec::new();
     for (id, expr) in body.expressions.iter() {
-        if is_one(expr) || parts(expr).iter().any(|part| found.contains(part)) {
-            found.insert(id);
+        for part in parts(expr) {
+            around.or_default(part).push(id);
+        }
+        if is_one(expr) {
+            left.push(id);
+        }
+    }
+    let mut found = UnorderedSet::default();
+    while let Some(id) = left.pop() {
+        if found.insert(id) {
+            left.extend(around.get(&id).into_iter().flatten());
         }
     }
     found
