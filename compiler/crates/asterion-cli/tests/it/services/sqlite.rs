@@ -27,12 +27,13 @@ fn expected(folder: &str) -> String {
         "93",
         "NotConnected(\"file is not a database\")",
         &format!("NotConnected(\"unable to open database file: {folder}/nowhere/a.db\")"),
+        "1 note, true",
         "",
     ]
     .join("\n")
 }
 
-// [PRG-70]
+// [PRG-70], [PRG-222]
 #[test]
 fn a_program_keeps_a_database_in_a_file_that_tasks_and_programs_share() {
     let folder = folder::empty("sqlite_file").join("data");

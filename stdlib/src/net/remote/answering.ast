@@ -156,6 +156,11 @@ fn query_arguments(request: Request) -> Array[(String, Value)] does Fail[Respons
   let mut arguments: Array[(String, Value)] = []
 
   for (name, value) in urls.decode_query(query) {
+    // As a name that an object of JSON has twice.
+    if arguments.any(fn(argument) argument.0 == name) {
+      Fail.raise(problem(400, "the argument `${name}` is in the query twice"))
+    }
+
     match json.parse(value) {
       Ok(json) => arguments = arguments.push((name, json))
       Err(_) => {

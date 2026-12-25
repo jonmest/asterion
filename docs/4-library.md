@@ -7362,6 +7362,15 @@ fn repeated[T](number: u32, kind: Kind[T], values: Array[T]) -> Array[Field]
 ### Reading
 
 ```ml
+/// The message `number` of a `oneof`, of which it is the last one that is there. Its parts become one
+/// message, but for those before one of `others`: that took the place of the message.
+fn read_chosen[T](
+  fields: Fields,
+  number: u32,
+  others: Array[u32],
+  kind: Kind[T],
+) -> T does Fail[DecodeError]
+
 /// The entries of a `map` field.
 fn read_map[K: Ord, V](
   fields: Fields,
@@ -8996,11 +9005,11 @@ fn param[T: Decode](request: Request, name: String) -> T does Fail[Refusal]
 /// The first value in the query with `name`. `read_query` reads the whole query into a record.
 fn query(request: local Request, name: String) -> Option[String]
 
-/// The value of a cookie that the browser sent.
+/// The value of a cookie that the browser sent, the first one if there are several with this name.
 fn cookie(request: local Request, name: String) -> Option[String]
 
 /// The query as a record: `type Search = { text: String, page: Option[i32], tags: Array[String] }` with
-/// `Decode` reads `?text=tea&tags=a&tags=b`. A query that does not fit gives 400, with every mistake.
+/// `Decode` reads `?text=tea&tags=a&tags=b`. A name that is there twice and takes one value does not fit. A query that does not fit gives 400, with every mistake.
 fn read_query[T: Decode](request: Request) -> T does Fail[Refusal]
 
 /// The fields of a form of a page as a record, in the same way as `read_query`. The files of a form are
@@ -14472,7 +14481,7 @@ fn to_times(shown: local LocalDateTime, zone: local Zone) -> Array[Time]
 
 ```ml
 /// RFC 3339 without a fraction and with the offset of the zone, such as `2027-01-31T09:30:00+01:00`.
-/// `Time.parse` reads it.
+/// `Time.parse` reads it, but for a time from before there were zones, whose offset has seconds.
 fn rfc3339() -> Pattern
 ```
 

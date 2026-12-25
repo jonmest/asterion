@@ -143,7 +143,8 @@ fn version_in(head: Response) -> Option[String] {
   head.header("etag").map(version_of)
 }
 
-/// Which part of the object an answer has, if it is what `range` asks for and nothing more.
+/// Which part of the object an answer has, if it is what `range` asks for, as far as the object goes, and nothing
+/// more.
 fn extent_of(head: Response, range: ObjectRange) -> Option[Extent] {
   let length = head.header("content-length").and_then(fn(length) u64.parse(length).ok())
   let extent = match head.header("content-range") {
@@ -166,9 +167,11 @@ fn extent_of(head: Response, range: ObjectRange) -> Option[Extent] {
     }
   }
 
-  extent.filter(fn({ at, end, .. }) {
-    let given = end - at
-    at == range.from && given <= range.count.unwrap_or(given) && given == length.unwrap_or(given)
+  extent.filter(fn({ at, end, size }) {
+    let (given, left) = (end - at, size - at)
+    at == range.from
+      && given == left.min(range.count.unwrap_or(left))
+      && given == length.unwrap_or(given)
   })
 }
 

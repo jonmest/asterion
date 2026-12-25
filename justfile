@@ -308,6 +308,16 @@ autobahn:
 random-native seed="1" count="500":
     ASTERION_RANDOM_SEED={{seed}} ASTERION_RANDOM_COUNT={{count}} cargo test -p asterion-cli --locked random_programs_do_the_same -- --nocapture
 
+# Runs the tests of the memory of objects in Miri, with `seeds` different orders of the threads. It finds an order of
+# memory that is too weak, which x86-64 hides and arm64 does not. Left out is what Miri cannot run or see: tasks on their
+# own stacks, the reserved region, which freed block comes next, and an object that is never freed on purpose. The compiler of the project has no Miri, so this needs
+# `rustup toolchain install nightly-2026-02-23 --component miri,rust-src`.
+miri toolchain="nightly-2026-02-23" seeds="64":
+    cd runtime && RUSTFLAGS="--cap-lints warn" CARGO_TARGET_DIR=target/miri \
+        MIRIFLAGS="-Zmiri-permissive-provenance -Zmiri-disable-isolation -Zmiri-many-seeds=0..{{seeds}}" \
+        cargo +{{toolchain}} miri test --locked --package asterion-runtime-objects --lib -- objects:: \
+        --skip is_overwritten_when_it_is_freed --skip in_the_same_order --skip as_the_inline_code_does
+
 # Comparisons by chance that take longer than a test may (tests/suites/chance): both targets with each other for every
 # function, dates and streams with Python, the formats that the library writes with Ruby and Python, programs of the
 # tests that are changed, and those that are formatted. Needs `node`, `python3`, and `ruby`.

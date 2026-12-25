@@ -458,7 +458,7 @@ mod tests {
 
     use asterion_abi::{COUNT, FIELDS, Kind, MASK, SHAPE, Shape, WORD};
 
-    use super::{MOST_ELEMENTS, field_offset};
+    use super::{MOST_ELEMENTS, field, field_offset, is_only};
     use super::{alive, allocate, count, drop_reference, hidden, make_static, new_array, release};
     use super::{read_cell, replace_cell, retain, share, swap_cell};
     use crate::checks::{self, Checking};
@@ -548,7 +548,8 @@ mod tests {
     // [EFF-32]
     #[test]
     fn a_cell_loses_nothing_that_threads_do_at_the_same_time() {
-        const ROUNDS: u64 = 2000;
+        // Miri takes a thousand times as long, and tries other orders each time.
+        const ROUNDS: u64 = if cfg!(miri) { 6 } else { 2000 };
         let cell = three([three([0, 0, 0], 0), 0, 0], 0b001);
         share(cell);
         let round = |_| {
@@ -566,6 +567,63 @@ mod tests {
         assert_eq!(count(last), -2);
         assert_eq!(taken + number(last), 4 * 9 * ROUNDS);
         release(last);
+        release(cell);
+    }
+
+    // [ARC-19]
+    #[test]
+    fn an_object_that_threads_share_is_freed_once_after_its_last_use() {
+        let inner = three([1, 2, 3], 0);
+        let outer = three([inner, 5, 6], 0b001);
+        share(outer);
+        retain(outer);
+        retain(inner);
+        thread::scope(|scope| {
+            scope.spawn(|| {
+                assert_eq!(field(outer, 1), 5);
+                retain(outer);
+                release(outer);
+                drop_reference(outer);
+            });
+            scope.spawn(|| {
+                assert_eq!(field(inner, 0), 1);
+                release(inner);
+            });
+            scope.spawn(|| {
+                // Whoever is alone with an object changes it in its place.
+                if is_only(outer) {
+                    memory::write(outer, field_offset(1), 50);
+                }
+                release(outer);
+            });
+        });
+    }
+
+    // [EFF-32]
+    #[test]
+    fn a_value_that_was_read_from_a_cell_stays_while_threads_change_the_cell() {
+        let cell = three([three([1, 0, 0], 0), 0, 0], 0b001);
+        share(cell);
+        let round = |own: u64, count: u64| {
+            let new = three([own * 10 + count, 0, 0], 0);
+            if own == 0 {
+                release(swap_cell(cell, new));
+                return;
+            }
+            let now = read_cell(cell);
+            assert!(number(now) < 30);
+            if own == 1 && !replace_cell(cell, now, new) {
+                // Another one was faster.
+                thread::yield_now();
+            }
+            release(now);
+            release(new);
+        };
+        thread::scope(|scope| {
+            for own in 0..3 {
+                scope.spawn(move || [0, 1, 2].map(|number| round(own, number)));
+            }
+        });
         release(cell);
     }
 

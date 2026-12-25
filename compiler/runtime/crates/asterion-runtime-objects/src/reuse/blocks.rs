@@ -18,6 +18,7 @@ use std::ptr;
 
 use crate::reuse::large;
 use crate::reuse::slabs::{self, CLASSES};
+use crate::reuse::watched;
 use crate::{memory, samples};
 
 /// The blocks that a thread keeps of a class, and the part of its slab that is not cut yet.
@@ -92,6 +93,9 @@ fn set_next(block: *mut u8, next: *mut u8) {
 /// Memory for at least `bytes` bytes, aligned to 16. Null if there is none.
 #[must_use]
 pub fn allocate(bytes: usize) -> *mut u8 {
+    if cfg!(miri) {
+        return watched::allocate(bytes);
+    }
     let Some(class) = slabs::class_for(bytes) else {
         return large::allocate(bytes);
     };
@@ -162,6 +166,9 @@ fn refill(class: usize, kept: &mut Kept) -> *mut u8 {
 /// Lets go of memory from `allocate`. Not part of its callers on arm64, as `allocate_in`.
 #[cfg_attr(target_arch = "aarch64", inline(never))]
 pub fn free(block: *mut u8) {
+    if cfg!(miri) {
+        return watched::free(block);
+    }
     let Some(class) = slabs::class_of(block) else {
         return large::free(block);
     };

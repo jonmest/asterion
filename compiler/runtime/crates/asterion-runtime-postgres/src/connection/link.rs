@@ -86,6 +86,13 @@ pub(crate) enum After {
     Spent,
 }
 
+impl After {
+    /// What it is after a statement that can leave something for the next user.
+    pub(crate) fn used(&mut self) {
+        *self = (*self).max(After::Used);
+    }
+}
+
 /// Work that a connection does until its end. The connection knows how far it came.
 pub(crate) trait Work: Send {
     /// What it gives.

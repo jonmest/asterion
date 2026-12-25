@@ -81,6 +81,15 @@ jobs:
       # The parser reads a text in microseconds, and a mistake in it can need a million of them.
       - run: PROPTEST_RNG_SEED=$RANDOM PROPTEST_CASES=3000000 cargo test --release --locked --package asterion-syntax properties
         working-directory: compiler
+  # The memory of objects with other orders of its threads (`just miri`).
+  miri:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: cargo install --locked just@1.46.0
+      - run: rustup toolchain install nightly-2026-02-23 --profile minimal --component miri,rust-src
+      - run: just miri
   # Comparisons by chance with other programs, and of both targets with each other (tests/suites/chance).
   chance:
     runs-on: ubuntu-24.04

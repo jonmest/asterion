@@ -70,6 +70,16 @@ pub(crate) enum Answer {
     Stream,
 }
 
+impl Answer {
+    /// How messages call it.
+    pub(crate) fn kind(self) -> &'static str {
+        match self {
+            Self::One => "one value",
+            Self::Stream => "a stream",
+        }
+    }
+}
+
 /// A type as it is written in the description.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum Ty {

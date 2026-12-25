@@ -3,12 +3,12 @@
 ///
 /// A text says nothing of its type, so the shape of the type says what each one stands for.
 
-import std/encoding with Decode, DecodeError, Encode, Shape, Value
+import std/encoding with Decode, DecodeError, Encode, Mistake, Shape, Value
 import std/encoding/inner/one_text with from_text
 import std/encoding/json
 
-/// Reads a record from names and texts. A name that comes several times is a list, and a list that
-/// does not come is empty. A `Bool` is `true` for `true`, `on`, `yes`, and `1`, and `false` for
+/// Reads a record from names and texts. A name that comes several times is a list, and a mistake where
+/// the type takes one value. A list that does not come is empty. A `Bool` is `true` for `true`, `on`, `yes`, and `1`, and `false` for
 /// `false`, `off`, `no`, and `0`, and also when it does not come, as a box in a form that is not
 /// ticked. An empty text is `None` for a number that may be missing. The failure has every mistake.
 pub(pkg) fn read[T: Decode](pairs: Array[(String, String)]) -> T does Fail[DecodeError] {
@@ -20,12 +20,18 @@ pub(pkg) fn read[T: Decode](pairs: Array[(String, String)]) -> T does Fail[Decod
     _ => given.keys().map(fn(name) (name, AnyValue))
   }
 
+  let twice = named.filter_map(
+    fn((name, shape)) too_many(words(name), shape).map(fn(problem) {
+      Mistake { path: [name], line: None, column: None, problem, by_check: false }
+    }),
+  )
+
   let fields = named.filter_map(fn(field) {
     let (name, shape) = field
     value_of(words(name), shape).map(fn(value) (name, value))
   })
 
-  T.decode(Object(fields)).map_err(
+  let read: Result[T, DecodeError] = T.decode(Object(fields)).map_err(
     fn(error) worded(error, fn(path) match path {
       [name] => words(name)
       [name, position] => {
@@ -35,7 +41,42 @@ pub(pkg) fn read[T: Decode](pairs: Array[(String, String)]) -> T does Fail[Decod
       }
       _ => []
     }),
-  )?
+  )
+
+  if twice.is_empty() { return read? }
+
+  let names = twice.map(fn(mistake) mistake.path[0])
+  let others = read
+    .err()
+    .map(
+      fn(error) error.mistakes.filter(fn(mistake) match mistake.path {
+        [name, ..] => !names.contains(name)
+        _ => true
+      }),
+    )
+    .unwrap_or([])
+
+  Fail.raise(DecodeError { mistakes: twice.concat(others) })
+}
+
+/// What is wrong with a name that comes several times, unless its type takes several values.
+fn too_many(words: Array[String], shape: Shape) -> Option[String] {
+  let takes_many = match shape {
+    Nullable(inside) => is_list(inside())
+    _ => is_list(shape)
+  }
+  if words.len() < 2 || takes_many {
+    None
+  } else {
+    Some("it is there ${words.len()} times, and can be there once")
+  }
+}
+
+fn is_list(shape: Shape) -> Bool {
+  match shape {
+    Elements(_) | Distinct(_) | Together(_) | AnyValue => true
+    _ => false
+  }
 }
 
 /// Reads one value from a text in the same way, as a part of a path.
@@ -45,6 +86,10 @@ pub(pkg) fn read_one[T: Decode](text: String) -> T does Fail[DecodeError] {
 
 /// Reads one value from all texts that a name has, as `read` reads a field.
 pub(pkg) fn read_texts[T: Decode](texts: Array[String]) -> T does Fail[DecodeError] {
+  if let Some(problem) = too_many(texts, T.shape()) {
+    let mistake = Mistake { path: [], line: None, column: None, problem, by_check: false }
+    Fail.raise(DecodeError { mistakes: [mistake] })
+  }
   let value = value_of(texts, T.shape()).unwrap_or(Null)
   T.decode(value).map_err(fn(error) worded(error, fn(_) texts))?
 }

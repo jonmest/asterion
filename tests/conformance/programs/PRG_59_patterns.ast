@@ -82,6 +82,12 @@ test "the offset in a text goes before the zone" {
   assert(read("2026-12-22T09:30:00Z", full) == Ok("2026-12-22T09:30:00.000000Z"))
   assert(read("1850-01-01T00:00:00+01:12:12", full) == Ok("1849-12-31T22:47:48.000000Z"))
   assert(read("2026-12-22T09:30:00+24:00", full).is_err())
+
+  // RFC 3339 has no offset with seconds, so what was written of a time before the zones is read as it was written.
+  let old = moment("1800-06-01T00:00:00Z")
+  let text = old.format(full, stockholm())
+  assert(text == "1800-06-01T00:53:28+00:53:28" && Time.parse(text).is_err())
+  assert(Time.parse_as(text, full, stockholm()) == Ok(old))
 }
 
 test "without an offset, the code says what an hour means that is there twice" {

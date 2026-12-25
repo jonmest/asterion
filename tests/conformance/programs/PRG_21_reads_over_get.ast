@@ -126,6 +126,10 @@ test "a value in the query is JSON, with + for a space, and one that is not is 4
     text(response)
       == "{\"problem\":\"the argument `limit` in the query is not JSON; a text is in quotes, as in `limit=%22tea%22`\"}",
   )
+
+  // As a name that an object of JSON has twice.
+  let (response, reached) = route(Request.new(Get, "/api/notes/find?limit=1&limit=2"))
+  assert(response.status == 400 && reached.is_empty())
 }
 
 test "an answer has the request-id of the request, if it is plain enough for a log" {

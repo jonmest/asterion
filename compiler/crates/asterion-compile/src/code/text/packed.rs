@@ -44,7 +44,7 @@ impl PackedError {
                  `schema.sql` or `pages/index.html`"
             ),
             Self::LinkOutside => {
-                format!("`{path}` is a link that leads out of the folder of the modules")
+                format!("a link at `{path}` or in it leads out of the folder of the modules")
             }
             Self::NotText => {
                 format!("`{path}` is not UTF-8 text: `embed.bytes` reads any file")

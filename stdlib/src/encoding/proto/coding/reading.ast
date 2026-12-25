@@ -121,6 +121,34 @@ pub(pkg) fn read_which(fields: Fields, numbers: Array[u32]) -> u32 {
   last
 }
 
+/// The message `number` of a `oneof`, of which it is the last one that is there. Its parts become one
+/// message, but for those before one of `others`: that took the place of the message.
+pub(pkg) fn read_chosen[T](
+  fields: Fields,
+  number: u32,
+  others: Array[u32],
+  kind: Kind[T],
+) -> T does Fail[DecodeError] {
+  // Nearly every message comes in one part.
+  if !fields.has_several(number) || !others.any(fn(other) fields.has(other)) {
+    return read_one(fields, number, kind)?
+  }
+
+  let mut parts: Array[Wire] = []
+  for field in fields.all() {
+    if field.number == number {
+      parts = parts.push(field.value)
+    } else if others.contains(field.number) {
+      parts = []
+    }
+  }
+
+  match joined(parts) {
+    Some(value) => kind.read(value, fields.depth())?
+    None => kind.usual()
+  }
+}
+
 /// The fields that the message does not have.
 pub(pkg) fn read_unknown(fields: Fields) -> Unknown {
   messages.unknown_of(fields.unknown())

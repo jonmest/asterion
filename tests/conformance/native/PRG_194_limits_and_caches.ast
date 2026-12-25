@@ -91,6 +91,11 @@ test "a name and a password are asked for" {
   for wrong in ["Basic YWRhOng=", "Basic *", "Bearer YWRhOmE6Yg==", "Basic"] {
     assert(ask(Some(wrong))?.status == 401)
   }
+
+  // A proxy may have looked at the other one.
+  let right = "Basic YWRhOmE6Yg=="
+  let twice = get([("authorization", right)]).add_header("authorization", right)
+  assert(http.answer([route], twice)?.status == 400)
 }
 
 test "more requests than a rate allows are refused, until time has passed" {

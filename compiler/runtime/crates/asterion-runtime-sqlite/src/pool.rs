@@ -2,6 +2,7 @@
 //! writer in at a time, so those of this program wait for each other in the order in which they
 //! came, and not by trying again and again.
 
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError, mpsc};
 
 use asterion_runtime_database::{
@@ -422,6 +423,7 @@ impl Drop for Hold {
     fn drop(&mut self) {
         let side = self.pool.side(self.access);
         if let Some(link) = self.link.take()
+            && !link.is_spent.load(Ordering::Acquire)
             && !side.places.is_closed()
         {
             side.idle().push(link);

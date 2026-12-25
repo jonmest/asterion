@@ -287,6 +287,8 @@ impl BodyLowering<'_> {
         let is_own = matches!(owner, [name] if name.kind() == SyntaxKind::SelfTypeKw);
         let of = if is_own && self.base.self_type.is_some() {
             FunctionOwner::Own
+        } else if let Some(error) = self.function_of_variant(owner, function) {
+            return Expr::Error(error);
         } else {
             match self.base.owner(owner) {
                 Ok(Owner::Param(of)) => FunctionOwner::Param(of),
@@ -309,6 +311,26 @@ impl BodyLowering<'_> {
             }
         };
         Expr::FunctionOf { of, name }
+    }
+
+    /// Reports `None.map(f)`: before a function of a value stands a type here, and only a variant has the
+    /// name.
+    fn function_of_variant(
+        &mut self,
+        owner: &[SyntaxToken],
+        function: &SyntaxToken,
+    ) -> Option<ErrorReported> {
+        let [variant] = owner else { return None };
+        let name = self.base.symbol(variant);
+        let is_free = self.base.names.find(name).is_none() && self.base.type_param(name).is_none();
+        let ty = is_free.then(|| self.base.names.owner_of_variant(name))??;
+        let node = self.base.node(variant.clone());
+        let ty = self.base.text(ty.name);
+        let message = format!(
+            "`{variant}` is a variant of `{ty}`, and here stands a type: write \
+             `{ty}.{variant}.{function}(...)`"
+        );
+        Some(self.base.error(SpecRule::EXP_40, node, message))
     }
 
     /// Resolves an operation, or a function in the module that declares the effect.

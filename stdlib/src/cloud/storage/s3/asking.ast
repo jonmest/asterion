@@ -180,7 +180,8 @@ pub(pkg) fn text_of(response: Response) -> String {
 }
 
 /// An answer whose status says that all is well, although its text can say that it is not: the server begins it
-/// before a long work is done.
+/// before a long work is done. If the text says neither, the server stopped before the end, and nobody knows what was
+/// done, as after a connection that was lost.
 pub(pkg) fn call_for_work(
   bucket: Bucket,
   request: Request,
@@ -190,6 +191,9 @@ pub(pkg) fn call_for_work(
     let response = call_once(bucket, request, expected)?
     if response.status < 300 && said_by(response).is_some() {
       Fail.raise(refusal(response))
+    }
+    if response.status < 300 && xml.read(text_of(response)).is_none() {
+      Fail.raise(refused(ConnectionLost("the storage did not say how its work ended")))
     }
     response
   }?

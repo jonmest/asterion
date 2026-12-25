@@ -164,7 +164,7 @@ fn routes() -> Array[Route[Orders]] {
 }
 ```
 
-`:id` is a part of the path, and `request.param("id")` reads it as the type that the program asks for. `read_json`, `read_query`, and `read_form` read a record. What does not fit is answered with status 422, or 400 for a query, and every mistake:
+`:id` is a part of the path, and `request.param("id")` reads it as the type that the program asks for. `read_json`, `read_query`, and `read_form` read a record. A name that is there twice is an array, and a mistake where the type takes one value. What does not fit is answered with status 422, or 400 for a query, and every mistake:
 
 ```json
 {"title":"Unprocessable Content","status":422,"detail":"the body does not fit","mistakes":[

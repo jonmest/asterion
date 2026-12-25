@@ -1,7 +1,7 @@
 //! Whether one side of an API reads what the other side writes, when the two were built from
 //! different states of it (PRG-26).
 
-use crate::surface::wire::{Answer, Api, Field, Payload, Shape, Ty, Variant};
+use crate::surface::wire::{Api, Field, Payload, Shape, Ty, Variant};
 use crate::surface::{describe, numbers};
 
 /// How deep types are followed, which ends a type that contains itself with new arguments.
@@ -64,8 +64,8 @@ pub(crate) fn problems(meeting: Meeting<'_>) -> Vec<String> {
             answer.found.push(format!(
                 "{service_name} answers `{operation}` with {}, and {caller_name} reads {}: \
                  `Unreadable`",
-                kind(served.answer),
-                kind(call.answer)
+                served.answer.kind(),
+                call.answer.kind()
             ));
         }
         match (&call.failure, &served.failure) {
@@ -88,13 +88,6 @@ pub(crate) fn problems(meeting: Meeting<'_>) -> Vec<String> {
         }
     }
     unique
-}
-
-fn kind(answer: Answer) -> &'static str {
-    match answer {
-        Answer::One => "one value",
-        Answer::Stream => "a stream",
-    }
 }
 
 /// Whose fields are compared.
@@ -271,6 +264,12 @@ impl<'api> Reading<'api> {
                 if name == "Option" && reads_objects != wraps(&self.writer.types, &others) {
                     return false;
                 }
+                if name == "Array"
+                    && are_bytes(self.writer, &others)
+                    && !are_bytes(self.reader, &arguments)
+                {
+                    return false;
+                }
                 for (read, written) in arguments.iter().zip(&others) {
                     self.ty(place, read, written);
                 }
@@ -393,6 +392,14 @@ impl<'api> Reading<'api> {
             }
         }
     }
+}
+
+/// Whether an array of `elements` is one text in JSON, which only one of bytes is (TYP-26).
+fn are_bytes(api: &Api, elements: &[Ty]) -> bool {
+    matches!(
+        elements,
+        [element] if matches!(resolve(api, element), Form::Library { name, .. } if name == "u8")
+    )
 }
 
 /// A type of `api` after its aliases, with its type arguments put in.

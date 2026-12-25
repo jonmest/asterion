@@ -226,7 +226,7 @@ pub fn basic_auth[E](
   check: fn(String, String) -> Bool does E,
   body: fn() -> Response does (Fail[Refusal], E),
 ) -> Response does Fail[Refusal], E {
-  let given = request.header("authorization").and_then(fn(text) text.split_once(" "))
+  let given = request.one_authorization()?.and_then(fn(text) text.split_once(" "))
   let both = given
     .filter(fn(parts) parts.0.to_lower() == "basic")
     .and_then(fn(parts) base64.decode(parts.1.trim()))

@@ -274,8 +274,8 @@ impl proto.ProtoMessage for Value {
         2 => Some(ValueKind.NumberValue(read.read_one(2, coding.double)?))
         3 => Some(ValueKind.StringValue(read.read_one(3, coding.string)?))
         4 => Some(ValueKind.BoolValue(read.read_one(4, coding.bool)?))
-        5 => Some(ValueKind.StructValue(read.read_one(5, coding.message())?))
-        6 => Some(ValueKind.ListValue(read.read_one(6, coding.message())?))
+        5 => Some(ValueKind.StructValue(read.read_chosen(5, [1, 2, 3, 4, 6], coding.message())?))
+        6 => Some(ValueKind.ListValue(read.read_chosen(6, [1, 2, 3, 4, 5], coding.message())?))
         _ => None
       },
       unknown: read.read_unknown(),

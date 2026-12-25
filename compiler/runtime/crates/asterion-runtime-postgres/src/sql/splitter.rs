@@ -67,7 +67,13 @@ impl<'text> Script<'text> {
             "savepoint",
             "release",
         ];
-        if ends.iter().any(|end| first.eq_ignore_ascii_case(end)) {
+        let is = |place: usize, wanted: &str| {
+            let word = statement.first.get(place);
+            word.is_some_and(|word| word.eq_ignore_ascii_case(wanted))
+        };
+        // This one leaves what was done to somebody who commits it later.
+        let hands_over = is(0, "prepare") && is(1, "transaction");
+        if hands_over || ends.iter().any(|end| is(0, end)) {
             self.breaks.get_or_insert(first);
         }
     }
@@ -158,5 +164,8 @@ mod tests {
         assert_eq!(found.statements.len(), 2);
         assert!(script("select 1; -- no transaction").is_transaction);
         assert_eq!(script("select 1; COMMIT; end").breaks, Some("COMMIT"));
+        let handed = "Prepare /* a */ transaction 'a'; select 1";
+        assert_eq!(script(handed).breaks, Some("Prepare"));
+        assert_eq!(script("prepare a as select 1").breaks, None);
     }
 }
