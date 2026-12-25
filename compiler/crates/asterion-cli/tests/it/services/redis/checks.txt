@@ -53,6 +53,16 @@ now
 Ok(())
 Err(Lost("l"))
 Err(Lost("l"))
+ada taken
+ada taken
+ada true
+bob taken
+ada taken
+ada true
+ada taken
+ada true
+true
+false
 Some("2") Some("1") None Some(true)
 None
 None false

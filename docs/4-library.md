@@ -5914,6 +5914,39 @@ fn alone[T, E](
 ) -> T does Redis, Async, Clock, Fail[LockError], Fail[RedisError], E
 ```
 
+## `std/database/redis/rates`
+So many in a time for all machines of a service together. `std/async/rate` counts those of one program.
+
+```ml
+import std/async/rate with TooMany
+import std/database/redis with Redis, RedisError
+import std/database/redis/rates
+import std/net/http with Refusal
+import std/time with duration
+
+fn sign_in(name: String) -> Unit does Redis, Fail[RedisError], Fail[Refusal] {
+  let counted: Result[Unit, TooMany] = rates.take("sign-in:${name}", most: 5, each: duration"15m")?
+  counted.map_err(fn(problem) http.refusal(429, "${problem}"))?
+}
+```
+
+Works only in native programs.
+
+```ml
+/// Counts one for `key`, or fails without counting if there were `most` in any time as long as `each` already, as
+/// `Rate.take` does. The clock is that of the server. Panics if `most` or `each` is zero.
+///
+/// The server keeps a list of the last `most` times under the key `{key}:rate`, about 20 bytes for each, until `each`
+/// is over. If the server is away, the program decides what is right: to go on without a limit, or to refuse.
+///
+/// Also known as `allow`, `hit`, `consume`, `throttle`.
+fn take(
+  key: String,
+  most: usize,
+  each: Duration,
+) -> Unit does Redis, Fail[TooMany], Fail[RedisError]
+```
+
 ## `std/database/redis/sets`
 Sets of Redis: different values without an order.
 

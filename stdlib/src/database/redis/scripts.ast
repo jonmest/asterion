@@ -109,3 +109,17 @@ pub(pkg) let swapping: String = """
   redis.call('set', KEYS[1], ARGV[2], 'keepttl')
   return 1
   """
+
+/// Notes one more under KEYS[1] if there were fewer than ARGV[1] in the last ARGV[2] microseconds, and gives 0, or
+/// else how many microseconds it takes until there is room. The list has the times, the last one at the end.
+pub(pkg) let counting: String = """
+  local time = redis.call('time')
+  local now = tonumber(time[1]) * 1000000 + tonumber(time[2])
+  local each = tonumber(ARGV[2])
+  local first = tonumber(redis.call('lindex', KEYS[1], -ARGV[1]) or '')
+  if first and now >= first and now - first < each then return each - (now - first) end
+  redis.call('rpush', KEYS[1], string.format('%.0f', now))
+  redis.call('ltrim', KEYS[1], -ARGV[1], -1)
+  redis.call('pexpire', KEYS[1], math.ceil(each / 1000))
+  return 0
+  """

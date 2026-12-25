@@ -1,6 +1,6 @@
 /// What a server in memory has, and what its commands share.
 
-import std/database/redis/memory/line with Items
+import std/database/redis/memory/line as items with Items
 import std/database/redis/memory/log with Log
 import std/database/redis/memory/ranked with Ranked
 import std/database/redis/reply with Reply
@@ -134,4 +134,13 @@ pub(pkg) fn part(count: usize, from: i64, to: i64) -> (usize, usize) {
   let end = place(to).min(count - 1) + 1
   if start >= end { return (0, 0) }
   (start.try_to_usize().unwrap_or(0), end.try_to_usize().unwrap_or(0))
+}
+
+/// The list under a key, which is empty if nothing is there.
+pub(pkg) fn line(key: Array[u8]) -> Items[Array[u8]] does Store, Fail[Reply] {
+  match Store.find(key) {
+    None => items.empty()
+    Some({ content: Line(items), .. }) => items
+    Some(_) => wrong_type()
+  }
 }

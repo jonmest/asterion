@@ -1,0 +1,41 @@
+/// So many in a time for all machines of a service together. `std/async/rate` counts those of one program.
+///
+/// ```ml
+/// import std/async/rate with TooMany
+/// import std/database/redis with Redis, RedisError
+/// import std/database/redis/rates
+/// import std/net/http with Refusal
+/// import std/time with duration
+///
+/// fn sign_in(name: String) -> Unit does Redis, Fail[RedisError], Fail[Refusal] {
+///   let counted: Result[Unit, TooMany] = rates.take("sign-in:${name}", most: 5, each: duration"15m")?
+///   counted.map_err(fn(problem) http.refusal(429, "${problem}"))?
+/// }
+/// ```
+
+import std/async/rate with TooMany
+import std/database/redis/asking with script
+import std/database/redis/driver with Redis
+import std/database/redis/error with RedisError
+import std/database/redis/scripts
+import std/time with Duration
+
+/// Counts one for `key`, or fails without counting if there were `most` in any time as long as `each` already, as
+/// `Rate.take` does. The clock is that of the server. Panics if `most` or `each` is zero.
+///
+/// The server keeps a list of the last `most` times under the key `{key}:rate`, about 20 bytes for each, until `each`
+/// is over. If the server is away, the program decides what is right: to go on without a limit, or to refuse.
+/// also: allow, hit, consume, throttle
+pub fn take(
+  key: String,
+  most: usize,
+  each: Duration,
+) -> Unit does Redis, Fail[TooMany], Fail[RedisError] {
+  if most == 0 { panic("a rate needs room for at least one") }
+  if each == Duration.zero() {
+    panic("a rate needs a time longer than none")
+  }
+  let given = ["${most}", "${each.to_micros()}"]
+  let wait: i64 = script(scripts.counting, ["{${key}}:rate"], given)?
+  if wait > 0 { Fail.raise(TooMany { wait: Duration.micros(wait) }) }
+}

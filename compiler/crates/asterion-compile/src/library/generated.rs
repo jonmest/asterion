@@ -157,6 +157,7 @@ pub(super) const FILES: &[(&str, &str)] = &[
     ("std/database/redis/memory/streams", include_str!("../../../../../stdlib/src/database/redis/memory/streams.ast")),
     ("std/database/redis/memory/waiting", include_str!("../../../../../stdlib/src/database/redis/memory/waiting.ast")),
     ("std/database/redis/observed", include_str!("../../../../../stdlib/src/database/redis/observed.ast")),
+    ("std/database/redis/rates", include_str!("../../../../../stdlib/src/database/redis/rates.ast")),
     ("std/database/redis/reply", include_str!("../../../../../stdlib/src/database/redis/reply.ast")),
     ("std/database/redis/scripts", include_str!("../../../../../stdlib/src/database/redis/scripts.ast")),
     ("std/database/redis/sets", include_str!("../../../../../stdlib/src/database/redis/sets.ast")),

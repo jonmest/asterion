@@ -85,11 +85,35 @@ fn run(
       yes(is_same)
     }
 
+    ([times], [most, each]) if script == scripts.counting =>
+      Count(counted(times, count_of(most)?, whole(each)?)?)
+
     _ => refuse(
       "ERR",
       "the server in memory cannot run a script in Lua; ask a real one",
     )
   }
+}
+
+/// How many microseconds it takes until there is room for one more, or 0 if it was noted.
+fn counted(key: Array[u8], most: usize, each: i64) -> i64 does Store, Fail[Reply] {
+  let times = store.line(key)?
+  let now = Store.now().to_unix_micros()
+
+  if times.len() >= most {
+    let at = times.len() - most
+    let first = times
+      .slice(at, at + 1)
+      .first()
+      .map(fn(time) whole(time)?)?
+      .unwrap_or(0)
+    if now >= first && now - first < each { return each - (now - first) }
+  }
+
+  let more = times.followed(["${now}".to_bytes()])
+  store.change(key, Line(more.kept(more.len() - more.len().min(most), more.len())))
+  set_end(key, Store.now().to_unix_millis() + (each + 999) / 1000)
+  0
 }
 
 fn in_millis(count: Array[u8]) -> i64 does Store, Fail[Reply] {

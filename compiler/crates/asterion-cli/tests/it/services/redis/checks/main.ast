@@ -2,10 +2,12 @@
 //! print the same.
 
 import std/async with Async
+import std/async/rate with TooMany
 import std/database/redis with Redis, RedisError, Reply, cmd
 import std/database/redis/hashes
 import std/database/redis/lists
 import std/database/redis/locks with LockError
+import std/database/redis/rates
 import std/database/redis/sets
 import std/database/redis/sorted_sets
 import std/database/redis/streams
@@ -285,6 +287,23 @@ fn locking() -> Unit does Work {
   run(5000, 0, fn(_) { let _ = Redis.remove("{l}:lock")? })?
 }
 
+/// Two in 400 milliseconds for one key, and one more when the first of them is that old.
+fn rated() -> Unit does Work {
+  let take = fn(key: String, most: usize) {
+    let taken: Result[Unit, TooMany] = rates.take(key, most, Duration.millis(400))?
+    let wait = taken.err().map(fn(problem) problem.wait.to_millis()).unwrap_or(-1)
+    let shown = if wait < 0 { "taken" } else { "${wait > 100 && wait <= 400}" }
+    print_line("${key} ${shown}")
+  }
+
+  for key in ["ada", "ada", "ada", "bob"] { take(key, 2)? }
+  Async.sleep(Duration.millis(500))
+  for most in [2, 1, 2, 2] { take("ada", most)? }
+  print_line("${Redis.contains("{ada}:rate")?}")
+  Async.sleep(Duration.millis(500))
+  print_line("${Redis.contains("{ada}:rate")?}")
+}
+
 /// Two sessions of a person. The list of them lives as long as the one that ends last, whichever was
 /// noted last.
 fn signed_in() -> Unit does Work {
@@ -332,6 +351,7 @@ fn work() -> Unit does Work {
     topics,
     logs,
     locking,
+    rated,
     signed_in,
   ] {
     part()?

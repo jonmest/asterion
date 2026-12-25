@@ -2,8 +2,8 @@
 
 import std/database/redis/memory/line as items with Items
 import std/database/redis/memory/store with
-  Call, Store, change, counted, ok, optional, part, refuse, several, unknown, whole, wrong_count,
-  wrong_type, yes
+  Call, Store, change, counted, line, ok, optional, part, refuse, several, unknown, whole,
+  wrong_count, wrong_type, yes
 import std/database/redis/memory/waiting with seconds
 import std/database/redis/reply with Reply
 
@@ -46,14 +46,6 @@ fn names() -> Array[String] {
     "hkeys",
     "hvals",
   ]
-}
-
-fn line(key: Array[u8]) -> Items[Array[u8]] does Store, Fail[Reply] {
-  match Store.find(key) {
-    None => items.empty()
-    Some({ content: Line(items), .. }) => items
-    Some(_) => wrong_type()
-  }
 }
 
 fn lists(call: Call) -> Option[Reply] does Store, Fail[Reply] {
