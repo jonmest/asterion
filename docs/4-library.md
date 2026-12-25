@@ -3672,7 +3672,7 @@ fn write_text[E](out: Writer[E], text: String) -> Unit does E
 ### More
 
 - `Stream[T, E]`, an opaque type. Values that come one after the other. A `for` loop goes through them and closes the stream, however it ends. Only one of them is in memory at a time, and each comes once. `E` are the effects of reading the next value. If a `Fail` is among them, the loop needs a `?`: `for line in Files.lines("server.log")? { .. }`. Also known as `Iterator`, `Generator`, `Observable`, `AsyncIterable`. Traits: `Debug`.
-- `Writer[E]`, an opaque type. Where bytes are written in parts, such as a file, the answer to a request, or an archive. A function that makes one passes it to a block, and what was written is complete when the block ends. `E` are the effects of writing. Also known as `Sink`, `OutputStream`.
+- `Writer[E]`, an opaque type. Where bytes are written in parts, such as a file, the answer to a request, or an archive. A function that makes one passes it to a block, and what was written is complete when the block ends. `E` are the effects of writing. What packs the bytes on their way, such as `zip.create` and `compress.writer`, can only do what `out` does. If it has to read a file or a table as well, give it a writer of your own, which leaves room for that: ```ml import std/core/stream with Writer import std/encoding/compress import std/net/http with HttpStream, Request, Response import std/system/files with FileError, Files fn log(_request: Request) -> Response does HttpStream, Files, Fail[FileError] { with out = http.stream_answer("application/gzip") with packed = compress.writer(Gzip, Writer.new(fn(bytes) out.write(bytes))) for part in Files.parts("server.log")? { packed.write(part)? } } ``` Also known as `Sink`, `OutputStream`.
 
 ## `std/core/string`
 Text: taking it apart, putting it together, and looking for something in it.
@@ -6758,6 +6758,8 @@ fn unpack(
 ///   for line in lines { packed.write_text("${line}\n") }
 /// }
 /// ```
+///
+/// `body` can do what `out` does. `Writer` shows how it can do more, such as read a table.
 ///
 /// Also known as `GzipWriter`, `GZIPOutputStream`, `createGzip`.
 fn writer[T, E](
@@ -13485,7 +13487,8 @@ fn read[E](
 ) -> Stream[(TarEntry, Stream[Array[u8], (Fail[TarError], E)]), (Fail[TarError], E)]
 
 /// Writes a tar file to `out`, without the whole of it in memory: `body` adds the files.
-/// `with archive = tar.create(file.writer())?`
+/// `with archive = tar.create(file.writer())?`, or, for an answer with files of the disk in it,
+/// `tar.create(Writer.new(fn(bytes) out.write(bytes)))?`.
 ///
 /// If adding a file fails in the middle of its bytes, so does everything after it, also the end.
 ///
@@ -13744,6 +13747,9 @@ fn open_with[E](
 
 /// Writes a zip file to `out`, without the whole of it in memory: `body` adds the files, and the
 /// list of them comes after it. `with archive = zip.create(file.writer())?`
+///
+/// For an answer that has files of the disk or rows of a table in it, the writer needs room for them:
+/// `zip.create(Writer.new(fn(bytes) out.write(bytes)))?`.
 ///
 /// Also known as `ZipFile`, `make`, `compress`.
 fn create[T, E](

@@ -118,16 +118,17 @@ impl Error for NobodyReads {}
 
 /// Whether `error` is only that whoever read the output wants no more.
 pub(crate) fn nobody_reads(error: &io::Error) -> bool {
-    error
-        .get_ref()
-        .is_some_and(|inner| inner.is::<NobodyReads>())
+    let inner = error.get_ref();
+    let gone = inner.and_then(|inner| inner.downcast_ref::<NobodyReads>());
+    gone.is_some()
 }
 
 impl Output {
     fn told(error: io::Error) -> io::Error {
-        match error.kind() {
-            io::ErrorKind::BrokenPipe => io::Error::new(io::ErrorKind::BrokenPipe, NobodyReads),
-            _ => error,
+        if error.kind() == io::ErrorKind::BrokenPipe {
+            io::Error::new(io::ErrorKind::BrokenPipe, NobodyReads)
+        } else {
+            error
         }
     }
 }

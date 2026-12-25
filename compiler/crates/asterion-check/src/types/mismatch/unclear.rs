@@ -1,13 +1,23 @@
 //! What to write if a type fits in several ways (EFF-07).
 
+use asterion_diag::Report;
+
 use crate::checker::Checker;
 use crate::types::mismatch::{Because, Want};
 use crate::types::ty::{Ty, TyId};
 
 impl Checker<'_, '_> {
+    /// `report` with how to say which effect is meant, if that can be said.
+    pub(super) fn unclear(&mut self, report: Report, found: TyId, want: Want) -> Report {
+        match self.which_failure(found, want) {
+            Some(advice) => report.note(advice),
+            None => report,
+        }
+    }
+
     /// How to say which failure of `found` is meant, if another argument of the call can say it: a function that gets
     /// the failure.
-    pub(super) fn which_failure(&mut self, found: TyId, want: Want) -> Option<String> {
+    fn which_failure(&mut self, found: TyId, want: Want) -> Option<String> {
         let Because::Argument {
             callee: Some(callee),
             ..
@@ -42,9 +52,11 @@ impl Checker<'_, '_> {
                 return None;
             };
             let effects = row.effects.iter();
-            let effects = effects.filter_map(|effect| match self.unifier.get(*effect) {
-                Ty::Effect(item, arguments) => Some((*item, arguments.first().copied()?)),
-                _ => None,
+            let effects = effects.filter_map(|effect| {
+                let Ty::Effect(item, arguments) = self.unifier.get(*effect) else {
+                    return None;
+                };
+                Some((*item, arguments.first().copied()?))
             });
             let effects: Vec<_> = effects.collect();
             let mut repeated = effects

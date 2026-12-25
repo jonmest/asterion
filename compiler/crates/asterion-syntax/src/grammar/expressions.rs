@@ -352,13 +352,7 @@ fn postfix(p: &mut Parser<'_>) -> Option<Value> {
             atoms::string(p);
             other(error.complete(p, SyntaxKind::Error))
         } else if p.at_choice() {
-            let error = value.node.precede(p);
-            p.skip_choice();
-            expr(p);
-            if p.eat(SyntaxKind::Colon) {
-                expr(p);
-            }
-            return Some(other(error.complete(p, SyntaxKind::Error)));
+            return Some(choice(p, value));
         } else if p.eat_on_line(SyntaxKind::Question) {
             other(value.node.precede(p).complete(p, SyntaxKind::QuestionExpr))
         } else if p.continues_with(SyntaxKind::LBrace) && creates_record(p, value.shape) {
@@ -377,6 +371,17 @@ fn postfix(p: &mut Parser<'_>) -> Option<Value> {
             return Some(value);
         };
     }
+}
+
+/// Reads `? a : b`, which is an error, after the condition.
+fn choice(p: &mut Parser<'_>, condition: Value) -> Value {
+    let error = condition.node.precede(p);
+    p.skip_choice();
+    expr(p);
+    if p.eat(SyntaxKind::Colon) {
+        expr(p);
+    }
+    other(error.complete(p, SyntaxKind::Error))
 }
 
 /// Reads `::` and the name after it, or the `!` of a macro, with the array in `vec![1, 2]`.
