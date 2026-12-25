@@ -48,7 +48,7 @@ Our Rust code follows the [Google Rust Style Guide](https://google.github.io/sty
 
 ## Checks
 - **[GRD-05]** `just check` runs everything, and GitHub runs the same.
-- **[TST-09]**, **[TST-10]** Random tests are short in `just check` and long every night.
+- **[TST-09]**, **[TST-10]** Random tests are short in `just check` and long every night. Every night Miri also runs the tests of the memory of objects with 64 orders of their threads (`just miri`), because x86-64 hides an order of memory that is too weak for arm64.
 - **[GRD-06]**, **[GRD-07]** `cargo xtask check` compares crates with `layers.toml`, and the generated rules with `design/spec/`.
 - **[GRD-15]** `compiler/ratchet.toml` contains numbers that may only go down, such as rules without a test.
 - **[GRD-16]** A `TODO` or an ignored test names an issue. *ast-grep*
