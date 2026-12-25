@@ -28,7 +28,7 @@ extern "intrinsic" {
 pub(pkg) opaque type Zone = String deriving (Eq, Ord)
 
 /// The zone with a name such as `Europe/Stockholm`, written as the database writes it.
-/// also: named, of, get
+/// also: named, of, get, find
 pub fn parse(name: String) -> Zone does Fail[TimeError] {
   if !zone_is_known(name) {
     let form = "a time zone such as `Europe/Stockholm`"

@@ -970,6 +970,42 @@ fn a_function_of_the_type_itself_is_named_before_one_of_its_module() {
     }
 }
 
+// [MOD-32], [EXP-39], [EXP-40]
+#[test]
+fn a_type_of_the_library_is_not_told_to_implement_a_trait_of_the_library() {
+    let advice = |body: &str| {
+        problems_with_advice(&format!(
+            "import std/time with Zone\nimport std/net/http with Response\n\
+             type Own = {{ id: i32 }}\n\
+             fn f(zone: Zone, page: Response, own: Own) -> Unit {{ let _ = {body} }}\n"
+        ))
+    };
+    let of_zone = "it has `all`, `clock_at`, `offset_seconds`, `parse`";
+    for (written, wanted) in [
+        ("Zone.count()", of_zone),
+        ("zone.map(fn(x) x)", of_zone),
+        ("Some(1).filter_map(fn(x) x)", "`filter` or `map`"),
+    ] {
+        let told = advice(written);
+        assert!(told.contains(wanted), "{written}: {told}");
+        assert!(!told.contains("Iter"), "{written}: {told}");
+    }
+    // With nothing close, and too many functions for a list, there is nothing to say.
+    for written in ["page.find(1)", "(1, 2).map(fn(x) x)", "5.map(fn(x) x)"] {
+        let told = advice(written);
+        assert!(told.contains("there is no function"), "{written}: {told}");
+        assert!(!told.contains("Iter"), "{written}: {told}");
+    }
+    // Here the trait is what is missing.
+    for (written, wanted) in [
+        ("own.map(fn(x) x)", "`Own` does not implement `Iter`"),
+        ("page.max(page)", "`Response` does not implement `Ord`"),
+    ] {
+        let told = advice(written);
+        assert!(told.contains(wanted), "{written}: {told}");
+    }
+}
+
 // [MOD-31], [EXP-40]
 #[test]
 fn a_function_that_is_missing_is_named_as_it_is_called() {

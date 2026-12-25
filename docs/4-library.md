@@ -14488,7 +14488,7 @@ fn from_duration(duration: local Duration) -> Option[TimeOfDay]
 ```ml
 /// The zone with a name such as `Europe/Stockholm`, written as the database writes it.
 ///
-/// Also known as `named`, `of`, `get`.
+/// Also known as `named`, `of`, `get`, `find`.
 fn parse(name: String) -> Zone does Fail[TimeError]
 
 /// The zone of UTC, whose clocks never change.

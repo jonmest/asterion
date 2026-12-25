@@ -78,11 +78,48 @@ impl Checker<'_, '_> {
         {
             return report.note(advice);
         }
+        if let Some(advice) = self.advice_about_library(&report, ty, name, form) {
+            return advice;
+        }
         let with_traits = self.with_advice_about_traits(report.clone(), ty, name, form);
         if with_traits != report {
             return with_traits;
         }
         self.with_nearest(report, ty, &text)
+    }
+
+    /// The report with the functions of a type that no program can change, if every trait with a function
+    /// `name` is of the library too: `Iter.find` was not meant by `Zone.find`. `None` if the traits say
+    /// more, such as that the type has no order.
+    // [MOD-32]
+    fn advice_about_library(
+        &mut self,
+        report: &Report,
+        ty: TyId,
+        name: Symbol,
+        form: Form,
+    ) -> Option<Report> {
+        let modules = self.context.program().modules;
+        let is_built_in = matches!(
+            self.unifier.get(ty),
+            Ty::Primitive(_) | Ty::Tuple(_) | Ty::Function(_)
+        );
+        let is_changeable = !is_built_in
+            && self
+                .home(ty)
+                .is_none_or(|file| !modules.is_in_library(file));
+        let traits = self.traits_with(name, form);
+        let first = *traits.first()?;
+        if is_changeable || !traits.iter().all(|of| modules.is_in_library(of.file)) {
+            return None;
+        }
+        // A name that a trait has is no typing mistake for one of another trait, as `map` for `max`.
+        let names = self.functions_about(ty);
+        let advice =
+            asterion_resolve::nearest(report.clone(), &self.text(name), &names, Listing::Few);
+        let is_about_loops = Some(first) == self.context.prelude_trait("Iter");
+        let says_enough = advice != *report || (is_about_loops && !self.can_implement(ty, "Iter"));
+        says_enough.then_some(advice)
     }
 
     /// What to write in place of `value.body()`, where `body` is a field.
@@ -179,9 +216,8 @@ impl Checker<'_, '_> {
         matches!(search.is_possible(ty, of), Ok(true))
     }
 
-    /// Adds the names of functions of the type `ty` that are close to `written`.
-    // [MOD-32]
-    fn with_nearest(&self, report: Report, ty: TyId, written: &str) -> Report {
+    /// The names of the functions in the modules of the type `ty` that take or give it.
+    fn functions_about(&self, ty: TyId) -> Vec<String> {
         let mut names = Vec::new();
         for module in self.modules_of(ty) {
             let functions = self.functions_of_module(module).into_iter();
@@ -190,6 +226,13 @@ impl Checker<'_, '_> {
             let found: Vec<_> = found.filter(|name| !names.contains(name)).collect();
             names.extend(found);
         }
+        names
+    }
+
+    /// Adds the names of functions of the type `ty` that are close to `written`.
+    // [MOD-32]
+    fn with_nearest(&self, report: Report, ty: TyId, written: &str) -> Report {
+        let names = self.functions_about(ty);
         // Those of traits are too many for a list, but one of them can have been mistyped.
         let from_traits = self.names_from_traits(ty);
         let every = [&names[..], &from_traits[..]].concat();
