@@ -39,6 +39,7 @@ Usage: cargo xtask <command>
   library        list what in the standard library breaks a principle, and with
                  --shorten take out of the list what is right by now
   licenses       print the licenses of everything that is inside a release
+  parts          print the packages and libraries inside a release as CycloneDX
   rename         write programs anew after names of the library changed; it needs the compiler:
                  `cargo run -p xtask --features rename -- rename --help`
   random-programs --seed <n> --count <k> --out <folder>
@@ -70,6 +71,7 @@ fn main() -> Result<ExitCode> {
             }
         }
         "licenses" => licenses::write(&repository, &mut out)?,
+        "parts" => licenses::write_parts(&repository, &mut out)?,
         #[cfg(feature = "rename")]
         "rename" => {
             let arguments: Vec<String> = env::args().skip(2).collect();

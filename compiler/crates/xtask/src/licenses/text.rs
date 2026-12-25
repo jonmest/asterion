@@ -5,7 +5,7 @@ use std::io::Write;
 
 use super::packages::{self, Package};
 use crate::Result;
-use crate::files::{self, Repository};
+use crate::files::{self, Depth, Repository};
 
 /// Packages that come without the text of their license, and the package of the same authors, from
 /// the same repository and with the same license, that has it.
@@ -18,53 +18,59 @@ const TEXT_ELSEWHERE: [(&str, &str); 5] = [
 ];
 
 /// A C library whose code a package brings along.
-struct Library {
+pub(super) struct Library {
     package: &'static str,
-    name: &'static str,
-    license: &'static str,
-    /// The file with the texts of its licenses, in the folder of the package.
-    file: &'static str,
+    pub(super) name: &'static str,
+    pub(super) license: &'static str,
+    /// The file with the texts of its licenses, in the folder of the package. `None` if nobody asks for one.
+    file: Option<&'static str>,
 }
 
 /// The C libraries in the start programs, whose licenses are not those of their packages.
 /// `librdkafka` names those of the code that it took from others too, such as lz4 and snappy.
-const LIBRARIES: [Library; 4] = [
+const LIBRARIES: [Library; 5] = [
     Library {
         package: "openssl-src",
         name: "OpenSSL",
         license: "Apache-2.0",
-        file: "openssl/LICENSE.txt",
+        file: Some("openssl/LICENSE.txt"),
     },
     Library {
         package: "rdkafka-sys",
         name: "librdkafka",
         license: "BSD-2-Clause and those in its text",
-        file: "librdkafka/LICENSES.txt",
+        file: Some("librdkafka/LICENSES.txt"),
+    },
+    Library {
+        package: "libsqlite3-sys",
+        name: "SQLite",
+        license: "public domain",
+        file: None,
     },
     Library {
         package: "libz-sys",
         name: "zlib",
         license: "Zlib",
-        file: "src/zlib/LICENSE",
+        file: Some("src/zlib/LICENSE"),
     },
     Library {
         package: "zstd-sys",
         name: "zstd",
         license: "BSD-3-Clause",
-        file: "zstd/LICENSE",
+        file: Some("zstd/LICENSE"),
     },
 ];
 
 /// C code in the start programs that no package brings along.
-struct Copied {
-    name: &'static str,
-    license: &'static str,
+pub(super) struct Copied {
+    pub(super) name: &'static str,
+    pub(super) license: &'static str,
     text: &'static str,
 }
 
 /// The C library that static programs contain, of which Rust brings version 1.2.5, and ML-KEM, whose
 /// files are in this repository (decision 0067).
-const COPIED: [Copied; 2] = [
+pub(super) const COPIED: [Copied; 2] = [
     Copied {
         name: "mlkem-native 2.1.0",
         license: "Apache-2.0 OR ISC OR MIT",
@@ -132,8 +138,10 @@ fn texts(packages: &[Package]) -> Result<Texts> {
             let of = found.entry(text).or_default();
             of.push(format!("{} {}", package.name, package.version));
         }
-        if let Some(library) = library_of(package)? {
-            let text = files::text(&package.folder.join(library.file))?;
+        if let Some(library) = library_of(package)?
+            && let Some(file) = library.file
+        {
+            let text = files::text(&package.folder.join(file))?;
             let of = found.entry(plain(&text)).or_default();
             of.push(library.name.to_owned());
         }
@@ -151,9 +159,16 @@ fn texts_of(package: &Package, packages: &[Package]) -> Result<Vec<String>> {
             .iter()
             .find(|found| found.name == *other && found.license == package.license),
     };
+    // A package can have code of others in it, whose license is beside that code. Those of a C library are
+    // in one file, and the library has parts that no program contains.
+    let depth = if library_of(package)?.is_some() {
+        Depth::One
+    } else {
+        Depth::All
+    };
     let texts = match source {
         None => Vec::new(),
-        Some(source) => files::texts_in(&source.folder, &is_license)?,
+        Some(source) => files::texts_in(&source.folder, depth, &is_license)?,
     };
     if texts.is_empty() {
         return Err(format!(
@@ -171,7 +186,7 @@ fn plain(text: &str) -> String {
 }
 
 /// The C library that `package` brings along. An error if it has to bring one that is not known.
-fn library_of(package: &Package) -> Result<Option<&'static Library>> {
+pub(super) fn library_of(package: &Package) -> Result<Option<&'static Library>> {
     let library = LIBRARIES
         .iter()
         .find(|library| library.package == package.name);
@@ -211,6 +226,10 @@ mod tests {
             "Magnus Edenhill",
             "LZ4 Library",
             "Jean-loup Gailly",
+            "\nSQLite in libsqlite3-sys: public domain\n",
+            // Code of others inside of `ring` and `tracing-core`.
+            "the fiat-crypto authors",
+            "Mathijs van de Nes",
         ] {
             assert!(text.contains(part), "{part}");
         }
