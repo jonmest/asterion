@@ -84,6 +84,9 @@ pub(super) fn atom(p: &mut Parser<'_>) {
             p.expected("a pattern");
             return None;
         };
+        if kind == SyntaxKind::LiteralPat {
+            p.skip_range_in_pattern();
+        }
         atom.complete(p, kind);
         Some(())
     });

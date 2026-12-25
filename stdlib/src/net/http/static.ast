@@ -10,16 +10,20 @@
 /// }
 /// ```
 
+import std/crypto with digest
+import std/encoding/base64
 import std/net/http with HttpStream, Refusal, Request, Response, Route, media_type
 import std/net/http/inner/conditions with is_known, wanted
 import std/system/files as disk with FileInfo, Files
+import std/time with Time
 
 /// Answers `Get` below `path` with the files in `folder`. The type of a file comes from its extension, and a path that
 /// ends with `/` is the file `index.html` there. A path that names no file, leaves the folder, has a step that starts
 /// with a dot, or goes through a link gets 404.
 ///
 /// A browser keeps a file and asks each time whether it is still the same, with `etag` and `last-modified`. A
-/// request for a part, as for a video or a download that goes on, gets that part. No file is ever all in memory.
+/// request for a part, as for a video or a download that goes on, gets that part. A file goes out in parts, so a large
+/// one is never all in memory.
 /// also: serve_dir, public, file_server
 pub fn files[E](path: String, folder: String) -> Route[(Files, HttpStream, E)] {
   Route.get("${path.strip_suffix("/").unwrap_or(path)}/*path", fn(request) {
@@ -82,18 +86,57 @@ impl Display for Unsent {
   fn display(self) -> String { "`${self.path}`: ${self.reason}" }
 }
 
+/// What tells the versions of a file apart: the `etag`, and the time of change.
+type Version = { tag: Option[String], changed: Option[Time] }
+
+/// The start of 2001. An earlier time says nothing about a file: images and packages that come out the same in each
+/// build give all files a fixed one, such as the start of 1970, 1980, or 2000.
+let first_real_second: i64 = 978307200
+
+/// The largest file that is read to tell its versions apart: 4 MiB.
+let most_read: u64 = 4194304
+
+fn version(path: String, info: FileInfo) -> Version does Files, Fail[Unsent] {
+  if info.changed.to_unix_seconds() >= first_real_second {
+    let tag = "\"${info.size}-${info.changed.to_unix_micros()}\""
+    return Version { tag: Some(tag), changed: Some(info.changed) }
+  }
+
+  if info.size > most_read {
+    return Version { tag: None, changed: None }
+  }
+
+  let bytes = disk.read_bytes(path).map_err(fn(error) Unsent { path, reason: "${error}" })?
+  let short = digest(Sha256, bytes).take(16)
+
+  Version {
+    tag: Some("\"${base64.encode(short).replace("=", "")}\""),
+    changed: None,
+  }
+}
+
 fn answer(
   request: Request,
   path: String,
   info: FileInfo,
 ) -> Response does Files, HttpStream, Fail[Refusal], Fail[Unsent] {
-  let tag = "\"${info.size}-${info.changed.to_unix_micros()}\""
-  let about = http.empty(status: 304)
-    .with_header("etag", tag)
-    .with_header("last-modified", info.changed.to_http_date())
+  let version = version(path, info)?
+  let mut about = http.empty(status: 304)
     .with_header("cache-control", "no-cache")
     .with_header("accept-ranges", "bytes")
-  if is_known(request, tag, Some(info.changed)) { return about }
+
+  if let Some(tag) = version.tag {
+    about = about.with_header("etag", tag)
+  }
+
+  if let Some(changed) = version.changed {
+    about = about.with_header("last-modified", changed.to_http_date())
+  }
+
+  let tag = version.tag.unwrap_or("")
+  if version.tag.is_some() && is_known(request, tag, version.changed) {
+    return about
+  }
 
   let (status, first, count): (u16, u64, u64) = match wanted(request, tag, info.size) {
     All => (200, 0, info.size)

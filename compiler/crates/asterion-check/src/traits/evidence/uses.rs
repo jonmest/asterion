@@ -263,6 +263,10 @@ impl Checker<'_, '_> {
             Ty::Array(_) if self.context.is(of, names::TO_SQL) => {
                 Some(HOW_TO_ASK_WITH_AN_ARRAY.to_owned())
             }
+            Ty::Function(_) if !self.is_in_derived_code() => Some(format!(
+                "this is a function, and no value of it: add `(...)` to call it{}",
+                needs().map_or_else(String::new, |needs| format!("; {needs}"))
+            )),
             Ty::Primitive(_)
             | Ty::Array(_)
             | Ty::Tuple(_)
@@ -274,10 +278,15 @@ impl Checker<'_, '_> {
         }
     }
 
+    /// Whether `deriving` wrote this code.
+    fn is_in_derived_code(&self) -> bool {
+        let own = self.context.program().item(self.item);
+        own.is_some_and(Item::is_derived)
+    }
+
     /// The rule that the code breaks whose type does not implement a trait.
     fn rule_of_missing(&self, content: &Expr) -> SpecRule {
-        let own = self.context.program().item(self.item);
-        if own.is_some_and(Item::is_derived) {
+        if self.is_in_derived_code() {
             SpecRule::TYP_25
         } else if matches!(content, Expr::Binary { .. } | Expr::Unary { .. }) {
             SpecRule::TYP_23

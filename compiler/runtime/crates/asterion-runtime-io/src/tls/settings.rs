@@ -133,6 +133,10 @@ pub fn of_certificate(error: &CertificateError, host: &str) -> String {
     if matches!(error, CertificateError::UnknownIssuer) {
         return "unable to verify the first certificate".to_owned();
     }
+    // Its authority has the name of a root, and another key, as after the authority was made again.
+    if matches!(error, CertificateError::BadSignature) {
+        return "certificate signature failure".to_owned();
+    }
     if matches!(
         error,
         CertificateError::NotValidForName | CertificateError::NotValidForNameContext { .. }

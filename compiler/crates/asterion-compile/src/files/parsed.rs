@@ -5,7 +5,7 @@ use std::fmt;
 use std::rc::Rc;
 
 use asterion_resolve::Declaration;
-use asterion_span::{Anchor, ItemId, TextRange};
+use asterion_span::{Anchor, ItemId, TextRange, UnorderedMap};
 use asterion_syntax::ast::SourceFile;
 
 /// The code of a file, and the places of its nodes. The places of a declaration are only looked up once
@@ -19,6 +19,8 @@ pub(crate) struct Parsed {
 struct Inside {
     syntax: SourceFile,
     declarations: Vec<Declaration>,
+    /// Where each of them is in `declarations`.
+    positions: UnorderedMap<ItemId, usize>,
     /// What stands for the imports, which belong to no declaration.
     imports: ItemId,
     places_of_imports: OnceCell<Vec<TextRange>>,
@@ -30,10 +32,15 @@ impl Parsed {
     pub(crate) fn new(syntax: SourceFile, declarations: Vec<Declaration>, imports: ItemId) -> Self {
         let places = declarations.iter().map(|_| OnceCell::new());
         let places = places.collect();
+        let mut positions = UnorderedMap::default();
+        for (position, declaration) in declarations.iter().enumerate() {
+            positions.insert(declaration.id, position);
+        }
         Self {
             inside: Rc::new(Inside {
                 syntax,
                 declarations,
+                positions,
                 imports,
                 places_of_imports: OnceCell::new(),
                 places,
@@ -63,8 +70,9 @@ impl Parsed {
             let read = || asterion_resolve::places_of_imports(&inside.syntax);
             return Some(places.get_or_init(read));
         }
-        let mut all = inside.declarations.iter().zip(&inside.places);
-        let (declaration, places) = all.find(|(declaration, _)| declaration.id == item)?;
+        let position = *inside.positions.get(&item)?;
+        let declaration = inside.declarations.get(position)?;
+        let places = inside.places.get(position)?;
         Some(places.get_or_init(|| declaration.places()))
     }
 }

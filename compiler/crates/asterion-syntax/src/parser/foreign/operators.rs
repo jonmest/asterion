@@ -4,10 +4,10 @@
 use asterion_span::TextRange;
 use asterion_spec::SpecRule;
 
-use super::mistakes::ARGUMENT;
-use super::{Braces, Parser, Spacing};
 use crate::error::Said;
 use crate::kind::TokenSet;
+use crate::parser::mistakes::ARGUMENT;
+use crate::parser::{Braces, Parser, Spacing};
 use crate::{SyntaxFix, SyntaxKind};
 
 /// What ends the statement of `count++`.

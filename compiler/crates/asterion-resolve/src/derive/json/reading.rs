@@ -3,7 +3,7 @@
 use asterion_span::{ItemId, NodeId};
 
 use crate::code::pattern_tree::{Pattern, Sign};
-use crate::code::tree::{Argument, Expr, ExprId, FieldValue, Literal, LocalId};
+use crate::code::tree::{Argument, Expr, ExprId, FieldValue, Literal, LocalId, Statement};
 use crate::derive::code::{Definition, Parts, RecordField, Writer};
 use crate::derive::json::values::{Each, Json};
 use crate::modules::names::Constructor;
@@ -144,28 +144,45 @@ impl Writer<'_> {
             let values = reads.iter().map(|(_, read)| *read).collect();
             return make(self, values);
         };
+        let steps = reads.iter().map(|(result, read)| self.step(*result, *read));
+        let mut steps: Vec<Statement> = steps.collect();
+        let all = self.mistakes(each, reads, &mut steps);
         let mut values = Vec::new();
         for (index, (result, _)) in reads.iter().enumerate() {
-            let told = if index == 0 { reads } else { &[] };
-            let mistakes = self.mistakes(each, told);
+            let mistakes = if index == 0 {
+                self.read(all)
+            } else {
+                self.call_function(each.no_mistakes, &[])
+            };
             let result = self.read(*result);
             values.push(self.call_function(each.without, &[mistakes, result]));
         }
-        let mut whole = make(self, values);
-        for (result, read) in reads.iter().rev() {
-            let pattern = self.pattern(Pattern::Variable(*result, None));
-            whole = self.choose(*read, vec![(pattern, whole)]);
+        let value = make(self, values);
+        let block = Expr::Block {
+            statements: steps.into(),
+            value: Some(value),
+        };
+        self.add(block, self.node)
+    }
+
+    /// `let result = value`
+    fn step(&mut self, result: LocalId, value: ExprId) -> Statement {
+        Statement::Let {
+            pattern: self.pattern(Pattern::Variable(result, None)),
+            annotation: None,
+            value,
+            otherwise: None,
         }
-        whole
     }
 
     /// The fields of a record or a variant. If there are several, each is read before the first
     /// failure goes on, so that it names every mistake. The number is the position that the field has
     /// if the fields come in the order of the type, where it is looked for first:
-    /// `match derived.try_field(value, "id", 0) { id => match derived.try_field(value, "total", 1) {
-    /// total => Order { id: derived.without(derived.mistakes_with(derived.mistakes_with(
-    /// derived.no_mistakes(), id), total), id), total: derived.without(derived.no_mistakes(), total) }
-    /// } }`
+    /// `{ let id = derived.try_field(value, "id", 0); let total = derived.try_field(value, "total", 1);
+    /// let mistakes = derived.no_mistakes(); let mistakes = derived.mistakes_with(mistakes, id);
+    /// let mistakes = derived.mistakes_with(mistakes, total); Order { id: derived.without(mistakes, id),
+    /// total: derived.without(derived.no_mistakes(), total) } }`. The steps are not inside of each other,
+    /// so that a record can have thousands of fields.
     fn fields(
         &mut self,
         constructor: Constructor,
@@ -217,14 +234,25 @@ impl Writer<'_> {
         })
     }
 
-    /// The mistakes of what was read.
-    fn mistakes(&mut self, each: Each, reads: &[(LocalId, ExprId)]) -> ExprId {
-        let mut mistakes = self.call_function(each.no_mistakes, &[]);
+    /// The mistakes of what was read, which one step after the other collects.
+    fn mistakes(
+        &mut self,
+        each: Each,
+        reads: &[(LocalId, ExprId)],
+        steps: &mut Vec<Statement>,
+    ) -> LocalId {
+        let name = self.symbols.intern("mistakes");
+        let mut all = self.local(name);
+        let none = self.call_function(each.no_mistakes, &[]);
+        steps.push(self.step(all, none));
         for (result, _) in reads {
+            let before = self.read(all);
             let result = self.read(*result);
-            mistakes = self.call_function(each.mistakes_with, &[mistakes, result]);
+            let more = self.call_function(each.mistakes_with, &[before, result]);
+            all = self.local(name);
+            steps.push(self.step(all, more));
         }
-        mistakes
+        all
     }
 
     /// A record whose fields are read by `read`, which takes the whole and the name of the field.

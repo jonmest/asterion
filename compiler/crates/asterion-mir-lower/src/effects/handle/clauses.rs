@@ -7,6 +7,8 @@
 //! clause that does something after `resume` runs its code on a fiber (`later`); its clauses are
 //! closures as well, with the fiber in place of the token.
 
+use std::rc::Rc;
+
 use asterion_abi::HANDLERS;
 use asterion_core::{Body, Clause, Expr, ExprId, Handler, Return, Ty, VariableId};
 use asterion_span::ItemId;
@@ -221,7 +223,7 @@ impl Lowering<'_, '_> {
             texts: &texts,
         };
         let body = self.body;
-        let mut inner = Lowering::new(self.context, body);
+        let mut inner = Lowering::inside(self.context, body, Rc::clone(&self.cells));
         inner.start = body.places.of_code(clause.value).map(|(place, _)| place);
         let (parameters, ty) = inner.clause_body(clause, &outside)?;
         inner.finish(id, format!("clause {}", clause.operation), parameters)?;

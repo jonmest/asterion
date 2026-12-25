@@ -54,6 +54,12 @@ impl Checker<'_, '_> {
             "go through its values: `for value in feed.values()? { ... }`"
         } else if self.context.option() == Some(item) {
             "take out what is in it first, as in `if let Some(items) = found { ... }`"
+        } else if self.is_of_this_package(item) {
+            let name = self.text(item.name);
+            return Some(format!(
+                "go through an array in it, or write `impl Iter for {name}` with `start` and `next`, \
+                 which `asterion doc Iter` shows"
+            ));
         } else {
             return None;
         };

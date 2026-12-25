@@ -17,6 +17,7 @@ use std::mem;
 use super::control::Jump;
 
 use super::exits::Exits;
+use super::once::{self, Times};
 use crate::debug::{Watch, Watched};
 use crate::facts;
 use crate::image::locations;
@@ -59,8 +60,8 @@ pub(crate) struct Translator<'program, 'builder> {
     pub(crate) function: &'program Function,
     /// Where the code goes.
     pub(crate) builder: FunctionBuilder<'builder>,
-    /// The variable of each local.
-    variables: Vec<Variable>,
+    /// Where the value of each local is.
+    places: Vec<Place>,
     /// The labels around the current statement, the innermost last.
     pub(super) labels: Vec<Label>,
     /// The call just before, for `Stopped`.
@@ -83,6 +84,17 @@ pub(crate) struct Translator<'program, 'builder> {
     pub(crate) location: SourceLoc,
     /// What a debugger has to know, in a program that is built for one.
     pub(super) watch: Option<Watch<'program>>,
+}
+
+/// Where the value of a local is.
+#[derive(Clone, Copy)]
+enum Place {
+    /// It gets its value once: nothing before that, and this value everywhere after it.
+    Once(Option<Value>),
+    /// The same for an object of the program that nobody counts.
+    Static(Option<Value>),
+    /// It gets a value again and again.
+    Variable(Variable),
 }
 
 /// A value that gave back a stop signal besides it (ARC-26).
@@ -118,17 +130,19 @@ impl<'program, 'builder> Translator<'program, 'builder> {
         named: Option<&'program NamedFunction>,
     ) -> Self {
         let is_watched = program.names.is_some();
-        let variables = function
-            .locals
-            .iter()
-            .map(|_| builder.declare_var(I64))
-            .collect();
+        let given = once::locals(function).into_iter();
+        let places = given.map(|given| match given {
+            Times::Once => Place::Once(None),
+            Times::Static => Place::Static(None),
+            Times::Never | Times::Again => Place::Variable(builder.declare_var(I64)),
+        });
+        let places = places.collect();
         let watch = is_watched.then(|| Watch::new(named, &program.sites, &mut builder));
         Translator {
             program,
             function,
             builder,
-            variables,
+            places,
             labels: Vec::new(),
             last_call: None,
             panic_block: None,
@@ -149,8 +163,10 @@ impl<'program, 'builder> Translator<'program, 'builder> {
         self.enter(entry);
         let parameters = self.builder.block_params(entry).to_vec();
         let zero = self.builder.ins().iconst(I64, 0);
-        for variable in self.variables.clone() {
-            self.builder.def_var(variable, zero);
+        for place in &self.places {
+            if let Place::Variable(variable) = place {
+                self.builder.def_var(*variable, zero);
+            }
         }
         self.locate(SourceLoc::default());
         for slot in self.watch.as_ref().map(Watch::slots).unwrap_or_default() {
@@ -185,23 +201,47 @@ impl<'program, 'builder> Translator<'program, 'builder> {
 
     /// The value of a local.
     pub(crate) fn get(&mut self, local: LocalId) -> Made<Value> {
-        let variable = self.variable(local)?;
-        Ok(self.builder.use_var(variable))
+        match *self.place_of(local)? {
+            Place::Once(Some(value)) | Place::Static(Some(value)) => Ok(value),
+            // Only in code that is never reached.
+            Place::Once(None) | Place::Static(None) => Ok(self.builder.ins().iconst(I64, 0)),
+            Place::Variable(variable) => Ok(self.builder.use_var(variable)),
+        }
     }
 
     /// Gives a local a value.
     pub(crate) fn set(&mut self, local: LocalId, value: Value) -> Made<()> {
-        let variable = self.variable(local)?;
-        self.builder.def_var(variable, value);
+        match self.place_of(local)? {
+            Place::Once(once) | Place::Static(once) => *once = Some(value),
+            Place::Variable(variable) => {
+                let variable = *variable;
+                self.builder.def_var(variable, value);
+            }
+        }
         if let Some(slot) = self.watch.as_ref().and_then(|watch| watch.slot(local)) {
             self.builder.ins().stack_store(value, slot, 0);
         }
         Ok(())
     }
 
-    fn variable(&self, LocalId(local): LocalId) -> Made<Variable> {
+    /// Says that a call was stopped, in the code that runs then: its local is zero there. If that
+    /// code does not name the local, there is nothing to say.
+    pub(super) fn set_stopped(&mut self, call: LocalId) -> Made<()> {
+        if let Place::Once(_) | Place::Static(_) = self.place_of(call)? {
+            return Ok(());
+        }
+        let zero = self.builder.ins().iconst(I64, 0);
+        self.set(call, zero)
+    }
+
+    /// Whether a local holds an object of the program, which nobody counts.
+    pub(crate) fn is_static(&mut self, local: LocalId) -> Made<bool> {
+        Ok(matches!(self.place_of(local)?, Place::Static(_)))
+    }
+
+    fn place_of(&mut self, LocalId(local): LocalId) -> Made<&mut Place> {
         let position = usize::try_from(local).map_err(|_| Problem::Broken("a local"))?;
-        let found = self.variables.get(position).copied();
+        let found = self.places.get_mut(position);
         found.ok_or(Problem::Broken("a local that does not exist"))
     }
 

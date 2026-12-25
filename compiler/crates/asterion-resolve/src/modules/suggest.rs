@@ -11,7 +11,19 @@ const FOREIGN: &[(&str, &str)] = &[
     ("nil", ABSENT),
     ("undefined", ABSENT),
     ("Null", ABSENT),
-    ("console", "a line is written with `print_line(...)`"),
+    ("console", LINE),
+    ("println", LINE),
+    ("printf", LINE),
+    ("puts", LINE),
+    ("format", JOINED),
+    ("sprintf", JOINED),
+    (
+        "f",
+        "text with values in it is written without a letter before it, as in `\"${count} apples\"`",
+    ),
+    ("lambda", CLOSURE),
+    ("func", CLOSURE),
+    ("function", CLOSURE),
     ("assert_eq", EQUAL),
     ("assertEquals", EQUAL),
     ("expect", EQUAL),
@@ -55,6 +67,9 @@ const FOREIGN: &[(&str, &str)] = &[
 
 const ABSENT: &str = "there is no `null`: a value that may be missing is an `Option`, which is \
                       `None` or `Some(value)`";
+const LINE: &str = "a line is written with `print_line(...)`";
+const JOINED: &str = "text with values in it is written as in `\"${count} apples\"`";
+const CLOSURE: &str = "a function without a name is written with `fn`, as in `fn(n) n * 2`";
 const ENDS: &str = "a program ends when `main` ends; with `Fail.raise(...)`, `main` prints the \
                     failure and ends with the exit code 1";
 const READ: &str = "a number is read with `i32.parse(text)` or `f64.parse(text)`, which can fail";

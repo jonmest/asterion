@@ -129,9 +129,13 @@ impl Checker<'_, '_> {
             | Ty::Effect(..) => false,
         };
         if !is_possible {
+            let is_char = matches!(self.unifier.get(ty), Ty::Primitive(Primitive::Char));
             let ty = self.writer().text(ty);
             let message = format!("ranges are for whole numbers and days, and not for `{ty}`");
-            return self.fail(SpecRule::EXP_19, node, message);
+            let report = Report::new(SpecRule::EXP_19, self.place(node), message);
+            let advice = "compare with both ends, as in `'a' <= letter && letter <= 'z'`";
+            let error = self.report(if is_char { report.note(advice) } else { report });
+            return self.poison(error);
         }
         if let Some(never) = never {
             return never;

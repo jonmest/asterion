@@ -102,6 +102,14 @@ fn misplaced_declaration(p: &mut Parser<'_>) {
 pub(super) fn statement(p: &mut Parser<'_>) {
     if p.at(SyntaxKind::LetKw) || p.foreign_let().is_some() {
         let_statement(p);
+    } else if p.at_short_let() {
+        let statement = p.start();
+        let name = p.current_text().to_owned();
+        bind_pat(p);
+        p.skip_colon_of_let(&name);
+        p.expect(SyntaxKind::Eq);
+        expressions::expr(p);
+        statement.complete(p, SyntaxKind::LetStmt);
     } else if p.at(SyntaxKind::DeferKw) {
         let defer = p.start();
         p.bump();
@@ -238,7 +246,18 @@ fn let_statement(p: &mut Parser<'_>) {
 
 fn let_pattern(p: &mut Parser<'_>) -> Part {
     let start = p.position();
-    patterns::alternatives(p);
+    let is_open = p.at(SyntaxKind::LowerIdent) && p.nth(1) == SyntaxKind::Comma;
+    if is_open && has_parameters(p, 0) {
+        let tuple = p.start();
+        patterns::alternatives(p);
+        p.report_open_tuple();
+        while p.eat(SyntaxKind::Comma) {
+            patterns::alternatives(p);
+        }
+        tuple.complete(p, SyntaxKind::TuplePat);
+    } else {
+        patterns::alternatives(p);
+    }
     p.part_from(start)
 }
 

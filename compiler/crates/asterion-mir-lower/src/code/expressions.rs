@@ -3,8 +3,9 @@
 use std::mem;
 
 use asterion_core::{Arithmetic, Comparison as CoreComparison, Expr, ExprId, Field, Literal};
-use asterion_core::{Float, LoopId, Number, Step, Ty, VariableId};
+use asterion_core::{LoopId, Number, Step, Ty, VariableId};
 
+use crate::code::constants;
 use crate::code::function::{Lowering, Valued};
 use crate::effects::{Exit, LeaveTarget, Target};
 use crate::problem::{Lowered, Problem};
@@ -187,18 +188,17 @@ impl Lowering<'_, '_> {
     }
 
     pub(crate) fn literal(&mut self, literal: &Literal) -> Lowered<Valued> {
-        let (ty, bits) = match literal {
-            Literal::Integer(value, integer) => (Ty::Integer(*integer), integer_bits(*value)?),
-            Literal::Float(text, float) => (Ty::Float(*float), float_bits(text, *float)?),
-            Literal::Char(character) => (Ty::Char, u64::from(u32::from(*character))),
-            Literal::Bool(value) => (Ty::Bool, u64::from(*value)),
-            Literal::Unit => return self.unit_value(),
+        match literal {
+            Literal::Unit => self.unit_value(),
             Literal::String(text) => {
                 let text = self.context.text(text)?;
-                return self.assign("text", Ty::String, Value::Static(text));
+                self.assign("text", Ty::String, Value::Static(text))
             }
-        };
-        self.number(ty, bits)
+            Literal::Integer(..) | Literal::Float(..) | Literal::Char(_) | Literal::Bool(_) => {
+                let (ty, bits) = constants::literal_bits(literal)?;
+                self.number(ty, bits)
+            }
+        }
     }
 
     /// The value of a variable. A variable that can change is copied, so that the value stays
@@ -426,7 +426,11 @@ impl Lowering<'_, '_> {
     fn array(&mut self, ty: &Ty, elements: &[ExprId]) -> Lowered<Valued> {
         let mut locals = Vec::new();
         for element in elements {
-            locals.push(self.expression(*element)?.local);
+            let constant = self.constant_object(*element)?;
+            locals.push(match constant {
+                Some(constant) => constant.local,
+                None => self.expression(*element)?.local,
+            });
         }
         self.assign("array", ty.clone(), Value::Array(locals))
     }
@@ -466,23 +470,5 @@ pub(crate) fn number_ty(number: Number) -> Ty {
     match number {
         Number::Integer(integer) => Ty::Integer(integer),
         Number::Float(float) => Ty::Float(float),
-    }
-}
-
-/// The bits of a whole number, in two's complement.
-fn integer_bits(value: i128) -> Lowered<u64> {
-    if let Ok(value) = i64::try_from(value) {
-        return Ok(value.cast_unsigned());
-    }
-    u64::try_from(value).map_err(|_| Problem::Broken("a whole number that does not fit 64 bits"))
-}
-
-/// The bits of a floating-point number. An `f32` has its bits in the lower half.
-fn float_bits(text: &str, float: Float) -> Lowered<u64> {
-    let text: String = text.chars().filter(|character| *character != '_').collect();
-    let broken = |_| Problem::Broken("a floating-point number that cannot be read");
-    match float {
-        Float::F32 => Ok(u64::from(text.parse::<f32>().map_err(broken)?.to_bits())),
-        Float::F64 => Ok(text.parse::<f64>().map_err(broken)?.to_bits()),
     }
 }

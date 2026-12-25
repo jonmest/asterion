@@ -2,7 +2,7 @@
 //! outline, and the formatted text.
 
 use asterion_compile::{Library, Outline, OutlineKind, Referred, Spot};
-use asterion_span::{TextRange, TextSize};
+use asterion_span::{SourceFile, TextRange, TextSize};
 use serde_json::{Value, json};
 
 use crate::diagnostics;
@@ -71,7 +71,7 @@ fn own_name(
 ) -> Option<(TextRange, Referred)> {
     let compilation = analyzed.compilation;
     let (range, referred) = compilation.referred(library, analyzed.file, offset)?;
-    let written = |file: &asterion_span::SourceFile, range: TextRange| {
+    let written = |file: &SourceFile, range: TextRange| {
         let text = file
             .text()
             .get(usize::from(range.start())..usize::from(range.end()));
@@ -112,13 +112,13 @@ pub(crate) fn definition(
         },
         None => workspace.address(file.path()),
     };
-    let range = text::range(file.text(), place.range, around.encoding);
+    let range = text::range(file, place.range, around.encoding);
     json!({ "uri": uri, "range": reply::range(range) })
 }
 
 /// What `textDocument/documentSymbol` answers: the declarations of the file as a tree.
 pub(crate) fn symbols(analyzed: &Analyzed<'_>, encoding: Encoding) -> Value {
-    let source = analyzed.compilation.files[analyzed.file].text();
+    let source = &analyzed.compilation.files[analyzed.file];
     let outline = analyzed.compilation.index.outline(analyzed.file);
     Value::Array(
         outline
@@ -128,7 +128,7 @@ pub(crate) fn symbols(analyzed: &Analyzed<'_>, encoding: Encoding) -> Value {
     )
 }
 
-fn symbol(item: &Outline, source: &str, encoding: Encoding) -> Value {
+fn symbol(item: &Outline, source: &SourceFile, encoding: Encoding) -> Value {
     let children: Vec<_> = item
         .children
         .iter()
@@ -172,12 +172,18 @@ pub(crate) fn code_actions(
     if analyzed.role() == Role::LibraryCopy {
         return json!([]);
     }
-    let source = analyzed.compilation.files[analyzed.file].text();
+    let source = &analyzed.compilation.files[analyzed.file];
     let mut actions = hints::reported_actions(analyzed.compilation, analyzed.file, place);
     // While there are errors, the hints about panics are not shown.
     let is_program = analyzed.role() == Role::Program;
     if is_program && !diagnostics::has_error(analyzed.compilation, analyzed.file) {
-        let hints = hints::actions(analyzed.compilation, library, analyzed.file, source, place);
+        let hints = hints::actions(
+            analyzed.compilation,
+            library,
+            analyzed.file,
+            source.text(),
+            place,
+        );
         actions.extend(hints);
     }
     json!(actions)

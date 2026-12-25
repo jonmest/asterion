@@ -33,6 +33,8 @@ pub struct LineColumn {
 pub struct SourceFile {
     path: String,
     text: String,
+    /// Where each line starts.
+    lines: Vec<usize>,
 }
 
 impl SourceFile {
@@ -53,24 +55,31 @@ impl SourceFile {
     #[must_use]
     pub fn line_column(&self, offset: TextSize) -> LineColumn {
         let offset = usize::from(offset).min(self.text.len());
-        let before = &self.text.as_bytes().get(..offset).unwrap_or_default();
-        let before = String::from_utf8_lossy(before);
-        let line_start = before.rfind('\n').map_or(0, |newline| newline + 1);
+        let (line, start) = self.line_start(offset);
+        let before = self.text.as_bytes().get(start..offset);
+        let before = String::from_utf8_lossy(before.unwrap_or_default());
         LineColumn {
-            line: before.matches('\n').count() + 1,
-            column: before
-                .get(line_start..)
-                .map_or(0, |line| line.chars().count())
-                + 1,
+            line: line + 1,
+            column: before.chars().count() + 1,
         }
+    }
+
+    /// The line of a byte offset, counted from 0, and where it starts.
+    #[must_use]
+    pub fn line_start(&self, offset: usize) -> (usize, usize) {
+        let line = self.lines.partition_point(|start| *start <= offset);
+        let line = line.saturating_sub(1);
+        (line, self.lines.get(line).copied().unwrap_or_default())
     }
 
     /// The text of a line without its line break, or nothing if there is no such line.
     #[must_use]
     pub fn line(&self, number: usize) -> &str {
-        number
+        let start = number
             .checked_sub(1)
-            .and_then(|index| self.text.lines().nth(index))
+            .and_then(|index| self.lines.get(index));
+        let rest = start.and_then(|start| self.text.get(*start..));
+        rest.and_then(|rest| rest.lines().next())
             .unwrap_or_default()
     }
 }
@@ -84,9 +93,13 @@ pub struct SourceFiles {
 impl SourceFiles {
     /// Adds a file.
     pub fn add(&mut self, path: impl Into<String>, text: impl Into<String>) -> FileId {
+        let text = text.into();
+        let ends = text.match_indices('\n').map(|(end, _)| end + 1);
+        let lines = [0].into_iter().chain(ends).collect();
         FileId(self.files.alloc(SourceFile {
             path: path.into(),
-            text: text.into(),
+            text,
+            lines,
         }))
     }
 

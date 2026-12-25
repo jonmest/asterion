@@ -75,7 +75,7 @@ pub(crate) fn highlight(
     let Some(declared) = compilation.declared(library, file, offset) else {
         return json!([]);
     };
-    let source = compilation.files[file].text();
+    let source = &compilation.files[file];
     let found = compilation.uses_in(library, file).into_iter();
     let found = found.filter(|found| found.place == declared.place);
     let highlighted = found.map(|found| {
