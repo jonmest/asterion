@@ -9,7 +9,7 @@ mod native;
 mod parallel;
 mod parts;
 mod rules;
-mod same;
+pub(crate) mod same;
 mod stopping;
 mod tls;
 mod tls_server;

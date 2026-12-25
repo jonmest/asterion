@@ -5,7 +5,7 @@ use asterion_span::UnorderedMap;
 use crate::built_in::{BuiltIn, CollectionOperation};
 use crate::in_place::exits;
 use crate::in_place::library::{Copied, Library};
-use crate::in_place::refusals::{Holds, Reason};
+use crate::in_place::refusals::found::{Holds, Reason};
 use crate::in_place::tree::{self, Reach};
 use crate::in_place::variables::Code;
 use crate::pattern::Pattern;
@@ -47,14 +47,14 @@ struct Root {
 }
 
 /// A change of an array that comes from a variable.
-pub(super) struct Found {
-    pub(super) call: ExprId,
+pub(in crate::in_place) struct Found {
+    pub(in crate::in_place) call: ExprId,
     root: Root,
     via: Option<Via>,
 }
 
 /// The variables that get their values from other variables, in a body.
-pub(super) struct Bindings(Vec<Binding>);
+pub(in crate::in_place) struct Bindings(Vec<Binding>);
 
 impl Bindings {
     pub(super) fn of(code: &Code<'_>) -> Self {
@@ -165,7 +165,7 @@ impl Bindings {
 
 /// Finds the functions of a program that change an array of a parameter, or give it to one that does. The
 /// caller still has the array, so each call copies it.
-pub(super) fn copied_parameters(functions: &[Function], library: &mut Library) {
+pub(in crate::in_place) fn copied_parameters(functions: &[Function], library: &mut Library) {
     let own = functions.iter();
     let own = own.filter(|function| !function.body.places.is_of_library());
     let mut left: Vec<&Function> = own.collect();

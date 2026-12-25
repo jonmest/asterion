@@ -153,9 +153,11 @@ fn with_defer(left: i32, all: Array[i32]) -> Array[i32] does Log {
 
 fn with_handler(left: i32, all: Array[i32]) -> Array[i32] does Log {
   if left == 0 { return all.push(Log.write(0)) }
-  handle with_handler(left - 1, all.push(left)) {
+  let more = handle with_handler(left - 1, all.push(left)) {
     Log.write(step) => resume(Log.write(step + 1))
   }
+  // The old array is still there, so the copy is one that the function needs.
+  if more.is_empty() { all } else { more }
 }
 
 test "calls with something left to do afterwards" {
@@ -197,12 +199,20 @@ fn text_of(left: i32, text: String) -> String {
 
 fn tree(depth: i32, all: Array[i32]) -> Array[i32] {
   if depth == 0 { return all }
-  tree(depth - 1, tree(depth - 1, all).push(depth))
+  let before = all
+  let more = tree(depth - 1, all).push(depth)
+  assert(before == more.take(before.len()))
+  tree(depth - 1, more)
 }
 
 fn streamed(left: i32, all: Array[i32]) -> Array[i32] {
+  let before = all
   for item in Stream.from_items([left]) {
-    if item > 0 { return streamed(left - 1, all.push(item)) }
+    if item > 0 {
+      let more = all.push(item)
+      assert(before == more.take(before.len()))
+      return streamed(left - 1, more)
+    }
   }
   all
 }

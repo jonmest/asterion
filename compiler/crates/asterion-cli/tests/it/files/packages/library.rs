@@ -42,6 +42,29 @@ fn a_file_of_the_standard_library_is_checked_as_a_part_of_it() {
     assert!(all.errors.starts_with("no problems in "), "{}", all.errors);
 }
 
+// [CMD-01], [PKG-24], [EXP-07]
+#[test]
+fn an_array_that_the_standard_library_copies_again_and_again_is_found() {
+    let folder = folder::empty("library_copies_arrays").join("src");
+    copy(&library(), &folder);
+    let path = folder.join("encoding/base64.ast");
+    let text = fs::read_to_string(&path).unwrap();
+    let more = "\npub fn halves(of: usize, all: Array[usize]) -> Array[usize] {\n  \
+                if of == 0 { all } else { halves(of / 2, halves(of / 2, all).push(of)) }\n}\n";
+    folder::write(&path, &format!("{text}{more}"));
+    let checked = commands::asterion(&["check"], &folder);
+    assert_eq!(checked.code, Some(0), "{}", checked.errors);
+    let warning = "warning[EXP-07]: each call of this function copies `all`, because `halves`";
+    let place = "encoding/base64.ast:";
+    assert!(checked.errors.contains(warning), "{}", checked.errors);
+    assert!(checked.errors.contains(place), "{}", checked.errors);
+    assert!(
+        checked.errors.contains("\n1 warning in "),
+        "{}",
+        checked.errors
+    );
+}
+
 // [CMD-01], [PKG-24]
 #[test]
 fn a_mistake_in_the_standard_library_is_found_where_it_is() {

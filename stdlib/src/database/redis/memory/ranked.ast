@@ -69,34 +69,27 @@ pub(pkg) fn count(ranked: local Ranked, fits: fn(f64, Array[u8]) -> Bool) -> usi
 
 /// The values from one place to before another one, with their scores.
 pub(pkg) fn slice(ranked: local Ranked, from: usize, to: usize) -> Array[(Array[u8], f64)] {
-  part(ranked.tree, from, to, [])
+  let mut found: Array[(Array[u8], f64)] = []
+  part(ranked.tree, from, to, fn(entry) { found = found.push(entry) })
+  found
 }
 
-/// `found` with the values of a tree from one place to before another one.
-fn part(
+/// Gives `each` the values of a tree from one place to before another one.
+fn part[E](
   tree: Tree,
   from: usize,
   to: usize,
-  found: Array[(Array[u8], f64)],
-) -> Array[(Array[u8], f64)] {
-  let Node { left, score, value, right, .. } = tree else { return found }
+  each: fn((Array[u8], f64)) -> Unit does E,
+) -> Unit does E {
+  let Node { left, score, value, right, .. } = tree else { return }
   let middle = size(left)
 
-  let mut found = if from < middle {
-    part(left, from, to.min(middle), found)
-  } else {
-    found
-  }
-
-  if from <= middle && middle < to {
-    found = found.push((value, score))
-  }
+  if from < middle { part(left, from, to.min(middle), each) }
+  if from <= middle && middle < to { each((value, score)) }
 
   if to > middle + 1 {
-    found = part(right, from.max(middle + 1) - middle - 1, to - middle - 1, found)
+    part(right, from.max(middle + 1) - middle - 1, to - middle - 1, each)
   }
-
-  found
 }
 
 fn size(tree: local Tree) -> usize {

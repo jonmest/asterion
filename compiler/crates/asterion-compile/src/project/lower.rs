@@ -87,7 +87,9 @@ impl Project<'_> {
             return None;
         }
         let functions = own.functions.iter();
-        let functions = functions.filter(|function| function.body.can_repeat_changes());
+        let functions = functions.filter(|function| {
+            function.body.can_repeat_changes() || function.body.calls_itself_with_more(function.id)
+        });
         let items = functions.map(|function| function.id);
         let items = items.filter(|item| {
             self.file(item.file).package == PackageId::PROGRAM && !is_test_file(item.file)

@@ -1,6 +1,6 @@
 //! Warnings about changes of arrays that copy the whole array in a loop or a clause.
 
-use asterion_core::{InPlace, Reason};
+use asterion_core::InPlace;
 use asterion_diag::Location;
 use insta::assert_snapshot;
 
@@ -54,6 +54,19 @@ fn a_value_from_a_call_that_can_change_the_array() {
 #[test]
 fn a_function_of_the_program_that_changes_the_array() {
     assert_snapshot!(warnings(include_str!("../cases/copies/in_function.ast")));
+}
+
+// [EXP-07]
+#[test]
+fn a_function_that_calls_itself_with_the_changed_array() {
+    assert_snapshot!(warnings(include_str!("../cases/copies/calls_itself.ast")));
+}
+
+// [EXP-07]
+#[test]
+fn nothing_is_said_of_a_function_that_calls_itself_and_copies_little_or_needs_the_old_array() {
+    let quiet = include_str!("../cases/copies/calls_itself_quiet.ast");
+    assert_eq!(warnings(quiet), "");
 }
 
 // [EXP-07]
@@ -152,10 +165,8 @@ fn the_library_copies_no_array_in_a_loop() {
 
 /// The arrays that loops copy, with the functions around them and the reasons.
 fn copies(looked_at: &InPlace) -> Vec<String> {
-    let copies = looked_at.refusals.iter().filter(|refusal| {
-        let grows = refusal.around.is_some_and(|around| around.grows);
-        grows && refusal.reason != Reason::Other
-    });
+    let copies = looked_at.refusals.iter();
+    let copies = copies.filter(|refusal| refusal.is_worth_saying());
     let copies = copies.map(|refusal| {
         let mut functions = looked_at.program.functions.iter();
         let function = functions.find(|function| function.id == refusal.function);

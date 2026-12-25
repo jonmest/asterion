@@ -21,7 +21,7 @@ use crate::project::{Prepared, Resolved};
 use crate::start;
 use crate::surface::{self, Apis, Surface, View};
 use crate::trust::{self, Audit, Audited};
-use crate::warnings::{outside, parts, unreached};
+use crate::warnings::{copies, outside, parts, unreached};
 
 /// The files of a program after parsing.
 pub(crate) struct Project<'program> {
@@ -45,6 +45,16 @@ pub(crate) enum LookedAt {
     /// The standard library itself. The files outside of it are its own with another text, and stand
     /// for those that have the same number. These files get an index.
     Library(Vec<FileId>),
+}
+
+impl LookedAt {
+    /// The package whose code the warnings are about.
+    pub(crate) fn package(&self) -> PackageId {
+        match self {
+            Self::Program => PackageId::PROGRAM,
+            Self::Library(_) => PackageId::LIBRARY,
+        }
+    }
 }
 
 /// What a package is called, and what it may import.
@@ -151,7 +161,28 @@ impl Project<'_> {
         let core = &mut Program::default();
         let lowered = self.lower(whole.known, whole.own, whole.checked, core);
         found.extend(lowered.found);
+        if self.wanted == Wanted::Problems && whole.own.is_empty() {
+            found.push(self.copies_in_library(whole));
+        }
         None
+    }
+
+    /// The changes of arrays in the library that copy. Finding them takes the Core of all of it, for which an editor
+    /// does not wait.
+    fn copies_in_library(&self, whole: &Whole<'_>) -> Diagnostics {
+        let changed = whole.library.core();
+        let copies = |item: ItemId| {
+            let mut refusals = changed.refusals.iter();
+            refusals.any(|refusal| refusal.function == item && refusal.is_worth_saying())
+        };
+        // The Core of the library does not say where it is in the code. What it is made from again is the same.
+        let declarations = whole.declarations.iter();
+        let declarations = declarations.filter(|declaration| copies(declaration.item));
+        let declarations: Vec<_> = declarations.copied().collect();
+        let again = &mut Program::default();
+        let lowered = self.lower(whole.known, &declarations, whole.checked, again);
+        let is_test_file = |file| whole.modules.is_test_file(file);
+        copies::warnings(self, &changed, &lowered.places, &is_test_file)
     }
 
     /// Where the program uses `echo` and `todo`, without its tests (PRG-77).

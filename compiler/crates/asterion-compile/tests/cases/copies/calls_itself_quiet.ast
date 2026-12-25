@@ -1,0 +1,88 @@
+pub type Tree = | Leaf | Node(Tree, i32, Tree)
+
+// The call at the end is a loop, which changes the array in place.
+pub fn counted_down(left: i32, items: Array[i32]) -> Array[i32] {
+  if left == 0 { items } else { counted_down(left - 1, items.push(left)) }
+}
+
+// What the message says to write.
+fn visit[E](tree: Tree, each: fn(i32) -> Unit does E) -> Unit does E {
+  match tree {
+    Leaf => ()
+    Node(left, value, right) => {
+      visit(left, each)
+      each(value)
+      visit(right, each)
+    }
+  }
+}
+
+pub fn values(tree: Tree) -> Array[i32] {
+  let mut all: Array[i32] = []
+  visit(tree, fn(value) { all = all.push(value) })
+  all
+}
+
+// Both ways begin with the same array, so it has to be copied.
+pub fn longest(tree: Tree, path: Array[i32]) -> Array[i32] {
+  match tree {
+    Leaf => path
+    Node(left, value, right) => {
+      let one = longest(left, path.push(value))
+      let other = longest(right, path.push(value))
+      if one.len() > other.len() { one } else { other }
+    }
+  }
+}
+
+pub fn way_to(tree: Tree, wanted: i32, path: Array[i32]) -> Option[Array[i32]] {
+  match tree {
+    Leaf => None
+    Node(_, value, _) if value == wanted => Some(path.push(value))
+    Node(left, value, right) =>
+      way_to(left, wanted, path.push(value)).or_else(fn() way_to(right, wanted, path.push(value)))
+  }
+}
+
+// One change at the end, whatever the number of calls.
+pub fn ended(left: i32, all: Array[i32]) -> Array[i32] {
+  if left == 0 { return all.push(0) }
+  let done = ended(left - 1, all)
+  assert(!done.is_empty())
+  done
+}
+
+// Every call makes arrays of its own, which get smaller.
+pub fn sorted(items: Array[i32]) -> Array[i32] {
+  if items.is_empty() { return items }
+  let pivot = items[0]
+  let rest = items.skip(1)
+  let less = sorted(rest.filter(fn(item) item < pivot))
+  less.push(pivot).concat(sorted(rest.filter(fn(item) item >= pivot)))
+}
+
+pub fn merged(items: Array[i32]) -> Array[i32] {
+  if items.len() < 2 { return items }
+  let middle = items.len() / 2
+  let (left, right) = (merged(items.take(middle)), merged(items.skip(middle)))
+  left.concat(right)
+}
+
+// The array is only read, and what comes back is another one.
+pub fn doubled(tree: Tree, by: Array[i32]) -> Array[i32] {
+  match tree {
+    Leaf => []
+    Node(left, value, right) => doubled(left, by).push(value * by[0]).concat(doubled(right, by))
+  }
+}
+
+// A map copies only a few of its nodes.
+pub fn counted(tree: Tree, counts: Map[i32, i32]) -> Map[i32, i32] {
+  match tree {
+    Leaf => counts
+    Node(left, value, right) => {
+      let some = counted(left, counts)
+      counted(right, some.insert(value, some.get_or(value, 0) + 1))
+    }
+  }
+}

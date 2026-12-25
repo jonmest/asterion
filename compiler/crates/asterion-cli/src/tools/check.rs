@@ -141,8 +141,7 @@ impl Found {
             self.has_other = true;
             return Ok(());
         }
-        let nothing = BTreeSet::new();
-        let compilation = Library::of(sources.clone()).analyze(sources, Indexed::These(&nothing));
+        let compilation = Library::of(sources.clone()).analyze(sources, Indexed::Nothing);
         let compilation = compilation.unwrap_or_default();
         self.write(&compilation, &Session::new(), err)?;
         // The files that were asked about: one, those in a folder, or all of them.

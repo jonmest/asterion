@@ -4,6 +4,7 @@ use std::fs;
 use std::path::Path;
 use std::process::{Command, Stdio};
 
+use crate::files::conformance::same;
 use crate::files::folder;
 use crate::files::packages::helpers;
 use crate::program;
@@ -65,6 +66,25 @@ test \"is left out\" { assert(false) }
     assert_eq!(outcome.errors, "");
     assert_eq!(outcome.output, "%s \"hello\"\nAnna\n");
     assert_eq!(outcome.code, Some(0));
+}
+
+// [EXP-07], [EXP-30], [ARC-19]
+#[test]
+fn calls_that_copy_an_array_which_nobody_else_has_give_the_right_one() {
+    // The conformance files may not have a warning, and each of the three functions gets one.
+    let source = include_str!("calls_that_copy.ast");
+    let expected = "[2, 1, 2], and [2]\n[1, 2, 1, 3, 1, 2, 1]\n[3, 2, 1]\n";
+    assert_eq!(same::same_on_both("calls_that_copy", source), expected);
+    let folder = folder::empty("calls_that_copy");
+    fs::write(folder.join("src/main.ast"), source).unwrap();
+    let checked = outcome(&["check", folder.to_str().unwrap()]);
+    let warning = "warning[EXP-07]: each call of this function copies `all`";
+    assert_eq!(
+        checked.errors.matches(warning).count(),
+        3,
+        "{}",
+        checked.errors
+    );
 }
 
 // [PRG-76]
