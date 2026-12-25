@@ -162,6 +162,10 @@ impl<'text> Lexer<'text> {
                     "unknown escape; write the number of a character, such as `\\u{1b}` for Escape, \
                      or `\\\\` for a backslash"
                 }
+                Some('u') => {
+                    "`\\u{...}` has the number of a character in hexadecimal digits, from 0 to 10FFFF \
+                     without D800 to DFFF"
+                }
                 _ => "unknown escape; use `\\\\` for a backslash",
             };
             self.error_from(SpecRule::LEX_16, start, message);
