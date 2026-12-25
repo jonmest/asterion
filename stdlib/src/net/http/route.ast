@@ -210,7 +210,16 @@ pub fn list[E](routes: Array[Route[E]]) -> Array[String] {
     let Some(steps) = route.steps else { return None }
     let method = route.method.map(fn(method) "${method}").unwrap_or("any")
     let shape = "${method} ${steps.text_of(false)}"
-    if seen.contains(shape) { panic("two routes answer `${shape}`") }
+
+    if seen.contains(shape) {
+      let why = if route.method.is_none() {
+        ": each API needs a path of its own"
+      } else {
+        ""
+      }
+      panic("two routes answer `${shape}`${why}")
+    }
+
     seen = seen.insert(shape)
     Some("${method} ${steps.text_of(true)}")
   })

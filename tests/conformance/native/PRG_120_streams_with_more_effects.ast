@@ -1,0 +1,38 @@
+//! [PRG-120]: a stream of the library takes part where more effects are needed than its own, as beside one of another
+//! kind, or in a function that gives a stream which reads both.
+
+import std/core/stream with Stream
+import std/database with Database, DatabaseError, sql
+import std/database/sqlite
+import std/system/files with FileError, Files
+
+/// The names in a file, and then those in a table.
+fn names(path: String) -> Stream[String, (Files, Database, Fail[String])] {
+  let in_file = Files.lines(path).map_err(fn(error) "${error}")
+  let in_table =
+    Database.query_stream(sql"select name from names order by name").map_err(fn(error) "${error}")
+  in_file.concat(in_table)
+}
+
+/// Room for whatever else the code around it does.
+fn sizes[E](path: String) -> Stream[usize, (Files, Fail[FileError], E)] {
+  Files.parts(path, size: 2).map(fn(part) part.len())
+}
+
+test "a file and a table are one stream" {
+  with files.in_memory([("names.txt", "Bo\nAda\n")])
+  with sqlite.in_memory
+  Database.execute(sql"create table names (name text)")?
+  Database.execute(sql"insert into names values ('Cy'), ('Di')")?
+  assert(names("names.txt").to_array()? == Some(["Bo", "Ada", "Cy", "Di"]))
+  let missing = names("none.txt").to_array()
+  assert(missing.err().unwrap_or("").contains("does not exist"))
+}
+
+test "a function of a program can leave room as well" {
+  with files.in_memory([("names.txt", "Ada\n\n")])
+  with sqlite.in_memory
+  let all: Stream[usize, (Database, Files, Fail[FileError], Fail[DatabaseError])] =
+    sizes("names.txt").concat(Database.query_stream(sql"select 7"))
+  assert(all.to_array()? == Some([2, 2, 1, 7]))
+}

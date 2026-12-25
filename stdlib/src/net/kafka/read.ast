@@ -19,10 +19,10 @@ import std/net/kafka/received with Received
 ///   count
 /// }
 /// ```
-pub(pkg) fn read(
+pub(pkg) fn read[E](
   topic: String,
   from: KafkaStart = Oldest,
-) -> Stream[Received, (Kafka, Fail[KafkaError])] {
+) -> Stream[Received, (Kafka, Fail[KafkaError], E)] {
   Stream.new(
     fn() Kafka.open_reader(topic, from, false)?,
     fn(reader) match Kafka.next_read(reader)? {
@@ -49,10 +49,10 @@ pub(pkg) fn read(
 ///   }
 /// }
 /// ```
-pub(pkg) fn follow(
+pub(pkg) fn follow[E](
   topic: String,
   from: KafkaStart = Oldest,
-) -> Stream[Followed, (Kafka, Fail[KafkaError])] {
+) -> Stream[Followed, (Kafka, Fail[KafkaError], E)] {
   Stream.new(
     fn() Kafka.open_reader(topic, from, true)?,
     fn(reader) Kafka.next_read(reader)?,

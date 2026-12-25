@@ -12,6 +12,7 @@ effects/EFF_03_operation_versions.ast
 effects/EFF_04_calling_a_function_with_an_empty_row_variable.ast
 effects/EFF_04_function_type_rows.ast
 effects/EFF_05_pure_by_default.ast
+effects/EFF_07_a_closure_says_which_failure.ast
 effects/EFF_07_failures_with_numbers.ast
 effects/EFF_07_kinds_of_failure.ast
 effects/EFF_07_one_effect_twice_in_an_implementation.ast

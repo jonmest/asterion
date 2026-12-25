@@ -79,12 +79,13 @@ pub(pkg) fn from_part(bytes: local Array[u8]) -> Option[(String, Array[u8])] {
 
   for count in 1..=bytes.len().min(3) {
     let end = bytes.len() - count
-    // The byte before the ones that follow says how long its character is.
     let byte = bytes[end]
+    // A byte that only follows others.
+    if byte >= 128 && byte < 192 { continue }
+    // The first byte of a character says how long it is.
     let length: usize = if byte >= 240 { 4 } else if byte >= 224 { 3 } else { 2 }
-    if byte >= 194 && byte <= 244 && length > count {
-      return from_bytes(bytes.take(end)).map(fn(text) (text, bytes.skip(end)))
-    }
+    if byte < 194 || byte > 244 || length <= count { return None }
+    return from_bytes(bytes.take(end)).map(fn(text) (text, bytes.skip(end)))
   }
 
   None

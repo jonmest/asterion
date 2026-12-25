@@ -293,7 +293,7 @@ impl Checker<'_, '_> {
                     "{subject} is `{actual}`, and it is not clear which of its effects is which \
                      one in `{expected}`"
                 );
-                return Report::new(SpecRule::EFF_03, place, message);
+                return self.unclear(Report::new(SpecRule::EFF_03, place, message), found, want);
             }
         };
         let are_numbers = self.is_number(want.ty) && self.is_number(found);

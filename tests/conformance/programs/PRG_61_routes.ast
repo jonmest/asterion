@@ -99,6 +99,9 @@ test "the list of routes says what a server answers" {
 test "two routes for the same requests, and paths that are none, are mistakes of the program" {
   let twice = [Route.get("/a/:x", said("")), Route.get("/a/:y", said(""))]
   assert(assert_panics { Route.list(twice) }.contains("two routes answer `GET /a/:`"))
+  // A test that asks them finds it before the server does.
+  let asked = assert_panics { let _ = http.answer(twice, Request.new(Get, "/a/1")) }
+  assert(asked.contains("two routes answer"))
   assert(assert_panics { Route.get("a", said("")) }.contains("has to start with `/`"))
   assert(assert_panics { Route.get("/*a/b", said("")) }.contains("has to be the last step"))
   assert(assert_panics { Route.get("/:a/:a", said("")) }.contains("needs a name of its own"))

@@ -18,7 +18,8 @@ pub(pkg) opaque type TarWriter[E] = { out: Writer[E], state: State[Written] }
 type Written = { broken: Option[String] }
 
 /// Writes a tar file to `out`, without the whole of it in memory: `body` adds the files.
-/// `with archive = tar.create(file.writer())?`
+/// `with archive = tar.create(file.writer())?`, or, for an answer with files of the disk in it,
+/// `tar.create(Writer.new(fn(bytes) out.write(bytes)))?`.
 ///
 /// If adding a file fails in the middle of its bytes, so does everything after it, also the end.
 ///

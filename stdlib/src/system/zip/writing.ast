@@ -40,6 +40,9 @@ type Sizes = { size: u64, packed_size: u64, crc: u32, method: u64 }
 
 /// Writes a zip file to `out`, without the whole of it in memory: `body` adds the files, and the
 /// list of them comes after it. `with archive = zip.create(file.writer())?`
+///
+/// For an answer that has files of the disk or rows of a table in it, the writer needs room for them:
+/// `zip.create(Writer.new(fn(bytes) out.write(bytes)))?`.
 /// also: ZipFile, make, compress
 pub(pkg) fn create[T, E](
   out: Writer[E],

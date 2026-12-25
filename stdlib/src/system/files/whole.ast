@@ -8,16 +8,16 @@ import std/system/files/kinds with FileError, FileMode
 /// The lines of a file without their line ends, for a file of any size:
 /// `for line in Files.lines("server.log")? { ... }`
 /// also: read_lines, readlines
-pub(pkg) fn lines(path: String) -> Stream[String, (Files, Fail[FileError])] {
+pub(pkg) fn lines[E](path: String) -> Stream[String, (Files, Fail[FileError], E)] {
   Stream.new(fn() open(path, Read)?, fn(file) file.read_line()?, fn(file) file.close())
 }
 
 /// The bytes of a file in parts of at most `size` bytes, for a file of any size.
 /// also: chunks, read_chunks
-pub(pkg) fn parts(
+pub(pkg) fn parts[E](
   path: String,
   size: usize = 65536,
-) -> Stream[Array[u8], (Files, Fail[FileError])] {
+) -> Stream[Array[u8], (Files, Fail[FileError], E)] {
   if size == 0 { panic("a part of a file has at least one byte") }
 
   let next = fn(file) {
