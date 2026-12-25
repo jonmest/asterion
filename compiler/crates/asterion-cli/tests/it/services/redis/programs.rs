@@ -102,6 +102,7 @@ fn random_commands_do_the_same_in_a_real_redis_and_in_memory() {
 #[test]
 fn a_failure_says_what_is_known_when_the_connection_is_bad() {
     Server::during(|server| {
+        server.is_visited_by_one();
         assert_eq!(
             printed("trouble.ast", &[&server.url()]),
             include_str!("trouble.txt")
