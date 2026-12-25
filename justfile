@@ -211,7 +211,8 @@ dist-extension:
     done
     out=$PWD/target/dist-extension/asterion-vscode.vsix
     cd target/dist-vscode
-    ../dist-pack/node_modules/.bin/vsce package --allow-missing-repository --out "$out"
+    npm run --silent test:programs
+    ../dist-pack/node_modules/.bin/vsce package --out "$out"
 
 # The last part: packs the programs of both machines, and takes the extension if it is there. Each start program is built once and is in
 # both archives, so `asterion build` writes the same executable on both machines.

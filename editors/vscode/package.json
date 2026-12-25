@@ -5,6 +5,11 @@
   "version": "0.1.0",
   "publisher": "asterion",
   "license": "MIT OR Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/jonmest/asterion.git",
+    "directory": "editors/vscode"
+  },
   "engines": {
     "vscode": "^1.82.0"
   },
@@ -18,7 +23,8 @@
     "onDebugResolve:asterion"
   ],
   "scripts": {
-    "test": "node test/grammar.test.mjs && node test/debugging.test.mjs"
+    "test": "node test/grammar.test.mjs && npm run test:programs",
+    "test:programs": "node test/debugging.test.mjs && node test/program.test.mjs"
   },
   "dependencies": {
     "vscode-languageclient": "^9.0.1"
@@ -54,7 +60,7 @@
         "asterion.server.path": {
           "type": "string",
           "default": "asterion",
-          "description": "The `asterion` program that runs the language server with `asterion lsp`, and that debugs programs with `asterion debug`."
+          "description": "The `asterion` program that runs the language server with `asterion lsp`, and that debugs programs with `asterion debug`. A name without a folder is looked for in PATH, and then in `~/.local/bin` and `~/.cargo/bin`."
         }
       }
     },

@@ -223,6 +223,36 @@ fn the_script_takes_wget_where_there_is_no_curl_and_says_what_is_missing() {
 }
 
 // [ARC-30]
+#[test]
+fn the_readme_of_the_extension_leads_to_addresses() {
+    // The tool that packs it refuses links to other files of the repository, and a release ended there.
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let readme = folder::read(&root.join("editors/vscode/README.md"));
+    let readme = String::from_utf8(readme).unwrap();
+    let links: Vec<&str> = readme.split("](").skip(1).collect();
+    assert!(!links.is_empty());
+    for link in links {
+        let end = link.find(')').unwrap();
+        assert!(link.starts_with("https://"), "{}", &link[..end]);
+    }
+}
+
+// [ARC-30]
+#[test]
+fn the_extension_has_the_version_of_the_release() {
+    // VS Code keeps the old one if the number of the new one is the same.
+    let extension = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../editors/vscode");
+    let version = concat!("\"version\": \"", env!("CARGO_PKG_VERSION"), "\"");
+    for (file, count) in [("package.json", 1), ("package-lock.json", 2)] {
+        let text = String::from_utf8(folder::read(&extension.join(file))).unwrap();
+        let lines = text.lines().filter(|line| line.contains("\"version\": "));
+        assert!(
+            lines.take(count).all(|line| line.contains(version)),
+            "{file}"
+        );
+    }
+}
+
 // [ARC-30]
 #[test]
 fn packages_of_npm_run_in_no_job_that_has_the_programs() {
