@@ -334,6 +334,12 @@ fn an_import_of_an_unknown_first_part_says_what_the_first_part_names() {
     // A first part with a small mistake is matched to the dependency.
     let close = shop("mony/rates");
     assert!(close.contains("note: did you mean `money`?"), "{close}");
+    // Also if the library has a module with the same last word.
+    let as_in_library = shop("mony/locks");
+    assert!(
+        as_in_library.contains("note: did you mean `money`?") && !as_in_library.contains("std/"),
+        "{as_in_library}"
+    );
     // The first part exists, so the rest is what is wrong, and the note would not help.
     let known = shop("money/rates");
     assert!(

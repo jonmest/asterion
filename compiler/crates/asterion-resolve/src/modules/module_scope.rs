@@ -322,11 +322,18 @@ impl<'program> Builder<'program> {
                 "`{path}` is a folder with modules, such as `{first}`"
             ));
         }
+        // A small mistake in the name of a dependency says more than a module of the library whose
+        // last word is the same.
+        let starts = modules.starts_an_import(self.file, first);
+        let dependencies = modules.dependency_names(self.file).into_iter();
+        if !starts && suggest::similar(first, dependencies).is_some() {
+            return self.explain_first_part(report, first);
+        }
         if let Some(advice) = imports::right_module(self.program, self.file, import, place) {
             return advice.on(report);
         }
         let report = suggest::did_you_mean(report, path, paths.into_iter());
-        if modules.starts_an_import(self.file, first) {
+        if starts {
             return report;
         }
         self.explain_first_part(report, first)
