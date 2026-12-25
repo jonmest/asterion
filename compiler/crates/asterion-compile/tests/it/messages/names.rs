@@ -376,3 +376,19 @@ fn a_stream_with_fewer_effects_says_how_a_function_leaves_room_for_more() {
                   `fn f[E](...) -> Stream[i32, (Shop, E)]`";
     assert!(said.contains(advice), "{said}");
 }
+
+// [TYP-15]
+#[test]
+fn a_range_and_a_text_say_how_they_become_an_array() {
+    compare(&[
+        (
+            "fn sum(all: Array[i32]) -> i32 { all.sum() }\n\nfn f() -> i32 { sum(0..3) }",
+            "`all` of `sum` should be `Array[i32]`, but is `Range[i32]`: an array of the same values is \
+             `value.to_array()`",
+        ),
+        (
+            "fn send(bytes: Array[u8]) -> Unit { let _ = bytes }\n\nfn f() -> Unit { send(\"a\") }",
+            "`bytes` of `send` should be `Array[u8]`, but is `String`: its bytes are `text.to_bytes()`",
+        ),
+    ]);
+}

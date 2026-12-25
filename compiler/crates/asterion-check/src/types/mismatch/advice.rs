@@ -107,6 +107,9 @@ impl Checker<'_, '_> {
         if let Some(advice) = self.bound_for_number(want, node) {
             return Some(advice);
         }
+        if let Some(advice) = self.advice_for_array(want, found) {
+            return Some(advice.to_owned());
+        }
         let same =
             |left: TyId, right: TyId| self.unifier.resolve(left) == self.unifier.resolve(right);
         if let (Ty::Function(function), Ty::Function(wanted)) =
@@ -135,6 +138,23 @@ impl Checker<'_, '_> {
         }
         let advice = self.wrap_advice(want, found);
         advice.or_else(|| self.advice_for_more_effects(want, found, node))
+    }
+
+    /// How something that is no array becomes one: a range and the other collections, and the bytes of a text.
+    fn advice_for_array(&self, want: TyId, found: TyId) -> Option<&'static str> {
+        let Ty::Array(element) = *self.unifier.get(want) else {
+            return None;
+        };
+        if self.unifier.is(found, Primitive::String) {
+            let are_bytes = self.unifier.is(element, Primitive::U8);
+            return are_bytes.then_some("its bytes are `text.to_bytes()`");
+        }
+        let Ty::Named(item, _) = self.unifier.get(found) else {
+            return None;
+        };
+        let collections = ["List", "Map", "Queue", "Range", "Set"];
+        let is_collection = collections.contains(&self.text(item.name).as_str());
+        is_collection.then_some("an array of the same values is `value.to_array()`")
     }
 
     /// How a function gives a value that fits code with more effects, where the type of the value names only some of
