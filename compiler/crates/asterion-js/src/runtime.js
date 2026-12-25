@@ -1327,6 +1327,30 @@ const $ = (() => {
   // text of fewer units than this.
   const SHORT = 256;
 
+  // Where `part` is last in `text`, or -1. `lastIndexOf` compares the whole part at each place, which takes long
+  // if a long one almost fits everywhere. So for a long one, this goes from the end and never looks at a unit of
+  // the text twice (Knuth, Morris, and Pratt).
+  const lastPlace = (text, part) => {
+    const { length } = part;
+    if (length < 32) return text.lastIndexOf(part);
+    const unit = (index) => part.charCodeAt(length - 1 - index);
+    // How many of the last units of the part are found again right before each place in it.
+    const again = [0];
+    for (let index = 1, fits = 0; index < length; index += 1) {
+      while (fits > 0 && unit(index) !== unit(fits)) fits = again[fits - 1];
+      if (unit(index) === unit(fits)) fits += 1;
+      again.push(fits);
+    }
+    let fits = 0;
+    for (let index = text.length - 1; index >= 0; index -= 1) {
+      const here = text.charCodeAt(index);
+      while (fits > 0 && here !== unit(fits)) fits = again[fits - 1];
+      if (here === unit(fits)) fits += 1;
+      if (fits === length) return index;
+    }
+    return -1;
+  };
+
   // How many bytes `text` has in UTF-8. Each half of a character above U+FFFF counts for two.
   const byteLength = (text) => {
     if (text.length >= SHORT) return new TextEncoder().encode(text).length;
@@ -1403,7 +1427,7 @@ const $ = (() => {
       return lines;
     },
     text_split_last: (text, separator) => {
-      const at = text.lastIndexOf(separator);
+      const at = lastPlace(text, separator);
       return at < 0 ? [text] : [text.slice(0, at), text.slice(at + separator.length)];
     },
     // White space is what Unicode calls so. `trim` of JavaScript removes U+FEFF too, and leaves U+0085.

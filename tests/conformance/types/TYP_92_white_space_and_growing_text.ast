@@ -80,3 +80,15 @@ test "a long text in parts takes no longer than its length" {
   for _ in 0..300000 { text = "${text}0123456789" }
   assert(text.byte_len() == 3000000 && text.ends_with("90123456789"))
 }
+
+test "the last place of a long separator" {
+  let line = "-".repeat(40)
+  assert("a${line}b${line}c".split_last(line) == Some(("a${line}b", "c")))
+  assert("a-${line}".split_last(line) == Some(("a-", "")))
+  assert("${line}b".split_last("${line}c") == None)
+
+  let long = "é😀".repeat(20)
+  assert("${long}é${long}😀".split_last(long) == Some(("${long}é", "😀")))
+  assert("é${long.skip(1)}".split_last(long) == Some(("", "")))
+  assert(line.split_last("-".repeat(41)) == None)
+}
