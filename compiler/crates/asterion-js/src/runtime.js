@@ -4132,6 +4132,19 @@ const $ = (() => {
     stream.buffered = stream.buffered.subarray(count);
     return ok(Array.from(part));
   };
+  // `fetch` takes and gives the bytes of the value of a header as one character each, and they are UTF-8,
+  // as on the native target.
+  const isPlain = (text) => /^[\x00-\x7f]*$/.test(text);
+  const headerToBytes = (text) =>
+    isPlain(text)
+      ? text
+      : Array.from(new globalThis.TextEncoder().encode(text), (byte) => String.fromCharCode(byte)).join("");
+  const headerFromBytes = (bytes) =>
+    isPlain(bytes)
+      ? bytes
+      : new globalThis.TextDecoder("utf-8", { ignoreBOM: true }).decode(
+          Uint8Array.from(bytes, (byte) => byte.charCodeAt(0)),
+        );
   // Whether `fetch` can send these headers. Its message about one that it cannot send has the value
   // of the header, which can be a secret.
   const canSend = (headers) => {
@@ -4243,7 +4256,7 @@ const $ = (() => {
     }
     const controller = new globalThis.AbortController();
     const method = request.method.tag.toUpperCase();
-    const headers = request.headers.map((header) => [header.name, header.value]);
+    const headers = request.headers.map(({ name, value }) => [name, headerToBytes(value)]);
     const has = (name) => request.headers.some((header) => header.name.toLowerCase() === name);
     if (!has("accept-encoding")) headers.push(["accept-encoding", "gzip, deflate, br, zstd"]);
     if (!has("user-agent")) headers.push(["user-agent", "asterion"]);
@@ -4296,7 +4309,9 @@ const $ = (() => {
     lastStream = newNumber(lastStream, openStreams);
     const number = lastStream;
     const headers = [];
-    response.headers.forEach((value, name) => headers.push({ name, value }));
+    response.headers.forEach((value, name) => {
+      headers.push({ name, value: headerFromBytes(value) });
+    });
     const body = response.body;
     const owner = currentTask;
     const state = {

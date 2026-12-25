@@ -54,8 +54,12 @@ pub(pkg) fn stream_answer[E](
   let headers = with_missing(headers, added_headers(arrival))
   let answer = Response { status, headers, body: [], url: "", cause: None }
 
-  // The client can be gone before the answer begins. Then the task is cancelled when it waits next.
-  let Ok(out) = HttpStream.begin(arrival, status, headers) else { return answer }
+  // The client can be gone before the answer begins. Then the task is cancelled when it waits next. If it is there
+  // after all, it must not take the answer without its body for the whole one.
+  let out = match HttpStream.begin(arrival, status, headers) {
+    Ok(out) => out
+    Err(problem) => return { answer with status: 500, headers: [], cause: Some("${problem}") }
+  }
   defer HttpStream.leave(out)
 
   if method != Head {
