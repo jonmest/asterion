@@ -81,8 +81,9 @@ fn to(path: String, location: String) -> String {
 }
 
 fn asked(method: Method, url: String) -> Request {
-  Request.new(method, url).with_body("hello".to_bytes(), "text/plain")
-    .with_header("authorization", "secret").with_header("cookie", "c=1")
+  let request = Request.new(method, url)
+  let sent = if method == Get { request } else { request.with_body("hello".to_bytes(), "text/plain") }
+  sent.with_header("authorization", "secret").with_header("cookie", "c=1")
 }
 "#;
 
@@ -316,8 +317,10 @@ fn main() {
   for (status, method) in [("302", Method.Get), ("307", Method.Post), ("303", Method.Post)] {
     for to in ["/end", "http://localhost:${port}/end", "http://localhost:${port}/back"] {
       let url = "http://ADDRESS/${status}?${urls.encode_query([("to", to)])}"
-      let asked = Request.new(method, url).with_body("hello".to_bytes(), "text/plain; charset=utf-8")
-        .with_header("X-Api-Key", "secret").with_header("X-Other", "also")
+      let request = Request.new(method, url)
+      let hello = "hello".to_bytes()
+      let sent = if method == Get { request } else { request.with_body(hello, "text/plain; charset=utf-8") }
+      let asked = sent.with_header("X-Api-Key", "secret").with_header("X-Other", "also")
         .with_header("Accept", "text/plain")
       print_line("${status}: ${shown(asked)}")
     }

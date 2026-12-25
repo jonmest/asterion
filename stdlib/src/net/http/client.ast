@@ -7,7 +7,7 @@ import std/net/http/headers with Header, found, replaced
 import std/net/http/request with Request
 import std/net/http/response with HttpError, Response
 import std/net/http/sending with
-  Http, Tls, Ways, accepted, body_of, exchange, failed, prepared_call, whole
+  Http, Tls, Ways, accepted, body_of, check_body, exchange, failed, prepared_call, whole
 import std/net/urls
 import std/time with Duration, duration
 
@@ -137,6 +137,7 @@ pub fn send_stream[E](
   body: fn(Writer[(Http, Fail[HttpError])]) -> Unit does (Http, Fail[HttpError], E),
 ) -> Response does Http, Fail[HttpError], E {
   let request = prepared(client, request)?
+  check_body(request, true)?
   let upload = Http.begin_call(prepared_call(request, client.ways, true))?
   defer Http.drop_call(upload)
   body(Writer.new(fn(bytes) Http.upload(upload, bytes)?))?
@@ -159,6 +160,7 @@ pub(pkg) type Download = {
 /// also: stream, download
 pub fn open(client: Client, request: Request) -> Download does Http, Fail[HttpError] {
   let request = prepared(client, request)?
+  check_body(request, !request.body.is_empty())?
   let incoming = Http.ask(prepared_call(request, client.ways, false))?
   let status = incoming.status()
   if status >= 400 {

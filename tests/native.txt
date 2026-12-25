@@ -470,6 +470,7 @@ programs/PRG_154_a_cache_and_many_tasks.ast
 programs/PRG_154_values_in_memory.ast
 programs/PRG_155_values_with_an_end.ast
 programs/PRG_186_a_client.ast
+programs/PRG_188_as_a_network_would.ast
 programs/PRG_22_signing_in.ast
 programs/PRG_235_messages_as_json.ast
 programs/PRG_236_known_messages.ast

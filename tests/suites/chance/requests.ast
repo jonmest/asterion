@@ -1,0 +1,137 @@
+// Sends requests by chance to a real server on this machine and to its routes without a network, and writes what
+// came back from both.
+
+import std/async with Async
+import std/encoding/json
+import std/net/http with
+  Client, Header, Http, HttpError, HttpServer, HttpStream, Method, Refusal, Request, Response, Route
+import std/system/env with Env
+import std/system/files with Files
+
+type Said as "camelCase" = { name: String, value: String } deriving (Codec)
+
+/// What the client sends, and what the server answers with.
+type Case = {
+  method: usize,
+  path: String,
+  headers: Array[Said],
+  body: String,
+  status: u16,
+  answers: Array[Said],
+  text: String,
+} deriving (Codec)
+
+fn header(one: Said) -> Header {
+  Header { name: one.name, value: one.value }
+}
+
+/// The headers as one can write them on the way: names in small letters, and those with one name joined.
+fn plain(headers: Array[Header], without: Array[String]) -> String {
+  let mut all: Map[String, Array[String]] = Map.new()
+  for one in headers {
+    let name = one.name.to_lower()
+    if without.contains(name) { continue }
+    all = all.insert(name, all.get(name).unwrap_or([]).push(one.value.trim()))
+  }
+
+  all
+    .to_array()
+    .map(fn((name, values)) "${name}=${values.join(",").replace(", ", ",").debug()}")
+    .sort()
+    .join(" ")
+}
+
+/// What a server sees of a request, but for what differs from one connection to another.
+fn seen(request: Request) -> String {
+  let shown = plain(request.headers, [
+    "host",
+    "accept-language",
+    "user-agent",
+    "accept-encoding",
+    "content-length",
+    "connection",
+    "transfer-encoding",
+  ])
+  "${request.method} ${request.path()} [${shown}] ${request.body.len()} ${request.params.debug()} ${request.query("a").debug()} ${request.header("X-b").debug()}"
+}
+
+fn answer(cases: Array[Case]) -> fn(Request) -> Response does Fail[Refusal] {
+  fn(request) {
+    let number: usize = request
+      .header("x-case")
+      .and_then(fn(text) usize.parse(text).ok())
+      .ok_or(http.refusal(400, "no case"))?
+
+    let { status, answers, text, .. } = cases[number]
+    if status == 418 { http.refuse(418, text) }
+
+    if status == 599 {
+      Fail.raise(http.refusal(503, text).with_header("x-refused", "yes"))
+    }
+
+    let empty = http.empty(status:)
+    let headers = answers.map(header).push(Header { name: "x-seen", value: seen(request) })
+    { empty with headers, body: text.to_bytes() }
+  }
+}
+
+fn routes(cases: Array[Case]) -> Array[Route[()]] {
+  [
+    Route.get("/a", answer(cases)),
+    Route.post("/a", answer(cases)),
+    Route.put("/b/:name", answer(cases)),
+    Route.delete("/b/:name/c", answer(cases)),
+    Route.get("/all/*rest", answer(cases)),
+    Route.patch("/all/*rest", answer(cases)),
+  ]
+}
+
+fn told(answer: Result[Response, HttpError]) -> String {
+  let shown = fn(answer: Response) -> String {
+    let shown = plain(answer.headers, [
+      "date",
+      "connection",
+      "content-length",
+      "transfer-encoding",
+      "keep-alive",
+    ])
+    "${answer.status} [${shown}] ${String.from_bytes_lossy(answer.body).debug()}"
+  }
+
+  match answer {
+    // What a server says about a mistake of its own is not what it says in a test.
+    Err({ problem: Status({ status: 500, headers, .. }), .. }) if !headers.any(
+      fn(one) one.name == "x-seen",
+    ) => "500"
+    Ok(answer) => shown(answer)
+    Err(error) => match error.problem {
+      Status(answer) => "failed ${shown(answer)}"
+      other => "failed ${other.debug()}"
+    }
+  }
+}
+
+fn ask(client: Client, cases: Array[Case]) -> Array[String] does Http {
+  let methods: Array[Method] = [Get, Post, Put, Delete, Head, Options, Patch]
+  cases.enumerate().map(fn((number, one)) {
+    let headers = one.headers.map(header).push(Header { name: "x-case", value: "${number}" })
+    let request = Request.new(methods[one.method % 7], one.path)
+    told(client.send({ request with headers, body: one.body.to_bytes() }))
+  })
+}
+
+fn main() {
+  let cases: Array[Case] =
+    json.decode(Files.read_text(Env.args().first().ok_or("name the cases")?)?)?
+  let real = {
+    with url = http.served(fn() HttpServer.serve("127.0.0.1:0", routes(cases))?)?
+    ask(Client.new(url, follows_redirects: false), cases)
+  }
+
+  let without = {
+    with http.answered(fn(request) http.answer(routes(cases), request)?)
+    ask(Client.new("http://127.0.0.1:80", follows_redirects: false), cases)
+  }
+
+  Files.write_text("found.json", json.encode([real, without]))?
+}

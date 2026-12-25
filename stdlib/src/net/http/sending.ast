@@ -151,8 +151,18 @@ pub(pkg) fn prepared_call(request: Request, ways: Ways, is_whole: Bool) -> HttpC
   }
 }
 
+/// Fails for a request that reads and has a body, which servers and what is between leave out or refuse. It
+/// would get lost without a word.
+pub(pkg) fn check_body(request: Request, has_body: Bool) -> Unit does Fail[HttpError] {
+  if has_body && (request.method == Get || request.method == Head) {
+    let problem = HttpProblem.Other("a ${request.method} request has no body")
+    Fail.raise(failed(request, problem))
+  }
+}
+
 /// The answer to `request`, whatever its status is.
 pub(pkg) fn exchange(request: Request, ways: Ways) -> Response does Http, Fail[HttpError] {
+  check_body(request, !request.body.is_empty())?
   let incoming = Http.ask(prepared_call(request, ways, true))?
   defer Http.drop_answer(incoming)
   whole(request, incoming, ways.most_bytes)?

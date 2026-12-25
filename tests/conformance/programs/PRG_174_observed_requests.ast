@@ -227,7 +227,7 @@ fn service(request: Request) -> Response does Trace, Log, Http {
   with observed.traced(request)
   with observed.calls_traced
   log.info("asking")
-  let answer = Http.get("http://ada:abc@stock.test:81/left?token=abc")
+  let answer = Http.get("http://stock.test:81/left?token=abc")
   http.text("", status: if answer.is_ok() { 200 } else { 503 })
 }
 
@@ -307,10 +307,25 @@ test "a secret in an address is not in the failure of a call either" {
   let lost = fn(request: Request) {
     Err(HttpError { url: request.url, problem: NotConnected("no"), repeatable: true })
   }
+
   let ((_, spans), _) = log.collected {
     trace.collected { against(lost) { service(Request.new(Get, "/")) } }
   }
+
   let text = "`http://stock.test:81/left` cannot be reached: no"
+  assert(spans[0].fields.last() == Some(Field.new("error.message", text)))
+
+  // No client takes a password in an address, and it does not show it either.
+  let ((_, spans), _) = log.collected {
+    trace.collected {
+      against(fn(_) Ok(200)) {
+        with observed.calls_traced
+        Http.get("http://ada:abc@stock.test:81/left?token=abc")
+      }
+    }
+  }
+
+  let text = "`http://stock.test:81/left` is not a URL that can be asked"
   assert(spans[0].fields.last() == Some(Field.new("error.message", text)))
 }
 

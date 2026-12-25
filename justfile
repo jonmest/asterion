@@ -321,6 +321,7 @@ chance seed="1":
     python3 ../tests/suites/chance/urls.py $PWD/target/debug/asterion target/tmp/chance {{seed}} 8000
     python3 ../tests/suites/chance/templates.py $PWD/target/debug/asterion target/tmp/chance {{seed}} 6000
     python3 ../tests/suites/chance/files.py $PWD/target/debug/asterion target/tmp/chance/files {{seed}} 5000
+    python3 ../tests/suites/chance/requests.py $PWD/target/debug/asterion target/tmp/chance/requests {{seed}} 5000
     python3 ../tests/suites/chance/shaken.py target/debug/asterion target/tmp/chance/shaken {{seed}} 3000
     python3 ../tests/suites/chance/mutants.py $PWD/target/debug/asterion $PWD/target/tmp/chance/mutants {{seed}} 300
 

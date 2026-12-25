@@ -1,0 +1,70 @@
+// Requests and answers in a test get no further than those on a network: what a client or a server
+// refuses, leaves out, or writes in another way is refused, left out, and written so here too.
+
+import std/net/http with Client, Header, Http, HttpError, Method, Request, Response
+
+fn seen(request: Request) -> Response {
+  http.text("${request.url} ${request.header("x-a").debug()} ${request.body.len()}")
+}
+
+fn ask(request: Request) -> Result[String, HttpError] {
+  with http.answered(seen)
+  attempt { Http.send(request)?.read_text()? }
+}
+
+fn status_of(response: Response, method: Method = Post) -> (u16, String) {
+  with http.answered(fn(_) response)
+  match Http.send(Request.new(method, "https://a.example/")) {
+    Ok(answer) => (answer.status, String.from_bytes_lossy(answer.body))
+    Err(error) => (error.status().unwrap_or(0), "")
+  }
+}
+
+test "the address is the one that a server gets" {
+  let get = fn(url: String) ask(Request.new(Get, url))
+  let whole = "https://a.example/b/%C3%A4%20c?d=%C3%A4 None 0"
+  assert(get("https://a.example/b/ä c?d=ä#e") == Ok(whole))
+
+  for url in [
+    "https://ada:secret@a.example/",
+    "https://",
+    "ftp://a.example/",
+    "a.example",
+  ] {
+    assert(get(url).map_err(fn(error) error.problem) == Err(BadUrl))
+  }
+}
+
+test "a header that cannot be sent is a failure, and spaces around a value are no part of it" {
+  let with_value = fn(value: String) {
+    let request = Request.new(Get, "https://a.example/")
+    ask({ request with headers: [Header { name: "x-a", value }] })
+  }
+  assert(with_value(" 1 ") == Ok("https://a.example/ Some(\"1\") 0"))
+  assert(with_value("1\r\nx-b: 2").is_err())
+}
+
+test "a request that reads has no body, which would get lost" {
+  for method in [Method.Get, Head] {
+    let request = Request.new(method, "https://a.example/").with_json("tea")
+    let Err(error) = ask(request) else { panic("it was sent") }
+    assert("${error}".contains("request has no body"))
+
+    with http.answered(seen)
+    let client = Client.new("https://a.example")
+    assert(client.open(request).is_err())
+    assert(client.send_stream(request, fn(_) ()).is_err())
+  }
+
+  let changed = Request.new(Post, "https://a.example/").with_json("tea")
+  assert(ask(changed) == Ok("https://a.example/ None 5"))
+}
+
+test "an answer is what a server would send" {
+  let tea = http.text("tea")
+  assert(status_of(tea) == (200, "tea"))
+  assert(status_of(tea, method: Head) == (200, ""))
+  assert(status_of({ tea with status: 204 }) == (204, ""))
+  assert(status_of({ tea with status: 304 }) == (304, ""))
+  assert(status_of({ tea with headers: [Header { name: "x-a", value: "1\r\nx-b: 2" }] }).0 == 500)
+}
