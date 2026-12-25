@@ -11,7 +11,7 @@ pub(pkg) type Column = { name: String, shape: Shape, position: usize }
 /// The columns of a row, in the order of the type. Those of a sum type depend on what the row has
 /// in `type`.
 pub(pkg) fn columns_of(shape: Shape, row: Placed) -> Array[Column] {
-  let { names, texts, .. } = row
+  let { names: { all: names, .. }, texts, .. } = row
   match shape {
     Fields(fields) if names.is_empty() => {
       let fields = fields()
@@ -69,7 +69,7 @@ pub(pkg) fn check_header(
   header: Header,
   is_strict: Bool,
 ) -> Unit does Fail[DecodeError] {
-  let Known(names, place) = header else { return }
+  let Known({ all: names, .. }, place) = header else { return }
   if names.is_empty() { return }
 
   let mut mistakes: Array[Mistake] = []

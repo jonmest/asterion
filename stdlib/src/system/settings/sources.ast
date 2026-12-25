@@ -128,6 +128,8 @@ pub fn args[T](settings: Settings[T]) -> Settings[T] does Env {
   let arguments = Env.args()
   let known = fields_in(settings.shape, [])
   let mut settings = { settings with has_arguments: true }
+  let mut problems: Array[SettingsProblem] = []
+  let mut unread: Array[Array[String]] = []
   let mut position = 0
 
   while position < arguments.len() {
@@ -143,13 +145,14 @@ pub fn args[T](settings: Settings[T]) -> Settings[T] does Env {
 
     if !option.starts_with("--") {
       let problem = "argument ${position} is no setting, which begins with `--`"
-      settings = with_problem(settings, "command line", problem)
+      problems = problems.push(SettingsProblem { source: "command line", place: "", problem })
       continue
     }
 
     let Some(setting) = known.find(fn(setting) flag(setting.at) == option.replace("_", "-")) else {
       let near = nearest(option, known.map(fn(setting) flag(setting.at)))
-      settings = with_problem(settings, "command line", unknown(option, near))
+      let problem = unknown(option, near)
+      problems = problems.push(SettingsProblem { source: "command line", place: "", problem })
       // What comes next is its value, and no mistake of its own.
       if written.is_none() && next.is_some() { position += 1 }
       continue
@@ -162,13 +165,25 @@ pub fn args[T](settings: Settings[T]) -> Settings[T] does Env {
     }
     if is_next { position += 1 }
 
-    settings = match value {
-      Some(text) => given(settings, setting, text, source)
-      None => with_problem(settings, source, "the value is missing")
+    match value.map(fn(text) value_of(text, setting.shape)) {
+      Some(Ok(value)) => settings = with_value(settings, setting, value, source)
+
+      Some(Err(problem)) => {
+        problems = problems.push(SettingsProblem { source, place: "", problem })
+        unread = unread.push(setting.at)
+      }
+
+      None => {
+        let problem = "the value is missing"
+        problems = problems.push(SettingsProblem { source, place: "", problem })
+      }
     }
   }
 
-  settings
+  { settings with
+    problems: settings.problems.concat(problems),
+    unread: settings.unread.concat(unread),
+  }
 }
 
 /// The record that the sources make together, or everything that is wrong with them.
@@ -204,11 +219,6 @@ fn is_flag(shape: Shape) -> Bool {
     Nullable(inside) => is_flag(inside())
     _ => false
   }
-}
-
-fn with_problem[T](settings: Settings[T], source: String, problem: String) -> Settings[T] {
-  let problem = SettingsProblem { source, place: "", problem }
-  { settings with problems: settings.problems.push(problem) }
 }
 
 /// The settings without one that cannot be read as a whole.
@@ -261,18 +271,27 @@ fn with_layer[T](
 /// Adds the value of one setting, which is written as text.
 fn given[T](settings: Settings[T], setting: Setting, text: String, source: String) -> Settings[T] {
   match value_of(text, setting.shape) {
-    Ok(value) => {
-      let layer = setting.at.reverse().fold(value, fn(inside, name) Object([(name, inside)]))
-      { settings with
-        value: merged(settings.value, layer),
-        origins: origins_of(layer, Some(settings.value), source, [], settings.origins),
-      }
-    }
+    Ok(value) => with_value(settings, setting, value, source)
 
     Err(problem) => {
-      let settings = with_problem(settings, source, problem)
-      { settings with unread: settings.unread.push(setting.at) }
+      { settings with
+        problems: settings.problems.push(SettingsProblem { source, place: "", problem }),
+        unread: settings.unread.push(setting.at),
+      }
     }
+  }
+}
+
+fn with_value[T](
+  settings: Settings[T],
+  setting: Setting,
+  value: Value,
+  source: String,
+) -> Settings[T] {
+  let layer = setting.at.reverse().fold(value, fn(inside, name) Object([(name, inside)]))
+  { settings with
+    value: merged(settings.value, layer),
+    origins: origins_of(layer, Some(settings.value), source, [], settings.origins),
   }
 }
 

@@ -11,9 +11,20 @@ import std/encoding/inner/units with Position, end
 /// also: Record, StringRecord
 pub(pkg) opaque type CsvRow = {
   line: usize,
-  names: Array[String],
+  names: Names,
   values: Array[String],
 } deriving (Eq, Debug)
+
+/// The names of the columns, and the place of each one: of the first one if there are several.
+pub(pkg) type Names = { all: Array[String], places: Map[String, usize] } deriving (Eq, Debug)
+
+fn names_of(all: Array[String]) -> Names {
+  let mut places = Map.new()
+  for (place, name) in all.enumerate() {
+    if !places.contains(name) { places = places.insert(name, place) }
+  }
+  Names { all, places }
+}
 
 /// The line of the text on which the row begins, counted from 1.
 pub fn line(row: local CsvRow) -> usize { row.line }
@@ -26,7 +37,7 @@ pub fn values(row: local CsvRow) -> Array[String] { row.values }
 /// none.
 /// also: field
 pub fn get(row: local CsvRow, column: local String) -> Option[String] {
-  row.names.position(fn(name) name == column).and_then(fn(at) row.values.get(at))
+  row.names.places.get(column).and_then(fn(at) row.values.get(at))
 }
 
 /// What a reader has read of the header.
@@ -34,10 +45,10 @@ pub(pkg) type Header =
   /// The first row will be the header.
   | Awaited
   /// The names of the columns, and where the header is. There are none in a text without one.
-  | Known(Array[String], Position)
+  | Known(Names, Position)
 
 /// A row with its place in the window.
-pub(pkg) type Placed = { names: Array[String], texts: Array[String], at: usize }
+pub(pkg) type Placed = { names: Names, texts: Array[String], at: usize }
 
 /// Finds the next row after `at`, and reads the header before the first one.
 pub(pkg) fn next_row(
@@ -63,15 +74,21 @@ pub(pkg) fn next_row(
 
   let { texts, end } = reading(window, fn(text) row(text, start, marks)?)?
   match header {
-    Awaited => next_row(window, end, Known(texts, window.position(start)), is_last, marks)?
+    Awaited => next_row(
+      window,
+      end,
+      Known(names_of(texts), window.position(start)),
+      is_last,
+      marks,
+    )?
 
     Known(names, _) => {
-      if !names.is_empty() && texts.len() != names.len() {
-        let extra = if texts.len() > names.len() { names.len() } else { 0 }
+      if !names.all.is_empty() && texts.len() != names.all.len() {
+        let extra = if texts.len() > names.all.len() { names.all.len() } else { 0 }
         let place = reading(window, fn(text) field_start(text, start, marks, extra)?)?
         Fail.raise(at_position(
           window.position(place),
-          "the row has ${fields(texts.len())}, and the header has ${names.len()}",
+          "the row has ${fields(texts.len())}, and the header has ${names.all.len()}",
         ))
       }
       Found { value: Placed { names, texts, at: start }, end, state: header }
@@ -125,7 +142,7 @@ pub(pkg) fn before(header: Bool) -> Header {
   if header {
     Awaited
   } else {
-    Known([], Position { line: 1, column: 1 })
+    Known(names_of([]), Position { line: 1, column: 1 })
   }
 }
 

@@ -96,13 +96,29 @@ pub(pkg) fn with_records(value: Value, shape: Shape, depth: usize) -> Value {
 /// `old` with what `new` says. Objects are put together field by field.
 pub(pkg) fn merged(old: Value, new: Value) -> Value {
   match (old, new) {
-    (Object(before), Object(after)) => Object(after.fold(before, fn(fields, field) {
-      let (name, value) = field
-      match fields.position(fn(other) other.0 == name) {
-        Some(position) => fields.set(position, (name, merged(fields[position].1, value)))
-        None => fields.push(field)
+    (Object(before), Object(after)) => {
+      let mut fields = before
+      let mut places = Map.new()
+
+      for (position, (name, _)) in before.enumerate() {
+        places = places.insert(name, position)
       }
-    }))
+
+      for (name, value) in after {
+        match places.get(name) {
+          Some(position) => {
+            fields = fields.set(position, (name, merged(fields[position].1, value)))
+          }
+          None => {
+            places = places.insert(name, fields.len())
+            fields = fields.push((name, value))
+          }
+        }
+      }
+
+      Object(fields)
+    }
+
     _ => new
   }
 }
@@ -128,15 +144,14 @@ pub(pkg) fn origins_of(
         origins.insert(at, source)
       }
 
+      let before = match old {
+        Some(Object(fields)) => Map.from_array(fields)
+        _ => Map.new()
+      }
+
       fields.fold(own, fn(origins, field) {
         let (name, value) = field
-        origins_of(
-          value,
-          old.and_then(fn(old) old.field(name)),
-          source,
-          at.push(name),
-          origins,
-        )
+        origins_of(value, before.get(name), source, at.push(name), origins)
       })
     }
 

@@ -76,3 +76,9 @@ test "a row without names is a tuple, a list, or a record in the order of its fi
   let long: Result[Array[(String, i32)], DecodeError] = csv.decode("tea,2,3\n", header: false)
   assert(failure(long).contains("2 values"))
 }
+
+test "a column by its name, of several with the same one the first" {
+  let rows = csv.parse("a,b,a,c\n1,2,3,4\n5,6,7,8\n")?
+  assert(rows.map(fn(row) row.get("a")) == [Some("1"), Some("5")])
+  assert(rows.map(fn(row) row.get("c")) == [Some("4"), Some("8")] && rows[1].get("d") == None)
+}

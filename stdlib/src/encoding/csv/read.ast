@@ -123,7 +123,7 @@ fn next_record[T: Decode](
       let columns = state.columns.unwrap_or_else(fn() columns_of(shape, row))
       let columns_after = match shape {
         Variants(_, _) => None
-        _ if row.names.is_empty() => None
+        _ if row.names.all.is_empty() => None
         _ => Some(columns)
       }
 
@@ -144,7 +144,7 @@ fn record[T: Decode](
   columns: Array[Column],
   marks: Marks,
 ) -> Result[T, DecodeError] {
-  if row.names.is_empty() && row.texts.len() > columns.len() {
+  if row.names.all.is_empty() && row.texts.len() > columns.len() {
     let problem = "the row has ${fields(row.texts.len())}, and the type has ${columns.len()}"
     return Err(at_position(window.position(row.at), problem))
   }
