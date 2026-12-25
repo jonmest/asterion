@@ -27,6 +27,7 @@ pub(crate) fn with_steps_for_all(program: Program) -> InPlace {
         .with_functions_for_types()
         .with_states_in_place()
         .with_rounds()
+        .with_parts()
         .with_loops_over_leaves()
         .with_ordered_values()
         .arrays_changed_in_place()

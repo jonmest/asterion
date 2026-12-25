@@ -903,7 +903,7 @@ pub trait Iter {
   /// Combines all elements into one value. It begins with `start`, and adds one element at a time.
   /// A closure that is written in the call adds to an array without copying it, as in
   /// `fold([], fn(all: Array[i32], item) all.push(item))`. This holds for a map, a set, text, and an
-  /// array in a field of a record as well. A closure in a variable, or the name of a function, copies the
+  /// array in a field of a record or a part of a tuple as well. A closure in a variable, or the name of a function, copies the
   /// array for each element.
   /// also: reduce, foldl, inject, aggregate
   ///

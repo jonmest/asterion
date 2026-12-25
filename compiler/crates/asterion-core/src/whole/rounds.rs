@@ -23,9 +23,9 @@ use asterion_span::{ItemId, UnorderedMap, UnorderedSet};
 
 use crate::copies;
 use crate::in_place::Holds;
-use crate::pattern::Pattern;
-use crate::tree::{Body, Expr, ExprId, Function, LoopId, Program, Step, Variable, VariableId};
+use crate::tree::{Body, Expr, ExprId, Function, LoopId, Program, Variable, VariableId};
 use crate::ty::{Definition, Ty};
+use crate::whole::together;
 
 impl Program {
     /// The program with a loop in each function that ends by calling itself with a value that can grow.
@@ -136,12 +136,14 @@ fn repeat(body: &mut Body, calls: &[ExprId], changed: &[(usize, VariableId)]) {
         if let Some(parameter) = body.parameters.get_mut(*position) {
             *parameter = state;
         }
-        rounds.push(keep(body, *own, state));
+        let value = body.expressions.alloc(Expr::Variable(state));
+        rounds.push(together::step(body, *own, value));
         states.insert(*position, state);
     }
     for call in calls {
         start_again(body, *call, &states, around);
     }
+    in_one_block(body, calls);
     let ended = body.expressions.alloc(Expr::Return(code));
     let round = if rounds.is_empty() {
         ended
@@ -157,6 +159,26 @@ fn repeat(body: &mut Body, calls: &[ExprId], changed: &[(usize, VariableId)]) {
     });
 }
 
+/// Puts the steps that stand for a call into the block that it ends. So `let (all, sum) = state` before the call is
+/// in the same block as the change of `state`.
+fn in_one_block(body: &mut Body, calls: &[ExprId]) {
+    for id in copies::all_code(body) {
+        if let Expr::Block { steps, value } = &body.expressions[id]
+            && calls.contains(value)
+            && let Expr::Block {
+                steps: more,
+                value: last,
+            } = &body.expressions[*value]
+        {
+            let steps = steps.iter().chain(more).copied().collect();
+            body.expressions[id] = Expr::Block {
+                steps,
+                value: *last,
+            };
+        }
+    }
+}
+
 /// Gives the variables of the loop the arguments of a call, and starts the next round.
 fn start_again(
     body: &mut Body,
@@ -167,55 +189,14 @@ fn start_again(
     let Expr::Call { arguments, .. } = body.expressions[call].clone() else {
         return;
     };
-    let mut steps = Vec::new();
-    let mut last = Vec::new();
-    for (position, argument) in arguments.iter().enumerate() {
-        let state = states.get(&position).copied();
-        let Some(state) = state.filter(|it| body.expressions[*argument] != Expr::Variable(*it))
-        else {
-            // A parameter that stays as it is.
-            continue;
-        };
-        let mut later = arguments.iter().skip(position + 1);
-        if !later.any(|other| copies::needs(body, *other, state)) {
-            steps.push(change(body, state, *argument));
-            continue;
-        }
-        let next = body.variables.alloc(Variable {
-            // A debugger does not show it, because no person wrote it.
-            name: "_next".to_owned(),
-            ty: body.variables[state].ty.clone(),
-            is_mutable: false,
-            holds: Holds::Value,
-        });
-        steps.push(Step {
-            pattern: body.patterns.alloc(Pattern::Variable(next, None)),
-            value: *argument,
-        });
-        let value = body.expressions.alloc(Expr::Variable(next));
-        last.push(change(body, state, value));
-    }
-    steps.extend(last);
+    let changed = arguments.iter().enumerate();
+    let changed = changed.filter_map(|(at, argument)| Some((*states.get(&at)?, *argument)));
+    let changed: Vec<_> = changed.collect();
+    let steps = together::changes(body, &changed);
     let again = body.expressions.alloc(Expr::Continue(around));
     body.places.same(again, call);
     body.expressions[call] = Expr::Block {
         steps: steps.into(),
         value: again,
     };
-}
-
-/// `variable = value`. It has no place of its own, so a debugger stops only at the arguments.
-fn change(body: &mut Body, variable: VariableId, value: ExprId) -> Step {
-    Step {
-        pattern: body.patterns.alloc(Pattern::Any),
-        value: body.expressions.alloc(Expr::Assign { variable, value }),
-    }
-}
-
-/// `let variable = from`
-fn keep(body: &mut Body, variable: VariableId, from: VariableId) -> Step {
-    Step {
-        pattern: body.patterns.alloc(Pattern::Variable(variable, None)),
-        value: body.expressions.alloc(Expr::Variable(from)),
-    }
 }

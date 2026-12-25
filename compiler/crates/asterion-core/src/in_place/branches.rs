@@ -9,7 +9,7 @@ use crate::tree::{Body, Expr, ExprId, Field, Literal, Step, VariableId};
 
 /// Moves an assignment to the ends of the branches and blocks that make its value, if `is_change` says
 /// that one of them is a change of the variable.
-pub(super) fn into_branches(
+pub(crate) fn into_branches(
     body: &mut Body,
     is_change: impl Fn(&Body, VariableId, ExprId) -> bool,
 ) {

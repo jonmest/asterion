@@ -4,7 +4,9 @@
 mod known;
 mod loops;
 mod maps;
+mod parts;
 mod rounds;
+mod together;
 mod used;
 mod values;
 

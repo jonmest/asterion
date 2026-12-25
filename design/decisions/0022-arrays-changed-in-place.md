@@ -200,11 +200,19 @@ Later on the same day, the tool that looks for such functions went through the o
 | a set | 17 ms | 4 ms | 13 ms | 6 ms |
 | text | 286 ms | 3 ms | 1.7 ms | 1.5 ms |
 
-A state that a loop copies is copied here as well: an array in a tuple, one that a pattern takes out of a record, and one that a function of the program changes. What a panic lists in a page now also has the calls that code came to the place of.
+A state that a loop copies is copied here as well: an array that a pattern takes out of a record, and one that a function of the program changes. What a panic lists in a page now also has the calls that code came to the place of.
 
 **Recursion changes its arrays in place too.** Added on 2026-12-25. `go(rest, all.push(x))` at the end of `go` copied the array in each call: 32,000 elements took 1,366 ms natively and 2,415 ms in a page, and take 0.5 ms and 1.3 ms now. With a map, 22 ms and 20 ms became 7 ms and 11 ms. Both targets went back to the start of the code for such a call (`[EXP-30]`), but each by itself, and after the step for arrays. Core now makes the loop before that step, and the parameters are its variables. The arguments keep their order: one whose variable a later argument reads waits until all are calculated. If a closure keeps a parameter, each round has a variable of its own, and an array in it is copied. For the same reason, an array in a parameter that is `mut` changes in place now. The first change copies it, because the caller can still have it, and in a page its mark is gone then.
 
 This is only done if a parameter that changes can have an array or text in it, and if all of these calls pass the types that the function got. All other functions stay as they were, so the loops that the targets make are still needed: only they can pass other types, evidence, and handlers to the next round. A walk through a tree, as `visit(right, visit(left, all).push(value))`, still copies the array in each inner call, which is not at the end: the caller could still have it. A tree with 32,767 nodes takes 1.6 seconds natively and 3 in a page. That needs what a function of a program needs in a loop: a caller that says that it gives the array away.
+
+**An array in a tuple changes in place too.** Added on 2026-12-25. `state = (state.0.push(x), state.1 + 1)` and `let (all, sum) = state` before `state = (all.push(x), sum + x)` copied the array in each step, because this step only knows fields of records. Core now gives each part of such a tuple a variable of its own before it (`whole/parts.rs`): that is what a person would write, and nothing else has to know about tuples. 32,000 elements took 2.6 seconds natively and 3.2 in a page, and take 1.4 ms and 2.8 ms now. The tuple is made again only where the program uses it as a whole. A variable stays one tuple if
+
+- a closure, a clause, or deferred code has it as well,
+- it gets a value that is not written as a tuple, such as the result of a function,
+- or it gets one in code whose failure is caught in the same function, where a person could see one part changed and another one not.
+
+If a later part can `break` or `continue` out of the step, or needs the old value of an earlier one, the earlier one waits in a variable, and is copied in the second case. A debugger shows `state.0` and `state.1` instead of `state`. A tuple with no array, map, or text in it stays as it is.
 
 ## What we did not choose
 - **Only at compile time:** a change happens in place only where the compiler can prove that the array is fresh and nobody has it. That needs the order of all reads and changes through loops, `break`, and handlers, and a variable that gets its array from a call, as in `let mut grid = zeros.to_array()`, could never be changed in place, because nothing says that the result is fresh. The mark gets both with less code: the compiler only finds the reads that give the array away.

@@ -41,6 +41,7 @@ mod tree;
 mod users;
 mod variables;
 
+pub(crate) use branches::into_branches;
 pub use refusals::{Around, Holds, Reason, Refusal, Repeat};
 pub(crate) use tree::{Reach, children, children_mut, declared_by};
 pub use variables::InPlace;

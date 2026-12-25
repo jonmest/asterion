@@ -35,26 +35,22 @@ pub(crate) fn fold(rng: &mut Random, source: &str, tag: usize) -> String {
         1 => start.clone(),
         _ => format!("{start}.push({})", rng.range(-3, 3)),
     };
-    let is_record = rng.below(3) == 0;
+    let kind = Kind::random(rng);
+    let (items, seen) = kind.parts();
     let mut scope = Scope {
-        arrays: vec![if is_record { "all.items" } else { "all" }.to_owned()],
+        arrays: vec![items.to_owned()],
         item: "item".to_owned(),
     };
     let fails = rng.below(4) == 0;
     // A program that says nothing about its own code: a variable that nobody reads would get a warning.
-    let seen = if is_record { "all.count" } else { "all.len()" };
     let mut body = format!("    let _ = {seen}\n    let _ = item\n");
     if fails {
         let (limit, word) = (rng.range(-2, 5), numbers::text_word(rng));
         writeln!(body, "    if item == {limit} {{ Fail.raise(\"{word}\") }}").ok();
     }
-    let kind = if is_record { Kind::Record } else { Kind::Array };
     body.push_str(&statements(rng, &mut scope, Some(&kept), kind));
     writeln!(body, "    {}", last(rng, &scope, kind)).ok();
-    let (ty, given) = match kind {
-        Kind::Record => ("Folded", format!("Folded {{ items: {given}, count: 0 }}")),
-        Kind::Array => ("Array[i32]", given),
-    };
+    let (ty, given) = (kind.ty(), kind.first(given));
     let call = format!("{source}.fold({given}, fn(all: {ty}, item: i32) {{\n{body}  }})");
     let call = if fails {
         format!("attempt {{ {call}? }}")
@@ -73,15 +69,9 @@ pub(crate) fn fold(rng: &mut Random, source: &str, tag: usize) -> String {
 
 /// A function that ends by calling itself with arrays, and the code of `main` that calls it.
 pub(crate) fn rounds(rng: &mut Random, tag: usize) -> (String, String) {
-    let kind = if rng.below(3) == 0 {
-        Kind::Record
-    } else {
-        Kind::Array
-    };
-    let (ty, all, seen) = match kind {
-        Kind::Record => ("Folded", "all.items", "all.count"),
-        Kind::Array => ("Array[i32]", "all", "all.len()"),
-    };
+    let kind = Kind::random(rng);
+    let ty = kind.ty();
+    let (all, seen) = kind.parts();
     let mut scope = Scope {
         arrays: vec![all.to_owned(), "other".to_owned()],
         item: "item".to_owned(),
@@ -125,10 +115,7 @@ pub(crate) fn rounds(rng: &mut Random, tag: usize) -> (String, String) {
 
     let left = rng.range(0, 6).to_string();
     let start = format!("r{tag}_start");
-    let given = match kind {
-        Kind::Record => format!("Folded {{ items: {start}, count: 0 }}"),
-        Kind::Array => start.clone(),
-    };
+    let given = kind.first(start.clone());
     let call = format!("{name}({})", in_order([&left, &given, &start, "[]"]));
     (function, printed(rng, tag, &call))
 }
@@ -147,13 +134,50 @@ fn printed(rng: &mut Random, tag: usize, call: &str) -> String {
 enum Kind {
     Array,
     Record,
+    Tuple,
 }
 
 impl Kind {
+    fn random(rng: &mut Random) -> Self {
+        match rng.below(3) {
+            0 => Self::Array,
+            1 => Self::Record,
+            _ => Self::Tuple,
+        }
+    }
+
+    fn ty(self) -> &'static str {
+        match self {
+            Self::Array => "Array[i32]",
+            Self::Record => "Folded",
+            Self::Tuple => "(Array[i32], i32)",
+        }
+    }
+
+    /// The array in the state `all`, and something else in it.
+    fn parts(self) -> (&'static str, &'static str) {
+        match self {
+            Self::Array => ("all", "all.len()"),
+            Self::Record => ("all.items", "all.count"),
+            Self::Tuple => ("all.0", "all.1"),
+        }
+    }
+
+    /// The first state, with this array.
+    fn first(self, array: String) -> String {
+        match self {
+            Self::Array => array,
+            Self::Record => format!("Folded {{ items: {array}, count: 0 }}"),
+            Self::Tuple => format!("({array}, 0)"),
+        }
+    }
+
     /// The state with this array.
     fn state(self, rng: &mut Random, array: &str) -> String {
         match (self, rng.below(3)) {
             (Self::Array, _) => array.to_owned(),
+            (Self::Tuple, 0) => format!("({array}, all.1)"),
+            (Self::Tuple, _) => format!("({array}, all.1 + 1)"),
             (Self::Record, 0) => format!("Folded {{ items: {array}, count: all.count + 1 }}"),
             (Self::Record, 1) => format!("{{ all with items: {array}, count: all.count + 1 }}"),
             (Self::Record, _) => format!("{{ all with items: {array} }}"),
@@ -165,6 +189,14 @@ impl Kind {
 /// closure does.
 fn statements(rng: &mut Random, scope: &mut Scope, kept: Option<&str>, kind: Kind) -> String {
     let mut text = String::new();
+    if matches!(kind, Kind::Tuple) && rng.below(2) == 0 {
+        writeln!(
+            text,
+            "    let (items, count) = all\n    let _ = (items.len(), count)"
+        )
+        .ok();
+        scope.arrays.push("items".to_owned());
+    }
     for number in 0..rng.below(4) {
         match rng.below(4) {
             0 => {
