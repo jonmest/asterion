@@ -170,7 +170,7 @@ check-sign-in: runtime
     ./crates/asterion-cli/tests/it/services/sign_in/with-keycloak.sh
 
 # The files of a release, in `target/dist` (decision 0040): an archive for each machine, the
-# extension for VS Code, `install.sh`, and the checksums. Needs `clang` and `npm`.
+# extension for VS Code, `install.sh`, the list of what is inside, and the checksums. Needs `clang` and `npm`.
 dist: (dist-programs "linux-x64") (dist-programs "linux-arm64") dist-extension dist-archives
 
 # The first part of `just dist`: `asterion` and the start programs for one machine, in
@@ -237,6 +237,10 @@ dist-archives:
             done
         done
         cp ../LICENSE-MIT ../LICENSE-APACHE "$dist/$name/"
+        if grep --recursive --files-with-matches --binary-files=text --fixed-strings "$(dirname "$PWD")" "$dist/$name"; then
+            echo "these programs name the folder that they were built in" >&2
+            exit 1
+        fi
         cargo xtask licenses >"$dist/$name/LICENSES.txt"
         cp "$(rustc --print sysroot)/share/doc/rust/COPYRIGHT-library.html" "$dist/$name/LICENSES-RUST.html"
         tar --create --sort=name --owner=0 --group=0 --numeric-owner --mode=u=rwX,go=rX \
@@ -249,6 +253,8 @@ dist-archives:
         echo "there is no extension for VS Code: \`just dist-extension\` packs it"
     fi
     cp ../install.sh "$dist/"
+    # What is inside, for programs that look for known problems in it.
+    cargo xtask parts >"$dist/asterion.cdx.json"
     cd "$dist"
     sha256sum -- * >SHA256SUMS
     cat SHA256SUMS
