@@ -4,17 +4,14 @@
 use crate::files::conformance::same;
 
 /// A server that sends every request on to `/other`, and says when it is asked for that, and requests of `std/net/http`,
-/// `std/aws`, and `std/dynamo` to it.
+/// `std/cloud/aws`, and `std/cloud/storage` to it.
 const SOURCE: &str = r#"import std/async with Async
-import std/aws with AwsKeys, Source
+import std/cloud/aws with AwsError, Credentials
+import std/cloud/storage with Storage
 import std/time with Clock, Duration
-import std/dynamo
-import std/net/http with Client, Http, HttpError, HttpServer, Request, Route
+import std/net/http with Client, Http, HttpError, HttpServer, Request, Response, Route
 import std/net/tcp
 import std/system/random with Random
-
-type Item = { id: String }
-  deriving (ToAttribute)
 
 fn routes(address: String) -> Array[Route[Console]] {
   [
@@ -23,7 +20,7 @@ fn routes(address: String) -> Array[Route[Console]] {
       http.text("{}")
     }),
     Route.all(fn(request: Request) {
-      let status: u16 = if request.path() == "/302" { 302 } else { 307 }
+      let status: u16 = if request.path().starts_with("/302") { 302 } else { 307 }
       http.redirect("http://${address}/other", status: status)
     }),
   ]
@@ -45,13 +42,15 @@ fn ask(url: String) -> Unit does Http, Async, Clock, Random, Console, Fail[HttpE
   print_line("${response.status} ${response.header("location").is_some()}")
   let response = client.send_stream(Request.new(Post, ""), fn(out) out.write_text("mine")?)?
   print_line("${response.status}")
-  let keys = aws.keys("id", "secret").with_session("session")
-  let options = { dynamo.options("eu-north-1", Given(keys)) with endpoint: Some(url) }
-  let written = dynamo.connect(options, fn() dynamo.write(dynamo.put("t", Item { id: "1" })))
-  print_line(written.debug())
-  let source = Source.Container { url, token: Some("t") }
-  let loaded = aws.with_keys(source, fn() AwsKeys.current())
-  print_line(loaded.is_err().debug())
+  with aws.keys(Credentials.new("id", "secret", session: Some("session")))
+  let sent: Result[Result[Response, HttpError], AwsError] = attempt {
+    let sent: Result[Response, HttpError] =
+      aws.send(Request.new(Post, url).with_body("{}".to_bytes(), "text/plain"), "sqs", "eu-north-1")?
+    sent
+  }
+  print_line(sent.map(fn(sent) sent.map_err(fn(error) error.problem).map(fn(answer) answer.status)).debug())
+  with storage.connect_s3(url, "photos", "eu-north-1")
+  print_line(Storage.remove("a").debug())
 }
 "#;
 
@@ -75,14 +74,14 @@ fn the_value_of_a_header_that_cannot_be_sent_is_in_no_message() {
     assert_eq!(printed, line.repeat(2));
 }
 
-// [PRG-16], [PRG-32]
+// [PRG-16], [PRG-291], [PRG-296]
 #[test]
 fn a_request_for_one_address_is_not_sent_to_another() {
     let printed = same::printed_natively("redirects", SOURCE);
     let each = |status: u16| {
         format!(
-            "{status} true\n{status}\n\
-             Err(Rejected {{ code: \"\", message: \"status {status}\" }})\ntrue\n"
+            "{status} true\n{status}\nOk(Ok({status}))\n\
+             Err(Rejected {{ code: \"{status}\", message: \"it answered with status {status}\" }})\n"
         )
     };
     let expected = format!("{}{}", each(302), each(307));

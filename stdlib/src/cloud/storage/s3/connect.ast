@@ -1,0 +1,96 @@
+/// A storage on a server that speaks the protocol of S3, as most of them do, their own or rented ones.
+
+import std/async with Async
+import std/cloud/aws/keys with AwsKeys
+import std/cloud/storage/effect with Storage
+import std/cloud/storage/key with checked_key
+import std/cloud/storage/s3/bucket with Bucket, Seen
+import std/cloud/storage/s3/linking with link
+import std/cloud/storage/s3/listing with list
+import std/cloud/storage/s3/looking
+import std/cloud/storage/s3/reading
+import std/cloud/storage/s3/uploads
+import std/cloud/storage/s3/writing
+import std/core/cell with Cell
+import std/net/http with Http
+import std/system/random with Random
+import std/time with Clock, Duration, duration
+
+/// Runs `body` with the objects of a bucket on the server at `address`, such as `https://storage.example.com`, with the
+/// keys of `aws.keys` or `aws.connect` around it. Nothing is sent before the first operation.
+///
+/// - `region` is the one that signatures name: `us-east-1` for most servers that have only one.
+/// - `bucket_in_name` is for `https://photos.example.com` in place of `https://example.com/photos`, as AWS wants it.
+/// - `link_address` is for links, if others reach the server by another name than this program.
+/// - `within` is how long the server may be silent. A large object can take as long as it needs.
+///
+/// What can pass, such as a lost connection or a server with too much to do, is tried 5 times.
+///
+/// ```ml
+/// import std/cloud/aws
+/// import std/cloud/storage with Storage
+///
+/// fn main() {
+///   with aws.connect?
+///   with storage.connect_s3(
+///     "https://s3.eu-north-1.amazonaws.com",
+///     "photos",
+///     "eu-north-1",
+///     bucket_in_name: true,
+///   )
+///   for photo in Storage.list("2026/")? { print_line(photo.key) }
+/// }
+/// ```
+pub(pkg) fn connect_s3[T, E](
+  address: String,
+  bucket: String,
+  region: String,
+  bucket_in_name: Bool = false,
+  link_address: Option[String] = None,
+  within: Duration = duration"60s",
+  body: fn() -> T does (Storage, E),
+) -> T does AwsKeys, Http, Async, Clock, Random, E {
+  let bucket = Bucket {
+    address,
+    name: bucket,
+    region,
+    is_in_name: bucket_in_name,
+    link_address: link_address.unwrap_or(address),
+    within,
+    seen: Cell { value: Seen { is_there: false } },
+  }
+
+  handle body() {
+    Storage.put_object(key, bytes, about, only) =>
+      resume(writing.put(bucket, key, bytes, about, only))
+    Storage.open_object(key, range) => resume(reading.open(bucket, key, range))
+
+    Storage.next_bytes(open) => match open.source() {
+      OnServer(transfer) => resume(
+        attempt {
+          reading.next(bucket, checked_key(open.info().key)?, open.info().version, transfer)?
+        },
+      )
+      _ => panic("this object is of another storage")
+    }
+
+    Storage.close_object(open) => {
+      if let OnServer(transfer) = open.source() { reading.close(transfer) }
+      resume(())
+    }
+
+    Storage.object_info(key) => resume(looking.info(bucket, key))
+    Storage.remove_object(key) => resume(writing.remove(bucket, key))
+    Storage.list_page(search) => resume(list(bucket, search))
+    Storage.copy_object(from, to, about) => resume(writing.copy(bucket, from, to, about))
+    Storage.make_link(purpose, lives) => resume(link(bucket, purpose, lives))
+    Storage.begin_upload(key, about, has_sums) =>
+      resume(uploads.begin(bucket, key, about, has_sums))
+    Storage.put_part(upload, number, bytes) =>
+      resume(uploads.put_part(bucket, upload, number, bytes))
+    Storage.list_parts(upload) => resume(uploads.list(bucket, upload))
+    Storage.finish_upload(upload, parts, only, crc32) =>
+      resume(uploads.finish(bucket, upload, parts, only, crc32))
+    Storage.cancel_upload(upload) => resume(uploads.cancel(bucket, upload))
+  }
+}

@@ -1,0 +1,46 @@
+/// What stands between the functions of `std/cloud/storage` and a storage, for a handler of your own: one that keeps the
+/// objects somewhere else, or one that changes what another one does. Here is one that lets a program only read:
+///
+/// ```ml
+/// import std/cloud/storage with About, Storage, StorageError
+///
+/// fn only_reading[T, E](body: fn() -> T does (Storage, E)) -> T does Storage, E {
+///   let no = StorageError.NotAllowed("this program only reads")
+///   handle body() {
+///     Storage.open_object(key, range) => resume(Storage.open_object(key, range))
+///     Storage.next_bytes(open) => resume(Storage.next_bytes(open))
+///     Storage.close_object(open) => resume(Storage.close_object(open))
+///     Storage.object_info(key) => resume(Storage.object_info(key))
+///     Storage.list_page(search) => resume(Storage.list_page(search))
+///     Storage.make_link(_, _) => resume(Err(no))
+///     Storage.put_object(_, _, _, _) => resume(Err(no))
+///     Storage.copy_object(_, _, _) => resume(Err(no))
+///     Storage.remove_object(_) => resume(Err(no))
+///     Storage.begin_upload(_, _, _) => resume(Err(no))
+///     Storage.put_part(_, _, _) => resume(Err(no))
+///     Storage.list_parts(_) => resume(Err(no))
+///     Storage.finish_upload(_, _, _, _) => resume(Err(no))
+///     Storage.cancel_upload(_) => resume(Err(no))
+///   }
+/// }
+///
+/// let written = {
+///   with storage.in_memory
+///   with only_reading
+///   Storage.put("a", [], About.new("text/plain"))
+/// }
+/// assert(written == Err(NotAllowed("this program only reads")))
+/// ```
+///
+/// Programs that only read and write objects do not need it. The keys and what is said about an object were checked
+/// before they come here. An object whose bytes are in memory is opened with `object_of`.
+
+pub import std/cloud/storage/about with CheckedAbout
+
+pub import std/cloud/storage/effect with CheckedUpload, LinkPurpose, ObjectRange, ObjectSearch
+
+pub import std/cloud/storage/key with ObjectKey
+
+pub import std/cloud/storage/kinds with Sum
+
+pub import std/cloud/storage/source with OpenObject, next_of, object_of

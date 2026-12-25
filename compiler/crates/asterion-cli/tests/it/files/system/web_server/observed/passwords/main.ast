@@ -3,18 +3,18 @@
 // goes to the standard error.
 
 import std/async with Async
+import std/cloud/aws with AwsError, Credentials
+import std/cloud/storage with ObjectInfo, Storage, StorageError
+import std/cloud/storage/observed as files
 import std/database with Database, DatabaseError, sql
 import std/database/observed as statements
 import std/database/postgres
 import std/database/redis with Redis, RedisError
-import std/dynamo with DynamoError
 import std/net/http with Client, Http, HttpError, HttpServer, Refusal, Request, Response, Route
 import std/net/http/observed
 import std/net/remote with Api
 import std/net/remote/calling
 import std/net/tcp with TcpError
-import std/objects with Info, ObjectError
-import std/objects/server
 import std/observe/log with Field, Log
 import std/observe/metrics with Metrics
 import std/observe/trace with Trace
@@ -117,25 +117,21 @@ fn main() {
 
     for url in addresses("http") {
       with observed.calls_traced
-      let keys = server.given_keys("a key", "secret")
-      let options = { server.options(url, "photos", keys) with tries: 1 }
+      with aws.keys(Credentials.new("a key", "secret"))
 
-      let done = server.keep(options) {
-        let info: Result[Info, ObjectError] = objects.info("a.png")
+      let done = storage.connect_s3(url, "photos", "eu-north-1") {
+        with files.logged
+        with files.traced
+        let info: Result[ObjectInfo, StorageError] = Storage.info("a.png")
         info
       }
       if let Err(error) = done { let _ = told("storage", error) }
 
-      let options = { dynamo.options("eu-north-1", keys) with
-        endpoint: Some(url),
-        limit: duration"1s",
+      let done: Result[Unit, HttpError] = attempt {
+        let sent: Result[Response, AwsError] = aws.send(Request.new(Get, url), "sqs", "eu-north-1")?
+        if let Err(error) = sent { let _ = told("aws", error) }
       }
-
-      let done = dynamo.connect(options) {
-        let done: Result[Unit, DynamoError] = dynamo.delete_all("orders", [dynamo.key("id", 1)])
-        done
-      }
-      if let Err(error) = done { let _ = told("dynamo", error) }
+      if let Err(error) = done { let _ = told("aws", error) }
 
       let client = Client.new("http://127.0.0.1:1", proxy: Some(url))
       if let Err(error) = client.get("/x") {

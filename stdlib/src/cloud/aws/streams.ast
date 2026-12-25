@@ -1,0 +1,138 @@
+/// Bodies whose parts are signed one after the other, for S3.
+
+import std/cloud/aws/credentials with Credentials
+import std/cloud/aws/signing with Scope, dated, moment, place_of, sha256, signed
+import std/core/cell with Cell
+import std/core/list with List
+import std/core/stream with Writer
+import std/net/http with Request
+import std/time with Time
+
+/// A request whose body is still to be written, and what signs the parts of that.
+pub(pkg) type SignedStream = { request: Request, parts: PartSigner }
+
+/// Signs one part after the other. `write` runs a block with it.
+pub(pkg) opaque type PartSigner = { scope: Scope, before: String }
+
+/// How many bytes a part has. Only the last one can have fewer.
+let part_bytes: usize = 65536
+
+/// How many bytes stand around a part beside its length: the signature and two line ends.
+let around_part: u64 = 85
+
+/// Signs a request to S3 whose body has `size` bytes, of which only 64 KiB have to be in memory. Each part has a
+/// signature of its own that builds on the one before, so the server finds out if somebody changed, left
+/// out, or moved one.
+///
+/// ```ml
+/// import std/cloud/aws with Credentials
+/// import std/net/http with Client, Http, HttpError, Request
+/// import std/time with Time
+///
+/// fn upload(shop: Client, key: Credentials, time: Time) -> Unit does Http, Fail[HttpError] {
+///   let request = Request.new(Put, "https://storage.example.com/photos/tea.txt")
+///   let signed = aws.sign_stream(request, key, "us-east-1", time, size: 10)
+///   let _ = shop.send_stream(signed.request, fn(out) {
+///     with out = signed.parts.write(out)
+///     out.write_text("green ")?
+///     out.write_text("tea\n")?
+///   })?
+/// }
+/// ```
+pub(pkg) fn sign_stream(
+  request: Request,
+  credentials: Credentials,
+  region: String,
+  time: Time,
+  size: u64,
+) -> SignedStream {
+  let scope = Scope { credentials, region, service: "s3", time }
+  let kind = "STREAMING-AWS4-HMAC-SHA256-PAYLOAD"
+
+  let encoding = match request.header("content-encoding") {
+    Some(other) => "aws-chunked,${other}"
+    None => "aws-chunked"
+  }
+
+  let request = dated(request, scope)
+    .with_header("content-encoding", encoding)
+    .with_header("content-length", "${length_of(size)}")
+    .with_header("x-amz-content-sha256", kind)
+    .with_header("x-amz-decoded-content-length", "${size}")
+
+  let (authorization, before) = signing.authorization(request, scope, kind)
+  SignedStream {
+    request: request.with_header("authorization", authorization),
+    parts: PartSigner { scope, before },
+  }
+}
+
+/// How many bytes `size` bytes become with the lengths and signatures of their parts.
+fn length_of(size: u64) -> u64 {
+  let part = part_bytes.to_u64()
+  let whole = size / part
+  let rest = size % part
+  let last = if rest == 0 {
+    0
+  } else {
+    rest.to_base(16).byte_len().to_u64() + around_part + rest
+  }
+  whole * (part.to_base(16).byte_len().to_u64() + around_part + part) + last + 1 + around_part
+}
+
+/// What is written and not sent yet, the last piece first, and the signature of the part before.
+type Begun = { waiting: List[Array[u8]], size: usize, before: String }
+
+/// Runs `body` with a writer that passes on signed parts to `out`.
+pub fn write[T, E](
+  signer: PartSigner,
+  out: Writer[E],
+  body: fn(Writer[E]) -> T does E,
+) -> T does E {
+  let { scope, before } = signer
+  let begun = Cell { value: Begun { waiting: [], size: 0, before } }
+
+  let send = fn(part: Array[u8]) {
+    let signature = signed(scope, text_of_part(scope, begun.now().before, part))
+    begun.change(fn(begun) ({ begun with before: signature }, ()))
+    let head = "${part.len().to_base(16)};chunk-signature=${signature}\r\n"
+    out.write(head.to_bytes().concat(part).concat([13, 10]))
+  }
+
+  let result = body(Writer.new(fn(bytes) {
+    let size = begun.change(fn(begun) {
+      let size = begun.size + bytes.len()
+      ({ begun with waiting: [bytes, ..begun.waiting], size }, size)
+    })
+
+    if size >= part_bytes {
+      let mut waiting = whole(begun.now().waiting)
+      while waiting.len() >= part_bytes {
+        send(waiting.take(part_bytes))
+        waiting = waiting.skip(part_bytes)
+      }
+      begun.change(fn(begun) ({ begun with waiting: [waiting], size: waiting.len() }, ()))
+    }
+  }))
+
+  let waiting = whole(begun.now().waiting)
+  if !waiting.is_empty() { send(waiting) }
+  send([])
+  result
+}
+
+fn whole(pieces: List[Array[u8]]) -> Array[u8] {
+  pieces.reverse().to_array().flatten()
+}
+
+/// What the signature of a part is made of.
+fn text_of_part(scope: Scope, before: String, part: Array[u8]) -> String {
+  [
+    "AWS4-HMAC-SHA256-PAYLOAD",
+    moment(scope.time),
+    place_of(scope),
+    before,
+    sha256([]),
+    sha256(part),
+  ].join("\n")
+}

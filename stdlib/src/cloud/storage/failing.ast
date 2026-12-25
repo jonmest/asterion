@@ -1,0 +1,84 @@
+/// A storage that fails, for tests.
+
+import std/cloud/storage/effect with Storage
+import std/cloud/storage/error with StorageError
+import std/cloud/storage/key with ObjectKey, text
+
+/// Runs `body` with a storage in which everything about the object with this key fails with `error`, and all others work as
+/// before: what does a program do when its storage is away? Lists and links still work.
+///
+/// ```ml
+/// import std/cloud/storage with About, Storage
+///
+/// let kept = {
+///   with storage.in_memory
+///   with storage.failing("letters/7", TimedOut("nobody answered"))
+///   Storage.put("letters/7", "Dear Ada".to_bytes(), About.new("text/plain"))
+/// }
+/// assert(kept.is_err())
+/// ```
+pub(pkg) fn failing[T, E](
+  key: String,
+  error: StorageError,
+  body: fn() -> T does (Storage, E),
+) -> T does Storage, E {
+  let name = key
+  handle body() {
+    Storage.put_object(key, bytes, about, only) => resume(if is_it(key, name) {
+      Err(error)
+    } else {
+      Storage.put_object(key, bytes, about, only)
+    })
+
+    Storage.open_object(key, range) => resume(if is_it(key, name) {
+      Err(error)
+    } else {
+      Storage.open_object(key, range)
+    })
+
+    Storage.next_bytes(open) => resume(Storage.next_bytes(open))
+    Storage.close_object(open) => resume(Storage.close_object(open))
+    Storage.object_info(key) =>
+      resume(if is_it(key, name) { Err(error) } else { Storage.object_info(key) })
+    Storage.remove_object(key) =>
+      resume(if is_it(key, name) { Err(error) } else { Storage.remove_object(key) })
+    Storage.list_page(search) => resume(Storage.list_page(search))
+
+    Storage.copy_object(from, to, about) => resume(if is_it(from, name) || is_it(to, name) {
+      Err(error)
+    } else {
+      Storage.copy_object(from, to, about)
+    })
+
+    Storage.make_link(purpose, lives) => resume(Storage.make_link(purpose, lives))
+
+    Storage.begin_upload(key, about, has_sums) => resume(if is_it(key, name) {
+      Err(error)
+    } else {
+      Storage.begin_upload(key, about, has_sums)
+    })
+
+    Storage.put_part(upload, number, bytes) => resume(if is_it(upload.key, name) {
+      Err(error)
+    } else {
+      Storage.put_part(upload, number, bytes)
+    })
+
+    Storage.list_parts(upload) => resume(if is_it(upload.key, name) {
+      Err(error)
+    } else {
+      Storage.list_parts(upload)
+    })
+
+    Storage.finish_upload(upload, parts, only, crc32) => resume(if is_it(upload.key, name) {
+      Err(error)
+    } else {
+      Storage.finish_upload(upload, parts, only, crc32)
+    })
+
+    Storage.cancel_upload(upload) => resume(Storage.cancel_upload(upload))
+  }
+}
+
+/// Not a closure in `failing`: a clause that calls one takes turns with itself (`[EFF-33]`).
+fn is_it(key: ObjectKey, name: String) -> Bool { key.text() == name }

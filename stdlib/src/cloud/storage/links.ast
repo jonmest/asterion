@@ -1,0 +1,48 @@
+/// Links with which somebody without a key reads or writes one object.
+
+import std/cloud/storage/about with About, checked_about
+import std/cloud/storage/effect with LinkPurpose, Storage
+import std/cloud/storage/error with StorageError
+import std/cloud/storage/key with checked_key
+import std/cloud/storage/kinds with PutCondition, UploadLink
+import std/time with Duration
+
+/// A URL with which anybody can read the object for as long as it `lives`: from a second to seven days, and with
+/// temporary keys at most as long as these. A browser shows the object, or saves it under the name `save_as`. Making one asks
+/// nobody, so it is made also if there is no such object.
+/// also: presigned_url, signed_url, share
+pub(pkg) fn download_link(
+  key: String,
+  lives: Duration,
+  save_as: Option[String] = None,
+) -> String does Storage, Fail[StorageError] {
+  link(ToRead { key: checked_key(key)?, save_as }, lives)?.url
+}
+
+/// A request with which anybody can write this one object, for as long as it `lives`. It has to have the headers of the
+/// link, and with a `size` exactly this many bytes. Without a size, the storage takes any, so a page
+/// should say how large its file is. A page of another server needs the permission of the storage for it (CORS).
+/// also: presigned_put
+pub(pkg) fn upload_link(
+  key: String,
+  lives: Duration,
+  about: About,
+  only: PutCondition = Always,
+  size: Option[u64] = None,
+) -> UploadLink does Storage, Fail[StorageError] {
+  link(
+    ToWrite { key: checked_key(key)?, about: checked_about(about)?, only, size },
+    lives,
+  )?
+}
+
+pub(pkg) fn link(
+  purpose: LinkPurpose,
+  lives: Duration,
+) -> UploadLink does Storage, Fail[StorageError] {
+  let seconds = lives.to_seconds()
+  if seconds < 1 || seconds > 604800 {
+    Fail.raise(Invalid("a link lives at least 1 second and at most 7 days"))
+  }
+  Storage.make_link(purpose, lives)?
+}

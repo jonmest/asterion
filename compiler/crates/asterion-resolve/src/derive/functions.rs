@@ -3,7 +3,7 @@
 use asterion_diag::ErrorReported;
 use asterion_span::{ItemId, NodeId};
 use asterion_spec::library::paths::{
-    ARGS_READER, DATABASE, DATABASE_CELL, DATABASE_QUERY, DATABASE_ROW, DEBUG, DYNAMO, ENCODING,
+    ARGS_READER, DATABASE, DATABASE_CELL, DATABASE_QUERY, DATABASE_ROW, DEBUG, ENCODING,
     TESTING_ARBITRARY,
 };
 
@@ -53,11 +53,6 @@ impl Lowering<'_> {
             Derivable::Arbitrary => {
                 effects = self.choosing(node);
                 (target, target)
-            }
-            Derivable::ToAttribute => (target, self.library_type(DYNAMO, "Attribute", place)),
-            Derivable::FromAttribute => {
-                effects = self.failing_as(ENCODING, "DecodeError", place);
-                (self.library_type(DYNAMO, "Attribute", place), target)
             }
         };
         let names = signature::parameters(of, self.names.program.symbols).into_iter();

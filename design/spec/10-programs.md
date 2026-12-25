@@ -1482,62 +1482,19 @@ Each effect is in the module of the standard library with its name, such as `std
   - **Batches:** Messages that are sent at the same time go together in batches of up to 16 KB, which are compressed with LZ4. A topic refuses a whole batch that is larger than it allows, so small messages are refused only by a topic that takes less than that.
   - **New partitions** of a topic are read after 30 seconds or a little more, from their first message.
   - **At the end:** The end of `connect` waits for up to 4 seconds until messages are kept whose tasks were cancelled while they waited. If some are not, a line says how many, and why.
-- **[PRG-32]** **DynamoDB:** `std/dynamo` has the application effect `Dynamo`, which code that asks DynamoDB performs. `connect` handles it with `Http` and signs with `std/crypto`:
-  ```ml
-  type Link = { code: String, url: String, visits: i64, note: Option[String] }
-    deriving (ToAttribute, FromAttribute)
+- **[PRG-295]** **Keys of AWS:** `std/cloud/aws` has the application effect `AwsKeys`, which gives the keys with which requests to AWS and to all servers with the same signatures are signed. `aws.keys(Credentials.new(id, secret, session: None))` handles it with one key. `aws.connect` looks where the tools of AWS look, takes the first place that has some, and fails at once if none has:
+  1. `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`, with `AWS_SESSION_TOKEN`.
+  2. The role `AWS_ROLE_ARN`, with the token in the file `AWS_WEB_IDENTITY_TOKEN_FILE`, which is read each time.
+  3. The profile `AWS_PROFILE`, or `default`, in `~/.aws/credentials` and `~/.aws/config`, or in the files that `AWS_SHARED_CREDENTIALS_FILE` and `AWS_CONFIG_FILE` name. A profile can lead to a role with the keys of another one. One that needs a browser or another program fails, and the message says what to do.
+  4. The address in `AWS_CONTAINER_CREDENTIALS_FULL_URI` or `AWS_CONTAINER_CREDENTIALS_RELATIVE_URI`, and then the virtual machine, unless `AWS_EC2_METADATA_DISABLED` is `true`.
 
-  fn visit(code: String) -> Option[Link] does Dynamo, Fail[DynamoError] {
-    dynamo.write_and_get(
-      dynamo.update("links", key("code", code), expr"add visits ${1}")
-        .only_if(expr"attribute_exists(code)"),
-    )?
-  }
-
-  fn main() {
-    with dynamo.connect(dynamo.options_from_env()?)?
-    Console.print_line(visit("tea")?.debug())
-  }
-  ```
-
-  | Function | Type |
-  |---|---|
-  | `connect[T, E]` | `fn(Options, fn() -> T does (Dynamo, E)) -> T does (Http, Async, Clock, Random, E)` |
-  | `options`, `options_from_env` | `fn(String, Source) -> Options` for a region and its keys, and `fn() -> Options does (Env, Fail[DynamoError])` |
-  | `key[T: ToAttribute]`, `and[T: ToAttribute]` | `fn(String, T) -> Attribute` for a key of one attribute, and `fn(Attribute, String, T) -> Attribute` for one more |
-  | `get[T: FromAttribute]`, `get_all[T: FromAttribute]` | `fn(String, Attribute, consistent: Bool = false) -> Option[T]`, and `fn(String, Array[Attribute], consistent: Bool = false) -> Array[Option[T]]` in the order of the keys |
-  | `put[T: ToAttribute]`, `update`, `delete`, `check` | `fn(String, T) -> Write`, `fn(String, Attribute, Expression) -> Write`, `fn(String, Attribute) -> Write`, `fn(String, Attribute, Expression) -> Write` |
-  | `only_if` | `fn(Write, Expression) -> Write`, with a condition on the item that is there |
-  | `write`, `write_and_get[T: FromAttribute]` | `fn(Write) -> Unit`, and `fn(Write) -> Option[T]` for the item after an update, or before a put or a delete |
-  | `put_all[T: ToAttribute]`, `delete_all` | `fn(String, Array[T]) -> Unit`, `fn(String, Array[Attribute]) -> Unit` |
-  | `transact_write`, `transact_get` | `fn(Array[Write]) -> Unit`, and `fn(Array[(String, Attribute)]) -> Array[Option[Attribute]]` for keys with their tables |
-  | `query`, `scan` | `fn(String, Expression) -> Search`, `fn(String) -> Search` |
-  | `page[T: FromAttribute]`, `each[T: FromAttribute, E]`, `all[T: FromAttribute]` | `fn(Search) -> Page[T]`, `fn(Search, fn(T) -> Unit does (Dynamo, Fail[DynamoError], E)) -> Unit`, `fn(Search) -> Array[T]` |
-  | `read[T: FromAttribute]`, `field` | `fn(Attribute) -> T does Fail[DynamoError]`, and `fn(Attribute, String) -> Option[Attribute]` |
-  | `create_table` | `fn(Table) -> Bool`, for tests and small programs: whether the table is new |
-  | `answered[T, E]`, `found[T: ToAttribute]`, `nothing` | For tests: a handler of `Dynamo` that is a function from a `Request` to its `Answer`, and two ways to make an `Answer` |
-
-  Those from `get` to `all` that do not make a `Write` or a `Search`, and `create_table`, have the effects `Dynamo` and `Fail[DynamoError]`.
-
-  - **Expressions:** `expr` is a tag (`[EXP-29]`) for the conditions and changes of DynamoDB. A word in its text is the name of an attribute, unless it is one of the keywords `and`, `or`, `not`, `between`, `in`, `set`, `remove`, `add`, and `delete` in small or capital letters, or stands before a `(`. Names and values are sent apart from the text, which has only `#n0` and `:v0` in their places, so no value can become a part of an expression, and no name can be a word that DynamoDB reserves. An `Expression` in a `${}` becomes a piece of the new one, `join(pieces, between)` puts several together, and `name(text)` is the name of an attribute that is a keyword, is not a word, or is only known at run time.
-  - **Values** are of the types with `ToAttribute` and `FromAttribute`, which `deriving` writes for a record and for a sum type, without an import as for `Encode` (`[TYP-39]`). An `opaque` type names a function that checks what is read, as in `FromAttribute(parse)` (`[MOD-21]`).
-
-    | Asterion | DynamoDB |
-    |---|---|
-    | Whole numbers, `f32`, `f64`, `Decimal` | Number, with all digits |
-    | `String`, `Time`, `Uuid` of `std/system/uuid` | String |
-    | `Bool`, `Array[u8]` | Boolean, binary |
-    | `Set[T]` | A set of strings, of numbers, or of binary, or a list if `T` becomes something else |
-    | `Array[T]`, `Map[String, T]` | List, map |
-    | A record, a value of a sum type | A map with the fields, and a string or a map in the form that `[TYP-26]` gives it in JSON |
-    | `Option[T]` | `T`, or no attribute |
-    | `Attribute` | Itself |
-
-    DynamoDB has no empty set, so an empty `Set` is no attribute either, and an attribute that is not there or is null is read as `None` or an empty `Set`. In a list and in an expression, `None` is null. A number is never rounded, except to the nearest `f32` or `f64` when it is read as one. An attribute that is missing or has another type fails with `BadAttribute`, which has the place, such as `lines[2].price`, and both types. Attributes that the record does not have are ignored.
-  - **Many items:** A `Search` is a value that says what to read; `with` changes its `index`, `filter`, `backwards`, `limit`, `consistent`, and `start`. `page` reads one page and gives the `Search` for the next one, `each` runs a function with each item and has one page in memory, and `all` reads every page. `get_all`, `put_all`, and `delete_all` send as many items at once as DynamoDB takes, and those again that it did not do.
-  - **Repeating:** A request that fails is sent again after a random wait below a limit that grows from 50 milliseconds to 2 seconds, until `limit` (15 seconds) is over; one request can take `request_limit` (5 seconds). After a failure that says that nothing was done, such as too many requests, everything is sent again. When it is not known whether a request was done, only that is sent again which is the same when it is done twice: reads, puts and deletes without a condition whose old item is not asked for, and transactions, which have a token for this. An update or a write with a condition fails with `NoAnswer` then.
-  - **Failures** are the variants of `DynamoError`: `ConditionFailed` with the position of the write in its transaction, `Throttled`, `Conflict` with another transaction, `NoTable`, `NotAllowed`, `NotSetUp` without keys or a region, `NoAnswer`, `BadAttribute`, and `Rejected` with the name that DynamoDB has for every other one.
-  - **Keys:** `std/aws` has the keys of AWS, and `sign`, which signs a request with Signature Version 4. `sign_url` puts the signature into the URL instead, so that somebody without keys can send the request for some time. For the service `s3` both have the form that S3 wants: the path is signed as it is, and the digest of the body goes into a header. No answer to a signed request or to a request for keys that points to another address is followed (`[PRG-16]`), so nobody else gets the items, the session token, or the token of the container: it is a failure. `Source` says where keys come from: `Given(keys)`, or temporary ones from the address in a `Container` or a virtual `Machine`, which are kept, and renewed five minutes before they end. While keys are valid, no request waits for new ones: one task asks for at most two seconds, at most once a minute, and all others use the old ones. Without valid keys, tasks wait for the same answer, and share its failure. `with_keys(source, body)` handles the effect `AwsKeys`, which gives them. `options_from_env` takes the region from `AWS_REGION` or `AWS_DEFAULT_REGION`, the address from `AWS_ENDPOINT_URL_DYNAMODB` or `AWS_ENDPOINT_URL` if one is set, and the keys from `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`, with `AWS_SESSION_TOKEN`, or else from the container if `AWS_CONTAINER_CREDENTIALS_RELATIVE_URI` or `AWS_CONTAINER_CREDENTIALS_FULL_URI` is set, or else from the virtual machine. An address in `AWS_CONTAINER_CREDENTIALS_FULL_URI` with `http` instead of `https` SHALL be one of this machine or of the services that ECS and EKS have for this. A region has only letters of English, digits, and `-`, because it is a part of the address; with another one, every operation fails with `NotSetUp`. The secret key is in no text that these modules make.
+  - Temporary keys are renewed from five minutes before their end on. One task does so, and all others go on with the old ones. If nobody gives new ones, or only the same ones, it asks again after about 30 seconds. Without keys that work, tasks wait for the same question, and share its failure. Keys that AWS refuses because their time is over are not used again.
+  - An address of a container with `http` SHALL be one of this machine or of the services that ECS and EKS have for this. No answer that points to another address is followed.
+  - `aws.region()` is `AWS_REGION`, `AWS_DEFAULT_REGION`, or that of the profile, and `aws.address(service, region)` the address of a service. A region has only small letters, digits, and `-`, because it is a part of the address.
+  - The secret and the token are `Secret`s, and in no text that the module makes: `Debug` of `Credentials` has only the name of the key.
+- **[PRG-296]** **Signed requests:** `aws.send(request, service, region)` signs a request with Signature Version 4, sends it, and gives its answer. It does not follow an answer that points to another address, so nobody else gets the token of the keys. If AWS says that the time of the keys is over, or refuses the request while its clock is more than four minutes from that of this machine, nothing was done: the request is sent once more, with other keys or with the time of AWS, which all later requests use too.
+  - `aws.sign` only signs, for a program that sends in a way of its own. For the service `s3`, the path is signed as it is, and the digest of the body goes into a header. `aws.sign_url` puts the signature into the address, for somebody without keys.
+  - `aws.sign_stream` signs a request to S3 whose body is not in memory, in parts of 64 KiB. Each signature builds on the one before, so the server finds out if somebody changed, left out, or moved one.
 - **[PRG-33]** **Logs:** `std/observe/log` has the application effect `Log`, whose one operation `write` takes a `LogEntry` with a `level`, a `message`, and `fields`, so the type of a function shows that it logs. `to_standard_error` handles it with `Console`:
   ```ml
   fn place(item: String, count: i32) -> Unit does Log {
@@ -1786,47 +1743,61 @@ Each effect is in the module of the standard library with its name, such as `std
   - `regex"..."` is a tag (`[EXP-29]`) that makes a `Regex` from its text; when the pattern is written there with no values, the compiler checks it and reports an error where it is written. Another pattern, including one with values, is checked when it is made, and `Regex.parse(text)` checks one that is not in the code. A text in a `${}` stands for itself: each character that means something in a pattern gets a `\`, so a text from outside cannot change the pattern. A `Regex` in a `${}` stays a pattern, as a group.
   - `is_match(text)` says whether a part of the text fits, `find(text)` gives the first `Match`, and `find_all(text)` all of them from the left, which never overlap. A `Match` has its `text()`, `start()` and `end()`, counted in characters as `String.take` and `String.skip` count, `group(number)`, where 0 is the whole match, and `named(name)`. Both give `None` for a group that no part of the text stands for.
   - `replace(text, change)` calls a function with each `Match` and uses the text that it gives back, and `split(text)` gives the pieces around the matches.
-- **[PRG-68]** **Object storage:** `std/objects` has the application effect `Objects`, which code that keeps files under a key performs, and three modules below it have a handler named `keep` for it: `std/objects/server` for a server that speaks the protocol of S3, `std/objects/folder` for development, and `std/objects/memory` for tests:
+- **[PRG-285]** **Files under keys:** `std/cloud/storage` has the application effect `Storage`, which code performs that keeps files under a *key* for many programs, in an object storage. `main` chooses where they are: on a server that speaks the protocol of S3, in a folder during development, or in memory for tests. The rest of the program is the same, and so is what it gets:
   ```ml
-  fn keep_letter(name: String, letter: String) -> Unit does Objects, Fail[ObjectError] {
-    objects.put("letters/${name}", letter.to_bytes(), about("text/plain"), only: IfAbsent)?
+  fn keep(name: String, letter: String) -> String does Storage, Fail[StorageError] {
+    Storage.put("letters/${name}", letter.to_bytes(), About.new("text/plain"), only: IfAbsent)?
+    Storage.download_link("letters/${name}", Duration.minutes(10))?
   }
 
   fn main() {
-    with server.keep(server.options_from_env()?)?
-    keep_letter("tea.txt", "Dear Ada")?
-    print_line(objects.get("letters/tea.txt")?.read_text()?)
-    print_line(objects.download_link("letters/tea.txt", Duration.seconds(600))?)
+    with aws.keys(Credentials.new(Env.var("STORAGE_KEY")?, Env.var("STORAGE_SECRET")?))
+    with storage.connect_s3("https://storage.example.com", "letters", "us-east-1")
+    print_line(keep("tea.txt", "Dear Ada")?)
   }
   ```
 
-  | Function | Type |
+  | Function | What it does |
   |---|---|
-  | `about` | `fn(String) -> About` for the kind of the content; its other fields are `metadata`, `cache`, `disposition`, and `encoding` |
-  | `put` | `fn(String, Array[u8], About, only: Condition = Always) -> Unit` |
-  | `put_parts[T, E]` | `fn(String, About, only: Condition = Always, part: usize = 5242880, body) -> T`, whose `body` gets a function that takes the next bytes |
-  | `get` | `fn(String, most: usize = 104857600) -> Object`, with its `info` and its `bytes`; `text` gives them as a `String` |
-  | `get_parts[E]` | `fn(String, fn(Array[u8]) -> Unit does E) -> Unit`, with at most 4 MiB at once |
-  | `put_file`, `get_file` | `fn(String, String, About, only: Condition = Always) -> Unit` and `fn(String, String) -> Unit`, for a key and the path of a file, with `Files` and `Fail[FileError]` |
-  | `info`, `find`, `delete` | `fn(String) -> Info`, `fn(String) -> Option[Info]`, and `fn(String) -> Unit` |
-  | `copy` | `fn(String, String, about: Option[About] = None) -> Unit` inside the storage |
-  | `search`, `page`, `each[E]` | `fn(String) -> Search` for the beginning of keys, `fn(Search) -> Page`, and `fn(Search, fn(Item) -> Unit does E) -> Unit` |
-  | `download_link` | `fn(String, Duration, save_as: Option[String] = None) -> String` |
-  | `upload_link`, `part_link` | `fn(String, Duration, About, only: Condition = Always, size: Option[u64] = None) -> Link`, and `fn(Upload, usize, Duration, size: Option[u64] = None) -> Link` |
+  | `connect_s3[T, E]`, `in_folder[T, E]`, `in_memory[T, E]` | Handle `Storage` for the function after them (`[PRG-291]`, `[PRG-292]`, `[PRG-293]`) |
+  | `put`, `write[T, E]`, `put_file`, `copy`, `remove` | Writing (`[PRG-287]`) |
+  | `get`, `get_stream`, `get_range`, `get_file`, `info`, `find` | Reading (`[PRG-288]`) |
+  | `list`, `page` | What is there (`[PRG-289]`) |
+  | `download_link`, `upload_link` | Requests that somebody else can send (`[PRG-290]`) |
+  | `start_upload`, `put_part`, `part_link`, `uploaded_parts`, `finish`, `cancel` | An object that others send in parts (`[PRG-290]`) |
+  | `logged`, `measured`, `traced` of `std/cloud/storage/observed` | What a program does with its storage in its log, its numbers, and its traces (`[PRG-294]`) |
 
-  All but `about` and `search` have the effects `Objects` and `Fail[ObjectError]`. The operations of `Objects` can be performed too: `read` for some bytes from a position on, and `begin`, `add`, `parts`, `finish`, and `cancel` for an object whose parts somebody else sends.
-
-  - **Keys** have 1 to 1024 bytes, no control characters, no `/` at the beginning, and no empty part, `.`, or `..` between slashes. Anything else fails with `Invalid`, so that a key means the same in every storage. The operations refuse the same, also without the functions: the address of an empty key is that of the whole bucket. `checked`, `checked_about`, and `checked_purpose` are this check for a handler of a program. The names of `metadata` have small letters, digits, and `-`; all names and values together have at most 2000 bytes. A value can be any text.
-  - **Conditions:** `IfAbsent` writes only where there is no object, and `IfVersion(version)` only if the object still has the version that `info` gave. Otherwise the write fails with `Changed`. Some servers take no conditions and do not say so. The client asks for the object before it writes with one, so with such a server only two writes at the same time go wrong.
-  - **In parts:** `put_parts` sends the bytes whenever there are 5 MiB of them, and more after every 1000 parts, so an object can have more than 400 GB. The object is there when the body has ended. If the body fails or its task is cancelled, also by Ctrl-C, the parts are removed. Only a crash leaves them, which most servers can be told to remove after some days. Fewer than 5 MiB are written at once. Reading in parts fails with `Changed` if somebody writes the object meanwhile.
-  - **Checks:** Everything that is sent carries its SHA-256, with which the server checks it. An object that is written at once also keeps it as metadata, which `Info` gives as `sha256`. `get` and `get_parts` compare it with what came, and fail with `Damaged`. The bytes are those that are kept: a content that is packed, as `encoding` says, is not unpacked.
-  - **Links** last from 1 second to 7 days, and at most as long as temporary keys do. The request has to have the headers in `Link`, and with a `size` exactly this many bytes. Making one sends nothing. A page that sends a file to a link of another server needs the permission of that server (CORS).
-  - **The server:** `options(address, bucket, keys)` can be changed with `with`: `region` (`us-east-1`), `bucket_in_name` if the bucket is a part of the name of the server and not of the path, `link_address` if others reach the server under another name, `tries` (4), and `request_limit` (60 seconds). `options_from_env` reads `OBJECTS_ADDRESS`, `OBJECTS_BUCKET`, `OBJECTS_KEY`, `OBJECTS_SECRET`, `OBJECTS_REGION`, and `OBJECTS_LINK_ADDRESS`. `given_keys` makes the keys of two texts; a program on AWS can give a `Source` of `std/aws` instead (`[PRG-32]`).
-  - **Repeating:** A request without an answer, or with one that says that the server has too much to do, is sent again after a random wait below a limit that grows from 200 milliseconds to 5 seconds. A write whose answer was lost has a mark by which the client knows its own object, so that it does not take it for one of somebody else.
-  - **The folder:** `folder.keep(path, links: Some(links))` keeps each object as a file at its key, and what is said about it in the folder `.objects`. A file that somebody puts there is an object as well. A key cannot be a file and a folder at the same time, and one program at a time uses the folder. The program makes the links itself: `links.at(address, secret)`, and `links.routes(links, most: usize = 16777216)` are the routes for that address (`[PRG-61]`).
-  - **In memory:** `memory.keep` starts empty, needs no other effect, and gives the same times in each test. Its links lead nowhere.
-  - **Failures** are the variants of `ObjectError`: `NotFound`, `Changed`, `NotAllowed`, `TooLarge`, `Damaged`, `Invalid`, `NoAnswer`, and `Rejected` with the name that the server has for every other one. The secret key is in no text that these modules make.
-  - The modules use `std/crypto`, so only the native target has them (`[PRG-36]`).
+  - The failures are the variants of `StorageError`. After `NotConnected`, `ConnectionLost`, and `TimedOut`, doing the same again is safe. `NotFound`, `Changed`, `NotAllowed`, `TooLarge`, `Damaged`, and `Invalid` say what they are called, `Rejected` has the name that a server gives for every other reason, and `Other` is all else, such as a full disk.
+  - A program that handles `Storage` itself imports the types of its operations from `std/cloud/storage/handler`.
+- **[PRG-286]** **Keys, and what is said about an object:** A key has 1 to 1024 bytes in UTF-8, no control character, no `/` at the beginning, and no step between two `/` that is empty, `.`, or `..`. It can end with one `/`. Everything else fails with `Invalid` before anything is asked, because a proxy, a browser, or a disk would read it as another key. Two keys are the same if their bytes are: nothing changes capital letters or the form of Unicode.
+  - The operations of `Storage` take an `ObjectKey`, which only this check makes. So no operation can ask a server about the key without a text, whose address is that of the whole bucket.
+  - `About.new("image/png")` says what the bytes are, with `metadata`, `cache`, `disposition`, and `encoding` if they are given. A name in `metadata` has small letters, digits, and `-`, and is there once. A value of `metadata` can be any text, and goes to a server with `%` codes for what is not ASCII. In this form, names and values have at most 1900 bytes together, because a server takes 2048 and the mark of `[PRG-291]` is one of them. `attachment(name)` is the `disposition` with which a browser saves the object as a file of this name.
+  - A server can refuse a key that others take, such as one with a step of more than 255 bytes, with `Rejected`.
+- **[PRG-287]** **Writing objects:** `put` writes bytes, `write` runs a function with a `Writer` for as many bytes as it likes, and `put_file` takes them from a file. An object is there as a whole or not at all: if one of them fails or is cancelled, nothing of it is left, and what was there before stays. Only a program that is killed can leave parts on a server.
+  - `write` sends parts of 8 MiB, up to `at_once: usize = 4` of them at the same time. These are all that is in memory. The parts of an object that is much larger grow, so that 10,000 are enough, and `size` lets them begin with the right one. What fits in one part is written like `put`.
+  - `only` is a condition: `IfAbsent` for a key without an object, and `IfVersion(version)` for one that has the version that somebody read. If it does not hold, the write fails with `Changed`. Of many that write at the same time with a condition, one does. This needs a server that compares: one that does not is asked for the object first, and only of two writes at the same moment the second one wins there.
+  - `copy` has the server copy, with a new `About` if one is given. `remove` does nothing if there is no object.
+  - The bytes are those that were given. An object that `encoding` says to be packed is not unpacked when it is read.
+- **[PRG-288]** **Reading objects:** `get` gives an object with its bytes, and fails with `TooLarge` before it reads one that has more than `most_bytes: usize = 16777216`. `get_stream` is a `Stream` of its bytes with one part in memory, `get_range` some of its bytes, and `get_file` writes it into a file, which stays as it was if something fails.
+  - Who reads sees one object from the beginning to the end. If somebody writes another one meanwhile, `get_stream` gives the old one or fails with `Changed`, and never some of both, also with a server that does not compare versions.
+  - A connection that is lost in the middle is opened again from the next byte on, 5 times without a new byte.
+  - What was read is compared with the sum that the storage keeps, the SHA-256 of an object that was written at once and the CRC-32 of one in parts, and fails with `Damaged` if it is not the same. A stream can only say so at its end. A part of an object has no sum, and neither has an object of another program that gave none.
+- **[PRG-289]** **Lists of objects:** `list(prefix)` is a `Stream` of all objects whose key begins with `prefix`, in the order of the bytes of their keys, and asks for a page when the one before is used up. `page` gives one of them, of at most `most: usize = 1000`, with `next` for the parameter `after` of the next one. With `by_folder: true`, all keys that have a `/` after `prefix` are one entry in `folders` for each beginning.
+  - While others write and remove, each key comes at most once, and one that is there from the beginning to the end of the list comes. Whether one that was written or removed meanwhile comes is not known.
+  - The beginning can be any text, also one that no key can have. Then nothing is found.
+- **[PRG-290]** **Links, and objects that others send:** `download_link` is an address from which anybody can read one object, for 1 second to 7 days, and at most as long as the keys that signed it. `upload_link` is a request with which anybody can write one, and only with the headers that it has, which carry the `About` and the condition. With `size`, it takes only so many bytes. Making a link asks nobody.
+  - `start_upload` begins an object that others send in parts with the numbers 1 to 10,000, in any order and from several programs: with `put_part`, or through a `part_link` of its own for each. All parts but the last one have at least 5 MiB. A part that is sent again replaces the first one.
+  - `finish` makes the object of the parts that it gets, in the order of their numbers, and fails with `Invalid` if one is missing, too small, or was replaced. `cancel` removes them. A `PartUpload` can be kept as JSON, so that another program goes on. A program that takes one from outside compares its key, because it says which object is written.
+- **[PRG-291]** **A server that speaks S3:** `connect_s3(address, bucket, region)` handles `Storage` with `Http` and the keys of `std/cloud/aws` (`[PRG-295]`). `bucket_in_name` is for servers whose address has the bucket in the name, as those of AWS, and `link_address` for links if others reach the server by another name. The server may be silent for `within: Duration = duration"60s"`: a large object takes as long as it needs.
+  - What can pass is tried 5 times, with growing pauses of random length: a connection that is lost, no answer, too much to do. Only a part whose answer was lost is sent again, and not the object. If the answer to a write with a condition is lost, the program looks whether the object is its own, for which each has a mark in its metadata that nobody sees. If that cannot be found out, the failure is `Other`, because nobody knows.
+  - Each request has a sum of its bytes that the server compares. A bucket that is not there is `Rejected` with `NoSuchBucket`, and not an object that is not there. The name of a bucket has only ASCII letters, digits, `-`, `.`, `_`, and `:`, and does not begin with `.`. Any other one fails with `Invalid` before anything is asked: without a name, the address of an object would be that of another bucket.
+  - What a server has in its answers goes into no request without a check, and no answer that points to another address is followed.
+- **[PRG-292]** **A storage in a folder:** `in_folder(path)` handles `Storage` with `Files` for one program at a time. An object is a file at its key, and a file that somebody puts there is an object. What is said about the objects is in the folder `.objects`, which no list has. A file that was changed by hand has another version and no sum.
+  - An object is written beside its place and moved there, so nobody sees a half one, also after a crash.
+  - A key can have what no name of a file can, and be the beginning of another one, as `a` and `a/b`. Such characters and names are written with `%` in the name of the file. A step of more than 240 bytes is several folders inside of each other, whose names end with `%+`.
+  - The program answers links itself: `FolderLinks.new(address, key)` signs them, and `links.routes(most_bytes: usize = 16777216)` are the routes for the address. Without `links`, making a link fails with `Invalid`. An answer never lets a browser run what somebody else wrote: it has `content-security-policy: script-src 'none'` and `x-content-type-options: nosniff`.
+- **[PRG-293]** **A storage for tests:** `in_memory` handles `Storage` without another effect. It is empty at the beginning, and takes and refuses what a server does. The first object is written at the start of 2026, and each other one a second later, so a test gets the same each time. Its links lead nowhere. `failing(key, error)` stands inside of any storage, and lets everything about one object fail.
+- **[PRG-294]** **Seeing what happens with a storage:** Three functions in `std/cloud/storage/observed` handle `Storage` with the one around them. `logged(longest: Duration = duration"2s")` writes what fails and what is slow into the log. `measured` has the measurements `storage_operation_duration_seconds`, `storage_bytes_total`, and `storage_failures_total`, with the operation and the failure and never a key, of which there are too many. `traced` makes a span of each operation. None of them has bytes, metadata, or a link, because whoever has a link can use it. That there is no object, and that somebody else wrote it, is no failure for them.
 - **[PRG-250]** **Redis:** `std/database/redis` has the application effect `Redis`, which code performs that uses a server of Redis from version 6.2 on, or Valkey. `connect` handles it with `Tcp`:
   ```ml
   fn visits(name: String) -> i64 does Redis, Fail[RedisError] {
@@ -2059,9 +2030,8 @@ Each effect is in the module of the standard library with its name, such as `std
   | `LockError` of `std/database/redis/locks` | `NotFree` | Nothing ran | `Lost` |
   | `KafkaError` | `NotConnected` | No message was sent | `TimedOut`: a message may have been kept; `NoTopic`, and `Rejected`, unless the message is too large or not valid |
   | `Status` of `std/net/grpc` | `Aborted`; `Unavailable` and `ResourceExhausted`, if the status is `repeatable` or has a `RetryInfo`, which is its `retry_after` | No server began the call, or it asks for another try | the same two without that; `Unknown`, `DeadlineExceeded`, `Internal`, `Cancelled`, `Unimplemented`, and a login |
-  | `ObjectError` | `NoAnswer` | An object that is written or removed twice is the same | `NotAllowed` |
-  | `AwsError` | `NoKeys` | Asking changes nothing | `NotSet` |
-  | `DynamoError` | `Throttled`, `Conflict` | Nothing was done | `NoAnswer`, `NoTable`, and a login |
+  | `StorageError` | `NotConnected`, `ConnectionLost`, `TimedOut`, and `Rejected` by a server that has too much to do | An object that is written or removed twice is the same (`[PRG-291]`) | `NotAllowed`, `Other`, and a bucket that is not there |
+  | `AwsError` | `NoKeys`, `NoAnswer` | Asking changes nothing | `NotSet` |
   | `TcpError` | `Refused`, `InUse` | There was no connection yet | all others |
   | `CallProblem` | `Refused` with 408, 425, or 429 | The service did not take the call | `Unreachable`, `Denied`, `OtherVersion`, and a status from 500 on |
   | `OAuthError` | `NoAnswer`, as its `HttpError` | | `NoAnswer`, as its `HttpError`; `Refused` with `server_error`, `temporarily_unavailable`, or `invalid_client` |

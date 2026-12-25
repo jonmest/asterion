@@ -1,0 +1,227 @@
+/// A storage in the memory of the program, for tests.
+
+import std/cloud/storage/about with CheckedAbout, kept
+import std/cloud/storage/effect with CheckedUpload, LinkPurpose, ObjectRange, Storage
+import std/cloud/storage/error with StorageError
+import std/cloud/storage/key with ObjectKey, text
+import std/cloud/storage/kinds with
+  ObjectInfo, ObjectItem, ObjectPage, PartUpload, PutCondition, Sum, UploadLink, UploadedPart
+import std/cloud/storage/pages with page_of
+import std/cloud/storage/parts with checked_parts, unknown_upload, version_of
+import std/cloud/storage/source with OpenObject, next_of, object_of
+import std/core/cell with Cell
+import std/crypto with digest
+import std/encoding/compress with crc32
+import std/encoding/hex
+import std/net/http with Header
+import std/net/urls
+import std/time with Duration, Time
+
+type Stored = { info: ObjectInfo, sum: Sum, bytes: Array[u8] }
+
+/// An object in parts that is not finished.
+type Begun = {
+  key: ObjectKey,
+  about: CheckedAbout,
+  has_sums: Bool,
+  parts: Map[usize, (UploadedPart, Array[u8])],
+}
+
+type Memory = { stored: Map[String, Stored], begun: Map[String, Begun], count: i64 }
+
+/// Runs `body` with a storage that is empty at the beginning, for tests. It takes and refuses the same as the others. Its first
+/// object is written at the start of 2026, and each other one a second later. Its links have the key in
+/// them and lead nowhere: a test that goes on as if somebody used one writes the object itself.
+/// also: mock, fake
+///
+/// ```ml
+/// import std/cloud/storage with About, Storage
+///
+/// let text = {
+///   with storage.in_memory
+///   Storage.put("letters/7", "Dear Ada".to_bytes(), About.new("text/plain"))?
+///   Storage.get("letters/7")?.read_text()?
+/// }
+/// assert(text == "Dear Ada")
+/// ```
+pub(pkg) fn in_memory[T, E](body: fn() -> T does (Storage, E)) -> T does E {
+  let memory = Cell { value: Memory { stored: Map.new(), begun: Map.new(), count: 0 } }
+
+  handle body() {
+    Storage.put_object(key, bytes, about, only) => resume(memory.change(fn(memory) {
+      match refused(memory, key, only) {
+        Some(error) => (memory, Err(error))
+        None => (with_object(memory, key, bytes, about, true), Ok(()))
+      }
+    }))
+
+    Storage.open_object(key, range) => resume(opened(memory.now(), key, range))
+
+    Storage.next_bytes(open) => resume(Ok(next_of(open)))
+
+    Storage.close_object(_) => resume(())
+    Storage.object_info(key) => resume(found(memory.now(), key).map(fn(stored) stored.info))
+
+    Storage.remove_object(key) => resume(memory.change(fn(memory) {
+      ({ memory with stored: memory.stored.remove(key.text()) }, Ok(()))
+    }))
+
+    Storage.list_page(search) => {
+      let stored = memory.now().stored
+      resume(page_of(stored.keys(), search).map(fn(page) {
+        let items = page.keys.filter_map(fn(key) stored.get(key)).map(fn(stored) {
+          let ObjectInfo { key, size, changed, version, .. } = stored.info
+          ObjectItem { key, size, changed, version }
+        })
+        ObjectPage { items, folders: page.folders, next: page.next }
+      }))
+    }
+
+    Storage.copy_object(from, to, about) => resume(memory.change(fn(memory) {
+      match found(memory, from) {
+        Err(error) => (memory, Err(error))
+        Ok(stored) => {
+          let about = about.unwrap_or(kept(stored.info.about))
+          let is_whole = stored.info.sha256.is_some()
+          (with_object(memory, to, stored.bytes, about, is_whole), Ok(()))
+        }
+      }
+    }))
+
+    Storage.make_link(purpose, lives) => resume(Ok(link(purpose, lives)))
+
+    Storage.begin_upload(key, about, has_sums) => resume(memory.change(fn(memory) {
+      let upload = PartUpload { key: key.text(), id: "${memory.count}" }
+      let begun = Begun { key, about, has_sums, parts: Map.new() }
+      let begun = memory.begun.insert(upload.id, begun)
+      ({ memory with begun, count: memory.count + 1 }, Ok(upload))
+    }))
+
+    Storage.put_part(upload, number, bytes) => resume(memory.change(fn(memory) {
+      match upload_of(memory, upload) {
+        Err(error) => (memory, Err(error))
+
+        Ok(begun) => {
+          let crc32 = if begun.has_sums { Some(crc32(bytes)) } else { None }
+          let part = UploadedPart {
+            number,
+            version: version_of(bytes),
+            size: bytes.len().to_u64(),
+            crc32,
+          }
+
+          let begun = { begun with parts: begun.parts.insert(number, (part, bytes)) }
+          (
+            { memory with begun: memory.begun.insert(upload.id, begun) },
+            Ok(part),
+          )
+        }
+      }
+    }))
+
+    Storage.list_parts(upload) => resume(upload_of(memory.now(), upload).map(fn(begun) {
+      begun.parts.values().map(fn(part) part.0)
+    }))
+
+    Storage.finish_upload(upload, parts, only, _) => resume(memory.change(fn(memory) {
+      match finished(memory, upload, parts, only) {
+        Ok(memory) => (memory, Ok(()))
+        Err(error) => (memory, Err(error))
+      }
+    }))
+
+    Storage.cancel_upload(upload) => resume(memory.change(fn(memory) {
+      ({ memory with begun: memory.begun.remove(upload.id) }, Ok(()))
+    }))
+  }
+}
+
+/// The memory with one more object.
+fn with_object(
+  memory: Memory,
+  key: ObjectKey,
+  bytes: Array[u8],
+  about: CheckedAbout,
+  is_whole: Bool,
+) -> Memory {
+  let sha256 = hex.encode(digest(Sha256, bytes))
+  let info = ObjectInfo {
+    key: key.text(),
+    size: bytes.len().to_u64(),
+    changed: Time.from_unix_seconds(1767225600 + memory.count),
+    version: sha256.take(32),
+    about: about.about(),
+    sha256: if is_whole { Some(sha256) } else { None },
+  }
+
+  let sum = if is_whole { Sum.OfSha256(sha256) } else { OfCrc32(crc32(bytes)) }
+  let stored = memory.stored.insert(key.text(), Stored { info, sum, bytes })
+  { memory with stored, count: memory.count + 1 }
+}
+
+fn found(memory: Memory, key: ObjectKey) -> Stored does Fail[StorageError] {
+  memory.stored.get(key.text()).ok_or(NotFound(key.text()))?
+}
+
+/// Why an object cannot be written, if its condition does not hold.
+fn refused(memory: Memory, key: ObjectKey, only: PutCondition) -> Option[StorageError] {
+  let version = found(memory, key).ok().map(fn(stored) stored.info.version)
+  if only.holds(version) { None } else { Some(Changed(key.text())) }
+}
+
+fn opened(
+  memory: Memory,
+  key: ObjectKey,
+  range: ObjectRange,
+) -> OpenObject does Fail[StorageError] {
+  let { info, sum, bytes } = found(memory, key)?
+  if range.version.is_some() && range.version != Some(info.version) {
+    Fail.raise(Changed(info.key))
+  }
+  object_of(info, bytes, from: range.from, count: range.count, sum: Some(sum))
+}
+
+fn upload_of(memory: Memory, upload: CheckedUpload) -> Begun does Fail[StorageError] {
+  match memory.begun.get(upload.id) {
+    Some(begun) if begun.key == upload.key => begun
+    _ => Fail.raise(unknown_upload(upload))
+  }
+}
+
+fn finished(
+  memory: Memory,
+  upload: CheckedUpload,
+  parts: Array[UploadedPart],
+  only: PutCondition,
+) -> Memory does Fail[StorageError] {
+  let begun = upload_of(memory, upload)?
+  let known = begun.parts.map_values(fn(part) part.0)
+  checked_parts(upload.key, parts, fn(number) known.get(number))?
+  if let Some(error) = refused(memory, upload.key, only) {
+    Fail.raise(error)
+  }
+  let bytes =
+    parts.flat_map(fn(part) begun.parts.get(part.number).map(fn(part) part.1).unwrap_or([]))
+  let memory = with_object(memory, upload.key, bytes, begun.about, false)
+  { memory with begun: memory.begun.remove(upload.id) }
+}
+
+fn link(purpose: LinkPurpose, lives: Duration) -> UploadLink {
+  let url = fn(key: ObjectKey, query: Array[(String, String)]) {
+    let path = key.text().split("/").map(fn(step) urls.encode(step)).join("/")
+    let query = urls.encode_query(query.push(("lives", "${lives.to_seconds()}")))
+    "https://storage.example/${path}?${query}"
+  }
+
+  match purpose {
+    ToRead { key, .. } => UploadLink { method: Get, url: url(key, []), headers: [] }
+    ToWrite { key, about, .. } => {
+      let headers = [Header { name: "content-type", value: about.about().content_type }]
+      UploadLink { method: Put, url: url(key, []), headers }
+    }
+    ToWritePart { upload, number, .. } => {
+      let query = [("upload", upload.id), ("part", "${number}")]
+      UploadLink { method: Put, url: url(upload.key, query), headers: [] }
+    }
+  }
+}

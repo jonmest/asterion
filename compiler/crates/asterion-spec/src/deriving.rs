@@ -8,10 +8,8 @@ pub const DERIVED: &[Known] = &[
     names::ARGUMENTS,
     names::DECODE,
     names::ENCODE,
-    names::FROM_ATTRIBUTE,
     names::FROM_COLUMN,
     names::FROM_ROW,
-    names::TO_ATTRIBUTE,
     names::TO_ROW,
     names::TO_SQL,
     // The names that stand for several declarations.
@@ -70,20 +68,6 @@ pub const WRITTEN: &[Written] = &[
     Written {
         module: paths::DEBUG,
         names: &["DebugParts"],
-    },
-    Written {
-        module: paths::DYNAMO,
-        names: &[
-            "Attribute",
-            "as_object",
-            "checked",
-            "decode_choice",
-            "decode_field",
-            "decode_value",
-            "decode_variant",
-            "object",
-            "unknown_variant",
-        ],
     },
     Written {
         module: paths::ENCODING,

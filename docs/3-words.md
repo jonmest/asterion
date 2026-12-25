@@ -89,7 +89,7 @@ Every technical word we use, sorted by where you meet it.
 | **Status** | The number in a response that says how it went: 200 is fine, 404 is "not found", 500 is "the server failed" |
 | **Header** | A name and a value sent with a request or a response: `content-type: text/plain` |
 | **Compressed**, **gzip**, **deflate**, **brotli**, **zstd** | A body that is packed smaller before it is sent, and unpacked after it comes. `gzip`, `deflate`, `brotli`, and `zstd` are formats for this; `deflate` is also the compression inside `gzip`. A server names it in the header `content-encoding`, and a client asks for it with `accept-encoding`. `std/encoding/compress` makes and reads all of them |
-| **Object storage**, **object**, **bucket** | A server that keeps files, each under a *key* such as `photos/tea.png`, for many programs at once. A file there is an *object*, and a *bucket* is a named collection of them. S3 of AWS was the first one that many people used, and others speak the same protocol. `std/objects` uses them |
+| **Object storage**, **object**, **bucket** | A server that keeps files, each under a *key* such as `photos/tea.png`, for many programs at once. A file there is an *object*, and a *bucket* is a named collection of them. S3 of AWS was the first one that many people used, and others speak the same protocol. `std/cloud/storage` uses them |
 | **CORS** | The rule of browsers that a page can send requests to another server only if that server allows the address of the page |
 | **Zip file** | One file with many files in it, each of them packed smaller, and a list of them at its end. `std/system/zip` reads and writes them |
 | **Tar file** | One file with many files in it, one after the other, with their folders, permissions, and links. It has no list and nothing is packed, so it is often in a `gzip` file: `.tar.gz`. `std/system/tar` reads and writes them |
@@ -116,7 +116,7 @@ Every technical word we use, sorted by where you meet it.
 | **Parameter** (of a statement) | A value that goes to a database apart from the text of the statement, so that it cannot change what the statement does. The text has `$1` in its place |
 | **Transaction** | Several changes of a database that are kept together or not at all. A *savepoint* is a point inside one to which it can go back |
 | **Migration** | A change of the tables of a database, applied once and remembered there |
-| **DynamoDB**, **AWS** | The database that Amazon runs for others, and the name of all its services. DynamoDB has no SQL: a program sends JSON over HTTPS. `std/dynamo` is its client |
+| **DynamoDB**, **AWS** | The database that Amazon runs for others, and the name of all its services. DynamoDB has no SQL: a program sends JSON over HTTPS. The package `dynamodb` is its client |
 | **Item**, **attribute** | What a table of DynamoDB has in place of rows and columns. An *item* is a set of names with values, its *attributes*, and each item can have other ones |
 | **Partition key**, **sort key**, **index** | The one or two attributes that name an item of DynamoDB. A query reads the items with one partition key in the order of their sort keys. An *index* is the same table with another key |
 | **Placeholder** | A short name such as `:v0` in the text of a request, which says where a value belongs that is sent next to the text |

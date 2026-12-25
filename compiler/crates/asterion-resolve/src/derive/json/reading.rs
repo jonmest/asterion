@@ -1,5 +1,4 @@
-//! The code of derived `Decode` (TYP-26, TYP-39), and of `FromAttribute` (PRG-32), which has the same
-//! functions in `std/dynamo`.
+//! The code of derived `Decode` (TYP-26, TYP-39).
 
 use asterion_span::{ItemId, NodeId};
 
@@ -107,27 +106,30 @@ impl Writer<'_> {
             let whole = self.read(of);
             let position = self.number(position);
             let count = self.number(count);
-            let read = match json.each {
-                Some(_) if is_alone => self.call_function(json.decode_value, &[whole]),
-                Some(each) => self.call_function(each.try_value, &[whole, position, count]),
-                None => self.call_function(json.decode_value, &[whole, position, count]),
+            let read = if is_alone {
+                self.call_function(json.decode_value, &[whole])
+            } else {
+                self.call_function(json.each.try_value, &[whole, position, count])
             };
             reads.push((self.local(self.symbols.intern("part")), read));
         }
-        let each = json.each.filter(|_| !is_alone);
-        self.all_read(each, &reads, |writer, values| {
-            let arguments = values.into_iter().zip(nodes).map(|(value, node)| Argument {
-                label: None,
-                value,
-                node: *node,
-            });
-            let arguments = arguments.collect();
-            let call = Expr::Call {
-                function,
-                arguments,
-            };
-            writer.add(call, writer.node)
-        })
+        self.all_read(
+            (!is_alone).then_some(json.each),
+            &reads,
+            |writer, values| {
+                let arguments = values.into_iter().zip(nodes).map(|(value, node)| Argument {
+                    label: None,
+                    value,
+                    node: *node,
+                });
+                let arguments = arguments.collect();
+                let call = Expr::Call {
+                    function,
+                    arguments,
+                };
+                writer.add(call, writer.node)
+            },
+        )
     }
 
     /// What `make` makes of values that were read. With `each`, they were read into results, and the
@@ -171,9 +173,7 @@ impl Writer<'_> {
         of: LocalId,
         json: &Json,
     ) -> ExprId {
-        let Some(each) = json.each else {
-            return self.record(constructor, fields.iter().copied(), of, json.decode_field);
-        };
+        let each = json.each;
         // In a variant, its name comes first.
         let before = usize::from(matches!(constructor, Constructor::Variant { .. }));
         let is_alone = fields.len() == 1;

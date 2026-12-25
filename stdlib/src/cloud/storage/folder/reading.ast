@@ -1,0 +1,127 @@
+/// Reading from a folder, and what is in it.
+
+import std/cloud/storage/effect with ObjectRange, ObjectSearch
+import std/cloud/storage/error with StorageError
+import std/cloud/storage/folder/notes
+import std/cloud/storage/folder/places with inner, is_file, is_unfinished, key_of, path_of
+import std/cloud/storage/folder/writing with Disk, StorageFolder
+import std/cloud/storage/key with ObjectKey, checked_key, text
+import std/cloud/storage/kinds with ObjectInfo, ObjectItem, ObjectPage
+import std/cloud/storage/pages with page_of
+import std/cloud/storage/source with OpenObject, Place, next_place, opened, place_of
+import std/core/cell with Cell
+import std/core/list with List
+import std/system/files with File, FileError, Files
+import std/system/paths
+
+/// Opens the file of an object. What is read from then on is this one, also if another one takes its place.
+pub(pkg) fn open(
+  folder: StorageFolder,
+  key: ObjectKey,
+  range: ObjectRange,
+) -> OpenObject does Disk {
+  with folder.changing.run
+  let { path, info, sum } = notes.look(folder.path, key)?
+
+  if range.version.is_some() && range.version != Some(info.version) {
+    Fail.raise(StorageError.Changed(info.key))
+  }
+
+  let place = place_of(range.from, range.count, info.size)
+  let sum = if place.at == 0 && place.end == info.size { sum } else { None }
+  let file = Files.open(path, Read)?
+
+  match file.seek(place.at) {
+    Ok(_) => opened(info, sum, OnDisk(file, Cell { value: place }))
+    Err(error) => {
+      file.close()
+      Fail.raise(error)
+    }
+  }
+}
+
+pub(pkg) fn next(open: OpenObject, file: File, place: Cell[Place]) -> Array[u8] does Disk {
+  let (from, to) = next_place(place)
+  if from == to { return [] }
+
+  let mut bytes: Array[u8] = []
+  while bytes.len() < (to - from).to_usize() {
+    let part = file.read((to - from).to_usize() - bytes.len())?
+    // Somebody made the file shorter.
+    if part.is_empty() {
+      Fail.raise(StorageError.Damaged(open.info().key))
+    }
+    bytes = bytes.concat(part)
+  }
+
+  bytes
+}
+
+/// Not while somebody writes: between the file and what is said about it, there would be neither the old
+/// object nor the new one.
+pub(pkg) fn info(folder: StorageFolder, key: ObjectKey) -> ObjectInfo does Disk {
+  with folder.changing.run
+  notes.look(folder.path, key)?.info
+}
+
+pub(pkg) fn page(folder: StorageFolder, search: ObjectSearch) -> ObjectPage does Disk {
+  let found = page_of(keys_with(folder.path, search.prefix)?, search)?
+
+  let items = found.keys.filter_map(fn(key) {
+    let object: Result[ObjectInfo, StorageError] = info(folder, checked_key(key)?)?
+    // One that somebody removed meanwhile is left out.
+    object.ok().map(fn(info) {
+      let { key, size, changed, version, .. } = info
+      ObjectItem { key, size, changed, version }
+    })
+  })?
+  ObjectPage { items, folders: found.folders, next: found.next }
+}
+
+/// The keys that can begin with a prefix, in their order. Only the folder that the prefix leads to has them.
+fn keys_with(
+  folder: String,
+  prefix: String,
+) -> Array[String] does Files, Fail[FileError], Fail[StorageError] {
+  let steps = prefix.split("/")
+  let steps = steps.take(steps.len() - 1)
+  let inside = if steps.is_empty() {
+    ""
+  } else {
+    path_of(checked_key(steps.join("/"))?)
+  }
+  Set.from_array(walk(folder, inside)?).to_array()
+}
+
+/// The keys of the files below a folder, whose path below the folder of the storage is `inside`.
+fn walk(folder: String, inside: String) -> Array[String] does Files, Fail[FileError] {
+  let place = if inside.is_empty() { folder } else { "${folder}/${inside}" }
+  let entries = match Files.entries(place) {
+    Ok(entries) => entries
+    Err({ problem: NotFound | NoFolder | NotFolder, .. }) => []
+    Err(error) => Fail.raise(error)
+  }
+
+  let mut found: List[Array[String]] = []
+  for entry in entries {
+    let name = paths.name(entry.path)
+    let path = if inside.is_empty() { name } else { "${inside}/${name}" }
+
+    if path != inner && !is_unfinished(name) {
+      let keys = match entry.kind {
+        Folder => walk(folder, path)?
+        // One to a folder is left out, because it can lead to itself.
+        Link => if is_file(entry.path)? { [path].filter_map(key_text) } else { [] }
+        PlainFile => [path].filter_map(key_text)
+        _ => []
+      }
+      found = [keys, ..found]
+    }
+  }
+
+  found.to_array().flatten()
+}
+
+fn key_text(path: String) -> Option[String] {
+  key_of(path).map(fn(key) key.text())
+}

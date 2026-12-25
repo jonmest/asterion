@@ -1,0 +1,44 @@
+/// Writing items.
+
+import std/encoding with Decode, Encode
+
+import attribute with Attribute, attribute_of
+import driver with Dynamo
+import error with DynamoError
+import items with read_each
+import write as writes with Write
+
+/// Does what a `Write` says.
+pub(pkg) fn write(write: Write) -> Unit does Dynamo, Fail[DynamoError] {
+  let _ = Dynamo.run(Change { write, wants_item: false })?
+}
+
+/// Does what a `Write` says, and gives the item as it is after an update, or as it was before a put
+/// or a delete.
+pub(pkg) fn write_and_get[T: Decode](write: Write) -> Option[T] does Dynamo, Fail[DynamoError] {
+  read_each(Dynamo.run(Change { write, wants_item: true })?.items)?.first().flatten()
+}
+
+/// Up to 100 writes that happen together, or not at all. Fails with `ConditionFailed` if the
+/// condition of one is not true.
+pub(pkg) fn transact_write(writes: Array[Write]) -> Unit does Dynamo, Fail[DynamoError] {
+  let _ = Dynamo.run(TransactWrite(writes))?
+}
+
+/// Keeps the items, each in place of the one that has its key. It sends 25 at once, and those again
+/// that DynamoDB did not take. After a failure, some of them can be there.
+/// also: batch_write
+pub(pkg) fn put_all[T: Encode](
+  table: String,
+  items: Array[T],
+) -> Unit does Dynamo, Fail[DynamoError] {
+  let _ = Dynamo.run(PutAll { table, items: items.map(fn(item) attribute_of(item)) })?
+}
+
+/// Removes the items with these keys, in the same way as `put_all`.
+pub(pkg) fn delete_all(
+  table: String,
+  keys: Array[Attribute],
+) -> Unit does Dynamo, Fail[DynamoError] {
+  let _ = Dynamo.run(DeleteAll { table, keys })?
+}

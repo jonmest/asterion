@@ -1,0 +1,186 @@
+/// Reading objects, whole, as a stream, or in part.
+
+import std/async with Async
+import std/cloud/storage/effect with ObjectRange, Storage
+import std/cloud/storage/error with StorageError
+import std/cloud/storage/key with checked_key
+import std/cloud/storage/kinds with ObjectInfo, StoredObject
+import std/cloud/storage/source with OpenObject
+import std/cloud/storage/sums with Summing
+import std/core/list with List
+import std/core/stream with Stream
+import std/system/files with FileError, Files
+
+/// The object with this key, all of it in memory. Fails with `TooLarge` before it reads one that has more than
+/// `most_bytes`, and with `Damaged` if its bytes are not those that were written, as far as the storage knows a
+/// sum of them.
+/// also: read, download, get_object
+pub(pkg) fn get(
+  key: String,
+  most_bytes: usize = 16777216,
+) -> StoredObject does Storage, Fail[StorageError] {
+  let open = Storage.open_object(checked_key(key)?, all_of(None))?
+  defer Storage.close_object(open)
+  if open.info().size > most_bytes.to_u64() {
+    Fail.raise(TooLarge { key, most_bytes })
+  }
+  StoredObject { info: open.info(), bytes: rest_of(open)? }
+}
+
+/// `count` bytes of an object from the position `from` on, or fewer if it ends before. With `version`, it fails with
+/// `Changed` if the object has another one, so that several parts belong together.
+/// also: read_at, range
+pub(pkg) fn get_range(
+  key: String,
+  from: u64,
+  count: usize,
+  version: Option[String] = None,
+) -> StoredObject does Storage, Fail[StorageError] {
+  let range = ObjectRange { from, count: Some(count.to_u64()), version }
+  let open = Storage.open_object(checked_key(key)?, range)?
+  defer Storage.close_object(open)
+  StoredObject { info: open.info(), bytes: rest_of(open)? }
+}
+
+/// The bytes of an object one part after the other, of which only one is in memory. If the connection is lost, it
+/// goes on where it was. It fails with `Changed` if somebody writes the object meanwhile, and at the end
+/// with `Damaged` if the bytes are not those that were written, so what was made of them counts only when the loop
+/// is over.
+///
+/// `from` and `count` are for a part of it, as for a video in which somebody jumps.
+/// also: download, reader, open
+pub(pkg) fn get_stream(
+  key: String,
+  from: u64 = 0,
+  count: Option[u64] = None,
+  version: Option[String] = None,
+) -> Stream[Array[u8], (Storage, Fail[StorageError])] {
+  Stream.new(
+    fn() {
+      let open = Storage.open_object(checked_key(key)?, ObjectRange { from, count, version })?
+      (open, Summing.new(open.sum()))
+    },
+    fn(begun) {
+      let (open, sum) = begun
+      let bytes = Storage.next_bytes(open)?
+      if bytes.is_empty() {
+        if !sum.fits() { Fail.raise(Damaged(key)) }
+        None
+      } else {
+        sum.add(bytes)
+        Some(bytes)
+      }
+    },
+    fn(begun) Storage.close_object(begun.0),
+  )
+}
+
+fn all_of(version: Option[String]) -> ObjectRange {
+  ObjectRange { from: 0, count: None, version }
+}
+
+/// What is left of an open object, if it fits its sum.
+fn rest_of(open: OpenObject) -> Array[u8] does Storage, Fail[StorageError] {
+  pieces_of(open)?.flatten()
+}
+
+/// What is left of an open object, in the pieces in which it came.
+fn pieces_of(open: OpenObject) -> Array[Array[u8]] does Storage, Fail[StorageError] {
+  let sum = Summing.new(open.sum())
+  let mut parts: List[Array[u8]] = []
+  let mut part = Storage.next_bytes(open)?
+  while !part.is_empty() {
+    sum.add(part)
+    parts = [part, ..parts]
+    part = Storage.next_bytes(open)?
+  }
+  if !sum.fits() { Fail.raise(Damaged(open.info().key)) }
+  parts.reverse().to_array()
+}
+
+/// How many bytes of a large object are asked for at once.
+let part_bytes: u64 = 8388608
+
+/// Writes an object into the file at `path`, which stays as it was if something fails. A large object comes
+/// in parts of 8 MiB, `at_once` of them at the same time, and all of these are in memory.
+/// also: download_file
+pub(pkg) fn get_file(
+  key: String,
+  path: String,
+  at_once: usize = 4,
+) -> Unit does Storage, Files, Async, Fail[StorageError], Fail[FileError] {
+  if at_once == 0 {
+    panic("`storage.get_file` needs at least one part at once")
+  }
+
+  let checked = checked_key(key)?
+  let open = Storage.open_object(checked, all_of(None))?
+  let info = open.info()
+
+  if info.size <= part_bytes * 2 || at_once == 1 {
+    defer Storage.close_object(open)
+
+    let sum = Summing.new(open.sum())
+    return Files.write(path, fn(file) {
+      let mut part = Storage.next_bytes(open)?
+      while !part.is_empty() {
+        sum.add(part)
+        file.write(part)?
+        part = Storage.next_bytes(open)?
+      }
+      if !sum.fits() { Fail.raise(StorageError.Damaged(key)) }
+    })?
+  }
+
+  Storage.close_object(open)
+
+  let sum = Summing.new(open.sum())
+
+  Files.write(path, fn(file) {
+    with tasks = async.scope
+    let read = fn(from: u64) {
+      let range = ObjectRange { from, count: Some(part_bytes), version: Some(info.version) }
+      let open = Storage.open_object(checked, range)?
+      defer Storage.close_object(open)
+      pieces_of(open)?
+    }
+
+    // The parts are written in their order, so that the sum can be made on the way.
+    let mut next: u64 = 0
+    let mut waiting: Array[async.Task[Array[Array[u8]]]] = []
+
+    while next < info.size || !waiting.is_empty() {
+      while next < info.size && waiting.len() < at_once {
+        let from = next
+        waiting = waiting.push(tasks.spawn { read(from)? })
+        next += part_bytes
+      }
+
+      let pieces = waiting[0].wait()
+      waiting = waiting.skip(1)
+
+      for piece in pieces {
+        sum.add(piece)
+        file.write(piece)?
+      }
+    }
+
+    if !sum.fits() { Fail.raise(StorageError.Damaged(key)) }
+  })?
+}
+
+/// What is known about an object, without its bytes.
+/// also: stat, head
+pub(pkg) fn info(key: String) -> ObjectInfo does Storage, Fail[StorageError] {
+  Storage.object_info(checked_key(key)?)?
+}
+
+/// `info`, or `None` if there is no object with this key.
+/// also: exists
+pub(pkg) fn find(key: String) -> Option[ObjectInfo] does Storage, Fail[StorageError] {
+  match info(key) {
+    Ok(info) => Some(info)
+    Err(NotFound(_)) => None
+    Err(error) => Fail.raise(error)
+  }
+}

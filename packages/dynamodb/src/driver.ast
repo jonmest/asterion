@@ -1,0 +1,81 @@
+/// The effect `Dynamo`, which `connect` handles, and tests.
+
+import std/encoding with Encode
+
+import attribute with Attribute, attribute_of
+import error with DynamoError
+import search with Search
+import table with Table
+import write with Write
+
+/// What a program asks DynamoDB for. A test that answers itself matches on it.
+pub(pkg) type Request =
+  /// The answer has one item or `None` for each key, in their order.
+  | Get { table: String, keys: Array[Attribute], consistent: Bool }
+
+  /// Like `Get`, for keys with their tables, and as they all are at one moment.
+  | TransactGet(Array[(String, Attribute)])
+  | Find(Search)
+  | Count(Search)
+
+  /// With `wants_item`, the answer has the item as it is after an update, or as it was before a put
+  /// or a delete.
+  | Change { write: Write, wants_item: Bool }
+  | PutAll { table: String, items: Array[Attribute] }
+  | DeleteAll { table: String, keys: Array[Attribute] }
+  | TransactWrite(Array[Write])
+
+  /// The answer has an item if the table is new.
+  | Create(Table)
+  deriving (Eq, Debug)
+
+/// What DynamoDB answers.
+pub(pkg) type Answer = {
+  items: Array[Option[Attribute]],
+  /// How many items a page has, for `Count`.
+  count: usize,
+  /// The key after which the next page of a search begins.
+  next: Option[Attribute],
+} deriving (Eq, Debug)
+
+/// An answer with these items, for a test.
+pub(pkg) fn found[T: Encode](items: Array[T]) -> Answer {
+  Answer {
+    items: items.map(fn(item) Some(attribute_of(item))),
+    count: items.len(),
+    next: None,
+  }
+}
+
+/// An answer without items.
+pub(pkg) fn nothing() -> Answer {
+  Answer { items: [], count: 0, next: None }
+}
+
+/// DynamoDB. Its operation waits, so other tasks can run meanwhile. Programs use the functions of
+/// this package, which perform it.
+pub(pkg) effect Dynamo { fn run(request: Request) -> Answer does Fail[DynamoError] }
+
+/// Runs `body` with a DynamoDB that is only a function from a request to its answer, for tests.
+///
+/// ```ml
+/// import dynamodb with DynamoError, key
+///
+/// type Link = { code: String, url: String } deriving (Eq, Debug, Codec)
+///
+/// let tea = Link { code: "tea", url: "https://tea.example" }
+/// let found: Result[Option[Link], DynamoError] = {
+///   with dynamodb.answered(fn(request) match request {
+///     Get { keys, .. } if keys == [key("code", "tea")] => dynamodb.found([tea])
+///     _ => dynamodb.nothing()
+///   })
+///   dynamodb.get("links", key("code", "tea"))
+/// }
+/// assert(found == Ok(Some(tea)))
+/// ```
+pub(pkg) fn answered[T, E](
+  answer: kept fn(Request) -> Answer does (Fail[DynamoError], E),
+  body: fn() -> T does (Dynamo, E),
+) -> T does E {
+  handle body() { Dynamo.run(request) => resume(answer(request)) }
+}

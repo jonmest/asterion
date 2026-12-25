@@ -1,0 +1,53 @@
+/// The effect `AwsKeys`, which gives the keys of the moment, and handling it with keys that a program has.
+
+import std/cloud/aws/credentials with Credentials
+import std/cloud/aws/error with AwsError
+import std/core/cell with Cell
+import std/time with Duration
+
+/// The keys with which requests to AWS are signed. `aws.connect` finds them where the tools of AWS do, and
+/// `aws.keys` has one that is given. `aws.send` asks for them.
+pub(pkg) effect AwsKeys {
+  /// The keys. Temporary ones are renewed before they end.
+  fn current() -> Credentials does Fail[AwsError]
+
+  /// Says that AWS refused these because their time was over. Gives whether there can be others.
+  fn refused(credentials: Credentials) -> Bool
+
+  /// How far the clock of AWS is ahead of the one of this machine, as the last answer said that found the
+  /// difference too large.
+  fn clock_ahead() -> Duration
+
+  /// Says how far it is.
+  fn note_clock_ahead(by: Duration) -> Unit
+}
+
+/// How far another clock is ahead, for everybody who has it.
+pub(pkg) type Ahead = { by: Duration }
+
+pub(pkg) fn same_clock() -> Cell[Ahead] {
+  Cell { value: Ahead { by: Duration.zero() } }
+}
+
+/// Runs `body` with one key, for a server of your own that speaks S3, or for a test:
+///
+/// ```ml
+/// import std/cloud/aws with AwsKeys, Credentials
+///
+/// fn main() {
+///   with aws.keys(Credentials.new("AKIDEXAMPLE", "a secret"))
+///   print_line(AwsKeys.current()?.id())
+/// }
+/// ```
+pub(pkg) fn keys[T, E](credentials: Credentials, body: fn() -> T does (AwsKeys, E)) -> T does E {
+  let ahead = same_clock()
+  handle body() {
+    AwsKeys.current() => resume(Ok(credentials))
+    AwsKeys.refused(_) => resume(false)
+    AwsKeys.clock_ahead() => resume(ahead.now().by)
+    AwsKeys.note_clock_ahead(by) => {
+      let _ = ahead.swap(Ahead { by })
+      resume(())
+    }
+  }
+}

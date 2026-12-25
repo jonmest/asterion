@@ -1,0 +1,184 @@
+/// Sending requests to the server, and again if that helps.
+
+import std/async with CanRetry
+import std/cloud/aws with AwsError
+import std/cloud/aws/sending as signed_sending with signed_by_keys
+import std/cloud/inner/xml
+import std/cloud/storage/error with StorageError
+import std/cloud/storage/s3/bucket with Asking, Bucket
+import std/net/http with Http, HttpError, Request, Response
+import std/net/http/open with HttpOpen
+import std/net/http/sending with accepted, only_here, prepared_call, whole
+import std/time with Duration, duration
+
+/// A failure, and how long the server asks to be left alone.
+pub(pkg) type Refused = { error: StorageError, pause: Option[Duration] }
+
+pub(pkg) fn refused(error: StorageError) -> Refused {
+  Refused { error, pause: None }
+}
+
+impl CanRetry for Refused {
+  fn can_retry(self) -> Bool { self.error.can_retry() }
+  fn retry_after(self) -> Option[Duration] { self.pause }
+}
+
+/// Runs `body`, and again if its failure is one that passes. All requests of this protocol can be sent twice:
+/// they say what there should be, and not what to add.
+pub(pkg) fn patiently[T, E](
+  body: fn() -> T does (Asking, Fail[Refused], E),
+) -> T does Asking, Fail[StorageError], E {
+  let ended: Result[T, Refused] = async.retry(tries: 5, first: duration"200ms") { body()? }
+  ended.map_err(fn(refused) refused.error)?
+}
+
+/// The most bytes of an answer that is no object.
+pub(pkg) let most_bytes: usize = 16777216
+
+/// The answer to a request, if its status is below 300 or one of `expected`.
+pub(pkg) fn call(
+  bucket: Bucket,
+  request: Request,
+  expected: Array[u16] = [],
+) -> Response does Asking, Fail[StorageError] {
+  patiently { call_once(bucket, request, expected)? }?
+}
+
+pub(pkg) fn call_once(
+  bucket: Bucket,
+  request: Request,
+  expected: Array[u16],
+) -> Response does Asking, Fail[Refused] {
+  let answer: Result[Response, HttpError] = signed(bucket, request, fn(request) {
+    let incoming = begun(bucket, request)?
+    defer Http.drop_answer(incoming)
+    accepted(request, whole(request, incoming, most_bytes)?)?
+  })?
+
+  match answer {
+    Ok(response) if response.status < 300 => response
+    Ok(response) => Fail.raise(refusal(response))
+    Err(error) => match error {
+      HttpError { problem: Status(response), .. } if expected.contains(response.status) => response
+      _ => Fail.raise(failure(bucket, error))
+    }
+  }
+}
+
+/// Signs a request, and gives it to `send`.
+pub(pkg) fn signed[T, E](
+  bucket: Bucket,
+  request: Request,
+  send: fn(Request) -> T does (Http, Fail[HttpError], E),
+) -> T does Asking, Fail[HttpError], Fail[Refused], E {
+  check_bucket(bucket).map_err(refused)?
+  // The body as the server keeps it, also if somebody packed it before it was written.
+  let request = request.with_header("accept-encoding", "identity")
+  let answer: Result[T, AwsError] = signed_by_keys(request, "s3", bucket.region, send)?
+  answer.map_err(fn(error) refused(NotAllowed("${error}")))?
+}
+
+/// Fails if the name of the bucket is none: without a name, the address of an object would be that of another bucket.
+pub(pkg) fn check_bucket(bucket: Bucket) -> Unit does Fail[StorageError] {
+  let is_right = fn(character: Char) {
+    character.is_ascii_letter() || character.is_digit() || "-._:".contains("${character}")
+  }
+  let { name, .. } = bucket
+  if name.is_empty() || name.starts_with(".") || !name.chars().all(is_right) {
+    Fail.raise(Invalid("${name.take(80).debug()} is not the name of a bucket"))
+  }
+}
+
+/// How many bytes of a body are sent at once, each within the time of the bucket.
+let piece: usize = 1048576
+
+/// Sends a request, and waits for the head of the answer. The time of the bucket is for each step, so a
+/// large body can take as long as it needs, while something of it goes out.
+pub(pkg) fn begun(bucket: Bucket, request: Request) -> HttpOpen does Http, Fail[HttpError] {
+  let ways = only_here(bucket.within, most_bytes)
+  if request.body.len() <= piece {
+    return Http.ask(prepared_call(request, ways, false))?
+  }
+
+  let sized = request.with_header("content-length", "${request.body.len()}")
+  let upload = Http.begin_call(prepared_call({ sized with body: [] }, ways, false))?
+  defer Http.drop_call(upload)
+
+  let mut sent: usize = 0
+  while sent < request.body.len() {
+    let end = request.body.len().min(sent + piece)
+    Http.upload(upload, request.body.slice(sent, end))?
+    sent = end
+  }
+
+  Http.reply(upload)?
+}
+
+/// Why no answer came, or what it says.
+pub(pkg) fn failure(bucket: Bucket, error: HttpError) -> Refused {
+  match error.problem {
+    Status(response) => { refusal(response) with pause: error.retry_after() }
+    NotConnected(reason) => refused(NotConnected(reason))
+    ConnectionLost(reason) | Other(reason) => refused(ConnectionLost(reason))
+    TimedOut => refused(TimedOut("nothing came for ${bucket.within}"))
+    _ => refused(Other("the storage cannot be used: ${error.reason()}"))
+  }
+}
+
+/// What an answer with a failure means, for everything that does not depend on the request.
+pub(pkg) fn refusal(response: Response) -> Refused {
+  let (code, message) = said_by(response).unwrap_or(("${response.status}", ""))
+  let message = if message.is_empty() {
+    "it answered with status ${response.status}"
+  } else {
+    message
+  }
+
+  refused(match code {
+    "KeyTooLongError" | "InvalidObjectName" | "XMinioInvalidObjectName" => Invalid(message)
+    // These also come with a status that says something else.
+    "InternalError" | "SlowDown" | "RequestTimeout" | "NoSuchBucket" => Rejected { code, message }
+    _ if is_about_keys(response.status, code) => NotAllowed("${message} (${code})")
+    _ => Rejected { code, message }
+  })
+}
+
+fn is_about_keys(status: u16, code: String) -> Bool {
+  // Some servers give these with the status 400.
+  let names = [
+    "ExpiredToken",
+    "InvalidToken",
+    "TokenRefreshRequired",
+    "RequestTimeTooSkewed",
+  ]
+  status == 401 || status == 403 || names.contains(code)
+}
+
+/// The name and the text of the failure in an answer.
+pub(pkg) fn said_by(response: Response) -> Option[(String, String)] {
+  let error = text_of(response) |> xml.read
+  error.filter(fn(error) error.name == "Error").and_then(fn(error) {
+    let code = xml.text(error, "Code").filter(fn(code) !code.is_empty())
+    code.map(fn(code) (code, xml.text(error, "Message").unwrap_or("").trim()))
+  })
+}
+
+pub(pkg) fn text_of(response: Response) -> String {
+  String.from_bytes(response.body).unwrap_or("")
+}
+
+/// An answer whose status says that all is well, although its text can say that it is not: the server begins it
+/// before a long work is done.
+pub(pkg) fn call_for_work(
+  bucket: Bucket,
+  request: Request,
+  expected: Array[u16],
+) -> Response does Asking, Fail[StorageError] {
+  patiently {
+    let response = call_once(bucket, request, expected)?
+    if response.status < 300 && said_by(response).is_some() {
+      Fail.raise(refusal(response))
+    }
+    response
+  }?
+}

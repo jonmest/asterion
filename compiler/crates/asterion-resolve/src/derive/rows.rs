@@ -59,8 +59,6 @@ impl Writer<'_> {
             | Derivable::Decode
             | Derivable::Shaped
             | Derivable::Arguments
-            | Derivable::ToAttribute
-            | Derivable::FromAttribute
             | Derivable::Arbitrary => None,
         }
     }

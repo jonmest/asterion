@@ -1,0 +1,127 @@
+/// What is said about an object beside its bytes.
+
+import std/cloud/storage/error with StorageError
+import std/cloud/storage/key with is_control
+import std/net/urls
+
+/// What is said about an object when it is written, and to everybody who reads it. `About.new("image/png")` makes
+/// one.
+/// also: ObjectMetadata, PutObjectOptions
+pub(pkg) type About = {
+  /// The kind of its content, such as `image/png`.
+  content_type: String,
+
+  /// Names and values that the program keeps with it. A name has small letters, digits, and `-`, and a
+  /// value is any text. All of them together have at most 1900 bytes, where a character that is not ASCII
+  /// counts as its `%` codes: 6 for `é`.
+  metadata: Array[(String, String)],
+
+  /// How long a browser keeps it, such as `max-age=3600`.
+  cache: Option[String],
+
+  /// What a browser does with it. `attachment` makes one with which it saves a file.
+  disposition: Option[String],
+
+  /// How its bytes are packed, such as `gzip`. A browser unpacks them, and `Storage` gives them as they are.
+  encoding: Option[String],
+} deriving (Eq, Debug, Codec)
+
+pub fn new(
+  content_type: String,
+  metadata: Array[(String, String)] = [],
+  cache: Option[String] = None,
+  disposition: Option[String] = None,
+  encoding: Option[String] = None,
+) -> About {
+  About { content_type, metadata, cache, disposition, encoding }
+}
+
+/// The `disposition` with which a browser saves an object as a file with this name.
+/// also: content_disposition, save_as
+pub(pkg) fn attachment(name: String) -> String {
+  let plain = name.chars().map(fn(character) {
+    let is_plain =
+      character.code() >= 32 && character.code() < 127 && !"\"\\%/".contains("${character}")
+    if is_plain { character } else { '_' }
+  })
+  "attachment; filename=\"${String.from_chars(plain)}\"; filename*=UTF-8''${urls.encode(name)}"
+}
+
+/// What is said about an object after it was checked: every storage can keep it.
+pub(pkg) opaque type CheckedAbout = About deriving (Eq, Debug, Encode, Decode(checked_about))
+
+/// CheckedAbout in their usual form.
+pub(pkg) fn about(facts: CheckedAbout) -> About {
+  let CheckedAbout(about) = facts
+  about
+}
+
+/// CheckedAbout that a storage kept, which were checked when they came.
+pub(pkg) fn kept(about: About) -> CheckedAbout { CheckedAbout(about) }
+
+/// The name of the metadata with which a server marks a write of ours.
+pub(pkg) let mark: String = "asterion-write"
+
+/// A server takes 2048 bytes, and the mark needs some of them.
+let most_metadata: usize = 1900
+
+pub(pkg) fn checked_about(about: About) -> CheckedAbout does Fail[StorageError] {
+  let refuse = fn(reason: String) Fail.raise(StorageError.Invalid(reason))
+
+  let texts = [
+    ("content_type", Some(about.content_type)),
+    ("cache", about.cache),
+    ("disposition", about.disposition),
+    ("encoding", about.encoding),
+  ]
+
+  for (name, text) in texts {
+    let text = text.unwrap_or("-")
+    let is_plain = text.chars().all(fn(character) !is_control(character) && character.code() < 127)
+    if !is_plain || text.trim() != text || text.is_empty() || text.byte_len() > 1024 {
+      refuse("${text.take(80).debug()} cannot be the `${name}` of an object")
+    }
+  }
+
+  let mut size: usize = 0
+  let mut names: Set[String] = Set.new()
+
+  for (name, value) in about.metadata {
+    let is_name = name.chars().all(fn(character) {
+      character >= 'a' && character <= 'z' || character.is_digit() || character == '-'
+    })
+    if !is_name || name.is_empty() || names.contains(name) || name == mark {
+      refuse("${name.take(80).debug()} cannot be a name in the metadata of an object, or is there twice")
+    }
+    names = names.insert(name)
+    size += name.byte_len() + plain(value).byte_len()
+  }
+
+  if size > most_metadata {
+    refuse("the metadata of an object has more than ${most_metadata} bytes")
+  }
+
+  // The order is lost on the way.
+  CheckedAbout({ about with metadata: about.metadata.sort() })
+}
+
+/// A value of the metadata with `%` codes for what a header cannot have, as a server keeps it.
+pub(pkg) fn plain(value: String) -> String {
+  let characters = value.chars()
+  let last = characters.len()
+
+  let written = characters.enumerate().map(fn(entry) {
+    let (place, character) = entry
+    let code = character.code()
+    // A space at an end or after another one would be lost on the way.
+    let is_lost =
+      character == ' ' && (place == 0 || place + 1 == last || characters[place - 1] == ' ')
+    if code < 32 || code > 126 || character == '%' || is_lost {
+      urls.encode("${character}")
+    } else {
+      "${character}"
+    }
+  })
+
+  written.join("")
+}

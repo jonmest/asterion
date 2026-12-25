@@ -1,0 +1,122 @@
+/// Writing, copying, and removing objects on the server.
+
+import std/cloud/storage/about with CheckedAbout, kept
+import std/cloud/storage/effect with CheckedUpload
+import std/cloud/storage/error with StorageError
+import std/cloud/storage/key with ObjectKey, text
+import std/cloud/storage/kinds with ObjectInfo, PutCondition, UploadedPart
+import std/cloud/storage/s3/asking with call, call_for_work, refusal
+import std/cloud/storage/s3/bucket with Asking, Bucket, path_of, request_for
+import std/cloud/storage/s3/headers with condition_of, headers_of, marked
+import std/cloud/storage/s3/looking with check, check_written, info, missing
+import std/cloud/storage/s3/uploads with begin, cancel, finish, part_query, part_written
+import std/crypto with digest
+import std/encoding/base64
+import std/system/uuid
+
+pub(pkg) fn put(
+  bucket: Bucket,
+  key: ObjectKey,
+  bytes: Array[u8],
+  about: CheckedAbout,
+  only: PutCondition,
+) -> Unit does Asking, Fail[StorageError] {
+  // If a condition does not hold, the mark says whether it was this write that came before.
+  let write = "${uuid.new()}"
+  let more = if only == Always {
+    []
+  } else {
+    check(bucket, key, only)?
+    condition_of(only).push(marked(write))
+  }
+
+  let sum = ("x-amz-checksum-sha256", base64.encode(digest(Sha256, bytes)))
+  let headers = headers_of(about).push(sum).concat(more)
+  let request = { request_for(bucket, Put, key, headers:) with body: bytes }
+  let response = call(bucket, request, expected: [404, 409, 412])?
+
+  match response.status {
+    status if status < 300 => {}
+    404 | 409 | 412 if only != Always => check_written(bucket, key, write)?
+    404 => Fail.raise(missing(bucket, key, response))
+    _ => Fail.raise(refusal(response).error)
+  }
+}
+
+pub(pkg) fn remove(bucket: Bucket, key: ObjectKey) -> Unit does Asking, Fail[StorageError] {
+  let response = call(bucket, request_for(bucket, Delete, key), expected: [404])?
+  if response.status == 404 {
+    match missing(bucket, key, response) {
+      NotFound(_) => {}
+      error => Fail.raise(error)
+    }
+  }
+}
+
+/// The most bytes that a server copies with one request, and how many of a larger object it copies with
+/// each: 5 GiB and 1 GiB.
+let most_of_copy: u64 = 5368709120
+
+let part_of_copy: u64 = 1073741824
+
+pub(pkg) fn copy(
+  bucket: Bucket,
+  from: ObjectKey,
+  to: ObjectKey,
+  about: Option[CheckedAbout],
+) -> Unit does Asking, Fail[StorageError] {
+  let found = info(bucket, from)?
+  let source = [
+    ("x-amz-copy-source", "/${bucket.name}/${path_of(from)}"),
+    ("x-amz-copy-source-if-match", "\"${found.version}\""),
+  ]
+
+  let about = about.unwrap_or(kept(found.about))
+  if found.size > most_of_copy {
+    return copy_parts(bucket, found, to, about, source)?
+  }
+
+  let headers = headers_of(about).concat(source).concat([
+    ("x-amz-metadata-directive", "REPLACE"),
+    ("x-amz-checksum-algorithm", "SHA256"),
+  ])
+
+  let request = request_for(bucket, Put, to, headers:)
+  let response = call_for_work(bucket, request, [404, 412])?
+
+  if response.status == 404 {
+    Fail.raise(missing(bucket, from, response))
+  }
+
+  if response.status == 412 { Fail.raise(Changed(from.text())) }
+}
+
+fn copy_parts(
+  bucket: Bucket,
+  found: ObjectInfo,
+  to: ObjectKey,
+  about: CheckedAbout,
+  source: Array[(String, String)],
+) -> Unit does Asking, Fail[StorageError] {
+  let { id, .. } = begin(bucket, to, about, false)?
+  let upload = CheckedUpload { key: to, id }
+  let mut is_done = false
+  defer if !is_done { let _ = cancel(bucket, upload) }
+
+  let mut parts: Array[UploadedPart] = []
+  let mut from: u64 = 0
+
+  while from < found.size {
+    let end = (from + part_of_copy).min(found.size)
+    let number = parts.len() + 1
+    let headers = source.push(("x-amz-copy-source-range", "bytes=${from}-${end - 1}"))
+    let request = request_for(bucket, Put, to, query: part_query(upload, number), headers:)
+    let response = call_for_work(bucket, request, [404, 412])?
+    if response.status == 412 { Fail.raise(Changed(found.key)) }
+    parts = parts.push(part_written(upload, number, end - from, response)?)
+    from = end
+  }
+
+  finish(bucket, upload, parts, Always, None)?
+  is_done = true
+}

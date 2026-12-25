@@ -1,0 +1,58 @@
+/// Links to objects on the server.
+
+import std/cloud/aws/keys with AwsKeys
+import std/cloud/aws/signing with sign_url
+import std/cloud/storage/about with attachment
+import std/cloud/storage/effect with LinkPurpose
+import std/cloud/storage/error with StorageError
+import std/cloud/storage/kinds with UploadLink
+import std/cloud/storage/s3/asking with check_bucket
+import std/cloud/storage/s3/bucket with Asking, Bucket, request_for
+import std/cloud/storage/s3/headers with condition_of, headers_of
+import std/cloud/storage/s3/uploads with part_query
+import std/time with Clock, Duration
+
+pub(pkg) fn link(
+  bucket: Bucket,
+  purpose: LinkPurpose,
+  lives: Duration,
+) -> UploadLink does Asking, Fail[StorageError] {
+  check_bucket(bucket)?
+
+  let bucket = { bucket with address: bucket.link_address }
+
+  let (request, size) = match purpose {
+    ToRead { key, save_as } => {
+      let query = match save_as {
+        Some(name) => [("response-content-disposition", attachment(name))]
+        None => []
+      }
+      (request_for(bucket, Get, key, query:), None)
+    }
+
+    ToWrite { key, about, only, size } => {
+      let headers = headers_of(about).concat(condition_of(only))
+      (request_for(bucket, Put, key, headers:), size)
+    }
+
+    ToWritePart { upload, number, size } => (
+      request_for(bucket, Put, upload.key, query: part_query(upload, number)),
+      size,
+    )
+  }
+
+  // Whoever sends the request sends this header without being told, so the link does not name it.
+  let sized = match size {
+    Some(size) => request.with_header("content-length", "${size}")
+    None => request
+  }
+
+  let credentials = match AwsKeys.current() {
+    Ok(credentials) => credentials
+    Err(error) => Fail.raise(NotAllowed("${error}"))
+  }
+
+  let time = Clock.now().plus(AwsKeys.clock_ahead())
+  let url = sign_url(sized, credentials, bucket.region, "s3", time, lives)
+  UploadLink { method: request.method, url, headers: request.headers }
+}

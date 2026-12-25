@@ -8,7 +8,6 @@ main.ast:2 error[MOD-08] there is no module `std/net/http/server`
   help: `serve` is in `std/net/grpc`: write `import std/net/grpc with serve`
   help: `serve` is in `std/net/tcp`: write `import std/net/tcp with serve`
 main.ast:3 error[MOD-08] `std/time` does not declare `Request`
-  help: `Request` is in `std/dynamo`: write `import std/dynamo with Request`
   help: `Request` is in `std/net/http`: write `import std/net/http with Request`
 main.ast:3 error[MOD-08] `std/time` does not declare `sleep`
   help: `sleep` is an operation of the effect `Async` in `std/async`: write `import std/async with Async`, and then `Async.sleep`

@@ -1,0 +1,187 @@
+/// Conditions and changes in the language of DynamoDB.
+
+import std/core/decimal with Decimal
+import std/encoding with Encode
+import std/system/uuid with Uuid
+import std/time with Date, Time
+
+import attribute with Attribute, attribute_of
+
+/// A piece of an expression.
+pub(pkg) type Fragment =
+  /// A part of the text that has no names of attributes and no values.
+  | Words(String)
+  | Name(String)
+  | Value(Attribute)
+  deriving (Eq, Debug)
+
+/// A condition or a change. `expr` makes one. Names of attributes and values go to the server apart from its text.
+pub(pkg) opaque type Expression = { fragments: Array[Fragment] } deriving (Eq, Debug)
+
+/// Makes an expression of a template such as `expr"set visits = visits + ${1}"`. Every word that is not a keyword or a
+/// function is the name of an attribute, so none can be a word that DynamoDB reserves. A value in a `${}` never becomes
+/// a part of the text, and an expression there becomes a piece of the new one.
+pub(pkg) fn expr(text: Array[String], values: Array[Expression]) -> Expression {
+  let mut fragments: Array[Fragment] = []
+  for (index, piece) in text.enumerate() {
+    fragments = followed(fragments, names_in(piece))
+    if let Some(value) = values.get(index) {
+      fragments = followed(fragments, value.fragments)
+    }
+  }
+  Expression { fragments }
+}
+
+/// Makes a piece of an expression of what stands in a `${}` of `expr`.
+pub(pkg) fn embed[T: ToExpression](value: T) -> Expression {
+  value.to_expression()
+}
+
+/// What can stand in a `${}` of `expr`. For a type of your own, write `${dynamodb.value(money)}`, or make it one:
+///
+/// ```ml
+/// import dynamodb with Expression, ToExpression, expr
+///
+/// type Money = { cents: i64 } deriving (Encode)
+///
+/// impl ToExpression for Money { fn to_expression(self) -> Expression { dynamodb.value(self) } }
+///
+/// assert(expr"price > ${Money { cents: 5 }}" == expr"price > ${dynamodb.value(Money { cents: 5 })}")
+/// ```
+pub(pkg) trait ToExpression { fn to_expression(self) -> Expression }
+
+/// A value as a piece of an expression, of any type that an item can have.
+pub(pkg) fn value[T: Encode](value: T) -> Expression {
+  of_attribute(attribute_of(value))
+}
+
+fn of_attribute(value: Attribute) -> Expression {
+  Expression { fragments: [Value(value)] }
+}
+
+/// The name of an attribute as a piece of an expression, for one that is only known at run time,
+/// is not a word, or is a keyword such as `set`.
+pub(pkg) fn name(name: String) -> Expression {
+  Expression { fragments: [Name(name)] }
+}
+
+/// The pieces with `between` between them, as in `join(conditions, expr" and ")`.
+pub(pkg) fn join(pieces: Array[Expression], between: Expression) -> Expression {
+  let mut fragments: Array[Fragment] = []
+  for (index, piece) in pieces.enumerate() {
+    if index > 0 { fragments = followed(fragments, between.fragments) }
+    fragments = followed(fragments, piece.fragments)
+  }
+  Expression { fragments }
+}
+
+pub(pkg) fn fragments(expression: Expression) -> Array[Fragment] {
+  expression.fragments
+}
+
+impl ToExpression for Expression { fn to_expression(self) -> Expression { self } }
+
+impl ToExpression for Attribute { fn to_expression(self) -> Expression { of_attribute(self) } }
+
+impl ToExpression for String { fn to_expression(self) -> Expression { value(self) } }
+
+impl ToExpression for Bool { fn to_expression(self) -> Expression { value(self) } }
+
+impl ToExpression for i32 { fn to_expression(self) -> Expression { value(self) } }
+
+impl ToExpression for i64 { fn to_expression(self) -> Expression { value(self) } }
+
+impl ToExpression for u32 { fn to_expression(self) -> Expression { value(self) } }
+
+impl ToExpression for u64 { fn to_expression(self) -> Expression { value(self) } }
+
+impl ToExpression for usize { fn to_expression(self) -> Expression { value(self) } }
+
+impl ToExpression for f64 { fn to_expression(self) -> Expression { value(self) } }
+
+impl ToExpression for Decimal { fn to_expression(self) -> Expression { value(self) } }
+
+impl ToExpression for Time { fn to_expression(self) -> Expression { value(self) } }
+
+impl ToExpression for Date { fn to_expression(self) -> Expression { value(self) } }
+
+impl ToExpression for Uuid { fn to_expression(self) -> Expression { value(self) } }
+
+impl[T: Encode] ToExpression for Option[T] {
+  fn to_expression(self) -> Expression { value(self) }
+}
+
+impl[T: Encode] ToExpression for Array[T] {
+  fn to_expression(self) -> Expression { value(self) }
+}
+
+impl[T: Encode] ToExpression for Set[T] {
+  fn to_expression(self) -> Expression { value(self) }
+}
+
+impl[T: Encode] ToExpression for Map[String, T] {
+  fn to_expression(self) -> Expression { value(self) }
+}
+
+/// The fragments of two pieces. Words next to each other become one fragment, so that expressions
+/// with the same meaning are equal however they were put together.
+fn followed(fragments: Array[Fragment], more: Array[Fragment]) -> Array[Fragment] {
+  match (fragments.last(), more.first()) {
+    (Some(Words(last)), Some(Words(first))) => fragments
+      .take(fragments.len() - 1)
+      .push(Words("${last}${first}"))
+      .concat(more.skip(1))
+    _ => fragments.concat(more)
+  }
+}
+
+/// The names of attributes in a piece of text, and what is between them.
+fn names_in(text: local String) -> Array[Fragment] {
+  let characters = text.chars()
+  let mut fragments: Array[Fragment] = []
+  let mut from = 0
+  let mut at = 0
+
+  while at < characters.len() {
+    let start = at
+    while at < characters.len() && is_in_word(characters[at]) { at += 1 }
+
+    if at == start {
+      at += 1
+    } else {
+      let word = String.from_chars(characters.slice(start, at))
+      let mut next = at
+      while characters.get(next) == Some(' ') { next += 1 }
+      if is_name(word, characters.get(next)) {
+        fragments = fragments.push(Words(String.from_chars(characters.slice(from, start))))
+        fragments = fragments.push(Name(word))
+        from = at
+      }
+    }
+  }
+
+  fragments = fragments.push(Words(String.from_chars(characters.slice(from, characters.len()))))
+  fragments.filter(fn(fragment) fragment != Words(""))
+}
+
+fn is_in_word(character: Char) -> Bool {
+  character.is_ascii_letter() || character.is_digit() || character == '_'
+}
+
+let keywords: Array[String] = [
+  "and",
+  "or",
+  "not",
+  "between",
+  "in",
+  "set",
+  "remove",
+  "add",
+  "delete",
+]
+
+/// Whether a word is the name of an attribute, and not a keyword, a function, or a number.
+fn is_name(word: local String, next: Option[Char]) -> Bool {
+  let is_number = word.chars().first().map(fn(first) first.is_digit()).unwrap_or(false)
+  !is_number && !keywords.contains(word.to_lower()) && next != Some('(')
+}

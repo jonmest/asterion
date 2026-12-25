@@ -1,0 +1,187 @@
+//! Which keys an object can have, and what can be said about it. All storages refuse the same, before anybody is asked: the
+//! address of the key without a text is that of the whole bucket.
+
+import std/async with Async
+import std/cloud/aws with Credentials
+import std/cloud/storage with About, PartUpload, Storage, StorageError, UploadedPart, attachment
+import std/net/http with Request
+import std/system/random with Random
+import std/time with Clock, Duration, Time, Zone
+
+/// The methods and URLs that `body` sends to a server that says yes to everything.
+fn sent(bucket: String = "photos", body: fn() -> Unit does (Storage, Async)) -> Array[String] {
+  let mut asked: Array[String] = []
+  with async.simulate
+
+  let run = fn() {
+    with http.answered(fn(request: Request) {
+      asked = asked.push("${request.method} ${request.url}")
+      http.empty(status: 200)
+    })
+    with aws.keys(Credentials.new("id", "secret"))
+    with storage.connect_s3("https://storage.example", bucket, "us-east-1")
+    body()
+  }
+
+  handle run() {
+    Clock.now() => resume(Time.from_unix_seconds(0))
+    Clock.elapsed() => resume(Duration.zero())
+    Clock.zone() => resume(Ok(Zone.utc()))
+    Random.bytes(count) => resume("0".repeat(count).to_bytes())
+    return _ => asked
+  }
+}
+
+fn is_refused[T](result: Result[T, StorageError]) -> Bool {
+  match result {
+    Err(Invalid(_)) => true
+    _ => false
+  }
+}
+
+/// Every function that takes a key, with one that is none.
+fn refuses(key: String) -> Unit does Storage, Async {
+  let upload = PartUpload { key, id: "1.n.2" }
+  let part = UploadedPart { number: 1, version: "v", size: 1, crc32: None }
+  let about = About.new("text/plain")
+  let minute = Duration.minutes(1)
+  assert(is_refused(Storage.remove(key)))
+  assert(is_refused(Storage.put(key, [], about)))
+  assert(is_refused(Storage.put(key, [], about, only: IfAbsent)))
+  assert(is_refused(storage.write(key, about, fn(out) out.write([])?)))
+  assert(is_refused(Storage.info(key)))
+  assert(is_refused(Storage.find(key)))
+  assert(is_refused(Storage.get(key)))
+  assert(is_refused(Storage.get_range(key, 0, 10)))
+  assert(is_refused(Storage.get_stream(key).to_array()))
+  assert(is_refused(Storage.copy(key, "a")))
+  assert(is_refused(Storage.copy("a", key)))
+  assert(is_refused(Storage.download_link(key, minute)))
+  assert(is_refused(Storage.upload_link(key, minute, about)))
+  assert(is_refused(Storage.start_upload(key, about)))
+  assert(is_refused(upload.put_part(1, [])))
+  assert(is_refused(upload.part_link(1, minute)))
+  assert(is_refused(upload.uploaded_parts()))
+  assert(is_refused(upload.finish([part])))
+  assert(is_refused(upload.cancel()))
+}
+
+let wrong: Array[String] = [
+  "",
+  "/",
+  "a//b",
+  "/a",
+  "a/../b",
+  "a/..",
+  ".",
+  "..",
+  "./a",
+  "a\nb",
+  "a\u{0}",
+  "a\u{7f}",
+  "a//",
+]
+
+test "removing the object without a name does not remove the bucket" {
+  assert(sent { let _ = Storage.remove("") } == [])
+}
+
+test "a server is asked nothing for a key that is none" {
+  for key in wrong.push("é".repeat(513)) {
+    assert(sent { refuses(key) } == [])
+  }
+}
+
+test "a storage in memory refuses the same keys" {
+  with async.simulate
+  with storage.in_memory
+  Storage.put("a", [], About.new("text/plain"))?
+  for key in wrong { refuses(key) }
+  assert(Storage.find("a")?.is_some())
+}
+
+test "keys that look strange and are right" {
+  let right = [
+    "...",
+    ".a",
+    "a..b",
+    "a/",
+    "a b",
+    " ",
+    "é",
+    "e\u{301}",
+    "%2e%2e",
+    "a\\b",
+    "~",
+    "é".repeat(512),
+    "a?b#c",
+    "日本/語",
+  ]
+
+  with storage.in_memory
+  for key in right {
+    Storage.put(key, key.to_bytes(), About.new("text/plain"))?
+  }
+
+  for key in right { assert(Storage.get(key)?.read_text()? == key) }
+
+  // What looks the same is not.
+  assert(Storage.page("")?.items.len() == right.len())
+}
+
+test "a name of a bucket that leads somewhere else" {
+  for name in ["", ".", "..", "a/b", "a?b", "a b", "a\n"] {
+    let asked = sent(bucket: name) {
+      assert(is_refused(Storage.remove("b")))
+      assert(is_refused(Storage.page("")))
+      assert(is_refused(Storage.download_link("b", Duration.minutes(1))))
+    }
+    assert(asked == [])
+  }
+}
+
+test "the beginning of keys can be anything, and finds nothing if no key begins so" {
+  with storage.in_memory
+  Storage.put("a/b", [], About.new("text/plain"))?
+  for prefix in ["/", "a//", "../", "a/../", "a\n", "é".repeat(600)] {
+    assert(Storage.page(prefix)?.items.is_empty())
+    assert(sent { let _ = Storage.page(prefix) } == [])
+  }
+  assert(Storage.page("a/")?.items.len() == 1)
+}
+
+test "what cannot be said about an object" {
+  let of = fn(name: String, value: String) About.new("text/plain", metadata: [(name, value)])
+  let wrong = [
+    of("A", "1"),
+    of("a b", "1"),
+    of("", "1"),
+    of("ä", "1"),
+    of("asterion-write", "1"),
+    of("a", "x".repeat(1900)),
+    // Each is six bytes on the way.
+    of("a", "é".repeat(317)),
+    About.new("text/plain", metadata: [("a", "1"), ("a", "2")]),
+    About.new(""),
+    About.new("text/plain\r\nx: y"),
+    About.new("text/plain", cache: Some("ä")),
+    About.new("text/plain", disposition: Some(" a")),
+    About.new("text/plain", encoding: Some("a\u{0}")),
+  ]
+
+  let asked = sent {
+    for about in wrong {
+      assert(is_refused(Storage.put("a", [], about)))
+      assert(is_refused(Storage.start_upload("a", about)))
+      assert(is_refused(Storage.copy("a", "b", about: Some(about))))
+    }
+  }
+
+  assert(asked == [])
+}
+
+test "the name of a file that a browser saves" {
+  assert(attachment("tea.png") == "attachment; filename=\"tea.png\"; filename*=UTF-8''tea.png")
+  let strange = "attachment; filename=\"a_b__.png__x\"; filename*=UTF-8''a%22b%2F%C3%A4.png%0D%0Ax"
+  assert(attachment("a\"b/ä.png\r\nx") == strange)
+}

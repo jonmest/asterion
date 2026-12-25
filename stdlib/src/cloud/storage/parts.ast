@@ -1,0 +1,44 @@
+/// What the storages without a server of their own have in common for objects in parts.
+
+import std/cloud/storage/effect with CheckedUpload
+import std/cloud/storage/error with StorageError
+import std/cloud/storage/key with ObjectKey, text
+import std/cloud/storage/kinds with UploadedPart
+import std/crypto with digest
+import std/encoding/hex
+
+/// The version of an object or a part with these bytes.
+pub(pkg) fn version_of(bytes: Array[u8]) -> String {
+  hex.encode(digest(Sha256, bytes)).take(32)
+}
+
+pub(pkg) fn unknown_upload(upload: CheckedUpload) -> StorageError {
+  Invalid("the object `${upload.key.text()}` is not being written in parts any more")
+}
+
+/// The least that each part but the last one has, as every server wants it.
+let least: u64 = 5242880
+
+/// Fails if an object cannot be made of these parts. `known` gives the part that is there with a number.
+pub(pkg) fn checked_parts[E](
+  key: ObjectKey,
+  parts: Array[UploadedPart],
+  known: fn(usize) -> Option[UploadedPart] does E,
+) -> Unit does Fail[StorageError], E {
+  let refuse = fn(reason: String) {
+    Fail.raise(
+      StorageError.Invalid("the object `${key.text()}` cannot be made of these parts: ${reason}"),
+    )
+  }
+
+  for (place, part) in parts.enumerate() {
+    match known(part.number) {
+      Some(there) if there.version == part.version => {
+        if there.size < least && place + 1 < parts.len() {
+          refuse("the part ${part.number} has fewer than 5 MiB, and is not the last one")
+        }
+      }
+      _ => refuse("the part ${part.number} is not there, or is another one")
+    }
+  }
+}

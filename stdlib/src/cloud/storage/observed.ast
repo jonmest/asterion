@@ -1,0 +1,208 @@
+/// What a program does with its files, seen in the log, in numbers, and in traces. `logged` and `measured` stand after
+/// the line that connects. `traced` stands around the answer to each request, because its spans are parts of the
+/// span around it.
+///
+/// ```ml
+/// import std/cloud/storage with Storage
+/// import std/cloud/storage/observed
+/// import std/observe/log
+///
+/// fn main() {
+///   with log.to_standard_error
+///   with storage.in_folder("photos")
+///   with observed.logged
+///   print_line("${Storage.find("tea.png")?.is_some()}")
+/// }
+/// ```
+///
+/// ```ml
+/// import std/cloud/storage with Storage
+/// import std/cloud/storage/observed as files
+/// import std/net/http with Route
+/// import std/net/http/observed
+/// import std/observe/log with Log
+/// import std/observe/trace with Trace
+///
+/// effect App = Storage, Log, Trace
+///
+/// fn service(photos: Array[Route[App]]) -> Array[Route[App]] {
+///   photos |> Route.around_all(fn(request, next) {
+///     with observed.traced(request)
+///     with files.traced
+///     next()?
+///   })
+/// }
+/// ```
+///
+/// Keys are shown, because they say what was slow or failed, so a key has nothing in it that nobody may see. The bytes, what
+/// is said about an object, and links are never shown.
+
+import std/cloud/storage/effect with Storage
+import std/cloud/storage/error with StorageError
+import std/cloud/storage/source with Began, BegunSpan
+import std/cloud/storage/watching with Watching, watched
+import std/observe/log with Field, Log
+import std/observe/metrics with Counter, Histogram, Metrics
+import std/observe/trace with Span, Trace
+import std/time with Clock, Duration, duration
+
+/// Whether a failure is an answer that a program can expect: there is no such object, or somebody else wrote it.
+fn is_expected(error: StorageError) -> Bool {
+  match error {
+    NotFound(_) | Changed(_) => true
+    _ => false
+  }
+}
+
+fn began_now(operation: String, key: String) -> Began does Clock {
+  Began { operation, key, at: Clock.elapsed(), span: None }
+}
+
+/// Runs `body`, and writes a warning into the log for everything that fails, and for what takes longer than
+/// `longest`, with the key and how many bytes went. Reading an object ends when the program closes it, so what the
+/// program does with the bytes counts too. That there is no object, and that somebody else wrote it, is no failure
+/// here.
+pub fn logged[T, E](
+  longest: Duration = duration"2s",
+  body: fn() -> T does (Storage, E),
+) -> T does Storage, Log, Clock, E {
+  handle watched(body) {
+    Watching.began(operation, key) => resume(began_now(operation, key))
+
+    Watching.ended(began, bytes, failure) => {
+      let took = Clock.elapsed() - began.at
+      let fields = [
+        Field.new("operation", began.operation),
+        Field.new("key", began.key),
+        Field.new("millis", took.to_micros().to_f64() / 1000.0),
+        Field.new("bytes", bytes),
+      ]
+
+      match failure {
+        Some(error) if !is_expected(error) => Log.warning(
+          "the storage failed",
+          fields: fields.push(Field.new("failure", "${error}")),
+        )
+        _ => if took > longest { Log.warning("slow storage", fields:) }
+      }
+
+      resume(())
+    }
+  }
+}
+
+let ends: Array[f64] = [
+  0.005,
+  0.01,
+  0.025,
+  0.05,
+  0.1,
+  0.25,
+  0.5,
+  1.0,
+  2.5,
+  5.0,
+  10.0,
+  30.0,
+  60.0,
+]
+
+let times: Histogram = Histogram.new(
+  "storage_operation_duration_seconds",
+  "How long operations of the storage took. Reading an object takes until it is closed.",
+  ends,
+  labels: ["operation"],
+)
+
+let sizes: Counter = Counter.new(
+  "storage_bytes_total",
+  "How many bytes were read and written, by the operation.",
+  labels: ["operation"],
+)
+
+let failures: Counter = Counter.new(
+  "storage_failures_total",
+  "Operations that failed, by what they did and the kind of the failure.",
+  labels: ["operation", "failure"],
+)
+
+/// Runs `body`, and measures its storage, for a page as `Metrics.text()` makes it:
+///
+/// | Measurement | What it is |
+/// |---|---|
+/// | `storage_operation_duration_seconds` | How long operations took, by `operation`: `put`, `get`, `info`, `list`, `copy`, `remove`, and those of an upload |
+/// | `storage_bytes_total` | How many bytes were read and written, by `operation` |
+/// | `storage_failures_total` | What failed, by `operation` and `failure`, such as `TimedOut` |
+pub fn measured[T, E](body: fn() -> T does (Storage, E)) -> T does Storage, Metrics, Clock, E {
+  handle watched(body) {
+    Watching.began(operation, key) => resume(began_now(operation, key))
+    Watching.ended({ operation, at, .. }, bytes, failure) => {
+      times.observe((Clock.elapsed() - at).to_seconds_f64(), labels: [operation])
+      if bytes > 0 { sizes.count(by: bytes.to_f64(), labels: [operation]) }
+      if let Some(error) = failure {
+        failures.count(labels: [operation, kind_of(error)])
+      }
+      resume(())
+    }
+  }
+}
+
+fn kind_of(error: StorageError) -> String {
+  match error {
+    NotConnected(_) => "NotConnected"
+    ConnectionLost(_) => "ConnectionLost"
+    TimedOut(_) => "TimedOut"
+    Rejected { code, .. } => code
+    NotFound(_) => "NotFound"
+    Changed(_) => "Changed"
+    NotAllowed(_) => "NotAllowed"
+    TooLarge { .. } => "TooLarge"
+    Damaged(_) => "Damaged"
+    Invalid(_) => "Invalid"
+    Other(_) => "Other"
+  }
+}
+
+/// Runs `body` with a span for everything that it does with the storage, such as `storage put`, each a part of the
+/// span around this block, with the key and how many bytes went. In a service, it stands in `route.around_all` after
+/// `observed.traced(request)` of `std/net/http/observed`. In `main`, where no request is around it, each would begin
+/// a trace of its own.
+pub fn traced[T, E](body: fn() -> T does (Storage, E)) -> T does Storage, Trace, E {
+  handle watched(body) {
+    Watching.began(operation, key) => {
+      let parent = Trace.current()
+      resume(match Trace.begin(parent) {
+        Some((context, start, at)) if context.is_kept => Began {
+          operation,
+          key,
+          at,
+          span: Some(BegunSpan { context, parent, start }),
+        }
+        _ => Began { operation, key, at: Duration.zero(), span: None }
+      })
+    }
+
+    Watching.ended(began, bytes, failure) => {
+      if let Some({ context, parent, start }) = began.span {
+        let problem = failure.filter(fn(error) !is_expected(error))
+        let more = failure.map(fn(error) [Field.new("error.message", "${error}")]).unwrap_or([])
+
+        Trace.end(Span {
+          name: "storage ${began.operation}",
+          kind: Client,
+          context,
+          parent: parent.map(fn(parent) parent.span),
+          fields: [
+            Field.new("storage.key", began.key),
+            Field.new("storage.bytes", bytes),
+          ].concat(more),
+          start,
+          begun: began.at,
+          has_failed: problem.is_some(),
+        })
+      }
+
+      resume(())
+    }
+  }
+}

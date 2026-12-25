@@ -1,0 +1,94 @@
+//! Objects that others write in parts: a page with links, or several programs. In memory and in a folder.
+
+import std/async with Async
+import std/cloud/storage with About, PartUpload, Storage, StorageError, UploadedPart
+import std/encoding/json
+import std/system/files with Files
+import std/time with duration
+
+/// Runs `body` with each of the storages that need no server.
+fn with_each(
+  body: fn() -> Unit does (Storage, Files, Async, Fail[StorageError]),
+) -> Unit does Fail[StorageError] {
+  async.simulate {
+    with files.in_memory([])
+    with storage.in_memory
+    body()?
+  }?
+  async.simulate {
+    with files.in_memory([])
+    with storage.in_folder("photos")
+    body()?
+  }?
+}
+
+fn large(letter: String) -> Array[u8] {
+  letter.repeat(5242880).to_bytes()
+}
+
+test "several programs write the parts of one object, in any order" {
+  with_each {
+    let upload = Storage.start_upload("a", About.new("text/plain"))?
+
+    // Another program gets it as text.
+    let there: PartUpload = json.decode(json.encode(upload)).expect("the same upload")
+    let last = there.put_part(3, "end".to_bytes())?
+    let _ = there.put_part(1, large("x"))?
+    let first = there.put_part(1, large("a"))?
+    let known: Array[UploadedPart] = upload.uploaded_parts()?
+    assert(known == [first, last])
+    assert(Storage.find("a")? == None)
+    upload.finish(known)?
+
+    let found = Storage.get("a")?
+    assert(found.bytes.len() == 5242883 && found.bytes.skip(5242879) == "aend".to_bytes())
+    assert(upload.finish(known).is_err() && upload.uploaded_parts().is_err())
+  }?
+}
+
+test "what no object can be made of" {
+  with_each {
+    let upload = Storage.start_upload("a", About.new("text/plain"))?
+    let one = upload.put_part(1, "too small".to_bytes())?
+    let two = upload.put_part(2, "b".to_bytes())?
+
+    let invalid = fn(parts: Array[UploadedPart]) match upload.finish(parts) {
+      Err(Invalid(_)) => true
+      _ => false
+    }
+
+    assert(invalid([]) && invalid([two, one]) && invalid([one, one]) && invalid([one, two]))
+    assert(invalid([{ one with version: "another" }]) && invalid([{ one with number: 7 }]))
+    assert(upload.put_part(0, []).is_err() && upload.put_part(10001, []).is_err())
+    assert({ upload with key: "b" }.put_part(1, []).is_err())
+    assert({ upload with id: "../about" }.put_part(1, []).is_err())
+
+    Storage.put("a", [], About.new("text/plain"))?
+    assert(upload.finish([two], only: IfAbsent) == Err(Changed("a")))
+    upload.finish([two])?
+    assert(Storage.get("a")?.read_text()? == "b")
+  }?
+}
+
+test "an upload that is cancelled is gone, and cancelling it twice does nothing" {
+  with_each {
+    let upload = Storage.start_upload("a", About.new("text/plain"))?
+    let _ = upload.put_part(1, [])?
+    upload.cancel()?
+    upload.cancel()?
+    let gone = StorageError.Invalid("the object `a` is not being written in parts any more")
+    assert(upload.put_part(1, []) == Err(gone))
+    assert(Storage.page("")?.items == [])
+  }?
+}
+
+test "a link lives from a second to seven days" {
+  with storage.in_memory
+  for wrong in [duration"0s", duration"500ms", duration"169h"] {
+    assert(Storage.download_link("a", wrong).is_err())
+    assert(Storage.upload_link("a", wrong, About.new("text/plain")).is_err())
+  }
+  assert(
+    Storage.download_link("a b", duration"168h")? == "https://storage.example/a%20b?lives=604800",
+  )
+}

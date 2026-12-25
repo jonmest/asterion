@@ -1,22 +1,21 @@
-//! The code of derived `Encode` and `Decode` (TYP-26, TYP-39), and of `ToAttribute` and
-//! `FromAttribute`, which use the same functions of `std/dynamo` in place of `std/encoding` (PRG-32).
+//! The code of derived `Encode` and `Decode` (TYP-26, TYP-39).
 
 use asterion_span::{ItemId, NodeId};
-use asterion_spec::library::paths::{DYNAMO, ENCODING, ENCODING_DERIVED, ENCODING_READING};
+use asterion_spec::library::paths::{ENCODING, ENCODING_DERIVED, ENCODING_READING};
 
 use crate::code::tree::{
     Argument, Closure, ClosureForm, ClosureParameter, Expr, ExprId, Literal, LocalId,
 };
 use crate::derive::code::{Definition, Parts, Writer};
-use crate::derive::signature::{self, Derivable};
+use crate::derive::signature;
 use crate::modules::names::{Constructor, Names};
 
-/// What the code uses of `std/encoding`, or of `std/dynamo`.
+/// What the code uses of `std/encoding`.
 pub(crate) struct Json {
     pub(crate) tree: Tree,
     pub(super) decode_field: ItemId,
-    /// What tells every mistake of a record at once. `std/dynamo` tells only the first.
-    pub(super) each: Option<Each>,
+    /// What tells every mistake of a record at once.
+    pub(super) each: Each,
     /// The name of the variant, for a sum type whose variants all hold nothing.
     pub(super) decode_choice: ItemId,
     /// The value as an object with the name in `type`, for every other sum type.
@@ -29,16 +28,14 @@ pub(crate) struct Json {
 
 /// What the code that writes a value uses.
 pub(crate) struct Tree {
-    /// The type `Value`, or `Attribute`, or `DebugParts` of `std/debug`, which has the same variants.
+    /// The type `Value`, or `DebugParts` of `std/debug`, which has the same variants.
     ty: ItemId,
-    /// The function that makes the value of a record. Without one, it is the variant `Object`.
-    object: Option<ItemId>,
 }
 
 impl Tree {
     /// A type with the variants of `Value`.
     pub(in crate::derive) fn of(ty: ItemId) -> Self {
-        Self { ty, object: None }
+        Self { ty }
     }
 }
 
@@ -59,45 +56,24 @@ pub(super) struct Each {
 }
 
 impl Json {
-    pub(in crate::derive) fn find(names: &Names<'_>, of: Derivable) -> Option<Self> {
-        let is_dynamo = of.module()? == DYNAMO;
-        let (module, checking) = if is_dynamo {
-            (DYNAMO, DYNAMO)
-        } else {
-            (ENCODING_DERIVED, ENCODING_READING)
-        };
-        let find = |name| signature::in_library(names, module, name);
-        let tree = if is_dynamo {
-            Tree {
-                ty: find("Attribute")?,
-                object: Some(find("object")?),
-            }
-        } else {
-            Tree::of(signature::in_library(names, ENCODING, "Value")?)
-        };
+    pub(in crate::derive) fn find(names: &Names<'_>) -> Option<Self> {
+        let find = |name| signature::in_library(names, ENCODING_DERIVED, name);
         Some(Self {
-            tree,
+            tree: Tree::of(signature::in_library(names, ENCODING, "Value")?),
             decode_field: find("decode_field")?,
-            each: find("try_field")
-                .zip(find("try_value"))
-                .zip(find("no_mistakes"))
-                .zip(find("mistakes_with"))
-                .zip(find("without"))
-                .map(
-                    |((((try_field, try_value), no_mistakes), mistakes_with), without)| Each {
-                        try_field,
-                        try_value,
-                        no_mistakes,
-                        mistakes_with,
-                        without,
-                    },
-                ),
+            each: Each {
+                try_field: find("try_field")?,
+                try_value: find("try_value")?,
+                no_mistakes: find("no_mistakes")?,
+                mistakes_with: find("mistakes_with")?,
+                without: find("without")?,
+            },
             decode_choice: find("decode_choice")?,
             as_object: find("as_object")?,
             decode_variant: find("decode_variant")?,
             decode_value: find("decode_value")?,
             unknown_variant: find("unknown_variant")?,
-            checked: signature::in_library(names, checking, "checked")?,
+            checked: signature::in_library(names, ENCODING_READING, "checked")?,
         })
     }
 }
@@ -222,13 +198,10 @@ impl Writer<'_> {
         self.apply(function, &[value], self.node)
     }
 
-    /// `Value.Object([...])`, or `dynamo.object([...])`
+    /// `Value.Object([...])`
     fn object(&mut self, entries: Vec<ExprId>, json: &Tree) -> ExprId {
         let entries = self.array(entries);
-        match json.object {
-            Some(object) => self.call_function(object, &[entries]),
-            None => self.json(json, "Object", entries),
-        }
+        self.json(json, "Object", entries)
     }
 
     /// `("name", value)`

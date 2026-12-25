@@ -1,0 +1,71 @@
+/// Lists of the objects in a bucket.
+
+import std/cloud/inner/xml with Element
+import std/cloud/storage/effect with ObjectSearch
+import std/cloud/storage/error with StorageError
+import std/cloud/storage/kinds with ObjectItem, ObjectPage
+import std/cloud/storage/s3/asking with call, text_of
+import std/cloud/storage/s3/bucket with Asking, Bucket, request_for_list
+import std/cloud/storage/s3/headers with version_of
+import std/net/urls
+import std/time with Time
+
+pub(pkg) fn list(
+  bucket: Bucket,
+  search: ObjectSearch,
+) -> ObjectPage does Asking, Fail[StorageError] {
+  let is_wanted = fn(key: String) key.starts_with(search.prefix)
+  let query = [
+    ("list-type", "2"),
+    ("encoding-type", "url"),
+    ("max-keys", "${search.most}"),
+    ("prefix", asked(search.prefix)),
+  ]
+  .concat(if search.by_folder { [("delimiter", "/")] } else { [] })
+  .concat(search.after.map(fn(after) [("continuation-token", after)]).unwrap_or([]))
+
+  let answer = xml.read(text_of(call(bucket, request_for_list(bucket, query))?))
+    .filter(fn(answer) answer.name == "ListBucketResult")
+    .ok_or(Other("the storage did not answer with a list"))?
+
+  let is_encoded = answer.text("EncodingType") == Some("url")
+  let key_of = fn(text: String) {
+    if is_encoded { urls.decode(text.replace("+", "%20")) } else { text }
+  }
+
+  let next = answer.text("NextContinuationToken").filter(fn(next) !next.is_empty())
+  ObjectPage {
+    items: answer
+      .all("Contents")
+      .map(fn(entry) item_of(entry, key_of)?)?
+      .filter(fn(item) is_wanted(item.key)),
+    folders: answer
+      .all("CommonPrefixes")
+      .filter_map(fn(entry) entry.text("Prefix"))
+      .map(key_of)
+      .filter(is_wanted),
+    next: next.filter(fn(next) Some(next) != search.after),
+  }
+}
+
+/// The prefix that the server gets. MinIO refuses one whose last step is only `.` or `..`, although `.hidden` begins
+/// like this, so it gets the part before that, and the others are left out here.
+fn asked(prefix: String) -> String {
+  let last = prefix.split("/").last().unwrap_or("")
+  if last == "." || last == ".." {
+    prefix.strip_suffix(last).unwrap_or("")
+  } else {
+    prefix
+  }
+}
+
+fn item_of(entry: Element, key_of: fn(String) -> String) -> ObjectItem does Fail[StorageError] {
+  let text = fn(name: String) entry.text(name).unwrap_or("")
+  let key = key_of(text("Key"))
+  match (u64.parse(text("Size")), Time.parse(text("LastModified"))) {
+    (Ok(size), Ok(changed)) => ObjectItem { key, size, changed, version: version_of(text("ETag")) }
+    _ => Fail.raise(
+      Other("the list of the storage does not say how large ${key.debug()} is, or when it was written"),
+    )
+  }
+}

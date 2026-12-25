@@ -78,7 +78,6 @@ pub mod paths {
         DATABASE_ROW = "std/database/row";
         DEBUG = "std/debug";
         DECIMAL = "std/core/decimal/number";
-        DYNAMO = "std/dynamo";
         EMBED = "std/system/embed";
         ENCODING = "std/encoding";
         ENCODING_DERIVED = "std/encoding/inner/derived";
@@ -174,7 +173,6 @@ pub mod names {
         FILES = FILES "Files";
         FILES_IN_MEMORY = FILES "in_memory";
         FORALL = TESTING "forall";
-        FROM_ATTRIBUTE = DYNAMO "FromAttribute";
         FROM_COLUMN = DATABASE "FromColumn";
         FROM_ROW = DATABASE "FromRow";
         GRPC = GRPC "Grpc";
@@ -211,7 +209,6 @@ pub mod names {
         TASK = ASYNC "Task";
         TCP = TCP "Tcp";
         TIME_TAG = TIME "time";
-        TO_ATTRIBUTE = DYNAMO "ToAttribute";
         TO_ROW = DATABASE "ToRow";
         TO_SQL = DATABASE "ToSql";
         VISIT_OPEN = VISIT "open";

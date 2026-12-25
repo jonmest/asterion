@@ -1,0 +1,195 @@
+/// Objects that a server gets in parts.
+
+import std/cloud/inner/xml with Element
+import std/cloud/storage/about with CheckedAbout
+import std/cloud/storage/effect with CheckedUpload
+import std/cloud/storage/error with StorageError
+import std/cloud/storage/key with ObjectKey, text
+import std/cloud/storage/kinds with PartUpload, PutCondition, UploadedPart
+import std/cloud/storage/parts with unknown_upload
+import std/cloud/storage/s3/asking with call, call_for_work, refusal, said_by, text_of
+import std/cloud/storage/s3/bucket with Asking, Bucket, request_for
+import std/cloud/storage/s3/headers with
+  condition_of, crc32_text, headers_of, marked, read_crc32, version_of
+import std/cloud/storage/s3/looking with check, check_written
+import std/encoding/compress with crc32
+import std/net/http with Response
+import std/system/uuid
+
+pub(pkg) fn begin(
+  bucket: Bucket,
+  key: ObjectKey,
+  about: CheckedAbout,
+  has_sums: Bool,
+) -> PartUpload does Asking, Fail[StorageError] {
+  let write = "${uuid.new()}"
+  let sums = if has_sums {
+    [
+      ("x-amz-checksum-algorithm", "CRC32"),
+      ("x-amz-checksum-type", "FULL_OBJECT"),
+    ]
+  } else {
+    []
+  }
+
+  let headers = headers_of(about).push(marked(write)).concat(sums)
+  let request = request_for(bucket, Post, key, query: [("uploads", "")], headers:)
+  let answer = xml.read(text_of(call(bucket, request)?))
+
+  match answer.and_then(fn(answer) xml.text(answer, "UploadId")) {
+    // The mark is a part of the id, so that whoever ends the upload knows it.
+    Some(id) => PartUpload {
+      key: key.text(),
+      id: "${write}.${if has_sums { "s" } else { "n" }}.${id}",
+    }
+    None => Fail.raise(Other("the storage began no upload: its answer has no `UploadId`"))
+  }
+}
+
+/// The mark of an object in parts, whether its parts have sums, and the id that the server gave it.
+type Ids = { write: String, has_sums: Bool, id: String }
+
+fn ids_of(upload: CheckedUpload) -> Ids {
+  let (write, rest) = upload.id.split_once(".").unwrap_or(("", upload.id))
+  let (sums, id) = rest.split_once(".").unwrap_or(("", rest))
+  Ids { write, has_sums: sums == "s", id }
+}
+
+pub(pkg) fn part_query(upload: CheckedUpload, number: usize) -> Array[(String, String)] {
+  [("partNumber", "${number}"), ("uploadId", ids_of(upload).id)]
+}
+
+pub(pkg) fn put_part(
+  bucket: Bucket,
+  upload: CheckedUpload,
+  number: usize,
+  bytes: Array[u8],
+) -> UploadedPart does Asking, Fail[StorageError] {
+  let headers = if ids_of(upload).has_sums {
+    [("x-amz-checksum-crc32", crc32_text(crc32(bytes)))]
+  } else {
+    []
+  }
+  let query = part_query(upload, number)
+  let request = { request_for(bucket, Put, upload.key, query:, headers:) with body: bytes }
+  let response = call(bucket, request, expected: [404])?
+  let part = part_written(upload, number, bytes.len().to_u64(), response)?
+  { part with crc32: if ids_of(upload).has_sums { Some(crc32(bytes)) } else { None } }
+}
+
+/// What the answer to a part says about it.
+pub(pkg) fn part_written(
+  upload: CheckedUpload,
+  number: usize,
+  size: u64,
+  response: Response,
+) -> UploadedPart does Fail[StorageError] {
+  if response.status == 404 { Fail.raise(gone(upload, response)) }
+  // A part that was copied has its version in the text of the answer.
+  let copied = fn() xml.read(text_of(response)).and_then(fn(answer) xml.text(answer, "ETag"))
+  match response.header("etag").or_else(copied) {
+    Some(etag) => UploadedPart { number, version: version_of(etag), size, crc32: None }
+    None => Fail.raise(Other("the storage wrote no part: its answer has no `ETag`"))
+  }
+}
+
+/// Why there is no upload: it is over, or the whole bucket is not there.
+fn gone(upload: CheckedUpload, response: Response) -> StorageError {
+  match said_by(response) {
+    Some(("NoSuchBucket", _)) => refusal(response).error
+    _ => unknown_upload(upload)
+  }
+}
+
+pub(pkg) fn list(
+  bucket: Bucket,
+  upload: CheckedUpload,
+) -> Array[UploadedPart] does Asking, Fail[StorageError] {
+  let mut found: Array[UploadedPart] = []
+  let mut next = Some("")
+
+  while let Some(after) = next {
+    let more = if after.is_empty() { [] } else { [("part-number-marker", after)] }
+    let query = more.push(("uploadId", ids_of(upload).id))
+    let response = call(bucket, request_for(bucket, Get, upload.key, query:), expected: [404])?
+    if response.status == 404 { Fail.raise(gone(upload, response)) }
+
+    let answer = xml.read(text_of(response))
+      .ok_or(Other("the storage did not say which parts there are"))?
+    found = found.concat(answer.all("Part").filter_map(part_of))
+
+    let marker = answer.text("NextPartNumberMarker").filter(fn(marker) marker != after)
+    next = if answer.text("IsTruncated") == Some("true") { marker } else { None }
+  }
+
+  found.sort_by(fn(part) part.number)
+}
+
+fn part_of(part: Element) -> Option[UploadedPart] {
+  let text = fn(name: String) part.text(name).unwrap_or("")
+  match (usize.parse(text("PartNumber")), u64.parse(text("Size"))) {
+    (Ok(number), Ok(size)) => Some(UploadedPart {
+      number,
+      version: version_of(text("ETag")),
+      size,
+      crc32: read_crc32(text("ChecksumCRC32")),
+    })
+    _ => None
+  }
+}
+
+pub(pkg) fn finish(
+  bucket: Bucket,
+  upload: CheckedUpload,
+  parts: Array[UploadedPart],
+  only: PutCondition,
+  crc32: Option[u32],
+) -> Unit does Asking, Fail[StorageError] {
+  check(bucket, upload.key, only)?
+
+  let { write, id, .. } = ids_of(upload)
+  let list = parts.map(fn(part) {
+    let version = xml.escaped("\"${part.version}\"")
+    let sum = match part.crc32 {
+      Some(sum) => "<ChecksumCRC32>${crc32_text(sum)}</ChecksumCRC32>"
+      None => ""
+    }
+    "<Part><PartNumber>${part.number}</PartNumber><ETag>${version}</ETag>${sum}</Part>"
+  })
+
+  let sum = match crc32 {
+    Some(sum) => [
+      ("x-amz-checksum-crc32", crc32_text(sum)),
+      ("x-amz-checksum-type", "FULL_OBJECT"),
+    ]
+    None => []
+  }
+
+  let body = "<CompleteMultipartUpload xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\">${list.join("")}</CompleteMultipartUpload>"
+  let headers = condition_of(only).concat(sum)
+  let request = request_for(bucket, Post, upload.key, query: [("uploadId", id)], headers:)
+    .with_body(body.to_bytes(), "application/xml")
+  let response = call_for_work(bucket, request, [400, 404, 409, 412])?
+  if response.status < 300 { return }
+
+  let refusal = refusal(response).error
+  match refusal {
+    Rejected { code: "InvalidPart" | "InvalidPartOrder" | "EntityTooSmall", message } => Fail.raise(
+      Invalid("the object `${upload.key.text()}` cannot be made of these parts: ${message}"),
+    )
+    Rejected { code: "NoSuchBucket", .. } => Fail.raise(refusal)
+    _ if response.status == 400 => Fail.raise(refusal)
+    _ => {}
+  }
+
+  let is_gone = said_by(response).map(fn(said) said.0) == Some("NoSuchUpload")
+  match check_written(bucket, upload.key, write) {
+    Err(Changed(_)) if is_gone => Fail.raise(unknown_upload(upload))
+    result => result?
+  }
+}
+
+pub(pkg) fn cancel(bucket: Bucket, upload: CheckedUpload) -> Unit does Asking, Fail[StorageError] {
+  let query = [("uploadId", ids_of(upload).id)]
+  let _ = call(bucket, request_for(bucket, Delete, upload.key, query:), expected: [404])?
+}

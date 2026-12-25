@@ -1,0 +1,45 @@
+/// Comparing bytes that come in parts with the sum of the whole object.
+
+import std/cloud/storage/kinds with Sum
+import std/core/cell with Cell
+import std/crypto/digest with Unfinished
+import std/encoding/compress with crc32
+import std/encoding/hex
+
+/// The sum of the bytes until now, and the one that it has to become.
+pub(pkg) opaque type Summing = { state: Cell[Until] }
+
+type Until =
+  /// Nobody knows a sum.
+  | Unknown
+  | Digesting(String, Unfinished)
+  | Counting(u32, u32)
+
+pub(pkg) fn new(wanted: Option[Sum]) -> Summing {
+  let start = match wanted {
+    None => Unknown
+    Some(OfSha256(digits)) => Digesting(digits, digest.start(Sha256))
+    Some(OfCrc32(number)) => Counting(number, 0)
+  }
+  Summing { state: Cell { value: start } }
+}
+
+pub(pkg) fn add(sum: Summing, bytes: Array[u8]) -> Unit {
+  sum.state.change(fn(until) {
+    let after = match until {
+      Unknown => Unknown
+      Digesting(wanted, before) => Digesting(wanted, before.add(bytes))
+      Counting(wanted, before) => Counting(wanted, crc32(bytes, before:))
+    }
+    (after, ())
+  })
+}
+
+/// Whether the bytes were the right ones, as far as somebody knows.
+pub(pkg) fn fits(sum: Summing) -> Bool {
+  match sum.state.now() {
+    Unknown => true
+    Digesting(wanted, now) => hex.encode(now.finish()) == wanted
+    Counting(wanted, now) => now == wanted
+  }
+}

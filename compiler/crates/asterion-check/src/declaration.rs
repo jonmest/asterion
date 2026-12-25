@@ -251,12 +251,12 @@ fn problem_of_derived(
     let Ok(of) = derived.of else { return None };
     let name = context.text(of.name);
     // Only these have a function in parentheses (MOD-21).
-    let is_checked = ["Decode", "FromAttribute", "FromColumn"].contains(&name.as_str());
+    let is_checked = ["Decode", "FromColumn"].contains(&name.as_str());
     let (message, note) = if derived.function.is_some() && !is_checked {
         let message = format!("`{name}` cannot have a function in parentheses");
         (
             message,
-            "only `Decode`, `FromAttribute`, and `FromColumn` have one, as in `Decode(parse)`",
+            "only `Decode` and `FromColumn` have one, as in `Decode(parse)`",
         )
     } else {
         let is_written = [
@@ -271,8 +271,6 @@ fn problem_of_derived(
             "ToRow",
             "ToSql",
             "Arguments",
-            "ToAttribute",
-            "FromAttribute",
             "Arbitrary",
         ]
         .contains(&name.as_str());
@@ -280,8 +278,7 @@ fn problem_of_derived(
             return None;
         }
         let note = "`deriving` writes only `Eq`, `Ord`, `Debug`, `Encode`, `Decode`, `FromRow`, \
-                    `FromColumn`, `ToRow`, `ToSql`, `Arguments`, `ToAttribute`, `FromAttribute`, and \
-                    `Arbitrary`, and an `opaque` type around another type \
+                    `FromColumn`, `ToRow`, `ToSql`, `Arguments`, and `Arbitrary`, and an `opaque` type around another type \
                     passes on the other traits of that type";
         (format!("`{name}` cannot be derived"), note)
     };

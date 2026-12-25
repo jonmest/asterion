@@ -1,0 +1,222 @@
+/// Where a program finds its keys for AWS: the same places in which the tools of AWS look.
+
+import std/cloud/aws/credentials with Credentials
+import std/cloud/aws/error with AwsError
+import std/cloud/aws/profiles with Profile, all_profiles, variable
+import std/cloud/aws/regions with address, checked
+import std/core/secret with Secret
+import std/system/env with Env
+import std/system/files with Files
+
+/// Where keys come from.
+pub(pkg) type Source =
+  /// These, which do not change.
+  | Given(Credentials)
+
+  /// The address in a container that gives the temporary keys of its role, and what to say there in the header
+  /// `authorization`: a text, or what a file has at that moment.
+  | Container {
+    url: String,
+    token: Option[Secret[String]],
+    token_file: Option[String],
+  }
+
+  /// The address in a virtual machine that gives the temporary keys of its role.
+  | Machine(String)
+
+  /// A role for who has the token in a file, as a program in Kubernetes does.
+  | WebIdentity { role: Role, token_file: String }
+
+  /// A role for who has other keys.
+  | OfRole { role: Role, from: Source }
+
+/// A role, and the service that gives keys for it.
+pub(pkg) type Role = {
+  arn: String,
+  /// What the log of AWS calls the program.
+  session: String,
+  external_id: Option[String],
+  address: String,
+  region: String,
+}
+
+/// The source of a profile, or of the first place that has one: the variables with a key, a web identity, the
+/// profile that `AWS_PROFILE` names or `default`, the container, the virtual machine.
+pub(pkg) fn found(profile: Option[String]) -> Source does Env, Files, Fail[AwsError] {
+  if let Some(name) = profile {
+    return named(name)?
+      .ok_or(NotSet("there is no profile `${name}` with keys in the files of the AWS tools"))?
+  }
+
+  if let Some(source) = of_variables()? { return source }
+
+  let name = variable("AWS_PROFILE")
+  if let Some(source) = named(name.unwrap_or("default"))? {
+    return source
+  }
+
+  if let Some(name) = name {
+    Fail.raise(
+      NotSet("`AWS_PROFILE` names `${name}`, and the files of the AWS tools have no keys for it"),
+    )
+  }
+
+  of_place()?
+}
+
+fn of_variables() -> Option[Source] does Env, Files, Fail[AwsError] {
+  match (variable("AWS_ACCESS_KEY_ID"), variable("AWS_SECRET_ACCESS_KEY")) {
+    (Some(id), Some(secret)) => {
+      return Some(Given(Credentials.new(id, secret, session: variable("AWS_SESSION_TOKEN"))))
+    }
+    (Some(_), None) =>
+      Fail.raise(NotSet("`AWS_ACCESS_KEY_ID` is set without `AWS_SECRET_ACCESS_KEY`"))
+    (None, _) => {}
+  }
+
+  let Some(token_file) = variable("AWS_WEB_IDENTITY_TOKEN_FILE") else { return None }
+  let arn = variable("AWS_ROLE_ARN")
+    .ok_or(NotSet("`AWS_WEB_IDENTITY_TOKEN_FILE` is set without `AWS_ROLE_ARN`"))?
+  Some(WebIdentity { role: role(arn, Map.new())?, token_file })
+}
+
+/// The source of a profile, if the files have keys for it.
+fn named(name: String) -> Option[Source] does Env, Files, Fail[AwsError] {
+  let all = all_profiles().map_err(fn(error) NotSet("${error}"))?
+  of_profile(all, name, [])?
+}
+
+/// `before` are the profiles that lead to this one.
+fn of_profile(
+  all: Map[String, Profile],
+  name: String,
+  before: Array[String],
+) -> Option[Source] does Env, Files, Fail[AwsError] {
+  if before.contains(name) {
+    Fail.raise(NotSet("the profile `${name}` leads to itself with `source_profile`"))
+  }
+
+  let Some(profile) = all.get(name) else { return None }
+
+  let of_keys = match (
+    profile.get("aws_access_key_id"),
+    profile.get("aws_secret_access_key"),
+  ) {
+    (Some(id), Some(secret)) =>
+      Some(Given(Credentials.new(id, secret, session: profile.get("aws_session_token"))))
+    _ => None
+  }
+
+  if let Some(arn) = profile.get("role_arn") {
+    let role = role(arn, profile)?
+    if let Some(token_file) = profile.get("web_identity_token_file") {
+      return Some(WebIdentity { role, token_file })
+    }
+
+    let from = match (profile.get("source_profile"), profile.get("credential_source")) {
+      (Some(other), _) if other == name => of_keys
+      (Some(other), _) => of_profile(all, other, before.push(name))?
+      (None, Some("Environment")) => of_variables()?
+      (None, Some(_)) => Some(of_place()?)
+      (None, None) => of_keys
+    }
+
+    let from = from
+      .ok_or(NotSet("the profile `${name}` has a role, and no keys with which to ask for it"))?
+    return Some(OfRole { role, from })
+  }
+
+  let others = [
+    "sso_session",
+    "sso_start_url",
+    "login_session",
+    "credential_process",
+  ]
+
+  if let (None, Some(other)) = (of_keys, others.find(fn(key) profile.contains(key))) {
+    Fail.raise(
+      NotSet("the profile `${name}` gets its keys by `${other}`, which only the tools of AWS can do: `aws configure export-credentials --profile ${name} --format env` gives them"),
+    )
+  }
+
+  of_keys
+}
+
+fn role(arn: String, profile: Profile) -> Role does Env, Fail[AwsError] {
+  let region = variable("AWS_REGION").or(variable("AWS_DEFAULT_REGION")).or(profile.get("region"))
+  let own = variable("AWS_ENDPOINT_URL_STS").or(variable("AWS_ENDPOINT_URL"))
+
+  let usual = match region {
+    Some(region) => address("sts", region)?
+    None => "https://sts.amazonaws.com"
+  }
+
+  Role {
+    arn,
+    session: profile
+      .get("role_session_name")
+      .or(variable("AWS_ROLE_SESSION_NAME"))
+      .unwrap_or("asterion"),
+    external_id: profile.get("external_id"),
+    address: without_end(own.unwrap_or(usual)),
+    region: checked(region.unwrap_or("us-east-1"))?,
+  }
+}
+
+/// An address without the `/` at its end, because a path comes after it.
+fn without_end(address: String) -> String {
+  address.strip_suffix("/").unwrap_or(address)
+}
+
+/// The container or the virtual machine that the program runs in.
+fn of_place() -> Source does Env, Fail[AwsError] {
+  let token = variable("AWS_CONTAINER_AUTHORIZATION_TOKEN").map(Secret.new)
+  let token_file = variable("AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE")
+
+  if let Some(path) = variable("AWS_CONTAINER_CREDENTIALS_RELATIVE_URI") {
+    return Container { url: "http://169.254.170.2${path}", token, token_file }
+  }
+
+  if let Some(url) = variable("AWS_CONTAINER_CREDENTIALS_FULL_URI") {
+    if !url.to_lower().starts_with("https://") && !is_near(url) {
+      Fail.raise(
+        NotSet("`AWS_CONTAINER_CREDENTIALS_FULL_URI` needs an address with `https`, or one of this machine, because keys come from there"),
+      )
+    }
+    return Container { url: url, token, token_file }
+  }
+
+  if variable("AWS_EC2_METADATA_DISABLED").map(String.to_lower) == Some("true") {
+    Fail.raise(
+      NotSet("there are no keys for AWS: `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` are not set, and there is no profile `default`"),
+    )
+  }
+
+  let address = variable("AWS_EC2_METADATA_SERVICE_ENDPOINT").unwrap_or("http://169.254.169.254")
+  Machine(without_end(address))
+}
+
+/// Whether an address with `http` is one that nobody else can listen to: of this machine, or of the services
+/// that give the keys of a container in ECS and in EKS.
+fn is_near(url: String) -> Bool {
+  let after = url.to_lower().strip_prefix("http://").unwrap_or("")
+  let server = after.split("/")[0]
+
+  let host = match server.split_once("]") {
+    Some((inside, _)) => "${inside}]"
+    None => server.split(":")[0]
+  }
+
+  let near = [
+    "localhost",
+    "[::1]",
+    "169.254.170.2",
+    "169.254.170.23",
+    "[fd00:ec2::23]",
+  ]
+
+  let numbers = host.split(".").map(fn(part) u8.parse(part).ok())
+  let is_loopback =
+    numbers.len() == 4 && numbers[0] == Some(127) && numbers.all(fn(number) number.is_some())
+  !server.contains("@") && (near.contains(host) || is_loopback)
+}

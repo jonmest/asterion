@@ -1,0 +1,95 @@
+/// The types that say something about objects.
+
+import std/cloud/storage/about with About
+import std/cloud/storage/error with StorageError
+import std/net/http with Header, Method
+import std/time with Time
+
+/// What is known about an object.
+/// also: Stat, Head, FileStatus
+pub(pkg) type ObjectInfo = {
+  key: String,
+  size: u64,
+  /// When it was written.
+  changed: Time,
+  /// A text that is another one when the bytes are, for `IfVersion`. Others call it the ETag.
+  version: String,
+  about: About,
+  /// The SHA-256 of its bytes in hexadecimal digits, if the storage knows it. It does for an object that was
+  /// written at once by `Storage.put`.
+  sha256: Option[String],
+} deriving (Eq, Debug)
+
+/// An object with its bytes, or with some of them.
+pub(pkg) type StoredObject = { info: ObjectInfo, bytes: Array[u8] } deriving (Eq, Debug)
+
+/// The bytes of an object as text. Fails with `Invalid` if they are not UTF-8.
+pub fn read_text(object: local StoredObject) -> String does Fail[StorageError] {
+  String.from_bytes(object.bytes)
+    .ok_or(Invalid("the object `${object.info.key}` is not text in UTF-8"))?
+}
+
+/// An object in a list.
+pub(pkg) type ObjectItem = {
+  key: String,
+  size: u64,
+  changed: Time,
+  version: String,
+} deriving (Eq, Debug)
+
+/// A part of a list.
+pub(pkg) type ObjectPage = {
+  items: Array[ObjectItem],
+  /// The beginnings that keys were put together by, such as `photos/2026/`.
+  folders: Array[String],
+  /// Where the next page begins, if there is one, for `after`.
+  next: Option[String],
+} deriving (Eq, Debug)
+
+/// When an object is written.
+/// also: If-None-Match, If-Match, precondition
+pub(pkg) type PutCondition =
+  | Always
+  /// Only if there is none with this key.
+  | IfAbsent
+  /// Only if the one that is there has this version.
+  | IfVersion(String)
+  deriving (Eq, Debug, Codec)
+
+/// Whether an object can be written if the one that is there has this version, or none is there.
+pub(pkg) fn holds(only: PutCondition, version: Option[String]) -> Bool {
+  match only {
+    Always => true
+    IfAbsent => version.is_none()
+    IfVersion(wanted) => version == Some(wanted)
+  }
+}
+
+/// An object that is being written in parts, by somebody with links or by several programs. It can be kept as
+/// JSON, so that another program goes on.
+/// also: MultipartUpload
+pub(pkg) type PartUpload = { key: String, id: String } deriving (Eq, Debug, Codec)
+
+/// A part that was written. The first one has the number 1.
+pub(pkg) type UploadedPart = {
+  number: usize,
+  version: String,
+  size: u64,
+  /// The CRC-32 of its bytes, if the storage was told one.
+  crc32: Option[u32],
+} deriving (Eq, Debug, Codec)
+
+/// A request with which anybody can write one object or one part for some time. It has to have these headers.
+/// also: PresignedRequest
+pub(pkg) type UploadLink = {
+  method: Method,
+  url: String,
+  headers: Array[Header],
+} deriving (Eq, Debug)
+
+/// What shows at the end whether all bytes of an object came as they were written.
+pub(pkg) type Sum =
+  /// In hexadecimal digits.
+  | OfSha256(String)
+  | OfCrc32(u32)
+  deriving (Eq, Debug)

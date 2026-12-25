@@ -1,0 +1,67 @@
+/// What a folder knows about an object besides its file.
+
+import std/cloud/storage/about with About, CheckedAbout
+import std/cloud/storage/error with StorageError
+import std/cloud/storage/folder/places with find, note_of
+import std/cloud/storage/key with ObjectKey, text
+import std/cloud/storage/kinds with ObjectInfo, Sum
+import std/encoding/json
+import std/system/files with FileError, Files
+import std/time with Time
+
+/// It counts as long as the file has this size and this date: somebody can change it with an editor.
+pub(pkg) type Note = {
+  about: CheckedAbout,
+  sha256: String,
+  /// Whether the object was written at once, so that every storage knows its digest.
+  is_whole: Bool,
+  size: u64,
+  changed: Time,
+} deriving (Codec)
+
+/// An object that is there: the path of its file, what is known about it, and its sum if nobody else changed it.
+pub(pkg) type Found = { path: String, info: ObjectInfo, sum: Option[Sum] }
+
+pub(pkg) fn look(
+  folder: String,
+  key: ObjectKey,
+) -> Found does Files, Fail[FileError], Fail[StorageError] {
+  let path = find(folder, key)?
+  let file = Files.info(path)?
+  let text: Result[String, FileError] = Files.read_text(note_of(folder, key))
+  let note: Option[Note] = json.decode(text.unwrap_or("")).ok()
+
+  let info = ObjectInfo {
+    key: key.text(),
+    size: file.size,
+    changed: file.changed,
+    version: "${file.changed.to_unix_micros()}-${file.size}",
+    about: note
+      .map(fn(note) note.about.about())
+      .unwrap_or(About.new("application/octet-stream")),
+    sha256: None,
+  }
+
+  match note {
+    Some(note) if note.size == file.size && note.changed == file.changed => {
+      let sha256 = if note.is_whole { Some(note.sha256) } else { None }
+      let info = { info with version: note.sha256.take(32), sha256 }
+      Found { path, info, sum: Some(OfSha256(note.sha256)) }
+    }
+    _ => Found { path, info, sum: None }
+  }
+}
+
+/// Notes what is said about the file at `path`, which is there already.
+pub(pkg) fn write(
+  folder: String,
+  key: ObjectKey,
+  path: String,
+  about: CheckedAbout,
+  sha256: String,
+  is_whole: Bool,
+) -> Unit does Files, Fail[FileError] {
+  let { size, changed, .. } = Files.info(path)?
+  let note = Note { about, sha256, is_whole, size, changed }
+  Files.write_text(note_of(folder, key), json.encode(note))?
+}

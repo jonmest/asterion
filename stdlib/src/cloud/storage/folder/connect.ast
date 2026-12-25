@@ -1,0 +1,111 @@
+/// A storage in a folder on the disk, for development.
+
+import std/async with Async, Lock
+import std/cloud/storage/effect with Storage
+import std/cloud/storage/error with StorageError
+import std/cloud/storage/folder/links with FolderLinks, make
+import std/cloud/storage/folder/places with waiting
+import std/cloud/storage/folder/reading as reading_files
+import std/cloud/storage/folder/writing as writing_files with Count, StorageFolder
+import std/core/cell with Cell
+import std/system/files with FileError, Files
+import std/time with Clock
+
+/// Runs `body` with the objects in the folder at `path`, which is made with the first one. Each is a file at its key,
+/// so an editor can open it, and a file that somebody puts there is an object. What is said about them is in the
+/// folder `.objects` in it. One program at a time uses a folder.
+///
+/// The program answers links itself, with `links.routes()`, and without `links` there are none.
+///
+/// ```ml
+/// import std/cloud/storage with About, FolderLinks, Storage
+/// import std/crypto with Key
+/// import std/net/http with HttpServer
+/// import std/time with duration
+///
+/// fn main() {
+///   let links = FolderLinks.new("http://localhost:8080/files", Key.new())
+///   with storage.in_folder("photos", links: Some(links))
+///   Storage.put_file("tea.png", "tea.png", About.new("image/png"))?
+///   print_line(Storage.download_link("tea.png", duration"1h")?)
+///   HttpServer.serve("127.0.0.1:8080", links.routes())?
+/// }
+/// ```
+pub(pkg) fn in_folder[T, E](
+  path: String,
+  links: Option[FolderLinks] = None,
+  body: fn() -> T does (Storage, E),
+) -> T does Files, Async, Clock, E {
+  // Below the root, a path of nothing is that of the root itself.
+  let path = if path.is_empty() {
+    "."
+  } else {
+    path.strip_suffix("/").unwrap_or(path)
+  }
+
+  let folder = StorageFolder {
+    path,
+    changing: Lock.new(),
+    count: Cell { value: Count { number: 0 } },
+  }
+
+  // What a program left behind that was stopped while it wrote.
+  let _ = Files.remove_all(waiting(path))
+
+  handle body() {
+    Storage.put_object(key, bytes, about, only) =>
+      resume(failing { writing_files.put(folder, key, bytes, about, only)? })
+
+    Storage.open_object(key, range) => resume(failing { reading_files.open(folder, key, range)? })
+
+    Storage.next_bytes(open) => match open.source() {
+      OnDisk(file, place) => resume(failing { reading_files.next(open, file, place)? })
+      _ => panic("this object is of another storage")
+    }
+
+    Storage.close_object(open) => {
+      if let OnDisk(file, _) = open.source() { file.close() }
+      resume(())
+    }
+
+    Storage.object_info(key) => resume(failing { reading_files.info(folder, key)? })
+    Storage.remove_object(key) => resume(failing { writing_files.remove(folder, key)? })
+    Storage.list_page(search) => resume(failing { reading_files.page(folder, search)? })
+
+    Storage.copy_object(from, to, about) =>
+      resume(failing { writing_files.copy(folder, from, to, about)? })
+
+    Storage.make_link(purpose, lives) => resume(match links {
+      Some(links) => Ok(links.make(purpose, lives))
+      None =>
+        Err(Invalid("this storage has no links, because `storage.in_folder` was given no `links`"))
+    })
+
+    Storage.begin_upload(key, about, has_sums) =>
+      resume(failing { writing_files.begin(folder, key, about, has_sums)? })
+
+    Storage.put_part(upload, number, bytes) =>
+      resume(failing { writing_files.put_part(folder, upload, number, bytes)? })
+
+    Storage.list_parts(upload) => resume(failing { writing_files.list_parts(folder, upload)? })
+
+    Storage.finish_upload(upload, parts, only, _) =>
+      resume(failing { writing_files.finish(folder, upload, parts, only)? })
+
+    Storage.cancel_upload(upload) => resume(failing { writing_files.cancel(folder, upload)? })
+  }
+}
+
+/// Runs `body`, whose failures become those of a storage.
+fn failing[T, E](
+  body: fn() -> T does (Fail[FileError], Fail[StorageError], E),
+) -> T does Fail[StorageError], E {
+  let done: Result[T, FileError] = body()?
+  match done {
+    Ok(value) => value
+    Err(error) => Fail.raise(match error.problem {
+      NotAllowed => StorageError.NotAllowed("${error}")
+      _ => StorageError.Other("${error}")
+    })
+  }
+}

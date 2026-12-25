@@ -521,65 +521,33 @@ An entry can come twice, for example if the program stops after it sent the lett
 Lists, sets, hashes, and sorted sets have modules below `std/database/redis`, and `Redis.publish` and `Redis.listen` are for messages to whoever is there now. The client needs a server on its own or the address of a proxy. It does not speak to the servers of a cluster, and does not ask a Sentinel.
 
 ## DynamoDB
-`std/dynamo` asks DynamoDB, the database of AWS:
-
-```ml
-import std/dynamo with Dynamo, DynamoError, expr, key
-
-type Link = {
-  code: String,
-  url: String,
-  visits: i64,
-  note: Option[String],
-} deriving (ToAttribute, FromAttribute)
-
-fn keep(link: Link) -> Unit does Dynamo, Fail[DynamoError] {
-  Dynamo.write(dynamo.put("links", link).only_if(expr"attribute_not_exists(code)"))?
-}
-
-fn visit(code: String) -> Option[Link] does Dynamo, Fail[DynamoError] {
-  Dynamo.write_and_get(dynamo.update("links", key("code", code), expr"add visits ${1}"))?
-}
-
-fn popular() -> Array[Link] does Dynamo, Fail[DynamoError] {
-  Dynamo.all({ dynamo.scan("links") with filter: Some(expr"visits > ${100}") })?
-}
-
-fn main() {
-  with dynamo.connect(dynamo.options_from_env()?)
-  keep(Link { code: "tea", url: "https://example.com", visits: 0, note: None })?
-  print_line("${visit("tea")?.is_some()} ${popular()?.len()}")
-}
-```
-
-`put`, `update`, and `delete` only make a write. `write` does one, and `transact_write` several together or none. A condition that is not true is the failure `ConditionFailed`. A search is read with `page`, `each`, or `all`. The region and the keys come from `AWS_REGION`, `AWS_ACCESS_KEY_ID`, and `AWS_SECRET_ACCESS_KEY`, or from the machine that the program runs on. `dynamo.answered` answers in a test. [`examples/links_database`](../examples/links_database) is a whole service.
+The package [`dynamodb`](../packages/dynamodb) asks DynamoDB, the database of AWS. A record with `Codec` is an item, and `expr` writes conditions and changes. [`examples/links_database`](../examples/links_database) is a whole service with it.
 
 ## Files in an Object Storage
-A service on several machines keeps the files of its users in an object storage, where each file has a key. `std/objects` works with every server that speaks the protocol of S3:
+A service on several machines keeps the files of its users in an object storage, where each file has a key. `std/cloud/storage` works with every server that speaks the protocol of S3:
 
 ```ml
+import std/cloud/aws with Credentials
+import std/cloud/storage with About, Storage, StorageError
+import std/system/env with Env
 import std/time with Duration
-import std/objects with ObjectError, Objects, about
-import std/objects/server
 
-fn keep_letter(name: String, letter: String) -> Unit does Objects, Fail[ObjectError] {
-  let _ = Objects.put(
-    "letters/${name}",
-    letter.to_bytes(),
-    about("text/plain"),
-    only: IfAbsent,
-  )?
+fn keep_letter(name: String, letter: String) -> Unit does Storage, Fail[StorageError] {
+  Storage.put("letters/${name}", letter.to_bytes(), About.new("text/plain"), only: IfAbsent)?
 }
 
 fn main() {
-  with server.keep(server.options_from_env()?)
+  with aws.keys(Credentials.new(Env.var("STORAGE_KEY")?, Env.var("STORAGE_SECRET")?))
+  with storage.connect_s3("https://storage.example.com", "letters", "us-east-1")
   keep_letter("tea.txt", "Dear Ada")?
-  print_line(Objects.get("letters/tea.txt")?.text()?)
-  print_line(Objects.download_link("letters/tea.txt", Duration.minutes(10))?)
+  print_line(Storage.get("letters/tea.txt")?.read_text()?)
+  print_line(Storage.download_link("letters/tea.txt", Duration.minutes(10))?)
 }
 ```
 
-`options_from_env` reads `OBJECTS_ADDRESS`, `OBJECTS_BUCKET`, `OBJECTS_KEY`, and `OBJECTS_SECRET`. With `only: IfAbsent`, `put` fails if the key is taken. A link lets a browser read or write one object for some time, so that large files do not pass through the service. `put_parts` and `get_parts` are for files that are larger than the memory. `with memory.keep` of `std/objects/memory` is for tests, and `with folder.keep("data")` of `std/objects/folder` for your own machine. [`examples/photo_album`](../examples/photo_album) uses all of this.
+With `only: IfAbsent`, `put` fails with `Changed` if the key is taken. `write` and `get_stream` are for files that are larger than the memory, and `put_file` and `get_file` for those on the disk. A link lets a browser read or write one object for some time, so that large files do not pass through the service.
+
+During development, `with storage.in_folder("photos")` keeps the objects as files in place of the two lines with `with`, and `with storage.in_memory` is for tests. On a machine of AWS, `with aws.connect?` finds the keys of its role. [`examples/photo_album`](../examples/photo_album) uses all of this.
 
 ## Passwords and Keys
 `std/crypto/passwords` keeps passwords as hashes, which nobody can turn back:

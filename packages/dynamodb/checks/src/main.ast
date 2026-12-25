@@ -1,0 +1,243 @@
+//! Everything that the package can do, against a real DynamoDB or the one that AWS gives for tests, whose address is in
+//! `AWS_ENDPOINT_URL_DYNAMODB`. It makes the table `asterion_test_visits` if there is none, and removes the items that are
+//! in it first.
+
+import std/async with Async
+import std/cloud/aws
+import std/core/decimal with Decimal
+import std/encoding with Value
+import std/system/env with Env
+import std/time with Clock, Time, duration
+
+import dynamodb with Attribute, Dynamo, DynamoError, KeyShape, Table, expr, key
+
+type Kind =
+  | Page
+  | Download { file: String }
+  deriving (Eq, Debug, Codec)
+
+type Visit = {
+  site: String,
+  number: i64,
+  day: String,
+  cost: Decimal,
+  kind: Kind,
+  words: Set[String],
+  sizes: Set[i32],
+  bytes: Array[u8],
+  note: Option[String],
+  at: Time,
+} deriving (Eq, Debug, Codec)
+
+/// The parts of an item that a search needs.
+type Short = { site: String, number: i64 } deriving (Eq, Debug, Codec)
+
+type Sized = { site: String, number: i64, size: f64 } deriving (Encode)
+
+type Long = { site: String, number: i64, text: String } deriving (Encode)
+
+fn table() -> String { "asterion_test_visits" }
+
+fn at(site: String, number: i64) -> Attribute {
+  key("site", site).and("number", number)
+}
+
+fn visit(number: i64) -> Visit {
+  Visit {
+    site: "a",
+    number,
+    day: "day ${number % 2}",
+    cost: decimal"1234567890123456789012345678901234.5678",
+    kind: if number == 1 { Page } else { Download { file: "b.pdf" } },
+    words: Set.from_array(["tea", "cake"]),
+    sizes: Set.from_array([10, 9]),
+    bytes: [0, 1, 254, 255],
+    note: None,
+    at: Time.from_unix_millis(1440938160123),
+  }
+}
+
+/// Shows how something ended.
+fn show[T: Debug, E](
+  name: String,
+  body: fn() -> T does (Fail[DynamoError], E),
+) -> Unit does Console, E {
+  let shown = match body() {
+    Ok(value) => value.debug()
+    // DynamoDB for tests words its messages in another way.
+    Err(Rejected { code, .. }) => "rejected: ${code}"
+    Err(NoTable(_)) => "no table"
+    Err(error) => error.debug()
+  }
+  Console.print_line("${name}: ${shown}")
+}
+
+fn start_empty() -> Unit does Dynamo, Fail[DynamoError] {
+  let day = KeyShape { partition: ("day", TextKey), sort: Some(("number", NumberKey)) }
+  let key = KeyShape { partition: ("site", TextKey), sort: Some(("number", NumberKey)) }
+  let _ = dynamodb.create_table(Table { name: table(), key, indexes: [("by_day", day)] })?
+  let mut old: Array[Attribute] = []
+  for item: Short in dynamodb.stream(dynamodb.scan(table()))? {
+    old = old.push(at(item.site, item.number))
+  }
+  dynamodb.delete_all(table(), old)?
+}
+
+fn one_item() -> Unit does Console, Dynamo {
+  let is_new = expr"attribute_not_exists(site)"
+  show("put") { dynamodb.write(dynamodb.put(table(), visit(1)).only_if(is_new))? }
+  show("put again") { dynamodb.write(dynamodb.put(table(), visit(1)).only_if(is_new))? }
+
+  show("the same") {
+    let found: Option[Visit] = dynamodb.get(table(), at("a", 1), consistent: true)?
+    found == Some(visit(1))
+  }
+
+  show("missing") {
+    let found: Option[Visit] = dynamodb.get(table(), at("a", 9))?
+    found
+  }
+
+  let change = expr"set note = ${"'; drop"}, ${dynamodb.name("a.b c")} = ${7}, number_of = if_not_exists(number_of, ${0}) + ${1} remove cost add sizes ${Set.from_array([8])}"
+  show("update") {
+    let changed: Option[Value] =
+      dynamodb.write_and_get(dynamodb.update(table(), at("a", 1), change))?
+    let get = fn(name: String) changed.and_then(fn(item) item.at([name]))
+    (get("note"), get("a.b c"), get("number_of"), get("cost"))
+  }
+
+  show("wrong type") {
+    let found: Option[Visit] = dynamodb.get(table(), at("a", 1))?
+    found
+  }
+
+  show("delete") {
+    let old: Option[Short] = dynamodb.write_and_get(dynamodb.delete(table(), at("a", 1)))?
+    old
+  }
+
+  show("not a number") {
+    dynamodb.write(dynamodb.put(table(), Sized { site: "a", number: 1, size: 0.0 / 0.0 }))?
+  }
+
+  show("no table") { dynamodb.write(dynamodb.put("asterion_test_nothing", visit(1)))? }
+}
+
+fn many_items() -> Unit does Console, Dynamo {
+  let numbers: Array[i64] = [1, 2, 3, 4, 5]
+  show("put all") { dynamodb.put_all(table(), numbers.map(visit))? }
+
+  let count = fn(search: dynamodb.Search) {
+    let mut numbers: Array[i64] = []
+    for item: Short in dynamodb.stream(search)? {
+      numbers = numbers.push(item.number)
+    }
+    numbers
+  }
+
+  show("query") {
+    count({ dynamodb.query(table(), expr"site = ${"a"} and number between ${2} and ${5}") with
+      backwards: true,
+      filter: Some(expr"kind.type = ${"Download"}"),
+    })?
+  }
+
+  show("index") {
+    count({ dynamodb.query(table(), expr"day = ${"day 1"}") with index: Some("by_day") })?
+  }
+
+  show("pages") {
+    let mut pages: Array[usize] = []
+    let mut rest = Some({ dynamodb.query(table(), expr"site = ${"a"}") with page_size: Some(2) })
+    while let Some(search) = rest {
+      let page: dynamodb.Page[Short] = dynamodb.page(search)?
+      pages = pages.push(page.items.len())
+      rest = page.next
+    }
+    pages
+  }
+
+  show("count") {
+    let some = { dynamodb.query(table(), expr"site = ${"a"}") with page_size: Some(2) }
+    let filter = Some(expr"kind.type = ${"Page"}")
+    (dynamodb.count(some)?, dynamodb.count({ some with filter })?)
+  }
+
+  show("get all") {
+    let found: Array[Option[Short]] =
+      dynamodb.get_all(table(), [at("a", 5), at("a", 77), at("a", 1), at("a", 5)])?
+    found.map(fn(item) item.map(fn(item) item.number))
+  }
+
+  show("more than a page") {
+    let text = "x".repeat(60000)
+    let long = fn(number: i64) Long { site: "long", number, text }
+    let mut items: Array[Long] = []
+
+    while items.len() < 60 {
+      items = items.push(long(items.len().to_i64()))
+    }
+
+    dynamodb.put_all(table(), items)?
+
+    let first: dynamodb.Page[Short] =
+      dynamodb.page(dynamodb.query(table(), expr"site = ${"long"}"))?
+    let whole = count(dynamodb.query(table(), expr"site = ${"long"}"))?.len()
+    dynamodb.delete_all(table(), items.map(fn(item) at(item.site, item.number)))?
+
+    let after = count(dynamodb.query(table(), expr"site = ${"long"}"))?.len()
+    (first.items.len() < 60, first.next.is_some(), whole, after)
+  }
+}
+
+fn transactions() -> Unit does Console, Dynamo {
+  let more = expr"set visits = if_not_exists(visits, ${0}) + ${1}"
+  let there = expr"attribute_exists(site)"
+
+  show("transaction") {
+    dynamodb.transact_write([
+      dynamodb.update(table(), at("a", 1), more).only_if(there),
+      dynamodb.put(table(), Short { site: "b", number: 1 }),
+      dynamodb.check(table(), at("a", 2), there),
+      dynamodb.delete(table(), at("a", 3)),
+    ])?
+  }
+
+  show("refused transaction") {
+    dynamodb.transact_write([
+      dynamodb.update(table(), at("a", 1), more),
+      dynamodb.delete(table(), at("a", 3)).only_if(there),
+    ])?
+  }
+
+  show("read together") {
+    let keys = [at("a", 1), at("a", 3), at("b", 1)]
+    let found = dynamodb.transact_get(keys.map(fn(key) (table(), key)))?
+    found.map(fn(item) item.map(fn(item) item.field("visits")))
+  }
+}
+
+/// Many at once wait for each other nowhere.
+fn at_once() -> Unit does Console, Dynamo, Async, Clock {
+  show("counted by twenty at once") {
+    let more = dynamodb.update(table(), at("hits", 1), expr"add hits ${1}")
+    let _ = async.map((0..20).to_array(), 20, fn(_) dynamodb.write(more)?)?
+    let hits: Option[Value] = dynamodb.get(table(), at("hits", 1), consistent: true)?
+    hits.and_then(fn(hits) hits.at(["hits"]))
+  }
+}
+
+fn main() {
+  with aws.connect?
+  with dynamodb.connect(
+    aws.region()?,
+    endpoint: Env.var("AWS_ENDPOINT_URL_DYNAMODB").ok(),
+    within: duration"10s",
+  )
+
+  start_empty()?
+  one_item()
+  many_items()
+  transactions()
+  at_once()
+}

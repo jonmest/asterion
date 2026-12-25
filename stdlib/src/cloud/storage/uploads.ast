@@ -1,0 +1,84 @@
+/// Objects that are written in parts, by a page with links or by several programs.
+
+import std/cloud/storage/about with About, checked_about
+import std/cloud/storage/effect with CheckedUpload, Storage
+import std/cloud/storage/error with StorageError
+import std/cloud/storage/key with checked_key
+import std/cloud/storage/kinds with PartUpload, PutCondition, UploadLink, UploadedPart
+import std/cloud/storage/links with link
+import std/time with Duration
+
+/// Begins an object that others send in parts: a page through links from `part_link`, or several programs with `put_part`.
+/// It is there when `finish` made it of its parts. Until then or until `cancel`, a server keeps the parts and may
+/// want money for them, so set up a rule there that removes what nobody finished.
+///
+/// A program that lets a page choose the upload for the other functions lets it choose the key as well, so
+/// it compares them.
+/// also: create_multipart_upload
+pub(pkg) fn start_upload(key: String, about: About) -> PartUpload does Storage, Fail[StorageError] {
+  Storage.begin_upload(checked_key(key)?, checked_about(about)?, false)?
+}
+
+/// Writes the part `number`, or writes it again: from 1 to 10000, each but the last one with at least 5 MiB.
+pub(pkg) fn put_part(
+  upload: PartUpload,
+  number: usize,
+  bytes: Array[u8],
+) -> UploadedPart does Storage, Fail[StorageError] {
+  Storage.put_part(known(upload)?, numbered(number)?, bytes)?
+}
+
+/// A request with which anybody can write the part `number`, as with `upload_link`.
+pub(pkg) fn part_link(
+  upload: PartUpload,
+  number: usize,
+  lives: Duration,
+  size: Option[u64] = None,
+) -> UploadLink does Storage, Fail[StorageError] {
+  link(
+    ToWritePart { upload: known(upload)?, number: numbered(number)?, size },
+    lives,
+  )?
+}
+
+/// The parts that are there, for `finish`, or for going on after an interruption.
+/// also: list_parts
+pub(pkg) fn uploaded_parts(
+  upload: PartUpload,
+) -> Array[UploadedPart] does Storage, Fail[StorageError] {
+  Storage.list_parts(known(upload)?)?
+}
+
+/// Makes the object of these parts, in the order of their numbers.
+/// also: complete_multipart_upload
+pub(pkg) fn finish(
+  upload: PartUpload,
+  parts: Array[UploadedPart],
+  only: PutCondition = Always,
+) -> Unit does Storage, Fail[StorageError] {
+  let numbers = parts.map(fn(part) part.number)
+  let is_in_order = numbers.zip(numbers.skip(1)).all(fn(pair) pair.0 < pair.1)
+  if parts.is_empty() || !is_in_order {
+    Fail.raise(
+      Invalid("the parts of `${upload.key}` have to be in the order of their numbers, and at least one"),
+    )
+  }
+  Storage.finish_upload(known(upload)?, parts, only, None)?
+}
+
+/// Removes the parts. Does nothing if there are none any more.
+/// also: abort_multipart_upload
+pub(pkg) fn cancel(upload: PartUpload) -> Unit does Storage, Fail[StorageError] {
+  Storage.cancel_upload(known(upload)?)?
+}
+
+fn known(upload: PartUpload) -> CheckedUpload does Fail[StorageError] {
+  CheckedUpload { key: checked_key(upload.key)?, id: upload.id }
+}
+
+fn numbered(number: usize) -> usize does Fail[StorageError] {
+  if number < 1 || number > 10000 {
+    Fail.raise(Invalid("the number of a part is from 1 to 10000, and not ${number}"))
+  }
+  number
+}

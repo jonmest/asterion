@@ -1,0 +1,84 @@
+//! Reading objects: whole, one part after the other, and from the middle. In memory and in a folder.
+
+import std/async with Async
+import std/cloud/storage with About, Storage, StorageError
+import std/system/files with FileError, Files
+
+/// Runs `body` with each of the storages that need no server.
+fn with_each(
+  body: fn() -> Unit does (Storage, Files, Async, Fail[StorageError], Fail[FileError]),
+) -> Unit does Fail[StorageError], Fail[FileError] {
+  async.simulate {
+    with files.in_memory([])
+    with storage.in_memory
+    body()?
+  }?
+  async.simulate {
+    with files.in_memory([])
+    with storage.in_folder("photos")
+    body()?
+  }?
+}
+
+fn put(key: String, text: String) -> Unit does Storage, Fail[StorageError] {
+  Storage.put(key, text.to_bytes(), About.new("text/plain"))?
+}
+
+test "an object that is too large is not read" {
+  with_each {
+    put("a", "tea")?
+    assert(Storage.get("a", most_bytes: 3)?.read_text()? == "tea")
+    let refused = Storage.get("a", most_bytes: 2)
+    assert(refused == Err(TooLarge { key: "a", most_bytes: 2 }))
+    Storage.put("a", [255], About.new("text/plain"))?
+    assert(Storage.get("a")?.read_text() == Err(Invalid("the object `a` is not text in UTF-8")))
+  }?
+}
+
+test "a stream gives one part after the other, and closes what it left" {
+  with_each {
+    put("a", "0123456789".repeat(20000))?
+
+    let mut sizes: Array[usize] = []
+    for part in Storage.get_stream("a")? {
+      sizes = sizes.push(part.len())
+    }
+
+    assert(sizes == [65536, 65536, 65536, 3392])
+    for _ in Storage.get_stream("a")? { break }
+
+    let some = Storage.get_stream("a", from: 199995, count: Some(100)).to_bytes()?.unwrap_or([])
+    assert(String.from_bytes(some) == Some("56789"))
+    assert(Storage.get_stream("a", from: 200000).to_bytes()? == Some([]))
+    assert(Storage.get_stream("a", from: 18446744073709551615).to_bytes()? == Some([]))
+    assert(Storage.get_stream("none").next() == Err(NotFound("none")))
+  }?
+}
+
+test "parts of an object belong together if they have its version" {
+  with_each {
+    put("a", "0123456789")?
+    let first = Storage.get_range("a", 0, 5)?
+    assert(first.read_text()? == "01234" && first.info.size == 10)
+    let version = Some(first.info.version)
+    assert(Storage.get_range("a", 5, 100, version:)?.read_text()? == "56789")
+    put("a", "abcdefghij")?
+    assert(Storage.get_range("a", 5, 100, version:) == Err(Changed("a")))
+    assert(Storage.get_stream("a", version:).next() == Err(Changed("a")))
+  }?
+}
+
+test "who reads sees one object to its end, also if another one takes its place" {
+  with_each {
+    put("a", "0".repeat(200000))?
+    let mut seen: Set[u8] = Set.new()
+    let mut size = 0
+    for part in Storage.get_stream("a")? {
+      if size == 0 { put("a", "1".repeat(200000))? }
+      if size == 65536 { Storage.remove("a")? }
+      seen = seen.insert(part[0])
+      size += part.len()
+    }
+    assert(size == 200000 && seen.to_array() == [48])
+  }?
+}

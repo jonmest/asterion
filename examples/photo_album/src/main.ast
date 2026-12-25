@@ -2,16 +2,14 @@
 /// links, so no photo passes through it.
 ///
 /// `asterion run --target native examples/photo_album` keeps the photos in the folder `photos`. With
-/// the variables `OBJECTS_ADDRESS`, `OBJECTS_BUCKET`, `OBJECTS_KEY`, and `OBJECTS_SECRET`, they are on
-/// a server.
+/// the variables `PHOTOS_ADDRESS` and `PHOTOS_BUCKET`, and those of AWS for its keys and region, they
+/// are on a server.
 
 import std/async with Async
+import std/cloud/aws
+import std/cloud/storage with About, FolderLinks, Storage, StorageError
+import std/crypto with Key
 import std/net/http with HttpError, HttpServer, Refusal, Request, Response, Route
-import std/objects with ObjectError, Objects, about
-import std/objects/folder
-import std/objects/links
-import std/objects/memory
-import std/objects/server
 import std/system/env with Env
 import std/system/random with Random
 import std/system/uuid
@@ -25,26 +23,26 @@ type Photo = { kind: String, size: u64 } deriving (Encode, Decode)
 type Place = { url: String, headers: Array[(String, String)] } deriving (Encode, Decode)
 
 /// 10 MiB.
-fn most() -> u64 { 10485760 }
+let most: u64 = 10485760
 
 fn kinds() -> Array[String] {
   ["image/png", "image/jpeg", "image/webp", "image/gif"]
 }
 
 /// A link for one photo of exactly this kind and size.
-fn place(photo: Photo) -> Response does Objects, Random, Fail[ObjectError], Fail[Refusal] {
+fn place(photo: Photo) -> Response does Storage, Random, Fail[StorageError], Fail[Refusal] {
   if !kinds().contains(photo.kind) {
     http.refuse(415, "this is not a photo")
   }
 
-  if photo.size > most() {
+  if photo.size > most {
     http.refuse(413, "a photo has at most 10 MiB")
   }
 
-  let link = Objects.upload_link(
+  let link = Storage.upload_link(
     "photos/${uuid.new()}",
-    Duration.seconds(300),
-    { about(photo.kind) with cache: Some("private, max-age=3600") },
+    Duration.minutes(5),
+    About.new(photo.kind, cache: Some("private, max-age=3600")),
     only: IfAbsent,
     size: Some(photo.size),
   )?
@@ -54,18 +52,18 @@ fn place(photo: Photo) -> Response does Objects, Random, Fail[ObjectError], Fail
 }
 
 /// The page, with a link for each photo that lasts an hour.
-fn album() -> Response does Objects, Fail[ObjectError] {
-  let found = Objects.page({ objects.search("photos/") with limit: 100 })?.items
+fn album() -> Response does Storage, Fail[StorageError] {
+  let found = Storage.page("photos/", most: 100)?.items
   let newest = found.sort_by(fn(photo) photo.changed, descending: true)
   let photos = newest.map(fn(photo) {
-    let url = Objects.download_link(photo.key, Duration.seconds(3600))?
+    let url = Storage.download_link(photo.key, Duration.hours(1))?
     html"<img src=\"${url}\" alt=\"\" width=\"240\">"
   })?
   http.html(page(photos))
 }
 
 /// What the service answers, except the links that it made itself.
-pub fn routes[E]() -> Array[Route[(Objects, Random, E)]] {
+pub fn routes[E]() -> Array[Route[(Storage, Random, E)]] {
   [
     Route.get("/", fn(_) album()?),
     Route.post("/photos", fn(request) place(request.read_json()?)?),
@@ -113,24 +111,28 @@ effect Service = HttpServer, Async, Clock, Random
 
 fn main() {
   Console.print_line("the album is at http://localhost:8092")
-  if Env.var("OBJECTS_ADDRESS").is_ok() {
-    with server.keep(server.options_from_env()?)
+  if let Ok(address) = Env.var("PHOTOS_ADDRESS") {
+    with aws.connect?
+    with storage.connect_s3(address, Env.var("PHOTOS_BUCKET")?, aws.region()?)
     HttpServer.serve("127.0.0.1:8092", routes())?
   } else {
     // A folder has no server, so the service answers its links itself.
-    let own = links.at("http://localhost:8092/files", Random.bytes(32))
-    with folder.keep("photos", links: Some(own))
-    HttpServer.serve("127.0.0.1:8092", routes().concat(links.routes(own, most: 10485760)))?
+    let links = FolderLinks.new("http://localhost:8092/files", Key.new())
+    with storage.in_folder("photos", links: Some(links))
+    HttpServer.serve(
+      "127.0.0.1:8092",
+      routes().concat(links.routes(most_bytes: most.to_usize())),
+    )?
   }
 }
 
 /// Runs `body` in a test, with a storage in memory and the same random bytes each time.
-fn in_test[T, E](body: fn() -> T does (Objects, Random, E)) -> T does E {
-  with memory.keep
+fn in_test[T, E](body: fn() -> T does (Storage, Random, E)) -> T does E {
+  with storage.in_memory
   handle body() { Random.bytes(count) => resume("0".repeat(count).to_bytes()) }
 }
 
-fn ask(kind: String, size: u64) -> Response does Objects, Random, Fail[HttpError] {
+fn ask(kind: String, size: u64) -> Response does Storage, Random, Fail[HttpError] {
   http.answer(
     routes(),
     Request.new(Post, "/photos").with_json(Photo { kind, size }),
@@ -152,7 +154,7 @@ test "what is no photo gets no link" {
 
 test "the page shows the photos" {
   with in_test
-  objects.put("photos/a", [], about("image/png"))?
+  Storage.put("photos/a", [], About.new("image/png"))?
   let page = http.answer(routes(), Request.new(Get, "/"))?.read_text()?
-  assert(page.contains("<img src=\"https://objects.example/photos/a?lasting=3600\""))
+  assert(page.contains("<img src=\"https://storage.example/photos/a?lives=3600\""))
 }

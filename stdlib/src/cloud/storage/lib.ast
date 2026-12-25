@@ -1,0 +1,63 @@
+/// Files with keys that many programs share: on a server that speaks S3, in a folder during development, or in memory
+/// for tests. `main` chooses, and the rest of the program is the same.
+///
+/// ```ml
+/// import std/cloud/aws with Credentials
+/// import std/cloud/storage with About, Storage, StorageError
+/// import std/system/env with Env
+/// import std/time with Duration
+///
+/// fn keep(name: String, letter: String) -> String does Storage, Fail[StorageError] {
+///   Storage.put("letters/${name}", letter.to_bytes(), About.new("text/plain"), only: IfAbsent)?
+///   Storage.download_link("letters/${name}", Duration.minutes(10))?
+/// }
+///
+/// fn main() {
+///   with aws.keys(Credentials.new(Env.var("STORAGE_KEY")?, Env.var("STORAGE_SECRET")?))
+///   with storage.connect_s3("https://storage.example.com", "letters", "us-east-1")
+///   print_line(keep("tea.txt", "Dear Ada")?)
+/// }
+/// ```
+///
+/// | To | Write |
+/// |---|---|
+/// | Write | `put`, `write` for one after the other, `put_file` |
+/// | Read | `get`, `get_stream`, `get_range`, `get_file` |
+/// | Look | `info`, `find`, `list`, `page` |
+/// | Let others | `download_link`, `upload_link`, `start_upload` |
+
+/// Where the objects are
+pub import std/cloud/storage/s3/connect with connect_s3
+
+pub import std/cloud/storage/folder/connect with in_folder
+
+pub import std/cloud/storage/folder/links with FolderLinks
+
+pub import std/cloud/storage/memory with in_memory
+
+pub import std/cloud/storage/failing with failing
+
+/// Objects
+pub import std/cloud/storage/effect with Storage
+
+pub import std/cloud/storage/about with About, attachment
+
+pub import std/cloud/storage/error with StorageError
+
+pub import std/cloud/storage/kinds with
+  ObjectInfo, ObjectItem, ObjectPage, PartUpload, PutCondition, StoredObject, UploadLink,
+  UploadedPart
+
+/// Writing
+pub import std/cloud/storage/writing with copy, put, put_file, remove, write
+
+/// Reading
+pub import std/cloud/storage/reading with find, get, get_file, get_range, get_stream, info
+
+pub import std/cloud/storage/listing with list, page
+
+/// Others
+pub import std/cloud/storage/links with download_link, upload_link
+
+pub import std/cloud/storage/uploads with
+  cancel, finish, part_link, put_part, start_upload, uploaded_parts

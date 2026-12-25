@@ -1,0 +1,111 @@
+/// Looking at everything that a program does with a storage, for `std/cloud/storage/observed`.
+
+import std/cloud/storage/effect with Storage
+import std/cloud/storage/error with StorageError
+import std/cloud/storage/key with text
+import std/cloud/storage/source with Began, OpenObject, Reading, opened
+import std/core/cell with Cell
+
+/// What becomes of the operations of a storage. It is an effect, and not two functions that `watched` gets: a clause that
+/// calls a closure takes turns with itself (`[EFF-33]`), and then one task at a time would use the storage.
+pub(pkg) effect Watching {
+  fn began(operation: String, key: String) -> Began
+  /// `bytes` were read or written.
+  fn ended(began: Began, bytes: u64, failure: Option[StorageError]) -> Unit
+}
+
+/// Runs an operation between its start and its end.
+fn seen[T](
+  operation: String,
+  key: String,
+  bytes: u64,
+  run: fn() -> Result[T, StorageError] does Storage,
+) -> Result[T, StorageError] does Storage, Watching {
+  let began = Watching.began(operation, key)
+  let answer = run()
+  Watching.ended(began, if answer.is_ok() { bytes } else { 0 }, answer.err())
+  answer
+}
+
+/// Runs `body`, and tells `Watching` of all that it does. An object that is read ends when it is closed.
+pub(pkg) fn watched[T, E](body: fn() -> T does (Storage, E)) -> T does Storage, Watching, E {
+  handle body() {
+    Storage.put_object(key, bytes, about, only) => resume(
+      seen("put", key.text(), bytes.len().to_u64()) { Storage.put_object(key, bytes, about, only) },
+    )
+
+    Storage.open_object(key, range) => {
+      let began = Watching.began("get", key.text())
+      resume(match Storage.open_object(key, range) {
+        Ok(open) => {
+          let reading = Cell { value: Reading { began, bytes: 0, failure: None } }
+          Ok(opened(open.info(), open.sum(), Watched(open, reading)))
+        }
+        Err(error) => {
+          Watching.ended(began, 0, Some(error))
+          Err(error)
+        }
+      })
+    }
+
+    Storage.next_bytes(open) => {
+      let (open, reading) = inside(open)
+      let answer = Storage.next_bytes(open)
+      reading.change(fn(reading) (
+        match answer {
+          Ok(bytes) => { reading with bytes: reading.bytes + bytes.len().to_u64() }
+          Err(error) => { reading with failure: Some(error) }
+        },
+        (),
+      ))
+      resume(answer)
+    }
+
+    Storage.close_object(open) => {
+      let (open, reading) = inside(open)
+      Storage.close_object(open)
+      let { began, bytes, failure } = reading.now()
+      Watching.ended(began, bytes, failure)
+      resume(())
+    }
+
+    Storage.object_info(key) => resume(seen("info", key.text(), 0) { Storage.object_info(key) })
+    Storage.remove_object(key) =>
+      resume(seen("remove", key.text(), 0) { Storage.remove_object(key) })
+    Storage.list_page(search) =>
+      resume(seen("list", search.prefix, 0) { Storage.list_page(search) })
+    Storage.copy_object(from, to, about) =>
+      resume(seen("copy", to.text(), 0) { Storage.copy_object(from, to, about) })
+
+    // Making a link asks nobody.
+    Storage.make_link(purpose, lives) => resume(Storage.make_link(purpose, lives))
+
+    Storage.begin_upload(key, about, has_sums) =>
+      resume(seen("begin upload", key.text(), 0) { Storage.begin_upload(key, about, has_sums) })
+
+    Storage.put_part(upload, number, bytes) => resume(
+      seen("put part", upload.key.text(), bytes.len().to_u64()) {
+        Storage.put_part(upload, number, bytes)
+      },
+    )
+
+    Storage.list_parts(upload) =>
+      resume(seen("list parts", upload.key.text(), 0) { Storage.list_parts(upload) })
+
+    Storage.finish_upload(upload, parts, only, crc32) => resume(
+      seen("finish upload", upload.key.text(), 0) {
+        Storage.finish_upload(upload, parts, only, crc32)
+      },
+    )
+
+    Storage.cancel_upload(upload) =>
+      resume(seen("cancel upload", upload.key.text(), 0) { Storage.cancel_upload(upload) })
+  }
+}
+
+fn inside(open: OpenObject) -> (OpenObject, Cell[Reading]) {
+  match open.source() {
+    Watched(open, reading) => (open, reading)
+    _ => panic("this object is of another storage")
+  }
+}

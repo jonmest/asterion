@@ -1,0 +1,131 @@
+/// What each request of `Dynamo` sends.
+
+import std/encoding with Value
+import std/system/uuid
+
+import attribute with Attribute
+import client/asking with Asking, Server, call, elements
+import client/batches with get_many, write_many
+import client/creating with create
+import client/forms with item_from, item_json, search_json, write_json
+import driver with Answer, Request, nothing
+import error with DynamoError
+import write with Write
+
+/// Sends what a request needs, and gives its whole answer.
+pub(pkg) fn run(server: Server, request: Request) -> Answer does Asking, Fail[DynamoError] {
+  match request {
+    Get { table, keys: [key], consistent } => {
+      let input = [
+        ("TableName", Value.Text(table)),
+        ("Key", item_json(key)),
+        ("ConsistentRead", Value.Boolean(consistent)),
+      ]
+      let answer = call(server, "GetItem", input, true)?
+      of_items([answer.at(["Item"]).map(item_from)])
+    }
+
+    Get { table, keys, consistent } => of_items(get_many(server, table, keys, consistent)?)
+
+    TransactGet(keys) => {
+      let gets = keys.map(fn(key) {
+        let get = Value.Object([("TableName", Text(key.0)), ("Key", item_json(key.1))])
+        Value.Object([("Get", get)])
+      })
+      let answer = call(server, "TransactGetItems", [("TransactItems", List(gets))], true)?
+      let items = elements(answer.at(["Responses"]))
+      of_items(items.map(fn(item) item.at(["Item"]).map(item_from)))
+    }
+
+    Find(search) => {
+      let action = if search.key.is_some() { "Query" } else { "Scan" }
+      page(call(server, action, search_json(search), true)?)
+    }
+
+    Count(search) => {
+      let action = if search.key.is_some() { "Query" } else { "Scan" }
+      page(call(
+        server,
+        action,
+        search_json(search).push(("Select", Text("COUNT"))),
+        true,
+      )?)
+    }
+
+    Change { write, wants_item } => change(server, write, wants_item)?
+
+    PutAll { table, items } => {
+      let puts = items.map(fn(item) wrapped("PutRequest", "Item", item))
+      write_many(server, table, puts)?
+      nothing()
+    }
+
+    DeleteAll { table, keys } => {
+      let deletes = keys.map(fn(key) wrapped("DeleteRequest", "Key", key))
+      write_many(server, table, deletes)?
+      nothing()
+    }
+
+    TransactWrite(writes) => {
+      let changes = writes.map(fn(write) {
+        let (name, input) = write_json(write)
+        Value.Object([(name, Object(input))])
+      })
+      // With a token, DynamoDB does a transaction once, however often it is sent.
+      let token = ("ClientRequestToken", Value.Text("${uuid.new()}"))
+      let input = [("TransactItems", Value.List(changes)), token]
+      let _ = call(server, "TransactWriteItems", input, true)?
+      nothing()
+    }
+
+    Create(table) => if create(server, table)? { of_items([None]) } else { nothing() }
+  }
+}
+
+fn of_items(items: Array[Option[Attribute]]) -> Answer {
+  Answer { items, count: items.len(), next: None }
+}
+
+/// The answer to a search.
+fn page(answer: Value) -> Answer {
+  let count: usize = answer.read(["Count"]).unwrap_or(0)
+  let items = elements(answer.at(["Items"])).map(fn(item) Some(item_from(item)))
+  Answer { items, count, next: answer.at(["LastEvaluatedKey"]).map(item_from) }
+}
+
+/// Sends one write on its own.
+fn change(server: Server, write: Write, wants_item: Bool) -> Answer does Asking, Fail[DynamoError] {
+  let (_, input) = write_json(write)
+  let (action, wanted) = match write.action {
+    Put => ("PutItem", "ALL_OLD")
+    Update(_) => ("UpdateItem", "ALL_NEW")
+    Delete => ("DeleteItem", "ALL_OLD")
+
+    Check => {
+      let check = Value.Object([("ConditionCheck", Object(input))])
+      let _ = call(
+        server,
+        "TransactWriteItems",
+        [("TransactItems", List([check]))],
+        true,
+      )?
+      return nothing()
+    }
+  }
+
+  // An update can add to a number, a condition can be false because of the first try, and the old
+  // item can be the new one, so only the other writes are the same when they are done twice.
+  let is_repeatable = match write.action {
+    Put | Delete => write.only_if.is_none() && !wants_item
+    Update(_) | Check => false
+  }
+
+  let returned = ("ReturnValues", Value.Text(if wants_item { wanted } else { "NONE" }))
+  let answer = call(server, action, input.push(returned), is_repeatable)?
+  of_items([answer.at(["Attributes"]).map(item_from)])
+}
+
+/// `{"PutRequest": {"Item": {...}}}`
+fn wrapped(outside: String, inside: String, item: Attribute) -> Value {
+  Object([(outside, Object([(inside, item_json(item))]))])
+}

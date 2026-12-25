@@ -1,0 +1,96 @@
+/// What is said about an object, as headers of requests and answers.
+
+import std/cloud/storage/about with About, CheckedAbout, mark, plain
+import std/cloud/storage/kinds with ObjectInfo, PutCondition, Sum
+import std/encoding/base64
+import std/encoding/hex
+import std/net/http with Response
+import std/net/urls
+import std/time with Time
+
+/// The headers of a request that writes an object with these facts.
+pub(pkg) fn headers_of(facts: CheckedAbout) -> Array[(String, String)] {
+  let about = facts.about()
+  let usual = [
+    ("content-type", Some(about.content_type)),
+    ("cache-control", about.cache),
+    ("content-disposition", about.disposition),
+    ("content-encoding", about.encoding),
+  ].filter_map(fn(header) header.1.map(fn(value) (header.0, value)))
+  usual.concat(about.metadata.map(fn(pair) ("x-amz-meta-${pair.0}", plain(pair.1))))
+}
+
+/// The header by which this program knows an object as the one that it wrote itself.
+pub(pkg) fn marked(write: String) -> (String, String) {
+  ("x-amz-meta-${mark}", write)
+}
+
+pub(pkg) fn mark_of(response: Response) -> Option[String] {
+  response.header("x-amz-meta-${mark}")
+}
+
+pub(pkg) fn condition_of(only: PutCondition) -> Array[(String, String)] {
+  match only {
+    Always => []
+    IfAbsent => [("if-none-match", "*")]
+    IfVersion(version) => [("if-match", "\"${version}\"")]
+  }
+}
+
+/// The version in the header `etag` or an element `ETag`. A proxy that packs answers puts `W/` before it.
+pub(pkg) fn version_of(etag: String) -> String {
+  etag.strip_prefix("W/").unwrap_or(etag).replace("\"", "")
+}
+
+/// What the headers of an answer say about an object.
+pub(pkg) fn info_of(key: String, response: Response, size: u64) -> ObjectInfo {
+  let own = response.headers.filter_map(fn(header) {
+    let name = header.name.to_lower().strip_prefix("x-amz-meta-")
+    name.filter(fn(name) name != mark).map(fn(name) (name, urls.decode(header.value)))
+  })
+
+  ObjectInfo {
+    key,
+    size,
+    changed: Time.parse_http_date(response.header("last-modified").unwrap_or(""))
+      .unwrap_or(Time.from_unix_seconds(0)),
+    version: version_of(response.header("etag").unwrap_or("")),
+    about: About {
+      content_type: response.header("content-type").unwrap_or("application/octet-stream"),
+      metadata: own.sort(),
+      cache: response.header("cache-control"),
+      disposition: response.header("content-disposition"),
+      encoding: response.header("content-encoding"),
+    },
+    sha256: match sum_of(response) {
+      Some(OfSha256(digits)) => Some(digits)
+      _ => None
+    },
+  }
+}
+
+/// The sum of the whole object, if the server gives one. One with a `-` is made of the sums of the parts.
+pub(pkg) fn sum_of(response: Response) -> Option[Sum] {
+  let bytes = fn(name: String) {
+    response.header("x-amz-checksum-${name}").and_then(base64.decode)
+  }
+  match (bytes("sha256"), bytes("crc32")) {
+    (Some(digest), _) if digest.len() == 32 => Some(OfSha256(hex.encode(digest)))
+    (_, Some(sum)) => number_of(sum).map(OfCrc32)
+    _ => None
+  }
+}
+
+/// A CRC-32 as the protocol writes it.
+pub(pkg) fn crc32_text(sum: u32) -> String {
+  base64.encode([sum / 16777216, sum / 65536 % 256, sum / 256 % 256, sum % 256].map(u32.to_u8))
+}
+
+pub(pkg) fn read_crc32(text: String) -> Option[u32] {
+  base64.decode(text).and_then(number_of)
+}
+
+fn number_of(sum: Array[u8]) -> Option[u32] {
+  if sum.len() != 4 { return None }
+  Some(sum.fold(0, fn(number, byte) number * 256 + byte.to_u32()))
+}

@@ -1,0 +1,142 @@
+/// Signatures of AWS (Signature Version 4), by which a service knows who sent a request and that nobody
+/// changed it.
+
+import std/cloud/aws/canonical with names_of, signed_headers, text_of
+import std/cloud/aws/credentials with Credentials
+import std/crypto with digest, hmac
+import std/encoding/hex
+import std/net/http with Request
+import std/net/urls
+import std/time with Duration, Time
+
+/// What a signature is good for: who made it, when, and for which service in which region.
+pub(pkg) type Scope = {
+  credentials: Credentials,
+  region: String,
+  service: String,
+  time: Time,
+}
+
+/// The request with a signature for a service such as `dynamodb` or `s3`, and with the time in
+/// `x-amz-date`. A service takes it for some minutes. The signature covers every header that the request
+/// has, so it is the last step before sending. `aws.send` does this and more, so it is only for programs that send
+/// in a way of their own.
+///
+/// For `s3`, the request also gets the digest of its body in `x-amz-content-sha256`, with which the server
+/// checks the body. A request that has this header keeps it: `UNSIGNED-PAYLOAD` is for a body that nobody
+/// can read twice.
+pub(pkg) fn sign(
+  request: Request,
+  credentials: Credentials,
+  region: String,
+  service: String,
+  time: Time,
+) -> Request {
+  let scope = Scope { credentials, region, service, time }
+  let body = match request.header("x-amz-content-sha256") {
+    Some(body) => body
+    None => sha256(request.body)
+  }
+
+  let request = dated(request, scope)
+  let request = if service == "s3" {
+    request.with_header("x-amz-content-sha256", body)
+  } else {
+    request
+  }
+
+  let (authorization, _) = authorization(request, scope, body)
+  request.with_header("authorization", authorization)
+}
+
+/// What the header `authorization` says, and the signature in it.
+pub(pkg) fn authorization(request: Request, scope: Scope, body: String) -> (String, String) {
+  let names = names_of(signed_headers(request))
+  let signature = signature_of(request, scope, body)
+  let name = "${scope.credentials.id()}/${place_of(scope)}"
+  (
+    "${algorithm} Credential=${name}, SignedHeaders=${names}, Signature=${signature}",
+    signature,
+  )
+}
+
+/// The URL of `request` with a signature in its query, so that somebody without keys, such as a browser,
+/// can send the request until `lives` after `time`, or until temporary keys end. The method and the
+/// headers have to be the same. For `s3`, the body is not signed.
+/// also: presign, presigned_url
+pub(pkg) fn sign_url(
+  request: Request,
+  credentials: Credentials,
+  region: String,
+  service: String,
+  time: Time,
+  lives: Duration,
+) -> String {
+  let scope = Scope { credentials, region, service, time }
+  let session = match credentials.session_text() {
+    Some(session) => [("X-Amz-Security-Token", session)]
+    None => []
+  }
+
+  let query = urls.encode_query(
+    [
+      ("X-Amz-Algorithm", algorithm),
+      ("X-Amz-Credential", "${credentials.id()}/${place_of(scope)}"),
+      ("X-Amz-Date", moment(time)),
+      ("X-Amz-Expires", "${lives.to_seconds()}"),
+      ("X-Amz-SignedHeaders", names_of(signed_headers(request))),
+    ].concat(session),
+  )
+
+  let mark = if request.url.contains("?") { "&" } else { "?" }
+  let url = "${request.url}${mark}${query}"
+
+  let body = if service == "s3" {
+    "UNSIGNED-PAYLOAD"
+  } else {
+    sha256(request.body)
+  }
+
+  "${url}&X-Amz-Signature=${signature_of({ request with url }, scope, body)}"
+}
+
+let algorithm: String = "AWS4-HMAC-SHA256"
+
+pub(pkg) fn sha256(bytes: Array[u8]) -> String {
+  hex.encode(digest(Sha256, bytes))
+}
+
+/// The request with the time and the token of temporary keys, which are both signed.
+pub(pkg) fn dated(request: Request, scope: Scope) -> Request {
+  let request = request.with_header("x-amz-date", moment(scope.time))
+  match scope.credentials.session_text() {
+    Some(session) => request.with_header("x-amz-security-token", session)
+    None => request
+  }
+}
+
+/// A time as a signature has it, such as `20130524T000000Z`.
+pub(pkg) fn moment(time: Time) -> String {
+  "${"${time}".take(19).replace("-", "").replace(":", "")}Z"
+}
+
+/// The day, the region, and the service.
+pub(pkg) fn place_of(scope: Scope) -> String {
+  "${moment(scope.time).take(8)}/${scope.region}/${scope.service}/aws4_request"
+}
+
+/// The signature of a request in hexadecimal digits.
+pub(pkg) fn signature_of(request: Request, scope: Scope, body: String) -> String {
+  let whole = sha256(text_of(request, scope.service, body).to_bytes())
+  signed(
+    scope,
+    "${algorithm}\n${moment(scope.time)}\n${place_of(scope)}\n${whole}",
+  )
+}
+
+/// The signature of a text with the key for one day, region, and service.
+pub(pkg) fn signed(scope: Scope, text: String) -> String {
+  let start = "AWS4${scope.credentials.secret_text()}".to_bytes()
+  let key = place_of(scope).split("/").fold(start, fn(key, step) hmac(Sha256, key, step.to_bytes()))
+  hex.encode(hmac(Sha256, key, text.to_bytes()))
+}

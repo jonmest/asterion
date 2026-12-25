@@ -1,0 +1,12 @@
+/// Making tables.
+
+import driver with Dynamo
+import error with DynamoError
+import table with Table
+
+/// Makes a table that is paid for by request, waits until it can be used, and gives `true`. Gives
+/// `false` if there is one with its name, which stays as it is. It is for tests and for small
+/// programs: a service gets its tables from whoever sets it up.
+pub(pkg) fn create_table(table: Table) -> Bool does Dynamo, Fail[DynamoError] {
+  !Dynamo.run(Create(table))?.items.is_empty()
+}

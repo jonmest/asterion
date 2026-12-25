@@ -1,0 +1,218 @@
+/// The values of DynamoDB, and what becomes of the values of a program.
+
+import std/encoding with Decode, DecodeError, Encode, Shape, Value
+import std/encoding/json
+
+/// A value as DynamoDB keeps it. An item is an `Object`. Programs have records, and see this only where an item can
+/// be of several types, and in a test that answers itself.
+pub(pkg) type Attribute =
+  | Null
+  | Boolean(Bool)
+
+  /// The digits of a number. DynamoDB keeps 38 of them.
+  | Number(String)
+  | Text(String)
+  | Binary(Array[u8])
+  | List(Array[Attribute])
+
+  /// A map from names to values.
+  | Object(Array[(String, Attribute)])
+  | TextSet(Array[String])
+  | NumberSet(Array[String])
+  | BinarySet(Array[Array[u8]])
+  deriving (Eq, Debug)
+
+/// The key of an item with one attribute, as in `key("code", code)`.
+pub(pkg) fn key[T: Encode](name: String, value: T) -> Attribute {
+  Object([(name, attribute_of(value))])
+}
+
+/// The key with one more attribute, for a table with a sort key.
+pub(pkg) fn and[T: Encode](key: Attribute, name: String, value: T) -> Attribute {
+  match key {
+    Object(fields) => Object(fields.push((name, attribute_of(value))))
+    _ => Object([(name, attribute_of(value))])
+  }
+}
+
+/// The attribute with this name of an item or another `Object`.
+pub fn field(item: local Attribute, name: local String) -> Option[Attribute] {
+  match item {
+    Object(fields) => fields.find_map(fn(field) if field.0 == name { Some(field.1) } else { None })
+    _ => None
+  }
+}
+
+/// What a value of a program becomes. `Encode` says what is in it, and the shape of its type what a text or a list stands
+/// for: the digits of a `Decimal` are a number here, and a `Set` is a set.
+pub(pkg) fn attribute_of[T: Encode](value: T) -> Attribute {
+  attribute(value.encode(), T.shape())
+}
+
+fn attribute(value: Value, shape: Shape) -> Attribute {
+  match (shape, value) {
+    (Nullable(inside), value) if value != Value.Null => attribute(value, inside())
+    (NumericText, Text(digits)) => Number(digits)
+    (Distinct(inside), List(items)) => set_of(items.map(fn(item) attribute(item, inside())))
+    (Elements(inside), List(items)) => List(items.map(fn(item) attribute(item, inside())))
+    (Together(shapes), List(items)) =>
+      List(items.zip(shapes()).map(fn(one) attribute(one.0, one.1)))
+    (Entries(inside), Object(fields)) => object(fields, fn(_) inside())
+
+    (Fields(shapes), Object(fields)) => {
+      let shapes = shapes()
+      object(fields, fn(name) shape_of(shapes, name))
+    }
+
+    (Variants(variants, _), Object(fields)) => {
+      let kind = fields.find(fn(field) field.0 == "type").map(fn(field) field.1)
+      let shapes = variants().find(fn(variant) Some(Value.Text(variant.0)) == kind)
+      let shapes = shapes.map(fn(variant) variant.1).unwrap_or([])
+      object(fields, fn(name) shape_of(shapes, name))
+    }
+
+    (_, Null) => Null
+    (_, Boolean(value)) => Boolean(value)
+    (_, Number(number)) => Number("${number}")
+    (_, Text(text)) | (_, Moment(text)) => Text(text)
+    (_, Bytes(bytes)) => Binary(bytes)
+    (_, List(items)) => List(items.map(fn(item) attribute(item, AnyValue)))
+    (_, Object(fields)) => object(fields, fn(_) AnyValue)
+  }
+}
+
+fn shape_of(shapes: Array[(String, Shape)], name: String) -> Shape {
+  shapes
+    .find(fn(field) field.0 == name)
+    .map(fn(field) field.1)
+    .unwrap_or(AnyValue)
+}
+
+/// The fields without those that are `Null`, so that the attribute of a `None` is not there.
+fn object(fields: Array[(String, Value)], shape: fn(String) -> Shape) -> Attribute {
+  let fields = fields.map(fn(field) (field.0, attribute(field.1, shape(field.0))))
+  Object(fields.filter(fn(field) field.1 != Null))
+}
+
+/// A set of texts, numbers, or bytes is a set of DynamoDB, and any other one a list. DynamoDB has no empty sets, so an
+/// empty one is no attribute.
+fn set_of(items: Array[Attribute]) -> Attribute {
+  let texts = items.filter_map(fn(item) match item {
+    Text(text) => Some(text)
+    _ => None
+  })
+
+  let numbers = items.filter_map(fn(item) match item {
+    Number(digits) => Some(digits)
+    _ => None
+  })
+
+  let bytes = items.filter_map(fn(item) match item {
+    Binary(bytes) => Some(bytes)
+    _ => None
+  })
+
+  if items.is_empty() {
+    Null
+  } else if texts.len() == items.len() {
+    TextSet(texts)
+  } else if numbers.len() == items.len() {
+    NumberSet(numbers)
+  } else if bytes.len() == items.len() {
+    BinarySet(bytes)
+  } else {
+    List(items)
+  }
+}
+
+/// Reads an attribute as a value of a program.
+pub(pkg) fn value_of[T: Decode](item: Attribute) -> T does Fail[DecodeError] {
+  T.decode(with_empty_sets(plain_value(item), T.shape()))?
+}
+
+fn plain_value(item: Attribute) -> Value {
+  match item {
+    Null => Null
+    Boolean(value) => Boolean(value)
+    Number(digits) => number_of(digits)
+    Text(text) => Text(text)
+    Binary(bytes) => Bytes(bytes)
+    List(items) => List(items.map(plain_value))
+    Object(fields) => Object(fields.map(fn(field) (field.0, plain_value(field.1))))
+    TextSet(texts) => List(texts.map(Value.Text))
+    NumberSet(all) => List(all.map(number_of))
+    BinarySet(all) => List(all.map(Value.Bytes))
+  }
+}
+
+/// A number with all of its digits, as every reader of `std/encoding` gives it.
+fn number_of(digits: String) -> Value {
+  json.parse(plain(digits)).unwrap_or(Value.Text(digits))
+}
+
+/// A number without an exponent, which DynamoDB may write: `1.2E+3` is `1200`.
+fn plain(number: String) -> String {
+  let (digits, power) = match number.to_lower().split_once("e") {
+    None => return number
+    Some((digits, power)) => (digits, i32.parse(power.strip_prefix("+").unwrap_or(power)))
+  }
+
+  // DynamoDB has no number with a larger one.
+  let power = match power {
+    Ok(power) if power.abs() < 200 => power
+    _ => return number
+  }
+
+  let (sign, digits) = match digits.strip_prefix("-") {
+    Some(rest) => ("-", rest)
+    None => ("", digits)
+  }
+
+  let (whole, rest) = digits.split_once(".").unwrap_or((digits, ""))
+  let (zeros, point) = if power >= 0 {
+    ("", whole.char_len() + power.to_usize())
+  } else {
+    ("0".repeat((-power).to_usize()), whole.char_len())
+  }
+
+  let all = "${zeros}${whole}${rest}".pad_end(point, fill: '0')
+  let (before, after) = (without_zeros(all.take(point)), all.skip(point))
+  "${sign}${before}${if after.is_empty() { "" } else { ".${after}" }}"
+}
+
+fn without_zeros(digits: String) -> String {
+  let mut rest = digits
+  while rest.char_len() > 1 && rest.starts_with("0") {
+    rest = rest.skip(1)
+  }
+  rest
+}
+
+/// The value with an empty list for each set that is not there, because DynamoDB has no empty ones.
+fn with_empty_sets(value: Value, shape: Shape) -> Value {
+  match (shape, value) {
+    (Nullable(inside), value) if value != Value.Null => with_empty_sets(value, inside())
+    (Distinct(_), Null) => List([])
+    (Elements(inside), List(items)) => List(items.map(fn(item) with_empty_sets(item, inside())))
+    (Entries(inside), Object(fields)) =>
+      Object(fields.map(fn(field) (field.0, with_empty_sets(field.1, inside()))))
+    (Fields(shapes), Object(fields)) => filled(fields, shapes())
+
+    (Variants(variants, _), Object(fields)) => {
+      let kind = fields.find(fn(field) field.0 == "type").map(fn(field) field.1)
+      let shapes = variants().find(fn(variant) Some(Value.Text(variant.0)) == kind)
+      filled(fields, shapes.map(fn(variant) variant.1).unwrap_or([]))
+    }
+
+    (_, value) => value
+  }
+}
+
+fn filled(fields: Array[(String, Value)], shapes: Array[(String, Shape)]) -> Value {
+  let there = fields.map(fn(field) (field.0, with_empty_sets(field.1, shape_of(shapes, field.0))))
+  let missing = shapes.filter_map(fn(shape) match shape.1 {
+    Distinct(_) if !fields.any(fn(field) field.0 == shape.0) => Some((shape.0, Value.List([])))
+    _ => None
+  })
+  Object(there.concat(missing))
+}

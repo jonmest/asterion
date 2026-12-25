@@ -2,7 +2,7 @@
 
 **Date:** 2026-12-22
 
-**Status:** Accepted.
+**Status:** Accepted. Decision 0092 replaces the part about object storage.
 
 ## Context
 Services keep files of their users in an object storage, pack what they send and keep, and give people zip files. The runtime library could only unpack answers of the client (`0035`), `std/aws` could sign for every service but S3 (`0037`), and nothing could write a zip file.
@@ -25,7 +25,7 @@ Services keep files of their users in an object storage, pack what they send and
 `asterion-start` is 6,268,816 bytes. Packing brotli is 1,024,000 of them, because its encoder has another way of searching for each level. Packing the others and CRC-32 are 106,496. `asterion-start-kafka` is 15,536,688 bytes. `asterion-start-plain` has none of it and is 2,770,416 bytes. The runtime library has 159 packages from outside in its lock file instead of 158 (`compiler/ratchet.toml`).
 
 ## Object storage
-- **An effect that says nothing about a company** (`[PRG-68]`). `Objects` has the operations that a server, a folder, and the memory can all do. A program chooses in `main`, and its tests need no server. The name S3 is only in the text about the protocol.
+- **An effect that says nothing about a company**. `Objects` has the operations that a server, a folder, and the memory can all do. A program chooses in `main`, and its tests need no server. The name S3 is only in the text about the protocol.
 - **The client is written in Asterion**, on `std/http` and `sign` of `std/aws`, as that of DynamoDB (`0037`). The Rust packages for this (`aws-sdk-s3`, `object_store`) bring a client of HTTP and dozens of packages, and hide what is sent. No package is new, and the start programs grew by 8,192 bytes at most.
 - **No operation holds a stream open.** `read` gives some bytes from a position on, for one version, and a part of an upload is a request of its own. So a request that breaks is sent again alone, and every handler is simple. The price is a request for each 4 MiB that are read and each 5 MiB that are written.
 - **Each write sends the SHA-256 of its body in the signature**, which every server checks. The newer headers for checksums are refused or ignored by some servers, so the digest of a whole object is kept as metadata, where every server gives it back.

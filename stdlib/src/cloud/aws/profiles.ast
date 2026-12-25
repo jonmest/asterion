@@ -1,0 +1,89 @@
+/// The two files in which the tools of AWS keep keys and settings, `~/.aws/credentials` and
+/// `~/.aws/config`.
+
+import std/system/env with Env
+import std/system/files with FileError, Files
+
+/// What the files say of one profile, by its name in small letters.
+pub(pkg) type Profile = Map[String, String]
+
+/// What both files say of all profiles. A file that is not there says nothing.
+pub(pkg) fn all_profiles() -> Map[String, Profile] does Env, Files, Fail[FileError] {
+  let settings = sections(file("AWS_CONFIG_FILE", "config")?).map(fn(section) {
+    let (name, profile) = section
+    (
+      name.strip_prefix("profile ").unwrap_or(name).trim().replace("\"", ""),
+      profile,
+    )
+  })
+
+  let mut found: Map[String, Profile] = Map.new()
+
+  // What the file with the keys says counts more.
+  for (name, profile) in settings.concat(sections(file(
+    "AWS_SHARED_CREDENTIALS_FILE",
+    "credentials",
+  )?)) {
+    let before = found.get(name).unwrap_or(Map.new())
+    found = found.insert(
+      name,
+      profile.to_array().fold(before, fn(all, pair) all.insert(pair.0, pair.1)),
+    )
+  }
+
+  found
+}
+
+/// The value of a variable that is set and not empty.
+pub(pkg) fn variable(name: String) -> Option[String] does Env {
+  Env.var(name).ok().filter(fn(value) !value.is_empty())
+}
+
+/// The text of the file that a variable names, or of the one in the folder of the user.
+fn file(name: String, usual: String) -> String does Env, Files, Fail[FileError] {
+  let path = match (variable(name), variable("HOME")) {
+    (Some(path), _) => path
+    (None, Some(home)) => "${home}/.aws/${usual}"
+    (None, None) => return ""
+  }
+  match Files.read_text(path) {
+    Ok(text) => text
+    Err(FileError { problem: NotFound | NoFolder, .. }) => ""
+    Err(error) => Fail.raise(error)
+  }
+}
+
+/// The parts of a file with their names, in order.
+fn sections(text: String) -> Array[(String, Profile)] {
+  let mut found: Array[(String, Profile)] = []
+  let mut name: Option[String] = None
+  let mut profile: Profile = Map.new()
+
+  for line in text.lines() {
+    let is_inside = line.starts_with(" ") || line.starts_with("\t")
+    let line = without_comment(line).trim()
+
+    if line.starts_with("[") {
+      if let Some(name) = name { found = found.push((name, profile)) }
+      name = line
+        .strip_prefix("[")
+        .and_then(fn(rest) rest.strip_suffix("]"))
+        .map(String.trim)
+      profile = Map.new()
+    } else if !is_inside {
+      // A line that is moved in belongs to a setting of another program, such as `max_queue_size`.
+      if let Some((key, value)) = line.split_once("=") {
+        profile = profile.insert(key.trim().to_lower(), value.trim())
+      }
+    }
+  }
+
+  if let Some(name) = name { found = found.push((name, profile)) }
+  found
+}
+
+fn without_comment(line: String) -> String {
+  if line.starts_with("#") || line.starts_with(";") { return "" }
+  let line = line.split_once(" #").map(fn(parts) parts.0).unwrap_or(line)
+  line.split_once(" ;").map(fn(parts) parts.0).unwrap_or(line)
+}

@@ -1,0 +1,44 @@
+/// Which objects there are.
+
+import std/cloud/storage/effect with ObjectSearch, Storage
+import std/cloud/storage/error with StorageError
+import std/cloud/storage/key with can_begin
+import std/cloud/storage/kinds with ObjectItem, ObjectPage
+import std/core/stream with Stream
+
+/// The objects whose keys begin with `prefix`, in the order of the bytes of their keys, such as all with `photos/`.
+/// 1000 of them are in memory. If others write meanwhile, each key comes at most once, those that are
+/// there all the time come, and those that come or go may or may not.
+/// also: list_objects, iterate, keys
+pub(pkg) fn list(prefix: String) -> Stream[ObjectItem, (Storage, Fail[StorageError])] {
+  let more = Listing { items: [], at: 0, next: Some(None) }
+  let next = fn(listing: Listing) {
+    let mut listing = listing
+    while listing.at == listing.items.len() {
+      let Some(after) = listing.next else { return None }
+      let page = page(prefix, after:)?
+      listing = Listing { items: page.items, at: 0, next: page.next.map(Some) }
+    }
+    Some((listing.items[listing.at], { listing with at: listing.at + 1 }))
+  }
+
+  Stream.unfold(more, next, fn(_) ())
+}
+
+/// A page of a list, how much of it was given, and where the next one begins, if there is one.
+type Listing = { items: Array[ObjectItem], at: usize, next: Option[Option[String]] }
+
+/// One page of the same list, for a page of a program that shows it. With `by_folder`, keys that have a `/` after the
+/// prefix are put together, as files in a folder are. `most` is at most 1000, and a page can have fewer although
+/// there are more: only `next` says whether it was the last one.
+pub(pkg) fn page(
+  prefix: String,
+  by_folder: Bool = false,
+  most: usize = 1000,
+  after: Option[String] = None,
+) -> ObjectPage does Storage, Fail[StorageError] {
+  if !can_begin(prefix) {
+    return ObjectPage { items: [], folders: [], next: None }
+  }
+  Storage.list_page(ObjectSearch { prefix, by_folder, most: most.clamp(1, 1000), after })?
+}

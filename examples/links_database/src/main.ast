@@ -1,9 +1,12 @@
 /// A web service that keeps short links in DynamoDB. `README.md` says how to run it.
 
-import std/dynamo with Answer, Dynamo, DynamoError, key
+import std/cloud/aws
 import std/net/http with HttpError, HttpServer, Refusal, Request, Response, Route
 import std/net/urls
+import std/system/env with Env
 import std/time with Clock, Time
+
+import dynamodb with Answer, Dynamo, DynamoError, key
 
 import links with Link, NewLink
 
@@ -43,8 +46,9 @@ fn keep(request: Request) -> Response does Dynamo, Clock, Fail[Refusal], Fail[Dy
 }
 
 fn main() {
-  with dynamo.connect(dynamo.options_from_env()?)
-  if Dynamo.create_table(links.table())? {
+  with aws.connect?
+  with dynamodb.connect(aws.region()?, endpoint: Env.var("AWS_ENDPOINT_URL_DYNAMODB").ok())
+  if dynamodb.create_table(links.table())? {
     Console.print_line("made the table `links`")
   }
   Console.print_line("the service is at http://127.0.0.1:8085")
@@ -52,7 +56,7 @@ fn main() {
 }
 
 /// Answers as a table would in which only the code `tea` is taken.
-fn small_table(request: dynamo.Request) -> Answer does Fail[DynamoError] {
+fn small_table(request: dynamodb.Request) -> Answer does Fail[DynamoError] {
   let tea = Link {
     code: "tea",
     url: "https://example.com",
@@ -65,20 +69,20 @@ fn small_table(request: dynamo.Request) -> Answer does Fail[DynamoError] {
     Change { write, .. } => {
       let is_tea = write.item.field("code") == Some(Text("tea"))
       match write.action {
-        Put if !is_tea => dynamo.nothing()
-        Update(_) if is_tea => dynamo.found([tea])
+        Put if !is_tea => dynamodb.nothing()
+        Update(_) if is_tea => dynamodb.found([tea])
         _ => Fail.raise(ConditionFailed { write: 0 })
       }
     }
-    Find(_) => { dynamo.found([tea]) with next: Some(key("code", "tea").and("owner", "ada")) }
-    _ => dynamo.nothing()
+    Find(_) => { dynamodb.found([tea]) with next: Some(key("code", "tea").and("owner", "ada")) }
+    _ => dynamodb.nothing()
   }
 }
 
 /// What the service answers at the start of 1970.
 fn answered(request: Request) -> Response does Fail[HttpError] {
   with time.clock_at(Time.from_unix_millis(0))
-  dynamo.answered(small_table, fn() http.answer(routes(), request)?)?
+  dynamodb.answered(small_table, fn() http.answer(routes(), request)?)?
 }
 
 test "a link is kept, or refused with the reason" {

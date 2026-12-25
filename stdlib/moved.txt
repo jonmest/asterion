@@ -975,3 +975,57 @@ std/settings.with_optional_file !> std/system/settings.file   # `optional: true`
 std/settings.with_text -> std/system/settings.text
 std/settings.with_env -> std/system/settings.env
 std/settings.with_args !> std/system/settings.args   # without the arguments
+std/objects.Objects.{put info copy} -> std/cloud/storage.*   # the functions, which check
+std/objects.Objects.delete -> std/cloud/storage.remove   # the function, which checks
+std/objects.Objects.{read list link begin add parts finish cancel} !> std/cloud/storage.in_memory   # a handler by hand is of `std/cloud/storage/handler`
+std/objects.About.kind -> std/cloud/storage.About.content_type
+std/objects.ObjectError.NoAnswer !> std/cloud/storage.StorageError.NotConnected   # or `ConnectionLost`, `TimedOut`
+std/objects.{About put put_file get get_file info find copy download_link upload_link part_link} -> std/cloud/storage.*
+std/objects.text -> std/cloud/storage.read_text   # it can fail
+std/objects.Info -> std/cloud/storage.ObjectInfo
+std/objects.Item -> std/cloud/storage.ObjectItem
+std/objects.Page -> std/cloud/storage.ObjectPage
+std/objects.Condition -> std/cloud/storage.PutCondition
+std/objects.Upload -> std/cloud/storage.PartUpload
+std/objects.Part -> std/cloud/storage.UploadedPart
+std/objects.Link -> std/cloud/storage.UploadLink
+std/objects.about !> std/cloud/storage.new   # `About.new(..)`
+std/objects.page !> std/cloud/storage.page   # `Storage.page(prefix, by_folder: ..)?`
+std/objects.Object -> std/cloud/storage.StoredObject
+std/objects.Search !> std/cloud/storage.page   # parameters
+std/objects.{Purpose checked checked_about checked_purpose} -> -   # inside
+std/objects.ObjectError -> std/cloud/storage.StorageError
+std/objects.Objects -> std/cloud/storage.Storage
+std/objects.save_as -> std/cloud/storage.attachment
+std/objects.put_parts !> std/cloud/storage.write   # `with out = Storage.write(key, about)?`
+std/objects.get_parts !> std/cloud/storage.get_stream   # `for part in Storage.get_stream(key)? { }`
+std/objects.delete -> std/cloud/storage.remove
+std/objects.search !> std/cloud/storage.list   # a Stream
+std/objects.each !> std/cloud/storage.list   # `for item in Storage.list(prefix)? { }`
+std/objects/folder.keep -> std/cloud/storage.in_folder
+std/objects/links.Links -> std/cloud/storage.FolderLinks
+std/objects/links.at !> std/cloud/storage.new   # `FolderLinks.new(address, key)`, with a `Key`
+std/objects/links.{make answer} -> -   # inside
+std/objects/links.routes !> std/cloud/storage.routes   # `links.routes()`
+std/objects/memory.keep -> std/cloud/storage.in_memory
+std/objects/memory.page_of -> -   # inside
+std/objects/requests.* -> -   # inside
+std/objects/server.given_keys !> std/cloud/aws.new   # `Credentials.new(id, secret)`, and `with aws.keys(..)`
+std/objects/server.options -> -   # parameters
+std/objects/server.options_from_env -> -   # the names were its own; read them with `std/settings`
+std/objects/server.keep !> std/cloud/storage.connect_s3   # parameters, inside of `aws.keys` or `aws.connect`
+std/aws.Keys -> std/cloud/aws.Credentials
+std/aws.keys !> std/cloud/aws.new   # `Credentials.new(id, secret, session: ..)`
+std/aws.{AwsError AwsKeys sign sign_url} -> std/cloud/aws.*
+std/aws.with_session !> std/cloud/aws.new   # `Credentials.new(id, secret, session: ..)`
+std/aws.Source !> std/cloud/aws.connect   # looks everywhere
+std/aws.region_from_env -> std/cloud/aws.region
+std/aws.source_from_env !> std/cloud/aws.connect   # a block, not a value
+std/aws.is_region -> -   # inside
+std/aws.with_keys !> std/cloud/aws.keys   # `with aws.keys(credentials)`; `aws.connect` looks for them
+std/dynamo.{Attribute key and Expression expr embed name join Write put update delete check only_if Search query scan KeyType KeyShape Table Request Answer found nothing DynamoError Dynamo read get get_all transact_get write write_and_get transact_write put_all delete_all Page page create_table answered connect} -> -   # in the package `dynamodb`
+std/dynamo.Action -> -   # `WriteAction` of the package `dynamodb`
+std/dynamo.{ToAttribute FromAttribute} -> -   # `deriving (Codec)`, for the package `dynamodb`
+std/dynamo.{each all} -> -   # `stream` of the package `dynamodb`
+std/dynamo.{Options options options_from_env} -> -   # parameters of `connect` of the package `dynamodb`
+std/dynamo.{object field unfit decode_field decode_variant decode_value unknown_variant checked decode_choice as_object} -> -   # only `deriving` needed it

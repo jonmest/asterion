@@ -1,0 +1,55 @@
+/// Keys that mean the same in every storage.
+
+import std/cloud/storage/error with StorageError
+
+/// The key of an object, which was checked. The operations of `Storage` take only this, so nothing can ask a
+/// server for the key without a text, whose address is that of the whole bucket.
+pub(pkg) opaque type ObjectKey = String deriving (Eq, Ord, Encode, Decode(checked_key))
+
+impl Debug for ObjectKey {
+  fn debug(self) -> String { self.text().debug() }
+}
+
+/// The text of a key.
+pub fn text(key: local ObjectKey) -> String {
+  let ObjectKey(text) = key
+  text
+}
+
+/// The key, unless something on the way to a storage would read it as another one: a proxy, a browser, or the
+/// disk.
+pub(pkg) fn checked_key(text: String) -> ObjectKey does Fail[StorageError] {
+  let steps = text.strip_suffix("/").unwrap_or(text).split("/")
+  let problem = if text.is_empty() {
+    Some("it has no text")
+  } else if text.byte_len() > 1024 {
+    Some("it has more than 1024 bytes")
+  } else if text.chars().any(is_control) {
+    Some("it has a control character")
+  } else if steps.any(fn(step) step == "." || step == "..") {
+    Some("it has a step `.` or `..`")
+  } else if steps.any(String.is_empty) {
+    Some("it has a `/` at the beginning, or two together")
+  } else {
+    None
+  }
+
+  if let Some(problem) = problem {
+    Fail.raise(Invalid("${text.take(80).debug()} cannot be a key: ${problem}"))
+  }
+
+  ObjectKey(text)
+}
+
+/// Whether a key can begin with a text. Servers refuse some that cannot, and find nothing with others.
+pub(pkg) fn can_begin(prefix: String) -> Bool {
+  let steps = prefix.split("/")
+  let before = steps.take(steps.len() - 1)
+  prefix.byte_len() <= 1024
+    && !prefix.chars().any(is_control)
+    && before.all(fn(step) !step.is_empty() && step != "." && step != "..")
+}
+
+pub(pkg) fn is_control(character: Char) -> Bool {
+  character.code() < 32 || character.code() == 127
+}

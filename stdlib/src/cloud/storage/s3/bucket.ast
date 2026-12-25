@@ -1,0 +1,78 @@
+/// A bucket on a server that speaks S3, and the requests for it.
+
+import std/async with Async
+import std/cloud/aws/keys with AwsKeys
+import std/cloud/storage/key with ObjectKey, text
+import std/core/cell with Cell
+import std/net/http with Http, Method, Request
+import std/net/urls
+import std/system/random with Random
+import std/time with Clock, Duration
+
+/// Where the bucket is, and how it is asked.
+pub(pkg) type Bucket = {
+  /// The address of the server without the bucket.
+  address: String,
+  name: String,
+  region: String,
+
+  /// Whether the bucket is a part of the name of the server, and not of the path.
+  is_in_name: Bool,
+
+  /// The address in links, if others reach the server by another one.
+  link_address: String,
+
+  /// How long the server may be silent.
+  within: Duration,
+  seen: Cell[Seen],
+}
+
+/// Whether an answer showed that the bucket is there. Then a 404 without a text is about the key.
+pub(pkg) type Seen = { is_there: Bool }
+
+/// The effects of asking a server.
+pub(pkg) effect Asking = AwsKeys, Http, Async, Clock, Random
+
+/// A request for an object, with a query and headers. All but those for a list are made here, and an
+/// `ObjectKey` has a text, so none of them is for the bucket itself.
+pub(pkg) fn request_for(
+  bucket: Bucket,
+  method: Method,
+  key: ObjectKey,
+  query: Array[(String, String)] = [],
+  headers: Array[(String, String)] = [],
+) -> Request {
+  let request = Request.new(method, url_of(bucket, bucket.address, path_of(key), query))
+  headers.fold(request, fn(request, header) request.with_header(header.0, header.1))
+}
+
+/// A request for the list of the bucket.
+pub(pkg) fn request_for_list(bucket: Bucket, query: Array[(String, String)]) -> Request {
+  Request.new(Get, url_of(bucket, bucket.address, "", query))
+}
+
+/// The path of an object with `%` codes, without the bucket.
+pub(pkg) fn path_of(key: ObjectKey) -> String {
+  key.text().split("/").map(fn(step) urls.encode(step)).join("/")
+}
+
+pub(pkg) fn url_of(
+  bucket: Bucket,
+  address: String,
+  path: String,
+  query: Array[(String, String)],
+) -> String {
+  let address = address.strip_suffix("/").unwrap_or(address)
+  let place = if bucket.is_in_name {
+    let (scheme, server) = address.split_once("://").unwrap_or(("https", address))
+    "${scheme}://${bucket.name}.${server}/${path}"
+  } else {
+    "${address}/${bucket.name}/${path}"
+  }
+
+  if query.is_empty() {
+    place
+  } else {
+    "${place}?${urls.encode_query(query)}"
+  }
+}

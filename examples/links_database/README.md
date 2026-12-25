@@ -1,6 +1,6 @@
 # links_database
 
-A web service that keeps short links in DynamoDB: a condition so that no code is taken twice, a counter that many requests change at once, links that end, and the links of an owner page by page.
+A web service that keeps short links in DynamoDB, with the package [`dynamodb`](../../packages/dynamodb): a condition so that no code is taken twice, a counter that many requests change at once, links that end, and the links of an owner page by page.
 
 Start a DynamoDB for tests first, for example one that Docker removes again when it stops:
 

@@ -1,0 +1,444 @@
+//! Where a program finds its keys for AWS: in variables, in the files of the AWS tools, from a role of a container, of a
+//! machine, or for a token. The tests play the services.
+
+import std/async with Async
+import std/cloud/aws with AwsError, AwsKeys, Credentials
+import std/net/http with Http, HttpError, Request, Response
+import std/system/env with Env
+import std/system/files with Files
+import std/time with Clock, Time
+
+/// The environment, the files, and the services of a test.
+type World = {
+  variables: Array[(String, String)],
+  files: Array[(String, String)],
+  answer: fn(Request) -> Response does Clock,
+}
+
+fn world() -> World {
+  World {
+    variables: [],
+    files: [],
+    answer: fn(_) http.text("nobody is here", status: 404),
+  }
+}
+
+/// Runs `body` in a world, and gives the requests that came to its services.
+fn within[T](
+  world: World,
+  profile: Option[String] = None,
+  body: fn() -> T does (AwsKeys, Env, Files, Http, Clock, Async, Fail[AwsError]),
+) -> (Result[T, AwsError], Array[Request]) {
+  let mut asked: Array[Request] = []
+  let answer = world.answer
+
+  let result = attempt {
+    with async.simulate(start: Time.from_unix_seconds(0))
+    with http.answered(fn(request) {
+      asked = asked.push(request)
+      answer(request)
+    })
+    with files.in_memory(world.files)
+    with env.in_memory(vars: world.variables)
+    with aws.connect(profile:)?
+    body()?
+  }
+
+  (result, asked)
+}
+
+/// The keys that a world has.
+fn found(world: World, profile: Option[String] = None) -> Result[Credentials, AwsError] {
+  within(world, profile:) { AwsKeys.current()? }.0
+}
+
+fn no_keys(world: World, profile: Option[String] = None) -> String {
+  match found(world, profile:) {
+    Ok(_) => "there are some"
+    Err(error) => "${error}"
+  }
+}
+
+let id: (String, String) = ("AWS_ACCESS_KEY_ID", "a")
+let secret: (String, String) = ("AWS_SECRET_ACCESS_KEY", "b")
+
+test "the variables of the environment come first" {
+  let files = [(
+    "/home/ada/.aws/credentials",
+    "[default]\naws_access_key_id=x\naws_secret_access_key=y",
+  )]
+
+  let of = fn(more: Array[(String, String)]) {
+    { world() with
+      variables: [id, ("HOME", "/home/ada")].concat(more),
+      files,
+    }
+  }
+  assert(found(of([secret])) == Ok(Credentials.new("a", "b")))
+
+  let session = ("AWS_SESSION_TOKEN", "c")
+  assert(found(of([secret, session])) == Ok(Credentials.new("a", "b", session: Some("c"))))
+  assert(no_keys(of([])) == "`AWS_ACCESS_KEY_ID` is set without `AWS_SECRET_ACCESS_KEY`")
+  assert(found({ of([]) with variables: [("HOME", "/home/ada")] }) == Ok(Credentials.new("x", "y")))
+}
+
+let settings: String = """
+  # What somebody wrote by hand.
+  [default]
+  region = eu-north-1
+
+  [profile dev]
+  region = eu-west-1   ; near
+  s3 =
+    max_concurrent_requests = 20
+    aws_access_key_id = no
+  [profile "with spaces"]
+  role_arn = arn:aws:iam::1:role/reader
+  source_profile = dev
+  external_id = 77
+  [profile loop]
+  role_arn = arn:aws:iam::1:role/reader
+  source_profile = other
+  [profile other]
+  role_arn = arn:aws:iam::1:role/reader
+  source_profile = loop
+  [profile people]
+  sso_session = company
+  """
+
+let keys: String = """
+  [dev]
+  aws_access_key_id = AKIDEV
+  aws_secret_access_key = a/b+c=
+  """
+
+fn at_home(more: Array[(String, String)] = []) -> World {
+  { world() with
+    variables: [("HOME", "/home/ada")].concat(more),
+    files: [
+      ("/home/ada/.aws/config", settings),
+      ("/home/ada/.aws/credentials", keys),
+    ],
+  }
+}
+
+test "a profile in the files of the AWS tools" {
+  assert(found(at_home(), profile: Some("dev")) == Ok(Credentials.new("AKIDEV", "a/b+c=")))
+  assert(found(at_home(more: [("AWS_PROFILE", "dev")])) == Ok(Credentials.new("AKIDEV", "a/b+c=")))
+
+  let elsewhere = { world() with
+    variables: [("AWS_SHARED_CREDENTIALS_FILE", "/keys"), ("AWS_PROFILE", "dev")],
+    files: [("/keys", keys)],
+  }
+  assert(found(elsewhere).is_ok())
+
+  assert(
+    no_keys(at_home(), profile: Some("nobody")).contains("there is no profile `nobody` with keys"),
+  )
+
+  assert(
+    no_keys(at_home(more: [("AWS_PROFILE", "nobody")])).contains("`AWS_PROFILE` names `nobody`"),
+  )
+
+  assert(no_keys(at_home(), profile: Some("loop")).contains("leads to itself"))
+  assert(no_keys(at_home(), profile: Some("people")).contains("aws configure export-credentials"))
+}
+
+test "the region of a program" {
+  let region = fn(world: World) within(world, profile: Some("dev")) { aws.region()? }.0
+  assert(region(at_home()) == Ok("eu-north-1"))
+  assert(region(at_home(more: [("AWS_PROFILE", "dev")])) == Ok("eu-west-1"))
+  assert(region(at_home(more: [("AWS_REGION", "us-east-1")])) == Ok("us-east-1"))
+  assert(region(at_home(more: [("AWS_REGION", "a.evil")])).is_err())
+}
+
+/// Keys that last until a second after the start of 1970, as STS gives them.
+fn from_sts(action: String, last: i64) -> String {
+  """
+  <${action}Response xmlns="https://sts.amazonaws.com/doc/2011-06-15/">
+    <${action}Result><Credentials><AccessKeyId>ASIA</AccessKeyId><SecretAccessKey>s&amp;t</SecretAccessKey>
+      <SessionToken>
+  token</SessionToken><Expiration>${Time.from_unix_seconds(last)}</Expiration></Credentials></${action}Result>
+  </${action}Response>
+  """
+}
+
+fn form_of(request: Request) -> String {
+  String.from_bytes(request.body).unwrap_or("")
+}
+
+test "a role for who has other keys" {
+  let sts = { at_home() with answer: fn(_) http.text(from_sts("AssumeRole", 3600)) }
+  let (credentials, asked) = within(sts, profile: Some("with spaces")) { AwsKeys.current()? }
+  assert(credentials.map(Credentials.id) == Ok("ASIA"))
+  assert(asked[0].url == "https://sts.amazonaws.com/")
+
+  assert(
+    form_of(asked[0])
+      .contains("Action=AssumeRole&Version=2011-06-15&RoleArn=arn%3Aaws%3Aiam%3A%3A1%3Arole%2Freader"),
+  )
+
+  assert(form_of(asked[0]).contains("ExternalId=77"))
+  assert(
+    asked[0]
+      .header("authorization")
+      .unwrap_or("")
+      .contains("Credential=AKIDEV/19700101/us-east-1/sts/"),
+  )
+}
+
+test "a role for a program in Kubernetes, whose token is read each time" {
+  let sts = { world() with
+    variables: [
+      ("AWS_WEB_IDENTITY_TOKEN_FILE", "/token"),
+      ("AWS_ROLE_ARN", "arn:aws:iam::1:role/shop"),
+      ("AWS_REGION", "eu-north-1"),
+    ],
+    files: [("/token", "first\n")],
+    answer: fn(_) http.text(from_sts(
+      "AssumeRoleWithWebIdentity",
+      Clock.now().to_unix_seconds() + 3600,
+    )),
+  }
+
+  let (_, asked) = within(sts) {
+    Files.write_text("/token", "second").expect("a disk")
+    Async.sleep(time.Duration.hours(2))
+    let _ = AwsKeys.current()?
+  }
+
+  assert(asked.map(fn(request) request.url) == [
+    "https://sts.eu-north-1.amazonaws.com/",
+    "https://sts.eu-north-1.amazonaws.com/",
+  ])
+
+  assert(form_of(asked[0]).contains("WebIdentityToken=first"))
+  assert(form_of(asked[1]).contains("WebIdentityToken=second"))
+  assert(asked[0].header("authorization") == None)
+
+  let refused = { sts with answer: fn(_) http.text("<ErrorResponse/>", status: 403) }
+  assert(no_keys(refused).contains("status 403"))
+
+  for wrong in ["", "<a>", "no XML", from_sts("Another", 1), "<a>".repeat(100000)] {
+    assert(found({ sts with answer: fn(_) http.text(wrong) }) == Err(NoKeys("the answer has none")))
+  }
+
+  let nothing = { sts with files: [] }
+  assert(no_keys(nothing).contains("the token cannot be read"))
+}
+
+fn from_role(id: String, last: i64) -> Response {
+  http.text("{\"AccessKeyId\":\"${id}\",\"SecretAccessKey\":\"s\",\"Token\":\"t\",\"Expiration\":\"${Time.from_unix_seconds(last)}\"}")
+}
+
+test "the role of a container" {
+  let here = { world() with
+    variables: [
+      (
+        "AWS_CONTAINER_CREDENTIALS_FULL_URI",
+        "http://169.254.170.23/v1/credentials",
+      ),
+      ("AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE", "/token"),
+    ],
+    files: [("/token", "a token\n")],
+    answer: fn(_) from_role("a", 3600),
+  }
+
+  let (credentials, asked) = within(here) { AwsKeys.current()? }
+  assert(credentials == Ok(Credentials.new("a", "s", session: Some("t"))))
+  assert(asked[0].url == "http://169.254.170.23/v1/credentials")
+  assert(asked[0].header("authorization") == Some("a token"))
+
+  let relative = { here with variables: [("AWS_CONTAINER_CREDENTIALS_RELATIVE_URI", "/role")] }
+  assert(within(relative) { () }.1[0].url == "http://169.254.170.2/role")
+
+  // An answer that points elsewhere, and one that is none.
+  let elsewhere = fn(_) http.empty(status: 302).with_header("location", "http://evil.test/")
+  let (answer, asked) = within({ here with answer: elsewhere }) { () }
+  assert(answer.is_err() && asked.all(fn(request) request.url.contains("169.254.170.23")))
+
+  assert(
+    found({ here with answer: fn(_) http.text("{\"Code\":\"no\"}") })
+      == Err(NoKeys("the answer has none")),
+  )
+}
+
+test "keys come without encryption only from this machine and from the services of a container" {
+  let at = fn(address: String) {
+    let variables = [("AWS_CONTAINER_CREDENTIALS_FULL_URI", address)]
+    found({ world() with variables, answer: fn(_) from_role("a", 3600) }).is_ok()
+  }
+
+  for good in [
+    "https://keys.example/role",
+    "http://127.0.0.1:8080/role",
+    "http://127.9.0.1",
+    "http://localhost/role",
+    "http://[::1]:80/role",
+    "http://169.254.170.2/role",
+    "http://169.254.170.23/v1/credentials",
+    "http://[fd00:ec2::23]/v1/credentials",
+  ] {
+    assert(at(good))
+  }
+
+  for bad in [
+    "http://keys.example/role",
+    "http://127.0.0.1.example/role",
+    "http://127.0.0.example",
+    "http://127.0.0.1@keys.example/",
+    "http://169.254.170.20/",
+    "ftp://127.0.0.1/",
+  ] {
+    assert(!at(bad))
+  }
+}
+
+/// A virtual machine whose role has new keys each hour, and one that has no role.
+fn machine(has_role: Bool) -> World {
+  { world() with
+    answer: fn(request) {
+      let folder = "http://169.254.169.254/latest/meta-data/iam/security-credentials/"
+      let has_token = request.header("x-aws-ec2-metadata-token") == Some("token")
+      let hour = Clock.now().to_unix_seconds() / 3600 + 1
+
+      if request.method == Put && request.url == "http://169.254.169.254/latest/api/token" {
+        http.text("token")
+      } else if has_token && has_role && request.url == folder {
+        http.text("role\n")
+      } else if has_token && request.url == "${folder}role" {
+        from_role("key ${hour}", hour * 3600)
+      } else {
+        http.empty(status: if has_token { 404 } else { 401 })
+      }
+    },
+  }
+}
+
+test "the role of a virtual machine, whose keys are renewed before they end" {
+  let (ids, asked) = within(machine(true)) {
+    [0, 50, 4, 2, 60].map(fn(minutes) {
+      Async.sleep(time.Duration.minutes(minutes))
+      AwsKeys.current()?.id()
+    })?
+  }
+
+  // At minute 56, the old ones still work, and one task asks for others.
+  assert(ids == Ok(["key 1", "key 1", "key 1", "key 1", "key 2"]))
+  assert(asked.len() == 9)
+  assert(no_keys(machine(false)) == "there are no keys for AWS: this machine has no role")
+
+  assert(
+    no_keys({ world() with variables: [("AWS_EC2_METADATA_DISABLED", "true")] })
+      .contains("are not set"),
+  )
+}
+
+/// A container whose keys last for some seconds, and that does not answer after the first time.
+fn hanging(last: i64, answers: usize) -> World {
+  let start = Time.from_unix_seconds(0)
+  { world() with
+    variables: [("AWS_CONTAINER_CREDENTIALS_RELATIVE_URI", "/role")],
+    answer: fn(_) {
+      // The first answers come at once, and the others take longer than anybody waits.
+      if Clock.now().since(start).to_seconds() < answers.to_i64() {
+        from_role("a", last)
+      } else {
+        http.text("", status: 503)
+      }
+    },
+  }
+}
+
+/// What ten tasks get at the same time.
+fn ten() -> Array[Bool] does AwsKeys, Async {
+  async.map((0..10).to_array(), 10, fn(_) AwsKeys.current().is_ok())
+}
+
+test "keys that are about to end are used while nobody gives others" {
+  let (answers, asked) = within(hanging(240, 1)) {
+    Async.sleep(time.Duration.seconds(10))
+    let first = ten()
+    Async.sleep(time.Duration.seconds(1))
+    first.concat(ten())
+  }
+  assert(answers == Ok(Array.repeat(true, 20)))
+  // One task asks for all, three times, and then not again for a while.
+  assert(asked.len() == 4)
+}
+
+test "a machine that gives the same keys again is not asked all the time" {
+  let same = { hanging(240, 0) with answer: fn(_) from_role("a", 240) }
+  let (answers, asked) = within(same) {
+    (0..100).to_array().map(fn(_) {
+      Async.sleep(time.Duration.seconds(1))
+      AwsKeys.current()?.id()
+    })?
+  }
+  assert(answers == Ok(Array.repeat("a", 100)))
+  // At the beginning, and then after each half of a minute.
+  assert(asked.len() <= 5)
+}
+
+test "tasks that wait for keys share the failure" {
+  let (answers, asked) = within(hanging(60, 1)) {
+    Async.sleep(time.Duration.seconds(100))
+    ten()
+  }
+  assert(answers == Ok(Array.repeat(false, 10)))
+  assert(asked.len() == 4)
+}
+
+test "keys that AWS refuses are not used again" {
+  let (ids, _) = within(machine(true)) {
+    let first = AwsKeys.current()?
+    assert(AwsKeys.refused(first))
+    assert(AwsKeys.refused(Credentials.new("another", "s")))
+    Async.sleep(time.Duration.minutes(1))
+    AwsKeys.current()?.id()
+  }
+  assert(ids == Ok("key 1"))
+  with aws.keys(Credentials.new("a", "b"))
+  assert(!AwsKeys.refused(Credentials.new("a", "b")))
+}
+
+test "a failure is told without a secret" {
+  let error =
+    AwsError.NoAnswer(HttpError { url: "http://role", problem: TimedOut, repeatable: true })
+  assert("${error}" == "there are no keys for AWS: `http://role` did not answer in time")
+}
+
+// [PRG-192]
+test "a password in the address of who gives keys is shown nowhere" {
+  let answers = [
+    fn(_: Request) http.text("no", status: 500),
+    fn(_: Request) http.text("{\"Code\":\"no\"}"),
+    fn(_: Request) http.empty(status: 302).with_header("location", "http://evil.test/"),
+  ]
+
+  for login in ["ada:hunter2", "ada:a/hunter2"] {
+    let address = "https://${login}@keys.example/role"
+    let role = [
+      ("AWS_ROLE_ARN", "arn:aws:iam::1:role/a"),
+      ("AWS_WEB_IDENTITY_TOKEN_FILE", "/token"),
+    ]
+
+    for variables in [
+      [("AWS_CONTAINER_CREDENTIALS_FULL_URI", address)],
+      [("AWS_EC2_METADATA_SERVICE_ENDPOINT", address)],
+      role.push(("AWS_ENDPOINT_URL_STS", address)).push(("AWS_REGION", "eu-north-1")),
+      // It is refused before anybody is asked.
+      [(
+        "AWS_CONTAINER_CREDENTIALS_FULL_URI",
+        address.replace("https", "http"),
+      )],
+    ] {
+      for answer in answers {
+        let error = found({ world() with variables, files: [("/token", "t")], answer }).err()
+        let error = error.expect("there are no keys")
+        let told = "${error} ${error.debug()}"
+        assert(told.replace("hunter2", "") == told)
+      }
+    }
+  }
+}

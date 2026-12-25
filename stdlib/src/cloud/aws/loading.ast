@@ -1,0 +1,196 @@
+/// Asking for temporary keys: at the address in a container or a virtual machine, or at the service of AWS
+/// that gives keys for a role (STS).
+
+import std/async with Async
+import std/cloud/aws/credentials with Credentials
+import std/cloud/aws/error with AwsError
+import std/cloud/aws/signing with sign
+import std/cloud/aws/sources with Role, Source
+import std/cloud/inner/xml with Element, find, text
+import std/encoding with Value
+import std/encoding/json
+import std/net/http with Http, HttpError, Request
+import std/net/http/sending with accepted, exchange, only_here
+import std/net/urls
+import std/system/files with Files
+import std/time with Clock, Duration, Time, duration
+
+/// Keys, and when they end if they are temporary.
+pub(pkg) type Loaded = { credentials: Credentials, until: Option[Time] }
+
+/// The effects of asking for keys.
+pub(pkg) effect Loading = Http, Files, Clock, Async
+
+pub(pkg) fn load(source: Source) -> Loaded does Loading, Fail[AwsError] {
+  match source {
+    Given(credentials) => Loaded { credentials, until: None }
+
+    Container { url: url, token, token_file } => {
+      let token = match token_file {
+        Some(path) => Some(token_in(path)?)
+        None => token.map(fn(token) token.reveal())
+      }
+
+      let request = Request.new(Get, url)
+      read_json(asked(
+        match token {
+          Some(token) => request.with_header("authorization", token)
+          None => request
+        },
+        near,
+      )?)?
+    }
+
+    Machine(address) => of_machine(address)?
+
+    WebIdentity { role, token_file } => {
+      let token = token_in(token_file)?
+      let form = form_of(role, "AssumeRoleWithWebIdentity", [("WebIdentityToken", token)])
+      read_xml(asked(form, far)?, "AssumeRoleWithWebIdentity")?
+    }
+
+    OfRole { role, from } => {
+      let id = match role.external_id {
+        Some(id) => [("ExternalId", id)]
+        None => []
+      }
+      let { credentials, .. } = load(from)?
+      let form = form_of(role, "AssumeRole", id)
+      read_xml(
+        asked(sign(form, credentials, role.region, "sts", Clock.now()), far)?,
+        "AssumeRole",
+      )?
+    }
+  }
+}
+
+/// The token in a file. Whoever runs the program puts a new one there before the old one ends, so it is
+/// read each time.
+fn token_in(path: String) -> String does Files, Fail[AwsError] {
+  match Files.read_text(path) {
+    Ok(text) => text.trim()
+    Err(error) => Fail.raise(NoKeys("the token cannot be read: ${error}"))
+  }
+}
+
+/// How long the address in a container or a machine may take, and a service of AWS.
+let near: Duration = Duration.seconds(1)
+
+let far: Duration = Duration.seconds(10)
+
+/// The keys of the role of a virtual machine. A program that somebody tricks into asking an address cannot
+/// ask this one, because it needs a token that only `PUT` gives.
+fn of_machine(address: String) -> Loaded does Loading, Fail[AwsError] {
+  let first = Request.new(Put, "${address}/latest/api/token")
+  let token = asked(
+    first.with_header("x-aws-ec2-metadata-token-ttl-seconds", "21600"),
+    near,
+  )
+
+  let token = match token {
+    Ok(token) => token
+    Err(NoAnswer(error)) if error.status().is_none() => Fail.raise(
+      NoKeys("neither the environment nor a profile has any, and ${error}, as it would on a machine of AWS"),
+    )
+    Err(error) => Fail.raise(error)
+  }
+
+  let get = fn(path: String) {
+    let request = Request.new(Get, "${address}/latest/meta-data/iam/security-credentials/${path}")
+    asked(request.with_header("x-aws-ec2-metadata-token", token), near)?
+  }
+
+  let role = match get("") {
+    Ok(roles) => roles.trim().lines().first().unwrap_or("")
+    Err(NoAnswer(error)) if error.status() == Some(404) => ""
+    Err(error) => Fail.raise(error)
+  }
+
+  if role.is_empty() { Fail.raise(NoKeys("this machine has no role")) }
+  read_json(get(role)?)?
+}
+
+/// The text of the answer to a request that changes nothing. What it says is only for this address, so no
+/// answer that points elsewhere is followed.
+fn asked(request: Request, within: Duration) -> String does Http, Async, Fail[AwsError] {
+  let answer: Result[String, HttpError] = async.retry(
+    tries: 3,
+    first: duration"200ms",
+    repeatable: true,
+  ) {
+    let answer = accepted(request, exchange(request, only_here(within, 1048576))?)?
+    if answer.status >= 300 { Fail.raise(pointing_elsewhere(request)) }
+    answer.read_text()?
+  }
+  answer.map_err(NoAnswer)?
+}
+
+fn pointing_elsewhere(request: Request) -> HttpError {
+  HttpError {
+    url: request.url,
+    problem: Other("it points to another address"),
+    repeatable: false,
+  }
+}
+
+/// A question to STS.
+fn form_of(role: Role, action: String, more: Array[(String, String)]) -> Request {
+  let form = [
+    ("Action", action),
+    ("Version", "2011-06-15"),
+    ("RoleArn", role.arn),
+    ("RoleSessionName", role.session),
+  ].concat(more)
+
+  Request.new(Post, "${role.address}/")
+    .with_body(
+      urls.encode_query(form).to_bytes(),
+      "application/x-www-form-urlencoded",
+    )
+}
+
+/// Reads the JSON that containers and virtual machines give.
+fn read_json(text: String) -> Loaded does Fail[AwsError] {
+  let json = json.parse(text).unwrap_or(Value.Null)
+  let text = fn(name: String) match json.at([name]) {
+    Some(Text(value)) => Some(value)
+    _ => None
+  }
+
+  made(
+    text("AccessKeyId"),
+    text("SecretAccessKey"),
+    text("Token"),
+    text("Expiration"),
+  )?
+}
+
+/// Reads the XML that STS gives.
+fn read_xml(answer: String, action: String) -> Loaded does Fail[AwsError] {
+  let keys = xml.read(answer)
+    .and_then(fn(answer) answer.find("${action}Result"))
+    .and_then(fn(result: Element) result.find("Credentials"))
+  let text = fn(name: String) keys.and_then(fn(keys) keys.text(name))
+  made(
+    text("AccessKeyId"),
+    text("SecretAccessKey"),
+    text("SessionToken"),
+    text("Expiration"),
+  )?
+}
+
+fn made(
+  id: Option[String],
+  secret: Option[String],
+  session: Option[String],
+  ends: Option[String],
+) -> Loaded does Fail[AwsError] {
+  let (Some(id), Some(secret)) = (id, secret) else {
+    return Fail.raise(NoKeys("the answer has none"))
+  }
+  let until = match ends {
+    Some(text) => Some(Time.parse(text).map_err(fn(error) NoKeys("${error}"))?)
+    None => None
+  }
+  Loaded { credentials: Credentials.new(id, secret, session:), until }
+}

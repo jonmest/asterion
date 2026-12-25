@@ -1,0 +1,363 @@
+//! What a client of S3 sends, and when it sends it again. The tests play the server. What happens to a connection that
+//! breaks in the middle is tested with a real one, in `asterion-cli/tests/it/library/storage`.
+
+import std/async with Async
+import std/cloud/aws with Credentials
+import std/cloud/storage with
+  About, ObjectItem, ObjectPage, PartUpload, Storage, StorageError, UploadedPart
+import std/net/http with Header, HttpError, HttpProblem, Request
+import std/system/random with Random
+import std/time with Clock, Duration, Time, Zone, duration
+
+/// What the server does with a request.
+type Reply =
+  /// A status, headers, and a text.
+  | Says(u16, Array[(String, String)], String)
+  | Breaks(HttpProblem)
+
+/// A failure as a server writes it.
+fn failure(status: u16, code: String) -> Reply {
+  let xml =
+    "<?xml version=\"1.0\"?>\n<Error><Code>${code}</Code><Message>it &amp; that</Message></Error>"
+  Says(status, [("content-type", "application/xml")], xml)
+}
+
+/// The mark that an object gets, because each random byte of these tests is a `0`.
+let mark: (String, String) = ("x-amz-meta-asterion-write", "30303030-3030-4030-b030-303030303030")
+
+/// Runs `body` against a server that gives one reply after another, and gives what it was asked.
+fn against[T](
+  replies: Array[Reply],
+  is_in_name: Bool = false,
+  region: String = "us-east-1",
+  link_address: Option[String] = None,
+  body: fn() -> T does (Storage, Async, Fail[StorageError]),
+) -> (Result[T, StorageError], Array[Request]) {
+  let mut asked: Array[Request] = []
+  with async.simulate
+
+  let server = fn(request: Request) {
+    let reply = replies.get(asked.len()).unwrap_or(Says(500, [], ""))
+    asked = asked.push(request)
+    match reply {
+      Says(status, headers, text) => {
+        let headers = headers.map(fn(pair) Header { name: pair.0, value: pair.1 })
+        { http.empty(status:) with headers, body: text.to_bytes() }
+      }
+      Breaks(problem) => Fail.raise(HttpError { url: "", problem, repeatable: false })
+    }
+  }
+
+  let run = fn() {
+    with http.answered(server)
+    with aws.keys(Credentials.new("id", "secret"))
+    with storage.connect_s3(
+      "https://storage.example:9000",
+      "photos",
+      region,
+      bucket_in_name: is_in_name,
+      link_address:,
+    )
+    body()
+  }
+
+  handle run() {
+    Clock.now() => resume(Time.from_unix_seconds(1369353600))
+    Clock.elapsed() => resume(Duration.zero())
+    Clock.zone() => resume(Ok(Zone.utc()))
+    Random.bytes(count) => resume("0".repeat(count).to_bytes())
+    return value => (value, asked)
+  }
+}
+
+/// The method and the URL of each request.
+fn lines(asked: Array[Request]) -> Array[String] {
+  asked.map(
+    fn(request) "${request.method} ${request.url.replace("https://storage.example:9000", "")}",
+  )
+}
+
+fn write() -> Unit does Storage, Fail[StorageError] {
+  let about = About.new("text/plain", metadata: [("by", "Zoë")])
+  Storage.put("a b/ä+.txt", "tea".to_bytes(), about)?
+}
+
+test "where a request goes, and its headers" {
+  let (answer, asked) = against([Says(200, [], "")]) { write()? }
+  assert(answer == Ok(()))
+  assert(lines(asked) == ["PUT /photos/a%20b/%C3%A4%2B.txt"])
+
+  let request = asked[0]
+  assert(request.body == "tea".to_bytes())
+  assert(request.header("content-type") == Some("text/plain"))
+  assert(request.header("x-amz-meta-by") == Some("Zo%C3%AB"))
+
+  // The server checks both, and gives the first one to everybody who reads the object.
+  assert(
+    request.header("x-amz-checksum-sha256") == Some("qfdNHsNuvesto/blhoCQzSotILPcynti9gMEsdPZ70I="),
+  )
+
+  assert(
+    request.header("x-amz-content-sha256")
+      == Some("a9f74d1ec36ebdeb2da3f6e5868090cd2a2d20b3dcca7b62f60304b1d3d9ef42"),
+  )
+
+  let signature = request.header("authorization").unwrap_or("")
+  let start = "AWS4-HMAC-SHA256 Credential=id/20130524/us-east-1/s3/aws4_request, "
+  assert(signature.starts_with(start) && !signature.contains("secret"))
+
+  let (_, asked) = against([Says(200, [], "")], is_in_name: true, region: "eu") { write()? }
+  assert(asked[0].url == "https://photos.storage.example:9000/a%20b/%C3%A4%2B.txt")
+  assert(asked[0].header("authorization").unwrap_or("").contains("/eu/s3/"))
+}
+
+test "a request is sent again when it got no answer, or the server has too much to do" {
+  let remove = fn(replies: Array[Reply]) {
+    let (answer, asked) = against(replies) { Storage.remove("a")? }
+    (answer, asked.len())
+  }
+
+  let passing = [
+    Breaks(ConnectionLost("gone")),
+    Breaks(TimedOut),
+    failure(503, "SlowDown"),
+  ]
+  assert(remove(passing.push(Says(204, [], ""))) == (Ok(()), 4))
+
+  let answered = StorageError.Rejected { code: "500", message: "it answered with status 500" }
+  assert(remove([]) == (Err(answered), 5))
+  assert(remove([Breaks(BadUrl)]).1 == 1)
+
+  assert(remove([failure(403, "AccessDenied")]) == (Err(NotAllowed("it & that (AccessDenied)")), 1))
+
+  let odd = StorageError.Rejected { code: "Odd", message: "it & that" }
+  assert(remove([failure(400, "Odd")]) == (Err(odd), 1))
+  assert("${odd}" == "the storage refused it: it & that (Odd)")
+
+  // Its status says that nobody can do it, and another try does not teach it.
+  let unknown = StorageError.Rejected { code: "NotImplemented", message: "it & that" }
+  assert(remove([failure(501, "NotImplemented")]) == (Err(unknown), 1))
+
+  // The name of the failure counts, whatever its status is.
+  let same = failure(400, "RequestTimeout")
+  assert(remove(Array.repeat(same, 5)).1 == 5)
+  assert(remove([failure(400, "ExpiredToken")]) == (Err(NotAllowed("it & that (ExpiredToken)")), 1))
+}
+
+test "a bucket that is not there" {
+  let gone = failure(404, "NoSuchBucket")
+  let bucket = Err(StorageError.Rejected { code: "NoSuchBucket", message: "it & that" })
+  assert(against([gone]) { Storage.remove("a")? }.0 == bucket)
+  assert(against([gone]) { Storage.get("a")?.bytes }.0.map(fn(_) ()) == bucket)
+  assert(against([gone]) { write()? }.0 == bucket)
+
+  // `HEAD` has no text that says it, so the first time the client asks again.
+  let nothing = Says(404, [], "")
+  let find = fn() Storage.find("a")?.is_some()
+  let (answer, asked) = against([nothing, gone], body: find)
+  assert(answer.map(fn(_) ()) == bucket)
+  assert(lines(asked) == ["HEAD /photos/a", "GET /photos/a"])
+
+  let (answer, asked) =
+    against([nothing, failure(404, "NoSuchKey"), nothing]) { find()? || find()? }
+  assert(answer == Ok(false) && asked.len() == 3)
+}
+
+test "a write with a condition whose answer was lost is not somebody else's" {
+  let once = fn(replies: Array[Reply]) {
+    let (answer, asked) = against(replies) {
+      Storage.put("a", "tea".to_bytes(), About.new("text/plain"), only: IfAbsent)?
+    }
+    (answer, lines(asked), asked)
+  }
+
+  let missing = [Says(404, [], ""), failure(404, "NoSuchKey")]
+  let lost = missing.concat([Breaks(TimedOut), failure(412, "PreconditionFailed")])
+  let (answer, lines, asked) = once(lost.push(Says(200, [mark], "")))
+  assert(answer == Ok(()))
+
+  assert(lines == [
+    "HEAD /photos/a",
+    "GET /photos/a",
+    "PUT /photos/a",
+    "PUT /photos/a",
+    "HEAD /photos/a",
+  ])
+
+  assert(asked[2].header("if-none-match") == Some("*"))
+
+  let other = Says(200, [("x-amz-meta-asterion-write", "another one")], "")
+  assert(once(lost.push(other)).0 == Err(Changed("a")))
+
+  // One that is there already is not sent at all.
+  let (answer, lines, _) = once([other])
+  assert(answer == Err(Changed("a")) && lines == ["HEAD /photos/a"])
+}
+
+let upload: PartUpload = PartUpload { key: "a", id: "" }
+
+test "an object in parts whose last answer was lost" {
+  let part = UploadedPart { number: 1, version: "v", size: 1, crc32: None }
+  let finish = fn(replies: Array[Reply]) {
+    against(replies) { { upload with id: "${mark.1}.n.u/1" }.finish([part])? }
+  }
+
+  // The status can be 200 and the text a failure.
+  let ok = Says(200, [], "<CompleteMultipartUploadResult/>")
+  let (answer, asked) = finish([failure(200, "InternalError"), ok])
+  assert(answer == Ok(()))
+  assert(lines(asked) == ["POST /photos/a?uploadId=u%2F1", "POST /photos/a?uploadId=u%2F1"])
+
+  assert(
+    String.from_bytes(asked[0].body).unwrap_or("")
+      == "<CompleteMultipartUpload xmlns=\"http://s3.amazonaws.com/doc/2006-03-01/\"><Part><PartNumber>1</PartNumber><ETag>&quot;v&quot;</ETag></Part></CompleteMultipartUpload>",
+  )
+
+  let gone = [Breaks(ConnectionLost("gone")), failure(404, "NoSuchUpload")]
+  assert(finish(gone.push(Says(200, [mark], ""))).0 == Ok(()))
+
+  assert(
+    finish(gone.push(Says(200, [], ""))).0
+      == Err(Invalid("the object `a` is not being written in parts any more")),
+  )
+}
+
+test "an object in parts that is stopped leaves nothing behind" {
+  let begun =
+    "<InitiateMultipartUploadResult><UploadId>u</UploadId></InitiateMultipartUploadResult>"
+  let replies = [
+    Says(200, [], begun),
+    Says(200, [("etag", "\"v\"")], ""),
+    Says(204, [], ""),
+  ]
+
+  let (answer, asked) = against(replies) {
+    with async.timeout(duration"10s")
+    with out = storage.write("a", About.new("text/plain"))?
+    out.write("0123456789abcdef".repeat(524288).to_bytes())?
+    Async.sleep(duration"20s")
+  }
+  assert(answer == Ok(None))
+
+  assert(lines(asked) == [
+    "POST /photos/a?uploads=",
+    "PUT /photos/a?partNumber=1&uploadId=u",
+    "DELETE /photos/a?uploadId=u",
+  ])
+
+  assert(asked[0].header("x-amz-checksum-type") == Some("FULL_OBJECT"))
+  assert(asked[1].header("x-amz-checksum-crc32").is_some())
+}
+
+test "the parts of an object that is much larger are larger" {
+  let begun = Says(200, [], "<A><UploadId>u</UploadId></A>")
+  let part = Says(200, [("etag", "\"v\"")], "")
+
+  let (_, asked) = against([begun].concat(Array.repeat(part, 3))) {
+    // 100 GiB.
+    with out = storage.write("a", About.new("text/plain"), size: Some(107374182400), at_once: 1)?
+    for _ in 0..24 {
+      out.write("0123456789abcdef".repeat(65536).to_bytes())?
+    }
+  }
+
+  let sizes = asked.filter(fn(request) request.method == Put).map(fn(request) request.body.len())
+  assert(sizes[0] == 12582912)
+}
+
+test "a server that does not compare versions gives another one" {
+  let of = fn(etag: String) Says(206, [("etag", etag), ("content-range", "bytes 1-2/3")], "ea")
+  let read = fn(etag: String) against([of(etag)]) {
+    Storage.get_range("a", 1, 2, version: Some("v"))?.bytes
+  }
+  assert(read("\"w\"").0 == Err(Changed("a")))
+  // A proxy says with `W/` that it changed something about the answer, and not which object it is.
+  assert(read("W/\"v\"").0 == Ok("ea".to_bytes()))
+  assert(read("\"v\"").1[0].header("if-match") == Some("\"v\""))
+}
+
+test "what a server does not say is not made up" {
+  let entry = "<ListBucketResult><Contents><Key>a</Key><Size>?</Size></Contents></ListBucketResult>"
+  assert(against([Says(200, [], entry)]) { Storage.page("")? }.0.is_err())
+  let head = [("etag", "\"v\""), ("content-length", "?")]
+  assert(against([Says(200, head, "")]) { Storage.info("a")? }.0.is_err())
+}
+
+test "bytes that were changed on the way" {
+  let head = [
+    ("etag", "\"v\""),
+    ("content-length", "3"),
+    ("x-amz-checksum-sha256", "${"A".repeat(43)}="),
+  ]
+
+  let (answer, asked) = against([Says(200, head, "tea")]) { Storage.get("a")? }
+  assert(answer == Err(Damaged("a")))
+  assert(asked[0].header("range") == None)
+  assert(asked[0].header("accept-encoding") == Some("identity"))
+
+  // A part of an object has no sum, and one that a server made of the sums of the parts is none of the object.
+  let part = [
+    ("content-range", "bytes 1-2/3"),
+    ("x-amz-checksum-crc32", "AAAAAA==-2"),
+  ]
+
+  let (answer, asked) = against([Says(206, part, "ea")]) { Storage.get_range("a", 1, 9)?.bytes }
+  assert(answer == Ok("ea".to_bytes()))
+  assert(asked[0].header("range") == Some("bytes=1-9"))
+
+  // A server that does not know parts gives other bytes than those that were asked for.
+  let whole = Says(200, [("content-length", "3")], "tea")
+  assert(against([whole]) { Storage.get_range("a", 1, 9)?.bytes }.0.is_err())
+}
+
+test "a list" {
+  let xml = """
+  <?xml version="1.0" encoding="UTF-8"?>
+  <ListBucketResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><Name>photos</Name><Prefix></Prefix>
+  <Contents><Key>a+b%2Bc</Key><LastModified>2026-12-22T10:00:00.000000Z</LastModified><ETag>&quot;v&quot;</ETag><Size>7</Size></Contents>
+  <CommonPrefixes><Prefix>%C3%A4%2F</Prefix></CommonPrefixes>
+  <EncodingType>url</EncodingType><IsTruncated>true</IsTruncated><NextContinuationToken>1/2=</NextContinuationToken></ListBucketResult>
+  """
+
+  let (answer, asked) = against([Says(200, [("content-type", "application/xml")], xml)]) {
+    Storage.page("", by_folder: true, most: 2, after: Some("a/="))?
+  }
+
+  let changed = Time.from_unix_millis(1797933600000)
+  assert(answer == Ok(ObjectPage {
+    items: [ObjectItem { key: "a b+c", size: 7, changed, version: "v" }],
+    folders: ["ä/"],
+    next: Some("1/2="),
+  }))
+
+  assert(lines(asked) == [
+    "GET /photos/?list-type=2&encoding-type=url&max-keys=2&prefix=&delimiter=%2F&continuation-token=a%2F%3D",
+  ])
+}
+
+test "links go to the address that others use, and nothing is sent for them" {
+  let (answer, asked) = against([], link_address: Some("https://cdn.example")) {
+    let about = About.new("image/png")
+    let link = Storage.upload_link("a b", duration"1m", about, only: IfAbsent, size: Some(3))?
+    (
+      link,
+      Storage.download_link("a b", duration"1m", save_as: Some("ä.png"))?,
+    )
+  }
+
+  let Ok((link, down)) = answer else { panic("no link") }
+  assert(asked.is_empty())
+  assert(link.method == Put)
+  assert(link.url.starts_with("https://cdn.example/photos/a%20b?X-Amz-Algorithm=AWS4-HMAC-SHA256&"))
+
+  assert(
+    link.url.contains("&X-Amz-Expires=60&X-Amz-SignedHeaders=content-length%3Bcontent-type%3Bhost%3Bif-none-match&"),
+  )
+
+  assert(link.headers == [
+    Header { name: "content-type", value: "image/png" },
+    Header { name: "if-none-match", value: "*" },
+  ])
+
+  assert(down.contains("?response-content-disposition=attachment%3B%20filename%3D%22_.png%22"))
+}

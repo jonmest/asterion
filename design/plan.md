@@ -4,7 +4,7 @@ Asterion is a functional language for writing applications that are correct and 
 
 So the language comes with what applications need:
 - a web framework in Asterion whose use is obvious: pages, services, and typed calls between them;
-- libraries in the standard library for what most software is built on, such as PostgreSQL, Kafka, DynamoDB, and gRPC;
+- libraries in the standard library for what most software is built on, such as PostgreSQL, Kafka, object storage, and gRPC;
 - tools that work from the first minute: one command to start a project, clear messages, and support in editors.
 
 Whether this is reached is found out with programs, not with more rules.
@@ -18,7 +18,7 @@ Whether this is reached is found out with programs, not with more rules.
 | What programs need | Arguments, options with help, settings, exit codes, the terminal, files, other programs, time, dates and time zones, random numbers, JSON, TOML, YAML, CSV, regular expressions, exact decimal numbers, compression, and cryptography. Each effect has a handler for tests that needs nothing outside |
 | Networks | A web server and a client with typed routes, bodies in parts, forms with files, WebSockets, TLS, and HTTP/2, and connections without HTTP |
 | Accounts | Passwords, signing in at providers with OpenID Connect, sessions, and tokens for and from other services ([decision 0091](decisions/0091-sessions-and-accounts-in-the-library.md)) |
-| Other services | PostgreSQL and SQLite with one effect, Redis, Kafka, DynamoDB, and object storage, with functions for trying again, limits, and caches |
+| Other services | PostgreSQL and SQLite with one effect, Redis, Kafka, and object storage, and DynamoDB in a package, with functions for trying again, limits, and caches |
 | Calls between programs | A page and its service share an effect as their API ([decision 0026](decisions/0026-an-api-is-an-effect.md)), with values over time and a check of its versions. Programs in other languages call and are called with gRPC ([decision 0054](decisions/0054-protocol-buffers-and-grpc.md)) |
 | Pages | Components that keep their own state and load their own data ([decision 0028](decisions/0028-components.md)), forms and keys, states in the address and in the browser ([decision 0062](decisions/0062-pages-in-the-library.md)), and a page with its service as one project |
 | Running programs | Logs, measurements, traces, profiles, the list of tasks with what each waits for, and a debugger |

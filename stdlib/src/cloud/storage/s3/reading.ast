@@ -1,0 +1,210 @@
+/// Reading objects from the server.
+
+import std/cloud/storage/effect with ObjectRange
+import std/cloud/storage/error with StorageError
+import std/cloud/storage/key with ObjectKey, text
+import std/cloud/storage/kinds with PutCondition
+import std/cloud/storage/s3/asking with
+  Refused, begun, failure, most_bytes, patiently, refusal, refused, signed
+import std/cloud/storage/s3/bucket with Asking, Bucket, request_for
+import std/cloud/storage/s3/headers with condition_of, info_of, sum_of, version_of
+import std/cloud/storage/s3/looking with info, missing
+import std/cloud/storage/source with OpenObject, Transfer, opened
+import std/core/cell with Cell
+import std/core/stream with Stream
+import std/net/http with Http, HttpError, Response
+import std/net/http/sending with accepted, body_of, whole
+
+/// The head of an answer, and the bytes of the object from the position `at` on.
+type Answer = {
+  head: Response,
+  body: Stream[Array[u8], (Http, Fail[HttpError])],
+}
+
+/// The part of the object that an answer has, and how large all of it is.
+type Extent = { at: u64, end: u64, size: u64 }
+
+pub(pkg) fn open(
+  bucket: Bucket,
+  key: ObjectKey,
+  range: ObjectRange,
+) -> OpenObject does Asking, Fail[StorageError] {
+  // No object is that large, and the last position still has to be a number.
+  let is_nothing = range.count == Some(0) || range.from > 4611686018427387904
+  let answer = if is_nothing {
+    None
+  } else {
+    patiently { begin(bucket, key, range)? }?
+  }
+
+  match answer {
+    Some((answer, { at, end, size })) => {
+      let sum = if at == 0 && end == size { sum_of(answer.head) } else { None }
+      let transfer = Transfer { at, end, body: Some(answer.body) }
+      let info = info_of(key.text(), answer.head, size)
+      opened(info, sum, OnServer(Cell { value: transfer }))
+    }
+
+    None => {
+      let info = info(bucket, key)?
+      if range.version.is_some() && range.version != Some(info.version) {
+        Fail.raise(Changed(info.key))
+      }
+      let transfer = Transfer { at: 0, end: 0, body: None }
+      opened(info, None, OnServer(Cell { value: transfer }))
+    }
+  }
+}
+
+/// Asks for the bytes, and gives `None` if there are none at that place.
+fn begin(
+  bucket: Bucket,
+  key: ObjectKey,
+  range: ObjectRange,
+) -> Option[(Answer, Extent)] does Asking, Fail[Refused] {
+  let last = match range.count {
+    Some(count) => "${range.from + count.min(4611686018427387904) - 1}"
+    None => ""
+  }
+
+  let part = if range.from == 0 && range.count.is_none() {
+    []
+  } else {
+    [("range", "bytes=${range.from}-${last}")]
+  }
+
+  // A server that gives no versions cannot compare them.
+  let version = range.version.filter(fn(version) !version.is_empty())
+  let condition = condition_of(version.map(PutCondition.IfVersion).unwrap_or(PutCondition.Always))
+  let headers = [("x-amz-checksum-mode", "ENABLED")].concat(part).concat(condition)
+
+  let answer: Result[Answer, HttpError] = signed(
+    bucket,
+    request_for(bucket, Get, key, headers:),
+    fn(request) {
+      let incoming = begun(bucket, request)?
+      let status = incoming.status()
+
+      let head = Response {
+        status,
+        headers: incoming.headers(),
+        body: [],
+        url: request.url,
+        cause: None,
+      }
+
+      if status < 300 {
+        Answer { head, body: body_of(incoming) }
+      } else {
+        defer Http.drop_answer(incoming)
+        let head = accepted(request, whole(request, incoming, most_bytes)?)?
+        Answer { head, body: Stream.from_items([]) }
+      }
+    },
+  )?
+
+  match answer {
+    Ok(answer) if answer.head.status >= 300 => Fail.raise(refusal(answer.head))
+
+    Ok(answer) => match extent_of(answer.head, range.from) {
+      // Some servers do not know the condition, and say nothing about it.
+      Some(_) if version.is_some() && version != version_in(answer.head) => {
+        let _ = answer.body.close()
+        Fail.raise(refused(Changed(key.text())))
+      }
+
+      Some(extent) => Some((answer, extent))
+
+      None => {
+        let _ = answer.body.close()
+        Fail.raise(
+          refused(
+            Other("the storage did not give the part of `${key.text()}` that it was asked for"),
+          ),
+        )
+      }
+    }
+
+    Err(error) => match error.problem {
+      Status(response) if response.status == 404 =>
+        Fail.raise(refused(missing(bucket, key, response)))
+      Status({ status: 412, .. }) => Fail.raise(refused(Changed(key.text())))
+      Status({ status: 416, .. }) => None
+      _ => Fail.raise(failure(bucket, error))
+    }
+  }
+}
+
+fn version_in(head: Response) -> Option[String] {
+  head.header("etag").map(version_of)
+}
+
+/// Which part of the object an answer has, if it is the one from `from` on.
+fn extent_of(head: Response, from: u64) -> Option[Extent] {
+  match head.header("content-range") {
+    None => {
+      let size = head.header("content-length").and_then(fn(size) u64.parse(size).ok())
+      size.filter(fn(_) from == 0).map(fn(size) Extent { at: 0, end: size, size })
+    }
+
+    // Such as `bytes 0-1/3`.
+    Some(range) => {
+      let (place, size) = range
+        .strip_prefix("bytes ")
+        .unwrap_or(range)
+        .split_once("/")
+        .unwrap_or(("", ""))
+
+      let (first, last) = place.split_once("-").unwrap_or(("", ""))
+      match (u64.parse(first), u64.parse(last), u64.parse(size)) {
+        (Ok(at), Ok(last), Ok(size)) if at == from && last >= at && last < size =>
+          Some(Extent { at, end: last + 1, size })
+        _ => None
+      }
+    }
+  }
+}
+
+/// The next bytes of an object that is read. If the connection is lost, another one goes on at the same place, as
+/// long as the object is still the same.
+pub(pkg) fn next(
+  bucket: Bucket,
+  key: ObjectKey,
+  version: String,
+  transfer: Cell[Transfer],
+) -> Array[u8] does Asking, Fail[StorageError] {
+  let { at, end, body } = transfer.now()
+  if at >= end { return [] }
+
+  if let Some(body) = body {
+    if let Ok(Some(bytes)) = body.next() {
+      let _ = transfer.swap(Transfer { at: at + bytes.len().to_u64(), end, body: Some(body) })
+      return bytes
+    }
+    let _ = body.close()
+    let _ = transfer.swap(Transfer { at, end, body: None })
+  }
+
+  let range = ObjectRange { from: at, count: Some(end - at), version: Some(version) }
+  patiently {
+    let answer = begin(bucket, key, range)?.ok_or(refused(Changed(key.text())))?.0
+    match answer.body.next() {
+      Ok(Some(bytes)) => {
+        let after = Transfer { at: at + bytes.len().to_u64(), end, body: Some(answer.body) }
+        let _ = transfer.swap(after)
+        bytes
+      }
+      Ok(None) => Fail.raise(refused(ConnectionLost("the answer ended too early")))
+      Err(error) => {
+        let _ = answer.body.close()
+        Fail.raise(failure(bucket, error))
+      }
+    }
+  }?
+}
+
+pub(pkg) fn close(transfer: Cell[Transfer]) -> Unit does Http {
+  let { body, at, end } = transfer.now()
+  if let Some(body) = body { let _ = body.close() }
+  let _ = transfer.swap(Transfer { at, end, body: None })
+}

@@ -1,0 +1,266 @@
+/// Writing into a folder: a file is made beside the others, and takes its place when all of it is there.
+
+import std/async with Async, Lock
+import std/cloud/storage/about with CheckedAbout, kept
+import std/cloud/storage/effect with CheckedUpload
+import std/cloud/storage/error with StorageError
+import std/cloud/storage/folder/notes
+import std/cloud/storage/folder/places with
+  make_room, note_of, parts_of, remove_older, tidy, waiting
+import std/cloud/storage/key with ObjectKey, text
+import std/cloud/storage/kinds with PartUpload, PutCondition, UploadedPart, holds
+import std/cloud/storage/parts with checked_parts, unknown_upload, version_of
+import std/core/cell with Cell
+import std/crypto with digest
+import std/crypto/digest as digests
+import std/encoding/compress with crc32
+import std/encoding/hex
+import std/encoding/json
+import std/system/files with File, FileError, Files
+import std/time with Clock
+
+/// A folder with objects.
+pub(pkg) type StorageFolder = {
+  path: String,
+  /// One change at a time, so that a condition still holds when its object is written.
+  changing: Lock,
+  count: Cell[Count],
+}
+
+/// How many files and uploads began.
+pub(pkg) type Count = { number: i64 }
+
+pub(pkg) effect Disk = Files, Async, Clock, Fail[FileError], Fail[StorageError]
+
+fn next_name(folder: StorageFolder) -> String does Clock {
+  let number =
+    folder.count.change(fn(count) ({ count with number: count.number + 1 }, count.number))
+  "${Clock.now().to_unix_micros()}-${number}"
+}
+
+/// Writes a file with `write`, which gives its SHA-256, and puts it in the place of the object if `only` holds then.
+fn replace(
+  folder: StorageFolder,
+  key: ObjectKey,
+  about: CheckedAbout,
+  only: PutCondition,
+  is_whole: Bool,
+  write: fn(String) -> String does Disk,
+) -> Unit does Disk {
+  Files.create_folder(waiting(folder.path))?
+
+  let new = "${waiting(folder.path)}/${next_name(folder)}"
+  let mut is_done = false
+  defer if !is_done { let _ = Files.remove(new) }
+
+  let sha256 = write(new)?
+  with folder.changing.run
+  check(folder, key, only)?
+
+  let path = make_room(folder.path, key)?
+  Files.create_folder("${folder.path}/.objects/about")?
+  Files.move(new, path)?
+  is_done = true
+  remove_older(folder.path, key, path)?
+  notes.write(folder.path, key, path, about, sha256, is_whole)?
+}
+
+/// Fails if the condition for writing an object does not hold.
+fn check(folder: StorageFolder, key: ObjectKey, only: PutCondition) -> Unit does Disk {
+  if only == Always { return }
+  let found: Result[notes.Found, StorageError] = notes.look(folder.path, key)?
+  let version = match found {
+    Ok(found) => Some(found.info.version)
+    Err(NotFound(_)) => None
+    Err(error) => Fail.raise(error)
+  }
+  if !only.holds(version) {
+    Fail.raise(StorageError.Changed(key.text()))
+  }
+}
+
+/// Makes a file with what `body` writes, all of which is on the disk then.
+fn make(path: String, body: fn(local File) -> String does Disk) -> String does Disk {
+  let file = Files.open(path, CreateNew)?
+  defer file.close()
+  let sha256 = body(file)?
+  file.sync()?
+  sha256
+}
+
+pub(pkg) fn put(
+  folder: StorageFolder,
+  key: ObjectKey,
+  bytes: Array[u8],
+  about: CheckedAbout,
+  only: PutCondition,
+) -> Unit does Disk {
+  // What cannot be written anyway costs no time.
+  check(folder, key, only)?
+  replace(
+    folder,
+    key,
+    about,
+    only,
+    true,
+    fn(new) make(new, fn(file) {
+      file.write(bytes)?
+      hex.encode(digest(Sha256, bytes))
+    })?,
+  )?
+}
+
+pub(pkg) fn copy(
+  folder: StorageFolder,
+  from: ObjectKey,
+  to: ObjectKey,
+  about: Option[CheckedAbout],
+) -> Unit does Disk {
+  let (info, old) = {
+    with folder.changing.run
+    let { path, info, .. } = notes.look(folder.path, from)?
+    (info, Files.open(path, Read)?)
+  }
+  defer old.close()
+
+  let about = about.unwrap_or(kept(info.about))
+
+  replace(
+    folder,
+    to,
+    about,
+    Always,
+    info.sha256.is_some(),
+    fn(new) make(new, fn(file) {
+      let mut sum = digests.start(Sha256)
+      let mut part = old.read(1048576)?
+      while !part.is_empty() {
+        sum = digests.add(sum, part)
+        file.write(part)?
+        part = old.read(1048576)?
+      }
+      hex.encode(digests.finish(sum))
+    })?,
+  )?
+}
+
+pub(pkg) fn remove(folder: StorageFolder, key: ObjectKey) -> Unit does Disk {
+  with folder.changing.run
+  let found: Result[notes.Found, StorageError] = notes.look(folder.path, key)?
+
+  match found {
+    Ok({ path, .. }) => {
+      remove_older(folder.path, key, path)?
+      Files.remove(path)?
+      let _ = Files.remove(note_of(folder.path, key))
+      tidy(folder.path, path)
+    }
+    Err(NotFound(_)) => {}
+    Err(error) => Fail.raise(error)
+  }
+}
+
+/// What a folder notes about an object in parts.
+type Begun = { key: ObjectKey, about: CheckedAbout, has_sums: Bool } deriving (Codec)
+
+pub(pkg) fn begin(
+  folder: StorageFolder,
+  key: ObjectKey,
+  about: CheckedAbout,
+  has_sums: Bool,
+) -> PartUpload does Disk {
+  let id = next_name(folder)
+  let parts = parts_of(folder.path, id)
+  Files.create_folder(parts)?
+  Files.write_text("${parts}/about", json.encode(Begun { key, about, has_sums }))?
+  PartUpload { key: key.text(), id }
+}
+
+/// What is known of an upload, whose id has only digits and `-`, so that it leads nowhere else.
+fn begun(folder: StorageFolder, upload: CheckedUpload) -> Begun does Disk {
+  let is_ours = upload.id.chars().all(fn(character) character.is_digit() || character == '-')
+  if !is_ours { Fail.raise(unknown_upload(upload)) }
+  let text: Result[String, FileError] = Files.read_text("${parts_of(folder.path, upload.id)}/about")
+  let begun: Option[Begun] = json.decode(text.unwrap_or("")).ok()
+  begun.filter(fn(begun) begun.key == upload.key).ok_or(unknown_upload(upload))?
+}
+
+pub(pkg) fn put_part(
+  folder: StorageFolder,
+  upload: CheckedUpload,
+  number: usize,
+  bytes: Array[u8],
+) -> UploadedPart does Disk {
+  let begun = begun(folder, upload)?
+  let part = UploadedPart {
+    number,
+    version: version_of(bytes),
+    size: bytes.len().to_u64(),
+    crc32: if begun.has_sums { Some(crc32(bytes)) } else { None },
+  }
+
+  let place = "${parts_of(folder.path, upload.id)}/${number}"
+  Files.write_bytes(place, bytes)?
+  Files.write_text("${place}.json", json.encode(part))?
+  part
+}
+
+pub(pkg) fn list_parts(
+  folder: StorageFolder,
+  upload: CheckedUpload,
+) -> Array[UploadedPart] does Disk {
+  let _ = begun(folder, upload)?
+  let names = Files.list(parts_of(folder.path, upload.id))?
+  let numbers = names.filter_map(fn(name) usize.parse(name).ok()).sort()
+  numbers.filter_map(fn(number) known_part(folder, upload, number))
+}
+
+fn known_part(
+  folder: StorageFolder,
+  upload: CheckedUpload,
+  number: usize,
+) -> Option[UploadedPart] does Files {
+  let place = "${parts_of(folder.path, upload.id)}/${number}.json"
+  let text: Result[String, FileError] = Files.read_text(place)
+  json.decode(text.unwrap_or("")).ok()
+}
+
+pub(pkg) fn finish(
+  folder: StorageFolder,
+  upload: CheckedUpload,
+  parts: Array[UploadedPart],
+  only: PutCondition,
+) -> Unit does Disk {
+  let begun = begun(folder, upload)?
+  checked_parts(upload.key, parts, fn(number) known_part(folder, upload, number))?
+  check(folder, upload.key, only)?
+
+  replace(
+    folder,
+    upload.key,
+    begun.about,
+    only,
+    false,
+    fn(new) make(new, fn(file) {
+      let mut sum = digests.start(Sha256)
+      for part in parts {
+        let bytes = Files.read_bytes("${parts_of(folder.path, upload.id)}/${part.number}")?
+        if version_of(bytes) != part.version {
+          Fail.raise(StorageError.Damaged(upload.key.text()))
+        }
+        sum = digests.add(sum, bytes)
+        file.write(bytes)?
+      }
+      hex.encode(digests.finish(sum))
+    })?,
+  )?
+
+  let _ = Files.remove_all(parts_of(folder.path, upload.id))
+}
+
+pub(pkg) fn cancel(folder: StorageFolder, upload: CheckedUpload) -> Unit does Disk {
+  let begun: Result[Begun, StorageError] = begun(folder, upload)?
+  if begun.is_ok() {
+    Files.remove_all(parts_of(folder.path, upload.id))?
+  }
+}

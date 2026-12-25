@@ -1,0 +1,49 @@
+/// Regions of AWS, and the addresses of its services there.
+
+import std/cloud/aws/error with AwsError
+import std/cloud/aws/profiles with Profile, all_profiles, variable
+import std/system/env with Env
+import std/system/files with Files
+
+/// The region that the environment names, in `AWS_REGION` or `AWS_DEFAULT_REGION`, or else the profile in the
+/// files of the AWS tools.
+pub(pkg) fn region() -> String does Env, Files, Fail[AwsError] {
+  match variable("AWS_REGION").or(variable("AWS_DEFAULT_REGION")) {
+    Some(region) => checked(region)?
+
+    None => {
+      let name = variable("AWS_PROFILE").unwrap_or("default")
+      let profiles = all_profiles().map_err(fn(error) NotSet("${error}"))?
+      match profiles.get(name).and_then(fn(profile: Profile) profile.get("region")) {
+        Some(region) => checked(region)?
+        None => Fail.raise(
+          NotSet("there is no region: neither `AWS_REGION` nor the profile `${name}` has one"),
+        )
+      }
+    }
+  }
+}
+
+/// The address of a service in a region: `https://dynamodb.eu-north-1.amazonaws.com`. A region from outside that
+/// is none fails, so that no text leads the request to another server.
+/// also: endpoint
+pub(pkg) fn address(service: String, region: String) -> String does Fail[AwsError] {
+  let region = checked(region)?
+  let domain = if region.starts_with("cn-") {
+    "amazonaws.com.cn"
+  } else {
+    "amazonaws.com"
+  }
+  "https://${service}.${region}.${domain}"
+}
+
+/// The region, if it has only small letters, digits, and `-`.
+pub(pkg) fn checked(region: String) -> String does Fail[AwsError] {
+  let is_right = fn(character: Char) {
+    character.is_digit() || character >= 'a' && character <= 'z' || character == '-'
+  }
+  if region.is_empty() || !region.chars().all(is_right) {
+    Fail.raise(NotSet("${region.debug()} is not a region of AWS"))
+  }
+  region
+}

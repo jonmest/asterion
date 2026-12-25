@@ -179,32 +179,6 @@ fn a_type_whose_values_are_made_up_is_open_and_has_only_parts_that_can_be() {
     }
 }
 
-// [PRG-32], [TYP-24], [MOD-21]
-#[test]
-fn a_type_of_attributes_can_derive_them_and_an_opaque_one_names_its_check() {
-    for (code, message) in [
-        (
-            "type B = { c: i32 }\ntype A = { b: B } deriving (ToAttribute)",
-            "`B` does not implement `ToAttribute`",
-        ),
-        (
-            "opaque type A = i32 deriving (FromAttribute)",
-            "as in `FromAttribute(parse)`",
-        ),
-        (
-            "type A = { b: i32 } deriving (FromAttribute(parse))",
-            "write `FromAttribute`",
-        ),
-        (
-            "type A = { b: i32 } deriving (ToAttribute(parse))",
-            "`ToAttribute` cannot have a function in parentheses",
-        ),
-    ] {
-        let problems = problems(code);
-        assert!(problems.contains(message), "{code}\n{problems}");
-    }
-}
-
 // [PRG-33]
 #[test]
 fn a_secret_in_a_text_or_json_does_not_compile() {
@@ -771,7 +745,7 @@ fn a_field_called_type_is_an_error_where_json_has_the_name_of_a_variant() {
         format!("{ty}\n  deriving ({traits})\n")
     };
     let problems = |code: &str| program::problems(&program::compile(code));
-    for traits in ["Encode", "Decode", "Codec", "ToAttribute", "FromAttribute"] {
+    for traits in ["Encode", "Decode", "Codec"] {
         let found = problems(&code(traits));
         assert!(found.contains(&field.to_owned()), "{traits}: {found:?}");
         assert!(found.iter().all(|problem| problem == field), "{found:?}");
@@ -863,10 +837,6 @@ fn the_variant_for_all_other_names_is_refused_where_it_cannot_do_what_it_says() 
         (
             "type A = B | Other as _ deriving (Codec)",
             "write `Other(String) as _`, which keeps it, or derive only `Decode`",
-        ),
-        (
-            "type A = B(u8) | Other as _ deriving (ToAttribute)",
-            "which keeps it, or derive only `FromAttribute`",
         ),
         (
             "type A = B | Other as _ deriving (ToSql)",

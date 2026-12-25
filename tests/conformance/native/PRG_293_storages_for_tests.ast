@@ -1,0 +1,63 @@
+//! Testing a program that uses a storage: with one in memory, and with one that fails.
+
+import std/async
+import std/cloud/storage with About, Storage, StorageError
+import std/time with Time, duration
+
+/// Functions of a program that are tested without a server.
+fn rename(from: String, to: String) -> Unit does Storage, Fail[StorageError] {
+  Storage.copy(from, to)?
+  Storage.remove(from)?
+}
+
+fn greeting() -> String does Storage {
+  match Storage.get("greeting") {
+    Ok(found) => found.read_text().unwrap_or("?")
+    Err(NotFound(_)) => "Hello"
+    Err(error) => "Hello, although ${error}"
+  }
+}
+
+test "a program is tested in memory, where each test begins with nothing" {
+  for _ in 0..2 {
+    with storage.in_memory
+    Storage.put("a", "tea".to_bytes(), About.new("text/plain"))?
+    assert(Storage.info("a")?.changed == Time.from_unix_seconds(1767225600))
+    rename("a", "b")?
+    assert(Storage.page("")?.items.map(fn(item) item.key) == ["b"])
+  }
+}
+
+test "what a program does when its storage is away" {
+  with storage.in_memory
+  assert(greeting() == "Hello")
+  let away = StorageError.TimedOut("nothing came for 60s")
+  let told = storage.failing("greeting", away) { greeting() }
+  assert(told == "Hello, although the storage did not answer in time: nothing came for 60s")
+
+  // A rename that breaks in the middle leaves both.
+  Storage.put("a", [], About.new("text/plain"))?
+  let broken = storage.failing("b", away) { rename("a", "b") }
+  assert(broken == Err(away) && Storage.find("a")?.is_some())
+}
+
+test "a failure says whether another try helps" {
+  let slow = StorageError.Rejected { code: "SlowDown", message: "" }
+  let all = [slow, NotConnected(""), ConnectionLost(""), TimedOut("")]
+  assert(all.all(fn(error) error.can_retry() && error.is_temporary()))
+
+  let bucket = StorageError.Rejected { code: "NoSuchBucket", message: "" }
+  let later: Array[StorageError] = [NotAllowed(""), Other(""), bucket]
+  assert(later.all(fn(error) !error.can_retry() && error.is_temporary()))
+
+  let never: Array[StorageError] = [NotFound("a"), Changed("a"), Damaged("a"), Invalid("")]
+  assert(never.all(fn(error) !error.can_retry() && !error.is_temporary()))
+
+  with storage.in_memory
+  let tried = async.simulate {
+    with storage.failing("a", slow)
+    async.retry(tries: 2, first: duration"1s") { Storage.remove("a")? }
+  }
+
+  assert(tried == Err(slow))
+}

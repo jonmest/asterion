@@ -1,0 +1,82 @@
+/// Pages of a list whose keys are all in memory.
+
+import std/cloud/storage/effect with ObjectSearch
+import std/cloud/storage/error with StorageError
+import std/core/list with List
+
+/// The keys on a page, in their order, and what else it has.
+pub(pkg) type KeyPage = { keys: Array[String], folders: Array[String], next: Option[String] }
+
+/// What a page told last. The text in `next` has it with its first letter.
+type Told =
+  | Key(String)
+  /// The beginning of keys that were put together.
+  | Folder(String)
+
+fn read_told(text: String) -> Told does Fail[StorageError] {
+  match (text.take(1), text.skip(1)) {
+    ("k", key) => Key(key)
+    ("f", folder) => Folder(folder)
+    _ => Fail.raise(
+      Invalid("a page begins after the `next` of another one, and not after ${text.take(80).debug()}"),
+    )
+  }
+}
+
+fn text_of(told: Told) -> String {
+  match told {
+    Key(key) => "k${key}"
+    Folder(folder) => "f${folder}"
+  }
+}
+
+/// Whether a key was told already, on this page or on one before.
+fn is_told(key: String, last: Told) -> Bool {
+  match last {
+    Key(last) => key <= last
+    Folder(last) => key <= last || key.starts_with(last)
+  }
+}
+
+/// The page of a search in all keys, which are in their order.
+pub(pkg) fn page_of(keys: Array[String], search: ObjectSearch) -> KeyPage does Fail[StorageError] {
+  let { prefix, by_folder, most, after } = search
+  let mut found: List[String] = []
+  let mut folders: List[String] = []
+  let mut count: usize = 0
+
+  let mut last = match after {
+    Some(after) => read_told(after)?
+    None => Key("")
+  }
+
+  let mut is_whole = true
+
+  for key in keys {
+    if key.starts_with(prefix) && !is_told(key, last) {
+      if count == most {
+        is_whole = false
+        break
+      }
+
+      let rest = key.strip_prefix(prefix).unwrap_or(key)
+      last = match rest.split_once("/") {
+        Some((step, _)) if by_folder => Folder("${prefix}${step}/")
+        _ => Key(key)
+      }
+
+      match last {
+        Key(key) => { found = [key, ..found] }
+        Folder(folder) => { folders = [folder, ..folders] }
+      }
+
+      count += 1
+    }
+  }
+
+  KeyPage {
+    keys: found.reverse().to_array(),
+    folders: folders.reverse().to_array(),
+    next: if is_whole { None } else { Some(text_of(last)) },
+  }
+}

@@ -1,0 +1,153 @@
+//! Links that a program makes and answers itself, for a storage in a folder.
+
+import std/async with Async
+import std/cloud/storage with About, FolderLinks, Storage, StorageError, UploadLink
+import std/crypto with Key
+import std/net/http with HttpStream, Request, Response
+import std/system/files with Files
+import std/time with Clock, Duration, duration
+
+fn key(text: String) -> Key {
+  Key.from_bytes(text.repeat(32).to_bytes()).expect("32 bytes")
+}
+
+fn ours() -> FolderLinks {
+  FolderLinks.new("http://localhost/files", key("a"))
+}
+
+/// Runs `body` with a folder on a disk in memory, whose clock begins in 1970.
+fn in_test[T](
+  body: fn() -> T does (Storage, Files, Async, Clock, HttpStream, Fail[StorageError]),
+) -> T does Fail[StorageError] {
+  with async.simulate
+  with http.without_server
+  with files.in_memory([])
+  with storage.in_folder("photos", links: Some(ours()))
+  body()?
+}
+
+/// What the routes say to whoever uses a link: a browser sends its path and not the whole URL.
+fn follow(
+  link: UploadLink,
+  body: String,
+  more: Array[(String, String)] = [],
+) -> Response does Storage, Clock, HttpStream {
+  let request = Request.new(link.method, link.url.replace("http://localhost", ""))
+  let request = { request with headers: link.headers, body: body.to_bytes() }
+  let request = more.fold(request, fn(request, header) request.with_header(header.0, header.1))
+  http.answer(ours().routes(), request).expect("an answer")
+}
+
+fn to_read(url: String) -> UploadLink {
+  UploadLink { method: Get, url, headers: [] }
+}
+
+test "a link writes and reads an object until its time is over" {
+  in_test {
+    let up = Storage.upload_link(
+      "a",
+      duration"1m",
+      About.new("text/plain"),
+      only: IfAbsent,
+      size: Some(3),
+    )?
+
+    assert(follow(up, "teas").status == 403)
+    assert(follow({ up with headers: [] }, "tea").status == 403)
+    assert(follow({ up with method: Get }, "").status == 403)
+    assert(Storage.find("a")? == None)
+    Async.sleep(duration"59s")
+    assert(follow(up, "tea").status == 200)
+    assert(follow(up, "tea").status == 412)
+
+    let down = to_read(Storage.download_link("a", duration"1m", save_as: Some("ä.txt"))?)
+    assert(Storage.get("a")?.read_text()? == "tea")
+
+    let given = follow(down, "")
+    assert(given.status == 200 && given.body == "tea".to_bytes())
+    assert(given.header("content-type") == Some("text/plain"))
+
+    let disposition = "attachment; filename=\"_.txt\"; filename*=UTF-8''%C3%A4.txt"
+    assert(given.header("content-disposition") == Some(disposition))
+    assert(given.header("x-content-type-options") == Some("nosniff"))
+    assert(given.header("content-security-policy") == Some("script-src 'none'"))
+
+    assert(follow({ down with method: Put }, "x").status == 403)
+    assert(follow(to_read(Storage.download_link("b", duration"1m")?), "").status == 404)
+    Async.sleep(duration"1s")
+    assert(follow(up, "tea").status == 403)
+  }?
+}
+
+test "a browser gets the part that it asks for, and nothing that it has" {
+  in_test {
+    Storage.put(
+      "a",
+      "0123456789".to_bytes(),
+      About.new("video/mp4", cache: Some("max-age=60")),
+    )?
+
+    let link = to_read(Storage.download_link("a", duration"1m")?)
+    let part = follow(link, "", more: [("range", "bytes=2-4")])
+    assert(part.status == 206 && part.body == "234".to_bytes())
+    assert(part.header("content-range") == Some("bytes 2-4/10"))
+    assert(part.header("cache-control") == Some("max-age=60"))
+    assert(follow(link, "", more: [("range", "bytes=10-")]).status == 416)
+
+    let tag = follow(link, "").header("etag").unwrap_or("")
+    assert(follow(link, "", more: [("if-none-match", tag)]).status == 304)
+  }?
+}
+
+test "a link that somebody else made or changed" {
+  in_test {
+    let up = Storage.upload_link("a", duration"1m", About.new("text/plain"))?
+    let foreign = {
+      with storage.in_folder(
+        "photos",
+        links: Some(FolderLinks.new("http://localhost/files", key("b"))),
+      )
+      Storage.upload_link("a", duration"1m", About.new("text/plain"))?
+    }
+
+    for url in [
+      foreign.url,
+      up.url.replace("link=", "link=x"),
+      "http://localhost/files",
+      "http://localhost/files?link=.",
+      "${up.url}x",
+    ] {
+      assert(follow({ up with url }, "tea").status == 403)
+    }
+
+    assert(follow(up, "tea").status == 200)
+    assert(!ours().debug().contains("a".repeat(8)))
+  }?
+}
+
+test "parts by links" {
+  in_test {
+    let upload = Storage.start_upload("large", About.new("text/plain"))?
+    let link = upload.part_link(1, duration"1m", size: Some(3))?
+    assert(follow(link, "teas").status == 403)
+    assert(follow(link, "tea").status == 200)
+    upload.finish(upload.uploaded_parts()?)?
+    assert(Storage.get("large")?.read_text()? == "tea")
+  }?
+}
+
+test "a folder without links says so" {
+  let made = async.simulate {
+    with files.in_memory([])
+    with storage.in_folder("photos")
+    Storage.download_link("a", Duration.minutes(1))
+  }
+
+  assert(
+    made
+      .map_err(fn(error) "${error}")
+      .err()
+      .unwrap_or("")
+      .contains("was given no `links`"),
+  )
+}

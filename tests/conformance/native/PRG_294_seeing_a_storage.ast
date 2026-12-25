@@ -1,0 +1,157 @@
+//! What a program does with its storage in the log, in numbers, and in traces.
+
+import std/async with Async
+import std/cloud/aws with Credentials
+import std/cloud/storage with About, Storage, StorageError
+import std/cloud/storage/observed as files
+import std/net/http with Request, Route
+import std/net/http/observed
+import std/observe/log
+import std/observe/metrics with Metrics
+import std/observe/trace
+import std/system/random
+import std/time with duration
+
+fn letter() -> Unit does Storage, Async, Fail[StorageError] {
+  Storage.put(
+    "letters/7",
+    "a secret".to_bytes(),
+    About.new("text/plain", metadata: [("to", "Ada")]),
+  )?
+
+  for _ in Storage.get_stream("letters/7")? {
+    Async.sleep(duration"3s")
+  }
+
+  let _ = Storage.find("none")?
+  let _ = Storage.find("away")
+  let _ = Storage.download_link("letters/7", duration"1h")?
+}
+
+test "the log has what fails and what is slow, and no bytes and links" {
+  let (done, entries) = async.simulate {
+    with log.collected
+    with storage.in_memory
+    with storage.failing("away", TimedOut("nothing came"))
+    with files.logged(longest: duration"2s")
+    letter()
+  }
+  assert(done == Ok(()))
+
+  let told = entries.map(fn(entry) "${entry.message} ${entry.fields.debug()}")
+  assert(told == [
+    "slow storage [operation=get, key=letters/7, millis=3000, bytes=8]",
+    "the storage failed [operation=info, key=away, millis=0, bytes=0, failure=\"the storage did not answer in time: nothing came\"]",
+  ])
+}
+
+test "numbers about operations, bytes, and failures" {
+  let text = async.simulate {
+    with metrics.in_memory
+    with storage.in_memory
+    with storage.failing("away", TimedOut("nothing came"))
+    with files.measured
+    letter()?
+    Metrics.text()
+  }?
+
+  for line in [
+    "storage_bytes_total{operation=\"get\"} 8",
+    "storage_bytes_total{operation=\"put\"} 8",
+    "storage_failures_total{operation=\"info\",failure=\"NotFound\"} 1",
+    "storage_failures_total{operation=\"info\",failure=\"TimedOut\"} 1",
+    "storage_operation_duration_seconds_count{operation=\"info\"} 2",
+    "storage_operation_duration_seconds_sum{operation=\"get\"} 3",
+  ] {
+    assert(text.contains(line))
+  }
+}
+
+test "the spans of a request are parts of its own" {
+  let (_, spans) = async.simulate {
+    with trace.collected
+    with log.collected
+    with storage.in_memory
+
+    let answer = fn(_request: Request) {
+      Storage.put("a", "tea".to_bytes(), About.new("text/plain"))?
+      let _ = Storage.get("a")?
+      let _ = Storage.find("b")?
+      http.empty()
+    }
+
+    let routes = [Route.get("/", answer)] |> Route.around_all(fn(request, next) {
+      with observed.traced(request)
+      with files.traced
+      next()?
+    })
+
+    http.answer(routes, Request.new(Get, "/")).expect("an answer")
+  }
+  assert(spans.map(fn(span) span.name) == ["storage put", "storage get", "storage info", "GET"])
+
+  let request = spans[3].context
+  assert(spans.take(3).all(fn(span) span.parent == Some(request.span) && !span.has_failed))
+  assert(spans[0].fields.debug() == "[storage.key=a, storage.bytes=3]")
+}
+
+test "nothing is asked twice, and other tasks go on meanwhile" {
+  // Each waits for the others, so one after the other would never end.
+  let met = async.simulate {
+    with log.collected
+    with metrics.in_memory
+    with trace.collected
+    with storage.in_memory
+    with files.logged
+    with files.measured
+    with files.traced
+
+    async.timeout(duration"1s") {
+      let _ = async.map((0..5).to_array(), 5, fn(number) {
+        with out = storage.write("${number}", About.new("text/plain"))?
+        Async.sleep(duration"100ms")
+        out.write_text("tea")?
+      })?
+      Storage.page("")?.items.len()
+    }?
+  }?
+
+  assert(met.0.0 == Some(5))
+}
+
+// [PRG-192]
+test "a password in the address of a server is shown nowhere" {
+  for login in ["ada:hunter2", "ada:a/hunter2"] {
+    for bucket_in_name in [false, true] {
+      let ((told, spans), entries) = async.simulate {
+        with log.collected
+        with trace.collected
+        with http.answered(fn(_) http.text("no", status: 500))
+        with random.seeded(7)
+        with aws.keys(Credentials.new("id", "hunter2"))
+
+        with storage.connect_s3(
+          "https://${login}@away.test",
+          "photos",
+          "eu-north-1",
+          bucket_in_name:,
+        )
+
+        with files.logged
+        with files.traced
+
+        let read = Storage.get("a").err()
+        let written = Storage.put("a", [1], About.new("text/plain")).err()
+        let listed = Storage.page("a").err()
+
+        [read, written, listed].map(fn(error) {
+          let error = error.expect("the server is away")
+          "${error} ${error.debug()}"
+        })
+      }
+
+      assert(told.len() == 3 && spans.len() == 3 && entries.len() == 3)
+      assert(!"${told.debug()} ${spans.debug()} ${entries.debug()}".contains("hunter2"))
+    }
+  }
+}

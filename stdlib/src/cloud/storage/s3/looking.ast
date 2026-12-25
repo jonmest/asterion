@@ -1,0 +1,91 @@
+/// Finding out what is there.
+
+import std/cloud/storage/error with StorageError
+import std/cloud/storage/key with ObjectKey, text
+import std/cloud/storage/kinds with ObjectInfo, PutCondition, holds
+import std/cloud/storage/s3/asking with call, refusal, said_by
+import std/cloud/storage/s3/bucket with Asking, Bucket, Seen, request_for
+import std/cloud/storage/s3/headers with info_of, mark_of, version_of
+import std/net/http with Response
+
+/// Why an object is missing: it is not there, or the whole bucket is not.
+pub(pkg) fn missing(bucket: Bucket, key: ObjectKey, response: Response) -> StorageError {
+  match said_by(response) {
+    Some(("NoSuchBucket", _)) => refusal(response).error
+    said => {
+      if said.is_some() {
+        let _ = bucket.seen.swap(Seen { is_there: true })
+      }
+      NotFound(key.text())
+    }
+  }
+}
+
+/// The head of the answer to a question for an object.
+pub(pkg) fn head_of(bucket: Bucket, key: ObjectKey) -> Response does Asking, Fail[StorageError] {
+  let headers = [("x-amz-checksum-mode", "ENABLED")]
+  let response = call(bucket, request_for(bucket, Head, key, headers:), expected: [400, 403, 404])?
+
+  if response.status < 300 {
+    let _ = bucket.seen.swap(Seen { is_there: true })
+    return response
+  }
+
+  if response.status == 404 && bucket.seen.now().is_there {
+    Fail.raise(NotFound(key.text()))
+  }
+
+  // An answer to `HEAD` has no text, so another question finds out why.
+  let request = request_for(bucket, Get, key, headers: headers.push(("range", "bytes=0-0")))
+  let response = call(bucket, request, expected: [404])?
+
+  if response.status == 404 {
+    Fail.raise(missing(bucket, key, response))
+  }
+
+  // Somebody wrote it right now.
+  let size = response.header("content-range").and_then(fn(range) range.split_once("/"))
+  match size {
+    Some((_, size)) => response.with_header("content-length", size)
+    None => response
+  }
+}
+
+pub(pkg) fn info(bucket: Bucket, key: ObjectKey) -> ObjectInfo does Asking, Fail[StorageError] {
+  let head = head_of(bucket, key)?
+  let size = head.header("content-length").and_then(fn(size) u64.parse(size).ok())
+  let size = size.ok_or(Other("the storage did not say how large `${key.text()}` is"))?
+  info_of(key.text(), head, size)
+}
+
+/// Fails with `Changed` if a condition does not hold already. The server looks again when it writes, but some, such
+/// as Garage, take no conditions and say nothing about it. With them, only two writes at the same
+/// time go wrong.
+pub(pkg) fn check(
+  bucket: Bucket,
+  key: ObjectKey,
+  only: PutCondition,
+) -> Unit does Asking, Fail[StorageError] {
+  if only == Always { return }
+  let version = match head_of(bucket, key) {
+    Ok(head) => Some(version_of(head.header("etag").unwrap_or("")))
+    Err(NotFound(_)) => None
+    Err(error) => Fail.raise(error)
+  }
+  if !only.holds(version) { Fail.raise(Changed(key.text())) }
+}
+
+/// Fails with `Changed`, unless the object that is there is the one with this mark: then an earlier try wrote
+/// it, and only its answer was lost.
+pub(pkg) fn check_written(
+  bucket: Bucket,
+  key: ObjectKey,
+  write: String,
+) -> Unit does Asking, Fail[StorageError] {
+  let mark = match head_of(bucket, key) {
+    Ok(response) => mark_of(response)
+    Err(NotFound(_)) => None
+    Err(error) => Fail.raise(error)
+  }
+  if mark != Some(write) { Fail.raise(Changed(key.text())) }
+}

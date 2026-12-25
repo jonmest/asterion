@@ -1,0 +1,110 @@
+//! Lists of objects: their order, their pages, and what they say while others write.
+
+import std/async with Async
+import std/cloud/storage with About, ObjectPage, Storage, StorageError
+import std/system/files with Files
+
+/// Runs `body` with each of the storages that need no server.
+fn with_each(
+  body: fn() -> Unit does (Storage, Files, Async, Fail[StorageError]),
+) -> Unit does Fail[StorageError] {
+  async.simulate {
+    with files.in_memory([])
+    with storage.in_memory
+    body()?
+  }?
+  async.simulate {
+    with files.in_memory([])
+    with storage.in_folder("photos")
+    body()?
+  }?
+}
+
+fn put(key: String) -> Unit does Storage, Fail[StorageError] {
+  Storage.put(key, [], About.new("text/plain"))?
+}
+
+fn keys(page: ObjectPage) -> Array[String] {
+  page.items.map(fn(item) item.key)
+}
+
+fn all(prefix: String) -> Array[String] does Storage, Fail[StorageError] {
+  let mut keys: Array[String] = []
+  for item in Storage.list(prefix)? { keys = keys.push(item.key) }
+  keys
+}
+
+test "keys come in the order of their bytes, also where one goes on with another" {
+  with_each {
+    for key in ["b", "a/b/c", "a", "ä", "a.b", "a/b", "a/", "B", "a/b/"] {
+      put(key)?
+    }
+    assert(all("")? == ["B", "a", "a.b", "a/", "a/b", "a/b/", "a/b/c", "b", "ä"])
+    assert(all("a/")? == ["a/", "a/b", "a/b/", "a/b/c"])
+    assert(all("a/b")? == ["a/b", "a/b/", "a/b/c"])
+    Storage.remove("a/b")?
+    assert(all("a/b")? == ["a/b/", "a/b/c"])
+    put("a/b")?
+    assert(all("a/")?.len() == 4)
+  }?
+}
+
+test "pages of any size have the same as all of it" {
+  with_each {
+    for key in ["a", "b/1", "b/2", "b/", "c/d/e", "d", "e/1"] {
+      put(key)?
+    }
+
+    for most in 1..=8usize {
+      let mut found: Array[String] = []
+      let mut page = Storage.page("", by_folder: true, most:)?
+      while true {
+        assert(page.items.len() + page.folders.len() <= most)
+        found = found.concat(keys(page)).concat(page.folders)
+        let Some(after) = page.next else { break }
+        page = Storage.page("", by_folder: true, most:, after: Some(after))?
+      }
+      assert(found.sort() == ["a", "b/", "c/", "d", "e/"])
+    }
+
+    let inside = Storage.page("b/", by_folder: true)?
+    assert(keys(inside) == ["b/", "b/1", "b/2"] && inside.folders == [])
+    assert(Storage.page("", after: Some("what is this?")).is_err())
+  }?
+}
+
+fn name(number: i32) -> String {
+  "a/${"${number}".pad_start(4, fill: '0')}"
+}
+
+test "each key comes at most once while others write and remove" {
+  with_each {
+    for number in 0..200 { put(name(number))? }
+
+    let mut seen: Array[String] = []
+    let mut next = Some(None)
+
+    while let Some(after) = next {
+      let page = Storage.page("a/", most: 30, after:)?
+      seen = seen.concat(keys(page))
+      if after.is_none() {
+        for number in 0..50 { Storage.remove(name(number * 2))? }
+        put("${name(10)}b")?
+        put("${name(190)}b")?
+      }
+      next = page.next.map(Some)
+    }
+
+    assert(Set.from_array(seen).len() == seen.len())
+
+    // All that stayed, and the new one behind the place.
+    assert((100..200).all(fn(number) seen.contains(name(number))))
+    assert(seen.contains("${name(190)}b") && !seen.contains("${name(10)}b"))
+  }?
+}
+
+test "a list of more than one page is asked for as it is needed" {
+  with storage.in_memory
+  for number in 0..2500 { put(name(number))? }
+  assert(all("a/")? == (0..2500).map(name).to_array())
+}

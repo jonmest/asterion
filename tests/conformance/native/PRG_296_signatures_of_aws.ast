@@ -1,0 +1,219 @@
+//! Signatures of AWS, with the examples in the documentation of S3. The public test suite of Signature Version 4 is in
+//! `tests/suites/signatures`.
+
+import std/cloud/aws with AwsError, AwsKeys, Credentials
+import std/core/stream with Writer
+import std/net/http with HttpError, Method, Request, Response
+import std/time with Clock, Duration, Time
+
+fn example() -> Credentials {
+  Credentials.new("AKIAIOSFODNN7EXAMPLE", "wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY")
+}
+
+/// The time of the examples: 2013-05-24 at midnight.
+fn midnight() -> Time { Time.from_unix_seconds(1369353600) }
+
+fn signature(request: Request) -> String {
+  let signed = aws.sign(request, example(), "us-east-1", "s3", midnight())
+  signed
+    .header("authorization")
+    .unwrap_or("")
+    .split("Signature=")
+    .last()
+    .unwrap_or("")
+}
+
+fn request(method: Method, rest: String) -> Request {
+  Request.new(method, "https://examplebucket.s3.amazonaws.com/${rest}")
+}
+
+test "requests for S3, whose path is signed as it is" {
+  let get = request(Get, "test.txt").with_header("range", "bytes=0-9")
+  assert(signature(get) == "f0e8bdb87c964420e857bd35b5d6ed310bd44f0170aba48dd91039c6036bdb41")
+
+  let put = { request(Put, "test%24file.text") with body: "Welcome to Amazon S3.".to_bytes() }
+    .with_header("date", "Fri, 24 May 2013 00:00:00 GMT")
+    .with_header("x-amz-storage-class", "REDUCED_REDUNDANCY")
+  assert(signature(put) == "98ad721746da40c64f1a55b78f14c238d841ea1380cd77a1b5971af0ece108bd")
+
+  assert(
+    signature(request(Get, "?lifecycle"))
+      == "fea454ca298b7da1c68078a5d1bdbfbbe0d65c699e0f91ac7a200a0136783543",
+  )
+
+  assert(
+    signature(request(Get, "?max-keys=2&prefix=J"))
+      == "34b48302e7b5fa45bde8084f4b7868a86f0a534bc59db6670ed5711ef69dc6f7",
+  )
+
+  // Another service has steps such as `..` taken away.
+  let at = fn(service: String, path: String) {
+    aws.sign(request(Get, path), example(), "us-east-1", service, midnight())
+      .header("authorization")
+  }
+
+  assert(at("s3", "a/../b") != at("s3", "b"))
+  assert(at("sqs", "a/../b") == at("sqs", "b"))
+}
+
+test "a URL that somebody without keys can use" {
+  let day = Duration.seconds(86400)
+  let url = aws.sign_url(
+    request(Get, "test.txt"),
+    example(),
+    "us-east-1",
+    "s3",
+    midnight(),
+    day,
+  )
+
+  assert(
+    url
+      == "https://examplebucket.s3.amazonaws.com/test.txt?X-Amz-Algorithm=AWS4-HMAC-SHA256&X-Amz-Credential=AKIAIOSFODNN7EXAMPLE%2F20130524%2Fus-east-1%2Fs3%2Faws4_request&X-Amz-Date=20130524T000000Z&X-Amz-Expires=86400&X-Amz-SignedHeaders=host&X-Amz-Signature=aeeed9bbccd4d02ee5c0109b86d86835f995330da4c265957d157751f604d404",
+  )
+
+  let session = Credentials.new("id", "secret", session: Some("a token/+"))
+  let minute = Duration.minutes(1)
+
+  let with_token = aws.sign_url(
+    request(Get, "test.txt"),
+    session,
+    "us-east-1",
+    "s3",
+    midnight(),
+    minute,
+  )
+
+  assert(with_token.contains("&X-Amz-Security-Token=a%20token%2F%2B&X-Amz-Signature="))
+}
+
+/// Where the bytes of a body go in a test.
+effect Sent { fn send(bytes: Array[u8]) -> Unit }
+
+fn collected(body: fn() -> Unit does Sent) -> Array[u8] {
+  let mut sent: Array[u8] = []
+  handle body() {
+    Sent.send(bytes) => {
+      sent = sent.concat(bytes)
+      resume(())
+    }
+  }
+  sent
+}
+
+test "a body whose parts are signed one after the other" {
+  let start = Request.new(Put, "https://s3.amazonaws.com/examplebucket/chunkObject.txt")
+    .with_header("x-amz-storage-class", "REDUCED_REDUNDANCY")
+  let signed = aws.sign_stream(start, example(), "us-east-1", midnight(), size: 66560)
+
+  let seed = signed.request.header("authorization").unwrap_or("")
+  assert(
+    seed.ends_with("Signature=4f232c4386841ef735655705268965c44a0e4690baa4adea153f7db9fa80a0a9"),
+  )
+
+  assert(signed.request.header("content-length") == Some("66824"))
+  assert(signed.request.header("content-encoding") == Some("aws-chunked"))
+
+  // However the bytes come, the parts are the same.
+  for count in [1usize, 1000, 65536, 66560] {
+    let sent = collected {
+      with out = signed.parts.write(Writer.new(fn(bytes) Sent.send(bytes)))
+      let mut left: usize = 66560
+      while left > 0 {
+        out.write_text("a".repeat(left.min(count)))
+        left -= left.min(count)
+      }
+    }
+    assert(sent.len() == 66824)
+
+    let text = String.from_bytes(sent).unwrap_or("")
+    let heads = text.split("\r\n").filter(fn(line) line.contains(";"))
+
+    assert(heads == [
+      "10000;chunk-signature=ad80c730a21e5b8d04586a2213dd63b9a0e99e0e2307b0ade35a65485a288648",
+      "400;chunk-signature=0055627c9e194cb4542bae2aa5492e3c1575bbb81b612b7d234b86a503ef5497",
+      "0;chunk-signature=b6c6ea8a5354eaf15b3cb7646744f4275b71ea724fed81ceb9323e279d449df9",
+    ])
+
+    assert(text.ends_with("279d449df9\r\n\r\n"))
+  }
+
+  let empty = aws.sign_stream(start, example(), "us-east-1", midnight(), size: 0)
+  assert(empty.request.header("content-length") == Some("86"))
+}
+
+test "a key does not show its secret" {
+  let key = Credentials.new("AKID", "a secret", session: Some("a token"))
+  assert("${key.debug()} ${key.id()}" == "Credentials(AKID) AKID")
+}
+
+/// Runs `body` against a service of AWS that a test plays, at midnight, and gives the requests that came.
+fn against[T](
+  answer: fn(Request, usize) -> Response,
+  body: fn() -> T does (AwsKeys, http.Http, Clock, Fail[HttpError], Fail[AwsError]),
+) -> (Result[Result[T, HttpError], AwsError], Array[Request]) {
+  let mut asked: Array[Request] = []
+  let service = fn(request: Request) {
+    asked = asked.push(request)
+    answer(request, asked.len())
+  }
+
+  let result: Result[Result[T, HttpError], AwsError] = attempt {
+    with time.clock_at(midnight())
+    with http.answered(service)
+    with aws.keys(example())
+    let result: Result[T, HttpError] = body()?
+    result
+  }
+
+  (result, asked)
+}
+
+test "a request is signed and sent, and only to AWS" {
+  let send = fn() {
+    let request = Request.new(Post, aws.address("sqs", "eu-north-1")?)
+    aws.send(request, "sqs", "eu-north-1")?.read_text()?
+  }
+
+  let (answer, asked) = against(fn(_, _) http.text("fine"), send)
+  assert(answer == Ok(Ok("fine")))
+  assert(asked[0].url == "https://sqs.eu-north-1.amazonaws.com")
+  assert(asked[0].header("x-amz-date") == Some("20130524T000000Z"))
+
+  let (answer, asked) = against(fn(_, _) http.text("no", status: 400), send)
+  assert(answer.map(fn(answer) answer.map_err(fn(error) error.status())) == Ok(Err(Some(400))))
+  assert(asked.len() == 1)
+
+  assert(aws.address("sqs", "cn-north-1") == Ok("https://sqs.cn-north-1.amazonaws.com.cn"))
+  for region in ["evil.test/x?", "", "eu-north-1.evil", "a@b", "EU"] {
+    assert(aws.address("sqs", region) == Err(NotSet("${region.debug()} is not a region of AWS")))
+  }
+}
+
+test "a clock that is wrong is found out, and the request sent again with the time of AWS" {
+  let late = fn(request: Request, _count: usize) {
+    let date = request.header("x-amz-date")
+    if date == Some("20130524T020000Z") { return http.text("fine") }
+    http.text("InvalidSignatureException", status: 400)
+      .with_header("date", "Fri, 24 May 2013 02:00:00 GMT")
+  }
+
+  let twice = fn() {
+    let send = fn() {
+      let _ = aws.send(
+        Request.new(Get, "https://sqs.eu-north-1.amazonaws.com/"),
+        "sqs",
+        "eu-north-1",
+      )?
+    }
+    send()?
+    send()?
+  }
+
+  let (answer, asked) = against(late, twice)
+  assert(answer == Ok(Ok(())))
+
+  let dates = asked.map(fn(request) request.header("x-amz-date"))
+  let right = Some("20130524T020000Z")
+  assert(dates == [Some("20130524T000000Z"), right, right])
+}

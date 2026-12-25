@@ -36,11 +36,11 @@
 
     | Part | Works in |
     |---|---|
-    | `std/aws` | `native` |
+    | `std/cloud/aws` | `native` |
+    | `std/cloud/storage` | `native` |
     | `std/crypto` | `native` |
     | `std/database` | `native` |
     | `std/encoding/compress` | `native` |
-    | `std/dynamo` | `native` |
     | `std/foreign` | `browser` |
     | `HttpServer` and `HttpStream` of `std/net/http` | `native` |
     | `std/net/http/around` | `native` |
@@ -52,7 +52,6 @@
     | `std/net/grpc` | `native` |
     | `std/net/kafka` | `native` |
     | `std/net/tcp` | `native` |
-    | `std/objects` | `native` |
     | `std/observe/inspect` | `native` |
     | `std/system/args` | `native` |
     | `std/system/env` | `native` |

@@ -79,7 +79,7 @@ fn source(name: &str, syntax: &ast::DerivedTrait, declared: &ast::TypeDecl) -> S
     let has_function = syntax.function().is_some() && !is_half;
     let of = Derivable::named(name).filter(|of| match of {
         // Without a function, an `opaque` type gets a message that asks for one.
-        Derivable::Decode | Derivable::FromAttribute | Derivable::FromColumn => true,
+        Derivable::Decode | Derivable::FromColumn => true,
         // Nor can it be read without a check, so it gets a message that says so. As a row, it is read
         // with its `FromColumn`, which checks it.
         Derivable::Arguments | Derivable::Arbitrary | Derivable::FromRow => !has_function,
@@ -90,8 +90,7 @@ fn source(name: &str, syntax: &ast::DerivedTrait, declared: &ast::TypeDecl) -> S
         | Derivable::Encode
         | Derivable::Shaped
         | Derivable::ToRow
-        | Derivable::ToSql
-        | Derivable::ToAttribute => !is_wrapper && !has_function,
+        | Derivable::ToSql => !is_wrapper && !has_function,
     });
     match of {
         Some(of) => Source::Written(of),

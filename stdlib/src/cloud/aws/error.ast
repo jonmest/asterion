@@ -1,0 +1,40 @@
+/// Why there are no keys for AWS.
+
+import std/async with CanRetry
+import std/net/http with HttpError
+
+/// Why there are no keys or no region.
+pub(pkg) type AwsError =
+  /// Neither the environment nor the files of the AWS tools say it, or they say something that cannot be. The text
+  /// has the names of the variables and files.
+  | NotSet(String)
+
+  /// Whoever gives the keys answered, and gave none.
+  | NoKeys(String)
+
+  /// Whoever gives the keys did not answer.
+  | NoAnswer(HttpError)
+  deriving (Eq, Debug)
+
+impl Display for AwsError {
+  fn display(self) -> String {
+    match self {
+      NotSet(message) => message
+      NoKeys(message) => "there are no keys for AWS: ${message}"
+      NoAnswer(error) => "there are no keys for AWS: ${error}"
+    }
+  }
+}
+
+/// Asking for keys changes nothing, so it can be done again.
+impl CanRetry for AwsError {
+  fn can_retry(self) -> Bool {
+    match self {
+      NoKeys(_) | NoAnswer(_) => true
+      NotSet(_) => false
+    }
+  }
+
+  /// Also what is not set: the work is not wrong, and somebody repairs it.
+  fn is_temporary(self) -> Bool { true }
+}

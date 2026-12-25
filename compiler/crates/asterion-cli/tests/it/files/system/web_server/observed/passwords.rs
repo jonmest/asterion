@@ -32,7 +32,7 @@ fn a_password_in_an_address_is_in_nothing_that_a_program_shows() {
         "redis: ",
         "connection: ",
         "storage: ",
-        "dynamo: ",
+        "aws: ",
         "proxy ",
         "spans: ",
     ];

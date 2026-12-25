@@ -1,0 +1,55 @@
+/// Carrying out searches.
+
+import std/core/stream as streams with Stream
+import std/encoding with Decode
+
+import driver with Dynamo
+import error with DynamoError
+import items with read
+import search with Search
+
+/// One page of a search, and the search for the next one, if there can be more.
+pub(pkg) type Page[T] = { items: Array[T], next: Option[Search] } deriving (Eq, Debug)
+
+/// Reads one page of a search. A page with few items or none can have a next one, because `filter`
+/// leaves items out after a page is full.
+pub(pkg) fn page[T: Decode](search: Search) -> Page[T] does Dynamo, Fail[DynamoError] {
+  let answer = Dynamo.run(Find(search))?
+  let items = answer.items.filter_map(fn(item) item).map(fn(item) read(item)?)?
+  Page {
+    items,
+    next: answer.next.map(fn(key) { search with start: Some(key) }),
+  }
+}
+
+/// The items of a search, one after the other. It asks for a page when the one before is used up, so only one is in
+/// memory: `for link: Link in dynamodb.stream(dynamodb.scan("links"))? { .. }`.
+/// also: each, paginate, iterate
+pub(pkg) fn stream[T: Decode](search: Search) -> Stream[T, (Dynamo, Fail[DynamoError])] {
+  let start: Reading[T] = Reading { items: [], at: 0, next: Some(search) }
+  let next = fn(reading: Reading[T]) {
+    let mut reading = reading
+    while reading.at == reading.items.len() {
+      let Some(search) = reading.next else { return None }
+      let page: Page[T] = page(search)?
+      reading = Reading { items: page.items, at: 0, next: page.next }
+    }
+    Some((reading.items[reading.at], { reading with at: reading.at + 1 }))
+  }
+
+  Stream.unfold(start, next, fn(_) ())
+}
+
+type Reading[T] = { items: Array[T], at: usize, next: Option[Search] }
+
+/// How many items a search finds. DynamoDB reads all of them and wants to be paid for that, and sends only the number.
+pub(pkg) fn count(search: Search) -> usize does Dynamo, Fail[DynamoError] {
+  let mut count = 0
+  let mut rest = Some(search)
+  while let Some(search) = rest {
+    let answer = Dynamo.run(Count(search))?
+    count += answer.count
+    rest = answer.next.map(fn(key) { search with start: Some(key) })
+  }
+  count
+}

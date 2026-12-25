@@ -435,6 +435,7 @@ fn an_import_has_a_short_name_in_the_menu() {
     assert_eq!(
         titles(&module),
         [
+            "Import `std/cloud/storage/observed`",
             "Import `std/database/observed`",
             "Import `std/net/http/observed`"
         ]

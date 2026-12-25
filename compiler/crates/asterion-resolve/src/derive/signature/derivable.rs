@@ -34,10 +34,6 @@ pub(crate) enum Derivable {
     ToSql,
     /// `Arguments` of `std/system/args`.
     Arguments,
-    /// `ToAttribute` of `std/dynamo`, which is written as `Encode` is.
-    ToAttribute,
-    /// `FromAttribute` of `std/dynamo`, which is written as `Decode` is.
-    FromAttribute,
     /// `Arbitrary` of `std/testing`.
     Arbitrary,
 }
@@ -75,8 +71,6 @@ impl Derivable {
         Self::ToRow,
         Self::ToSql,
         Self::Arguments,
-        Self::ToAttribute,
-        Self::FromAttribute,
         Self::Arbitrary,
     ];
 
@@ -107,8 +101,6 @@ impl Derivable {
             Self::ToRow => "ToRow",
             Self::ToSql => "ToSql",
             Self::Arguments => "Arguments",
-            Self::ToAttribute => "ToAttribute",
-            Self::FromAttribute => "FromAttribute",
             Self::Arbitrary => "Arbitrary",
         }
     }
@@ -125,8 +117,6 @@ impl Derivable {
             Self::ToSql => Some(names::TO_SQL.module),
             Self::FromColumn => Some(names::FROM_COLUMN.module),
             Self::Arguments => Some(names::ARGUMENTS.module),
-            Self::ToAttribute => Some(names::TO_ATTRIBUTE.module),
-            Self::FromAttribute => Some(names::FROM_ATTRIBUTE.module),
             Self::Arbitrary => Some(names::ARBITRARY.module),
         }
     }
@@ -146,8 +136,6 @@ impl Derivable {
             | Self::ToRow
             | Self::ToSql
             | Self::Arguments
-            | Self::ToAttribute
-            | Self::FromAttribute
             | Self::Arbitrary => &[DerivedFunction::Main],
         }
     }
@@ -167,8 +155,6 @@ impl Derivable {
             Self::ToRow => "to_row",
             Self::ToSql => "to_sql",
             Self::Arguments => "reader",
-            Self::ToAttribute => "to_attribute",
-            Self::FromAttribute => "from_attribute",
             Self::Arbitrary => "arbitrary",
         }
     }
@@ -184,25 +170,19 @@ impl Derivable {
             | Self::FromColumn
             | Self::ToRow
             | Self::ToSql
-            | Self::Arguments
-            | Self::ToAttribute
-            | Self::FromAttribute => true,
+            | Self::Arguments => true,
         }
     }
 
     /// Whether what is written for a variant has its name in `type` (TYP-26).
     pub(super) fn is_tagged(self) -> bool {
-        matches!(
-            self,
-            Self::Encode | Self::Decode | Self::ToAttribute | Self::FromAttribute
-        )
+        matches!(self, Self::Encode | Self::Decode)
     }
 
     /// The trait that reads what this one writes with the names for the outside, if it writes.
     pub(in crate::derive) fn reading_half(self) -> Option<&'static str> {
         let half = match self {
             Self::Encode => Self::Decode,
-            Self::ToAttribute => Self::FromAttribute,
             Self::ToSql => Self::FromColumn,
             Self::ToRow => Self::FromRow,
             Self::Eq
@@ -214,7 +194,6 @@ impl Derivable {
             | Self::FromRow
             | Self::FromColumn
             | Self::Arguments
-            | Self::FromAttribute
             | Self::Arbitrary => return None,
         };
         Some(half.name())
@@ -227,7 +206,7 @@ impl Derivable {
 
     /// Whether an `opaque` type names a function that checks what is read (MOD-21).
     pub(crate) fn is_checked(self) -> bool {
-        matches!(self, Self::Decode | Self::FromAttribute | Self::FromColumn)
+        matches!(self, Self::Decode | Self::FromColumn)
     }
 }
 
@@ -260,13 +239,11 @@ pub(crate) fn parameters(of: Derivable, symbols: &SymbolTable) -> Vec<Symbol> {
         | Derivable::Display
         | Derivable::Encode
         | Derivable::ToRow
-        | Derivable::ToSql
-        | Derivable::ToAttribute => &["self"],
+        | Derivable::ToSql => &["self"],
         Derivable::Decode => &["value"],
         Derivable::FromRow => &["row"],
         Derivable::FromColumn => &["cell"],
         Derivable::Arguments | Derivable::Arbitrary | Derivable::Shaped => &[],
-        Derivable::FromAttribute => &["attribute"],
     };
     names.iter().map(|name| symbols.intern(name)).collect()
 }

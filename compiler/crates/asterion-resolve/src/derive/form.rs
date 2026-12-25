@@ -130,8 +130,6 @@ pub(super) fn not_a_row(syntax: &ast::Item, of: Derivable) -> Option<&'static st
         | Derivable::FromColumn
         | Derivable::ToSql
         | Derivable::Arguments
-        | Derivable::ToAttribute
-        | Derivable::FromAttribute
         | Derivable::Arbitrary => None,
     }
 }

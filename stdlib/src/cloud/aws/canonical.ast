@@ -1,0 +1,135 @@
+/// The form of a request that AWS signs (Signature Version 4): the same bytes for both sides, whatever
+/// became of the order and the writing of its parts on the way.
+
+import std/net/http with Request
+import std/net/urls
+
+/// The parts of a URL as they are written.
+pub(pkg) type UrlParts = {
+  /// The server as the header `host` has it: without the usual port of the scheme.
+  host: String,
+  path: String,
+  query: String,
+}
+
+pub(pkg) fn parts_of(url: String) -> UrlParts {
+  let (scheme, rest) = url.split_once("://").unwrap_or(("https", url))
+  let (rest, _) = rest.split_once("#").unwrap_or((rest, ""))
+  let (before, query) = rest.split_once("?").unwrap_or((rest, ""))
+  let (server, path) = before.split_once("/").unwrap_or((before, ""))
+
+  // A name and a password in the address are not in the header.
+  let server = server.split("@").last().unwrap_or(server)
+  let usual = if scheme.to_lower() == "http" { ":80" } else { ":443" }
+  let server = server.to_lower()
+
+  UrlParts {
+    host: server.strip_suffix(usual).unwrap_or(server),
+    path: "/${path}",
+    query,
+  }
+}
+
+/// Headers that something on the way changes, or that stand for the signature itself.
+let unsigned: Array[String] = [
+  "authorization",
+  "connection",
+  "expect",
+  "transfer-encoding",
+  "user-agent",
+  "x-amzn-trace-id",
+]
+
+/// The headers that are signed, in the order of their names, which are in small letters.
+pub(pkg) fn signed_headers(request: Request) -> Map[String, String] {
+  let start: Map[String, String] = Map.new()
+
+  let headers = request.headers.fold(start, fn(headers, header) {
+    let name = header.name.to_lower()
+    if unsigned.contains(name) { return headers }
+    let value = header.value.split(" ").filter(fn(word) !word.is_empty()).join(" ")
+    headers.insert(name, match headers.get(name) {
+      Some(before) => "${before},${value}"
+      None => value
+    })
+  })
+
+  if headers.contains("host") {
+    headers
+  } else {
+    headers.insert("host", parts_of(request.url).host)
+  }
+}
+
+pub(pkg) fn names_of(headers: Map[String, String]) -> String {
+  headers.keys().join(";")
+}
+
+/// The text that stands for the whole request. `body` is the digest of the body, or what stands for it.
+pub(pkg) fn text_of(request: Request, service: String, body: String) -> String {
+  let { path, query, .. } = parts_of(request.url)
+  let headers = signed_headers(request)
+  let lines = headers
+    .to_array()
+    .map(fn(header) "${header.0}:${header.1}\n")
+    .join("")
+  let path = path_of(path, service)
+  "${request.method}\n${path}\n${query_of(query)}\n${lines}\n${names_of(headers)}\n${body}"
+}
+
+/// S3 signs the path as it is, because a key can have any steps. All others sign it without steps such as
+/// `..`, and with `%` codes for those that it has.
+fn path_of(path: String, service: String) -> String {
+  let steps = path.split("/")
+  if service == "s3" {
+    return steps.map(fn(step) escaped(step)).join("/")
+  }
+
+  let mut kept: Array[String] = []
+  for step in steps {
+    match step {
+      "" | "." => {}
+      ".." => { kept = kept.take(kept.len().saturating_sub(1)) }
+      _ => { kept = kept.push(urls.encode(step)) }
+    }
+  }
+
+  let is_open = kept.is_empty() || ["", ".", ".."].contains(steps.last().unwrap_or(""))
+  let end = if is_open && !kept.is_empty() { "/" } else { "" }
+  "/${kept.join("/")}${end}"
+}
+
+/// The names and values of the query in the order of their bytes.
+fn query_of(query: String) -> String {
+  let pairs = query
+    .split("&")
+    .filter(fn(pair) !pair.is_empty())
+    .map(fn(pair) {
+      let (name, value) = pair.split_once("=").unwrap_or((pair, ""))
+      (escaped(name), escaped(value))
+    })
+  pairs.sort().map(fn(pair) "${pair.0}=${pair.1}").join("&")
+}
+
+/// The text with a `%` code for everything that has to have one, and none for the rest. Codes that it has
+/// already stay.
+fn escaped(text: String) -> String {
+  let pieces = text.split("%")
+  let rest = pieces.skip(1).map(fn(piece) {
+    let code = piece.take(2)
+    let is_code = code.char_len() == 2 && code.chars().all(is_hex)
+    if is_code {
+      "%${code.to_upper()}${urls.encode(piece.skip(2))}"
+    } else {
+      "%25${urls.encode(piece)}"
+    }
+  })
+
+  "${urls.encode(pieces[0])}${rest.join("")}"
+}
+
+fn is_hex(character: Char) -> Bool {
+  character.is_digit() ||
+    character >= 'a' && character <= 'f' ||
+    character >= 'A' && character <= 'F'
+}

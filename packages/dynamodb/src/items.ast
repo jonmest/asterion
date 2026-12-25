@@ -1,0 +1,53 @@
+/// Reading items by their keys.
+
+import std/encoding with Decode, DecodeError
+
+import attribute with Attribute, value_of
+import driver with Dynamo
+import error with DynamoError
+
+/// Reads an item as a record, as every function here does with what it gets. It is for `transact_get`, whose items can
+/// be of several types.
+pub(pkg) fn read[T: Decode](item: Attribute) -> T does Fail[DynamoError] {
+  let read: Result[T, DecodeError] = value_of(item)
+  read.map_err(Unreadable)?
+}
+
+/// Reads the items that are there.
+pub(pkg) fn read_each[T: Decode](
+  items: Array[Option[Attribute]],
+) -> Array[Option[T]] does Fail[DynamoError] {
+  items.map(fn(item) match item {
+    Some(item) => Some(read(item)?)
+    None => None
+  })?
+}
+
+/// The item with `key`, or `None`. With `consistent`, it is as every write left it that has ended
+/// before, which costs twice as much.
+pub(pkg) fn get[T: Decode](
+  table: String,
+  key: Attribute,
+  consistent: Bool = false,
+) -> Option[T] does Dynamo, Fail[DynamoError] {
+  read_each(Dynamo.run(Get { table, keys: [key], consistent })?.items)?.first().flatten()
+}
+
+/// The items with these keys, in their order, with `None` for a key without an item. It asks for
+/// 100 at once, and again for those that DynamoDB left out.
+/// also: batch_get
+pub(pkg) fn get_all[T: Decode](
+  table: String,
+  keys: Array[Attribute],
+  consistent: Bool = false,
+) -> Array[Option[T]] does Dynamo, Fail[DynamoError] {
+  read_each(Dynamo.run(Get { table, keys, consistent })?.items)?
+}
+
+/// Up to 100 items of any tables, as they all are at one moment, in the order of the keys. `read`
+/// makes a record of each.
+pub(pkg) fn transact_get(
+  keys: Array[(String, Attribute)],
+) -> Array[Option[Attribute]] does Dynamo, Fail[DynamoError] {
+  Dynamo.run(TransactGet(keys))?.items
+}

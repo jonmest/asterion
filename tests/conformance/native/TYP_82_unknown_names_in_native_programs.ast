@@ -1,9 +1,8 @@
-// A variant for all other names in what only a native program has: settings, columns of a database,
-// and items of DynamoDB.
+// A variant for all other names in what only a native program has: settings, and columns of a
+// database.
 
 import std/database with Database, DatabaseError, sql
 import std/database/driver with ColumnValue, rows
-import std/dynamo with DynamoError
 import std/system/env
 import std/system/settings with Settings, SettingsError
 
@@ -11,12 +10,12 @@ type Status as "snake_case" =
   | Open
   | InProgress
   | Other(String) as _
-  deriving (Eq, Debug, Codec, ToSql, FromColumn, ToAttribute, FromAttribute)
+  deriving (Eq, Debug, Codec, ToSql, FromColumn)
 
 type Shape =
   | Round { size: u32 }
   | Rest as _
-  deriving (Eq, Debug, Decode, FromAttribute)
+  deriving (Eq, Debug, Decode)
 
 type Config = {
   status: Status,
@@ -70,16 +69,4 @@ test "a column of a database" {
     Text("in_progress"),
     Text("on hold"),
   ])
-}
-
-test "an item of DynamoDB" {
-  assert(Status.Other("on hold").to_attribute() == Text("on hold"))
-  let status: Result[Status, DynamoError] = dynamo.read(Text("on hold"))
-  assert(status == Ok(Other("on hold")))
-  let square: Result[Shape, DynamoError] = dynamo.read(Object([("type", Text("square"))]))
-  assert(square == Ok(Rest))
-  let round: Result[Shape, DynamoError] = dynamo.read(Object([("type", Text("Round"))]))
-  assert(round.is_err())
-  let unnamed: Result[Shape, DynamoError] = dynamo.read(Object([("size", Number("3"))]))
-  assert(unnamed.is_err())
 }

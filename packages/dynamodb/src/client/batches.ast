@@ -1,0 +1,100 @@
+/// Many items at once, of which DynamoDB can leave some out.
+
+import std/async with Async
+import std/core/decimal with Decimal
+import std/encoding with DecodeError, Value
+import std/encoding/json
+import std/time with duration
+
+import attribute with Attribute, field, value_of
+import client/asking with Asking, Server, call, elements
+import client/forms with item_from, item_json
+import error with DynamoError
+
+/// The items with these keys, in their order. A request has up to 100 keys, and DynamoDB gives the items in any order.
+pub(pkg) fn get_many(
+  server: Server,
+  table: String,
+  keys: Array[Attribute],
+  consistent: Bool,
+) -> Array[Option[Attribute]] does Asking, Fail[DynamoError] {
+  // DynamoDB refuses a request that has a key twice.
+  let named = keys.map(fn(key) (name_of(key, key), key))
+  let different = Map.from_array(named).values()
+
+  let mut items: Map[String, Attribute] = Map.new()
+  let Some(keys_of) = keys.first() else { return [] }
+
+  for part in different.chunks(100) {
+    until_done(part.map(item_json), fn(keys) {
+      let asked = Value.Object([("Keys", List(keys)), ("ConsistentRead", Boolean(consistent))])
+      let input = [("RequestItems", Value.Object([(table, asked)]))]
+      let answer = call(server, "BatchGetItem", input, true)?
+      for item in elements(answer.at(["Responses", table])).map(item_from) {
+        items = items.insert(name_of(item, keys_of), item)
+      }
+      elements(answer.at(["UnprocessedKeys", table, "Keys"]))
+    })?
+  }
+
+  named.map(fn(key) items.get(key.0))
+}
+
+/// Sends puts and deletes, up to 25 with each request.
+pub(pkg) fn write_many(
+  server: Server,
+  table: String,
+  writes: Array[Value],
+) -> Unit does Asking, Fail[DynamoError] {
+  for part in writes.chunks(25) {
+    until_done(part, fn(writes) {
+      let input = [("RequestItems", Value.Object([(table, List(writes))]))]
+      let answer = call(server, "BatchWriteItem", input, true)?
+      elements(answer.at(["UnprocessedItems", table]))
+    })?
+  }
+}
+
+/// How often something is asked for that is left out each time.
+let rounds: usize = 10
+
+/// Runs `send` with `items`, and with those again that it gives back, after growing pauses.
+fn until_done[E](
+  items: Array[Value],
+  send: fn(Array[Value]) -> Array[Value] does (Async, Fail[DynamoError], E),
+) -> Unit does Async, Fail[DynamoError], E {
+  let mut rest = items
+  let mut pause = duration"50ms"
+
+  for _ in 0..rounds {
+    let before = rest.len()
+    rest = send(rest)?
+    if rest.is_empty() { return }
+    // As long as something of it goes on, it is only slow.
+    pause = if rest.len() < before {
+      duration"50ms"
+    } else {
+      (pause + pause).min(duration"2s")
+    }
+    Async.sleep_about(pause)
+  }
+
+  Fail.raise(Throttled("${rest.len()} of ${items.len()} were not taken ${rounds} times"))
+}
+
+/// A text that is the same for an item and for its key. `key` says which attributes the key has. DynamoDB writes a
+/// number in its own way, so numbers are written anew.
+fn name_of(item: Attribute, key: Attribute) -> String {
+  let Object(fields) = key else { return "" }
+  let names = fields.map(fn(field) field.0).sort()
+  let values = names.map(fn(name) match item.field(name) {
+    Some(Number(digits)) => Attribute.Number(plain_digits(digits))
+    other => other.unwrap_or(Null)
+  })
+  json.encode(item_json(List(values)))
+}
+
+fn plain_digits(digits: String) -> String {
+  let number: Result[Decimal, DecodeError] = value_of(Number(digits))
+  number.map(fn(number) "${number}").unwrap_or(digits)
+}

@@ -1,0 +1,107 @@
+/// The effect `Storage`, which `connect_s3`, `in_folder`, and `in_memory` handle.
+
+import std/cloud/storage/about with CheckedAbout
+import std/cloud/storage/error with StorageError
+import std/cloud/storage/key with ObjectKey
+import std/cloud/storage/kinds with
+  ObjectInfo, ObjectPage, PartUpload, PutCondition, UploadLink, UploadedPart
+import std/cloud/storage/source with OpenObject
+import std/time with Duration
+
+/// A storage of objects: files that many programs read and write, each under a key. Programs call the functions
+/// `Storage.put`, `Storage.get`, and so on. Only a handler has to know the operations, and there may be more of them in another
+/// version. While one waits, other tasks run.
+/// also: S3, Bucket, ObjectStore, BlobStorage
+pub(pkg) effect Storage {
+  fn put_object(
+    key: ObjectKey,
+    bytes: Array[u8],
+    about: CheckedAbout,
+    only: PutCondition,
+  ) -> Unit does Fail[StorageError]
+
+  /// Begins to read an object.
+  fn open_object(key: ObjectKey, range: ObjectRange) -> OpenObject does Fail[StorageError]
+
+  /// The next bytes, and none at the end.
+  fn next_bytes(open: OpenObject) -> Array[u8] does Fail[StorageError]
+  fn close_object(open: OpenObject) -> Unit
+  fn object_info(key: ObjectKey) -> ObjectInfo does Fail[StorageError]
+  fn remove_object(key: ObjectKey) -> Unit does Fail[StorageError]
+  fn list_page(search: ObjectSearch) -> ObjectPage does Fail[StorageError]
+
+  /// Without `about`, what is said about the object stays.
+  fn copy_object(
+    from: ObjectKey,
+    to: ObjectKey,
+    about: Option[CheckedAbout],
+  ) -> Unit does Fail[StorageError]
+
+  fn make_link(purpose: LinkPurpose, lives: Duration) -> UploadLink does Fail[StorageError]
+
+  /// Begins an object in parts, which is there when it is finished. With `has_sums`, each part and the whole
+  /// are finished with a CRC-32.
+  fn begin_upload(
+    key: ObjectKey,
+    about: CheckedAbout,
+    has_sums: Bool,
+  ) -> PartUpload does Fail[StorageError]
+
+  /// Writes one part, or writes it again.
+  fn put_part(
+    upload: CheckedUpload,
+    number: usize,
+    bytes: Array[u8],
+  ) -> UploadedPart does Fail[StorageError]
+
+  /// The parts that were written, in their order.
+  fn list_parts(upload: CheckedUpload) -> Array[UploadedPart] does Fail[StorageError]
+
+  /// Makes the object of these parts.
+  fn finish_upload(
+    upload: CheckedUpload,
+    parts: Array[UploadedPart],
+    only: PutCondition,
+    crc32: Option[u32],
+  ) -> Unit does Fail[StorageError]
+
+  /// Removes the parts. Does nothing if there are none any more.
+  fn cancel_upload(upload: CheckedUpload) -> Unit does Fail[StorageError]
+}
+
+/// What to read of an object.
+pub(pkg) type ObjectRange = {
+  from: u64,
+  /// Up to the end without a number.
+  count: Option[u64],
+  /// Fails with `Changed` if the object has another version.
+  version: Option[String],
+} deriving (Eq, Debug)
+
+/// Which objects a page has, in the order of their keys.
+pub(pkg) type ObjectSearch = {
+  prefix: String,
+  by_folder: Bool,
+  most: usize,
+  /// The `next` of the page before.
+  after: Option[String],
+} deriving (Eq, Debug)
+
+/// An upload whose key was checked.
+pub(pkg) type CheckedUpload = { key: ObjectKey, id: String } deriving (Eq, Debug, Codec)
+
+/// What a link is for.
+pub(pkg) type LinkPurpose =
+  /// Reading an object, which a browser saves under a name if there is one.
+  | ToRead { key: ObjectKey, save_as: Option[String] }
+
+  /// Writing an object, with exactly `size` bytes if there is a number.
+  | ToWrite {
+    key: ObjectKey,
+    about: CheckedAbout,
+    only: PutCondition,
+    size: Option[u64],
+  }
+
+  | ToWritePart { upload: CheckedUpload, number: usize, size: Option[u64] }
+  deriving (Eq, Debug, Codec)

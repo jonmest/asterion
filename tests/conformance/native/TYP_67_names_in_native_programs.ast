@@ -1,9 +1,7 @@
-// Names for the outside in what only a native program has: options, settings, rows of a database,
-// and items of DynamoDB.
+// Names for the outside in what only a native program has: options, settings, and rows of a database.
 
 import std/database with Database, DatabaseError, sql
 import std/database/driver with rows
-import std/dynamo with DynamoError
 import std/system/args with Program
 import std/system/env
 import std/system/settings with Settings, SettingsError
@@ -12,7 +10,7 @@ type Status as "snake_case" =
   | Open
   | InProgress
   | Closed as "done"
-  deriving (Eq, Debug, Codec, Arguments, ToSql, FromColumn, ToAttribute, FromAttribute)
+  deriving (Eq, Debug, Codec, Arguments, ToSql, FromColumn)
 
 type Options = {
   /// Which kind to show.
@@ -97,17 +95,4 @@ test "a row is read from the columns with these names" {
   )
 
   assert(sql"${Status.InProgress}".values() == [Text("in_progress")])
-}
-
-type Item as "PascalCase" = {
-  user_id: String,
-  status: Status,
-} deriving (Eq, Debug, ToAttribute, FromAttribute)
-
-test "an item has attributes with these names" {
-  let item = Item { user_id: "u7", status: InProgress }
-  let attribute = item.to_attribute()
-  assert(attribute == Object([("UserId", Text("u7")), ("Status", Text("in_progress"))]))
-  let again: Result[Item, DynamoError] = dynamo.read(attribute)
-  assert(again == Ok(item))
 }

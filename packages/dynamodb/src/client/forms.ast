@@ -1,0 +1,172 @@
+/// The JSON of DynamoDB for items, writes, and searches.
+
+import std/encoding with Encode, Value
+import std/encoding/base64
+
+import attribute with Attribute
+import expression with Expression, fragments
+import search with Search
+import write with Write
+
+/// An item as DynamoDB writes it: its names with their values.
+pub(pkg) fn item_json(item: Attribute) -> Value {
+  match item {
+    Object(fields) => Object(fields.map(fn(field) (field.0, to_json(field.1))))
+    // DynamoDB refuses it, and says that it is not an item.
+    other => to_json(other)
+  }
+}
+
+pub(pkg) fn item_from(json: Value) -> Attribute {
+  match json {
+    Object(fields) => Object(fields.map(fn(field) (field.0, from_json(field.1))))
+    _ => Object([])
+  }
+}
+
+/// The form of a value in the JSON of DynamoDB: an object whose one name says the type.
+fn to_json(attribute: Attribute) -> Value {
+  let texts = fn(items: Array[String]) Value.List(items.map(Value.Text))
+  let (kind, value) = match attribute {
+    Null => ("NULL", Value.Boolean(true))
+    Boolean(value) => ("BOOL", Value.Boolean(value))
+    Number(digits) => ("N", Value.Text(digits))
+    Text(text) => ("S", Value.Text(text))
+    Binary(bytes) => ("B", Value.Text(base64.encode(bytes)))
+    List(items) => ("L", Value.List(items.map(to_json)))
+    Object(_) => ("M", item_json(attribute))
+    TextSet(items) => ("SS", texts(items))
+    NumberSet(items) => ("NS", texts(items))
+    BinarySet(items) => ("BS", texts(items.map(fn(bytes) base64.encode(bytes))))
+  }
+
+  Object([(kind, value)])
+}
+
+/// Reads what `to_json` writes. DynamoDB sends nothing else, so another form is read as `Null`.
+fn from_json(json: Value) -> Attribute {
+  let texts = fn(items: Array[Value]) items.map(fn(item) match item {
+    Text(text) => text
+    _ => ""
+  })
+
+  let bytes = fn(text: String) base64.decode(text).unwrap_or([])
+
+  match json {
+    Object([("BOOL", Boolean(value))]) => Boolean(value)
+    Object([("N", Text(digits))]) => Number(digits)
+    Object([("S", Text(text))]) => Text(text)
+    Object([("B", Text(text))]) => Binary(bytes(text))
+    Object([("L", List(items))]) => List(items.map(from_json))
+    Object([("M", item)]) => item_from(item)
+    Object([("SS", List(items))]) => TextSet(texts(items))
+    Object([("NS", List(items))]) => NumberSet(texts(items))
+    Object([("BS", List(items))]) => BinarySet(texts(items).map(bytes))
+    _ => Null
+  }
+}
+
+/// The names and the values of the expressions of a request. The first ones are `#n0` and `:v0` in
+/// their text.
+type Places = { names: Array[String], values: Array[Attribute] }
+
+/// The text of an expression, whose names and values are added to `places`.
+fn placed(expression: Expression, places: Places) -> (String, Places) {
+  let mut names = places.names
+  let mut values = places.values
+  let mut text = ""
+
+  for fragment in expression.fragments() {
+    match fragment {
+      Words(words) => { text = "${text}${words}" }
+      Name(name) => {
+        let place = names.position(fn(other) other == name).unwrap_or(names.len())
+        if place == names.len() { names = names.push(name) }
+        text = "${text}#n${place}"
+      }
+      Value(value) => {
+        text = "${text}:v${values.len()}"
+        values = values.push(value)
+      }
+    }
+  }
+
+  (text, Places { names, values })
+}
+
+fn places_json(places: Places) -> Array[(String, Value)] {
+  let names = places.names.enumerate().map(fn(name) ("#n${name.0}", Value.Text(name.1)))
+  let values = places.values.enumerate().map(fn(value) (":v${value.0}", to_json(value.1)))
+  [
+    ("ExpressionAttributeNames", names),
+    ("ExpressionAttributeValues", values),
+  ].filter(fn(part) !part.1.is_empty()).map(fn(part) (part.0, Value.Object(part.1)))
+}
+
+/// The name of a write in a transaction, and what it consists of.
+pub(pkg) fn write_json(write: Write) -> (String, Array[(String, Value)]) {
+  let mut places = Places { names: [], values: [] }
+  let place = fn(name: String, expression: Option[Expression]) match expression {
+    Some(expression) => {
+      let (text, after) = placed(expression, places)
+      places = after
+      [(name, Value.Text(text))]
+    }
+    None => []
+  }
+
+  let item = item_json(write.item)
+  let (name, input) = match write.action {
+    Put => ("Put", [("Item", item)])
+    Update(change) => (
+      "Update",
+      [("Key", item)].concat(place("UpdateExpression", Some(change))),
+    )
+    Delete => ("Delete", [("Key", item)])
+    Check => ("ConditionCheck", [("Key", item)])
+  }
+
+  let condition = place("ConditionExpression", write.only_if)
+  let table = [("TableName", Value.Text(write.table))]
+
+  (
+    name,
+    table.concat(input).concat(condition).concat(places_json(places)),
+  )
+}
+
+/// What a search consists of.
+pub(pkg) fn search_json(search: Search) -> Array[(String, Value)] {
+  let mut places = Places { names: [], values: [] }
+  let mut input = [
+    ("TableName", Value.Text(search.table)),
+    ("ConsistentRead", Value.Boolean(search.consistent)),
+  ]
+
+  if let Some(index) = search.index {
+    input = input.push(("IndexName", Text(index)))
+  }
+
+  if let Some(size) = search.page_size {
+    input = input.push(("Limit", size.encode()))
+  }
+
+  if let Some(start) = search.start {
+    input = input.push(("ExclusiveStartKey", item_json(start)))
+  }
+
+  if let Some(key) = search.key {
+    let (text, after) = placed(key, places)
+    places = after
+    input = input.push(("KeyConditionExpression", Text(text)))
+    input = input.push(("ScanIndexForward", Boolean(!search.backwards)))
+  }
+
+  if let Some(filter) = search.filter {
+    let (text, after) = placed(filter, places)
+    places = after
+    input = input.push(("FilterExpression", Text(text)))
+  }
+
+  input.concat(places_json(places))
+}

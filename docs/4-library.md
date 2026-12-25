@@ -545,9 +545,9 @@ fn is_disjoint[T: Ord](set: local Set[T], other: local Set[T]) -> Bool
 
 ### More
 
-- `Map[K, V]`, an opaque type. Values by their keys, in the order of the keys. Also known as `HashMap`, `BTreeMap`, `Dict`, `Dictionary`, `TreeMap`, `Hash`, `Object`. Traits: `Eq`, `Ord`, `Iter`, `Debug`, `FromReply`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `Shaped`, `Arbitrary`.
+- `Map[K, V]`, an opaque type. Values by their keys, in the order of the keys. Also known as `HashMap`, `BTreeMap`, `Dict`, `Dictionary`, `TreeMap`, `Hash`, `Object`. Traits: `Eq`, `Ord`, `Iter`, `Debug`, `FromReply`, `Encode`, `Decode`, `Shaped`, `Arbitrary`.
 - `Range[T]`, an opaque type. The values from one to another, or every so many of them. `a..b` is from `a` up to, but not including, `b`, and `a..=b` is with `b`. If `last` is smaller than `first`, they go down. Also known as `Interval`. Traits: `Eq`, `Iter`, `Debug`.
-- `Set[T]`, an opaque type. Values of which no two are equal, in their order. With pairs such as `(time, job)`, `first` and `remove` take the smallest one next. Also known as `HashSet`, `BTreeSet`, `TreeSet`, `SortedSet`, `Heap`, `PriorityQueue`. Traits: `Eq`, `Ord`, `Iter`, `Debug`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `Shaped`, `Arbitrary`.
+- `Set[T]`, an opaque type. Values of which no two are equal, in their order. With pairs such as `(time, job)`, `first` and `remove` take the smallest one next. Also known as `HashSet`, `BTreeSet`, `TreeSet`, `SortedSet`, `Heap`, `PriorityQueue`. Traits: `Eq`, `Ord`, `Iter`, `Debug`, `Encode`, `Decode`, `Shaped`, `Arbitrary`.
 - `ExitCode`, an opaque type. The code a program ends with, from 0 to 255. `main` may return it. Traits: `Eq`, `ToExitCode`.
 
 ```ml
@@ -1104,7 +1104,7 @@ pub type Option[T] =
   /// also: Nothing, Null, Nil
   | None
   deriving (Eq)
-// Traits: Eq, Ord, Debug, FromColumn, ToSql, FromRow, FromReply, ToAttribute, FromAttribute, Encode, Decode, Shaped, Arguments, Arbitrary, ToHtml
+// Traits: Eq, Ord, Debug, FromColumn, ToSql, FromRow, FromReply, Encode, Decode, Shaped, Arguments, Arbitrary, ToHtml
 
 /// Types whose values come one after the other, as whole numbers do, so that a range can go through
 /// them. `Integer` requires it.
@@ -1655,96 +1655,1037 @@ fn take(rate: Rate, key: String) -> Unit does Async, Clock, Fail[TooMany]
 fn wait(rate: Rate, key: String) -> Unit does Async, Clock
 ```
 
-## `std/aws`
-What every service of AWS asks for: keys, and requests that are signed with them.
+## `std/cloud/aws`
+Asking a service of AWS, or a server that takes the same signatures, as each one that speaks S3 does. What
+it takes is here: keys and where they come from, and requests that are signed with them.
+
+```ml
+import std/cloud/aws with AwsError, AwsKeys
+import std/net/http with Http, HttpError, Request
+import std/time with Clock
+
+fn queues(region: String) -> String does (
+  AwsKeys,
+  Http,
+  Clock,
+  Fail[AwsError],
+  Fail[HttpError],
+) {
+  let request = Request.new(Post, aws.address("sqs", region)?)
+    .with_body("{}".to_bytes(), "application/x-amz-json-1.0")
+    .with_header("x-amz-target", "AmazonSQS.ListQueues")
+  aws.send(request, "sqs", region)?.read_text()?
+}
+
+fn main() {
+  with aws.connect?
+  print_line(queues(aws.region()?)?)
+}
+```
+
+Files are in `std/cloud/storage`, and DynamoDB in the package `dynamodb`.
 
 Works only in native programs.
 
-- `Keys`, an opaque type. Keys that requests are signed with. The secret one is in no text that this module makes. Traits: `Eq`, `Debug`.
+### Keys
+
+- `Credentials`, an opaque type. A key of AWS: its name, which is no secret, its secret, and for one that ends after a while, the token that came with it. `Debug` shows only the name. Also known as `AccessKey`, `SecretAccessKey`, `SessionToken`. Traits: `Eq`, `Debug`.
 
 ```ml
-/// Where keys come from.
-pub type Source =
-  /// These, which do not change.
-  | Given(Keys)
-  /// The address in a container that gives the temporary keys of its role, and what to say there
-  /// in the header `authorization`.
-  | Container { url: String, token: Option[String] }
-  /// The address in a virtual machine that gives the temporary keys of its role, which is
-  /// `http://169.254.169.254`.
-  | Machine(String)
-  deriving (Eq)
-// Traits: Eq, Debug
-
 /// Why there are no keys or no region.
 pub type AwsError =
-  /// The environment does not say it, with the names of the variables that would.
+  /// Neither the environment nor the files of the AWS tools say it, or they say something that cannot be. The text
+  /// has the names of the variables and files.
   | NotSet(String)
-  /// The address in the container or the virtual machine gave no keys.
+
+  /// Whoever gives the keys answered, and gave none.
   | NoKeys(String)
+
+  /// Whoever gives the keys did not answer.
+  | NoAnswer(HttpError)
   deriving (Eq, Debug)
 // Traits: Eq, Display, Debug, CanRetry
 
-/// The keys that requests are signed with now.
+/// The keys with which requests to AWS are signed. `aws.connect` finds them where the tools of AWS do, and
+/// `aws.keys` has one that is given. `aws.send` asks for them.
 pub effect AwsKeys {
-  /// The keys. Temporary ones are loaded when they are needed first, and again some minutes before
-  /// they end.
-  fn current() -> Keys does Fail[AwsError]
-  /// Says that AWS refused `keys` because their time was over. Gives whether there can be others.
-  fn refused(keys: Keys) -> Bool
+  /// The keys. Temporary ones are renewed before they end.
+  fn current() -> Credentials does Fail[AwsError]
+
+  /// Says that AWS refused these because their time was over. Gives whether there can be others.
+  fn refused(credentials: Credentials) -> Bool
+
+  /// How far the clock of AWS is ahead of the one of this machine, as the last answer said that found the
+  /// difference too large.
+  fn clock_ahead() -> Duration
+
+  /// Says how far it is.
+  fn note_clock_ahead(by: Duration) -> Unit
 }
 ```
 
 ```ml
-/// Keys from their two parts, which AWS calls the access key and the secret access key.
-fn keys(id: String, secret: String) -> Keys
-
-/// Temporary keys, which AWS gives together with a session token.
-fn with_session(keys: Keys, session: String) -> Keys
-
-/// The region that `AWS_REGION` or `AWS_DEFAULT_REGION` names.
-fn region_from_env() -> String does Env, Fail[AwsError]
-
-/// Where the environment says that the keys come from: `AWS_ACCESS_KEY_ID` and
-/// `AWS_SECRET_ACCESS_KEY`, with `AWS_SESSION_TOKEN` for temporary ones, or else the container, or
-/// else the virtual machine.
-fn source_from_env() -> Source does Env, Fail[AwsError]
-
-/// Whether the text can be the name of a region. It becomes a part of the address that gets the
-/// request, so it has only letters of English, digits, and `-`.
-fn is_region(text: local String) -> Bool
-
-/// Runs `body` with the keys of `source`. Temporary ones are kept, and tasks that need new ones at
-/// the same time ask for them once. Keys that are about to end are used until then, so an address
-/// that does not answer stops nothing before.
-fn with_keys[T, E](
-  source: Source,
+/// Runs `body` with the keys that this machine has for AWS, and fails at once if it has none. It looks where the
+/// tools of AWS look, and takes the first place that has some:
+///
+/// 1. The variables `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, and `AWS_SESSION_TOKEN`.
+/// 2. The role `AWS_ROLE_ARN`, for the token in the file `AWS_WEB_IDENTITY_TOKEN_FILE`, as in Kubernetes.
+/// 3. The profile `AWS_PROFILE`, or `default`, in the files `~/.aws/credentials` and `~/.aws/config`.
+/// 4. The role of the container, and then that of the virtual machine.
+///
+/// With `profile`, it is only this profile. Temporary keys are renewed by one task, five minutes before
+/// they end, while all others go on with the old ones.
+///
+/// ```ml
+/// import std/cloud/aws
+/// import std/net/http with Request
+///
+/// fn main() {
+///   with aws.connect?
+///   let region = aws.region()?
+///   let request = Request.new(Get, "${aws.address("lambda", region)?}/2015-03-31/functions/")
+///   print_line(aws.send(request, "lambda", region)?.read_text()?)
+/// }
+/// ```
+fn connect[T, E](
+  profile: Option[String] = None,
   body: fn() -> T does (AwsKeys, E),
-) -> T does Http, Async, Clock, E
+) -> T does Http, Env, Files, Clock, Async, Fail[AwsError], E
 
-/// The request with a signature of AWS (Signature Version 4) for a service such as `dynamodb` or
-/// `s3`, and with the header `x-amz-date`. The signature covers every header that the request has, so
-/// it is the last step before sending. For `s3`, the request also gets the digest of its body in the
-/// header `x-amz-content-sha256`, with which the server checks the body.
+/// Runs `body` with one key, for a server of your own that speaks S3, or for a test:
+///
+/// ```ml
+/// import std/cloud/aws with AwsKeys, Credentials
+///
+/// fn main() {
+///   with aws.keys(Credentials.new("AKIDEXAMPLE", "a secret"))
+///   print_line(AwsKeys.current()?.id())
+/// }
+/// ```
+fn keys[T, E](credentials: Credentials, body: fn() -> T does (AwsKeys, E)) -> T does E
+```
+
+### Services
+
+```ml
+/// The address of a service in a region: `https://dynamodb.eu-north-1.amazonaws.com`. A region from outside that
+/// is none fails, so that no text leads the request to another server.
+///
+/// Also known as `endpoint`.
+fn address(service: String, region: String) -> String does Fail[AwsError]
+
+/// The region that the environment names, in `AWS_REGION` or `AWS_DEFAULT_REGION`, or else the profile in the
+/// files of the AWS tools.
+fn region() -> String does Env, Files, Fail[AwsError]
+
+/// Signs a request to a service such as `dynamodb` with the keys of the moment, sends it, and gives its answer. A
+/// status from 400 on is a failure, as everywhere in `std/net/http`. An answer that points to another
+/// address is not followed, so nobody else gets the token of the keys.
+///
+/// If AWS says that the time of the keys is over, or that the clock of this machine is wrong, the
+/// request was not done: it is signed again with other keys or with the time of AWS, and sent once more. Any other
+/// failure is for `async.retry`.
+///
+/// Also known as `fetch`, `request`.
+fn send(
+  request: Request,
+  service: String,
+  region: String,
+  within: Duration = duration"30s",
+  most_bytes: usize = 16777216,
+) -> Response does AwsKeys, Http, Clock, Fail[HttpError], Fail[AwsError]
+```
+
+### Signatures alone
+
+- `PartSigner`, an opaque type. Signs one part after the other. `write` runs a block with it.
+
+```ml
+/// A request whose body is still to be written, and what signs the parts of that.
+pub type SignedStream = { request: Request, parts: PartSigner }
+```
+
+```ml
+/// The request with a signature for a service such as `dynamodb` or `s3`, and with the time in
+/// `x-amz-date`. A service takes it for some minutes. The signature covers every header that the request
+/// has, so it is the last step before sending. `aws.send` does this and more, so it is only for programs that send
+/// in a way of their own.
+///
+/// For `s3`, the request also gets the digest of its body in `x-amz-content-sha256`, with which the server
+/// checks the body. A request that has this header keeps it: `UNSIGNED-PAYLOAD` is for a body that nobody
+/// can read twice.
 fn sign(
   request: Request,
-  keys: local Keys,
-  region: local String,
-  service: local String,
+  credentials: Credentials,
+  region: String,
+  service: String,
   time: Time,
 ) -> Request
 
-/// The URL of `request` with a signature in its query, so that who has no keys can send the request
-/// for `length` from `time` on, such as a browser. Temporary keys can end before that. Whoever sends
-/// it sends the same method and the same headers. The body is not signed.
+/// The URL of `request` with a signature in its query, so that somebody without keys, such as a browser,
+/// can send the request until `lives` after `time`, or until temporary keys end. The method and the
+/// headers have to be the same. For `s3`, the body is not signed.
+///
+/// Also known as `presign`, `presigned_url`.
 fn sign_url(
   request: Request,
-  keys: local Keys,
-  region: local String,
-  service: local String,
+  credentials: Credentials,
+  region: String,
+  service: String,
   time: Time,
-  length: local Duration,
+  lives: Duration,
 ) -> String
+
+/// Signs a request to S3 whose body has `size` bytes, of which only 64 KiB have to be in memory. Each part has a
+/// signature of its own that builds on the one before, so the server finds out if somebody changed, left
+/// out, or moved one.
+///
+/// ```ml
+/// import std/cloud/aws with Credentials
+/// import std/net/http with Client, Http, HttpError, Request
+/// import std/time with Time
+///
+/// fn upload(shop: Client, key: Credentials, time: Time) -> Unit does Http, Fail[HttpError] {
+///   let request = Request.new(Put, "https://storage.example.com/photos/tea.txt")
+///   let signed = aws.sign_stream(request, key, "us-east-1", time, size: 10)
+///   let _ = shop.send_stream(signed.request, fn(out) {
+///     with out = signed.parts.write(out)
+///     out.write_text("green ")?
+///     out.write_text("tea\n")?
+///   })?
+/// }
+/// ```
+fn sign_stream(
+  request: Request,
+  credentials: Credentials,
+  region: String,
+  time: Time,
+  size: u64,
+) -> SignedStream
+```
+
+### Functions of `Credentials`
+
+```ml
+/// The key that AWS or another server gave a program: what they call the access key ID, the secret access
+/// key, and for a temporary one the session token.
+fn new(id: String, secret: String, session: Option[String] = None) -> Credentials
+
+/// The name of the key, which stands in every signature.
+fn id(credentials: local Credentials) -> String
+```
+
+### Functions of `PartSigner`
+
+```ml
+/// Runs `body` with a writer that passes on signed parts to `out`.
+fn write[T, E](
+  signer: PartSigner,
+  out: Writer[E],
+  body: fn(Writer[E]) -> T does E,
+) -> T does E
+```
+
+## `std/cloud/storage`
+Files with keys that many programs share: on a server that speaks S3, in a folder during development, or in memory
+for tests. `main` chooses, and the rest of the program is the same.
+
+```ml
+import std/cloud/aws with Credentials
+import std/cloud/storage with About, Storage, StorageError
+import std/system/env with Env
+import std/time with Duration
+
+fn keep(name: String, letter: String) -> String does Storage, Fail[StorageError] {
+  Storage.put("letters/${name}", letter.to_bytes(), About.new("text/plain"), only: IfAbsent)?
+  Storage.download_link("letters/${name}", Duration.minutes(10))?
+}
+
+fn main() {
+  with aws.keys(Credentials.new(Env.var("STORAGE_KEY")?, Env.var("STORAGE_SECRET")?))
+  with storage.connect_s3("https://storage.example.com", "letters", "us-east-1")
+  print_line(keep("tea.txt", "Dear Ada")?)
+}
+```
+
+| To | Write |
+|---|---|
+| Write | `put`, `write` for one after the other, `put_file` |
+| Read | `get`, `get_stream`, `get_range`, `get_file` |
+| Look | `info`, `find`, `list`, `page` |
+| Let others | `download_link`, `upload_link`, `start_upload` |
+
+Works only in native programs.
+
+### Where the objects are
+
+- `FolderLinks`, an opaque type. Where the links of a folder go, and the key that shows that this program made them. Traits: `Debug`.
+
+```ml
+/// Runs `body` with the objects of a bucket on the server at `address`, such as `https://storage.example.com`, with the
+/// keys of `aws.keys` or `aws.connect` around it. Nothing is sent before the first operation.
+///
+/// - `region` is the one that signatures name: `us-east-1` for most servers that have only one.
+/// - `bucket_in_name` is for `https://photos.example.com` in place of `https://example.com/photos`, as AWS wants it.
+/// - `link_address` is for links, if others reach the server by another name than this program.
+/// - `within` is how long the server may be silent. A large object can take as long as it needs.
+///
+/// What can pass, such as a lost connection or a server with too much to do, is tried 5 times.
+///
+/// ```ml
+/// import std/cloud/aws
+/// import std/cloud/storage with Storage
+///
+/// fn main() {
+///   with aws.connect?
+///   with storage.connect_s3(
+///     "https://s3.eu-north-1.amazonaws.com",
+///     "photos",
+///     "eu-north-1",
+///     bucket_in_name: true,
+///   )
+///   for photo in Storage.list("2026/")? { print_line(photo.key) }
+/// }
+/// ```
+fn connect_s3[T, E](
+  address: String,
+  bucket: String,
+  region: String,
+  bucket_in_name: Bool = false,
+  link_address: Option[String] = None,
+  within: Duration = duration"60s",
+  body: fn() -> T does (Storage, E),
+) -> T does AwsKeys, Http, Async, Clock, Random, E
+
+/// Runs `body` with the objects in the folder at `path`, which is made with the first one. Each is a file at its key,
+/// so an editor can open it, and a file that somebody puts there is an object. What is said about them is in the
+/// folder `.objects` in it. One program at a time uses a folder.
+///
+/// The program answers links itself, with `links.routes()`, and without `links` there are none.
+///
+/// ```ml
+/// import std/cloud/storage with About, FolderLinks, Storage
+/// import std/crypto with Key
+/// import std/net/http with HttpServer
+/// import std/time with duration
+///
+/// fn main() {
+///   let links = FolderLinks.new("http://localhost:8080/files", Key.new())
+///   with storage.in_folder("photos", links: Some(links))
+///   Storage.put_file("tea.png", "tea.png", About.new("image/png"))?
+///   print_line(Storage.download_link("tea.png", duration"1h")?)
+///   HttpServer.serve("127.0.0.1:8080", links.routes())?
+/// }
+/// ```
+fn in_folder[T, E](
+  path: String,
+  links: Option[FolderLinks] = None,
+  body: fn() -> T does (Storage, E),
+) -> T does Files, Async, Clock, E
+
+/// Runs `body` with a storage that is empty at the beginning, for tests. It takes and refuses the same as the others. Its first
+/// object is written at the start of 2026, and each other one a second later. Its links have the key in
+/// them and lead nowhere: a test that goes on as if somebody used one writes the object itself.
+///
+/// ```ml
+/// import std/cloud/storage with About, Storage
+///
+/// let text = {
+///   with storage.in_memory
+///   Storage.put("letters/7", "Dear Ada".to_bytes(), About.new("text/plain"))?
+///   Storage.get("letters/7")?.read_text()?
+/// }
+/// assert(text == "Dear Ada")
+/// ```
+///
+/// Also known as `mock`, `fake`.
+fn in_memory[T, E](body: fn() -> T does (Storage, E)) -> T does E
+
+/// Runs `body` with a storage in which everything about the object with this key fails with `error`, and all others work as
+/// before: what does a program do when its storage is away? Lists and links still work.
+///
+/// ```ml
+/// import std/cloud/storage with About, Storage
+///
+/// let kept = {
+///   with storage.in_memory
+///   with storage.failing("letters/7", TimedOut("nobody answered"))
+///   Storage.put("letters/7", "Dear Ada".to_bytes(), About.new("text/plain"))
+/// }
+/// assert(kept.is_err())
+/// ```
+fn failing[T, E](
+  key: String,
+  error: StorageError,
+  body: fn() -> T does (Storage, E),
+) -> T does Storage, E
+```
+
+### Objects
+
+```ml
+/// A storage of objects: files that many programs read and write, each under a key. Programs call the functions
+/// `Storage.put`, `Storage.get`, and so on. Only a handler has to know the operations, and there may be more of them in another
+/// version. While one waits, other tasks run.
+///
+/// Also known as `S3`, `Bucket`, `ObjectStore`, `BlobStorage`.
+pub effect Storage {
+  fn put_object(
+    key: ObjectKey,
+    bytes: Array[u8],
+    about: CheckedAbout,
+    only: PutCondition,
+  ) -> Unit does Fail[StorageError]
+
+  /// Begins to read an object.
+  fn open_object(key: ObjectKey, range: ObjectRange) -> OpenObject does Fail[StorageError]
+
+  /// The next bytes, and none at the end.
+  fn next_bytes(open: OpenObject) -> Array[u8] does Fail[StorageError]
+  fn close_object(open: OpenObject) -> Unit
+  fn object_info(key: ObjectKey) -> ObjectInfo does Fail[StorageError]
+  fn remove_object(key: ObjectKey) -> Unit does Fail[StorageError]
+  fn list_page(search: ObjectSearch) -> ObjectPage does Fail[StorageError]
+
+  /// Without `about`, what is said about the object stays.
+  fn copy_object(
+    from: ObjectKey,
+    to: ObjectKey,
+    about: Option[CheckedAbout],
+  ) -> Unit does Fail[StorageError]
+
+  fn make_link(purpose: LinkPurpose, lives: Duration) -> UploadLink does Fail[StorageError]
+
+  /// Begins an object in parts, which is there when it is finished. With `has_sums`, each part and the whole
+  /// are finished with a CRC-32.
+  fn begin_upload(
+    key: ObjectKey,
+    about: CheckedAbout,
+    has_sums: Bool,
+  ) -> PartUpload does Fail[StorageError]
+
+  /// Writes one part, or writes it again.
+  fn put_part(
+    upload: CheckedUpload,
+    number: usize,
+    bytes: Array[u8],
+  ) -> UploadedPart does Fail[StorageError]
+
+  /// The parts that were written, in their order.
+  fn list_parts(upload: CheckedUpload) -> Array[UploadedPart] does Fail[StorageError]
+
+  /// Makes the object of these parts.
+  fn finish_upload(
+    upload: CheckedUpload,
+    parts: Array[UploadedPart],
+    only: PutCondition,
+    crc32: Option[u32],
+  ) -> Unit does Fail[StorageError]
+
+  /// Removes the parts. Does nothing if there are none any more.
+  fn cancel_upload(upload: CheckedUpload) -> Unit does Fail[StorageError]
+}
+
+/// What is said about an object when it is written, and to everybody who reads it. `About.new("image/png")` makes
+/// one.
+///
+/// Also known as `ObjectMetadata`, `PutObjectOptions`.
+pub type About = {
+  /// The kind of its content, such as `image/png`.
+  content_type: String,
+
+  /// Names and values that the program keeps with it. A name has small letters, digits, and `-`, and a
+  /// value is any text. All of them together have at most 1900 bytes, where a character that is not ASCII
+  /// counts as its `%` codes: 6 for `é`.
+  metadata: Array[(String, String)],
+
+  /// How long a browser keeps it, such as `max-age=3600`.
+  cache: Option[String],
+
+  /// What a browser does with it. `attachment` makes one with which it saves a file.
+  disposition: Option[String],
+
+  /// How its bytes are packed, such as `gzip`. A browser unpacks them, and `Storage` gives them as they are.
+  encoding: Option[String],
+} deriving (Eq, Debug, Codec)
+// Traits: Eq, Debug, Encode, Decode
+
+/// Why something could not be done with an object. After the variants up to `TimedOut`, doing the same again
+/// is safe, and can help.
+pub type StorageError =
+  /// Nobody reached the storage, with the reason.
+  | NotConnected(String)
+
+  /// The connection was lost before the answer was whole. What was asked for may have been done, and doing it
+  /// twice does no more than doing it once.
+  | ConnectionLost(String)
+
+  /// The storage did not answer in time.
+  | TimedOut(String)
+
+  /// The storage refused it, with its name for the reason, such as `NoSuchBucket`.
+  | Rejected { code: String, message: String }
+
+  /// There is no object with this key.
+  | NotFound(String)
+
+  /// Somebody else wrote the object with this key: it is there, or it is another one than the condition says.
+  | Changed(String)
+
+  /// The storage does not let this program do it, or the program has no keys for it.
+  | NotAllowed(String)
+  | TooLarge { key: String, most_bytes: usize }
+
+  /// The bytes of the object with this key are not those that were written.
+  | Damaged(String)
+
+  /// What was asked for is not possible in any storage, such as a key without a text.
+  | Invalid(String)
+
+  /// Anything else, such as a full disk, or a write with a condition of which nobody knows whether it was done.
+  | Other(String)
+  deriving (Eq, Debug)
+// Traits: Eq, Display, Debug, CanRetry
+
+/// What is known about an object.
+///
+/// Also known as `Stat`, `Head`, `FileStatus`.
+pub type ObjectInfo = {
+  key: String,
+  size: u64,
+  /// When it was written.
+  changed: Time,
+  /// A text that is another one when the bytes are, for `IfVersion`. Others call it the ETag.
+  version: String,
+  about: About,
+  /// The SHA-256 of its bytes in hexadecimal digits, if the storage knows it. It does for an object that was
+  /// written at once by `Storage.put`.
+  sha256: Option[String],
+} deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// An object in a list.
+pub type ObjectItem = {
+  key: String,
+  size: u64,
+  changed: Time,
+  version: String,
+} deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// A part of a list.
+pub type ObjectPage = {
+  items: Array[ObjectItem],
+  /// The beginnings that keys were put together by, such as `photos/2026/`.
+  folders: Array[String],
+  /// Where the next page begins, if there is one, for `after`.
+  next: Option[String],
+} deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// An object that is being written in parts, by somebody with links or by several programs. It can be kept as
+/// JSON, so that another program goes on.
+///
+/// Also known as `MultipartUpload`.
+pub type PartUpload = { key: String, id: String } deriving (Eq, Debug, Codec)
+// Traits: Eq, Debug, Encode, Decode
+
+/// When an object is written.
+/// also: If-None-Match, If-Match, precondition
+pub type PutCondition =
+  | Always
+  /// Only if there is none with this key.
+  | IfAbsent
+  /// Only if the one that is there has this version.
+  | IfVersion(String)
+  deriving (Eq, Debug, Codec)
+// Traits: Eq, Debug, Encode, Decode
+
+/// An object with its bytes, or with some of them.
+pub type StoredObject = { info: ObjectInfo, bytes: Array[u8] } deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// A request with which anybody can write one object or one part for some time. It has to have these headers.
+///
+/// Also known as `PresignedRequest`.
+pub type UploadLink = {
+  method: Method,
+  url: String,
+  headers: Array[Header],
+} deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// A part that was written. The first one has the number 1.
+pub type UploadedPart = {
+  number: usize,
+  version: String,
+  size: u64,
+  /// The CRC-32 of its bytes, if the storage was told one.
+  crc32: Option[u32],
+} deriving (Eq, Debug, Codec)
+// Traits: Eq, Debug, Encode, Decode
+```
+
+```ml
+/// The `disposition` with which a browser saves an object as a file with this name.
+///
+/// Also known as `content_disposition`, `save_as`.
+fn attachment(name: String) -> String
+```
+
+### Writing
+
+```ml
+/// Copies an object inside of the storage, with what is said about it unless there is something new to say. Its
+/// bytes do not go through this program.
+///
+/// Also known as `copy_object`, `rename`, `move`.
+fn copy(
+  from: String,
+  to: String,
+  about: Option[About] = None,
+) -> Unit does Storage, Fail[StorageError]
+
+/// Writes an object, in place of the one that is there. It is there as a whole or not at all. With `only`, it
+/// fails with `Changed` if the condition does not hold: `IfAbsent` for a name that nobody has yet, and
+/// `IfVersion(object.info.version)` for one that was read and changed.
+///
+/// Also known as `put_object`, `upload`, `save`.
+fn put(
+  key: String,
+  bytes: Array[u8],
+  about: About,
+  only: PutCondition = Always,
+) -> Unit does Storage, Fail[StorageError]
+
+/// Writes the file at `path` as an object, in the same way as `write`.
+///
+/// Also known as `upload_file`.
+fn put_file(
+  key: String,
+  path: String,
+  about: About,
+  only: PutCondition = Always,
+  at_once: usize = 4,
+) -> Unit does Storage, Files, Async, Fail[StorageError], Fail[FileError]
+
+/// Removes an object. Does nothing if there is none with this key.
+///
+/// Also known as `delete`, `delete_object`.
+fn remove(key: String) -> Unit does Storage, Fail[StorageError]
+
+/// Writes an object whose bytes `body` writes one after the other, so that it can be larger than the memory. It is
+/// there when `body` has ended. If that fails or is cancelled, nothing of it is left, and what was there
+/// before stays.
+///
+/// ```ml
+/// import std/async with Async
+/// import std/cloud/storage with About, Storage, StorageError
+///
+/// fn report() -> Unit does Storage, Async, Fail[StorageError] {
+///   with out = storage.write("reports/2026.csv", About.new("text/csv"))?
+///   for number in 1..=1000 { out.write_text("${number}\n")? }
+/// }
+/// ```
+///
+/// The bytes go out in parts of 8 MiB, `at_once` of them at the same time, and all of these are in memory: up to
+/// 500 MB, because a byte in an array takes eight. With `at_once: 1`, it is 300 MB. An
+/// object that is much larger has larger parts, because it can have only 10,000: `size`, if you know
+/// about how many bytes there will be, chooses them right from the start.
+///
+/// Also known as `upload`, `multipart`, `writer`.
+fn write[T, E](
+  key: String,
+  about: About,
+  only: PutCondition = Always,
+  size: Option[u64] = None,
+  at_once: usize = 4,
+  body: fn(Writer[(Storage, Async, Fail[StorageError])]) -> T does (
+    Storage,
+    Async,
+    Fail[StorageError],
+    E,
+  ),
+) -> T does Storage, Async, Fail[StorageError], E
+```
+
+### Reading
+
+```ml
+/// `info`, or `None` if there is no object with this key.
+///
+/// Also known as `exists`.
+fn find(key: String) -> Option[ObjectInfo] does Storage, Fail[StorageError]
+
+/// The object with this key, all of it in memory. Fails with `TooLarge` before it reads one that has more than
+/// `most_bytes`, and with `Damaged` if its bytes are not those that were written, as far as the storage knows a
+/// sum of them.
+///
+/// Also known as `read`, `download`, `get_object`.
+fn get(
+  key: String,
+  most_bytes: usize = 16777216,
+) -> StoredObject does Storage, Fail[StorageError]
+
+/// Writes an object into the file at `path`, which stays as it was if something fails. A large object comes
+/// in parts of 8 MiB, `at_once` of them at the same time, and all of these are in memory.
+///
+/// Also known as `download_file`.
+fn get_file(
+  key: String,
+  path: String,
+  at_once: usize = 4,
+) -> Unit does Storage, Files, Async, Fail[StorageError], Fail[FileError]
+
+/// `count` bytes of an object from the position `from` on, or fewer if it ends before. With `version`, it fails with
+/// `Changed` if the object has another one, so that several parts belong together.
+///
+/// Also known as `read_at`, `range`.
+fn get_range(
+  key: String,
+  from: u64,
+  count: usize,
+  version: Option[String] = None,
+) -> StoredObject does Storage, Fail[StorageError]
+
+/// The bytes of an object one part after the other, of which only one is in memory. If the connection is lost, it
+/// goes on where it was. It fails with `Changed` if somebody writes the object meanwhile, and at the end
+/// with `Damaged` if the bytes are not those that were written, so what was made of them counts only when the loop
+/// is over.
+///
+/// `from` and `count` are for a part of it, as for a video in which somebody jumps.
+///
+/// Also known as `download`, `reader`, `open`.
+fn get_stream(
+  key: String,
+  from: u64 = 0,
+  count: Option[u64] = None,
+  version: Option[String] = None,
+) -> Stream[Array[u8], (Storage, Fail[StorageError])]
+
+/// What is known about an object, without its bytes.
+///
+/// Also known as `stat`, `head`.
+fn info(key: String) -> ObjectInfo does Storage, Fail[StorageError]
+
+/// The objects whose keys begin with `prefix`, in the order of the bytes of their keys, such as all with `photos/`.
+/// 1000 of them are in memory. If others write meanwhile, each key comes at most once, those that are
+/// there all the time come, and those that come or go may or may not.
+///
+/// Also known as `list_objects`, `iterate`, `keys`.
+fn list(prefix: String) -> Stream[ObjectItem, (Storage, Fail[StorageError])]
+
+/// One page of the same list, for a page of a program that shows it. With `by_folder`, keys that have a `/` after the
+/// prefix are put together, as files in a folder are. `most` is at most 1000, and a page can have fewer although
+/// there are more: only `next` says whether it was the last one.
+fn page(
+  prefix: String,
+  by_folder: Bool = false,
+  most: usize = 1000,
+  after: Option[String] = None,
+) -> ObjectPage does Storage, Fail[StorageError]
+```
+
+### Others
+
+```ml
+/// A URL with which anybody can read the object for as long as it `lives`: from a second to seven days, and with
+/// temporary keys at most as long as these. A browser shows the object, or saves it under the name `save_as`. Making one asks
+/// nobody, so it is made also if there is no such object.
+///
+/// Also known as `presigned_url`, `signed_url`, `share`.
+fn download_link(
+  key: String,
+  lives: Duration,
+  save_as: Option[String] = None,
+) -> String does Storage, Fail[StorageError]
+
+/// A request with which anybody can write this one object, for as long as it `lives`. It has to have the headers of the
+/// link, and with a `size` exactly this many bytes. Without a size, the storage takes any, so a page
+/// should say how large its file is. A page of another server needs the permission of the storage for it (CORS).
+///
+/// Also known as `presigned_put`.
+fn upload_link(
+  key: String,
+  lives: Duration,
+  about: About,
+  only: PutCondition = Always,
+  size: Option[u64] = None,
+) -> UploadLink does Storage, Fail[StorageError]
+
+/// Removes the parts. Does nothing if there are none any more.
+///
+/// Also known as `abort_multipart_upload`.
+fn cancel(upload: PartUpload) -> Unit does Storage, Fail[StorageError]
+
+/// Makes the object of these parts, in the order of their numbers.
+///
+/// Also known as `complete_multipart_upload`.
+fn finish(
+  upload: PartUpload,
+  parts: Array[UploadedPart],
+  only: PutCondition = Always,
+) -> Unit does Storage, Fail[StorageError]
+
+/// A request with which anybody can write the part `number`, as with `upload_link`.
+fn part_link(
+  upload: PartUpload,
+  number: usize,
+  lives: Duration,
+  size: Option[u64] = None,
+) -> UploadLink does Storage, Fail[StorageError]
+
+/// Writes the part `number`, or writes it again: from 1 to 10000, each but the last one with at least 5 MiB.
+fn put_part(
+  upload: PartUpload,
+  number: usize,
+  bytes: Array[u8],
+) -> UploadedPart does Storage, Fail[StorageError]
+
+/// Begins an object that others send in parts: a page through links from `part_link`, or several programs with `put_part`.
+/// It is there when `finish` made it of its parts. Until then or until `cancel`, a server keeps the parts and may
+/// want money for them, so set up a rule there that removes what nobody finished.
+///
+/// A program that lets a page choose the upload for the other functions lets it choose the key as well, so
+/// it compares them.
+///
+/// Also known as `create_multipart_upload`.
+fn start_upload(key: String, about: About) -> PartUpload does Storage, Fail[StorageError]
+
+/// The parts that are there, for `finish`, or for going on after an interruption.
+///
+/// Also known as `list_parts`.
+fn uploaded_parts(
+  upload: PartUpload,
+) -> Array[UploadedPart] does Storage, Fail[StorageError]
+```
+
+### Functions of `FolderLinks`
+
+```ml
+/// Links to `address`, such as `http://localhost:8080/files`, where the server of this program has the `routes`. After a
+/// start with another `key`, old links are not valid any more.
+fn new(address: String, key: Key) -> FolderLinks
+
+/// The routes for the address of the links. What somebody sends has at most `most_bytes`. A link that this program
+/// did not make, or whose time is over, gets the status 403, as from a server.
+fn routes[E](
+  links: FolderLinks,
+  most_bytes: usize = 16777216,
+) -> Array[Route[(Storage, Clock, HttpStream, E)]]
+```
+
+### Functions of `About`
+
+```ml
+fn new(
+  content_type: String,
+  metadata: Array[(String, String)] = [],
+  cache: Option[String] = None,
+  disposition: Option[String] = None,
+  encoding: Option[String] = None,
+) -> About
+```
+
+### Functions of `StoredObject`
+
+```ml
+/// The bytes of an object as text. Fails with `Invalid` if they are not UTF-8.
+fn read_text(object: local StoredObject) -> String does Fail[StorageError]
+```
+
+## `std/cloud/storage/handler`
+What stands between the functions of `std/cloud/storage` and a storage, for a handler of your own: one that keeps the
+objects somewhere else, or one that changes what another one does. Here is one that lets a program only read:
+
+```ml
+import std/cloud/storage with About, Storage, StorageError
+
+fn only_reading[T, E](body: fn() -> T does (Storage, E)) -> T does Storage, E {
+  let no = StorageError.NotAllowed("this program only reads")
+  handle body() {
+    Storage.open_object(key, range) => resume(Storage.open_object(key, range))
+    Storage.next_bytes(open) => resume(Storage.next_bytes(open))
+    Storage.close_object(open) => resume(Storage.close_object(open))
+    Storage.object_info(key) => resume(Storage.object_info(key))
+    Storage.list_page(search) => resume(Storage.list_page(search))
+    Storage.make_link(_, _) => resume(Err(no))
+    Storage.put_object(_, _, _, _) => resume(Err(no))
+    Storage.copy_object(_, _, _) => resume(Err(no))
+    Storage.remove_object(_) => resume(Err(no))
+    Storage.begin_upload(_, _, _) => resume(Err(no))
+    Storage.put_part(_, _, _) => resume(Err(no))
+    Storage.list_parts(_) => resume(Err(no))
+    Storage.finish_upload(_, _, _, _) => resume(Err(no))
+    Storage.cancel_upload(_) => resume(Err(no))
+  }
+}
+
+let written = {
+  with storage.in_memory
+  with only_reading
+  Storage.put("a", [], About.new("text/plain"))
+}
+assert(written == Err(NotAllowed("this program only reads")))
+```
+
+Programs that only read and write objects do not need it. The keys and what is said about an object were checked
+before they come here. An object whose bytes are in memory is opened with `object_of`.
+
+Works only in native programs.
+
+### Functions of `ObjectKey`
+
+```ml
+/// The text of a key.
+fn text(key: local ObjectKey) -> String
+```
+
+### Functions of `OpenObject`
+
+```ml
+/// What is known about the object.
+fn info(open: local OpenObject) -> ObjectInfo
+```
+
+### More
+
+- `CheckedAbout`, an opaque type. What is said about an object after it was checked: every storage can keep it. Traits: `Eq`, `Debug`, `Encode`, `Decode`.
+- `ObjectKey`, an opaque type. The key of an object, which was checked. The operations of `Storage` take only this, so nothing can ask a server for the key without a text, whose address is that of the whole bucket. Traits: `Eq`, `Ord`, `Debug`, `Encode`, `Decode`.
+- `OpenObject`, an opaque type. An object that is being read. `Storage.open_object` gives one, and `Storage.close_object` ends its use.
+
+```ml
+/// An upload whose key was checked.
+pub type CheckedUpload = { key: ObjectKey, id: String } deriving (Eq, Debug, Codec)
+// Traits: Eq, Debug, Encode, Decode
+
+/// What a link is for.
+pub type LinkPurpose =
+  /// Reading an object, which a browser saves under a name if there is one.
+  | ToRead { key: ObjectKey, save_as: Option[String] }
+
+  /// Writing an object, with exactly `size` bytes if there is a number.
+  | ToWrite {
+    key: ObjectKey,
+    about: CheckedAbout,
+    only: PutCondition,
+    size: Option[u64],
+  }
+
+  | ToWritePart { upload: CheckedUpload, number: usize, size: Option[u64] }
+  deriving (Eq, Debug, Codec)
+// Traits: Eq, Debug, Encode, Decode
+
+/// What to read of an object.
+pub type ObjectRange = {
+  from: u64,
+  /// Up to the end without a number.
+  count: Option[u64],
+  /// Fails with `Changed` if the object has another version.
+  version: Option[String],
+} deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// Which objects a page has, in the order of their keys.
+pub type ObjectSearch = {
+  prefix: String,
+  by_folder: Bool,
+  most: usize,
+  /// The `next` of the page before.
+  after: Option[String],
+} deriving (Eq, Debug)
+// Traits: Eq, Debug
+
+/// What shows at the end whether all bytes of an object came as they were written.
+pub type Sum =
+  /// In hexadecimal digits.
+  | OfSha256(String)
+  | OfCrc32(u32)
+  deriving (Eq, Debug)
+// Traits: Eq, Debug
+```
+
+```ml
+/// The next bytes of one that `object_of` made, and none at the end.
+fn next_of(open: OpenObject) -> Array[u8]
+
+/// An object whose bytes are in memory, for a handler of your own: those of `bytes` from the position `from` on, and
+/// at most `count` of them.
+fn object_of(
+  info: ObjectInfo,
+  bytes: Array[u8],
+  from: u64 = 0,
+  count: Option[u64] = None,
+  sum: Option[Sum] = None,
+) -> OpenObject
+```
+
+## `std/cloud/storage/observed`
+What a program does with its files, seen in the log, in numbers, and in traces. `logged` and `measured` stand after
+the line that connects. `traced` stands around the answer to each request, because its spans are parts of the
+span around it.
+
+```ml
+import std/cloud/storage with Storage
+import std/cloud/storage/observed
+import std/observe/log
+
+fn main() {
+  with log.to_standard_error
+  with storage.in_folder("photos")
+  with observed.logged
+  print_line("${Storage.find("tea.png")?.is_some()}")
+}
+```
+
+```ml
+import std/cloud/storage with Storage
+import std/cloud/storage/observed as files
+import std/net/http with Route
+import std/net/http/observed
+import std/observe/log with Log
+import std/observe/trace with Trace
+
+effect App = Storage, Log, Trace
+
+fn service(photos: Array[Route[App]]) -> Array[Route[App]] {
+  photos |> Route.around_all(fn(request, next) {
+    with observed.traced(request)
+    with files.traced
+    next()?
+  })
+}
+```
+
+Keys are shown, because they say what was slow or failed, so a key has nothing in it that nobody may see. The bytes, what
+is said about an object, and links are never shown.
+
+Works only in native programs.
+
+```ml
+/// Runs `body`, and writes a warning into the log for everything that fails, and for what takes longer than
+/// `longest`, with the key and how many bytes went. Reading an object ends when the program closes it, so what the
+/// program does with the bytes counts too. That there is no object, and that somebody else wrote it, is no failure
+/// here.
+fn logged[T, E](
+  longest: Duration = duration"2s",
+  body: fn() -> T does (Storage, E),
+) -> T does Storage, Log, Clock, E
+
+/// Runs `body`, and measures its storage, for a page as `Metrics.text()` makes it:
+///
+/// | Measurement | What it is |
+/// |---|---|
+/// | `storage_operation_duration_seconds` | How long operations took, by `operation`: `put`, `get`, `info`, `list`, `copy`, `remove`, and those of an upload |
+/// | `storage_bytes_total` | How many bytes were read and written, by `operation` |
+/// | `storage_failures_total` | What failed, by `operation` and `failure`, such as `TimedOut` |
+fn measured[T, E](body: fn() -> T does (Storage, E)) -> T does Storage, Metrics, Clock, E
+
+/// Runs `body` with a span for everything that it does with the storage, such as `storage put`, each a part of the
+/// span around this block, with the key and how many bytes went. In a service, it stands in `route.around_all` after
+/// `observed.traced(request)` of `std/net/http/observed`. In `main`, where no request is around it, each would begin
+/// a trace of its own.
+fn traced[T, E](body: fn() -> T does (Storage, E)) -> T does Storage, Trace, E
 ```
 
 ## `std/core/array`
@@ -2205,7 +3146,7 @@ fn divide(value: local Decimal, divisor: local Decimal, places: usize) -> Option
 
 ### More
 
-- `Decimal`, an opaque type. A number with decimal places that is exact: `0.1 + 0.2 == 0.3`. It has no largest value. `parts` are the digits without the point, seven in each, the last ones first. The last digit after the point is not 0, no part at the end is 0, and zero is not negative, so each number has one form. Also known as `BigDecimal`, `Money`, `Numeric`. Traits: `Eq`, `Ord`, `Add`, `Mul`, `Neg`, `One`, `Sub`, `Zero`, `Display`, `Debug`, `FromColumn`, `ToSql`, `FromRow`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `Shaped`, `Arguments`, `Arbitrary`, `ToHtml`.
+- `Decimal`, an opaque type. A number with decimal places that is exact: `0.1 + 0.2 == 0.3`. It has no largest value. `parts` are the digits without the point, seven in each, the last ones first. The last digit after the point is not 0, no part at the end is 0, and zero is not negative, so each number has one form. Also known as `BigDecimal`, `Money`, `Numeric`. Traits: `Eq`, `Ord`, `Add`, `Mul`, `Neg`, `One`, `Sub`, `Zero`, `Display`, `Debug`, `FromColumn`, `ToSql`, `FromRow`, `Encode`, `Decode`, `Shaped`, `Arguments`, `Arbitrary`, `ToHtml`.
 
 ```ml
 /// The number in a text of the program. The compiler checks it, so it cannot fail. `Decimal.parse`
@@ -5265,393 +6206,6 @@ pub type DebugParts =
 // Traits: Eq
 ```
 
-## `std/dynamo`
-DynamoDB as an effect: items as records, conditions whose names and values never become a part
-of their text, answers page by page, and transactions.
-
-Works only in native programs.
-
-- `Expression`, an opaque type. A condition or a change in the language of DynamoDB. `expr` makes one. Names of attributes and values go to the server apart from its text. Traits: `Eq`, `Debug`, `ToAttribute`.
-
-```ml
-/// A value of DynamoDB. An item is an `Object`.
-pub type Attribute =
-  | Null
-  | Boolean(Bool)
-
-  /// The digits of a number. DynamoDB keeps 38 of them.
-  | Number(String)
-  | Text(String)
-  | Binary(Array[u8])
-  | List(Array[Attribute])
-
-  /// A map from names to values.
-  | Object(Array[(String, Attribute)])
-  | TextSet(Array[String])
-  | NumberSet(Array[String])
-  | BinarySet(Array[Array[u8]])
-  deriving (Eq, Debug)
-// Traits: Eq, Debug, ToAttribute, FromAttribute
-
-/// Types whose values can be kept as attributes. `deriving (ToAttribute)` writes it for a record,
-/// which becomes an `Object`, and for a sum type, in the form that `Encode` has.
-pub trait ToAttribute {
-  /// The attribute that `self` becomes. `Null` in a record means that there is none.
-  fn to_attribute(self) -> Attribute
-
-  /// The attribute that an array of the type becomes.
-  fn array_to_attribute(items: Array[Self]) -> Attribute
-
-  /// What `self` stands for in a `${}` of `expr`: a value.
-  fn to_expression(self) -> Expression
-}
-
-/// Types whose values can be read from attributes. `deriving (FromAttribute)` writes it for a
-/// record and for a sum type. An `opaque` type names a function that checks the value, as in
-/// `FromAttribute(parse)`.
-pub trait FromAttribute {
-  /// Reads a value of this type. A failure has the place in the item, such as `lines[2].price`.
-  fn from_attribute(attribute: Attribute) -> Self does Fail[DecodeError]
-
-  /// Reads an array of values of this type.
-  fn array_from_attribute(attribute: Attribute) -> Array[Self] does Fail[DecodeError]
-
-  /// The value of an attribute that is not there, if the type has one, as `Option` does.
-  fn missing() -> Option[Self]
-}
-
-/// A change of one item, or only a condition on it. `put`, `update`, `delete`, and `check` make
-/// one, and nothing happens until it goes to `write` or `transact_write`.
-pub type Write = {
-  table: String,
-  /// The key of the item. The whole item for `Put`.
-  item: Attribute,
-  action: Action,
-  /// What has to be true of the item that is there, or the change does not happen.
-  only_if: Option[Expression],
-} deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// What a `Write` does.
-pub type Action =
-  /// Keeps the item in place of the one with its key.
-  | Put
-  /// Changes attributes of the item, or makes it.
-  | Update(Expression)
-  | Delete
-  /// Only looks at the condition, in a transaction.
-  | Check
-  deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// A search in a table or an index. `query` and `scan` make one, `with` changes it, and `page`,
-/// `each`, and `all` read it.
-pub type Search = {
-  table: String,
-
-  /// The name of the index to search in, in place of the table.
-  index: Option[String],
-
-  /// The condition on the key. Without one, the whole table is read.
-  key: Option[Expression],
-
-  /// What else has to be true. DynamoDB reads the other items too, and only does not send them.
-  filter: Option[Expression],
-
-  /// Whether the largest sort key comes first.
-  backwards: Bool,
-
-  /// How many items a page looks at. Without a number, it is as many as fit 1 MB.
-  limit: Option[i32],
-
-  /// Whether every write that has ended before is seen. It costs twice as much.
-  consistent: Bool,
-
-  /// The key after which the search goes on.
-  start: Option[Attribute],
-} deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// The type of an attribute that is a part of a key.
-pub type KeyType =
-  | TextKey
-  | NumberKey
-  | BinaryKey
-  deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// The attributes of the key of a table or an index. `partition` is what `=` asks for in a query,
-/// and `sort` is what the items are in the order of.
-pub type KeyShape = {
-  partition: (String, KeyType),
-  sort: Option[(String, KeyType)],
-} deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// A table for `create_table`, with its indexes by name.
-pub type Table = {
-  name: String,
-  key: KeyShape,
-  indexes: Array[(String, KeyShape)],
-} deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// What a program asks DynamoDB for. An own handler of `Dynamo` matches on it.
-pub type Request =
-  /// The answer has one item or `None` for each key, in their order.
-  | Get { table: String, keys: Array[Attribute], consistent: Bool }
-
-  /// Like `Get`, for keys with their tables, and as they all are at one moment.
-  | TransactGet(Array[(String, Attribute)])
-  | Find(Search)
-
-  /// With `wants_item`, the answer has the item as it is after an update, or as it was before a put
-  /// or a delete.
-  | Change { write: Write, wants_item: Bool }
-  | PutAll { table: String, items: Array[Attribute] }
-  | DeleteAll { table: String, keys: Array[Attribute] }
-  | TransactWrite(Array[Write])
-
-  /// The answer has an item if the table is new.
-  | Create(Table)
-  deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// What DynamoDB answers: items, and for a search the key after which the next page begins.
-pub type Answer = { items: Array[Option[Attribute]], next: Option[Attribute] } deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// Why DynamoDB did not do what was asked.
-pub type DynamoError =
-  /// A condition was not true, so nothing was changed. `write` is the position of its write in the
-  /// transaction, and 0 outside of one.
-  | ConditionFailed { write: usize }
-
-  /// The table or the account got more requests than it takes, until the time limit ran out.
-  | Throttled(String)
-
-  /// Another transaction used an item at the same time, until the time limit ran out.
-  | Conflict(String)
-
-  /// There is no such table or index.
-  | NoTable(String)
-
-  /// The keys are wrong, or may not do this.
-  | NotAllowed(String)
-
-  /// There are no keys or no region.
-  | NotSetUp(AwsError)
-
-  /// No answer came. Whether a change happened is not known.
-  | NoAnswer(String)
-
-  /// DynamoDB refused the request for another reason, with its name for it.
-  | Rejected { code: String, message: String }
-
-  /// An attribute cannot be read as the type of its field, or is not there. `place` is where it is
-  /// in the item, such as `lines[2].price`.
-  | BadAttribute { place: String, problem: String }
-  deriving (Eq, Debug)
-// Traits: Eq, Display, Debug, CanRetry
-
-/// DynamoDB. Its operation waits, so other tasks can run meanwhile. Programs use the functions of
-/// this module, which perform it.
-pub effect Dynamo {
-  fn run(request: Request) -> Answer does Fail[DynamoError]
-}
-
-/// One page of a search, and the search for the next one, if there can be more.
-pub type Page[T] = { items: Array[T], next: Option[Search] } deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// How to reach DynamoDB.
-pub type Options = {
-  /// The region of the tables, such as `eu-north-1`.
-  region: String,
-  keys: Source,
-  /// The address, such as `http://127.0.0.1:8000`, if it is not the one of the region.
-  endpoint: Option[String],
-  /// How long a request can be repeated. An operation with many items sends several.
-  limit: Duration,
-  /// How long one try of a request can take.
-  request_limit: Duration,
-}
-// Traits: Eq
-```
-
-```ml
-/// A record as an attribute. A value that is `Null` is left out, so that the attribute of a
-/// `None` is not there.
-fn object(fields: Array[(String, Attribute)]) -> Attribute
-
-/// The attribute with this name of an item or another `Object`.
-fn field(item: local Attribute, name: local String) -> Option[Attribute]
-
-/// The key of an item with one attribute, as in `key("code", code)`.
-fn key[T: ToAttribute](name: String, value: T) -> Attribute
-
-/// The key with one more attribute, for a table with a sort key.
-fn and[T: ToAttribute](key: Attribute, name: String, value: T) -> Attribute
-
-/// Makes an expression of a template such as `expr"set visits = visits + ${1}"`. Every word that is
-/// not a keyword or a function is the name of an attribute. An expression in a `${}` becomes a
-/// piece of the new one.
-fn expr(text: Array[String], values: Array[Expression]) -> Expression
-
-/// Makes a piece of an expression of what stands in a `${}` of `expr`.
-fn embed[T: ToAttribute](value: T) -> Expression
-
-/// The name of an attribute as a piece of an expression, for one that is only known at run time,
-/// is not a word, or is a keyword such as `set`.
-fn name(name: String) -> Expression
-
-/// The pieces with `between` between them, as in `join(conditions, expr" and ")`.
-fn join(pieces: Array[Expression], between: Expression) -> Expression
-
-/// Fails because an attribute is not what a type needs.
-fn unfit(wanted: local String, found: local Attribute) -> Never does Fail[DecodeError]
-
-/// Reads the attribute `name` of an item, for `deriving (FromAttribute)`.
-fn decode_field[T: FromAttribute](
-  item: Attribute,
-  name: local String,
-) -> T does Fail[DecodeError]
-
-/// Reads the name of the variant of a sum type, for `deriving (FromAttribute)`.
-fn decode_variant(item: Attribute) -> String does Fail[DecodeError]
-
-/// Reads one of the `count` values of a variant, for `deriving (FromAttribute)`.
-fn decode_value[T: FromAttribute](
-  item: Attribute,
-  position: usize,
-  count: usize,
-) -> T does Fail[DecodeError]
-
-/// Fails because a sum type has no such variant, for `deriving (FromAttribute)`.
-fn unknown_variant(item: local Attribute, name: local String) -> Never does Fail[DecodeError]
-
-/// Passes a value to the function that checks it, for `FromAttribute(parse)`.
-fn checked[A, T, X: Display](
-  value: A,
-  check: fn(A) -> T does Fail[X],
-) -> T does Fail[DecodeError]
-
-/// Keeps `item` in place of the one that has its key.
-fn put[T: ToAttribute](table: String, item: T) -> Write
-
-/// Changes the item with `key`, as in `update("links", key("code", code), expr"add visits ${1}")`.
-/// If there is none, it is made.
-fn update(table: String, key: Attribute, change: Expression) -> Write
-
-/// Removes the item with `key`, if there is one.
-fn delete(table: String, key: Attribute) -> Write
-
-/// Changes nothing, and lets a transaction happen only if `condition` is true of the item with
-/// `key`.
-fn check(table: String, key: Attribute, condition: Expression) -> Write
-
-/// The write, but only if `condition` is true of the item that is there. Otherwise it fails with
-/// `ConditionFailed`. With a condition already, both have to be true.
-fn only_if(write: Write, condition: Expression) -> Write
-
-/// The items whose key fits, in the order of the sort key, as in
-/// `query("orders", expr"customer = ${customer} and placed > ${day}")`.
-fn query(table: String, key: Expression) -> Search
-
-/// All items of a table, in no order.
-fn scan(table: String) -> Search
-
-/// An answer with these items, for an own handler of `Dynamo`.
-fn found[T: ToAttribute](items: Array[T]) -> Answer
-
-/// An answer without an item, for an own handler of `Dynamo`.
-fn nothing() -> Answer
-
-/// Reads an item as a record, as every function here does with what it gets.
-fn read[T: FromAttribute](item: Attribute) -> T does Fail[DynamoError]
-
-/// The item with `key`, or `None`. With `consistent`, it is as every write left it that has ended
-/// before, which costs twice as much.
-fn get[T: FromAttribute](
-  table: String,
-  key: Attribute,
-  consistent: Bool = false,
-) -> Option[T] does Dynamo, Fail[DynamoError]
-
-/// The items with these keys, in their order, with `None` for a key without an item. It asks for
-/// 100 at once, and again for those that DynamoDB left out.
-fn get_all[T: FromAttribute](
-  table: String,
-  keys: Array[Attribute],
-  consistent: Bool = false,
-) -> Array[Option[T]] does Dynamo, Fail[DynamoError]
-
-/// Up to 100 items of any tables, as they all are at one moment, in the order of the keys. `read`
-/// makes a record of each.
-fn transact_get(
-  keys: Array[(String, Attribute)],
-) -> Array[Option[Attribute]] does Dynamo, Fail[DynamoError]
-
-/// Does what a `Write` says.
-fn write(write: Write) -> Unit does Dynamo, Fail[DynamoError]
-
-/// Does what a `Write` says, and gives the item as it is after an update, or as it was before a put
-/// or a delete.
-fn write_and_get[T: FromAttribute](write: Write) -> Option[T] does Dynamo, Fail[DynamoError]
-
-/// Up to 100 writes that happen together, or not at all. Fails with `ConditionFailed` if the
-/// condition of one is not true.
-fn transact_write(writes: Array[Write]) -> Unit does Dynamo, Fail[DynamoError]
-
-/// Keeps the items, each in place of the one that has its key. It sends 25 at once, and those again
-/// that DynamoDB did not take. After a failure, some of them can be there.
-fn put_all[T: ToAttribute](
-  table: String,
-  items: Array[T],
-) -> Unit does Dynamo, Fail[DynamoError]
-
-/// Removes the items with these keys, in the same way as `put_all`.
-fn delete_all(table: String, keys: Array[Attribute]) -> Unit does Dynamo, Fail[DynamoError]
-
-/// Reads one page of a search. A page with few items or none can have a next one, because `filter`
-/// leaves items out after a page is full.
-fn page[T: FromAttribute](search: Search) -> Page[T] does Dynamo, Fail[DynamoError]
-
-/// Runs `visit` with each item of a search. It asks for a page when the one before is done, so only
-/// one is in memory.
-fn each[T: FromAttribute, E](
-  search: Search,
-  visit: fn(T) -> Unit does (Dynamo, Fail[DynamoError], E),
-) -> Unit does Dynamo, Fail[DynamoError], E
-
-/// All items of a search, from every page.
-fn all[T: FromAttribute](search: Search) -> Array[T] does Dynamo, Fail[DynamoError]
-
-/// Makes a table that is paid for by request, waits until it can be used, and gives `true`. Gives
-/// `false` if there is one with its name, which stays as it is. It is for tests and for small
-/// programs: a service gets its tables from whoever sets it up.
-fn create_table(table: Table) -> Bool does Dynamo, Fail[DynamoError]
-
-/// Runs `body` with a DynamoDB that is only a function from a request to its answer, for tests.
-fn answered[T, E](
-  answer: kept fn(Request) -> Answer does (Fail[DynamoError], E),
-  body: fn() -> T does (Dynamo, E),
-) -> T does E
-
-/// The options for a region: 15 seconds for an operation, and 5 for a request.
-fn options(region: String, keys: Source) -> Options
-
-/// The options that the environment gives: `region_from_env` and `source_from_env` of `std/aws`,
-/// and the address in `AWS_ENDPOINT_URL_DYNAMODB` or `AWS_ENDPOINT_URL`, if one is set.
-fn options_from_env() -> Options does Env, Fail[DynamoError]
-
-/// Runs `body` with the DynamoDB that `options` say. Nothing is sent before the first operation.
-fn connect[T, E](
-  options: Options,
-  body: fn() -> T does (Dynamo, E),
-) -> T does Http, Async, Clock, Random, E
-```
-
 ## `std/encoding`
 What all formats share: the value into which each is read, the traits that a type of the program
 derives, and what is said of a mistake.
@@ -7189,7 +7743,7 @@ fn called_with[T, E](
 ### The effect of the system, and what its operations take and give
 
 - `Server`, an opaque type. A server that listens.
-- `Link`, an opaque type. A call that is open, on either side. Traits: `Eq`, `Debug`.
+- `Link`, an opaque type. A call that is open, on either side.
 
 ```ml
 /// A call that came to a server.
@@ -10131,488 +10685,6 @@ fn decode_query(text: String) -> Array[(String, String)]
 fn pairs[T: Encode](value: T) -> Array[(String, String)]
 ```
 
-## `std/objects`
-Object storage as an effect: files with a key, which many programs read and write, whole or in
-parts, and links that let somebody without a key use one of them. `std/objects/server` keeps
-them on a server, `std/objects/folder` in a folder during development, and `std/objects/memory`
-in memory for tests.
-
-Works only in native programs.
-
-```ml
-/// What is said about an object when it is written. `about` makes one, to change with `with`.
-pub type About = {
-  /// The kind of its content, such as `image/png`.
-  kind: String,
-
-  /// Names and values that the program keeps with it. A name has small letters, digits, and `-`. All
-  /// of them together have at most 2000 bytes.
-  metadata: Array[(String, String)],
-
-  /// How long a browser keeps it, such as `max-age=3600`.
-  cache: Option[String],
-
-  /// What a browser does with it, such as `attachment; filename="tea.pdf"`.
-  disposition: Option[String],
-
-  /// How its bytes are packed, such as `gzip`. A browser unpacks them, and this module does not.
-  encoding: Option[String],
-} deriving (Eq, Debug, Encode, Decode)
-// Traits: Eq, Debug, Encode, Decode
-
-/// What is known about an object.
-pub type Info = {
-  key: String,
-  size: u64,
-  changed: Time,
-  /// A text that is another one when the bytes are.
-  version: String,
-  about: About,
-  /// The SHA-256 of its bytes in hexadecimal digits. An object that was written in parts has none.
-  sha256: Option[String],
-} deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// An object with its bytes, or with some of them.
-pub type Object = { info: Info, bytes: Array[u8] } deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// An object in a list.
-pub type Item = { key: String, size: u64, changed: Time, version: String } deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// Which objects a list has, in the order of their keys. `search` makes one, to change with `with`.
-pub type Search = {
-  /// What their keys start with.
-  prefix: String,
-  /// Whether keys that have a `/` after the prefix are put together, as files in a folder are.
-  by_folder: Bool,
-  /// How many are in one page, at most 1000.
-  limit: usize,
-  /// Where the page starts, which only `next` of the page before knows.
-  start: Option[String],
-} deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// A part of a list.
-pub type Page = {
-  items: Array[Item],
-  /// The beginnings that keys were put together by, such as `photos/2026/`.
-  folders: Array[String],
-  /// The search for the next page, if there is one.
-  next: Option[Search],
-} deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// When an object is written.
-pub type Condition =
-  | Always
-  /// Only if there is none with this key.
-  | IfAbsent
-  /// Only if the one that is there has this version.
-  | IfVersion(String)
-  deriving (Eq, Debug, Encode, Decode)
-// Traits: Eq, Debug, Encode, Decode
-
-/// An object that is being written in parts. It can be kept as JSON, so that another program goes on.
-pub type Upload = { key: String, id: String } deriving (Eq, Debug, Encode, Decode)
-// Traits: Eq, Debug, Encode, Decode
-
-/// A part that was written, counted from 1.
-pub type Part = { number: usize, version: String, size: u64 } deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// What a link is for.
-pub type Purpose =
-  /// Reading an object, which a browser saves under the name `save_as` if there is one.
-  | Download { key: String, save_as: Option[String] }
-  /// Writing an object, with exactly `size` bytes if there is one.
-  | UploadWhole { key: String, about: About, only: Condition, size: Option[u64] }
-  /// Writing a part of one.
-  | UploadPart { upload: Upload, number: usize, size: Option[u64] }
-  deriving (Eq, Debug, Encode, Decode)
-// Traits: Eq, Debug, Encode, Decode
-
-/// A request that somebody can send for some time, without a key.
-pub type Link = {
-  method: Method,
-  url: String,
-  /// The headers that the request has to have.
-  headers: Array[Header],
-} deriving (Eq, Debug)
-// Traits: Eq, Debug
-
-/// Why something could not be done with an object.
-pub type ObjectError =
-  /// There is no object with this key.
-  | NotFound(String)
-
-  /// The condition does not hold for the object with this key: it is there, or another version is.
-  | Changed(String)
-
-  /// The storage does not let this program do it, with the reason.
-  | NotAllowed(String)
-
-  /// The object has more bytes than the limit.
-  | TooLarge { key: String, most: usize }
-
-  /// The bytes of the object with this key are not those that were written.
-  | Damaged(String)
-
-  /// What was asked for is not possible, with the reason.
-  | Invalid(String)
-
-  /// The storage did not answer in time, or not in a way that can be read. Whether it did what was
-  /// asked is not known.
-  | NoAnswer(String)
-
-  /// The storage refused it for another reason, with its name for it.
-  | Rejected { code: String, message: String }
-  deriving (Eq, Debug)
-// Traits: Eq, Display, Debug, CanRetry
-
-/// A storage of objects. Its operations wait, so other tasks can run meanwhile. Programs use the
-/// functions of this module, which perform them. The operations refuse the same keys and metadata
-/// with `Invalid`.
-pub effect Objects {
-  fn put(
-    key: String,
-    bytes: Array[u8],
-    about: About,
-    only: Condition,
-  ) -> Unit does Fail[ObjectError]
-
-  /// At most `count` bytes from the position `from` on, and none if the object ends before. With a
-  /// version, it fails with `Changed` if the object has another one.
-  fn read(
-    key: String,
-    from: u64,
-    count: usize,
-    version: Option[String],
-  ) -> Object does Fail[ObjectError]
-
-  fn info(key: String) -> Info does Fail[ObjectError]
-  fn delete(key: String) -> Unit does Fail[ObjectError]
-  fn list(search: Search) -> Page does Fail[ObjectError]
-  fn copy(from: String, to: String, about: Option[About]) -> Unit does Fail[ObjectError]
-  fn link(purpose: Purpose, lasting: Duration) -> Link does Fail[ObjectError]
-
-  /// Begins an object in parts. It is there when it is finished.
-  fn begin(key: String, about: About) -> Upload does Fail[ObjectError]
-
-  /// Writes one part, or writes it again.
-  fn add(upload: Upload, number: usize, bytes: Array[u8]) -> Part does Fail[ObjectError]
-
-  /// The parts that were written, in their order.
-  fn parts(upload: Upload) -> Array[Part] does Fail[ObjectError]
-
-  /// Makes the object of these parts.
-  fn finish(upload: Upload, parts: Array[Part], only: Condition) -> Unit does Fail[ObjectError]
-
-  /// Removes the parts. Does nothing if there are none any more.
-  fn cancel(upload: Upload) -> Unit does Fail[ObjectError]
-}
-```
-
-```ml
-/// What an object is that only has a kind, such as `image/png`.
-fn about(kind: String) -> About
-
-/// The `disposition` with which a browser saves an object as a file with this name.
-fn save_as(name: String) -> String
-
-/// The key, if it can be used with every storage: 1 to 1024 bytes without control characters, and no
-/// `/` at the beginning, two of them together, or `.` or `..` between them. Each handler of `Objects`
-/// asks this for each key, because the operations can be performed without the functions here, and
-/// the address of an empty key is that of the whole bucket.
-fn checked(key: String) -> String does Fail[ObjectError]
-
-/// The same for what is said about an object: the names of the metadata, and how much of it there is.
-fn checked_about(about: About) -> About does Fail[ObjectError]
-
-/// The same for what a link is for.
-fn checked_purpose(purpose: Purpose) -> Purpose does Fail[ObjectError]
-
-/// Writes an object, in place of the one that is there.
-fn put(
-  key: String,
-  bytes: Array[u8],
-  about: About,
-  only: Condition = Always,
-) -> Unit does Objects, Fail[ObjectError]
-
-/// Writes an object whose bytes come in parts, which can be larger than the memory. `body` gets a
-/// function that takes the next bytes. They are sent whenever there are `part` of them, at least
-/// 5 MiB, and more with every 1000 parts. The object is there when `body` has ended, and if it fails
-/// or is stopped, nothing is left of it.
-fn put_parts[T, E](
-  key: String,
-  about: About,
-  only: Condition = Always,
-  part: usize = 5242880,
-  body: fn(fn(Array[u8]) -> Unit does (Objects, Fail[ObjectError], E)) -> T does (
-    Objects,
-    Fail[ObjectError],
-    E,
-  ),
-) -> T does Objects, Fail[ObjectError], E
-
-/// Writes the file at `path` as an object, in parts if it is large.
-fn put_file(
-  key: String,
-  path: String,
-  about: About,
-  only: Condition = Always,
-) -> Unit does Objects, Files, Fail[ObjectError], Fail[FileError]
-
-/// The object with this key. Fails with `TooLarge` if it has more than `most` bytes, and with
-/// `Damaged` if its bytes do not fit its digest.
-fn get(key: String, most: usize = 104857600) -> Object does Objects, Fail[ObjectError]
-
-/// Gives `out` the bytes of an object, at most 4 MiB at once, so that it can be larger than the
-/// memory. If somebody writes the object meanwhile, it fails with `Changed`. `Damaged` can come after
-/// `out` got everything.
-fn get_parts[E](
-  key: String,
-  out: fn(Array[u8]) -> Unit does (Objects, Fail[ObjectError], E),
-) -> Unit does Objects, Fail[ObjectError], E
-
-/// Writes an object into the file at `path`. A failure leaves the file as it was.
-fn get_file(
-  key: String,
-  path: String,
-) -> Unit does Objects, Files, Fail[ObjectError], Fail[FileError]
-
-/// The bytes of an object as text. Fails with `Invalid` if they are not UTF-8.
-fn text(object: local Object) -> String does Fail[ObjectError]
-
-/// What is known about an object, without its bytes.
-fn info(key: String) -> Info does Objects, Fail[ObjectError]
-
-/// The same, or `None` if there is none with this key.
-fn find(key: String) -> Option[Info] does Objects, Fail[ObjectError]
-
-/// Removes an object. Does nothing if there is none with this key.
-fn delete(key: String) -> Unit does Objects, Fail[ObjectError]
-
-/// Copies an object inside the storage, with what is said about it unless there is something new to
-/// say.
-fn copy(
-  from: String,
-  to: String,
-  about: Option[About] = None,
-) -> Unit does Objects, Fail[ObjectError]
-
-/// A search for all objects whose keys start with `prefix`, such as `photos/`, with 1000 in a page.
-fn search(prefix: String) -> Search
-
-/// One page of a list, and the search for the next one.
-fn page(search: Search) -> Page does Objects, Fail[ObjectError]
-
-/// Calls `visit` with each object, with one page in memory at a time.
-fn each[E](
-  search: Search,
-  visit: fn(Item) -> Unit does (Objects, Fail[ObjectError], E),
-) -> Unit does Objects, Fail[ObjectError], E
-
-/// A URL with which anyone can read the object for as long as `lasting` says, at most 7 days. A
-/// browser shows it, or saves it under the name `save_as`.
-fn download_link(
-  key: String,
-  lasting: Duration,
-  save_as: Option[String] = None,
-) -> String does Objects, Fail[ObjectError]
-
-/// A request with which anyone can write this one object, for as long as `lasting` says, at most 7
-/// days. The size, if there is one, is exact. Without it, the storage takes any size.
-fn upload_link(
-  key: String,
-  lasting: Duration,
-  about: About,
-  only: Condition = Always,
-  size: Option[u64] = None,
-) -> Link does Objects, Fail[ObjectError]
-
-/// A request with which anyone can write the part `number` of an object that `Objects.begin` began.
-/// `Objects.parts` gives the parts for `Objects.finish`.
-fn part_link(
-  upload: Upload,
-  number: usize,
-  lasting: Duration,
-  size: Option[u64] = None,
-) -> Link does Objects, Fail[ObjectError]
-```
-
-## `std/objects/folder`
-An object storage in a folder on the disk, for development: `with folder.keep("data")` handles
-`Objects` of `std/objects`. Each object is a file at its key, so an editor can open it, and a file
-that somebody puts there is an object. One program at a time uses a folder.
-
-Works only in native programs.
-
-```ml
-/// Runs `body` with the objects in the folder at `path`, which is made if it is missing. The program
-/// answers the links itself, with `links.routes`; without `links` there are none. What is said about
-/// the objects, and parts of unfinished ones, are in the folder `.objects` in it.
-///
-/// A key cannot be a file and a folder: with `a`, there is no `a/b`.
-fn keep[T, E](
-  path: String,
-  links: Option[Links] = None,
-  body: fn() -> T does (Objects, E),
-) -> T does Files, Async, Clock, E
-```
-
-## `std/objects/links`
-Links for a storage that has no server of its own, such as `std/objects/folder`: the program
-makes them itself, and answers those who use them.
-
-Works only in native programs.
-
-- `Links`, an opaque type. Where the links go, and the secret that shows that this program made them.
-
-```ml
-/// Links to `address`, such as `http://localhost:8080/files`, where `routes` answers. Who knows
-/// `secret` can make links, so it is made of random bytes, at least 16.
-fn at(address: String, secret: Array[u8]) -> Links
-
-/// Makes a link that `answer` takes until `lasting` is over.
-fn make(links: Links, purpose: Purpose, lasting: Duration) -> Link does Clock
-
-/// The routes for the address of the links. An object that somebody writes has at most `most` bytes.
-fn routes[E](links: Links, most: usize = 16777216) -> Array[Route[(Objects, Clock, E)]]
-
-/// Answers a request that somebody sent to a link: gives the object, or writes it. A link that this
-/// program did not make, or whose time is over, gets the status 403. The whole object is in memory.
-fn answer(links: Links, request: Request) -> Response does Objects, Clock
-```
-
-## `std/objects/memory`
-An object storage in memory, for tests: `with memory.keep` handles `Objects` of `std/objects`
-without a server.
-
-Works only in native programs.
-
-```ml
-/// Runs `body` with a storage that is empty at the beginning. Its first object is written at the
-/// start of 2026, and each other one a second later. A link has the key in it and leads nowhere: a
-/// test that wants to go on as if somebody used an upload link writes the object itself.
-fn keep[T, E](body: fn() -> T does (Objects, E)) -> T does E
-
-/// The page of `search` in a list of all objects, for a handler of its own that has such a list in
-/// the order of their keys.
-fn page_of(items: Array[Item], search: Search) -> Page
-```
-
-## `std/objects/requests`
-Requests to a server that keeps objects and speaks the protocol of S3: their addresses, their
-signatures, sending them again, and reading what comes back. `std/objects/server` is what programs
-use.
-
-Works only in native programs.
-
-```ml
-/// How to reach a bucket on a server. `options` of `std/objects/server` makes them.
-pub type Options = {
-  /// The address of the server, such as `https://storage.example.com`, without the bucket.
-  address: String,
-  bucket: String,
-
-  /// Where the keys come from. `given_keys` of `std/objects/server` makes one of two texts.
-  keys: Source,
-
-  /// The region that the signatures name. Servers with one region take `us-east-1`.
-  region: String,
-
-  /// Whether the bucket is a part of the name of the server, as in `https://photos.example.com`, and
-  /// not of the path, as in `https://example.com/photos`.
-  bucket_in_name: Bool,
-
-  /// The address for links, if others reach the server by another name than this program does.
-  link_address: Option[String],
-
-  /// How often a request is sent before it fails.
-  tries: i32,
-
-  /// How long one try can take.
-  request_limit: Duration,
-} deriving (Eq)
-// Traits: Eq
-
-/// The effects of the client.
-pub effect Client = AwsKeys, Http, Async, Clock, Random
-```
-
-```ml
-/// The address of a key, or of the whole bucket for an empty one, with a query.
-fn url(
-  options: Options,
-  address: String,
-  key: String,
-  query: Array[(String, String)],
-) -> String
-
-/// Signs and sends a request, and gives its answer if that has a status below 300 or one of
-/// `expected`. A request is sent again after a random wait when no answer came, or one that says
-/// that the server has too much to do: all requests of this protocol can be repeated.
-fn call(
-  options: Options,
-  request: Request,
-  most: usize,
-  expected: Array[u16],
-) -> Response does Client, Fail[ObjectError]
-
-/// What an answer with a failure means.
-fn refusal(response: Response) -> ObjectError
-
-/// What is said about an object, as headers.
-fn headers_of(about: About) -> Array[(String, String)]
-
-/// The version in the header `etag` or an element `ETag`.
-fn version_of(etag: String) -> String
-
-/// What the headers of an answer say about an object.
-fn info_of(key: String, response: Response, size: u64) -> Info
-
-/// A time that the server gave, or the start of 1970 if it cannot be read.
-fn time_of(text: String) -> Time
-
-/// The insides of all elements with this name in XML, which no element with the same name is in.
-fn elements(xml: String, name: String) -> Array[String]
-
-/// The text of the first element with this name.
-fn element(xml: String, name: String) -> Option[String]
-
-/// A text as it is written inside of XML.
-fn escaped(text: String) -> String
-```
-
-## `std/objects/server`
-An object storage on a server that speaks the protocol of S3, as most of them do, their own or
-rented ones: `with server.keep(options)` handles `Objects` of `std/objects`.
-
-Works only in native programs.
-
-```ml
-/// Keys that the server gave this program: the name of the key, and the secret.
-fn given_keys(id: String, secret: String) -> Source
-
-/// The options for a bucket on the server at `address`, such as `https://storage.example.com`: the
-/// bucket in the path, the region `us-east-1`, 4 tries, and a minute for each.
-fn options(address: String, bucket: String, keys: Source) -> Options
-
-/// The options that the environment gives: `OBJECTS_ADDRESS`, `OBJECTS_BUCKET`, `OBJECTS_KEY`, and
-/// `OBJECTS_SECRET`, and if they are set, `OBJECTS_REGION` and `OBJECTS_LINK_ADDRESS`.
-fn options_from_env() -> Options does Env, Fail[ObjectError]
-
-/// Runs `body` with the objects in the bucket that `options` say. Nothing is sent before the first
-/// operation.
-fn keep[T, E](
-  options: Options,
-  body: fn() -> T does (Objects, E),
-) -> T does Http, Async, Clock, Random, E
-```
-
 ## `std/observe/inspect`
 Looking into a program while it runs: what every task does, where the time of the processor goes,
 and which objects fill the memory.
@@ -12843,7 +12915,7 @@ fn main() {
 }
 ```
 
-- `Uuid`, an opaque type. A UUID, such as `0192f3c1-7c4e-7b0a-9d53-0c6a2b1e4f88`. The order is that of its text. Also known as `UUID`, `Guid`. Traits: `Eq`, `Ord`, `Display`, `Debug`, `FromColumn`, `ToSql`, `FromRow`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `Shaped`, `Arguments`, `ToHtml`.
+- `Uuid`, an opaque type. A UUID, such as `0192f3c1-7c4e-7b0a-9d53-0c6a2b1e4f88`. The order is that of its text. Also known as `UUID`, `Guid`. Traits: `Eq`, `Ord`, `Display`, `Debug`, `FromColumn`, `ToSql`, `FromRow`, `Encode`, `Decode`, `Shaped`, `Arguments`, `ToHtml`.
 
 ```ml
 /// Text that is not a UUID.
@@ -13885,7 +13957,7 @@ fn all() -> Array[Zone]
 - `Date`, an opaque type. A day in the Gregorian calendar, such as a birthday or the day of an invoice. It is no moment: it starts at another one in each zone. `..` makes a range of days, which a `for` goes through and `to_array` makes a list of. ```ml import std/time with date let days = date"2027-01-30"..=date"2027-02-02" assert(days.map(fn(day) day.day()).to_array() == [30, 31, 1, 2]) ``` Also known as `LocalDate`, `PlainDate`, `Day`. Traits: `Eq`, `Ord`, `Step`, `Display`, `Debug`, `FromColumn`, `ToSql`, `FromRow`, `Encode`, `Decode`, `Shaped`, `Arguments`, `Arbitrary`, `ToHtml`.
 - `Duration`, an opaque type. A length of time, in microseconds and never negative. The longest one has 292,277 years. Two of them are added with `+` and subtracted with `-`, which is a panic if the second one is longer. ```ml import std/time with duration let lesson = duration"45m" assert("${lesson.times(3) + duration"30s"}" == "2h 15m 30s") ``` Also known as `TimeDelta`, `TimeSpan`, `Interval`. Traits: `Eq`, `Ord`, `Add`, `Sub`, `Zero`, `Display`, `Debug`, `FromColumn`, `ToSql`, `FromRow`, `ToParts`, `Encode`, `Decode`, `Shaped`, `Arguments`, `Arbitrary`, `ToHtml`.
 - `Pattern`, an opaque type. How the text of a date or a time looks, for people and for programs that want a form of their own. The tag `pattern` makes one: its parts are variants of `DatePart`, so the compiler finds one that does not exist, and everything between them stays as it is. ```ml import std/time with Time, Zone, pattern let start = Time.parse("2027-01-31T08:30:00Z")? let shown = pattern"${WeekdayName}, ${DayNumber} ${MonthName} ${Year}, ${Hour}:${Minute}" assert(start.format(shown, Zone.parse("Europe/Stockholm")?) == "Sunday, 31 January 2027, 09:30") ``` Names are in English. What people of other countries write with numbers is a pattern as well, such as `pattern"${Day}.${Month}.${Year}"` or `pattern"${Month}/${Day}/${Year}"`. The library has no names of months in other languages: a program that needs them has an array of twelve, and takes the one at `day.month() - 1`. Also known as `DateFormat`, `DateTimeFormatter`, `strftime`. Traits: `Eq`, `Debug`.
-- `Time`, an opaque type. A moment, counted in microseconds from the start of 1970 in UTC, up to 292,277 years before and after it. It has no hour and no date: these depend on the zone, as in `time.to_local(zone).time`. ```ml import std/time with Time, duration let start = Time.parse("2027-01-31T09:30:00+01:00")? assert("${start.plus(duration"90m")}" == "2027-01-31T10:00:00.000000Z") ``` Also known as `Instant`, `Timestamp`, `DateTime`. Traits: `Eq`, `Ord`, `Display`, `Debug`, `FromColumn`, `ToSql`, `FromRow`, `ToParts`, `ToAttribute`, `FromAttribute`, `Encode`, `Decode`, `Shaped`, `Arguments`, `Arbitrary`, `ToHtml`.
+- `Time`, an opaque type. A moment, counted in microseconds from the start of 1970 in UTC, up to 292,277 years before and after it. It has no hour and no date: these depend on the zone, as in `time.to_local(zone).time`. ```ml import std/time with Time, duration let start = Time.parse("2027-01-31T09:30:00+01:00")? assert("${start.plus(duration"90m")}" == "2027-01-31T10:00:00.000000Z") ``` Also known as `Instant`, `Timestamp`, `DateTime`. Traits: `Eq`, `Ord`, `Display`, `Debug`, `FromColumn`, `ToSql`, `FromRow`, `ToParts`, `Encode`, `Decode`, `Shaped`, `Arguments`, `Arbitrary`, `ToHtml`.
 - `TimeOfDay`, an opaque type. What a clock shows, from `00:00:00` to `23:59:59.999999`: the hours at which a shop opens, or the time in a calendar. It is no moment and no length of time. ```ml import std/time with TimeOfDay let opens = TimeOfDay.new(9, 30)? assert(TimeOfDay.parse("08:15")? < opens && "${opens}" == "09:30:00") ``` Also known as `LocalTime`, `PlainTime`, `WallTime`. Traits: `Eq`, `Ord`, `Display`, `Debug`, `FromColumn`, `ToSql`, `FromRow`, `Encode`, `Decode`, `Shaped`, `Arguments`, `ToHtml`.
 - `Zone`, an opaque type. A time zone of the database of the IANA. A native program brings the database along, so it needs no files of the system, and a page has that of the browser. A file or a table that keeps a time in the future keeps the date, the time, and the name of the zone, because a country can change its clocks until then. ```ml import std/time with Time, Zone let stockholm = Zone.parse("Europe/Stockholm")? let moment = Time.parse("2027-07-01T08:30:00Z")? assert("${moment.to_local(stockholm)}" == "2027-07-01T10:30:00") ``` Also known as `TimeZone`, `Timezone`, `ZoneId`, `Tz`. Traits: `Eq`, `Ord`, `Display`, `Debug`, `FromColumn`, `ToSql`, `FromRow`, `Encode`, `Decode`, `Shaped`, `Arguments`.
 

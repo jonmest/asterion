@@ -1,0 +1,208 @@
+/// Links to objects in a folder: the program makes them itself, and answers those who use them.
+
+import std/cloud/storage/about with About, attachment
+import std/cloud/storage/effect with LinkPurpose, Storage
+import std/cloud/storage/error with StorageError
+import std/cloud/storage/key with text
+import std/cloud/storage/kinds with ObjectInfo, UploadLink
+import std/cloud/storage/s3/headers with condition_of, headers_of
+import std/crypto with Key, hmac, is_same
+import std/encoding/base64
+import std/encoding/json
+import std/net/http with Header, HttpStream, Refusal, Request, Response, Route
+import std/net/http/inner/conditions with is_known, wanted
+import std/net/urls with Url
+import std/time with Clock, Duration, Time
+
+/// Where the links of a folder go, and the key that shows that this program made them.
+pub(pkg) opaque type FolderLinks = { address: String, secret: Array[u8] }
+
+/// Links to `address`, such as `http://localhost:8080/files`, where the server of this program has the `routes`. After a
+/// start with another `key`, old links are not valid any more.
+pub fn new(address: String, key: Key) -> FolderLinks {
+  FolderLinks {
+    address,
+    secret: key.derive("links of std/cloud/storage").to_bytes(),
+  }
+}
+
+impl Debug for FolderLinks {
+  fn debug(self) -> String {
+    "FolderLinks { address: ${urls.without_password(self.address).debug()} }"
+  }
+}
+
+/// What a link carries.
+type Promise = { purpose: LinkPurpose, until: Time } deriving (Codec)
+
+/// Makes a link that the routes take until `lives` is over.
+pub(pkg) fn make(
+  links: FolderLinks,
+  purpose: LinkPurpose,
+  lives: Duration,
+) -> UploadLink does Clock {
+  let promise = Promise { purpose, until: Clock.now().plus(lives) }
+  let text = base64.encode_url(json.encode(promise).to_bytes())
+  let url = "${links.address}?link=${text}.${seal(links, text)}"
+
+  match purpose {
+    ToRead { .. } => UploadLink { method: Get, url, headers: [] }
+
+    ToWrite { about, only, .. } => {
+      // The same as those of a server, so that a page that forgets one finds out on this machine.
+      let headers = headers_of(about).concat(condition_of(only))
+      UploadLink {
+        method: Put,
+        url,
+        headers: headers.map(fn(header) Header { name: header.0, value: header.1 }),
+      }
+    }
+
+    ToWritePart { .. } => UploadLink { method: Put, url, headers: [] }
+  }
+}
+
+fn seal(links: FolderLinks, text: String) -> String {
+  base64.encode_url(hmac(Sha256, links.secret, text.to_bytes()))
+}
+
+/// The routes for the address of the links. What somebody sends has at most `most_bytes`. A link that this program
+/// did not make, or whose time is over, gets the status 403, as from a server.
+pub fn routes[E](
+  links: FolderLinks,
+  most_bytes: usize = 16777216,
+) -> Array[Route[(Storage, Clock, HttpStream, E)]] {
+  let path = Url.parse(links.address).map(fn(address) address.path_text()).unwrap_or(links.address)
+  let answering = fn(request) answer(links, request)?
+  [
+    Route.get(path, answering),
+    Route.put(path, answering).at_most(most_bytes),
+  ]
+}
+
+fn answer(
+  links: FolderLinks,
+  request: Request,
+) -> Response does Storage, Clock, HttpStream, Fail[Refusal], Fail[StorageError] {
+  let purpose = purpose_of(links, request)
+    .ok_or(http.refusal(403, "this link is not valid, or its time is over"))?
+  let done: Result[Response, StorageError] = done(request, purpose)?
+
+  match done {
+    Ok(response) => response
+
+    Err(error) => http.refuse(
+      match error {
+        NotFound(_) => 404
+        Changed(_) => 412
+        TooLarge { .. } => 413
+        Invalid(_) => 400
+        _ => Fail.raise(error)
+      },
+      "${error}",
+    )
+  }
+}
+
+/// Gives the object that a link is for, or writes it.
+fn done(
+  request: Request,
+  purpose: LinkPurpose,
+) -> Response does Storage, HttpStream, Fail[Refusal], Fail[StorageError] {
+  let refuse = fn() http.refuse(403, "the request is another one than the link is for")
+
+  match purpose {
+    ToRead { key, save_as } => {
+      if request.method == Put { refuse() }
+      read(request, key.text(), save_as)?
+    }
+
+    ToWrite { key, about, only, size } => {
+      let headers = headers_of(about).concat(condition_of(only))
+      let has_all = headers.all(fn(header) request.header(header.0) == Some(header.1))
+      if !fits(request, size) || !has_all { refuse() }
+      Storage.put_object(key, request.body, about, only)?
+      http.empty(status: 200)
+    }
+
+    ToWritePart { upload, number, size } => {
+      if !fits(request, size) { refuse() }
+      let part = Storage.put_part(upload, number, request.body)?
+      http.empty(status: 200).with_header("etag", "\"${part.version}\"")
+    }
+  }
+}
+
+fn fits(request: Request, size: Option[u64]) -> Bool {
+  request.method == Put && (size.is_none() || size == Some(request.body.len().to_u64()))
+}
+
+/// Answers with an object, or with the part of it that a player asks for, one piece after the other.
+fn read(
+  request: Request,
+  key: String,
+  save_as: Option[String],
+) -> Response does Storage, HttpStream, Fail[Refusal], Fail[StorageError] {
+  let info = Storage.info(key)?
+  let tag = "\"${info.version}\""
+  let headers = headers_for(info, tag, save_as)
+
+  if is_known(request, tag, Some(info.changed)) {
+    return { http.empty(status: 304) with headers }
+  }
+
+  let (status, from, count): (u16, u64, u64) = match wanted(request, tag, info.size) {
+    All => (200, 0, info.size)
+    From(first, last) => (206, first, last - first + 1)
+    Outside => {
+      let refusal = http.refusal(416, "the object does not have these bytes")
+      return Fail.raise(refusal.with_header("content-range", "bytes */${info.size}"))
+    }
+  }
+
+  let range = if status == 206 {
+    [Header {
+      name: "content-range",
+      value: "bytes ${from}-${from + count - 1}/${info.size}",
+    }]
+  } else {
+    []
+  }
+
+  let sized = [Header { name: "content-length", value: "${count}" }]
+  let headers = headers.concat(sized).concat(range)
+  with out = http.stream_answer(info.about.content_type, status:, headers:)
+  let version = Some(info.version)
+
+  for part in Storage.get_stream(key, from:, count: Some(count), version:)? {
+    out.write(part)
+  }
+}
+
+fn headers_for(info: ObjectInfo, tag: String, save_as: Option[String]) -> Array[Header] {
+  let About { cache, disposition, encoding, .. } = info.about
+  [
+    ("etag", Some(tag)),
+    ("last-modified", Some(info.changed.to_http_date())),
+    ("accept-ranges", Some("bytes")),
+    ("cache-control", cache),
+    ("content-disposition", save_as.map(attachment).or(disposition)),
+    ("content-encoding", encoding),
+    ("x-content-type-options", Some("nosniff")),
+    // The address is one of the service itself, so a page that somebody uploaded could act as its user.
+    ("content-security-policy", Some("script-src 'none'")),
+  ].filter_map(fn(header) header.1.map(fn(value) Header { name: header.0, value }))
+}
+
+/// What the link of a request is for, if this program made it and its time is not over.
+fn purpose_of(links: FolderLinks, request: Request) -> Option[LinkPurpose] does Clock {
+  let Some((text, sealed)) = request.query("link").and_then(fn(link) link.split_once(".")) else {
+    return None
+  }
+  if !is_same(seal(links, text).to_bytes(), sealed.to_bytes()) {
+    return None
+  }
+  let written = base64.decode(text).and_then(fn(bytes) String.from_bytes(bytes)).unwrap_or("")
+  let promise: Option[Promise] = json.decode(written).ok()
+  promise.filter(fn(promise) Clock.now() < promise.until).map(fn(promise) promise.purpose)
+}

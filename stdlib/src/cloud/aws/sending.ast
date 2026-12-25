@@ -1,0 +1,92 @@
+/// Sending signed requests.
+
+import std/cloud/aws/error with AwsError
+import std/cloud/aws/keys with AwsKeys
+import std/cloud/aws/signing with sign
+import std/net/http with Http, HttpError, Request, Response
+import std/net/http/sending with accepted, exchange, only_here
+import std/time with Clock, Duration, Time, duration
+
+/// Signs a request to a service such as `dynamodb` with the keys of the moment, sends it, and gives its answer. A
+/// status from 400 on is a failure, as everywhere in `std/net/http`. An answer that points to another
+/// address is not followed, so nobody else gets the token of the keys.
+///
+/// If AWS says that the time of the keys is over, or that the clock of this machine is wrong, the
+/// request was not done: it is signed again with other keys or with the time of AWS, and sent once more. Any other
+/// failure is for `async.retry`.
+/// also: fetch, request
+pub(pkg) fn send(
+  request: Request,
+  service: String,
+  region: String,
+  within: Duration = duration"30s",
+  most_bytes: usize = 16777216,
+) -> Response does AwsKeys, Http, Clock, Fail[HttpError], Fail[AwsError] {
+  signed_by_keys(request, service, region, fn(request) {
+    accepted(request, exchange(request, only_here(within, most_bytes))?)?
+  })?
+}
+
+/// Signs a request and gives it to `send`, once more after a refusal that another signature can help.
+pub(pkg) fn signed_by_keys[T, E](
+  request: Request,
+  service: String,
+  region: String,
+  send: fn(Request) -> T does (Fail[HttpError], E),
+) -> T does AwsKeys, Clock, Fail[HttpError], Fail[AwsError], E {
+  let mut left = 2
+  while true {
+    left -= 1
+
+    let credentials = AwsKeys.current()?
+    let time = Clock.now()
+
+    let signed = sign(
+      request,
+      credentials,
+      region,
+      service,
+      time.plus(AwsKeys.clock_ahead()),
+    )
+
+    let answer: Result[T, HttpError] = send(signed)
+
+    match answer {
+      Ok(answer) => return answer
+      Err(error) => {
+        let can_help = match error.problem {
+          Status(refusal) =>
+            is_over(refusal) && AwsKeys.refused(credentials) || has_other_clock(refusal, time)
+          _ => false
+        }
+        if left == 0 || !can_help { Fail.raise(error) }
+      }
+    }
+  }
+
+  panic("unreachable")
+}
+
+/// Whether an answer says that the time of the keys is over. All services have a name for it with the same
+/// start, in JSON or in XML.
+fn is_over(refusal: Response) -> Bool {
+  let says = fn(name: String) {
+    String.from_bytes(refusal.body.take(4096)).unwrap_or("").contains(name)
+  }
+  [400, 401, 403].contains(refusal.status) && (says("ExpiredToken") || says("TokenRefreshRequired"))
+}
+
+/// Whether a request was refused because its time is too far from that of the server, which stands in the
+/// answer. Notes the difference. Services take requests that are five minutes old, and S3 those of
+/// fifteen.
+fn has_other_clock(refusal: Response, time: Time) -> Bool does AwsKeys {
+  let there = refusal.header("date").and_then(fn(date) Time.parse_http_date(date).ok())
+  let Some(there) = there else { return false }
+  let ahead = there.since(time)
+  let wrong = (ahead - AwsKeys.clock_ahead()).to_seconds()
+  if ![400, 401, 403].contains(refusal.status) || wrong.abs() < 240 {
+    return false
+  }
+  AwsKeys.note_clock_ahead(ahead)
+  true
+}

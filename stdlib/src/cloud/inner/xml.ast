@@ -1,0 +1,200 @@
+/// The XML in the answers of S3 and of the services of AWS that give keys: elements and their texts.
+/// Attributes, comments, and the prefixes of names say nothing there and are left out.
+
+import std/core/list with List
+import std/encoding/inner/units as source with Source, part, stands_at, unit, units, until
+
+/// An element with the text that is directly in it and the elements in it.
+pub(pkg) type Element = { name: String, text: String, inside: Array[Element] }
+
+/// The first element in this one with a name.
+pub(pkg) fn find(element: Element, name: String) -> Option[Element] {
+  element.inside.find(fn(inside) inside.name == name)
+}
+
+/// All elements in this one with a name.
+pub(pkg) fn all(element: Element, name: String) -> Array[Element] {
+  element.inside.filter(fn(inside) inside.name == name)
+}
+
+/// The text of the first element in this one with a name.
+pub(pkg) fn text(element: Element, name: String) -> Option[String] {
+  find(element, name).map(fn(inside) inside.text)
+}
+
+/// A text as it is written inside of an element.
+pub(pkg) fn escaped(text: String) -> String {
+  text
+    .replace("&", "&amp;")
+    .replace("<", "&lt;")
+    .replace(">", "&gt;")
+    .replace("\"", "&quot;")
+}
+
+/// An element whose end has not come. The last things come first.
+type Open = { name: String, texts: List[String], inside: List[Element] }
+
+/// More elements inside of each other than this are no answer that anybody means.
+let deepest: usize = 64
+
+/// Reads a text into its outermost element, or `None` if it is no XML.
+pub(pkg) fn read(text: String) -> Option[Element] {
+  outermost(text).ok().flatten()
+}
+
+/// What is not XML.
+type Broken = | Broken
+
+fn outermost(text: String) -> Option[Element] does Fail[Broken] {
+  let source = Source.new(text)
+  let end = source.units()
+  let mut top = Open { name: "", texts: [], inside: [] }
+  let mut around: List[Open] = []
+  let mut depth: usize = 0
+  let mut at: usize = 0
+
+  while at < end {
+    let next = position_of(source, at, "<")
+    if next > at {
+      top = with_text(top, unescaped(source.part(at, next)))
+    }
+
+    if next == end { break }
+
+    if source.stands_at(next, "<!--") {
+      at = after(source, next, "-->")?
+    } else if source.stands_at(next, "<![CDATA[") {
+      at = after(source, next, "]]>")?
+      top = with_text(top, source.part(next + 9, at - 3))
+    } else if source.stands_at(next, "<?") {
+      at = after(source, next, "?>")?
+    } else if source.stands_at(next, "</") {
+      at = after(source, next, ">")?
+      let [outer, ..rest] = around else { return Fail.raise(Broken) }
+      if local_name(source.part(next + 2, at - 1)) != top.name {
+        Fail.raise(Broken)
+      }
+      top = { outer with inside: [closed(top), ..outer.inside] }
+      around = rest
+      depth -= 1
+    } else {
+      let last = end_of_tag(source, next + 1)
+      if last == end || depth == deepest { Fail.raise(Broken) }
+      at = last + 1
+
+      let is_empty = source.stands_at(last - 1, "/")
+      let name = local_name(source.part(next + 1, if is_empty { last - 1 } else { last }))
+      if name.is_empty() || name.starts_with("!") { Fail.raise(Broken) }
+
+      let started = Open { name, texts: [], inside: [] }
+      if is_empty {
+        top = { top with inside: [closed(started), ..top.inside] }
+      } else {
+        around = [top, ..around]
+        top = started
+        depth += 1
+      }
+    }
+  }
+
+  if depth > 0 { None } else { closed(top).inside.first() }
+}
+
+fn with_text(open: Open, text: String) -> Open {
+  { open with texts: [text, ..open.texts] }
+}
+
+fn closed(open: Open) -> Element {
+  let { name, texts, inside } = open
+  Element {
+    name,
+    text: texts.reverse().to_array().join(""),
+    inside: inside.reverse().to_array(),
+  }
+}
+
+/// The name in a tag, without its prefix and its attributes.
+fn local_name(tag: String) -> String {
+  let name = tag.words().first().unwrap_or("")
+  name.split(":").last().unwrap_or(name)
+}
+
+/// The first position of a sign from `at` on, or the end.
+fn position_of(source: local Source, at: usize, sign: String) -> usize {
+  let mut at = source.until(at, sign)
+  while at < source.units() && !source.stands_at(at, sign) {
+    at = source.until(at + 1, sign)
+  }
+  at
+}
+
+/// The position after the next `mark`.
+fn after(source: local Source, at: usize, mark: String) -> usize does Fail[Broken] {
+  let mut at = position_of(source, at, mark.take(1))
+  while at < source.units() {
+    if source.stands_at(at, mark) { return at + mark.byte_len() }
+    at = position_of(source, at + 1, mark.take(1))
+  }
+  Fail.raise(Broken)
+}
+
+/// The position of the `>` of a tag, which can also stand in an attribute.
+fn end_of_tag(source: local Source, at: usize) -> usize {
+  let mut at = at
+  let mut quote: u32 = 0
+
+  while at < source.units() {
+    let unit = source.unit(at)
+    if quote != 0 {
+      if unit == quote { quote = 0 }
+    } else if unit == 62 {
+      return at
+    } else if unit == 34 || unit == 39 {
+      quote = unit
+    }
+    at += 1
+  }
+
+  at
+}
+
+/// The text without the short forms of XML, such as `&amp;`. What is none stays as it is.
+fn unescaped(text: String) -> String {
+  if !text.contains("&") { return text }
+  let pieces = text.split("&")
+  let rest = pieces.skip(1).map(fn(piece) {
+    let found = piece.split_once(";").and_then(fn(parts) {
+      character_of(parts.0).map(fn(character) "${character}${parts.1}")
+    })
+    found.unwrap_or("&${piece}")
+  })
+  "${pieces[0]}${rest.join("")}"
+}
+
+fn character_of(name: String) -> Option[Char] {
+  match name {
+    "lt" => Some('<')
+    "gt" => Some('>')
+    "amp" => Some('&')
+    "quot" => Some('"')
+    "apos" => Some('\'')
+
+    _ => {
+      let code = match name.strip_prefix("#x") {
+        Some(digits) => number_of(digits, 16)
+        None => name.strip_prefix("#").and_then(fn(digits) number_of(digits, 10))
+      }
+      code.and_then(Char.from_code)
+    }
+  }
+}
+
+fn number_of(digits: String, base: u32) -> Option[u32] {
+  if digits.is_empty() || digits.byte_len() > 7 { return None }
+  let mut number: u32 = 0
+  for character in digits.chars() {
+    let Some(digit) = character.to_digit(base: base) else { return None }
+    number = number * base + digit
+  }
+  Some(number)
+}

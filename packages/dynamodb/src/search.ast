@@ -1,0 +1,51 @@
+/// What to look for in a table.
+
+import attribute with Attribute
+import expression with Expression
+
+/// A search in a table or an index. `query` and `scan` make one, `with` changes it, and `stream`, `page`, and `count`
+/// carry it out.
+pub(pkg) type Search = {
+  table: String,
+
+  /// The name of the index to search in, in place of the table.
+  index: Option[String],
+
+  /// The condition on the key. Without one, the whole table is read.
+  key: Option[Expression],
+
+  /// What else has to be true. DynamoDB reads the other items too, and only does not send them.
+  filter: Option[Expression],
+
+  /// Whether the largest sort key comes first.
+  backwards: Bool,
+
+  /// How many items DynamoDB looks at for one page. Without a number, it is as many as fit 1 MB.
+  page_size: Option[usize],
+
+  /// Whether every write that has ended before is seen. It costs twice as much.
+  consistent: Bool,
+
+  /// The key after which the search goes on.
+  start: Option[Attribute],
+} deriving (Eq, Debug)
+
+/// The items whose key fits, in the order of the sort key, as in
+/// `query("orders", expr"customer = ${customer} and placed > ${day}")`.
+pub(pkg) fn query(table: String, key: Expression) -> Search {
+  { scan(table) with key: Some(key) }
+}
+
+/// All items of a table, in no order.
+pub(pkg) fn scan(table: String) -> Search {
+  Search {
+    table,
+    index: None,
+    key: None,
+    filter: None,
+    backwards: false,
+    page_size: None,
+    consistent: false,
+    start: None,
+  }
+}
