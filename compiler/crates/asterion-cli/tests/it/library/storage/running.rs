@@ -1,9 +1,9 @@
 //! Running the programs beside this file with each storage, and comparing what they print.
 
-use std::env;
 use std::net::TcpListener;
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::{env, fs, process};
 
 use super::server::Server;
 use crate::files::folder;
@@ -142,13 +142,40 @@ fn random_programs_say(program: &Program, first: &str, count: &str, place: &[&st
     program.printed(&[&[first, count], place].concat())
 }
 
-/// Compares 20 programs in a folder with memory. They wait for the disk hundreds of times, so no test has more.
+/// A folder that goes with the value.
+struct Passing(PathBuf);
+
+impl Passing {
+    /// It is in memory if the machine has a place for that. The programs made at random wait more than a
+    /// thousand times until a file is safely on the disk, which takes minutes on a busy one, and what they
+    /// compare is the same in both places. The other tests of this file use the disk.
+    fn new(name: &str) -> Passing {
+        let memory = Path::new("/dev/shm");
+        let place = if memory.is_dir() {
+            memory.join(format!("asterion-{name}-{}", process::id()))
+        } else {
+            folder::empty(name)
+        };
+        folder::create(&place);
+        Passing(place)
+    }
+}
+
+impl Drop for Passing {
+    fn drop(&mut self) {
+        fs::remove_dir_all(&self.0).ok();
+    }
+}
+
+/// Compares 20 programs in a folder with memory.
 fn a_folder_does_the_same(first: &str) {
     let random = Program::build_in(&format!("random_from_{first}"), "random");
-    let folder = new_folder(&format!("storage_random_data_{first}"));
+    let place = Passing::new(&format!("storage_random_data_{first}"));
+    let folder = place.0.join("data");
+    let folder = folder.to_str().unwrap();
     let in_memory = random_programs_say(&random, first, "20", &["within", "memory"]);
     assert!(in_memory.lines().count() > 500);
-    let in_folder = random_programs_say(&random, first, "20", &["within", "folder", &folder]);
+    let in_folder = random_programs_say(&random, first, "20", &["within", "folder", folder]);
     assert_eq!(in_memory, in_folder);
 }
 
