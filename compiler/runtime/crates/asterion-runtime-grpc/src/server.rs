@@ -201,7 +201,8 @@ impl Taking {
                 }
                 None => (plain(stream), None),
             };
-            serve(stream, (&from, client.as_deref()), &shared, &ending).await;
+            let peer = (from.as_str(), client.as_deref());
+            serve(stream, began, peer, &shared, &ending).await;
         };
         let stopped = self.server.stopped.stopped();
         drop(reactor::tokio().spawn(async move {
@@ -216,8 +217,14 @@ fn plain(stream: TcpStream) -> Connection {
     Connection::Plain(stream)
 }
 
-/// Takes the calls of a connection until one of the sides ends it.
-async fn serve(stream: Connection, peer: (&str, Option<&str>), shared: &Shared, ending: &Ending) {
+/// Takes the calls of a connection, with the time at which it began, until one of the sides ends it.
+async fn serve(
+    stream: Connection,
+    began: Beginning,
+    peer: (&str, Option<&str>),
+    shared: &Shared,
+    ending: &Ending,
+) {
     let mut builder = server::Builder::new();
     builder
         .max_concurrent_streams(shared.most_calls)
@@ -226,7 +233,6 @@ async fn serve(stream: Connection, peer: (&str, Option<&str>), shared: &Shared, 
         .data_frame_budget(coming::budget(CONNECTION_WINDOW))
         .max_header_list_size(HEADERS);
     let greeting = time::timeout(PATIENCE, builder.handshake(stream));
-    let began = Beginning::now();
     let greeting = race::unless(greeting, ending.end.asked_on(began, || true)).await;
     let Some(Ok(Ok(mut connection))) = greeting else {
         return;
@@ -237,7 +243,9 @@ async fn serve(stream: Connection, peer: (&str, Option<&str>), shared: &Shared, 
         let pings = connection.ping_pong();
         let end = async {
             let alive = alive::over(pings, &open, alive::OF_A_SERVER);
-            if let Some(why) = race::unless(alive, ending.end.asked()).await {
+            // Its first call can still be on its way after the greeting.
+            let asked = ending.end.asked_on(began, || open.is_unused());
+            if let Some(why) = race::unless(alive, asked).await {
                 over = why;
             }
         };
