@@ -26203,7 +26203,7 @@ fn watched[T, E](#0 body: fn() -> T does (E, Grpc)) does (E, Seen, Grpc) running
   #7 handler: Grpc
     open(#1 call: Outgoing) => {
       let (#2 began: Began, #3 headers: Array[Header]) = perform Seen.begins(#1)
-      let #4 link: Result[Link, Status] = perform Grpc.open(Outgoing { headers: concat[Header](#1.headers, #3), url: #1.url, certificate: #1.certificate, method: #1.method, limit: #1.limit, most_bytes: #1.most_bytes })
+      let #4 link: Result[Link, Status] = perform Grpc.open(Outgoing { headers: concat[Header](#1.headers, #3), url: #1.url, certificate: #1.certificate, method: #1.method, limit: #1.limit, most_bytes: #1.most_bytes, roots: #1.roots })
       match #4 {
         Ok{_0: #5 link: Link} => perform Running.keep(number(#5), #2)
         Err{_0: #6 status: Status} => perform Seen.ends(#2, Option[Status].Some { _0: #6 })
@@ -26877,7 +26877,7 @@ fn exchange_many[Q: ProtoMessage, A: ProtoMessage, E](#0 scope: Scope[E], #1 tar
   unfold[Unit, A, (Async, Fail[Status])]((), #13, fn(#14 value: Unit) does (Async, Fail[Status]) close[A, (Async, Fail[Status])](#9))
 }
 fn impl Debug for Target.debug(#0 self: Target) join("Target(", impl Debug for String.debug(without_password(#0.url)), ")")
-fn new(#0 address: String, #1 headers: Array[Header], #2 within: Duration, #3 certificate: Option[Tls], #4 most_bytes: usize, #5 compresses: Bool) Target { url: #0, headers: #1, within: #2, certificate: #3, most_bytes: #4, compresses: #5 }
+fn new(#0 address: String, #1 headers: Array[Header], #2 within: Duration, #3 certificate: Option[Tls], #4 roots: Option[String], #5 most_bytes: usize, #6 compresses: Bool) Target { url: #0, headers: #1, within: #2, certificate: #3, roots: #4, most_bytes: #5, compresses: #6 }
 fn most_bytes(#0 target: Target) #0.most_bytes
 fn compresses(#0 target: Target) #0.compresses
 fn within(#0 target: Target) #0.within
@@ -26886,14 +26886,14 @@ fn open(#0 target: Target, #1 method: String, #2 within: Option[Duration]) does 
     true => push[Header](#0.headers, Header { name: "grpc-encoding", value: "gzip" })
     false => #0.headers
   }
-  match perform Grpc.open(Outgoing { url: #0.url, certificate: #0.certificate, method: #1, headers: #3, limit: map[Duration, i64, ()](#2, fn(#4 within: Duration) to_millis(#4)), most_bytes: #0.most_bytes }) {
+  match perform Grpc.open(Outgoing { url: #0.url, certificate: #0.certificate, method: #1, headers: #3, limit: map[Duration, i64, ()](#2, fn(#4 within: Duration) to_millis(#4)), most_bytes: #0.most_bytes, roots: #0.roots }) {
     Ok{_0: #5 value: Link} => #5
     Err{_0: #6 error: Status} => perform Fail[Status].raise(#6)
   }
 }
 fn request_headers[T, E](#0 headers: Array[Header], #1 body: fn() -> T does (E, Grpc)) does (E, Grpc) handle #1() with #3 {
   #3 handler: Grpc
-    open(#2 call: Outgoing) => resume(perform Grpc.open(Outgoing { headers: concat[Header](#2.headers, #0), url: #2.url, certificate: #2.certificate, method: #2.method, limit: #2.limit, most_bytes: #2.most_bytes }))
+    open(#2 call: Outgoing) => resume(perform Grpc.open(Outgoing { headers: concat[Header](#2.headers, #0), url: #2.url, certificate: #2.certificate, method: #2.method, limit: #2.limit, most_bytes: #2.most_bytes, roots: #2.roots }))
     ended(#4 link: Link, #5 status: Option[Status]) => resume(perform Grpc.ended(#4, #5))
     listen(#6 address: String, #7 settings: Settings) => resume(perform Grpc.listen(#6, #7))
     next(#8 server: Server) => resume(perform Grpc.next(#8))
