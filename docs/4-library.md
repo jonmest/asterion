@@ -8948,11 +8948,11 @@ fn param[T: Decode](request: Request, name: String) -> T does Fail[Refusal]
 /// The first value in the query with `name`. `read_query` reads the whole query into a record.
 fn query(request: local Request, name: String) -> Option[String]
 
-/// The value of a cookie that the browser sent.
+/// The value of a cookie that the browser sent, the first one if there are several with this name.
 fn cookie(request: local Request, name: String) -> Option[String]
 
 /// The query as a record: `type Search = { text: String, page: Option[i32], tags: Array[String] }` with
-/// `Decode` reads `?text=tea&tags=a&tags=b`. A query that does not fit gives 400, with every mistake.
+/// `Decode` reads `?text=tea&tags=a&tags=b`. A name that is there twice and takes one value does not fit. A query that does not fit gives 400, with every mistake.
 fn read_query[T: Decode](request: Request) -> T does Fail[Refusal]
 
 /// The fields of a form of a page as a record, in the same way as `read_query`. The files of a form are

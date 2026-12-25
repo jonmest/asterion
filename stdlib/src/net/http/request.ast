@@ -108,13 +108,13 @@ fn pairs_of_query(request: local Request) -> Array[(String, String)] {
   decode_query(rest.split("#")[0])
 }
 
-/// The value of a cookie that the browser sent.
+/// The value of a cookie that the browser sent, the first one if there are several with this name.
 pub fn cookie(request: local Request, name: String) -> Option[String] {
   sent(request.headers, name)
 }
 
 /// The query as a record: `type Search = { text: String, page: Option[i32], tags: Array[String] }` with
-/// `Decode` reads `?text=tea&tags=a&tags=b`. A query that does not fit gives 400, with every mistake.
+/// `Decode` reads `?text=tea&tags=a&tags=b`. A name that is there twice and takes one value does not fit. A query that does not fit gives 400, with every mistake.
 pub fn read_query[T: Decode](request: Request) -> T does Fail[Refusal] {
   read_pairs(400, "the query does not fit", pairs_of_query(request))?
 }
@@ -216,10 +216,19 @@ pub fn body_stream(request: Request) -> Stream[Array[u8], (HttpStream, Fail[Refu
   Stream.unfold(0, next, fn(_) ())
 }
 
+/// The header `authorization`. Two of them give 400: a proxy may have looked at the other one.
+pub(pkg) fn one_authorization(request: Request) -> Option[String] does Fail[Refusal] {
+  match request.header_values("authorization") {
+    [] => None
+    [value] => Some(value)
+    _ => refuse(400, "there is more than one header `authorization`")
+  }
+}
+
 /// The token in the header `authorization: Bearer <token>`. Without one, it gives 401 and asks for it.
 /// Whom it belongs to is for the program to say, as with `std/crypto/jwt`.
 pub fn bearer_token(request: Request) -> String does Fail[Refusal] {
-  let given = request.header("authorization").unwrap_or("")
+  let given = request.one_authorization()?.unwrap_or("")
   match given.split_once(" ") {
     Some((kind, token)) if kind.to_lower() == "bearer" && !token.trim().is_empty() => token.trim()
     _ => Fail.raise(refusal(401, "sign in first").with_header("www-authenticate", "Bearer"))
