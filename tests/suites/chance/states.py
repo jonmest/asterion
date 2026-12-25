@@ -25,6 +25,15 @@ fn say(number: i32) -> i32 does Console {
 }
 
 fn mix(a: i32, b: i32) -> i32 = (a * 3 + b + 1) % 997
+
+fn risky(number: i32) -> i32 does Console, Fail[i32] {
+  if number % 4 == 1 { Fail.raise(number) }
+  number
+}
+
+effect Tick {
+  fn tick(number: i32) -> i32
+}
 """
 # How many programs are in one file, how long one is at most, how many steps the reader makes in it, and how long a
 # list can get.
@@ -32,6 +41,8 @@ TOGETHER = 12
 SIZE = 9000
 STEPS = 4000
 LONGEST = 60
+# How many values a program calculates, about: what comes after that is only a name or a number.
+MOST_VALUES = 150
 
 INT, ITEMS, GRID, STATE, TABLE, TEXT = "Int", "Items", "Grid", "State", "Table", "Text"
 NAMES = {INT: "i32", ITEMS: "Array[i32]", GRID: "Array[Array[i32]]", STATE: "State",
@@ -55,6 +66,10 @@ class Leave(Exception):
         self.how, self.value = how, value
 
 
+class Raised(Exception):
+    """A failure on its way to the `attempt` around it."""
+
+
 class Around:
     """The variables of a block. A closure keeps those of its time."""
 
@@ -73,6 +88,7 @@ class Reader:
 
     def __init__(self, functions):
         self.functions, self.said, self.steps = functions, [], 0
+        self.clauses = []
 
     def run(self, node, around):
         self.steps += 1
@@ -168,10 +184,48 @@ class Reader:
         return self.run(node, around) % by == wanted
 
     def do_block(self, around, steps, value):
-        inside = Around(around)
-        for step in steps:
-            self.run(step, inside)
-        return self.run(value, inside) if value else None
+        inside, later = Around(around), []
+        try:
+            for step in steps:
+                if step[0] == "defer":
+                    later.append(step[1])
+                else:
+                    self.run(step, inside)
+            return self.run(value, inside) if value else None
+        finally:
+            for step in reversed(later):
+                self.run(step, inside)
+
+    def do_risky(self, around, node):
+        number = self.run(node, around)
+        if number % 4 == 1:
+            raise Raised
+        return number
+
+    def do_attempt(self, around, body, other):
+        try:
+            return self.run(body, around)
+        except Raised:
+            return self.run(other, around)
+
+    def do_handle(self, around, body, number, clause):
+        self.clauses.append((around, number, clause))
+        try:
+            return self.run(body, around)
+        finally:
+            self.clauses.pop()
+
+    def do_perform(self, around, node):
+        given = self.run(node, around)
+        outside, number, clause = self.clauses[-1]
+        inside = Around(outside)
+        inside.values[number] = given
+        # The clause runs outside of its `handle`.
+        kept, self.clauses = self.clauses, self.clauses[:-1]
+        try:
+            return self.run(clause, inside)
+        finally:
+            self.clauses = kept
 
     def do_let(self, around, _is_mut, name, _ty, node):
         around.values[name] = self.run(node, around)
@@ -280,10 +334,13 @@ class Scope:
     def __init__(self, function, result, in_loop=False, in_closure=False):
         self.names, self.function, self.result = [], function, result
         self.in_loop, self.in_closure, self.closures = in_loop, in_closure, []
+        # Whether code can leave the function here, whether an `attempt` is around it, and whether a `handle` is.
+        self.can_leave, self.can_fail, self.can_ask = True, False, False
 
     def inner(self, **changes):
         scope = Scope(self.function, self.result, self.in_loop, self.in_closure)
         scope.names, scope.closures = list(self.names), list(self.closures)
+        scope.can_leave, scope.can_fail, scope.can_ask = self.can_leave, self.can_fail, self.can_ask
         for name, value in changes.items():
             setattr(scope, name, value)
         return scope
@@ -294,6 +351,8 @@ class Maker:
 
     def __init__(self, seed):
         self.random, self.count, self.functions = random.Random(seed), 0, []
+        # How many values are made that are more than a name.
+        self.values = 0
 
     def name(self, start):
         self.count += 1
@@ -335,13 +394,14 @@ class Maker:
         return ("value", *{ITEMS: ((), "no_items"), GRID: ((), "no_rows"), TABLE: ((), "no_table"), TEXT: ("", "no_text")}[ty])
 
     def value(self, scope, ty, depth=3):
-        if depth <= 0 or self.often(0.12):
+        if depth <= 0 or self.values > MOST_VALUES or self.often(0.12):
             return self.leaf(scope, ty)
+        self.values += 1
         less = depth - 1
         choice = self.random.random()
         if choice < 0.10:
             return ("if", self.condition(scope), self.value(scope, ty, less), self.value(scope, ty, less))
-        if choice < 0.14:
+        if choice < 0.14 and scope.can_leave:
             ways = ["break", "continue"] if scope.in_loop else ["return"]
             how = self.random.choice(ways + ["return"])
             node = self.value(scope, scope.result, 1) if how == "return" else None
@@ -356,7 +416,7 @@ class Maker:
                 return ("apply", self.random.choice(found), self.value(scope, INT, 1))
         if choice < 0.31:
             state, item = self.name("s"), self.name("i")
-            inside = scope.inner(in_loop=False, in_closure=True, result=ty)
+            inside = scope.inner(in_loop=False, in_closure=True, result=ty, can_leave=True, can_fail=False, can_ask=False)
             inside.names += [(state, ty, False), (item, INT, False)]
             body = self.body(inside, ty, 1)
             return ("fold", self.random.randint(0, 4), self.value(scope, ty, less), state, item, ty, body)
@@ -365,9 +425,23 @@ class Maker:
             if found and scope.function is None or found and self.often(0.3):
                 number = self.random.choice(found)
                 return self.call(scope, number, ("value", 2, "2"), 1)
+        if choice < 0.39:
+            # Neither the block of an `attempt` nor that of a `handle` is left by `break`; `return` may.
+            inside = scope.inner(in_loop=False, can_leave=False, can_fail=True)
+            return ("attempt", self.body_with("risky", inside, ty), self.value(scope, ty, less))
+        if choice < 0.42:
+            number = self.name("t")
+            clause = scope.inner(in_loop=False, can_leave=False, can_fail=False, can_ask=False)
+            clause.names.append((number, INT, False))
+            inside = scope.inner(in_loop=False, can_leave=False, can_ask=True)
+            return ("handle", self.body_with("perform", inside, ty), number, self.body(clause, INT, 0))
         return self.made(scope, ty, less)
 
     def made(self, scope, ty, less):
+        if ty == INT and scope.can_fail and self.often(0.4):
+            return ("risky", self.value(scope, INT, less))
+        if ty == INT and scope.can_ask and self.often(0.5):
+            return ("perform", self.value(scope, INT, less))
         if ty == INT:
             kind = self.random.randrange(4)
             if kind == 0:
@@ -437,7 +511,7 @@ class Maker:
             names = [self.name("p") for _ in own]
             scope.names += [(name, part, False) for name, part in zip(names, own)]
             return ("apart", names, ("variable", whole))
-        if depth <= 0:
+        if depth <= 0 or self.values > MOST_VALUES:
             return None
         if choice < 0.88:
             item = self.name("i")
@@ -446,8 +520,11 @@ class Maker:
             return ("for", item, self.random.randint(1, 4), self.body(inside, None, depth - 1))
         if choice < 0.94:
             return ("if", self.condition(scope), self.body(scope.inner(), None, depth - 1), ("block", [], None))
+        if choice < 0.96:
+            inside = scope.inner(in_loop=False, can_leave=False, can_fail=False, can_ask=False)
+            return ("defer", ("assign", name, self.value(inside, ty, 1)))
         own, parameter = self.name("c"), self.name("a")
-        inside = scope.inner(in_loop=False, in_closure=True, result=ty)
+        inside = scope.inner(in_loop=False, in_closure=True, result=ty, can_leave=True, can_fail=False, can_ask=False)
         inside.names.append((parameter, INT, False))
         node = ("closure", own, parameter, ty, self.body(inside, ty, 0))
         scope.closures.append((own, parameter, ty))
@@ -478,6 +555,14 @@ class Maker:
         if ty is None:
             return ("block", steps, None)
         return ("block", steps, self.value(scope, ty, 2))
+
+    def body_with(self, kind, scope, ty):
+        """A body that surely does this, because an `attempt` or a `handle` around nothing is a mistake."""
+        name = self.name("v")
+        first = ("let", False, name, INT, (kind, self.leaf(scope, INT)))
+        scope.names.append((name, INT, False))
+        _, steps, value = self.body(scope, ty, 1)
+        return ("block", [first, *steps], value)
 
     def function(self):
         number = len(self.functions)
@@ -517,7 +602,7 @@ class Maker:
             steps.append(("let", True, name, ty, self.call(scope, number, ("value", 3, "3"), 1)))
             scope.names.append((name, ty, True))
         steps += [self.step(scope, 2) for _ in range(self.random.randint(0, 3))]
-        return [step for step in steps if step], list(scope.names)
+        return [step for step in steps if step and step[0] != "defer"], list(scope.names)
 
 
 class Writer:
@@ -547,7 +632,7 @@ class Writer:
     def before(self, node):
         """Something that a dot can stand behind."""
         text = self.of(node)
-        return "(%s)" % text if node[0] in ("if", "less") else text
+        return "(%s)" % text if node[0] in ("if", "less", "risky") else text
 
     def push_(self, items, item):
         return "%s.push(%s)" % (self.before(items), self.of(item))
@@ -631,6 +716,21 @@ class Writer:
 
     def for_(self, name, count, body):
         return "for %s in 0..%d { %s }" % (name, count, self.inside(body))
+
+    def defer_(self, node):
+        return "defer { %s }" % self.of(node)
+
+    def risky_(self, node):
+        return "risky(%s)?" % self.of(node)
+
+    def attempt_(self, body, other):
+        return "(match (attempt { %s }) { Ok(value) => value\n Err(_) => %s })" % (self.inside(body), self.of(other))
+
+    def handle_(self, body, number, clause):
+        return "(handle { %s } { Tick.tick(%s) => resume(%s) })" % (self.inside(body), number, self.of(clause))
+
+    def perform_(self, node):
+        return "Tick.tick(%s)" % self.of(node)
 
     def leave_(self, how, node):
         return "%s %s" % (how, self.of(node)) if node else how
