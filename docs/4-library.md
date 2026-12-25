@@ -8274,6 +8274,8 @@ fn refuse(status: u16, message: String) -> Never does Fail[Refusal]
 /// }
 /// assert(answer.map(fn(answer) answer.body.len()) == Ok(6))
 /// ```
+///
+/// Around a real server it is a mistake, whose answers in parts would be empty: they panic.
 fn without_server[T, E](body: fn() -> T does (HttpStream, E)) -> T does E
 
 /// Answers the request of this route with a body that `body` writes in parts, so that it is never all in
@@ -14569,6 +14571,9 @@ fn token_for(
 /// Also known as `mock`, `fake`.
 fn in_memory[T, E](
   there: Array[Pretend],
+/// `main` can have it as well, in place of `oauth.connect` while a service is developed: `pretend.agree` then answers
+/// for the browser in a route that only such a program has. All that the service asks others is answered here.
+///
   instead: Option[fn(Request) -> Option[Response] does E] = None,
   body: fn() -> T does (OAuth, Http, HttpStream, E),
 ) -> T does Async, Clock, Random, E

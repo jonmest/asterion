@@ -94,6 +94,8 @@ pub(pkg) effect HttpStream {
   fn leave(out: HttpOpen) -> Unit
 }
 
+let there_is_one: String = "`http.without_server` is around a server, whose bodies in parts it cannot send: put it into the test"
+
 /// For a test of routes with `HttpStream`: runs `body` where no server is. An answer in parts comes whole there.
 ///
 /// ```ml
@@ -108,11 +110,14 @@ pub(pkg) effect HttpStream {
 /// }
 /// assert(answer.map(fn(answer) answer.body.len()) == Ok(6))
 /// ```
+///
+/// Around a real server it is a mistake, whose answers in parts would be empty: they panic.
 pub(pkg) fn without_server[T, E](body: fn() -> T does (HttpStream, E)) -> T does E {
   let no = HttpError { url: "", problem: NotAllowed, repeatable: false }
   handle body() {
-    HttpStream.next_part(_, _) => resume(Err(no))
-    HttpStream.begin(_, _, _) => resume(Err(no))
+    // Only the request of a server has an `Arrival`.
+    HttpStream.next_part(_, _) => panic(there_is_one)
+    HttpStream.begin(_, _, _) => panic(there_is_one)
     HttpStream.send_part(_, _) => resume(Err(no))
     HttpStream.finish(_) => resume(Err(no))
     HttpStream.leave(_) => resume(())

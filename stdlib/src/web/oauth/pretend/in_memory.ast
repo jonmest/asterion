@@ -1,7 +1,7 @@
 /// `in_memory` of `std/web/oauth/pretend`.
 
 import std/async with Async
-import std/net/http with Http, HttpStream, Request, Response
+import std/net/http with Http, Request, Response
 import std/system/random with Random
 import std/time with Clock
 import std/web/oauth with OAuth
@@ -12,6 +12,9 @@ import std/web/oauth/pretend/there with Pretend, content
 /// Runs `body` with the providers `there` as the only thing that can be reached, and with `oauth.connect` around it. Two
 /// with the same `Provider` are one provider that knows two apps.
 ///
+/// `main` can have it as well, in place of `oauth.connect` while a service is developed: `pretend.agree` then answers
+/// for the browser in a route that only such a program has. All that the service asks others is answered here.
+///
 /// `instead` is asked first about each request, and its answer counts if it gives one: for another service that the
 /// program asks, and for a provider that is away, as in
 /// `instead: Some(fn(_) Some(http.empty(status: 503)))`.
@@ -19,12 +22,11 @@ import std/web/oauth/pretend/there with Pretend, content
 pub(pkg) fn in_memory[T, E](
   there: Array[Pretend],
   instead: Option[fn(Request) -> Option[Response] does E] = None,
-  body: fn() -> T does (OAuth, Http, HttpStream, E),
+  body: fn() -> T does (OAuth, Http, E),
 ) -> T does Async, Clock, Random, E {
   let there = there.map(fn(one) one.content())
 
   with remembering
-  with http.without_server
 
   with http.answered(
     fn(request) without_failure(fn() {

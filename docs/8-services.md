@@ -712,7 +712,7 @@ fn routes(
 }
 ```
 
-A link to `/in?to=/orders` leads to the provider and back to `/orders`. The provider needs `https://shop.example.com/in/back` in its list. `main` writes `with oauth.connect` around the server. `person.key()` says who somebody is; an e-mail address does not, because it can go to somebody else. In a test, `with pretend.in_memory([there])` of `std/web/oauth/pretend` is the provider.
+A link to `/in?to=/orders` leads to the provider and back to `/orders`. The provider needs `https://shop.example.com/in/back` in its list. `main` writes `with oauth.connect` around the server. `person.key()` says who somebody is; an e-mail address does not, because it can go to somebody else. In a test, and in `main` while you develop, `with pretend.in_memory([there])` of `std/web/oauth/pretend` is the provider.
 
 ## Tokens
 An API for other programs puts `bearer.required` around its routes. A route says what it needs, and who asks is in `Bearer.access()`:
