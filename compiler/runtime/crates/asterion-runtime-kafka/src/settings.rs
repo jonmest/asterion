@@ -1,7 +1,7 @@
 //! What `KafkaClient.open` and `KafkaMembership` of `std/net/kafka` say: how to reach the servers, and which messages to read.
 
-use std::env;
 use std::time::Duration;
+use std::{env, fs};
 
 use asterion_runtime_io::machine::name;
 use asterion_runtime_objects::objects;
@@ -101,8 +101,8 @@ pub(crate) struct Settings {
     pub(crate) servers: String,
     pub(crate) is_encrypted: bool,
     login: Login,
-    /// The roots to trust instead of those of the system, in the format PEM.
-    certificates: Option<String>,
+    /// The file with the roots to trust instead of those of the system, and its text in the format PEM.
+    roots: Option<(String, String)>,
     pub(crate) limit: Duration,
 }
 
@@ -111,7 +111,7 @@ impl Settings {
     pub(crate) fn from_objects(
         servers: u64,
         login: u64,
-        certificates: u64,
+        roots: u64,
         within: u64,
     ) -> Result<Settings, Problem> {
         let name = || text::string(objects::field(login, 0));
@@ -125,8 +125,15 @@ impl Settings {
             _ => Login::Certificate(name(), secret()),
         };
         let made = Settings::new(&text::string(servers), login, Duration::from_micros(within))?;
+        let roots = messages::some_text(roots).map(|path| match fs::read_to_string(&path) {
+            Ok(text) => Ok((path, text)),
+            Err(error) => {
+                let message = format!("the file `{path}` with the roots cannot be read: {error}");
+                Err(Problem::NotConnected(message))
+            }
+        });
         Ok(Settings {
-            certificates: messages::some_text(certificates),
+            roots: roots.transpose()?,
             ..made
         })
     }
@@ -150,7 +157,7 @@ impl Settings {
             servers: list.to_owned(),
             is_encrypted: plain.is_none(),
             login,
-            certificates: None,
+            roots: None,
             limit: limit.max(SHORTEST),
         })
     }
@@ -191,7 +198,7 @@ impl Settings {
                 .set("sasl.password", password);
         }
         // `librdkafka` always checks the certificate of the server and its name.
-        if let (Some(roots), true) = (&self.certificates, self.is_encrypted) {
+        if let (Some((_, roots)), true) = (&self.roots, self.is_encrypted) {
             config.set("ssl.ca.pem", roots);
         } else if self.is_encrypted {
             let roots = root_certificates();
@@ -284,11 +291,12 @@ impl Settings {
     /// Where the root certificates come from that the servers are checked against, for a person.
     /// `None` without TLS.
     pub(crate) fn roots(&self) -> Option<String> {
-        self.is_encrypted.then(|| match root_certificates() {
-            _ if self.certificates.is_some() => "`certificates`".to_owned(),
-            Some(path) => format!("`{path}`"),
-            None => "the usual places of this machine".to_owned(),
-        })
+        let own = self.roots.as_ref().map(|(path, _)| path.clone());
+        self.is_encrypted
+            .then(|| match own.or_else(root_certificates) {
+                Some(path) => format!("`{path}`"),
+                None => "the usual places of this machine".to_owned(),
+            })
     }
 }
 

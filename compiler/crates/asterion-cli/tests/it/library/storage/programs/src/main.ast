@@ -47,7 +47,7 @@ fn run(has_server: Bool) -> Unit does World {
 }
 
 fn main() {
-  match Env.args() {
+  match Env.arguments() {
     ["folder", path, port] => {
       let links = FolderLinks.new("http://127.0.0.1:${port}/files", Key.new())
       with storage.in_folder(path, links: Some(links))

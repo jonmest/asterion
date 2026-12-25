@@ -359,7 +359,7 @@ fn work() -> Unit does Work {
 }
 
 fn main() {
-  let address = Env.args().first().unwrap_or("memory")
+  let address = Env.arguments().first().unwrap_or("memory")
   if address == "memory" {
     redis.in_memory { work()? }?
   } else {

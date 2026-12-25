@@ -18,7 +18,7 @@ fn started() -> Process does Processes, Console, Fail[ProcessError] {
 
 /// Ends in the way that its argument names while programs run.
 fn main() -> Unit does Env, Processes, Console, Async, Fail[ProcessError], Fail[Problem] {
-  match Env.args() {
+  match Env.arguments() {
     ["kept"] => { let _shell = started()? }
     ["failed"] => {
       let shell = started()?

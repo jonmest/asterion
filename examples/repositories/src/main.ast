@@ -34,7 +34,7 @@ fn line(folder: String, repository: Repository) -> String {
 }
 
 fn main() -> ExitCode does Env, Processes, Console {
-  let folders = Env.args()
+  let folders = Env.arguments()
   let mut failed = false
 
   for folder in if folders.is_empty() {

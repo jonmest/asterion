@@ -84,12 +84,12 @@ hash a password, check a password, store a password, bcrypt, argon2: passwords.h
 encrypt, encryption, decrypt, aes: Key.seal, Key.open, std/crypto
 checksum, sha256, md5: std/crypto
 sign a token, json web token: std/crypto/jwt
-api key, hide a password: Secret, Env.var, std/system/settings
+api key, hide a password: Secret, Env.variable, std/system/settings
 
 # What a program is given, and what it says
 
-environment variable, env var, getenv: Env.var, std/system/settings
-command line arguments, command line options, argv, parse arguments, flags: Env.args, std/system/args
+environment variable, env var, getenv: Env.variable, std/system/settings
+command line arguments, command line options, argv, parse arguments, flags: Env.arguments, std/system/args
 configuration, config file: std/system/settings
 read input, user input, ask the user, read from the keyboard, stdin, standard input: output.ask, Console.read_line, output.input
 write to the screen, print text, standard output, hello world: output.print_line, output.print

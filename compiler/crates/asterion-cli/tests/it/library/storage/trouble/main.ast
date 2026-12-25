@@ -102,7 +102,7 @@ fn looked_at() -> Bool does Storage, Async, Clock, Log, Fail[StorageError] {
 
 fn main() {
   with aws.keys(Credentials.new("AKIDEXAMPLE", "a secret", session: Some("a token")))
-  with storage.connect_s3(Env.args()[0], "photos", "us-east-1", within: duration"700ms")
+  with storage.connect_s3(Env.arguments()[0], "photos", "us-east-1", within: duration"700ms")
   reading()
   asking()
   writing()

@@ -33,7 +33,7 @@ fn put(key: String) -> Unit does Storage, Fail[StorageError] {
 }
 
 fn main() {
-  let args = Env.args()
+  let args = Env.arguments()
   let (address, bucket, region) = (args[0], args[1], args[2])
   let credentials = Credentials.new(args[3], args[4])
 

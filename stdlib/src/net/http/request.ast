@@ -40,10 +40,10 @@ pub fn with_form[T: Encode](request: Request, value: T) -> Request {
   request.with_body(body, "application/x-www-form-urlencoded")
 }
 
-/// The request with these bytes as its body. `kind` is their `content-type`, such as `image/png` or
+/// The request with these bytes as its body. `content_type` says what they are, such as `image/png` or
 /// `text/plain; charset=utf-8`.
-pub fn with_body(request: Request, body: Array[u8], kind: String) -> Request {
-  { request with body }.with_header("content-type", kind)
+pub fn with_body(request: Request, body: Array[u8], content_type: String) -> Request {
+  { request with body }.with_header("content-type", content_type)
 }
 
 /// The value of the first header with `name`, without regard to case.

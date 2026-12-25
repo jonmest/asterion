@@ -410,7 +410,7 @@ fn a_single_file_runs_whatever_its_name_is() {
 fn what_comes_after_two_dashes_is_for_the_program_in_this_folder() {
     let folder = folder::empty("run_passed");
     let main = "import std/system/env with Env\n\n\
-                fn main() -> Unit does Console, Env { print_line(Env.args().join(\" and \")) }\n";
+                fn main() -> Unit does Console, Env { print_line(Env.arguments().join(\" and \")) }\n";
     fs::write(folder.join("src/main.ast"), main).unwrap();
     let run = |arguments: &[&str]| {
         let mut command = Command::new(env!("CARGO_BIN_EXE_asterion"));
@@ -797,7 +797,7 @@ fn arguments_that_start_with_a_minus_reach_the_program() {
     let program = "import std/system/env with Env
 
 fn main() -> Unit does Console, Env {
-  for argument in Env.args() { Console.print_line(argument) }
+  for argument in Env.arguments() { Console.print_line(argument) }
 }
 ";
     fs::write(folder.join("src/main.ast"), program).unwrap();

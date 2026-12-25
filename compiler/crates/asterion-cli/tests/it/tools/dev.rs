@@ -35,7 +35,7 @@ fn service(word: &str) -> String {
          fn main() {{\n  \
          defer print_line(\"{word} ends\")\n  \
          print_line(\"{word} starts\")\n  \
-         HttpServer.serve(Env.args().join(\"\"), [Route.all(fn(_) http.text(\"{word}\"))])?\n}}\n"
+         HttpServer.serve(Env.arguments().join(\"\"), [Route.all(fn(_) http.text(\"{word}\"))])?\n}}\n"
     )
 }
 
@@ -171,7 +171,7 @@ fn another_version_can_be_installed_while_asterion_waits_for_a_change() {
 fn a_program_that_ends_is_started_again_by_the_next_change() {
     let main = "import std/system/env with Env\n\n\
                 fn main() -> Unit does Console, Env {\n  \
-                print_line(Env.args().join(\" and \"))\n  \
+                print_line(Env.arguments().join(\" and \"))\n  \
                 let input = Console.read_line()\n  \
                 if input.is_some() { panic(\"there is an input\") }\n  \
                 panic(\"no input\")\n}\n";

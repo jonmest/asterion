@@ -97,7 +97,7 @@ pub(crate) const FOR_TESTS: &[ForTests] = &[
         names::ENV_IN_MEMORY,
         [
             "write `with ",
-            "(args: [...], vars: [...])` before it, which has only these",
+            "(arguments: [...], variables: [...])` before it, which has only these",
         ],
     ),
     ForTests::new(

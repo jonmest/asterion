@@ -6,7 +6,7 @@ import std/net/http/socket
 import std/system/env with Env
 
 fn main() {
-  let address = Env.args().first().expect("the address to listen at is missing")
+  let address = Env.arguments().first().expect("the address to listen at is missing")
   let echo = Route.get("/", fn(request) {
     with connection = socket.accept(request, most_bytes: 100000)?
     for message in connection.messages()? { connection.send(message)? }

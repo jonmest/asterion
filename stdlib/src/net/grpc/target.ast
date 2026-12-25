@@ -40,14 +40,14 @@ impl Debug for Target {
 /// assert("${orders.debug()}" == "Target(\"https://orders.example.com:443\")")
 /// ```
 pub fn new(
-  url: String,
+  address: String,
   headers: Array[Header] = [],
   within: Duration = duration"30s",
   certificate: Option[Tls] = None,
   most_bytes: usize = 4194304,
   compresses: Bool = false,
 ) -> Target {
-  Target { url, headers, within, certificate, most_bytes, compresses }
+  Target { url: address, headers, within, certificate, most_bytes, compresses }
 }
 
 pub(pkg) fn most_bytes(target: local Target) -> usize {

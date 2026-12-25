@@ -33,7 +33,7 @@ fn lines_run_with_the_effects_that_they_have() {
                  fn twice(text: String) -> String { \"${text}${text}\" }\n\n\
                  // The name.\n\
                  let name = Files.read_text(\"name.txt\")?.trim()\n\
-                 print_line(\"${twice(name)} ${Env.args().len()}\")\n";
+                 print_line(\"${twice(name)} ${Env.arguments().len()}\")\n";
     let outcome = run(&folder, lines, &["a", "b"]);
     assert_eq!((outcome.code, &*outcome.errors), (Some(0), ""));
     assert_eq!(outcome.output, "AdaAda 2\n");

@@ -75,7 +75,7 @@ pub fn add[E](
   name: String,
   bytes: Array[u8],
   changed: Option[Time] = None,
-  is_executable: Bool = false,
+  executable: Bool = false,
 ) -> Unit does Fail[ZipError], E {
   let size = bytes.len().to_u64()
   if name.ends_with("/") && size > 0 {
@@ -84,11 +84,11 @@ pub fn add[E](
 
   // Sizes that need eight bytes stand after the bytes.
   if !fits(size) {
-    return add_stream(archive, name, Stream.from_items([bytes]), changed:, is_executable:)?
+    return add_stream(archive, name, Stream.from_items([bytes]), changed:, executable:)?
   }
 
   with archive.turn.alone
-  let head = begin(archive, name, changed, is_executable)?
+  let head = begin(archive, name, changed, executable)?
   let crc = compress.crc32(bytes)
 
   // What is small already, such as a photo, only gets longer.
@@ -107,10 +107,10 @@ pub fn add_stream[E](
   name: String,
   bytes: Stream[Array[u8], E],
   changed: Option[Time] = None,
-  is_executable: Bool = false,
+  executable: Bool = false,
 ) -> Unit does Fail[ZipError], E {
   with archive.turn.alone
-  let packing = begin_stream(archive, name, changed, is_executable)?
+  let packing = begin_stream(archive, name, changed, executable)?
   let packing = bytes.fold(packing, fn(packing, part) pack_part(archive, packing, part))
   end_stream(archive, packing)
 }

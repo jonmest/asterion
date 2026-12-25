@@ -9,7 +9,7 @@
 ///
 /// fn main() {
 ///   with address = tcp.served(echo)?
-///   with connection = tcp.connected(address)?
+///   with connection = tcp.connect(address)?
 ///   connection.write_text("hello\n")?
 ///   assert(connection.read_line()? == Some("hello"))
 /// }
@@ -102,7 +102,7 @@ impl Display for TcpError {
   }
 }
 
-/// Connections: call `tcp.connected` and the others. Its operations are for a handler, and can change.
+/// Connections: call `tcp.connect` and the others. Its operations are for a handler, and can change.
 /// also: Net, Socket
 pub effect Tcp {
   /// Starts to take connections at `address`. Port 0 lets the system choose.
@@ -198,7 +198,7 @@ fn treated[X: Display, E](
 /// import std/net/tcp with Tcp, TcpError
 ///
 /// fn ask(address: String) -> Option[String] does Tcp, Fail[TcpError] {
-///   with connection = tcp.connected(address)?
+///   with connection = tcp.connect(address)?
 ///   connection.write_text("ping\n")?
 ///   connection.read_line()?
 /// }
@@ -349,8 +349,8 @@ fn set_left(ends: Cell[Ends], number: i32, left: Array[u8]) -> Unit {
 /// Connects to `address`, such as `db.example.com:5432`, runs `body` with the connection, and closes it
 /// however `body` ends. With `tls`, the certificate of the server has to be for the host in the address and
 /// lead to a root certificate of the system, or of the file that `SSL_CERT_FILE` names.
-/// also: connect, dial
-pub fn connected[T, E](
+/// also: connected, dial
+pub fn connect[T, E](
   address: String,
   tls: Bool = false,
   within: Duration = duration"30s",
@@ -361,7 +361,7 @@ pub fn connected[T, E](
   body(connection)
 }
 
-/// `connected` for a connection that outlives a block, such as one of a pool. `close` ends it.
+/// `connect` for a connection that outlives a block, such as one of a pool. `close` ends it.
 pub fn open(
   address: String,
   tls: Bool = false,

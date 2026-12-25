@@ -237,7 +237,7 @@ fn as_now(text: String) -> String {
 }
 
 fn main() {
-  let [address, first, count] = Env.args() else { panic("random <address> <seed> <count>") }
+  let [address, first, count] = Env.arguments() else { panic("random <address> <seed> <count>") }
   let (first, count) = (i64.parse(first)?, i64.parse(count)?)
   let mut wrong = 0
 

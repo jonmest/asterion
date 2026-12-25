@@ -6,7 +6,7 @@ import std/core/list with List
 import std/net/http/refusals with Refusal, refusal
 
 /// What the headers of a part say.
-pub(pkg) type Head = { name: String, file: Option[String], kind: Option[String] }
+pub(pkg) type Head = { name: String, file: Option[String], content_type: Option[String] }
 
 /// How much of a form is taken.
 pub(pkg) type Limits = {
@@ -262,13 +262,13 @@ type Left = { bytes: Array[u8] }
 fn head_of(head: Array[u8]) -> Head does Fail[Refusal] {
   let text = String.from_bytes(head).ok_or(broken("the headers of a part are not text in UTF-8"))?
   let mut shape: Option[String] = None
-  let mut kind: Option[String] = None
+  let mut content_type: Option[String] = None
 
   for line in text.split("\r\n") {
     let Some((name, value)) = line.split_once(":") else { continue }
     match name.trim().to_lower() {
       "content-disposition" => shape = Some(value)
-      "content-type" => kind = Some(value.trim())
+      "content-type" => content_type = Some(value.trim())
       _ => ()
     }
   }
@@ -280,7 +280,7 @@ fn head_of(head: Array[u8]) -> Head does Fail[Refusal] {
 
   let name = value_in(shape, "name").ok_or(broken("a part has no name"))?
   let file = value_in(shape, "filename").map(fn(name) safe_name(unquoted(name)))
-  Head { name: unquoted(name), file, kind }
+  Head { name: unquoted(name), file, content_type }
 }
 
 /// The value of `name` in a header such as `form-data; name="a"; filename="b.png"`.
@@ -392,7 +392,7 @@ fn unquoted(text: String) -> String {
 pub(pkg) fn start(boundary: String, head: Head) -> String {
   let line = fn(text: String) text.replace("\r", " ").replace("\n", " ")
   let file = head.file.map(fn(file) "; filename=\"${quoted(file)}\"").unwrap_or("")
-  let kind = head.kind.map(fn(kind) "content-type: ${line(kind)}\r\n").unwrap_or("")
+  let kind = head.content_type.map(fn(kind) "content-type: ${line(kind)}\r\n").unwrap_or("")
   let shape = "content-disposition: form-data; name=\"${quoted(head.name)}\"${file}\r\n"
   "\r\n--${boundary}\r\n${shape}${kind}\r\n"
 }

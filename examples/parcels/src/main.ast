@@ -22,7 +22,7 @@ pub fn send(to: String, weight: i32) -> Unit does Parcels, Async, Console, Fail[
 }
 
 fn main() {
-  let command = Env.args()
+  let command = Env.arguments()
   match (command.first(), command.get(1), command.get(2)) {
     (Some("serve"), _, _) => {
       with carrier.in_memory

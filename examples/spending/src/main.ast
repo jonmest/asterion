@@ -20,7 +20,7 @@ fn total(purchases: Array[Purchase]) -> Decimal {
 }
 
 fn main() {
-  let file = Env.args().first().ok_or("name a file, as in `asterion run spending week.txt`")?
+  let file = Env.arguments().first().ok_or("name a file, as in `asterion run spending week.txt`")?
   let purchases = Files.read_text(file)?.lines().map(purchase)?
   print_line("${purchases.len()} purchases, ${total(purchases).to_fixed(2)} together")
   for (what, group) in purchases.group_by(fn(purchase) purchase.what) {

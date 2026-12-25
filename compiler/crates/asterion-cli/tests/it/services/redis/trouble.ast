@@ -20,7 +20,7 @@ fn connections() -> i64 does Redis, Fail[RedisError] {
 }
 
 fn main() {
-  let url = Env.args()[0]
+  let url = Env.arguments()[0]
   with redis.connect(
     url,
     connections: 3,

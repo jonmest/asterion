@@ -170,7 +170,7 @@ fn main() -> Unit does Processes, Console, Clock, Async, Env, Fail[ProcessError]
   talk_from_tasks()?
 
   // A name that is no UTF-8 stays the same from one program to the next.
-  for argument in Env.args() {
+  for argument in Env.arguments() {
     let shown = Processes.output(Command.new("printf", ["%s", argument]).pipe(sh("od -An -tx1")))?
     print_line("an argument: ${shown.trim()}")
   }

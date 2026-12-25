@@ -30,7 +30,7 @@ fn routes(plan: SignIn) -> Array[Route[(OAuth, Clock, Random)]] {
     Ok({ person, tokens, to }) => {
       let checked = if person.has_checked_email { "checked" } else { "not checked" }
       let email = person.email.unwrap_or("none")
-      let ends = tokens.ends.is_some()
+      let ends = tokens.expires.is_some()
       http.text("${person.key()}, ${person.name.unwrap_or("nameless")}, ${email} ${checked}, ${to}, ${ends}")
     }
     Err(problem) => Fail.raise(sign_in.refusal(problem))

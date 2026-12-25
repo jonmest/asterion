@@ -78,7 +78,7 @@ test "a token is kept as long as its provider says, and for five minutes if it s
 fn old() -> Tokens does Clock {
   Tokens {
     access: Secret.new("old"),
-    ends: Some(Clock.now()),
+    expires: Some(Clock.now()),
     refresh: Some(Secret.new("once")),
     id: None,
     scopes: [],

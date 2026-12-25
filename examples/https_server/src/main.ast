@@ -35,7 +35,7 @@ pub fn key_paths(arguments: Array[String]) -> Tls {
 
 fn main() {
   Console.print_line("the HTTPS server listens at https://127.0.0.1:8443")
-  HttpServer.serve("127.0.0.1:8443", routes(), tls: Some(key_paths(Env.args())))?
+  HttpServer.serve("127.0.0.1:8443", routes(), tls: Some(key_paths(Env.arguments())))?
 }
 
 test "the greeting names whoever asks" {

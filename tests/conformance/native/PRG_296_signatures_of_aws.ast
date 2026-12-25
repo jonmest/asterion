@@ -14,7 +14,7 @@ fn example() -> Credentials {
 fn midnight() -> Time { Time.from_unix_seconds(1369353600) }
 
 fn signature(request: Request) -> String {
-  let signed = aws.sign(request, example(), "us-east-1", "s3", midnight())
+  let signed = aws.sign(request, example(), "s3", "us-east-1", midnight())
   signed
     .header("authorization")
     .unwrap_or("")
@@ -51,7 +51,7 @@ test "requests for S3, whose path is signed as it is" {
 
   // Another service has steps such as `..` taken away.
   let at = fn(service: String, path: String) {
-    aws.sign(request(Get, path), example(), "us-east-1", service, midnight())
+    aws.sign(request(Get, path), example(), service, "us-east-1", midnight())
       .header("authorization")
   }
 
@@ -64,8 +64,8 @@ test "a URL that somebody without keys can use" {
   let url = aws.sign_url(
     request(Get, "test.txt"),
     example(),
-    "us-east-1",
     "s3",
+    "us-east-1",
     midnight(),
     day,
   )
@@ -81,8 +81,8 @@ test "a URL that somebody without keys can use" {
   let with_token = aws.sign_url(
     request(Get, "test.txt"),
     session,
-    "us-east-1",
     "s3",
+    "us-east-1",
     midnight(),
     minute,
   )

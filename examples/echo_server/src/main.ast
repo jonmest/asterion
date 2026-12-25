@@ -17,7 +17,7 @@ fn main() { tcp.serve("127.0.0.1:8080", echo)? }
 test "the server echoes each line" {
   let answers = async.simulate {
     with tcp.answered(echo)
-    with connection = tcp.connected("127.0.0.1:8080")?
+    with connection = tcp.connect("127.0.0.1:8080")?
     connection.write_text("one\ntwo\n")?
     [connection.read_line()?, connection.read_line()?]
   }

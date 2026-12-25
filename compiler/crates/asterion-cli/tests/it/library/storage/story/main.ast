@@ -205,7 +205,7 @@ fn story() -> Unit does Storage, Async, Console, Fail[StorageError] {
 }
 
 fn main() {
-  match Env.args() {
+  match Env.arguments() {
     ["folder", path] => {
       let links = FolderLinks.new("http://localhost/files", Key.new())
       with storage.in_folder(path, links: Some(links))

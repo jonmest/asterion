@@ -117,10 +117,10 @@ fn work() -> Unit does Kafka, Async, Clock, Console, Fail[KafkaError] {
 }
 
 fn main() {
-  match Env.args() {
+  match Env.arguments() {
     ["memory"] => { let _ = async.simulate { kafka.collected(fn() work()?)? } }
     _ => {
-      with kafka.connect(Env.var("KAFKA_SERVERS")?)?
+      with kafka.connect(Env.variable("KAFKA_SERVERS")?)?
       work()?
     }
   }

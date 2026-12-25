@@ -23,9 +23,9 @@ fn work(start: Duration, text: String) -> Work {
 }
 
 /// Counts a statement of a transaction, if it is in one.
-fn counted(within: local Option[Transaction], text: fn() -> String) -> Unit does Begun[Work] {
-  if let Some(within) = within {
-    Begun.change(OfTransaction(within.number()), fn(work) {
+fn counted(transaction: local Option[Transaction], text: fn() -> String) -> Unit does Begun[Work] {
+  if let Some(transaction) = transaction {
+    Begun.change(OfTransaction(transaction.number()), fn(work) {
       let text = if work.statements == 0 { text() } else { work.text }
       { work with text, statements: work.statements + 1 }
     })
@@ -82,7 +82,7 @@ fn ended(
 ///
 /// fn main() {
 ///   with log.to_standard_error
-///   with postgres.connect(Env.var("DATABASE_URL")?)?
+///   with postgres.connect(Env.variable("DATABASE_URL")?)?
 ///   with observed.logged(longest: duration"200ms")
 ///   let count: i64 = Database.query_one(sql"select count(*) from orders")?
 ///   print_line("${count}")
@@ -95,25 +95,25 @@ pub(pkg) fn logged[T, E](
   with remembered
 
   handle body() {
-    Database.run_query(within, query) => {
+    Database.run_query(transaction, query) => {
       let start = Clock.elapsed()
-      let answer = Database.run_query(within, query)
+      let answer = Database.run_query(transaction, query)
       let took = Clock.elapsed() - start
       if took > longest {
         let fields = about(answer, took).push(Field.new("sql", shortened(query.text())))
         log.warning("slow statement", fields:)
       }
-      counted(within, fn() query.text())
+      counted(transaction, fn() query.text())
       resume(answer)
     }
 
-    Database.open_rows(within, query) => {
+    Database.open_rows(transaction, query) => {
       let start = Clock.elapsed()
-      let opened = Database.open_rows(within, query)
+      let opened = Database.open_rows(transaction, query)
       if let Ok(rows) = opened {
         Begun.keep(OfStream(rows.number_of()), work(start, query.text()))
       }
-      counted(within, fn() query.text())
+      counted(transaction, fn() query.text())
       resume(opened)
     }
 
@@ -141,10 +141,10 @@ pub(pkg) fn logged[T, E](
       resume(())
     }
 
-    Database.copy_rows(within, table, columns, rows) => {
+    Database.copy_rows(transaction, table, columns, rows) => {
       let start = Clock.elapsed()
       let count = rows.len()
-      let added = Database.copy_rows(within, table, columns, rows)
+      let added = Database.copy_rows(transaction, table, columns, rows)
       let took = Clock.elapsed() - start
 
       if took > longest {
@@ -155,15 +155,15 @@ pub(pkg) fn logged[T, E](
         ])
       }
 
-      counted(within, fn() "insert_all ${table}")
+      counted(transaction, fn() "insert_all ${table}")
       resume(added)
     }
 
     Database.apply(migrations, within) => resume(Database.apply(migrations, within))
 
-    Database.begin(within, isolation, read_only) => {
+    Database.begin(transaction, isolation, read_only) => {
       let start = Clock.elapsed()
-      let begun = Database.begin(within, isolation, read_only)
+      let begun = Database.begin(transaction, isolation, read_only)
 
       if let Ok(transaction) = begun {
         let took = Clock.elapsed() - start

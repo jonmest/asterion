@@ -320,7 +320,7 @@ fn tags(names: Array[String], at: usize, all: Input) -> Input {
 }
 
 fn main() {
-  let given = Env.args()
+  let given = Env.arguments()
   let Some(n) = given.get(1).and_then(fn(text) usize.parse(text).ok()) else {
     print_line(cases().map(fn(one) one.0).join(" "))
     return

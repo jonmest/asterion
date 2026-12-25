@@ -14,7 +14,7 @@ import std/system/env with Env
 
 fn main() -> Unit does Console, Env {
   let items = [10, 20, 30]
-  let text = Env.args().first().unwrap_or("0")
+  let text = Env.arguments().first().unwrap_or("0")
   match usize.parse(text) {
     Ok(position) => print_line("${items[position]}")
     Err(_) => print_line("not a position")
@@ -25,7 +25,7 @@ import std/system/env with Env
 
 fn main() -> Unit does Console, Env {
   let mut items = [10, 20, 30]
-  let position = usize.parse(Env.args().get(1).unwrap_or("0")).unwrap_or(0)
+  let position = usize.parse(Env.arguments().get(1).unwrap_or("0")).unwrap_or(0)
   items[position] = 0
   print_line("${items[0]}")
 }
@@ -33,7 +33,7 @@ fn main() -> Unit does Console, Env {
 import std/system/env with Env
 
 fn main() -> Unit does Console, Env {
-  let width = Env.var("WIDTH").unwrap_or("80")
+  let width = Env.variable("WIDTH").unwrap_or("80")
   let columns = u32.parse(width.trim()).unwrap_or(80)
   print_line("${1000u32 % columns}")
 }
@@ -63,7 +63,7 @@ import std/system/env with Env
 import std/system/random with Random
 
 fn main() -> Unit does Console, Env, Random {
-  let arguments = Env.args()
+  let arguments = Env.arguments()
   let bound = i32.parse(arguments.first().unwrap_or("0")).unwrap_or(0)
   let shift = usize.parse(arguments.last().unwrap_or("0")).unwrap_or(0)
   print_line("${5.clamp(bound, 10)} ${Random.between(0, bound)} ${1.shift_left(shift)}")

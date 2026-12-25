@@ -36,15 +36,15 @@ pub(pkg) fn encode_json[T: ProtoMessage](
 }
 
 /// The message in JSON. Fields can have the names of the `.proto` file as well. A name that the
-/// message does not have is a mistake, unless `ignore_unknown` leaves it out, as for the answer of a
-/// service that may be newer than the program.
+/// message does not have is a mistake, as the makers of the format want it. `strict: false` leaves it out, as
+/// for the answer of a service that may be newer than the program.
 /// also: ParseDict, from_json
 pub(pkg) fn from_value[T: ProtoMessage](
   value: Value,
-  ignore_unknown: Bool = false,
+  strict: Bool = true,
   types: Array[File] = [],
 ) -> T does Fail[DecodeError] {
-  let reading = Reading { types: types_of([T.file()].concat(types)), ignore_unknown }
+  let reading = Reading { types: types_of([T.file()].concat(types)), strict }
   messages.of_fields(reading.message(T.full_name(), value, 0)?, 0)?
 }
 
@@ -52,8 +52,8 @@ pub(pkg) fn from_value[T: ProtoMessage](
 /// also: ignoringUnknownFields, DiscardUnknown, from_json
 pub(pkg) fn decode_json[T: ProtoMessage](
   text: local String,
-  ignore_unknown: Bool = false,
+  strict: Bool = true,
   types: Array[File] = [],
 ) -> T does Fail[DecodeError] {
-  from_value(json.parse(text)?, ignore_unknown: ignore_unknown, types: types)?
+  from_value(json.parse(text)?, strict: strict, types: types)?
 }

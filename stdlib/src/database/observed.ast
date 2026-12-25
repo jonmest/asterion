@@ -12,7 +12,7 @@
 ///
 /// fn main() {
 ///   with log.to_standard_error
-///   with postgres.connect(Env.var("DATABASE_URL")?)?
+///   with postgres.connect(Env.variable("DATABASE_URL")?)?
 ///   with observed.logged(longest: duration"200ms")
 ///   let count: i64 = Database.query_one(sql"select count(*) from orders")?
 ///   print_line("${count}")

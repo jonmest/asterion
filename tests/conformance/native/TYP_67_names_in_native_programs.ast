@@ -47,8 +47,11 @@ fn config(variables: Array[(String, String)], arguments: Array[String]) -> Resul
       "{\"databaseUrl\":\"db\",\"firstStatus\":\"in_progress\"}",
     )
 
-  let read: Result[Config, SettingsError] = env.in_memory(vars: variables, args: arguments) {
-    sources.env("SHOP").args().read()
+  let read: Result[Config, SettingsError] = env.in_memory(
+    variables: variables,
+    arguments: arguments,
+  ) {
+    sources.env("SHOP").arguments().read()
   }
 
   read.map_err(fn(error) "${error}")

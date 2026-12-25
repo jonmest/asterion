@@ -100,8 +100,8 @@ const WRAPPERS: &[&str] = &[paths::OPTION, paths::RESULT];
 /// Operations of effects are written as `Effect.operation`, and functions of traits as
 /// `Trait.function`.
 const ROWS: &[Row] = &[
-    row(ENV, "Env.args", Does::Gives(Source::Argument)),
-    row(ENV, "Env.var", Does::Gives(Source::Variable)),
+    row(ENV, "Env.arguments", Does::Gives(Source::Argument)),
+    row(ENV, "Env.variable", Does::Gives(Source::Variable)),
     row(CONSOLE, "Console.read_line", Does::Gives(Source::Input)),
     row(CONSOLE, "Console.read_bytes", Does::Gives(Source::Input)),
     row(CONSOLE, "read_all", Does::Gives(Source::Input)),

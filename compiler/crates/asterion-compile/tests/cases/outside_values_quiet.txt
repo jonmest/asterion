@@ -1,6 +1,6 @@
 import std/system/env with Env
 
-fn read_count() -> i32 does Env { i32.parse(Env.args().first().unwrap_or("1")).unwrap_or(1) }
+fn read_count() -> i32 does Env { i32.parse(Env.arguments().first().unwrap_or("1")).unwrap_or(1) }
 
 fn main() -> Unit does Console, Env {
   let count = read_count()
@@ -19,7 +19,7 @@ fn main() -> Unit does Console, Env {
 import std/system/env with Env
 
 fn main() -> Unit does Console, Env {
-  let count = i32.parse(Env.args().first().unwrap_or("1")).unwrap_or(1)
+  let count = i32.parse(Env.arguments().first().unwrap_or("1")).unwrap_or(1)
   if count <= 0 {
     return print_line("no count")
   }
@@ -31,7 +31,7 @@ import std/system/env with Env
 
 fn main() -> Unit does Console, Env {
   let items = [10, 20, 30]
-  let position = usize.parse(Env.args().first().unwrap_or("0")).unwrap_or(0)
+  let position = usize.parse(Env.arguments().first().unwrap_or("0")).unwrap_or(0)
   print_line("${items[position % items.len()]} ${items.get(position).debug()}")
   if position < items.len() { print_line("${items[position]}") }
   for index in 0..position.min(3) { print_line("${items[index]}") }
@@ -107,7 +107,7 @@ test "a function that no request reaches" {
 import std/system/env with Env
 
 fn main() -> Unit does Console, Env {
-  let arguments = Env.args()
+  let arguments = Env.arguments()
   if arguments.is_empty() {
     return print_line("no arguments")
   }
@@ -122,7 +122,7 @@ fn main() -> Unit does Console, Env {
 import std/system/env with Env
 
 fn main() -> Unit does Console, Env {
-  let mut count = i32.parse(Env.args().first().unwrap_or("1")).unwrap_or(1)
+  let mut count = i32.parse(Env.arguments().first().unwrap_or("1")).unwrap_or(1)
   count = count.max(1)
   print_line("${100 / count}")
 }

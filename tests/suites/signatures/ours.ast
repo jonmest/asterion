@@ -17,11 +17,11 @@ fn main() {
     let Ok(time) = Time.parse(text(5)) else { panic("the suite has a wrong time") }
 
     let signed = if text(0) == "header" {
-      let signed = aws.sign(request, credentials, "us-east-1", "service", time)
+      let signed = aws.sign(request, credentials, "service", "us-east-1", time)
       signed.header("authorization").unwrap_or("").split("Signature=")
     } else {
       let lives = Duration.hours(1)
-      let url = aws.sign_url(request, credentials, "us-east-1", "service", time, lives)
+      let url = aws.sign_url(request, credentials, "service", "us-east-1", time, lives)
       url.split("X-Amz-Signature=")
     }
 

@@ -106,7 +106,7 @@ fn told(
   address: String,
   parts: Array[Array[u8]],
 ) -> (String, String) does Tcp, Async, Fail[TcpError] {
-  with connection = tcp.connected(address)?
+  with connection = tcp.connect(address)?
   for part in parts {
     // The server may have refused it already.
     if connection.write(part).is_err() { break }
@@ -290,7 +290,7 @@ fn large_file_goes_through_in_parts(url: String) -> Unit does Http, Fail[HttpErr
 fn answer_goes_on_after_a_write_that_took_too_long(
   address: String,
 ) -> Unit does Tcp, Async, Fail[TcpError] {
-  with connection = tcp.connected(address)?
+  with connection = tcp.connect(address)?
   connection.write(asking("GET /patient", [], []))?
 
   // Nothing is read meanwhile, so the connection gets full.
@@ -311,7 +311,7 @@ fn answer_goes_on_after_a_write_that_took_too_long(
 fn quiet_stream_ends_when_its_reader_leaves(
   address: String,
 ) -> Unit does Tcp, Async, Files, Clock, Fail[TcpError], Fail[FileError] {
-  tcp.connected(address, fn(connection) {
+  tcp.connect(address, fn(connection) {
     connection.write(asking("GET /quiet-news", [], []))?
     while connection.read_line()? != Some(":") {}
   })?

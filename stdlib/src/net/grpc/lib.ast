@@ -10,7 +10,7 @@
 /// import std/time with Duration
 ///
 /// fn main() {
-///   if Env.args() == ["serve"] {
+///   if Env.arguments() == ["serve"] {
 ///     // The list has `orders.orders_service(taking_orders)` as well.
 ///     grpc.serve("0.0.0.0:50051", health.with_health([]))?
 ///   } else {

@@ -134,7 +134,7 @@ fn all(steps: Array[Step]) -> Array[String] does Files {
 
 fn main() {
   let scripts: Array[Array[Step]] =
-    json.decode(Files.read_text(Env.args().first().ok_or("name the scripts")?)?)?
+    json.decode(Files.read_text(Env.arguments().first().ok_or("name the scripts")?)?)?
   let found = scripts.enumerate().map(fn((at, steps)) {
     // Links can lead one folder up, and no script sees another one.
     let folder = "disk/${at}/in"

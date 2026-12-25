@@ -44,8 +44,8 @@ pub(pkg) fn signed_by_keys[T, E](
     let signed = sign(
       request,
       credentials,
-      region,
       service,
+      region,
       time.plus(AwsKeys.clock_ahead()),
     )
 

@@ -40,7 +40,7 @@ pub type Tokens = {
   /// What requests to an API have in their header `authorization`. Only the API can read it.
   access: Secret[String],
   /// When `access` ends, if the provider says it.
-  ends: Option[Time],
+  expires: Option[Time],
   /// What new tokens are asked for with, if the provider gave it.
   refresh: Option[Secret[String]],
   /// The ID token of OpenID Connect, which signing out at the provider needs.
@@ -52,7 +52,7 @@ pub type Tokens = {
 /// Tokens as `seal` writes them.
 type Plain = {
   access: String,
-  ends: Option[Time],
+  expires: Option[Time],
   refresh: Option[String],
   id: Option[String],
   scopes: Array[String],
@@ -64,10 +64,10 @@ let purpose: String = "std/web/oauth tokens"
 /// reads.
 /// also: encrypt, serialize
 pub fn seal(tokens: Tokens, key: Key) -> String does Random {
-  let { access, ends, refresh, id, scopes } = tokens
+  let { access, expires, refresh, id, scopes } = tokens
   let plain = Plain {
     access: access.reveal(),
-    ends,
+    expires,
     refresh: refresh.map(fn(secret) secret.reveal()),
     id: id.map(fn(secret) secret.reveal()),
     scopes,
@@ -85,7 +85,7 @@ pub fn open(text: String, key: Key) -> Option[Tokens] {
 
   plain.map(fn(plain) Tokens {
     access: Secret.new(plain.access),
-    ends: plain.ends,
+    expires: plain.expires,
     refresh: plain.refresh.map(fn(text) Secret.new(text)),
     id: plain.id.map(fn(text) Secret.new(text)),
     scopes: plain.scopes,
@@ -109,7 +109,7 @@ pub(pkg) fn tokens_of(answer: Answer, scopes: Array[String]) -> Tokens does Fail
     Fail.raise(Unreadable("its token is not of the type `Bearer`"))
   }
 
-  let ends = seconds_in(answer.json, "expires_in").map(fn(seconds) {
+  let expires = seconds_in(answer.json, "expires_in").map(fn(seconds) {
     answer.at.plus(Duration.seconds(seconds))
   })
 
@@ -120,7 +120,7 @@ pub(pkg) fn tokens_of(answer: Answer, scopes: Array[String]) -> Tokens does Fail
 
   Tokens {
     access: Secret.new(access),
-    ends,
+    expires,
     refresh: text("refresh_token").map(fn(text) Secret.new(text)),
     id: text("id_token").map(fn(text) Secret.new(text)),
     scopes: given.unwrap_or(scopes),
@@ -259,7 +259,7 @@ fn opened(
 /// also: refresh
 pub fn renewed(tokens: Tokens, app: App) -> Tokens does OAuth, Clock, Fail[OAuthError] {
   let soon = Clock.now().plus(duration"30s")
-  if tokens.ends.map(fn(end) end > soon).unwrap_or(true) {
+  if tokens.expires.map(fn(end) end > soon).unwrap_or(true) {
     return tokens
   }
 
@@ -296,7 +296,7 @@ pub type DeviceCode = {
   /// An address that has the code already, for a QR code or a link.
   link: Option[String],
   /// Until when.
-  ends: Time,
+  expires: Time,
 } deriving (Eq, Debug)
 
 /// Tokens of a person for a program without a browser, as one for the command line (RFC 8628). `show` tells them where to
@@ -330,7 +330,7 @@ pub fn on_device[E](
     code: shown(needed("user_code")?),
     address: shown(needed("verification_uri")?),
     link: text("verification_uri_complete").map(shown),
-    ends: answer.at.plus(lasts),
+    expires: answer.at.plus(lasts),
   })
 
   let form = [

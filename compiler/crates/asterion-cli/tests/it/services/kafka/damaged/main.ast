@@ -15,7 +15,7 @@ fn read() -> Unit does Kafka, Console, Async {
 }
 
 fn main() {
-  with kafka.connect(Env.var("KAFKA_SERVERS")?)?
+  with kafka.connect(Env.variable("KAFKA_SERVERS")?)?
   for customer in ["Ada", "Bob", "Cleo"] {
     // `librdkafka` took zeros in a damaged message for the head of the next one.
     let zeros = "\u{0}".repeat(400)

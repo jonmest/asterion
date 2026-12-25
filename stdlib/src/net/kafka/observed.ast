@@ -34,7 +34,7 @@ pub(pkg) fn problems() -> Array[String] does Kafka { Kafka.trouble() }
 ///
 /// fn main() {
 ///   with log.to_standard_error(style: JsonLines)
-///   with kafka.connect(Env.var("KAFKA_SERVERS")?)?
+///   with kafka.connect(Env.variable("KAFKA_SERVERS")?)?
 ///   with kafka.logged
 ///   with received = kafka.consume("billing", ["orders"])?
 ///   print_line("${received.place}")

@@ -31,10 +31,10 @@ pub(pkg) type Isolation =
 /// and the others. Its operations are for a handler, and can change: `driver.answered` is one.
 pub(pkg) effect Database {
   /// Runs a statement inside a transaction, or on its own.
-  fn run_query(within: Option[Transaction], query: Query) -> Rows does Fail[DatabaseError]
+  fn run_query(transaction: Option[Transaction], query: Query) -> Rows does Fail[DatabaseError]
 
   /// Begins a statement whose rows come in parts.
-  fn open_rows(within: Option[Transaction], query: Query) -> OpenRows does Fail[DatabaseError]
+  fn open_rows(transaction: Option[Transaction], query: Query) -> OpenRows does Fail[DatabaseError]
 
   /// The next part of the rows, or `None` after the last one.
   fn next_rows(rows: OpenRows) -> Option[Rows] does Fail[DatabaseError]
@@ -44,7 +44,7 @@ pub(pkg) effect Database {
 
   /// Adds rows to a table, each with a value for each column, all or none.
   fn copy_rows(
-    within: Option[Transaction],
+    transaction: Option[Transaction],
     table: String,
     columns: Array[String],
     rows: Array[Array[ColumnValue]],
@@ -53,9 +53,9 @@ pub(pkg) effect Database {
   /// Applies the migrations that the database does not have yet, each within a time.
   fn apply(migrations: Array[Migration], within: Duration) -> Unit does Fail[DatabaseError]
 
-  /// Begins a transaction, or a part of `within` that can be taken back alone.
+  /// Begins a transaction, or a part of `transaction` that can be taken back alone.
   fn begin(
-    within: Option[Transaction],
+    transaction: Option[Transaction],
     isolation: Isolation,
     read_only: Bool,
   ) -> Transaction does Fail[DatabaseError]

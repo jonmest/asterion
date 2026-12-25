@@ -107,7 +107,7 @@ fn watched() -> Unit does Database, Console, Clock, Fail[DatabaseError] {
 }
 
 fn main() {
-  let url = Env.var("DATABASE_URL")?
+  let url = Env.variable("DATABASE_URL")?
   with postgres.connect(url, connections: 3)?
   Database.execute(sql"drop schema if exists ten cascade")?
   Database.execute(sql"create schema ten")?

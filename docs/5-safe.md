@@ -66,13 +66,13 @@ A panic of code that the program wrote prints its message, and then the file and
 
 ## Examples
 
-A division with a divisor from outside. `Env.args().first()` gives the first command-line argument. With `4`, the program prints `100 / 4 = 25`; with `0`, it prints `cannot divide 100 by 0` instead of stopping the program:
+A division with a divisor from outside. `Env.arguments().first()` gives the first command-line argument. With `4`, the program prints `100 / 4 = 25`; with `0`, it prints `cannot divide 100 by 0` instead of stopping the program:
 
 ```ml
 import std/system/env with Env
 
 fn main() {
-  let text = Env.args().first().unwrap_or("0")
+  let text = Env.arguments().first().unwrap_or("0")
   let divisor = i32.parse(text).unwrap_or(0)
   match i32.try_div(100, divisor) {
     Some(value) => print_line("100 / ${divisor} = ${value}")
@@ -88,7 +88,7 @@ import std/system/env with Env
 
 fn main() {
   let items = [10, 20, 30]
-  let text = Env.args().first().unwrap_or("0")
+  let text = Env.arguments().first().unwrap_or("0")
   let position = usize.parse(text).unwrap_or(0)
   match items.get(position) {
     Some(item) => print_line("${item}")
@@ -104,7 +104,7 @@ import std/system/env with Env
 
 fn main() {
   let text = "a,b,c"
-  let separator = Env.args().first().unwrap_or(",")
+  let separator = Env.arguments().first().unwrap_or(",")
   if separator.is_empty() {
     print_line("the separator cannot be empty")
   } else {
@@ -155,7 +155,7 @@ A third warning, `[TYP-65]`, is about values that come from outside the program:
 import std/system/env with Env
 
 fn main() {
-  let text = Env.args().first().unwrap_or("1")
+  let text = Env.arguments().first().unwrap_or("1")
   let count = i32.parse(text).unwrap_or(1)
   print_line("${120 / count}")
 }

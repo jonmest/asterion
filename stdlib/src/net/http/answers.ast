@@ -9,12 +9,12 @@ import std/text/html as markup with Html
 
 /// An answer with `value` in JSON: `http.json(order, status: 201)`.
 pub(pkg) fn json[T: Encode](value: T, status: u16 = 200) -> Response {
-  of_kind(values.encode(value).to_bytes(), "application/json", status)
+  of_type(values.encode(value).to_bytes(), "application/json", status)
 }
 
 /// An answer with a text. Use `refuse` to say why a request is refused.
 pub(pkg) fn text(text: String, status: u16 = 200) -> Response {
-  of_kind(text.to_bytes(), "text/plain; charset=utf-8", status)
+  of_type(text.to_bytes(), "text/plain; charset=utf-8", status)
 }
 
 /// An answer with a page, which `html"..."` of `std/text/html` makes: no value in it can change the page. A page
@@ -27,21 +27,21 @@ pub(pkg) fn text(text: String, status: u16 = 200) -> Response {
 /// fn hello(who: String) -> Response { http.html(html"<p>Hello ${who}</p>") }
 /// ```
 pub(pkg) fn html(page: Html, status: u16 = 200) -> Response {
-  of_kind("${page}".to_bytes(), "text/html; charset=utf-8", status)
+  of_type("${page}".to_bytes(), "text/html; charset=utf-8", status)
 }
 
-/// An answer with these bytes. `kind` is their `content-type`, such as `image/png`.
+/// An answer with these bytes. `content_type` says what they are, such as `image/png`.
 /// also: blob, file
-pub(pkg) fn bytes(content: Array[u8], kind: String, status: u16 = 200) -> Response {
-  let _ = checked("content-type", kind)
-  of_kind(content, kind, status)
+pub(pkg) fn bytes(content: Array[u8], content_type: String, status: u16 = 200) -> Response {
+  let _ = checked("content-type", content_type)
+  of_type(content, content_type, status)
 }
 
-/// An answer whose `kind` can be the value of a header.
-fn of_kind(body: Array[u8], kind: String, status: u16) -> Response {
+/// An answer whose `content_type` can be the value of a header.
+fn of_type(body: Array[u8], content_type: String, status: u16) -> Response {
   Response {
     status,
-    headers: [Header { name: "content-type", value: kind }],
+    headers: [Header { name: "content-type", value: content_type }],
     body,
     url: "",
     cause: None,

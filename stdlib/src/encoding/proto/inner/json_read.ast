@@ -14,7 +14,7 @@ import std/encoding/proto/inner/wire with Field, Wire, deepest, too_deep
 pub(pkg) type Reading = {
   types: Types,
   /// Whether names that are not known are left out, and are no mistake.
-  ignore_unknown: Bool,
+  strict: Bool,
 }
 
 /// The fields of the message `name` in JSON, with `depth` messages around it.
@@ -43,7 +43,7 @@ pub(pkg) fn message(
 
   for (key, value) in entries {
     let Some(field) = field_named(reading, shape, name, key) else {
-      if reading.ignore_unknown { continue }
+      if !reading.strict { continue }
       inside(key) { broken("the message has no such field") }?
     }
     if value == Null && !takes_null(field) { continue }
@@ -170,7 +170,7 @@ fn value_of(
       let names = reading.types.numbers(name).unwrap_or([])
       match names.find(fn(known) known.1 == text) {
         Some((number, _)) => [int32.write(number)]
-        None if reading.ignore_unknown => []
+        None if !reading.strict => []
         None => broken("`${text}` is not a value of `${name}`")
       }
     }

@@ -41,7 +41,7 @@ fn remove(request: Request) -> Response does Database, Fail[Refusal], Fail[Datab
 }
 
 fn main() {
-  with sqlite.connect(Env.args().first().unwrap_or("notes.db"))?
+  with sqlite.connect(Env.arguments().first().unwrap_or("notes.db"))?
   Database.migrate(notes.migrations())?
   print_line("the notes are at http://127.0.0.1:8087/notes")
   HttpServer.serve("127.0.0.1:8087", service())?

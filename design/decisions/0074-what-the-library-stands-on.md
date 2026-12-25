@@ -49,3 +49,16 @@ No two modules end with the same word, with one exception by name: a module `obs
 - It also changes the code in documents, comments, test data, and texts of Rust tests, because each letter of such a piece has its place in the file.
 - What it cannot decide gets a line `// RENAME: why` and is listed.
 - `xtask` uses it only with a feature: `cargo xtask codegen` has to run when the compiler does not compile.
+
+## One word for one thing
+Added on 2026-12-25, after a list of all public functions with their parameters and fields. Before the first release, a name costs nothing to change:
+
+- **Words are written out:** `Env.variable`, `Env.variables`, and `Env.arguments`, because `Command.new`, `args.parse`, and `Program.variable` said it so already. Modules keep short names, such as `env`, `args`, and `json`, because they stand in front of each call.
+- **What opens, runs a block, and closes is `connect`,** also for `tcp`. `open` is for something that `close` ends.
+- **`strict` is whether a name that the type does not have is a mistake.** It is off for JSON, YAML, TOML, and CSV, and on for the JSON of protobuf, as its makers want it.
+- **`roots` is a PEM file with the certificates to trust,** for HTTP and Kafka, and for servers that ask for certificates. It was a text called `certificates` for Kafka.
+- **`content_type` is the kind of some bytes,** and `kind` stays for types of the program. **`expires`** is when a token is no longer good, and **`lives`** for how long something is good or kept.
+- **AWS takes the service before the region** everywhere. Both are texts, so nobody notices when they are the wrong way round.
+- A setting that is a `Bool` has no `is_` in front (`executable: true`). A field and a function that say how something is have it.
+
+An old name is known as an other name (`[MOD-32]`), so the message leads to the new one.

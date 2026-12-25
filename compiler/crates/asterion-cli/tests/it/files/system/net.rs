@@ -255,7 +255,7 @@ fn main() {
     }
     let asking = scope.spawn {
       Async.sleep(Duration.millis(300))
-      with connection = tcp.connected(address)?
+      with connection = tcp.connect(address)?
       connection.write_text("hi\n")?
       Console.print_line(connection.read_line()?.unwrap_or("none"))
     }
@@ -367,7 +367,7 @@ fn echo(connection: Connection) -> Unit does Tcp, Fail[TcpError] {
 fn main() {
   with address = tcp.served(echo)?
   for bytes in ["one\n".to_bytes(), [255, 10], "two\n".to_bytes()] {
-    with connection = tcp.connected(address)?
+    with connection = tcp.connect(address)?
     connection.write(bytes)?
     print_line(connection.read_line()?.unwrap_or("closed"))
   }

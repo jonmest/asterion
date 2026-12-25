@@ -22,7 +22,7 @@ fn bill_all() -> Unit does Kafka, Bills, Async, Fail[KafkaError], Fail[DecodeErr
 }
 
 fn main() {
-  with kafka.connect(Env.var("KAFKA_SERVERS")?)?
+  with kafka.connect(Env.variable("KAFKA_SERVERS")?)?
   Console.print_line("waiting for orders")
   handle bill_all()? {
     Bills.add(event) => {

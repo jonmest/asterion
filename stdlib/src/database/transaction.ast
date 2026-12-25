@@ -33,20 +33,22 @@ pub(pkg) fn transaction[T, E](
   defer Database.finish(own)
 
   let value = handle body() {
-    Database.run_query(within, query) => resume(Database.run_query(within.or(Some(own)), query))
-    Database.open_rows(within, query) => resume(Database.open_rows(within.or(Some(own)), query))
+    Database.run_query(transaction, query) =>
+      resume(Database.run_query(transaction.or(Some(own)), query))
+    Database.open_rows(transaction, query) =>
+      resume(Database.open_rows(transaction.or(Some(own)), query))
     Database.next_rows(rows) => resume(Database.next_rows(rows))
     Database.close_rows(rows) => resume(Database.close_rows(rows))
-    Database.copy_rows(within, table, columns, rows) =>
-      resume(Database.copy_rows(within.or(Some(own)), table, columns, rows))
+    Database.copy_rows(transaction, table, columns, rows) =>
+      resume(Database.copy_rows(transaction.or(Some(own)), table, columns, rows))
 
     Database.apply(_, _) => resume(Err(Rejected {
       code: "25001",
       message: "`Database.migrate` has transactions of its own, so it cannot be inside of one",
     }))
 
-    Database.begin(within, inner, only_reads) =>
-      resume(Database.begin(within.or(Some(own)), inner, only_reads))
+    Database.begin(transaction, inner, only_reads) =>
+      resume(Database.begin(transaction.or(Some(own)), inner, only_reads))
     Database.commit(inner) => resume(Database.commit(inner))
     Database.finish(inner) => resume(Database.finish(inner))
   }

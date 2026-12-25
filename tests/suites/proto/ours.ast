@@ -27,7 +27,7 @@ fn read[T: ProtoMessage](fields: Array[Array[u8]]) -> T does Fail[DecodeError] {
   } else {
     proto.decode_json(
       String.from_bytes(fields[4]).unwrap_or("not UTF-8"),
-      ignore_unknown: cases.text(fields, 3) == "ignore",
+      strict: cases.text(fields, 3) != "ignore",
     )?
   }
 }

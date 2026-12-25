@@ -150,6 +150,30 @@ fn a_name_that_is_not_declared_is_named() {
     ]);
 }
 
+// [MOD-32], [TYP-20], [EXP-08]
+#[test]
+fn an_earlier_name_and_a_type_called_like_a_trait_lead_to_the_right_one() {
+    compare(&[
+        (
+            "import std/system/env with Env\nfn f() -> usize does Env { Env.args().len() }",
+            "the effect `Env` has no operation called `args`: `args` is called `Env.arguments` here",
+        ),
+        (
+            "import std/net/tcp with Tcp\nfn f() -> i32 does Tcp { tcp.connected(\"a:1\", fn(_) 1).unwrap_or(0) }",
+            "`tcp` does not declare `connected`: `connected` is called `connect` here",
+        ),
+        (
+            "import std/system/env\nfn f() -> i32 { env.in_memory(vars: []) { 1 } }",
+            "`in_memory` has no parameter called `vars`: it has `variables`, `arguments`, `body`",
+        ),
+        (
+            "import std/database with Row\nfn g(row: Row) -> Row { row }\ntype Post = { id: i64 } deriving (Row)",
+            "this is not a trait: `Row` is called `FromRow` in `std/database`: write \
+             `import std/database with Row, FromRow`",
+        ),
+    ]);
+}
+
 // [MOD-08]
 #[test]
 fn a_module_that_is_not_there_is_not_all_that_is_said_about_a_known_name() {

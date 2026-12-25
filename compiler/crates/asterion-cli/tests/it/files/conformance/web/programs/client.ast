@@ -174,7 +174,7 @@ fn proxy_only_opens_the_way_for_https() -> Unit
     assert(lines[0] == "CONNECT localhost:${port} HTTP/1.1")
     connection.write_text("HTTP/1.1 200 OK\r\n\r\n")?
 
-    with server = tcp.connected("127.0.0.1:${port}")?
+    with server = tcp.connect("127.0.0.1:${port}")?
     let pass = fn(from: Connection, to: Connection) {
       let mut part = from.read()?
       while !part.is_empty() {
