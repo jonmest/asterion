@@ -119,6 +119,17 @@ impl<'modules> Found<'modules> {
         last == own && is_before
     }
 
+    /// Whether it is a type with the variant `name`, such as `Violated`, `DatabaseError.Violated`, or
+    /// `database.DatabaseError.Violated`.
+    fn has_variant(&self, name: &str) -> bool {
+        let Self::Item(_, item) = self else {
+            return false;
+        };
+        let (before, last) = name.rsplit_once('.').unwrap_or(("", name));
+        let is_it = item.variants.iter().any(|variant| variant == last);
+        is_it && (before.is_empty() || self.is_called(before))
+    }
+
     /// Whether it is a trait that only types of numbers have, and `name` is one of them, such as
     /// `i32`. Such a type has no module of its own (TYP-73).
     fn is_of_number(&self, name: &str) -> bool {
@@ -187,6 +198,9 @@ pub fn find<'modules>(modules: &'modules [Module], name: &str) -> Answer<'module
         named = having(
             &|found| matches!(found, Found::Module(module) if library::module_with_functions_of(name) == Some(&*module.path)),
         );
+    }
+    if named.is_empty() {
+        named = having(&|found| found.has_variant(name));
     }
     if named.is_empty() {
         named = having(&|found| found.is_known_as(name));

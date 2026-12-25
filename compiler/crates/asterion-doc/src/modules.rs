@@ -70,6 +70,8 @@ pub struct Item {
     pub traits: Vec<String>,
     /// The operations of an effect, or the functions of a trait.
     pub members: Vec<Member>,
+    /// The names of the variants of a type that others can see.
+    pub(crate) variants: Vec<String>,
     /// The types that implement a trait.
     pub(crate) types: Vec<String>,
     /// Where it comes from, if the module only passes it on.
@@ -247,6 +249,7 @@ pub(crate) fn item(node: &SyntaxNode, text: &str, traits: Vec<String>) -> Option
         },
         traits,
         members: members::members(node, text),
+        variants: members::variants(node),
         types: Vec::new(),
         passed_on: None,
         of: None,
