@@ -3,6 +3,7 @@
 use std::fmt::{self, Display, Formatter};
 use std::path::PathBuf;
 
+use crate::disk;
 use crate::packages::manifest;
 use crate::packages::version::Requirement;
 
@@ -80,6 +81,12 @@ impl Wanted {
             names,
             accepted,
         })
+    }
+
+    /// The first name that is also that of a folder with a package, below the folder of the program.
+    pub(crate) fn named_folder(&self) -> Option<&str> {
+        let mut names = self.names.iter().map(|named| &*named.name);
+        names.find(|name| disk::is_file(&self.folder.join(name).join(manifest::FILE)))
     }
 }
 

@@ -347,7 +347,8 @@ fn an_update_of_one_package_moves_only_what_it_needs() {
     fs::write(world.folder.join("shop/asterion.toml"), manifest).unwrap();
     assert_eq!(world.run(), "1\n");
     release_in_folder(&world, "text", "1.2.0", None);
-    assert_eq!(update(&world, &["json"]), "");
+    let nothing = "nothing newer of `json` fits what `asterion.toml` asks for\n";
+    assert_eq!(update(&world, &["json"]), nothing);
     assert_eq!(
         locked_versions(&world),
         ["\"json/v1.0.0\"", "\"text/v1.1.0\""]
