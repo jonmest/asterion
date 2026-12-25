@@ -55,3 +55,4 @@ fn b(x: Order) -> i32 { match x { Order.Run(run) => run.times, Order.Stop { .. }
 fn failing() -> i32 does Fail[String], Fail[i32] { Fail.raise(1) }
 fn a() -> i32 { let done = attempt { failing() }; if let Err(_) = done { 1 } else { 2 } }
 fn b(x: Result[i32, Never]) -> i32 { if let Err(_) = x { 1 } else { 2 } }
+fn c(x: Option[String]) -> i32 { match x { "a" => 1, _ => 2 } }

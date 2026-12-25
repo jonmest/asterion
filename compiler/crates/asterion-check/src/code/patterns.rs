@@ -77,9 +77,21 @@ impl Checker<'_, '_> {
             return;
         }
         if self.unifier.unify(ty, found).is_err() {
-            let (ty, found) = self.writer().both(ty, found);
-            let message = format!("this fits only `{found}`, but the value is `{ty}`");
-            self.fail(SpecRule::EXP_13, node, message);
+            let inside = match self.unifier.get(ty) {
+                Ty::Named(item, parts) if self.context.option() == Some(*item) => {
+                    parts.first().copied()
+                }
+                _ => None,
+            };
+            let (value, pattern) = self.writer().both(ty, found);
+            let message = format!("this fits only `{pattern}`, but the value is `{value}`");
+            let report = Report::new(SpecRule::EXP_13, self.place(node), message);
+            let fits_inside = inside.is_some_and(|ty| self.unifier.unify(ty, found).is_ok());
+            self.report(if fits_inside {
+                report.note("write `Some(...)` around it, because the value can be missing")
+            } else {
+                report
+            });
         }
     }
 

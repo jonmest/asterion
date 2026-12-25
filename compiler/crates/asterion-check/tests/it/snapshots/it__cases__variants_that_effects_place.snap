@@ -22,7 +22,7 @@ fn l() -> Unit does Page[A], Page[B] { run { on_click(Stop) } }
 => main:7 error[TYP-40] `Stop`: it is not clear which type the variant `Stop` belongs to (write `A.Stop`)
 => main:8 error[EFF-06] `on_click(Stop)`: `on_click` can use the effect `Page[_]`, but the type of `i` does not say so (write `does Page[_]` after the type of the result)
 => main:8 error[TYP-40] `Stop`: it is not clear which type the variant `Stop` belongs to (write `A.Stop`)
-=> main:9 error[TYP-40] `Halt`: `A` has no variant called `Halt`
+=> main:9 error[TYP-40] `Halt`: `A` has no variant called `Halt` (it has `Go`, `Stop`)
 => main:11 error[TYP-40] `Stop`: it is not clear which type the variant `Stop` belongs to (write `A.Stop`)
 
 //! file: a

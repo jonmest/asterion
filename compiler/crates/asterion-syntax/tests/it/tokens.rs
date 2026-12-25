@@ -60,6 +60,17 @@ fn characters_and_escapes() {
     assert_eq!(broken_rules(r#""\q""#), ["LEX-16"]);
     assert_eq!(broken_rules(r#""\'""#), ["LEX-16"]);
     assert_eq!(broken_rules(r#""\u{D800}""#), ["LEX-16"], "half of a pair");
+    // How others write a character that nobody sees.
+    for escape in ["\\e", "\\x1b", "\\033"] {
+        let parsed = asterion_syntax::parse_as(Entry::Fragment, &format!("\"{escape}\""));
+        let message = parsed.errors().first().map(|error| error.message.clone());
+        assert!(
+            message
+                .as_ref()
+                .is_some_and(|message| message.contains("`\\u{1b}`")),
+            "{escape}: {message:?}"
+        );
+    }
 }
 
 // [EXP-29], [LEX-16]

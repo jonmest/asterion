@@ -110,5 +110,7 @@ fn b(x: Order) -> i32 { match x { Order.Run(run) => run.times, Order.Stop { .. }
 fn failing() -> i32 does Fail[String], Fail[i32] { Fail.raise(1) }
 fn a() -> i32 { let done = attempt { failing() }; if let Err(_) = done { 1 } else { 2 } }
 fn b(x: Result[i32, Never]) -> i32 { if let Err(_) = x { 1 } else { 2 } }
+fn c(x: Option[String]) -> i32 { match x { "a" => 1, _ => 2 } }
 => main:2 error[EFF-19] `failing()`: `failing` can fail with `String` and with `i32`, and a `Result` has one error (to look at one of them, say which: `let found: Result[i32, String] = failing()?` keeps it, and `?` passes the others on) (hint: write `?` after it to pass both on)
 => main:3 warning[EXP-15] `Err(_)`: this pattern never fits
+=> main:4 error[EXP-13] `"a"`: this fits only `String`, but the value is `Option[String]` (write `Some(...)` around it, because the value can be missing)
