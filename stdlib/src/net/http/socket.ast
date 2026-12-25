@@ -333,7 +333,10 @@ fn read_all[E](link: Link[E], socket: Socket) -> Unit does Async, E {
           bytes = bytes.concat(part)
           continue
         }
-        None => return ()
+        None => {
+          let _ = incoming.send(Err(SocketError.Closed))
+          return ()
+        }
       }
 
       Wrong(mistake) => return stopped(link, incoming, mistake)
@@ -420,8 +423,9 @@ fn more[E](link: Link[E], outgoing: Channel[Sent]) -> Option[Array[u8]] does Asy
   None
 }
 
-/// The messages of the other side, until it closes the socket. This also answers when the other side asks whether this
-/// one is still there. Only one task may go through them at a time.
+/// The messages of the other side, until it closes the socket. They fail with `Closed` if it goes away without that, as
+/// when a program ends or a network breaks: what it wanted to send can be lost. This also answers when the other side asks
+/// whether this one is still there. Only one task may go through them at a time.
 /// also: receive, recv, on_message
 pub fn messages(socket: Socket) -> Stream[SocketMessage, (Async, Fail[SocketError])] {
   let next = fn(_) match socket.incoming.receive() {
@@ -457,7 +461,8 @@ pub fn collected[E](
     Bytes(bytes) => frame(OfBytes, bytes, Some([1, 2, 3, 4]))
   })
 
-  let left = Cell { value: Left { bytes: frames.flatten() } }
+  let end = frame(Close, closing_content(Some(1000)), Some([1, 2, 3, 4]))
+  let left = Cell { value: Left { bytes: frames.push(end).flatten() } }
   let sent: Cell[Messages] = Cell { value: Messages { list: [] } }
 
   let write = fn(bytes: Array[u8]) -> Result[Unit, HttpError] {

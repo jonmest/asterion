@@ -1,7 +1,7 @@
 //! Web sockets for real (PRG-63): between two tasks of a program,
 //! over plain TCP and TLS, and with the client of Node.
 
-use super::serving::programs::{by_node, serving};
+use super::serving::programs::{Run, by_node, serving};
 
 /// A server with a socket that sends back what it gets, and one that says that the other side went
 /// away. The program first uses the first one itself.
@@ -111,4 +111,50 @@ fn web_sockets_carry_messages_between_programs() {
             "tls: 0 1 2 200000",
         ]
     );
+}
+
+/// A client of two servers: one says good-bye after its message, and one is gone in the middle of the next one.
+const CUT: &str = r#"import std/async with Async
+import std/crypto
+import std/encoding/base64
+import std/net/http with Http
+import std/net/http/socket with Socket, SocketError
+import std/net/tcp with Connection, Tcp, TcpError
+import std/system/random with Random
+
+fn answer(connection: Connection, rest: Array[u8]) -> Unit does Tcp, Fail[TcpError] {
+  let mut key = ""
+  while let Some(line) = connection.read_line()? {
+    if line == "" { break }
+    if let Some(found) = line.strip_prefix("sec-websocket-key: ") { key = found }
+  }
+  let sum = crypto.digest(Sha1, "${key}258EAFA5-E914-47DA-95CA-C5AB0DC85B11".to_bytes())
+  connection.write_text(["HTTP/1.1 101 S", "upgrade: websocket", "connection: upgrade",
+    "sec-websocket-accept: ${base64.encode(sum)}", "", ""].join("\r\n"))?
+  connection.write([129, 2, 104, 105])?
+  connection.write(rest)?
+}
+
+fn told(rest: Array[u8]) -> String does Async, Http, Random, Tcp, Fail[TcpError] {
+  with address = tcp.served(fn(connection) answer(connection, rest)?)?
+  let mut seen: Array[String] = []
+  let ended: Result[Unit, SocketError] = attempt {
+    with chat = socket.connect("ws://${address}/")?
+    for message in chat.messages()? { seen = seen.push(message.debug()) }
+  }
+  "${seen.join(" ")} ${ended.debug()}"
+}
+
+fn main() {
+  print_line(told([136, 2, 3, 232])?)
+  print_line(told([129, 5, 104])?)
+}
+"#;
+
+// [PRG-63]
+#[test]
+fn a_web_socket_that_breaks_is_not_one_that_was_closed() {
+    let run = Run::of("web_sockets_cut", CUT);
+    let expected = "Text(\"hi\") Ok(())\nText(\"hi\") Err(Closed)\n";
+    assert_eq!((&*run.printed, &*run.problems), (expected, ""));
 }

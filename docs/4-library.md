@@ -9701,8 +9701,9 @@ fn connect[T, E](
   body: fn(Socket) -> T does (Http, Async, Fail[SocketError], E),
 ) -> T does Http, Async, Random, Fail[SocketError], E
 
-/// The messages of the other side, until it closes the socket. This also answers when the other side asks whether this
-/// one is still there. Only one task may go through them at a time.
+/// The messages of the other side, until it closes the socket. They fail with `Closed` if it goes away without that, as
+/// when a program ends or a network breaks: what it wanted to send can be lost. This also answers when the other side asks
+/// whether this one is still there. Only one task may go through them at a time.
 ///
 /// Also known as `receive`, `recv`, `on_message`.
 fn messages(socket: Socket) -> Stream[SocketMessage, (Async, Fail[SocketError])]

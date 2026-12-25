@@ -1074,7 +1074,7 @@ fn greet(address: String) -> Option[SocketMessage] does Http, Async, Random, Fai
 }
 ```
 
-The socket is closed at the end of the block.
+The socket is closed at the end of the block. The loop ends when the other side closes the socket, and fails with `Closed` if the connection broke before that. `accept` leaves such a failure out of the log, so what a server does at the end in any case, such as taking somebody off a list, stands in a `defer`.
 
 `std/encoding/compress` makes bytes smaller (`Gzip`, `Zstd`, and `Brotli`), and `std/system/zip` reads and writes zip files. [`examples/web_server`](../examples/web_server) sends files and events.
 
