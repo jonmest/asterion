@@ -3,7 +3,7 @@
 import std/async with Async
 import std/cloud/storage with About, Storage, StorageError
 import std/system/files with FileError, Files
-import std/time with Clock, duration
+import std/time with Clock, Duration, duration
 
 /// Runs `body` with each of the storages that need no server.
 fn with_each(
@@ -71,6 +71,39 @@ test "nothing is left of one that failed or was stopped, and what was there stay
     assert(Storage.get("a")?.read_text()? == "old")
     assert(Storage.page("")?.items.len() == 1)
   }?
+}
+
+test "whenever a task is stopped, an object has the content and the description of one time" {
+  // Every use of a file takes a millisecond, so each limit stops the task at another one.
+  let mut stopped = 0
+  for limit in 1..60 {
+    let (done, content, kind) = async.simulate {
+      with files.in_memory([])
+      with files.checked(fn(_) {
+        Async.sleep(duration"1ms")
+        Ok(())
+      })
+
+      with storage.in_folder("photos")
+      Storage.put("a", "old".to_bytes(), About.new("text/old"))?
+
+      let done = async.timeout(Duration.millis(limit), fn() {
+        Storage.put("a", "newer".to_bytes(), About.new("text/new"))?
+      })?
+
+      (
+        done,
+        Storage.get("a")?.read_text()?,
+        Storage.info("a")?.about.content_type,
+      )
+    }?
+
+    if done == None { stopped += 1 }
+    assert(content == "old" && kind == "text/old" || content == "newer" && kind == "text/new")
+    assert(done == None || content == "newer")
+  }
+
+  assert(stopped > 5 && stopped < 59)
 }
 
 test "small pieces become one object, and none at all is an empty one" {

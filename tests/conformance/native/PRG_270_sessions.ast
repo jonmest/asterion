@@ -10,6 +10,7 @@ import std/web/sessions with Session, SessionSettings, SessionStore, StoredSessi
 /// The time, which a test moves on, and when somebody was signed out everywhere.
 effect World {
   fn pass(time: Duration) -> Unit
+  fn set_back(time: Duration) -> Unit
   fn end_all() -> Unit
   fn ended() -> Option[Time]
 }
@@ -26,6 +27,11 @@ fn world[T](body: fn() -> T does (World, Clock, Random)) -> T {
 
     World.pass(time) => {
       now = now.plus(time)
+      resume(())
+    }
+
+    World.set_back(time) => {
+      now = now.minus(time)
       resume(())
     }
 
@@ -228,6 +234,19 @@ test "a person is signed out everywhere" {
     World.end_all()
     let two = new_browser().go(post("/in/ada"), by_cookie)
     assert(text(one.go(get("/me"), by_cookie)) == "nobody")
+    assert(text(two.go(get("/me"), by_cookie)) == "ada light")
+  }
+
+  // The clock was two hours ahead when the first one signed in, and was put right before all were signed out.
+  world {
+    let one = new_browser().go(post("/in/ada"), by_cookie)
+    World.set_back(Duration.hours(2))
+    World.end_all()
+    let two = new_browser().go(post("/in/ada"), by_cookie)
+    assert(text(one.go(get("/me"), by_cookie)) == "nobody")
+    assert(text(two.go(get("/me"), by_cookie)) == "ada light")
+    // Another server whose clock is a little behind takes it as well.
+    World.set_back(Duration.seconds(20))
     assert(text(two.go(get("/me"), by_cookie)) == "ada light")
   }
 

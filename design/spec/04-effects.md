@@ -250,7 +250,7 @@
   fn timeout[T, E](within: Duration, body: fn() -> T does (Async, E)) -> Option[T] does (Async, E)
   ```
   - `body` stops as every cancelled task does (`[EFF-36]`), and so do the tasks of its scopes. `timeout` gives `None` only after all of their `defer` expressions have run, so what `body` had is free again: its locks, its places in a line, its files and connections. If these expressions wait, `timeout` takes longer than `within`.
-  - What `body` did until then stays done, such as a message that it sent. Code that must be done as a whole belongs into a transaction, or behind the limit.
+  - What `body` did until then stays done, such as a message that it sent. What is on its way to another program, such as a statement to a database or a command to Redis, can still arrive, also after one that this program sends next, because that one goes over another connection. Where the order matters, the change says what it follows, as an `update ... where version = 7` or a number of `locks.alone` does (`[PRG-257]`). Code that must be done as a whole belongs into a transaction, or behind the limit.
   - If `body` ends at the same moment as the time, the limit comes first. A `body` that only calculates is not stopped (`[EFF-36]`), and if it goes on after the time is up, `timeout` MAY give its result or `None`.
   - A failure of `body` goes on. If the limits of two calls inside of each other end at the same moment, the outer one counts.
   - Everywhere in the library, the time that something may take is a parameter with the name `within`.

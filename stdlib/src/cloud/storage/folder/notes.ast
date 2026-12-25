@@ -58,16 +58,15 @@ pub(pkg) fn look(
   }
 }
 
-/// Notes what is said about the file at `path`, which is there already.
+/// Notes at `note` what is said about the file at `path`, which is there already. Moving the file keeps its size and date.
 pub(pkg) fn write(
-  folder: String,
-  key: ObjectKey,
+  note: String,
   path: String,
   about: CheckedAbout,
   sha256: String,
   upload: Option[String],
 ) -> Unit does Files, Fail[FileError] {
   let { size, changed, .. } = Files.info(path)?
-  let note = Note { about, sha256, upload, size, changed }
-  Files.write_text(note_of(folder, key), json.encode(note))?
+  let known = Note { about, sha256, upload, size, changed }
+  Files.write_text(note, json.encode(known))?
 }

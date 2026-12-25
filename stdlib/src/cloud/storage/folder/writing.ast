@@ -50,19 +50,36 @@ fn replace(
   Files.create_folder(waiting(folder.path))?
 
   let new = "${waiting(folder.path)}/${next_name(folder)}"
+  let new_note = "${new}.json"
   let mut is_done = false
-  defer if !is_done { let _ = Files.remove(new) }
+
+  defer if !is_done {
+    let _ = Files.remove(new)
+    let _ = Files.remove(new_note)
+  }
 
   let sha256 = write(new)?
   with folder.changing.run
   check(folder, key, only)?
 
-  let path = make_room(folder.path, key)?
   Files.create_folder("${folder.path}/.objects/about")?
-  Files.move(new, path)?
+  notes.write(new_note, new, about, sha256, upload)?
+
+  // The object and its note belong together. A task that is cancelled from here on still runs deferred code to its end.
+  let mut placed: Result[Unit, FileError] = Ok(())
+  {
+    defer {
+      placed = attempt {
+        let path = make_room(folder.path, key)?
+        Files.move(new, path)?
+        Files.move(new_note, note_of(folder.path, key))?
+        remove_older(folder.path, key, path)?
+      }
+    }
+  }
+
+  placed?
   is_done = true
-  remove_older(folder.path, key, path)?
-  notes.write(folder.path, key, path, about, sha256, upload)?
 }
 
 /// Fails if the condition for writing an object does not hold.
