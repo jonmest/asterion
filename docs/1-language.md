@@ -586,7 +586,7 @@ A test has no effects: it cannot reach a file, the network, or the clock by acci
 | `Random` | `with random.seeded(7)` |
 | `Async` | `async.simulate { ... }`, in which waiting takes no time |
 | `Http` | `http.answered(answer) { ... }`, with your own answers |
-| `Log` | `log.collected { ... }` |
+| `Log` | `log.collected { ... }`, or `with log.ignored` |
 | `Database` | `with sqlite.in_memory`, a real database without a file |
 
 ```ml

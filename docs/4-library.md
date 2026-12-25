@@ -10956,6 +10956,12 @@ fn to_standard_error[T, E](
   body: fn() -> T does (Log, E),
 ) -> T does Console, Clock, E
 
+/// Runs `body` and writes none of its entries, for a test that is not about them, and for a program without a
+/// log.
+///
+/// Also known as `disabled`, `noop`, `discard`.
+fn ignored[T, E](body: fn() -> T does (Log, E)) -> T does E
+
 /// Runs `body` and gives its result with the entries that it wrote, for a test.
 fn collected[T, E](body: fn() -> T does (Log, E)) -> (T, Array[LogEntry]) does E
 ```

@@ -1518,6 +1518,7 @@ Each effect is in the module of the standard library with its name, such as `std
   | `fields[T, E]` | `fn(Array[Field], fn() -> T does (Log, E)) -> T does (Log, E)` |
   | `to_standard_error[T, E]` | `fn(least: LogLevel = Info, style: LogStyle = ByTerminal, most: usize = 100, fn() -> T does (Log, E)) -> T does (Console, Clock, E)` |
   | `collected[T, E]` | For tests: `fn(fn() -> T does (Log, E)) -> (T, Array[LogEntry]) does E` |
+  | `ignored[T, E]` | Writes nothing: `fn(fn() -> T does (Log, E)) -> T does E` |
   | `LogLevel.parse` | `fn(String) -> LogLevel does Fail[String]`. A `LogLevel` has `Encode` and `Decode` too, so a setting can be one (`[PRG-66]`): `debug`, `info`, `warning` or `warn`, and `error` |
 
   - **Values:** A field takes every value whose type has `Debug`, and what `Debug` hides, the log does not have either. Its JSON is that of `[TYP-26]`, with these differences, because people search a log and no program reads the values back:
