@@ -16835,7 +16835,7 @@ fn unpack_stream[E](#0 format: Format, #1 bytes: Stream[Array[u8], E], #2 most_b
 }
 fn crc32(#0 bytes: Array[u8], #1 before: u32) compress_crc32(#1, #0)
 fn columns_of(#0 shape: Shape, #1 row: Placed) {
-  let {names: #2 names: Array[String], texts: #3 texts: Array[String]} = #1
+  let {names: {all: #2 names: Array[String]}, texts: #3 texts: Array[String]} = #1
   match #0 {
     Fields{_0: #4 fields: fn() -> Array[(String, Shape)]} if is_empty[String](#2) => {
       let #5 fields: Array[(String, Shape)] = #4()
@@ -16865,7 +16865,7 @@ fn by_name(#0 fields: Array[(String, Shape)], #1 names: Array[String]) impl Iter
   map[usize, Column, ()](position[String, ()](#1, fn(#5 other: String) String.equal(#5, #3)), fn(#6 position: usize) Column { name: #3, shape: #4, position: #6 })
 })
 fn check_header(#0 shape: Shape, #1 header: Header, #2 is_strict: Bool) does Fail[DecodeError] match #1 {
-  Known{_0: #3 names: Array[String], _1: #4 place: Position} => {
+  Known{_0: {all: #3 names: Array[String]}, _1: #4 place: Position} => {
     match is_empty[String](#3) {
       true => return ()
       false => ()
@@ -17016,7 +17016,7 @@ fn next_record[T: Decode](#0 window: Window, #1 at: usize, #2 state: State, #3 i
       let #14 columns: Array[Column] = unwrap_or_else[Array[Column], ()](#2.columns, fn() columns_of(#5, #11))
       let #15 columns_after: Option[Array[Column]] = match #5 {
         Variants{_0: _, _1: _} => Option[Array[Column]].None { }
-        _ if is_empty[String](#11.names) => Option[Array[Column]].None { }
+        _ if is_empty[String](#11.names.all) => Option[Array[Column]].None { }
         _ => Option[Array[Column]].Some { _0: #14 }
       }
       Step[State, Open, Result[T, DecodeError]].Found { value: record[T] by {#0}(#0, #11, #5, #14, #6), end: #12, state: State { header: #13, is_first: false, columns: #15 } }
@@ -17024,7 +17024,7 @@ fn next_record[T: Decode](#0 window: Window, #1 at: usize, #2 state: State, #3 i
   }
 }
 fn record[T: Decode](#0 window: Window, #1 row: Placed, #2 shape: Shape, #3 columns: Array[Column], #4 marks: Marks) {
-  match match is_empty[String](#1.names) {
+  match match is_empty[String](#1.names.all) {
     true => usize.greater(len[String](#1.texts), len[Column](#3))
     false => false
   } {
@@ -17092,17 +17092,47 @@ fn record[T: Decode](#0 window: Window, #1 row: Placed, #2 shape: Shape, #3 colu
 }
 fn composed(#0 text: String) map_err[Value, DecodeError, String, ()](try #1 handler: Fail[DecodeError] parse(#0) with #1, fn(#2 error: DecodeError) join("expected JSON: ", impl Display for DecodeError.display(#2)))
 fn impl Eq for CsvRow.eq(#0 self: CsvRow, #1 other: CsvRow) match usize.equal(#0.line, #1.line) {
-  true => match impl Eq for Array[T].eq[String] by {impl Eq for String}(#0.names, #1.names) {
+  true => match impl Eq for Names.eq(#0.names, #1.names) {
     true => impl Eq for Array[T].eq[String] by {impl Eq for String}(#0.values, #1.values)
     false => false
   }
   false => false
 }
-fn impl Debug for CsvRow.debug(#0 self: CsvRow) join("CsvRow { line: ", impl Debug for usize.debug(#0.line), ", names: ", impl Debug for Array[T].debug[String] by {impl Debug for String}(#0.names), ", values: ", impl Debug for Array[T].debug[String] by {impl Debug for String}(#0.values), " }")
-fn impl Debug for CsvRow.debug_parts(#0 self: CsvRow) DebugParts.Object { _0: Array[(String, DebugParts)].of(("line", impl Debug for usize.debug_parts(#0.line)), ("names", impl Debug for Array[T].debug_parts[String] by {impl Debug for String}(#0.names)), ("values", impl Debug for Array[T].debug_parts[String] by {impl Debug for String}(#0.values))) }
+fn impl Debug for CsvRow.debug(#0 self: CsvRow) join("CsvRow { line: ", impl Debug for usize.debug(#0.line), ", names: ", impl Debug for Names.debug(#0.names), ", values: ", impl Debug for Array[T].debug[String] by {impl Debug for String}(#0.values), " }")
+fn impl Debug for CsvRow.debug_parts(#0 self: CsvRow) DebugParts.Object { _0: Array[(String, DebugParts)].of(("line", impl Debug for usize.debug_parts(#0.line)), ("names", impl Debug for Names.debug_parts(#0.names)), ("values", impl Debug for Array[T].debug_parts[String] by {impl Debug for String}(#0.values))) }
+fn impl Eq for Names.eq(#0 self: Names, #1 other: Names) match impl Eq for Array[T].eq[String] by {impl Eq for String}(#0.all, #1.all) {
+  true => impl Eq for Map[K,V].eq(#0.places, #1.places)
+  false => false
+}
+fn impl Debug for Names.debug(#0 self: Names) join("Names { all: ", impl Debug for Array[T].debug[String] by {impl Debug for String}(#0.all), ", places: ", impl Debug for Map[K,V].debug[String, usize] by {impl Debug for String, impl Debug for usize}(#0.places), " }")
+fn impl Debug for Names.debug_parts(#0 self: Names) DebugParts.Object { _0: Array[(String, DebugParts)].of(("all", impl Debug for Array[T].debug_parts[String] by {impl Debug for String}(#0.all)), ("places", impl Debug for Map[K,V].debug_parts[String, usize] by {impl Debug for String, impl Debug for usize}(#0.places))) }
+fn names_of(#0 all: Array[String]) {
+  let mut #1 places: Map[String, usize] = new[String, usize]()
+  {
+    let #2 items: Array[(usize, String)] = enumerate[String](#0)
+    let mut #3 state: usize = impl Iter for Array[T].start[(usize, String)](#2)
+    loop0 match impl Iter for Array[T].next[(usize, String)](#2, #3) {
+      Some{_0: ((#5 place: usize, #6 name: String), #4 next: usize)} => {
+        #3 = #4
+        match not(contains[String, usize] by {impl Ord for String}(#1, #6)) {
+          true => {
+            let #7 key: String = #6
+            let #8 value: usize = #5
+            let #9 place: usize = map_find(#1, #7, compare[String] by {impl Ord for String})
+            #1 = map_put_owned(#1, #9, #7, #8)
+            ()
+          }
+          false => ()
+        }
+      }
+      _ => break loop0
+    }
+  }
+  Names { all: #0, places: array_share(#1) }
+}
 fn line(#0 row: CsvRow) #0.line
 fn values(#0 row: CsvRow) #0.values
-fn get(#0 row: CsvRow, #1 column: String) and_then[usize, String, ()](position[String, ()](#0.names, fn(#2 name: String) String.equal(#2, #1)), fn(#3 at: usize) get[String](#0.values, #3))
+fn get(#0 row: CsvRow, #1 column: String) and_then[usize, String, ()](get[String, usize] by {impl Ord for String}(#0.names.places, #1), fn(#2 at: usize) get[String](#0.values, #2))
 fn next_row(#0 window: Window, #1 at: usize, #2 header: Header, #3 is_last: Bool, #4 marks: Marks) does Fail[DecodeError] {
   let {text: #5 text: Source} = #0
   let #6 start: usize = row_start(#5, #1)
@@ -17123,19 +17153,19 @@ fn next_row(#0 window: Window, #1 at: usize, #2 header: Header, #3 is_last: Bool
   }
   let {texts: #9 texts: Array[String], end: #10 end: usize} = reading[Fields](#0, fn(#8 text: Source) does Fail[Wrong] row(#8, #6, #4))
   match #2 {
-    Awaited{} => next_row(#0, #10, Header.Known { _0: #9, _1: position(#0, #6) }, #3, #4)
-    Known{_0: #11 names: Array[String], _1: _} => {
-      match match not(is_empty[String](#11)) {
-        true => usize.not_equal(len[String](#9), len[String](#11))
+    Awaited{} => next_row(#0, #10, Header.Known { _0: names_of(#9), _1: position(#0, #6) }, #3, #4)
+    Known{_0: #11 names: Names, _1: _} => {
+      match match not(is_empty[String](#11.all)) {
+        true => usize.not_equal(len[String](#9), len[String](#11.all))
         false => false
       } {
         true => {
-          let #12 extra: usize = match usize.greater(len[String](#9), len[String](#11)) {
-            true => len[String](#11)
+          let #12 extra: usize = match usize.greater(len[String](#9), len[String](#11.all)) {
+            true => len[String](#11.all)
             false => 0usize
           }
           let #14 place: usize = reading[usize](#0, fn(#13 text: Source) does Fail[Wrong] field_start(#13, #6, #4, #12))
-          perform Fail[DecodeError].raise(at_position(position(#0, #14), join("the row has ", fields(len[String](#9)), ", and the header has ", usize.text(len[String](#11)))))
+          perform Fail[DecodeError].raise(at_position(position(#0, #14), join("the row has ", fields(len[String](#9)), ", and the header has ", usize.text(len[String](#11.all)))))
         }
         false => ()
       }
@@ -17171,7 +17201,7 @@ fn parse(#0 text: String, #1 separator: Char, #2 header: Bool) does Fail[DecodeE
 }
 fn before(#0 header: Bool) match #0 {
   true => Header.Awaited { }
-  false => Header.Known { _0: Array[String].of(), _1: Position { line: 1usize, column: 1usize } }
+  false => Header.Known { _0: names_of(Array[String].of()), _1: Position { line: 1usize, column: 1usize } }
 }
 fn parse_stream[E](#0 bytes: Stream[Array[u8], E], #1 separator: Char, #2 header: Bool, #3 most_bytes: usize) {
   let #4 marks: Marks = marks(#1)
@@ -20104,7 +20134,10 @@ fn read(#0 bytes: Array[u8]) does Fail[DecodeError] {
       Some{_0: (#9 message: Array[Field], #8 next: usize)} => {
         #7 = #8
         {
-          #5 = with_message(#5, #3, #9)
+          #5 = with_message({
+            array_share(#5.extensions)
+            #5
+          }, #3, #9)
           ()
         }
       }
@@ -20118,7 +20151,10 @@ fn read(#0 bytes: Array[u8]) does Fail[DecodeError] {
       Some{_0: (#13 enumeration: Array[Field], #12 next: usize)} => {
         #11 = #12
         {
-          #5 = with_enum(#5, #3, #13)
+          #5 = with_enum({
+            array_share(#5.extensions)
+            #5
+          }, #3, #13)
           ()
         }
       }
@@ -20132,14 +20168,25 @@ fn read(#0 bytes: Array[u8]) does Fail[DecodeError] {
       Some{_0: (#17 extension: Array[Field], #16 next: usize)} => {
         #15 = #16
         {
-          #5 = with_extension(#5, #3, #17)
+          let #18 within: String = #3
+          let #19 field: Array[Field] = #17
+          let #20 name: String = join(#18, text(#19, 1u32))
+          let #21 shape: FieldShape = field_shape(#19)
+          let #22 extension: Extension = Extension { name: #20, of: skip(text(#19, 2u32), 1usize), field: #21, tags: tags(#21) }
+          let #23 key: String = #20
+          let #24 value: Extension = #22
+          let #25 place: usize = map_find(#5.extensions, #23, compare[String] by {impl Ord for String})
+          #5 = Content { extensions: map_put_owned(#5.extensions, #25, #23, #24), path: #5.path, messages: #5.messages, enums: #5.enums, services: #5.services }
           ()
         }
       }
       _ => break loop2
     }
   }
-  #5
+  {
+    array_share(#5.extensions)
+    #5
+  }
 }
 fn with_message(#0 content: Content, #1 within: String, #2 message: Array[Field]) does Fail[DecodeError] {
   let #3 name: String = join(#1, text(#2, 1u32))
@@ -20155,7 +20202,10 @@ fn with_message(#0 content: Content, #1 within: String, #2 message: Array[Field]
       Some{_0: (#13 inside: Array[Field], #12 next: usize)} => {
         #11 = #12
         {
-          #8 = with_message(#8, #9, #13)
+          #8 = with_message({
+            array_share(#8.extensions)
+            #8
+          }, #9, #13)
           ()
         }
       }
@@ -20169,7 +20219,10 @@ fn with_message(#0 content: Content, #1 within: String, #2 message: Array[Field]
       Some{_0: (#17 inside: Array[Field], #16 next: usize)} => {
         #15 = #16
         {
-          #8 = with_enum(#8, #9, #17)
+          #8 = with_enum({
+            array_share(#8.extensions)
+            #8
+          }, #9, #17)
           ()
         }
       }
@@ -20183,14 +20236,25 @@ fn with_message(#0 content: Content, #1 within: String, #2 message: Array[Field]
       Some{_0: (#21 inside: Array[Field], #20 next: usize)} => {
         #19 = #20
         {
-          #8 = with_extension(#8, #9, #21)
+          let #22 within: String = #9
+          let #23 field: Array[Field] = #21
+          let #24 name: String = join(#22, text(#23, 1u32))
+          let #25 shape: FieldShape = field_shape(#23)
+          let #26 extension: Extension = Extension { name: #24, of: skip(text(#23, 2u32), 1usize), field: #25, tags: tags(#25) }
+          let #27 key: String = #24
+          let #28 value: Extension = #26
+          let #29 place: usize = map_find(#8.extensions, #27, compare[String] by {impl Ord for String})
+          #8 = Content { extensions: map_put_owned(#8.extensions, #29, #27, #28), path: #8.path, messages: #8.messages, enums: #8.enums, services: #8.services }
           ()
         }
       }
       _ => break loop2
     }
   }
-  #8
+  {
+    array_share(#8.extensions)
+    #8
+  }
 }
 fn with_enum(#0 content: Content, #1 within: String, #2 enumeration: Array[Field]) does Fail[DecodeError] {
   let #7 values: Array[(i32, String)] = impl Iter for Array[T].map[Array[Field], (i32, String), ()](messages(#2, 2u32), fn(#3 value: Array[Field]) {
@@ -31152,7 +31216,7 @@ fn new(#0 given: Array[Message], #1 is_twice: Bool) does (Clock, Async) {
     let #2 record: State = empty
     State { is_twice: #1, kept: #2.kept, sent: #2.sent, without_key: #2.without_key, lines: #2.lines, members: #2.members, readers: #2.readers, notices: #2.notices, is_taken: #2.is_taken, last: #2.last, version: #2.version }
   }, #0, perform Clock.now())
-  Memory { state: Cell[State] { value: State { sent: Array[Message].of(), kept: #3.kept, without_key: #3.without_key, lines: #3.lines, members: #3.members, readers: #3.readers, notices: #3.notices, is_taken: #3.is_taken, last: #3.last, version: #3.version, is_twice: #3.is_twice } }, waiting: Cell[Array[Channel[Unit]]] { value: Array[Channel[Unit]].of() }, lock: new(1usize) }
+  Memory { state: Cell[State] { value: State { sent: List[Message].of(), kept: #3.kept, without_key: #3.without_key, lines: #3.lines, members: #3.members, readers: #3.readers, notices: #3.notices, is_taken: #3.is_taken, last: #3.last, version: #3.version, is_twice: #3.is_twice } }, waiting: Cell[Array[Channel[Unit]]] { value: Array[Channel[Unit]].of() }, lock: new(1usize) }
 }
 fn with_state[R](#0 memory: Memory, #1 step: fn(State) -> (State, R)) does Async run[R, ()](#0.lock, fn() does Async {
   let (#2 state: State, #3 result: R) = #1(swap[State](#0.state, empty))
@@ -31233,7 +31297,7 @@ fn keep(#0 memory: Memory, #1 messages: Array[Message]) does (Clock, Async) {
   change[Unit](#0, fn(#5 state: State) (add(#5, #1, #4), ()))
   Result[Unit, KafkaError].Ok { _0: () }
 }
-fn sent(#0 memory: Memory) does Async now(#0).sent
+fn sent(#0 memory: Memory) does Async impl Iter for List[T].to_array[Message](reverse[Message](now(#0).sent))
 fn join(#0 memory: Memory, #1 membership: KafkaMembership) does Async change[KafkaMember](#0, fn(#2 state: State) join(#2, #1))
 fn leave(#0 memory: Memory, #1 member: KafkaMember) does Async change[Unit](#0, fn(#2 state: State) (State { members: remove[KafkaMembership](#2.members, member_number(#1)), kept: #2.kept, sent: #2.sent, without_key: #2.without_key, lines: #2.lines, readers: #2.readers, notices: #2.notices, is_taken: #2.is_taken, last: #2.last, version: #2.version, is_twice: #2.is_twice }, ()))
 fn next(#0 memory: Memory, #1 member: KafkaMember) does (Async, Clock) {
@@ -31277,7 +31341,7 @@ fn open_reader(#0 memory: Memory, #1 topic: String, #2 from: KafkaStart, #3 is_e
 fn next_read(#0 memory: Memory, #1 reader: KafkaReader) does (Async, Clock) flatten[Followed](wait_for[Option[Followed]](#0, fn(#2 state: State, #3 value: i64) next_read(#2, #1)))
 fn close_reader(#0 memory: Memory, #1 reader: KafkaReader) does Async change[Unit](#0, fn(#2 state: State) (State { readers: remove[Reading](#2.readers, reader_number(#1)), kept: #2.kept, sent: #2.sent, without_key: #2.without_key, lines: #2.lines, members: #2.members, notices: #2.notices, is_taken: #2.is_taken, last: #2.last, version: #2.version, is_twice: #2.is_twice }, ()))
 fn say(#0 memory: Memory, #1 notice: KafkaNotice) does Async change[Unit](#0, fn(#2 state: State) {
-  let #3 notices: Array[KafkaNotice] = match #2.is_taken {
+  let #3 notices: Queue[KafkaNotice] = match #2.is_taken {
     true => push[KafkaNotice](#2.notices, #1)
     false => #2.notices
   }
@@ -31285,15 +31349,15 @@ fn say(#0 memory: Memory, #1 notice: KafkaNotice) does Async change[Unit](#0, fn
 })
 fn take_notices(#0 memory: Memory, #1 is_taken: Bool) does Async change[Unit](#0, fn(#2 state: State) (State { is_taken: #1, kept: #2.kept, sent: #2.sent, without_key: #2.without_key, lines: #2.lines, members: #2.members, readers: #2.readers, notices: #2.notices, last: #2.last, version: #2.version, is_twice: #2.is_twice }, ()))
 fn next_notice(#0 memory: Memory) does (Async, Clock) {
-  let #5 found: Option[Option[KafkaNotice]] = wait_for[Option[KafkaNotice]](#0, fn(#1 state: State, #2 value: i64) {
-    let #4 step: Found[Option[KafkaNotice]] = match first[KafkaNotice](#1.notices) {
-      Some{_0: #3 notice: KafkaNotice} => Found[Option[KafkaNotice]].Given { _0: Option[KafkaNotice].Some { _0: #3 } }
-      None{} if #1.is_taken => Found[Option[KafkaNotice]].Nothing { version: #1.version, until: Option[i64].None { } }
-      None{} => Found[Option[KafkaNotice]].Given { _0: Option[KafkaNotice].None { } }
+  let #6 found: Option[Option[KafkaNotice]] = wait_for[Option[KafkaNotice]](#0, fn(#1 state: State, #2 value: i64) {
+    let #5 step: (State, Found[Option[KafkaNotice]]) = match pop[KafkaNotice](#1.notices) {
+      Some{_0: (#3 notice: KafkaNotice, #4 notices: Queue[KafkaNotice])} => (State { notices: #4, kept: #1.kept, sent: #1.sent, without_key: #1.without_key, lines: #1.lines, members: #1.members, readers: #1.readers, is_taken: #1.is_taken, last: #1.last, version: #1.version, is_twice: #1.is_twice }, Found[Option[KafkaNotice]].Given { _0: Option[KafkaNotice].Some { _0: #3 } })
+      None{} if #1.is_taken => (#1, Found[Option[KafkaNotice]].Nothing { version: #1.version, until: Option[i64].None { } })
+      None{} => (#1, Found[Option[KafkaNotice]].Given { _0: Option[KafkaNotice].None { } })
     }
-    (State { notices: skip[KafkaNotice](#1.notices, 1usize), kept: #1.kept, sent: #1.sent, without_key: #1.without_key, lines: #1.lines, members: #1.members, readers: #1.readers, is_taken: #1.is_taken, last: #1.last, version: #1.version, is_twice: #1.is_twice }, #4)
+    #5
   })
-  flatten[KafkaNotice](#5)
+  flatten[KafkaNotice](#6)
 }
 fn trouble(#0 memory: Memory) does (Clock, Async) trouble(now(#0), millis())
 fn lag(#0 memory: Memory) does Async lag(now(#0))
@@ -32002,10 +32066,10 @@ fn impl Ord for Partition.compare(#0 self: Partition, #1 other: Partition) match
   }
   #3 result: Ordering => #3
 }
-fn empty() State { kept: new[(String, i32), Array[Received]](), sent: Array[Message].of(), without_key: 0usize, lines: new[Partition, Line](), members: new[i64, KafkaMembership](), readers: new[i64, Reading](), notices: Array[KafkaNotice].of(), is_taken: false, last: 0i64, version: 0usize, is_twice: false }
-fn messages_of(#0 state: State, #1 topic: String, #2 number: i32) get_or[(String, i32), Array[Received]] by {impl Ord for (A,B)[String, i32] by {impl Ord for String, impl Ord for i32}}(#0.kept, (#1, #2), Array[Received].of())
+fn empty() State { kept: new[(String, i32), Map[usize, Received]](), sent: List[Message].of(), without_key: 0usize, lines: new[Partition, Line](), members: new[i64, KafkaMembership](), readers: new[i64, Reading](), notices: new[KafkaNotice](), is_taken: false, last: 0i64, version: 0usize, is_twice: false }
+fn messages_of(#0 state: State, #1 topic: String, #2 number: i32) get_or[(String, i32), Map[usize, Received]] by {impl Ord for (A,B)[String, i32] by {impl Ord for String, impl Ord for i32}}(#0.kept, (#1, #2), new[usize, Received]())
 fn add(#0 state: State, #1 messages: Array[Message], #2 time: Time) {
-  let mut #3 kept: Map[(String, i32), Array[Received]] = #0.kept
+  let mut #3 kept: Map[(String, i32), Map[usize, Received]] = #0.kept
   let mut #4 without_key: usize = #0.without_key
   {
     let #5 items: Array[Message] = #1
@@ -32021,29 +32085,28 @@ fn add(#0 state: State, #1 messages: Array[Message], #2 time: Time) {
               in_turn(usize.subtract(#4, 1usize))
             }
           }
-          let #14 line: Array[Received] = get_or[(String, i32), Array[Received]] by {impl Ord for (A,B)[String, i32] by {impl Ord for String, impl Ord for i32}}(#3, (#8, #13), Array[Received].of())
-          let #15 place: KafkaPlace = KafkaPlace { topic: #8, partition: #13, offset: convert_usize_to_i64(len[Received](#14)) }
-          let #16 key: (String, i32) = (#8, #13)
-          let #17 place: usize = map_find(#3, #16, compare[(String, i32)] by {impl Ord for (A,B)[String, i32] by {impl Ord for String, impl Ord for i32}})
-          #3 = map_without_owned(#3, #17)
-          let #18 key: (String, i32) = (#8, #13)
-          let #19 value: Array[Received] = push[Received](#14, Received { place: #15, time: #2, key: #9, value: #10, headers: #11 })
-          let #20 place: usize = map_find(#3, #18, compare[(String, i32)] by {impl Ord for (A,B)[String, i32] by {impl Ord for String, impl Ord for i32}})
-          #3 = map_put_owned(#3, #20, #18, #19)
+          let #14 line: Map[usize, Received] = get_or[(String, i32), Map[usize, Received]] by {impl Ord for (A,B)[String, i32] by {impl Ord for String, impl Ord for i32}}(#3, (#8, #13), new[usize, Received]())
+          let #15 place: KafkaPlace = KafkaPlace { topic: #8, partition: #13, offset: convert_usize_to_i64(len[usize, Received](#14)) }
+          let #16 received: Received = Received { place: #15, time: #2, key: #9, value: #10, headers: #11 }
+          let #20 key: (String, i32) = (#8, #13)
+          let #21 value: Map[usize, Received] = insert[Received](#14, len[usize, Received](#14), #16)
+          let #22 place: usize = map_find(#3, #20, compare[(String, i32)] by {impl Ord for (A,B)[String, i32] by {impl Ord for String, impl Ord for i32}})
+          #3 = map_put_owned(#3, #22, #20, #21)
           ()
         }
       }
       _ => break loop0
     }
   }
-  State { kept: array_share(#3), without_key: #4, sent: concat[Message](#0.sent, #1), lines: #0.lines, members: #0.members, readers: #0.readers, notices: #0.notices, is_taken: #0.is_taken, last: #0.last, version: #0.version, is_twice: #0.is_twice }
+  let #19 sent: List[Message] = impl Iter for Array[T].fold[Message, List[Message], ()](#1, #0.sent, fn(#17 sent: List[Message], #18 message: Message) List[Message].of(#18).before(#17))
+  State { kept: array_share(#3), without_key: #4, sent: #19, lines: #0.lines, members: #0.members, readers: #0.readers, notices: #0.notices, is_taken: #0.is_taken, last: #0.last, version: #0.version, is_twice: #0.is_twice }
 }
 fn begin(#0 state: State, #1 topic: String, #2 start: KafkaStart) impl Iter for Array[T].map[i32, usize, ()](numbers, fn(#3 number: i32) {
-  let #4 line: Array[Received] = messages_of(#0, #1, #3)
+  let #4 line: Map[usize, Received] = messages_of(#0, #1, #3)
   match #2 {
     Oldest{} => 0usize
-    Newest{} => len[Received](#4)
-    Since{_0: #5 time: Time} => unwrap_or[usize](position[Received, ()](#4, fn(#6 one: Received) i64.greater_or_equal(#6.time, #5)), len[Received](#4))
+    Newest{} => len[usize, Received](#4)
+    Since{_0: #5 time: Time} => unwrap_or[usize](position[Received, ()](values[usize, Received](#4), fn(#6 one: Received) i64.greater_or_equal(#6.time, #5)), len[usize, Received](#4))
   }
 })
 fn join(#0 state: State, #1 membership: KafkaMembership) {
@@ -32096,7 +32159,7 @@ fn partitions_of(#0 membership: KafkaMembership) {
 }
 fn is_quiet(#0 state: State) {
   let #3 waits: fn(Partition) -> Bool = fn(#1 partition: Partition) match get[Partition, Line] by {impl Ord for Partition}(#0.lines, #1) {
-    Some{_0: #2 line: Line} => usize.less(#2.next, len[Received](messages_of(#0, #1.topic, #1.number)))
+    Some{_0: #2 line: Line} => usize.less(#2.next, len[usize, Received](messages_of(#0, #1.topic, #1.number)))
     None{} => false
   }
   match match not(impl Iter for Array[T].any[Line, ()](values[Partition, Line](#0.lines), fn(#4 line: Line) is_some[Work](#4.work))) {
@@ -32118,7 +32181,7 @@ fn ready(#0 state: State, #1 member: KafkaMember, #2 now: i64) match get[KafkaMe
           #6 = #7
           match get[Partition, Line] by {impl Ord for Partition}(#0.lines, #8) {
             Some{_0: #9 line: Line} => {
-              let #10 has_more: Bool = usize.less(#9.next, len[Received](messages_of(#0, #8.topic, #8.number)))
+              let #10 has_more: Bool = usize.less(#9.next, len[usize, Received](messages_of(#0, #8.topic, #8.number)))
               match match match #10 {
                 true => is_none[Work](#9.work)
                 false => false
@@ -32168,41 +32231,44 @@ fn take(#0 state: State, #1 member: KafkaMember, #2 wanted: Wanted, #3 now: i64)
             true => break loop0
             false => ()
           }
-          let #14 all: Array[Received] = messages_of(#0, #12.topic, #12.number)
+          let #14 all: Map[usize, Received] = messages_of(#0, #12.topic, #12.number)
           let #15 end: usize = match usize.less(#13.next, #13.once) {
             true => #13.once
-            false => len[Received](#14)
+            false => len[usize, Received](#14)
           }
           let mut #16 to: usize = #13.next
           loop1 match match usize.less(#16, #15) {
             true => usize.less(len[Received](#6), #2.most)
             false => false
           } {
-            true => {
-              let #17 size: usize = size(array_element(#14, #16))
-              match match usize.greater(usize.add(#7, #17), most_bytes) {
-                true => not(is_empty[Received](#6))
-                false => false
-              } {
-                true => break loop1
-                false => ()
+            true => match get[Received](#14, #16) {
+              Some{_0: #17 received: Received} => {
+                let #18 size: usize = size(#17)
+                match match usize.greater(usize.add(#7, #18), most_bytes) {
+                  true => not(is_empty[Received](#6))
+                  false => false
+                } {
+                  true => break loop1
+                  false => ()
+                }
+                #7 = usize.add(#7, #18)
+                let #23 item: Received = #17
+                #6 = array_push_owned(#6, #23)
+                #16 = usize.add(#16, 1usize)
+                ()
               }
-              #7 = usize.add(#7, #17)
-              let #22 item: Received = array_element(#14, #16)
-              #6 = array_push_owned(#6, #22)
-              #16 = usize.add(#16, 1usize)
-              ()
+              _ => break loop1
             }
             false => break loop1
           }
           match usize.greater(#16, #13.next) {
             true => {
               #8 = impl Ord for usize.max(#8, #13.tries)
-              let #18 work: Option[Work] = Option[Work].Some { _0: Work { from: #13.next, to: #16, since: #3 } }
-              let #23 key: Partition = #12
-              let #24 value: Line = Line { work: #18, next: #13.next, once: #13.once, tries: #13.tries, first: #13.first, from: #13.from }
-              let #25 place: usize = map_find(#5, #23, compare[Partition] by {impl Ord for Partition})
-              #5 = map_put_owned(#5, #25, #23, #24)
+              let #19 work: Option[Work] = Option[Work].Some { _0: Work { from: #13.next, to: #16, since: #3 } }
+              let #24 key: Partition = #12
+              let #25 value: Line = Line { work: #19, next: #13.next, once: #13.once, tries: #13.tries, first: #13.first, from: #13.from }
+              let #26 place: usize = map_find(#5, #24, compare[Partition] by {impl Ord for Partition})
+              #5 = map_put_owned(#5, #26, #24, #25)
               ()
             }
             false => ()
@@ -32212,18 +32278,18 @@ fn take(#0 state: State, #1 member: KafkaMember, #2 wanted: Wanted, #3 now: i64)
       _ => break loop0
     }
   }
-  let #20 is_alone: Bool = not(impl Iter for Array[T].any[Line, ()](values[Partition, Line](#0.lines), fn(#19 line: Line) is_some[Work](#19.work)))
+  let #21 is_alone: Bool = not(impl Iter for Array[T].any[Line, ()](values[Partition, Line](#0.lines), fn(#20 line: Line) is_some[Work](#20.work)))
   match #2.due {
-    Some{_0: #21 due: i64} if match match match usize.less(len[Received](#6), #2.most) {
+    Some{_0: #22 due: i64} if match match match usize.less(len[Received](#6), #2.most) {
       true => usize.equal(#8, 0usize)
       false => false
     } {
-      true => i64.less(#3, #21)
+      true => i64.less(#3, #22)
       false => false
     } {
-      true => not(#20)
+      true => not(#21)
       false => false
-    } => (#0, Found[(Array[Received], usize)].Nothing { version: #0.version, until: Option[i64].Some { _0: #21 } })
+    } => (#0, Found[(Array[Received], usize)].Nothing { version: #0.version, until: Option[i64].Some { _0: #22 } })
     _ => (State { lines: array_share(#5), kept: #0.kept, sent: #0.sent, without_key: #0.without_key, members: #0.members, readers: #0.readers, notices: #0.notices, is_taken: #0.is_taken, last: #0.last, version: #0.version, is_twice: #0.is_twice }, Found[(Array[Received], usize)].Given { _0: (array_share(#6), #8) })
   }
 }
@@ -32323,7 +32389,7 @@ fn open_reader(#0 state: State, #1 topic: String, #2 from: KafkaStart, #3 is_end
 fn next_of(#0 state: State, #1 reading: Reading) position[(usize, i32), ()](enumerate[i32](numbers), fn(#2 one: (usize, i32)) {
   let (#3 at: usize, #4 number: i32) = #2
   let #5 end: usize = match #1.has_reached {
-    true => len[Received](messages_of(#0, #1.topic, #4))
+    true => len[usize, Received](messages_of(#0, #1.topic, #4))
     false => array_element(#1.ends, #3)
   }
   usize.less(array_element(#1.at, #3), #5)
@@ -32335,8 +32401,8 @@ fn next_read(#0 state: State, #1 reader: KafkaReader) {
       let (#7 reading: Reading, #8 step: Followed) = match next_of(#0, #3) {
         Some{_0: #4 line: usize} => {
           let #5 at: usize = array_element(#3.at, #4)
-          let #6 received: Received = array_element(messages_of(#0, #3.topic, array_element(numbers, #4)), #5)
-          (Reading { at: set[usize](#3.at, #4, usize.add(#5, 1usize)), topic: #3.topic, ends: #3.ends, is_endless: #3.is_endless, has_reached: #3.has_reached }, Followed.Came { _0: #6 })
+          let #6 messages: Map[usize, Received] = messages_of(#0, #3.topic, array_element(numbers, #4))
+          (Reading { at: set[usize](#3.at, #4, usize.add(#5, 1usize)), topic: #3.topic, ends: #3.ends, is_endless: #3.is_endless, has_reached: #3.has_reached }, Followed.Came { _0: expect[Received](get[Received](#6, #5), "a message before the end") })
         }
         None{} => match not(#3.has_reached) {
           true => (Reading { has_reached: true, topic: #3.topic, at: #3.at, ends: #3.ends, is_endless: #3.is_endless }, Followed.CaughtUp { })
@@ -32393,7 +32459,7 @@ fn lag(#0 state: State) {
       match contains[Partition] by {impl Eq for Partition}(#1, #6) {
         true => {
           let {group: #8 group: String, topic: #9 topic: String, number: #10 number: i32} = #6
-          let #11 left: usize = usize.subtract(len[Received](messages_of(#0, #9, #10)), #7.next)
+          let #11 left: usize = usize.subtract(len[usize, Received](messages_of(#0, #9, #10)), #7.next)
           let #17 item: (String, String, i32, i64) = (#8, #9, #10, convert_usize_to_i64(#11))
           #2 = array_push_owned(#2, #17)
           ()
@@ -36922,103 +36988,302 @@ fn kept_in_memory[T, E](#0 contents: Array[(String, String)], #1 body: fn() -> T
     #2 = #4
     ()
   })
-  let #8 on_disk: fn(fn(Disk) -> Disk does Fail[FileError]) -> Result[Unit, FileError] = fn(#6 change: fn(Disk) -> Disk does Fail[FileError]) #5(try #7 handler: Fail[FileError] on_disk(#2, #6) with #7)
+  let #8 on_disk: fn(fn(Disk) -> Disk does Fail[FileError]) -> Result[Unit, FileError] = fn(#6 change: fn(Disk) -> Disk does Fail[FileError]) #5(try #7 handler: Fail[FileError] on_disk({
+    array_share(#2.open)
+    #2
+  }, #6) with #7)
   handle #1() with #14 {
     #14 handler: Files
       open_file(#9 path: String, #10 mode: FileMode) => {
-        let #12 opened: Result[Unit, FileError] = #5(try #11 handler: Fail[FileError] open(#2, #9, #10) with #11)
-        resume(map[Unit, OpenFile, FileError, ()](#12, fn(#13 value: Unit) numbered_file(last(#2))))
+        let #12 opened: Result[Unit, FileError] = #5(try #11 handler: Fail[FileError] open({
+          array_share(#2.open)
+          #2
+        }, #9, #10) with #11)
+        resume(map[Unit, OpenFile, FileError, ()](#12, fn(#13 value: Unit) numbered_file(last({
+          array_share(#2.open)
+          #2
+        }))))
       }
       replace_file(#15 path: String, #16 private: Bool) => {
-        let #18 opened: Result[Unit, FileError] = #5(try #17 handler: Fail[FileError] replace(#2, #15, #16) with #17)
-        resume(map[Unit, OpenFile, FileError, ()](#18, fn(#19 value: Unit) numbered_file(last(#2))))
+        let #18 opened: Result[Unit, FileError] = #5(try #17 handler: Fail[FileError] replace({
+          array_share(#2.open)
+          #2
+        }, #15, #16) with #17)
+        resume(map[Unit, OpenFile, FileError, ()](#18, fn(#19 value: Unit) numbered_file(last({
+          array_share(#2.open)
+          #2
+        }))))
       }
-      read_part(#20 file: OpenFile, #21 count: usize) => resume(map[(Memory, Array[u8]), Array[u8], FileError, ()](try #22 handler: Fail[FileError] read(#2, number_of_file(#20), #21) with #22, fn(#23 found: (Memory, Array[u8])) {
+      read_part(#20 file: OpenFile, #21 count: usize) => resume(map[(Memory, Array[u8]), Array[u8], FileError, ()](try #22 handler: Fail[FileError] read({
+        array_share(#2.open)
+        #2
+      }, number_of_file(#20), #21) with #22, fn(#23 found: (Memory, Array[u8])) {
         #2 = #23.0
         #23.1
       }))
       next_line(#24 file: OpenFile) => {
-        let (#25 next: Memory, #26 line: Result[Option[String], FileError]) = read_line(#2, number_of_file(#24))
+        let (#25 next: Memory, #26 line: Result[Option[String], FileError]) = read_line({
+          array_share(#2.open)
+          #2
+        }, number_of_file(#24))
         #2 = #25
         resume(#26)
       }
-      read_part_at(#27 file: OpenFile, #28 position: u64, #29 count: usize) => resume(try #30 handler: Fail[FileError] read_at(#2, number_of_file(#27), #28, #29) with #30)
-      write_part(#31 file: OpenFile, #32 bytes: Array[u8]) => resume(#5(try #33 handler: Fail[FileError] write(#2, number_of_file(#31), #32) with #33))
-      write_part_at(#34 file: OpenFile, #35 position: u64, #36 bytes: Array[u8]) => resume(#5(try #37 handler: Fail[FileError] write_at(#2, number_of_file(#34), #35, #36) with #37))
-      go_to(#38 file: OpenFile, #39 position: u64) => resume(#5(Result[Memory, FileError].Ok { _0: seek(#2, number_of_file(#38), #39) }))
-      place_in(#40 file: OpenFile) => resume(Result[u64, FileError].Ok { _0: position(#2, number_of_file(#40)) })
-      resize(#41 file: OpenFile, #42 size: u64) => resume(#5(try #43 handler: Fail[FileError] set_size(#2, number_of_file(#41), #42) with #43))
-      sync_file(#44 file: OpenFile) => resume(Result[Unit, FileError].Ok { _0: sync(#2, number_of_file(#44)) })
-      lock_file(#45 file: OpenFile, #46 kind: LockKind) => resume(#5(try #47 handler: Fail[FileError] lock(#2, number_of_file(#45), #46) with #47))
+      read_part_at(#27 file: OpenFile, #28 position: u64, #29 count: usize) => resume(try #30 handler: Fail[FileError] read_at({
+        array_share(#2.open)
+        #2
+      }, number_of_file(#27), #28, #29) with #30)
+      write_part(#31 file: OpenFile, #32 bytes: Array[u8]) => resume(#5(try #33 handler: Fail[FileError] write({
+        array_share(#2.open)
+        #2
+      }, number_of_file(#31), #32) with #33))
+      write_part_at(#34 file: OpenFile, #35 position: u64, #36 bytes: Array[u8]) => resume(#5(try #37 handler: Fail[FileError] write_at({
+        array_share(#2.open)
+        #2
+      }, number_of_file(#34), #35, #36) with #37))
+      go_to(#38 file: OpenFile, #39 position: u64) => resume(#5(Result[Memory, FileError].Ok { _0: seek({
+        array_share(#2.open)
+        #2
+      }, number_of_file(#38), #39) }))
+      place_in(#40 file: OpenFile) => resume(Result[u64, FileError].Ok { _0: position({
+        array_share(#2.open)
+        #2
+      }, number_of_file(#40)) })
+      resize(#41 file: OpenFile, #42 size: u64) => resume(#5(try #43 handler: Fail[FileError] set_size({
+        array_share(#2.open)
+        #2
+      }, number_of_file(#41), #42) with #43))
+      sync_file(#44 file: OpenFile) => resume(Result[Unit, FileError].Ok { _0: sync({
+        array_share(#2.open)
+        #2
+      }, number_of_file(#44)) })
+      lock_file(#45 file: OpenFile, #46 kind: LockKind) => resume(#5(try #47 handler: Fail[FileError] lock({
+        array_share(#2.open)
+        #2
+      }, number_of_file(#45), #46) with #47))
       lock_file_now(#48 file: OpenFile, #49 kind: LockKind) => {
-        let (#50 next: Memory, #51 is_taken: Bool) = lock_now(#2, number_of_file(#48), #49)
+        let (#50 next: Memory, #51 is_taken: Bool) = lock_now({
+          array_share(#2.open)
+          #2
+        }, number_of_file(#48), #49)
         #2 = #50
         resume(Result[Bool, FileError].Ok { _0: #51 })
       }
-      unlock_file(#52 file: OpenFile) => resume(#5(Result[Memory, FileError].Ok { _0: unlock(#2, number_of_file(#52)) }))
-      file_info(#53 file: OpenFile) => resume(Result[FileInfo, FileError].Ok { _0: file_info(#2, number_of_file(#53)) })
-      keep_file(#54 file: OpenFile, #55 value: Bool) => resume(#5(try #56 handler: Fail[FileError] keep(#2, number_of_file(#54)) with #56))
+      unlock_file(#52 file: OpenFile) => resume(#5(Result[Memory, FileError].Ok { _0: unlock({
+        array_share(#2.open)
+        #2
+      }, number_of_file(#52)) }))
+      file_info(#53 file: OpenFile) => resume(Result[FileInfo, FileError].Ok { _0: file_info({
+        array_share(#2.open)
+        #2
+      }, number_of_file(#53)) })
+      keep_file(#54 file: OpenFile, #55 value: Bool) => resume(#5(try #56 handler: Fail[FileError] keep({
+        array_share(#2.open)
+        #2
+      }, number_of_file(#54)) with #56))
       close_file(#57 file: OpenFile) => {
-        #2 = close(#2, number_of_file(#57))
+        let #127 file: i32 = number_of_file(#57)
+        opened({
+          array_share(#2.open)
+          #2
+        }, #127)
+        let #128 key: i32 = #127
+        let #129 place: usize = map_find(#2.open, #128, impl Ord for i32.compare)
+        #2 = Memory { open: map_without_owned(#2.open, #129), disk: #2.disk, count: #2.count, walks: #2.walks, watches: #2.watches }
         resume(())
       }
-      info(#58 path: String) => resume(try #59 handler: Fail[FileError] info(disk_of(#2), #58, Last.Through { }) with #59)
-      link_info(#60 path: String) => resume(try #61 handler: Fail[FileError] info(disk_of(#2), #60, Last.Itself { }) with #61)
-      entries(#62 path: String) => resume(try #63 handler: Fail[FileError] entries(disk_of(#2), "list", #62) with #63)
+      info(#58 path: String) => resume(try #59 handler: Fail[FileError] info(disk_of({
+        array_share(#2.open)
+        #2
+      }), #58, Last.Through { }) with #59)
+      link_info(#60 path: String) => resume(try #61 handler: Fail[FileError] info(disk_of({
+        array_share(#2.open)
+        #2
+      }), #60, Last.Itself { }) with #61)
+      entries(#62 path: String) => resume(try #63 handler: Fail[FileError] entries(disk_of({
+        array_share(#2.open)
+        #2
+      }), "list", #62) with #63)
       create_folder(#64 path: String) => resume(#8(fn(#65 disk: Disk) does Fail[FileError] create_folder(#65, #64)))
       create_link(#66 path: String, #67 to: String) => resume(#8(fn(#68 disk: Disk) does Fail[FileError] create_link(#68, #66, #67)))
       create_hard_link(#69 path: String, #70 to: String) => resume(#8(fn(#71 disk: Disk) does Fail[FileError] create_hard_link(#71, #69, #70)))
-      read_link(#72 path: String) => resume(try #73 handler: Fail[FileError] read_link(disk_of(#2), #72) with #73)
-      real_path(#74 path: String) => resume(try #75 handler: Fail[FileError] real_path(disk_of(#2), #74) with #75)
+      read_link(#72 path: String) => resume(try #73 handler: Fail[FileError] read_link(disk_of({
+        array_share(#2.open)
+        #2
+      }), #72) with #73)
+      real_path(#74 path: String) => resume(try #75 handler: Fail[FileError] real_path(disk_of({
+        array_share(#2.open)
+        #2
+      }), #74) with #75)
       move(#76 from: String, #77 to: String) => resume(#8(fn(#78 disk: Disk) does Fail[FileError] move(#78, #76, #77)))
-      copy_file(#79 from: String, #80 to: String, #81 keep_dates: Bool) => resume(#5(try #82 handler: Fail[FileError] copy_file(#2, #79, #80, #81) with #82))
+      copy_file(#79 from: String, #80 to: String, #81 keep_dates: Bool) => resume(#5(try #82 handler: Fail[FileError] copy_file({
+        array_share(#2.open)
+        #2
+      }, #79, #80, #81) with #82))
       copy_tree(#83 from: String, #84 to: String, #85 links: LinkRule, #86 leave_out: Array[String]) => resume(#8(fn(#87 disk: Disk) does Fail[FileError] copy(#87, #83, #84, #85, #86)))
       remove(#88 path: String) => resume(#8(fn(#89 disk: Disk) does Fail[FileError] remove(#89, #88)))
       remove_all(#90 path: String) => resume(#8(fn(#91 disk: Disk) does Fail[FileError] remove_all(#91, #90)))
       set_permissions(#92 path: String, #93 permissions: u32) => resume(#8(fn(#94 disk: Disk) does Fail[FileError] set_permissions(#94, #92, #93)))
       set_owner(#95 path: String, #96 user: u32, #97 group: u32) => resume(#8(fn(#98 disk: Disk) does Fail[FileError] set_owner(#98, #95, #96, #97)))
       change_dates(#99 path: String, #100 changed: Option[Time], #101 read: Option[Time]) => resume(#8(fn(#102 disk: Disk) does Fail[FileError] set_dates(#102, #99, #100, #101)))
-      create_temporary_folder() => resume(map[(Memory, String), String, FileError, ()](try #103 handler: Fail[FileError] create_temporary_folder(#2) with #103, fn(#104 made: (Memory, String)) {
+      create_temporary_folder() => resume(map[(Memory, String), String, FileError, ()](try #103 handler: Fail[FileError] create_temporary_folder({
+        array_share(#2.open)
+        #2
+      }) with #103, fn(#104 made: (Memory, String)) {
         #2 = #104.0
         #104.1
       }))
       folder(#105 place: UserFolder) => resume(Result[String, FileError].Ok { _0: folder(#105) })
-      space(#106 path: String) => resume(try #107 handler: Fail[FileError] space(#2, #106) with #107)
+      space(#106 path: String) => resume(try #107 handler: Fail[FileError] space({
+        array_share(#2.open)
+        #2
+      }, #106) with #107)
       start_walk(#108 folder: String, #109 leave_out: Array[String], #110 depth: Option[usize]) => {
-        let #112 begun: Result[Unit, FileError] = #5(try #111 handler: Fail[FileError] start_walk(#2, #108, #109, #110) with #111)
-        let #113 last: i32 = last(#2)
+        let #112 begun: Result[Unit, FileError] = #5(try #111 handler: Fail[FileError] start_walk({
+          array_share(#2.open)
+          #2
+        }, #108, #109, #110) with #111)
+        let #113 last: i32 = last({
+          array_share(#2.open)
+          #2
+        })
         resume(map[Unit, FileWalk, FileError, ()](#112, fn(#114 value: Unit) numbered_walk(#113)))
       }
       next_entry(#115 walk: FileWalk) => {
-        let (#116 next: Memory, #117 found: Option[Result[FileEntry, FileError]]) = next_entry(#2, number_of_walk(#115))
+        let (#116 next: Memory, #117 found: Option[Result[FileEntry, FileError]]) = next_entry({
+          array_share(#2.open)
+          #2
+        }, number_of_walk(#115))
         #2 = #116
         resume(#117)
       }
       start_watch(#118 path: String, #119 leave_out: Array[String]) => {
-        let #121 begun: Result[Unit, FileError] = #5(try #120 handler: Fail[FileError] start_watch(#2, #118, #119) with #120)
-        let #122 last: i32 = last(#2)
+        let #121 begun: Result[Unit, FileError] = #5(try #120 handler: Fail[FileError] start_watch({
+          array_share(#2.open)
+          #2
+        }, #118, #119) with #120)
+        let #122 last: i32 = last({
+          array_share(#2.open)
+          #2
+        })
         resume(map[Unit, FileWatch, FileError, ()](#121, fn(#123 value: Unit) numbered_watch(#122)))
       }
       next_changes(#124 watch: FileWatch) => {
-        let (#125 next: Memory, #126 changes: Option[Array[FileChange]]) = next_changes(#2, number_of_watch(#124))
+        let (#125 next: Memory, #126 changes: Option[Array[FileChange]]) = next_changes({
+          array_share(#2.open)
+          #2
+        }, number_of_watch(#124))
         #2 = #125
         resume(Result[Option[Array[FileChange]], FileError].Ok { _0: #126 })
       }
   }
 }
-fn impl Eq for Body.eq(#0 self: Body, #1 other: Body) match #0 {
-  Bytes{_0: #2 left_0: Array[u8]} => match #1 {
-    Bytes{_0: #3 right_0: Array[u8]} => impl Eq for Array[T].eq(#2, #3)
-    _ => false
+fn block_size() 1024usize
+fn empty() Content { size: 0usize, blocks: new[usize, Array[u8]]() }
+fn from_bytes(#0 bytes: Array[u8]) Content { size: len[u8](#0), blocks: from_array[Array[u8]](enumerate[Array[u8]](chunks[u8](#0, block_size))) }
+fn len(#0 content: Content) #0.size
+fn part(#0 content: Content, #1 from: usize, #2 count: usize) {
+  match match usize.greater_or_equal(#1, #0.size) {
+    true => true
+    false => usize.equal(#2, 0usize)
+  } {
+    true => return Array[u8].of()
+    false => ()
   }
-  Inside{} => match #1 {
-    Inside{} => true
-    _ => false
+  let #3 end: usize = usize.add(#1, impl Ord for usize.min(#2, usize.subtract(#0.size, #1)))
+  let #4 first: usize = usize.divide(#1, block_size)
+  let mut #5 bytes: Array[u8] = Array[u8].of()
+  {
+    let #6 items: Range[usize] = range_with_end[usize] by {impl Step for usize}(#4, usize.divide(usize.subtract(#3, 1usize), block_size))
+    let mut #7 state: Option[usize] = impl Iter for Range[T].start[usize] by {impl Step for usize}(#6)
+    loop0 match impl Iter for Range[T].next[usize] by {impl Step for usize}(#6, #7) {
+      Some{_0: (#9 number: usize, #8 next: Option[usize])} => {
+        #7 = #8
+        {
+          let #10 others: Array[u8] = block(#0, #9)
+          #5 = array_concat_owned(#5, #10)
+          ()
+        }
+      }
+      _ => break loop0
+    }
   }
-  Leads{_0: #4 left_0: String} => match #1 {
-    Leads{_0: #5 right_0: String} => String.equal(#4, #5)
-    _ => false
+  slice[u8](array_share(#5), usize.subtract(#1, usize.multiply(#4, block_size)), usize.subtract(#3, usize.multiply(#4, block_size)))
+}
+fn to_bytes(#0 content: Content) part(#0, 0usize, #0.size)
+fn block(#0 content: Content, #1 number: usize) get_or[Array[u8]](#0.blocks, #1, Array[u8].of())
+fn position(#0 content: Content, #1 from: usize, #2 wanted: u8) {
+  let mut #3 at: usize = #1
+  loop0 match usize.less(#3, #0.size) {
+    true => {
+      let #4 start: usize = usize.multiply(usize.divide(#3, block_size), block_size)
+      let #5 block: Array[u8] = block(#0, usize.divide(#3, block_size))
+      {
+        let #6 items: Range[usize] = range[usize] by {impl Step for usize}(usize.subtract(#3, #4), len[u8](#5))
+        let mut #7 state: Option[usize] = impl Iter for Range[T].start[usize] by {impl Step for usize}(#6)
+        loop1 match impl Iter for Range[T].next[usize] by {impl Step for usize}(#6, #7) {
+          Some{_0: (#9 inner: usize, #8 next: Option[usize])} => {
+            #7 = #8
+            match u8.equal(array_element(#5, #9), #2) {
+              true => return Option[usize].Some { _0: usize.add(#4, #9) }
+              false => ()
+            }
+          }
+          _ => break loop1
+        }
+      }
+      #3 = usize.add(#4, block_size)
+      ()
+    }
+    false => break loop0
   }
+  Option[usize].None { }
+}
+fn resized(#0 content: Content, #1 size: usize) {
+  match usize.greater(#1, #0.size) {
+    true => return written(#0, #0.size, repeat[u8](0u8, usize.subtract(#1, #0.size)))
+    false => ()
+  }
+  let #2 last: usize = usize.divide(#1, block_size)
+  let #5 blocks: Map[usize, Array[u8]] = filter[usize, Array[u8], ()](#0.blocks, fn(#3 value: (usize, Array[u8])) {
+    let (#4 number: usize, _) = #3
+    usize.less(#4, #2)
+  })
+  let #6 rest: Array[u8] = take[u8](block(#0, #2), usize.subtract(#1, usize.multiply(#2, block_size)))
+  Content { size: #1, blocks: match is_empty[u8](#6) {
+    true => #5
+    false => insert[Array[u8]](#5, #2, #6)
+  } }
+}
+fn written(#0 content: Content, #1 from: usize, #2 bytes: Array[u8]) {
+  match is_empty[u8](#2) {
+    true => return #0
+    false => ()
+  }
+  let #3 filled: Content = match usize.greater(#1, #0.size) {
+    true => resized(#0, #1)
+    false => #0
+  }
+  let #4 end: usize = usize.add(#1, len[u8](#2))
+  let mut #5 blocks: Map[usize, Array[u8]] = #3.blocks
+  let mut #6 at: usize = #1
+  loop0 match usize.less(#6, #4) {
+    true => {
+      let #7 number: usize = usize.divide(#6, block_size)
+      let #8 start: usize = usize.multiply(#7, block_size)
+      let #9 next: usize = impl Ord for usize.min(#4, usize.add(#8, block_size))
+      let #10 old: Array[u8] = block(#3, #7)
+      let #11 new: Array[u8] = concat[u8](take[u8](#10, usize.subtract(#6, #8)), slice[u8](#2, usize.subtract(#6, #1), usize.subtract(#9, #1)))
+      let #12 key: usize = #7
+      let #13 value: Array[u8] = concat[u8](#11, skip[u8](#10, usize.subtract(#9, #8)))
+      let #14 place: usize = map_find(#5, #12, impl Ord for usize.compare)
+      #5 = map_put_owned(#5, #14, #12, #13)
+      #6 = #9
+      ()
+    }
+    false => break loop0
+  }
+  Content { size: impl Ord for usize.max(#3.size, #4), blocks: array_share(#5) }
 }
 fn impl Eq for Last.eq(#0 self: Last, #1 other: Last) match #0 {
   Through{} => match #1 {
@@ -37033,7 +37298,7 @@ fn impl Eq for Last.eq(#0 self: Last, #1 other: Last) match #0 {
 fn current() "/work"
 fn home() "/home/user"
 fn with_files(#0 files: Array[(String, String)]) {
-  let mut #1 disk: Disk = Disk { places: new[String, usize](), nodes: Array[Node].of(), changes: 0i64 }
+  let mut #1 disk: Disk = Disk { places: nothing(), nodes: new[usize, Node](), changes: 0i64 }
   {
     let #2 items: Array[String] = Array[String].of("/", "/tmp", current, home)
     let mut #3 state: usize = impl Iter for Array[T].start[String](#2)
@@ -37057,7 +37322,7 @@ fn with_files(#0 files: Array[(String, String)]) {
         {
           let #11 place: String = normalize(from_root(#9))
           #1 = with_folders(#1, unwrap_or[String](parent(#11), "/"))
-          let (#12 next: Disk, #13 number: usize) = with_node(#1, Body.Bytes { _0: to_bytes(#10) }, 420u32)
+          let (#12 next: Disk, #13 number: usize) = with_node(#1, Body.Bytes { _0: from_bytes(to_bytes(#10)) }, 420u32)
           #1 = put(#12, #11, #13)
           ()
         }
@@ -37077,12 +37342,14 @@ fn with_node(#0 disk: Disk, #1 body: Body, #2 permissions: u32) {
   let #3 disk: Disk = later(#0)
   let #4 now: i64 = i64.multiply(#3.changes, 1000000i64)
   let #5 node: Node = Node { body: #1, permissions: #2, user: 1000u32, group: 1000u32, changed: #4, read: #4, created: #4, version: #3.changes }
-  (Disk { nodes: push[Node](#3.nodes, #5), places: #3.places, changes: #3.changes }, len[Node](#3.nodes))
+  let #6 number: usize = len[usize, Node](#3.nodes)
+  (Disk { nodes: insert[Node](#3.nodes, #6, #5), places: #3.places, changes: #3.changes }, #6)
 }
-fn with_file(#0 disk: Disk) with_node(#0, Body.Bytes { _0: Array[u8].of() }, 384u32)
-fn put(#0 disk: Disk, #1 place: String, #2 number: usize) Disk { places: insert[String, usize] by {impl Ord for String}(#0.places, #1, #2), nodes: #0.nodes, changes: #0.changes }
+fn with_file(#0 disk: Disk) with_node(#0, Body.Bytes { _0: empty() }, 384u32)
+fn node(#0 disk: Disk, #1 number: usize) expect[Node](get[Node](#0.nodes, #1), "a node with this number")
+fn put(#0 disk: Disk, #1 place: String, #2 number: usize) Disk { places: put(#0.places, #1, #2), nodes: #0.nodes, changes: #0.changes }
 fn with_folders(#0 disk: Disk, #1 place: String) {
-  match contains[String, usize] by {impl Ord for String}(#0.places, #1) {
+  match has(#0.places, #1) {
     true => return #0
     false => ()
   }
@@ -37096,13 +37363,16 @@ fn with_folders(#0 disk: Disk, #1 place: String) {
 fn change(#0 disk: Disk, #1 number: usize, #2 change: fn(Node) -> Node) {
   let #3 disk: Disk = later(#0)
   let #5 node: Node = {
-    let #4 record: Node = #2(array_element(#3.nodes, #1))
+    let #4 record: Node = #2(node(#3, #1))
     Node { version: #3.changes, body: #4.body, permissions: #4.permissions, user: #4.user, group: #4.group, changed: #4.changed, read: #4.read, created: #4.created }
   }
-  Disk { nodes: set[Node](#3.nodes, #1, #5), places: #3.places, changes: #3.changes }
+  Disk { nodes: insert[Node](#3.nodes, #1, #5), places: #3.places, changes: #3.changes }
 }
-fn node_at(#0 disk: Disk, #1 place: String) map[usize, Node, ()](get[String, usize] by {impl Ord for String}(#0.places, #1), fn(#2 number: usize) array_element(#0.nodes, #2))
-fn is_folder(#0 disk: Disk, #1 place: String) unwrap_or[Bool](map[Node, Bool, ()](node_at(#0, #1), fn(#2 node: Node) impl Eq for Body.eq(#2.body, Body.Inside { })), false)
+fn node_at(#0 disk: Disk, #1 place: String) map[usize, Node, ()](at(#0.places, #1), fn(#2 number: usize) node(#0, #2))
+fn is_folder(#0 disk: Disk, #1 place: String) match map[Node, Body, ()](node_at(#0, #1), fn(#2 node: Node) #2.body) {
+  Some{_0: Inside{}} => true
+  _ => false
+}
 fn find(#0 disk: Disk, #1 path: String, #2 last: Last) does Fail[FileProblem] {
   match is_empty(#1) {
     true => perform Fail[FileProblem].raise(FileProblem.NotFound { })
@@ -37157,7 +37427,7 @@ fn known(#0 disk: Disk, #1 tried: String, #2 path: String, #3 last: Last) does F
     #6 handler: Fail[FileProblem]
       raise(#4 error: FileProblem) => perform Fail[FileError].raise(fn(#5 problem: FileProblem) FileError { path: #2, tried: #1, problem: #5 }(#4))
   }
-  match get[String, usize] by {impl Ord for String}(#0.places, #7) {
+  match at(#0.places, #7) {
     Some{_0: #8 number: usize} => (#7, #8)
     None{} => refuse(#1, #2, FileProblem.NotFound { })
   }
@@ -37181,7 +37451,7 @@ fn for_file(#0 disk: Disk, #1 tried: String, #2 path: String) does Fail[FileErro
     true => refuse(#1, #2, FileProblem.IsFolder { })
     false => ()
   }
-  (#3, get[String, usize] by {impl Ord for String}(#0.places, #3))
+  (#3, at(#0.places, #3))
 }
 fn file(#0 disk: Disk, #1 tried: String, #2 path: String) does Fail[FileError] {
   let (#3 place: String, #4 number: usize) = known(#0, #1, #2, Last.Through { })
@@ -37192,7 +37462,7 @@ fn file(#0 disk: Disk, #1 tried: String, #2 path: String) does Fail[FileError] {
   #4
 }
 fn is_free(#0 disk: Disk, #1 path: String) match try #2 handler: Fail[FileProblem] find(#0, #1, Last.Itself { }) with #2 {
-  Ok{_0: #3 place: String} => not(contains[String, usize] by {impl Ord for String}(#0.places, #3))
+  Ok{_0: #3 place: String} => not(has(#0.places, #3))
   Err{_0: _} => true
 }
 fn put_file(#0 disk: Disk, #1 place: String, #2 number: usize, #3 access: Access) {
@@ -37213,29 +37483,29 @@ fn without_umask(#0 permissions: u32) {
   }
   u32.add(u32.add(u32.multiply(u32.divide(#0, 64u32), 64u32), u32.multiply(#4(#1), 8u32)), #4(#2))
 }
-fn bytes(#0 disk: Disk, #1 number: usize) match array_element(#0.nodes, #1).body {
-  Bytes{_0: #2 bytes: Array[u8]} => #2
-  (Inside{} | Leads{_0: _}) => Array[u8].of()
+fn bytes(#0 disk: Disk, #1 number: usize) match node(#0, #1).body {
+  Bytes{_0: #2 bytes: Content} => #2
+  (Inside{} | Leads{_0: _}) => empty()
 }
-fn with_bytes(#0 disk: Disk, #1 number: usize, #2 bytes: Array[u8]) {
+fn with_bytes(#0 disk: Disk, #1 number: usize, #2 bytes: Content) {
   let #3 now: i64 = i64.multiply(i64.add(#0.changes, 1i64), 1000000i64)
   change(#0, #1, fn(#4 node: Node) Node { body: Body.Bytes { _0: #2 }, changed: #3, permissions: #4.permissions, user: #4.user, group: #4.group, read: #4.read, created: #4.created, version: #4.version })
 }
 fn about(#0 disk: Disk, #1 number: usize) {
-  let #2 node: Node = array_element(#0.nodes, #1)
+  let #2 node: Node = node(#0, #1)
   let #3 time: fn(i64) -> Time = from_unix_micros
-  let (#6 kind: FileKind, #7 size: usize, #8 links: usize) = match #2.body {
-    Bytes{_0: #4 bytes: Array[u8]} => (FileKind.PlainFile { }, len[u8](#4), impl Iter for Array[T].count[usize, ()](values[String, usize](#0.places), fn(#5 other: usize) usize.equal(#5, #1)))
+  let (#5 kind: FileKind, #6 size: usize, #7 links: usize) = match #2.body {
+    Bytes{_0: #4 bytes: Content} => (FileKind.PlainFile { }, len(#4), links(#0.places, #1))
     Inside{} => (FileKind.Folder { }, 0usize, 1usize)
     Leads{_0: _} => (FileKind.Link { }, 0usize, 1usize)
   }
-  FileInfo { kind: #6, size: convert_usize_to_u64(#7), changed: #3(#2.changed), read: #3(#2.read), created: Option[Time].Some { _0: #3(#2.created) }, permissions: #2.permissions, user: #2.user, group: #2.group, links: convert_usize_to_u64(#8), id: join("1:", usize.text(#1)) }
+  FileInfo { kind: #5, size: convert_usize_to_u64(#6), changed: #3(#2.changed), read: #3(#2.read), created: Option[Time].Some { _0: #3(#2.created) }, permissions: #2.permissions, user: #2.user, group: #2.group, links: convert_usize_to_u64(#7), id: join("1:", usize.text(#1)) }
 }
 fn info(#0 disk: Disk, #1 path: String, #2 last: Last) does Fail[FileError] about(#0, known(#0, "look at", #1, #2).1)
 fn version(#0 disk: Disk, #1 path: String) {
   let #3 place: Option[String] = ok[String, FileProblem](try #2 handler: Fail[FileProblem] find(#0, #1, Last.Itself { }) with #2)
-  let #5 number: Option[usize] = and_then[String, usize, ()](#3, fn(#4 place: String) get[String, usize] by {impl Ord for String}(#0.places, #4))
-  map[usize, (usize, i64), ()](#5, fn(#6 number: usize) (#6, array_element(#0.nodes, #6).version))
+  let #5 number: Option[usize] = and_then[String, usize, ()](#3, fn(#4 place: String) at(#0.places, #4))
+  map[usize, (usize, i64), ()](#5, fn(#6 number: usize) (#6, node(#0, #6).version))
 }
 fn entries(#0 disk: Disk, #1 tried: String, #2 folder: String) does Fail[FileError] {
   let (#3 place: String, _) = known(#0, #1, #2, Last.Through { })
@@ -37243,13 +37513,12 @@ fn entries(#0 disk: Disk, #1 tried: String, #2 folder: String) does Fail[FileErr
     true => refuse(#1, #2, FileProblem.NotFolder { })
     false => ()
   }
-  impl Iter for Array[T].map[String, FileEntry, ()](inside(#0, #3), fn(#4 place: String) FileEntry { path: join(#2, name(#4)), kind: match map[Node, Body, ()](node_at(#0, #4), fn(#5 node: Node) #5.body) {
+  impl Iter for Array[T].map[String, FileEntry, ()](inside(#0.places, #3), fn(#4 place: String) FileEntry { path: join(#2, name(#4)), kind: match map[Node, Body, ()](node_at(#0, #4), fn(#5 node: Node) #5.body) {
     Some{_0: Inside{}} => FileKind.Folder { }
     Some{_0: Leads{_0: _}} => FileKind.Link { }
     (Some{_0: Bytes{_0: _}} | None{}) => FileKind.PlainFile { }
   } })
 }
-fn inside(#0 disk: Disk, #1 folder: String) impl Iter for Array[T].filter[String, ()](keys[String, usize](#0.places), fn(#2 place: String) impl Eq for Option[T].eq[String] by {impl Eq for String}(parent(#2), Option[String].Some { _0: #1 }))
 fn create_folder(#0 disk: Disk, #1 path: String) does Fail[FileError] {
   match is_empty(#1) {
     true => return #0
@@ -37272,7 +37541,7 @@ fn create_folder(#0 disk: Disk, #1 path: String) does Fail[FileError] {
           }
           match try #11 handler: Fail[FileProblem] find(#3, #10, Last.Through { }) with #11 {
             Ok{_0: #12 place: String} if is_folder(#3, #12) => ()
-            Ok{_0: #13 place: String} if contains[String, usize] by {impl Ord for String}(#3.places, #13) => refuse(#2, #1, match usize.equal(#8, len[String](#4)) {
+            Ok{_0: #13 place: String} if has(#3.places, #13) => refuse(#2, #1, match usize.equal(#8, len[String](#4)) {
               true => FileProblem.Exists { }
               false => FileProblem.NoFolder { }
             })
@@ -37303,13 +37572,13 @@ fn create_hard_link(#0 disk: Disk, #1 path: String, #2 to: String) does Fail[Fil
 }
 fn place_for_link(#0 disk: Disk, #1 path: String) does Fail[FileError] {
   let #2 place: String = new_place(#0, "create the link", #1, Last.Itself { })
-  match contains[String, usize] by {impl Ord for String}(#0.places, #2) {
+  match has(#0.places, #2) {
     true => refuse("create the link", #1, FileProblem.Exists { })
     false => ()
   }
   #2
 }
-fn read_link(#0 disk: Disk, #1 path: String) does Fail[FileError] match array_element(#0.nodes, known(#0, "read the link", #1, Last.Itself { }).1).body {
+fn read_link(#0 disk: Disk, #1 path: String) does Fail[FileError] match node(#0, known(#0, "read the link", #1, Last.Itself { }).1).body {
   Leads{_0: #2 to: String} => #2
   (Bytes{_0: _} | Inside{}) => refuse("read the link", #1, FileProblem.Other { _0: "it is no link" })
 }
@@ -37318,7 +37587,7 @@ fn move(#0 disk: Disk, #1 from: String, #2 to: String) does Fail[FileError] {
   let (#3 old: String, #4 number: usize) = known(#0, "move", #1, Last.Itself { })
   let #5 tried: String = join("move `", #1, "` to")
   let #6 new: String = new_place(#0, #5, #2, Last.Itself { })
-  match impl Eq for Option[T].eq(get[String, usize] by {impl Ord for String}(#0.places, #6), Option[usize].Some { _0: #4 }) {
+  match impl Eq for Option[T].eq(at(#0.places, #6), Option[usize].Some { _0: #4 }) {
     true => return #0
     false => ()
   }
@@ -37326,7 +37595,7 @@ fn move(#0 disk: Disk, #1 from: String, #2 to: String) does Fail[FileError] {
     true => refuse(#5, #2, FileProblem.Other { _0: "it would be inside of itself" })
     false => ()
   }
-  match contains[String, usize] by {impl Ord for String}(#0.places, #6) {
+  match has(#0.places, #6) {
     true => {
       let #7 is_folder_moved: Bool = is_folder(#0, #3)
       match match is_folder(#0, #6) {
@@ -37339,7 +37608,7 @@ fn move(#0 disk: Disk, #1 from: String, #2 to: String) does Fail[FileError] {
       match match #7 {
         true => match not(is_folder(#0, #6)) {
           true => true
-          false => not(is_empty[String](inside(#0, #6)))
+          false => not(is_empty[String](inside(#0.places, #6)))
         }
         false => false
       } {
@@ -37349,19 +37618,22 @@ fn move(#0 disk: Disk, #1 from: String, #2 to: String) does Fail[FileError] {
     }
     false => ()
   }
-  let mut #8 places: Map[String, usize] = #0.places
+  let mut #8 places: Placed = #0.places
   {
-    let #9 items: Array[(String, usize)] = impl Iter for Map[K,V].to_array[String, usize](#0.places)
-    let mut #10 state: usize = impl Iter for Array[T].start[(String, usize)](#9)
-    loop0 match impl Iter for Array[T].next[(String, usize)](#9, #10) {
-      Some{_0: ((#12 place: String, #13 number: usize), #11 next: usize)} => {
+    let #9 items: Array[String] = below(#0.places, #3)
+    let mut #10 state: usize = impl Iter for Array[T].start[String](#9)
+    loop0 match impl Iter for Array[T].next[String](#9, #10) {
+      Some{_0: (#12 place: String, #11 next: usize)} => {
         #10 = #11
-        match is_inside(#12, #3) {
-          true => {
-            #8 = insert[String, usize] by {impl Ord for String}(remove[String, usize] by {impl Ord for String}(#8, #12), join(#6, unwrap_or[String](strip_prefix(#12, #3), "")), #13)
-            ()
+        {
+          let #13 to: String = join(#6, unwrap_or[String](strip_prefix(#12, #3), ""))
+          match at(#0.places, #12) {
+            Some{_0: #14 number: usize} => {
+              #8 = put(without(#8, #12), #13, #14)
+              ()
+            }
+            _ => ()
           }
-          false => ()
         }
       }
       _ => break loop0
@@ -37371,20 +37643,20 @@ fn move(#0 disk: Disk, #1 from: String, #2 to: String) does Fail[FileError] {
 }
 fn remove(#0 disk: Disk, #1 path: String) does Fail[FileError] {
   let (#2 place: String, _) = known(#0, "remove", #1, Last.Itself { })
-  match not(is_empty[String](inside(#0, #2))) {
+  match not(is_empty[String](inside(#0.places, #2))) {
     true => refuse("remove", #1, FileProblem.NotEmpty { })
     false => ()
   }
-  later(Disk { places: remove[String, usize] by {impl Ord for String}(#0.places, #2), nodes: #0.nodes, changes: #0.changes })
+  later(Disk { places: without(#0.places, #2), nodes: #0.nodes, changes: #0.changes })
 }
 fn remove_all(#0 disk: Disk, #1 path: String) does Fail[FileError] match try #2 handler: Fail[FileProblem] find(#0, #1, Last.Itself { }) with #2 {
   Ok{_0: "/"} => refuse("remove", #1, FileProblem.Other { _0: "that would remove everything" })
-  Ok{_0: #3 place: String} => later(Disk { places: filter[String, usize, ()](#0.places, fn(#4 value: (String, usize)) {
-    let (#5 other: String, _) = #4
-    not(is_inside(#5, #3))
-  }), nodes: #0.nodes, changes: #0.changes })
+  Ok{_0: #3 place: String} => {
+    let #4 places: Placed = impl Iter for Array[T].fold[String, Placed, ()](below(#0.places, #3), #0.places, without)
+    later(Disk { places: #4, nodes: #0.nodes, changes: #0.changes })
+  }
   Err{_0: NotFound{}} => #0
-  Err{_0: #6 problem: FileProblem} => refuse("remove", #1, #6)
+  Err{_0: #5 problem: FileProblem} => refuse("remove", #1, #5)
 }
 fn set_permissions(#0 disk: Disk, #1 path: String, #2 permissions: u32) does Fail[FileError] {
   let #3 tried: String = "change the permissions of"
@@ -37440,7 +37712,7 @@ fn open_as(#0 memory: Memory, #1 path: String, #2 mode: Option[FileMode], #3 acc
       match #5 {
         Some{_0: #6 file: usize} if not(impl Eq for Option[T].eq[FileMode] by {impl Eq for FileMode}(#2, Option[FileMode].None { })) => {
           let #7 emptied: Disk = match impl Eq for Option[T].eq[FileMode] by {impl Eq for FileMode}(#2, Option[FileMode].Some { _0: FileMode.Write { } }) {
-            true => with_bytes(#0.disk, #6, Array[u8].of())
+            true => with_bytes(#0.disk, #6, empty())
             false => #0.disk
           }
           (put_file(#7, #4, #6, #3), #6, #4)
@@ -37489,7 +37761,7 @@ fn to_write(#0 memory: Memory, #1 file: i32, #2 tried: String) does Fail[FileErr
 }
 fn read(#0 memory: Memory, #1 file: i32, #2 count: usize) does Fail[FileError] {
   let #3 opened: Opened = to_read(#0, #1, "read")
-  let #4 bytes: Array[u8] = take[u8](skip[u8](bytes(#0.disk, #3.file), #3.position), #2)
+  let #4 bytes: Array[u8] = part(bytes(#0.disk, #3.file), #3.position, #2)
   (moved_by(#0, #1, len[u8](#4)), #4)
 }
 fn moved_by(#0 memory: Memory, #1 file: i32, #2 count: usize) {
@@ -37498,20 +37770,21 @@ fn moved_by(#0 memory: Memory, #1 file: i32, #2 count: usize) {
 }
 fn read_at(#0 memory: Memory, #1 file: i32, #2 position: u64, #3 count: usize) does Fail[FileError] {
   let #4 opened: Opened = to_read(#0, #1, "read")
-  take[u8](skip[u8](bytes(#0.disk, #4.file), place(#2)), #3)
+  part(bytes(#0.disk, #4.file), place(#2), #3)
 }
 fn read_line(#0 memory: Memory, #1 file: i32) {
   let #5 opened: Opened = match try #2 handler: Fail[FileError] to_read(#0, #1, "read") with #2 {
     Ok{_0: #3 opened: Opened} => #3
     Err{_0: #4 error: FileError} => return (#0, Result[Option[String], FileError].Err { _0: #4 })
   }
-  let #6 left: Array[u8] = skip[u8](bytes(#0.disk, #5.file), #5.position)
-  match is_empty[u8](#6) {
+  let #6 bytes: Content = bytes(#0.disk, #5.file)
+  let #7 from: usize = #5.position
+  match usize.greater_or_equal(#7, len(#6)) {
     true => return (#0, Result[Option[String], FileError].Ok { _0: Option[String].None { } })
     false => ()
   }
-  let #8 end: Option[usize] = position[u8, ()](#6, fn(#7 byte: u8) u8.equal(#7, 10u8))
-  let #9 line: Array[u8] = take[u8](#6, unwrap_or[usize](#8, len[u8](#6)))
+  let #8 end: Option[usize] = position(#6, #7, 10u8)
+  let #9 line: Array[u8] = part(#6, #7, usize.subtract(unwrap_or[usize](#8, len(#6)), #7))
   let #10 line: Array[u8] = match match is_some[usize](#8) {
     true => impl Eq for Option[T].eq(last[u8](#9), Option[u8].Some { _0: 13u8 })
     false => false
@@ -37519,7 +37792,7 @@ fn read_line(#0 memory: Memory, #1 file: i32) {
     true => take[u8](#9, usize.subtract(len[u8](#9), 1usize))
     false => #9
   }
-  let #12 memory: Memory = moved_by(#0, #1, unwrap_or[usize](map[usize, usize, ()](#8, fn(#11 end: usize) usize.add(#11, 1usize)), len[u8](#6)))
+  let #12 memory: Memory = moved_by(#0, #1, usize.subtract(unwrap_or[usize](map[usize, usize, ()](#8, fn(#11 end: usize) usize.add(#11, 1usize)), len(#6)), #7))
   match from_bytes(#10) {
     Some{_0: #13 text: String} => (#12, Result[Option[String], FileError].Ok { _0: Option[String].Some { _0: #13 } })
     None{} => {
@@ -37529,16 +37802,11 @@ fn read_line(#0 memory: Memory, #1 file: i32) {
   }
 }
 fn place(#0 position: u64) impl Numeric for u64.to_usize(#0)
-fn written(#0 old: Array[u8], #1 from: usize, #2 new: Array[u8]) array_concat(resized(#0, #1), array_concat(#2, skip[u8](#0, usize.add(#1, len[u8](#2)))))
-fn resized(#0 bytes: Array[u8], #1 size: usize) {
-  let #2 kept: Array[u8] = take[u8](#0, #1)
-  concat[u8](#2, impl Iter for Array[T].map[usize, u8, ()](impl Iter for Range[usize].to_array(range[usize] by {impl Step for usize}(len[u8](#2), #1)), fn(#3 value: usize) 0u8))
-}
 fn write(#0 memory: Memory, #1 file: i32, #2 bytes: Array[u8]) does Fail[FileError] {
   let #3 opened: Opened = to_write(#0, #1, "write")
-  let #4 old: Array[u8] = bytes(#0.disk, #3.file)
+  let #4 old: Content = bytes(#0.disk, #3.file)
   let #5 from: usize = match impl Eq for Option[T].eq[FileMode] by {impl Eq for FileMode}(#3.mode, Option[FileMode].Some { _0: FileMode.Append { } }) {
-    true => len[u8](#4)
+    true => len(#4)
     false => #3.position
   }
   let #6 disk: Disk = with_bytes(#0.disk, #3.file, written(#4, #5, #2))
@@ -37550,12 +37818,12 @@ fn write_at(#0 memory: Memory, #1 file: i32, #2 position: u64, #3 bytes: Array[u
     true => refuse("write at a place in", #4.path, FileProblem.WrongMode { })
     false => ()
   }
-  let #5 new: Array[u8] = written(bytes(#0.disk, #4.file), place(#2), #3)
+  let #5 new: Content = written(bytes(#0.disk, #4.file), place(#2), #3)
   Memory { disk: with_bytes(#0.disk, #4.file, #5), count: #0.count, open: #0.open, walks: #0.walks, watches: #0.watches }
 }
 fn set_size(#0 memory: Memory, #1 file: i32, #2 size: u64) does Fail[FileError] {
   let #3 opened: Opened = to_write(#0, #1, "set the size of")
-  let #4 new: Array[u8] = resized(bytes(#0.disk, #3.file), place(#2))
+  let #4 new: Content = resized(bytes(#0.disk, #3.file), place(#2))
   Memory { disk: with_bytes(#0.disk, #3.file, #4), count: #0.count, open: #0.open, walks: #0.walks, watches: #0.watches }
 }
 fn seek(#0 memory: Memory, #1 file: i32, #2 position: u64) with_opened(#0, #1, {
@@ -37565,7 +37833,7 @@ fn seek(#0 memory: Memory, #1 file: i32, #2 position: u64) with_opened(#0, #1, {
 fn position(#0 memory: Memory, #1 file: i32) {
   let #2 opened: Opened = opened(#0, #1)
   let #3 place: usize = match impl Eq for Option[T].eq[FileMode] by {impl Eq for FileMode}(#2.mode, Option[FileMode].Some { _0: FileMode.Append { } }) {
-    true => len[u8](bytes(#0.disk, #2.file))
+    true => len(bytes(#0.disk, #2.file))
     false => #2.position
   }
   convert_usize_to_u64(#3)
@@ -37628,7 +37896,7 @@ fn copy_file(#0 memory: Memory, #1 from: String, #2 to: String, #3 keep_dates: B
   let #4 source: usize = file(#0.disk, "copy", #1)
   let (#5 place: String, _) = for_file(#0.disk, join("copy `", #1, "` to"), #2)
   let #6 about: FileInfo = about(#0.disk, #4)
-  let #7 bytes: Array[u8] = bytes(#0.disk, #4)
+  let #7 bytes: Content = bytes(#0.disk, #4)
   let (#8 disk: Disk, #9 new: usize) = with_file(#0.disk)
   let #10 disk: Disk = put_file(with_bytes(#8, #9, #7), #5, #9, Access.Like { _0: #6.permissions })
   let #11 disk: Disk = match #3 {
@@ -37681,6 +37949,48 @@ fn space(#0 memory: Memory, #1 path: String) does Fail[FileError] {
     Err{_0: #4 error: FileError} => perform Fail[FileError].raise(fn(#5 error: FileError) FileError { tried: "look at the disk of", path: #5.path, problem: #5.problem }(#4))
   }
   DiskSpace { free: 536870912u64, whole: 1073741824u64 }
+}
+fn nothing() Placed { numbers: new[String, usize](), inside: new[String, Set[String]](), links: new[usize, usize]() }
+fn at(#0 placed: Placed, #1 place: String) get[String, usize] by {impl Ord for String}(#0.numbers, #1)
+fn has(#0 placed: Placed, #1 place: String) contains[String, usize] by {impl Ord for String}(#0.numbers, #1)
+fn links(#0 placed: Placed, #1 number: usize) get_or[usize](#0.links, #1, 0usize)
+fn inside(#0 placed: Placed, #1 folder: String) unwrap_or[Array[String]](map[Set[String], Array[String], ()](get[String, Set[String]] by {impl Ord for String}(#0.inside, #1), to_array[String]), Array[String].of())
+fn below(#0 placed: Placed, #1 place: String) {
+  let mut #2 found: Array[String] = Array[String].of(#1)
+  let mut #3 at: usize = 0usize
+  loop0 match usize.less(#3, len[String](#2)) {
+    true => {
+      let #4 others: Array[String] = inside(#0, array_element(#2, #3))
+      #2 = array_concat_owned(#2, #4)
+      #3 = usize.add(#3, 1usize)
+      ()
+    }
+    false => break loop0
+  }
+  array_share(#2)
+}
+fn put(#0 placed: Placed, #1 place: String, #2 number: usize) {
+  let {numbers: #3 numbers: Map[String, usize], inside: #4 inside: Map[String, Set[String]], links: #5 links: Map[usize, usize]} = without(#0, #1)
+  Placed { numbers: insert[String, usize] by {impl Ord for String}(#3, #1, #2), inside: match parent(#1) {
+    Some{_0: #6 folder: String} => update[String, Set[String], ()] by {impl Ord for String}(#4, #6, fn(#7 others: Option[Set[String]]) insert[String] by {impl Ord for String}(unwrap_or[Set[String]](#7, new[String]()), #1))
+    None{} => #4
+  }, links: update[usize, ()](#5, #2, fn(#8 count: Option[usize]) usize.add(unwrap_or[usize](#8, 0usize), 1usize)) }
+}
+fn without(#0 placed: Placed, #1 place: String) match at(#0, #1) {
+  Some{_0: #2 number: usize} => {
+    let {numbers: #3 numbers: Map[String, usize], inside: #4 inside: Map[String, Set[String]], links: #5 links: Map[usize, usize]} = #0
+    let #6 folder: String = unwrap_or[String](parent(#1), "")
+    let #7 others: Set[String] = remove[String] by {impl Ord for String}(get_or[String, Set[String]] by {impl Ord for String}(#4, #6, new[String]()), #1)
+    let #8 left: usize = usize.subtract(get_or[usize](#5, #2, 1usize), 1usize)
+    Placed { numbers: remove[String, usize] by {impl Ord for String}(#3, #1), inside: match is_empty[String](#7) {
+      true => remove[String, Set[String]] by {impl Ord for String}(#4, #6)
+      false => insert[String, Set[String]] by {impl Ord for String}(#4, #6, #7)
+    }, links: match usize.equal(#8, 0usize) {
+      true => remove[usize](#5, #2)
+      false => insert[usize](#5, #2, #8)
+    } }
+  }
+  _ => return #0
 }
 fn is_left_out(#0 path: String, #1 leave_out: Array[String]) impl Iter for Array[T].any[String, ()](#1, fn(#2 part: String) fits_name(name(#0), #2))
 fn wanted(#0 entries: Array[FileEntry], #1 leave_out: Array[String]) impl Iter for Array[T].filter[FileEntry, ()](#0, fn(#2 entry: FileEntry) not(is_left_out(#2.path, #1)))
@@ -37819,7 +38129,7 @@ fn copy_entry(#0 disk: Disk, #1 entry: FileEntry, #2 to: String, #3 how: Copying
       copy_folder(#0, #1.path, #2, #3)
     }
     PlainFile{} => {
-      let #8 bytes: Array[u8] = bytes(#0, file(#0, "copy", #1.path))
+      let #8 bytes: Content = bytes(#0, file(#0, "copy", #1.path))
       let (#9 disk: Disk, #10 new: usize) = with_file(free_file(#0, #2, join("copy `", #3.from, "` to")))
       let #11 copied: Disk = put_file(with_bytes(#9, #10, #8), place_in(#9, #2), #10, Access.Usual { })
       with_facts_of(#11, #1.path, #2)
@@ -39467,13 +39777,55 @@ fn with_records(#0 value: Value, #1 shape: Shape, #2 depth: usize) match (#0, #1
   _ => #0
 }
 fn merged(#0 old: Value, #1 new: Value) match (#0, #1) {
-  (Object{_0: #2 before: Array[(String, Value)]}, Object{_0: #3 after: Array[(String, Value)]}) => Value.Object { _0: impl Iter for Array[T].fold[(String, Value), Array[(String, Value)], ()](#3, #2, fn(#4 fields: Array[(String, Value)], #5 field: (String, Value)) {
-    let (#6 name: String, #7 value: Value) = #5
-    match position[(String, Value), ()](#4, fn(#8 other: (String, Value)) String.equal(#8.0, #6)) {
-      Some{_0: #9 position: usize} => set[(String, Value)](#4, #9, (#6, merged(array_element(#4, #9).1, #7)))
-      None{} => push[(String, Value)](#4, #5)
+  (Object{_0: #2 before: Array[(String, Value)]}, Object{_0: #3 after: Array[(String, Value)]}) => {
+    let mut #4 fields: Array[(String, Value)] = #2
+    let mut #5 places: Map[String, usize] = new[String, usize]()
+    {
+      let #6 items: Array[(usize, (String, Value))] = enumerate[(String, Value)](#2)
+      let mut #7 state: usize = impl Iter for Array[T].start[(usize, (String, Value))](#6)
+      loop0 match impl Iter for Array[T].next[(usize, (String, Value))](#6, #7) {
+        Some{_0: ((#9 position: usize, (#10 name: String, _)), #8 next: usize)} => {
+          #7 = #8
+          {
+            let #17 key: String = #10
+            let #18 value: usize = #9
+            let #19 place: usize = map_find(#5, #17, compare[String] by {impl Ord for String})
+            #5 = map_put_owned(#5, #19, #17, #18)
+            ()
+          }
+        }
+        _ => break loop0
+      }
     }
-  }) }
+    {
+      let #11 items: Array[(String, Value)] = #3
+      let mut #12 state: usize = impl Iter for Array[T].start[(String, Value)](#11)
+      loop1 match impl Iter for Array[T].next[(String, Value)](#11, #12) {
+        Some{_0: ((#14 name: String, #15 value: Value), #13 next: usize)} => {
+          #12 = #13
+          match get[String, usize] by {impl Ord for String}(#5, #14) {
+            Some{_0: #16 position: usize} => {
+              let #20 position: usize = #16
+              let #21 item: (String, Value) = (#14, merged(array_element(#4, #16).1, #15))
+              #4 = array_with_owned(#4, #20, #21)
+              ()
+            }
+            None{} => {
+              let #22 key: String = #14
+              let #23 value: usize = len[(String, Value)](#4)
+              let #24 place: usize = map_find(#5, #22, compare[String] by {impl Ord for String})
+              #5 = map_put_owned(#5, #24, #22, #23)
+              let #25 item: (String, Value) = (#14, #15)
+              #4 = array_push_owned(#4, #25)
+              ()
+            }
+          }
+        }
+        _ => break loop1
+      }
+    }
+    Value.Object { _0: array_share(#4) }
+  }
   _ => #1
 }
 fn origins_of(#0 value: Value, #1 old: Option[Value], #2 source: String, #3 at: Array[String], #4 origins: Map[Array[String], String]) match #0 {
@@ -39486,9 +39838,13 @@ fn origins_of(#0 value: Value, #1 old: Option[Value], #2 source: String, #3 at: 
       true => remove[Array[String], String] by {impl Ord for Array[T][String] by {impl Ord for String}}(#4, #3)
       false => insert[Array[String], String] by {impl Ord for Array[T][String] by {impl Ord for String}}(#4, #3, #2)
     }
-    impl Iter for Array[T].fold[(String, Value), Map[Array[String], String], ()](#5, #7, fn(#8 origins: Map[Array[String], String], #9 field: (String, Value)) {
-      let (#10 name: String, #11 value: Value) = #9
-      origins_of(#11, and_then[Value, Value, ()](#1, fn(#12 old: Value) field(#12, #10)), #2, push[String](#3, #10), #8)
+    let #9 before: Map[String, Value] = match #1 {
+      Some{_0: Object{_0: #8 fields: Array[(String, Value)]}} => from_array[String, Value] by {impl Ord for String}(#8)
+      _ => new[String, Value]()
+    }
+    impl Iter for Array[T].fold[(String, Value), Map[Array[String], String], ()](#5, #7, fn(#10 origins: Map[Array[String], String], #11 field: (String, Value)) {
+      let (#12 name: String, #13 value: Value) = #11
+      origins_of(#13, get[String, Value] by {impl Ord for String}(#9, #12), #2, push[String](#3, #12), #10)
     })
   }
   _ => insert[Array[String], String] by {impl Ord for Array[T][String] by {impl Ord for String}}(#4, #3, #2)
@@ -39600,57 +39956,73 @@ fn args[T](#0 settings: Settings[T]) does Env {
   let #1 arguments: Array[String] = perform Env.args()
   let #2 known: Array[Setting] = fields_in(#0.shape, Array[String].of())
   let mut #3 settings: Settings[T] = Settings[T] { has_arguments: true, value: #0.value, shape: #0.shape, origins: #0.origins, lines: #0.lines, problems: #0.problems, unread: #0.unread, is_incomplete: #0.is_incomplete, prefix: #0.prefix, record: #0.record }
-  let mut #4 position: usize = 0usize
-  loop0 match usize.less(#4, len[String](#1)) {
+  let mut #4 problems: Array[SettingsProblem] = Array[SettingsProblem].of()
+  let mut #5 unread: Array[Array[String]] = Array[Array[String]].of()
+  let mut #6 position: usize = 0usize
+  loop0 match usize.less(#6, len[String](#1)) {
     true => {
-      let #5 argument: String = array_element(#1, #4)
-      let (#8 option: String, #9 written: Option[String]) = match split_once(#5, "=") {
-        Some{_0: (#6 option: String, #7 value: String)} => (#6, Option[String].Some { _0: #7 })
-        None{} => (#5, Option[String].None { })
+      let #7 argument: String = array_element(#1, #6)
+      let (#10 option: String, #11 written: Option[String]) = match split_once(#7, "=") {
+        Some{_0: (#8 option: String, #9 value: String)} => (#8, Option[String].Some { _0: #9 })
+        None{} => (#7, Option[String].None { })
       }
-      let #11 next: Option[String] = filter[String, ()](get[String](#1, usize.add(#4, 1usize)), fn(#10 next: String) not(starts_with(#10, "--")))
-      let #12 source: String = join("command line `", #8, "`")
-      #4 = usize.add(#4, 1usize)
-      match not(starts_with(#8, "--")) {
+      let #13 next: Option[String] = filter[String, ()](get[String](#1, usize.add(#6, 1usize)), fn(#12 next: String) not(starts_with(#12, "--")))
+      let #14 source: String = join("command line `", #10, "`")
+      #6 = usize.add(#6, 1usize)
+      match not(starts_with(#10, "--")) {
         true => {
-          let #13 problem: String = join("argument ", usize.text(#4), " is no setting, which begins with `--`")
-          #3 = with_problem[T](#3, "command line", #13)
+          let #15 problem: String = join("argument ", usize.text(#6), " is no setting, which begins with `--`")
+          let #29 item: SettingsProblem = SettingsProblem { source: "command line", place: "", problem: #15 }
+          #4 = array_push_owned(#4, #29)
           continue loop0
         }
         false => ()
       }
-      match impl Iter for Array[T].find[Setting, ()](#2, fn(#14 setting: Setting) String.equal(flag(#14.at), replace(#8, "_", "-"))) {
-        Some{_0: #15 setting: Setting} => {
-          let #16 is_next: Bool = match is_none[String](#9) {
-            true => is_some[String](#11)
+      match impl Iter for Array[T].find[Setting, ()](#2, fn(#16 setting: Setting) String.equal(flag(#16.at), replace(#10, "_", "-"))) {
+        Some{_0: #17 setting: Setting} => {
+          let #18 is_next: Bool = match is_none[String](#11) {
+            true => is_some[String](#13)
             false => false
           }
-          let #18 value: Option[String] = match or[String](#9, #11) {
-            None{} if is_flag(#15.shape) => Option[String].Some { _0: "true" }
-            #17 value: Option[String] => #17
+          let #20 value: Option[String] = match or[String](#11, #13) {
+            None{} if is_flag(#17.shape) => Option[String].Some { _0: "true" }
+            #19 value: Option[String] => #19
           }
-          match #16 {
+          match #18 {
             true => {
-              #4 = usize.add(#4, 1usize)
+              #6 = usize.add(#6, 1usize)
               ()
             }
             false => ()
           }
-          #3 = match #18 {
-            Some{_0: #19 text: String} => given[T](#3, #15, #19, #12)
-            None{} => with_problem[T](#3, #12, "the value is missing")
+          match map[String, Result[Value, String], ()](#20, fn(#21 text: String) value_of(#21, #17.shape)) {
+            Some{_0: Ok{_0: #22 value: Value}} => #3 = with_value[T](#3, #17, #22, #14)
+            Some{_0: Err{_0: #23 problem: String}} => {
+              let #30 item: SettingsProblem = SettingsProblem { source: #14, place: "", problem: #23 }
+              #4 = array_push_owned(#4, #30)
+              let #31 item: Array[String] = #17.at
+              #5 = array_push_owned(#5, #31)
+              ()
+            }
+            None{} => {
+              let #24 problem: String = "the value is missing"
+              let #32 item: SettingsProblem = SettingsProblem { source: #14, place: "", problem: #24 }
+              #4 = array_push_owned(#4, #32)
+              ()
+            }
           }
-          ()
         }
         _ => {
-          let #21 near: Option[String] = nearest(#8, impl Iter for Array[T].map[Setting, String, ()](#2, fn(#20 setting: Setting) flag(#20.at)))
-          #3 = with_problem[T](#3, "command line", unknown(#8, #21))
-          match match is_none[String](#9) {
-            true => is_some[String](#11)
+          let #26 near: Option[String] = nearest(#10, impl Iter for Array[T].map[Setting, String, ()](#2, fn(#25 setting: Setting) flag(#25.at)))
+          let #27 problem: String = unknown(#10, #26)
+          let #33 item: SettingsProblem = SettingsProblem { source: "command line", place: "", problem: #27 }
+          #4 = array_push_owned(#4, #33)
+          match match is_none[String](#11) {
+            true => is_some[String](#13)
             false => false
           } {
             true => {
-              #4 = usize.add(#4, 1usize)
+              #6 = usize.add(#6, 1usize)
               ()
             }
             false => ()
@@ -39661,7 +40033,10 @@ fn args[T](#0 settings: Settings[T]) does Env {
     }
     false => break loop0
   }
-  #3
+  {
+    let #28 record: Settings[T] = #3
+    Settings[T] { problems: concat[SettingsProblem](#3.problems, array_share(#4)), unread: concat[Array[String]](#3.unread, array_share(#5)), value: #28.value, shape: #28.shape, origins: #28.origins, lines: #28.lines, is_incomplete: #28.is_incomplete, prefix: #28.prefix, has_arguments: #28.has_arguments, record: #28.record }
+  }
 }
 fn read[T: Decode](#0 settings: Settings[T]) does Fail[SettingsError] {
   let #1 whole: Value = with_records(#0.value, #0.shape, 0usize)
@@ -39695,10 +40070,6 @@ fn is_flag(#0 shape: Shape) match #0 {
   Nullable{_0: #1 inside: fn() -> Shape} => is_flag(#1())
   _ => false
 }
-fn with_problem[T](#0 settings: Settings[T], #1 source: String, #2 problem: String) {
-  let #3 problem: SettingsProblem = SettingsProblem { source: #1, place: "", problem: #2 }
-  Settings[T] { problems: push[SettingsProblem](#0.problems, #3), value: #0.value, shape: #0.shape, origins: #0.origins, lines: #0.lines, unread: #0.unread, is_incomplete: #0.is_incomplete, prefix: #0.prefix, has_arguments: #0.has_arguments, record: #0.record }
-}
 fn without_source[T](#0 settings: Settings[T], #1 source: String, #2 place: String, #3 problem: String) {
   let #4 problems: Array[SettingsProblem] = push[SettingsProblem](#0.problems, SettingsProblem { source: #1, place: #2, problem: #3 })
   Settings[T] { problems: #4, is_incomplete: true, value: #0.value, shape: #0.shape, origins: #0.origins, lines: #0.lines, unread: #0.unread, prefix: #0.prefix, has_arguments: #0.has_arguments, record: #0.record }
@@ -39712,14 +40083,12 @@ fn with_layer[T](#0 settings: Settings[T], #1 source: String, #2 read: Result[Va
   Err{_0: #6 error: DecodeError} => impl Iter for Array[T].fold[Mistake, Settings[T], ()](#6.mistakes, #0, fn(#7 settings: Settings[T], #8 mistake: Mistake) without_source[T](#7, #1, unwrap_or[String](line_of(#8), ""), #8.problem))
 }
 fn given[T](#0 settings: Settings[T], #1 setting: Setting, #2 text: String, #3 source: String) match value_of(#2, #1.shape) {
-  Ok{_0: #4 value: Value} => {
-    let #7 layer: Value = impl Iter for Array[T].fold[String, Value, ()](reverse[String](#1.at), #4, fn(#5 inside: Value, #6 name: String) Value.Object { _0: Array[(String, Value)].of((#6, #5)) })
-    Settings[T] { value: merged(#0.value, #7), origins: origins_of(#7, Option[Value].Some { _0: #0.value }, #3, Array[String].of(), #0.origins), shape: #0.shape, lines: #0.lines, problems: #0.problems, unread: #0.unread, is_incomplete: #0.is_incomplete, prefix: #0.prefix, has_arguments: #0.has_arguments, record: #0.record }
-  }
-  Err{_0: #8 problem: String} => {
-    let #9 settings: Settings[T] = with_problem[T](#0, #3, #8)
-    Settings[T] { unread: push[Array[String]](#9.unread, #1.at), value: #9.value, shape: #9.shape, origins: #9.origins, lines: #9.lines, problems: #9.problems, is_incomplete: #9.is_incomplete, prefix: #9.prefix, has_arguments: #9.has_arguments, record: #9.record }
-  }
+  Ok{_0: #4 value: Value} => with_value[T](#0, #1, #4, #3)
+  Err{_0: #5 problem: String} => Settings[T] { problems: push[SettingsProblem](#0.problems, SettingsProblem { source: #3, place: "", problem: #5 }), unread: push[Array[String]](#0.unread, #1.at), value: #0.value, shape: #0.shape, origins: #0.origins, lines: #0.lines, is_incomplete: #0.is_incomplete, prefix: #0.prefix, has_arguments: #0.has_arguments, record: #0.record }
+}
+fn with_value[T](#0 settings: Settings[T], #1 setting: Setting, #2 value: Value, #3 source: String) {
+  let #6 layer: Value = impl Iter for Array[T].fold[String, Value, ()](reverse[String](#1.at), #2, fn(#4 inside: Value, #5 name: String) Value.Object { _0: Array[(String, Value)].of((#5, #4)) })
+  Settings[T] { value: merged(#0.value, #6), origins: origins_of(#6, Option[Value].Some { _0: #0.value }, #3, Array[String].of(), #0.origins), shape: #0.shape, lines: #0.lines, problems: #0.problems, unread: #0.unread, is_incomplete: #0.is_incomplete, prefix: #0.prefix, has_arguments: #0.has_arguments, record: #0.record }
 }
 fn told[T](#0 settings: Settings[T], #1 whole: Value, #2 mistake: Mistake) {
   let #3 at: Array[String] = #2.path
@@ -43033,11 +43402,36 @@ fn assert_panics_at[T, E](#0 place: String, #1 body: fn() -> T does E) does E ma
   Some{_0: #2 message: String} => #2
   None{} => panic_at(#0, "the function did not panic")
 }
-fn impl Eq for Html.eq(#0 self: Html, #1 other: Html) String.equal(#0.text, #1.text)
-fn impl Debug for Html.debug(#0 self: Html) join("Html { text: ", impl Debug for String.debug(#0.text), " }")
-fn impl Debug for Html.debug_parts(#0 self: Html) DebugParts.Object { _0: Array[(String, DebugParts)].of(("text", impl Debug for String.debug_parts(#0.text))) }
-fn impl Display for Html.display(#0 self: Html) #0.text
-fn impl ToHtml for Html.to_html(#0 self: Html) HtmlPart.Piece { _0: #0.text }
+fn impl Eq for Html.eq(#0 self: Html, #1 other: Html) String.equal(written(#0), written(#1))
+fn impl Debug for Html.debug(#0 self: Html) join("Html { text: ", impl Debug for String.debug(written(#0)), " }")
+fn impl Display for Html.display(#0 self: Html) written(#0)
+fn written(#0 html: Html) match #0.parts {
+  Empty{} => ""
+  Link{_0: #1 text: String, _1: Empty{}} => #1
+  #2 parts: List[String] => join(impl Iter for List[T].to_array[String](reverse[String](#2)), "")
+}
+fn followed(#0 html: Html, #1 text: String) {
+  match is_empty(#1) {
+    true => return #0
+    false => ()
+  }
+  let mut #2 last: String = #1
+  let mut #3 parts: List[String] = #0.parts
+  loop0 match #3 {
+    Link{_0: #4 part: String, _1: #5 others: List[String]} => {
+      match usize.greater(byte_len(#4), byte_len(#2)) {
+        true => break loop0
+        false => ()
+      }
+      #2 = join(#4, #2)
+      #3 = #5
+      ()
+    }
+    _ => break loop0
+  }
+  Html { parts: List[String].of(#2).before(#3) }
+}
+fn impl ToHtml for Html.to_html(#0 self: Html) HtmlPart.Piece { _0: #0 }
 fn impl ToHtml for String.to_html(#0 self: String) HtmlPart.Text { _0: escaped(#0) }
 fn impl ToHtml for Char.to_html(#0 self: Char) HtmlPart.Text { _0: escaped(join(Char.text(#0))) }
 fn impl ToHtml for Bool.to_html(#0 self: Bool) HtmlPart.Text { _0: join(Bool.text(#0)) }
@@ -43062,37 +43456,46 @@ fn impl ToHtml for Option[T].to_html[T: ToHtml](#0 self: Option[T]) match #0 {
   Some{_0: #1 value: T} => to_html[T] by {#0}(#1)
   None{} => HtmlPart.Text { _0: "" }
 }
-fn impl ToHtml for Array[T].to_html[T: ToHtml](#0 self: Array[T]) HtmlPart.Piece { _0: join(impl Iter for Array[T].map[T, String, ()](#0, fn(#1 item: T) text_of(to_html[T] by {#0}(#1))), "") }
+fn impl ToHtml for Array[T].to_html[T: ToHtml](#0 self: Array[T]) HtmlPart.Piece { _0: trusted(join(impl Iter for Array[T].map[T, String, ()](#0, fn(#1 item: T) text_of(to_html[T] by {#0}(#1))), "")) }
 fn text_of(#0 part: HtmlPart) match #0 {
-  (Text{_0: #1 text: String} | Piece{_0: #1 text: String}) => #1
+  Text{_0: #1 text: String} => #1
+  Piece{_0: #2 html: Html} => written(#2)
 }
 fn escaped(#0 text: String) replace(replace(replace(replace(replace(#0, "&", "&amp;"), "<", "&lt;"), ">", "&gt;"), "\"", "&quot;"), "'", "&#39;")
-fn join(#0 pieces: Array[Html]) Html { text: join(impl Iter for Array[T].map[Html, String, ()](#0, fn(#1 piece: Html) #1.text), "") }
-fn trusted(#0 text: String) Html { text: #0 }
+fn join(#0 pieces: Array[Html]) trusted(join(impl Iter for Array[T].map[Html, String, ()](#0, written), ""))
+fn trusted(#0 text: String) followed(Html { parts: List[String].of() }, #0)
 fn embed[T: ToHtml](#0 value: T) to_html[T] by {#0}(#0)
 fn html(#0 fragments: Array[String], #1 values: Array[HtmlPart]) {
-  let mut #2 written: Array[String] = Array[String].of()
-  let mut #3 at: At = start()
+  let mut #2 before: Html = Html { parts: List[String].of() }
+  let mut #3 texts: Array[String] = Array[String].of()
+  let mut #4 at: At = start()
   {
-    let #4 items: Array[(usize, String)] = enumerate[String](#0)
-    let mut #5 state: usize = impl Iter for Array[T].start[(usize, String)](#4)
-    loop0 match impl Iter for Array[T].next[(usize, String)](#4, #5) {
-      Some{_0: ((#7 index: usize, #8 fragment: String), #6 next: usize)} => {
-        #5 = #6
+    let #5 items: Array[(usize, String)] = enumerate[String](#0)
+    let mut #6 state: usize = impl Iter for Array[T].start[(usize, String)](#5)
+    loop0 match impl Iter for Array[T].next[(usize, String)](#5, #6) {
+      Some{_0: ((#8 index: usize, #9 fragment: String), #7 next: usize)} => {
+        #6 = #7
         {
-          #3 = after(#3, #8)
-          let #12 item: String = #8
-          #2 = array_push_owned(#2, #12)
-          match get[HtmlPart](#1, #7) {
-            Some{_0: #9 value: HtmlPart} => {
-              let #10 text: String = placed(#3, #9)
-              let #13 item: String = #10
-              #2 = array_push_owned(#2, #13)
-              match not(impl Eq for Place.eq(#3.place, Place.Content { })) {
+          #4 = after(#4, #9)
+          let #14 item: String = #9
+          #3 = array_push_owned(#3, #14)
+          match (#8, #9, first[HtmlPart](#1)) {
+            (0usize, "", Some{_0: Piece{_0: #10 page: Html}}) => {
+              #2 = #10
+              continue loop0
+            }
+            _ => ()
+          }
+          match get[HtmlPart](#1, #8) {
+            Some{_0: #11 value: HtmlPart} => {
+              let #12 text: String = placed(#4, #11)
+              let #15 item: String = #12
+              #3 = array_push_owned(#3, #15)
+              match not(impl Eq for Place.eq(#4.place, Place.Content { })) {
                 true => {
-                  #3 = {
-                    let #11 record: At = #3
-                    At { so_far: text_append_owned(#3.so_far, #10), place: #11.place, tag: #11.tag, attribute: #11.attribute, own: #11.own }
+                  #4 = {
+                    let #13 record: At = #4
+                    At { so_far: text_append_owned(#4.so_far, #12), place: #13.place, tag: #13.tag, attribute: #13.attribute, own: #13.own }
                   }
                   ()
                 }
@@ -43106,11 +43509,11 @@ fn html(#0 fragments: Array[String], #1 values: Array[HtmlPart]) {
       _ => break loop0
     }
   }
-  match not(impl Eq for Place.eq(#3.place, Place.Content { })) {
-    true => panic(join("the text of `html\"...\"` ends in ", name_of(#3)))
+  match not(impl Eq for Place.eq(#4.place, Place.Content { })) {
+    true => panic(join("the text of `html\"...\"` ends in ", name_of(#4)))
     false => ()
   }
-  Html { text: join(array_share(#2), "") }
+  followed(#2, join(array_share(#3), ""))
 }
 fn impl Eq for Place.eq(#0 self: Place, #1 other: Place) match #0 {
   Content{} => match #1 {
@@ -52345,6 +52748,13 @@ fn impl Float for f32.parse(#0 text: String) does Fail[NumberError] {
   }
   #1
 }
+fn impl Eq for Map[K,V].eq(#0 self: Map[String, usize], #1 other: Map[String, usize]) match match usize.equal(len[String, usize](#0), len[String, usize](#1)) {
+  true => impl Eq for Array[T].eq[String] by {impl Eq for String}(keys[String, usize](#0), keys[String, usize](#1))
+  false => false
+} {
+  true => impl Eq for Array[T].eq(values[String, usize](#0), values[String, usize](#1))
+  false => false
+}
 fn impl Iter for Range[usize].all[E](#0 self: Range[usize], #1 condition: fn(usize) -> Bool does E) does E {
   {
     let #2 items: Range[usize] = #0
@@ -52745,6 +53155,66 @@ fn impl Integer for i16.parse(#0 text: String) does Fail[NumberError] {
     false => ()
   }
   read_i16(#0)
+}
+fn from_array[V](#0 pairs: Array[(usize, V)]) {
+  let #3 all: Array[usize] = impl Iter for Array[T].map[(usize, V), usize, ()](#0, fn(#1 value: (usize, V)) {
+    let (#2 key: usize, _) = #1
+    #2
+  })
+  let mut #4 keys: Array[usize] = Array[usize].of()
+  let mut #5 values: Array[V] = Array[V].of()
+  {
+    let #6 items: Array[usize] = array_places(#3, impl Ord for usize.compare, false)
+    let mut #7 state: usize = impl Iter for Array[T].start[usize](#6)
+    loop0 match impl Iter for Array[T].next[usize](#6, #7) {
+      Some{_0: (#9 place: usize, #8 next: usize)} => {
+        #7 = #8
+        {
+          let #10 last: usize = len[usize](#4)
+          match match usize.greater(#10, 0usize) {
+            true => impl Eq for Ordering.eq(impl Ord for usize.compare(array_element(#4, usize.subtract(#10, 1usize)), array_element(#3, #9)), Ordering.Equal { })
+            false => false
+          } {
+            true => {
+              {
+                let #12 old: Array[V] = #5
+                let #11 position: usize = usize.subtract(#10, 1usize)
+                #5 = array_with_owned(#12, #11, array_element(#0, #9).1)
+              }
+              ()
+            }
+            false => {
+              #4 = array_grow(#4, array_element(#3, #9))
+              let #13 item: V = array_element(#0, #9).1
+              #5 = array_push_owned(#5, #13)
+              ()
+            }
+          }
+        }
+      }
+      _ => break loop0
+    }
+  }
+  from_sorted[usize, V](#4, array_share(#5))
+}
+fn get_or[V](#0 map: Map[usize, V], #1 key: usize, #2 default: V) {
+  let #3 place: usize = map_find(#0, #1, impl Ord for usize.compare)
+  match is_there(#3) {
+    true => map_value(#0, #3)
+    false => #2
+  }
+}
+fn update[V, E](#0 map: Map[usize, V], #1 key: usize, #2 change: fn(Option[V]) -> V does E) does E {
+  let #3 place: usize = map_find(#0, #1, impl Ord for usize.compare)
+  let #4 value: V = #2(match is_there(#3) {
+    true => Option[V].Some { _0: map_value(#0, #3) }
+    false => Option[V].None { }
+  })
+  map_put(#0, #3, #1, #4)
+}
+fn remove[V](#0 map: Map[usize, V], #1 key: usize) {
+  let #2 place: usize = map_find(#0, #1, impl Ord for usize.compare)
+  map_without(#0, #2)
 }
 fn impl Eq for (A,B).eq(#0 self: (usize, i64), #1 other: (usize, i64)) match usize.equal(#0.0, #1.0) {
   true => i64.equal(#0.1, #1.1)
@@ -53803,6 +54273,7 @@ let for_zsh
 let for_fish
 let widest
 let asking
+let block_size
 let current
 let home
 let block
@@ -57131,6 +57602,13 @@ impl Debug for CsvRow {
   debug = impl Debug for CsvRow.debug
   debug_parts = impl Debug for CsvRow.debug_parts
 }
+impl Eq for Names {
+  eq = impl Eq for Names.eq
+}
+impl Debug for Names {
+  debug = impl Debug for Names.debug
+  debug_parts = impl Debug for Names.debug_parts
+}
 impl Eq for DecodeError {
   eq = impl Eq for DecodeError.eq
 }
@@ -58395,9 +58873,6 @@ impl Debug for EnvError {
 impl Display for EnvError {
   display = impl Display for EnvError.display
 }
-impl Eq for Body {
-  eq = impl Eq for Body.eq
-}
 impl Eq for Last {
   eq = impl Eq for Last.eq
 }
@@ -58768,7 +59243,7 @@ impl Eq for Html {
 }
 impl Debug for Html {
   debug = impl Debug for Html.debug
-  debug_parts = impl Debug for Html.debug_parts
+  debug_parts = Debug.debug_parts[Html] by {own}
 }
 impl Display for Html {
   display = impl Display for Html.display

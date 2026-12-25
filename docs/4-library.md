@@ -3376,7 +3376,9 @@ fn is_empty[T](items: local Queue[T]) -> Bool
 /// Also known as `enqueue`, `append`, `add`, `push_back`, `offer`.
 fn push[T](items: Queue[T], item: T) -> Queue[T]
 
-/// The first element and the queue without it, or `None` if there is none.
+/// The first element and the queue without it, or `None` if there is none. From a queue that somebody
+/// keeps, taking the first element again can take as long as the queue is each time: go on with the queue
+/// that `pop` gives.
 ///
 /// Also known as `dequeue`, `shift`, `pop_front`, `poll`, `first`, `peek`.
 fn pop[T](items: Queue[T]) -> Option[(T, Queue[T])]

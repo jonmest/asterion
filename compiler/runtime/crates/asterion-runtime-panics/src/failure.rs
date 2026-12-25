@@ -313,7 +313,8 @@ pub fn objects_made() -> Option<String> {
     if alive != 0 {
         return None;
     }
-    Some(format!("objects made: {made}"))
+    let bytes = objects::bytes_made();
+    Some(format!("objects made: {made}, with {bytes} bytes"))
 }
 
 /// Writes all bytes to a file that the process has open.

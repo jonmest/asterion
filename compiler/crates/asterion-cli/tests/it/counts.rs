@@ -8,6 +8,8 @@
 use std::path::Path;
 use std::process::{Command, Output};
 
+use crate::commands;
+
 /// Runs a program of the folder `counts` natively, with these variables in the environment.
 fn run(program: &str, variables: &[(&str, &str)]) -> Output {
     let file = Path::new(env!("CARGO_MANIFEST_DIR"))
@@ -177,4 +179,42 @@ fn native_a_handle_whose_code_never_ends_leaves_no_function_that_nothing_uses() 
     assert_eq!(output.status.code(), Some(0), "{}", errors(&output));
     assert_eq!(String::from_utf8_lossy(&output.stdout), "err");
     assert_eq!(unused_functions(&errors(&output)), Vec::<String>::new());
+}
+
+/// How many bytes the objects have that `growing` makes for `n` steps of one of its cases.
+fn bytes(program: &Path, case: &str, n: u32) -> u64 {
+    let ran = Command::new(program)
+        .args([case, &n.to_string()])
+        .env("ASTERION_CHECK_OBJECTS", "1")
+        .output()
+        .unwrap();
+    let errors = errors(&ran);
+    let made = errors
+        .lines()
+        .find(|line| line.starts_with("objects made: "));
+    let bytes = made.and_then(|line| line.split(" with ").nth(1)?.strip_suffix(" bytes"));
+    bytes
+        .unwrap_or_else(|| panic!("{case}: {errors}"))
+        .parse()
+        .unwrap()
+}
+
+// [EXP-07]
+#[test]
+fn the_library_does_not_copy_all_that_it_has_at_each_step() {
+    let folder = commands::package("growing", include_str!("counts/growing/main.ast"));
+    let program = commands::built(&folder, "growing");
+    let names = Command::new(&program).output().unwrap().stdout;
+    let names = String::from_utf8(names).unwrap();
+    let mut grown = Vec::new();
+    for case in names.split_whitespace() {
+        let (few, many) = (bytes(&program, case, 500), bytes(&program, case, 4000));
+        // Eight times as many steps take 64 times as much if each copies everything. What is kept in a tree takes
+        // a little more than eight times as much.
+        if many > few * 16 {
+            grown.push(format!("{case}: {few} bytes for 500, {many} for 4000"));
+        }
+    }
+    assert!(names.split_whitespace().count() > 15, "{names}");
+    assert_eq!(grown, Vec::<String>::new());
 }

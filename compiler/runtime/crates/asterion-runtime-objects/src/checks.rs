@@ -1,7 +1,7 @@
 //! What `ASTERION_CHECK_OBJECTS` asks for, and how many objects there are while it is set.
 
 use std::env;
-use std::sync::atomic::{AtomicI64, AtomicU8, Ordering};
+use std::sync::atomic::{AtomicI64, AtomicU8, AtomicU64, Ordering};
 
 /// How many objects are alive: made, and not freed or made static. Only counted while objects are
 /// checked: every thread that makes or frees an object would change these words.
@@ -10,9 +10,18 @@ static ALIVE: AtomicI64 = AtomicI64::new(0);
 /// How many objects were made, while objects are checked.
 static MADE: AtomicI64 = AtomicI64::new(0);
 
+/// How many bytes the objects have that were made, while objects are checked.
+static BYTES: AtomicU64 = AtomicU64::new(0);
+
 /// The number of objects that are alive, and the number that were made, while objects are checked.
 pub fn alive() -> (i64, i64) {
     (ALIVE.load(Ordering::Relaxed), MADE.load(Ordering::Relaxed))
+}
+
+/// How many bytes all objects have together that were made, while objects are checked. Code that copies
+/// what it has at each step shows here, however fast the machine is.
+pub fn bytes_made() -> u64 {
+    BYTES.load(Ordering::Relaxed)
 }
 
 /// What `ASTERION_CHECK_OBJECTS` asks for.
@@ -78,6 +87,11 @@ pub(crate) fn count_alive(change: i64) {
     if change > 0 {
         MADE.fetch_add(change, Ordering::Relaxed);
     }
+}
+
+/// Counts the bytes of a new object, while objects are checked.
+pub(crate) fn count_bytes(bytes: u64) {
+    BYTES.fetch_add(bytes, Ordering::Relaxed);
 }
 
 /// Whether objects are marked: `ASTERION_CHECK_OBJECTS=2`.

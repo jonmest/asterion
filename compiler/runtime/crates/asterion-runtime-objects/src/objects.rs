@@ -21,7 +21,7 @@ use crate::checks::{self, Checking};
 use crate::left::Left;
 use crate::{memory, reuse, samples, upward};
 
-pub use crate::checks::{alive, sample};
+pub use crate::checks::{alive, bytes_made, sample};
 
 /// The words before an object while objects are marked: the mark, and the size of the object.
 const MARKS: u64 = 16;
@@ -66,6 +66,7 @@ pub fn try_allocate(bytes: u64) -> Option<u64> {
         return Some(start);
     }
     checks::count_alive(1);
+    checks::count_bytes(bytes);
     if marks == 0 {
         return Some(start);
     }

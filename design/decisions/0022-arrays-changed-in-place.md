@@ -149,6 +149,39 @@ The test about loops of the library that copy looked at a second run of this pas
 
 The machine was busy with other work, so only the size of the differences says something. The elements of a page are in a `List` now: the open elements around one wait in a stack, and an array of children that went there could not be changed in place any more. What the arguments of a program cost was not in the test: there, functions gave each other the array, and the pass looks at one function at a time.
 
+### Functions of the library that change a field of a record
+Added on 2026-12-25. `map = map.insert(key, value)` is in place because the code of `insert` is put into the step that calls it. `response = response.add_header(name, value)` was not: its value is a new record with a changed array, `{ response with headers: response.headers.push(..) }`, and the pass only knew functions whose value is the changed array itself. So each call copied all headers. The code of such a function is put into the step as well now, and after that, everything is as for a step that somebody wrote in this form. A function that calls another one of them, as `with_cookie` calls `add_header`, counts too.
+
+This is for functions of the library that only calculate and have no loops, closures, or early ends. A function of a program is not among them: a panic lists the calls with their lines, and code that was put elsewhere this way has none. So `state = with_item(state, item)` still copies the array of `state`.
+
+Others were quadratic for other reasons, and are repaired in the library:
+- **Files in memory** kept each file as one array, and all files in another one. A file is in blocks of 1 KiB now, in a map, and what is in a folder is known without looking through all paths.
+- **`kafka.collected`** kept the messages of a partition in an array that the state before the change had as well. They are in a map.
+- **HTML** keeps its text in parts that get longer towards the front, so `html"${page}<li>..</li>"` in a loop joins short parts and leaves the long ones.
+- **Settings, and a row of CSV by name,** looked for each name in all others.
+- **`split_last` in a browser** compared a long separator at each place.
+
+Time of the processor for 8,000 steps, natively, with `growing`, the program of the test. The last three rows are of programs of their own, by the clock.
+
+| | before | now |
+|---|---|---|
+| 8,000 headers with `add_header` | 162 ms | 1 ms |
+| 8,000 cookies | 171 ms | 9 ms |
+| appending to a file in memory | 547 ms | 65 ms |
+| writing one in parts | 525 ms | 13 ms |
+| reading its lines | 60 ms | 11 ms |
+| 16,000 files in two folders | 228 ms | 77 ms |
+| `kafka.send`, one by one | 315 ms | 18 ms |
+| settings with 8,000 names that nobody asked for | 519 ms | 84 ms |
+| `html` in a loop | 47 ms | 17 ms |
+| 100,000 fields of a row with 5,000 columns, by name | 1,191 ms | 16 ms |
+| the same in a browser | 3,806 ms | 39 ms |
+| `split_last` of 40,000 letters by 20,000 that almost fit, in a browser | 168 ms | 0.6 ms |
+
+**The test does not measure time.** With `ASTERION_CHECK_OBJECTS=1`, a native program says how many bytes all of its objects had. `growing` does each of 20 things 500 and 4,000 times. Copying everything at each step takes 64 times as many bytes then, and without that it is about 8 times. It sees natively what is copied, but no search through all names, and nothing of JavaScript.
+
+`with_header` is still quadratic, on purpose: it looks at all headers for one with the same name, and gives a new array. With the few dozen headers of a request nobody can measure that.
+
 ## What we did not choose
 - **Only at compile time:** a change happens in place only where the compiler can prove that the array is fresh and nobody has it. That needs the order of all reads and changes through loops, `break`, and handlers, and a variable that gets its array from a call, as in `let mut grid = zeros.to_array()`, could never be changed in place, because nothing says that the result is fresh. The mark gets both with less code: the compiler only finds the reads that give the array away.
 - **A mark per variable instead of per array:** a second hidden variable would have to change at every read that gives the array away. Core has no expression for "do this, then read", and a block in an argument becomes a function in JavaScript.

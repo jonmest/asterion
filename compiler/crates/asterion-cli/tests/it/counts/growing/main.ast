@@ -1,0 +1,140 @@
+/// Does one thing `n` times, or with `n` of something: `growing <name> <n>`. The test compares how many bytes
+/// that took for objects with a small and with a large `n`. Without a name, it prints all names.
+
+import std/async
+import std/core/stream with Stream
+import std/database with Query, sql
+import std/encoding/csv
+import std/encoding/json
+import std/encoding/toml
+import std/encoding/yaml
+import std/net/http
+import std/net/kafka
+import std/observe/log with Field
+import std/observe/trace
+import std/system/args with Arguments, Program, Stop
+import std/system/env with Env
+import std/system/files
+import std/system/settings with Settings, SettingsError
+import std/text/html
+import std/web/page as ui with View, each, p, route
+import std/web/page/visit
+
+type Input = { tag: Array[String], files: Array[String] } deriving (Arguments)
+
+type Config = { a: String } deriving (Decode, Debug)
+
+fn numbers(n: usize) -> Array[String] { (0..n).to_array().map(fn(number) "k${number}") }
+
+fn listing(n: usize) -> Unit does View {
+  for _ in 0..n { ui.text("a"); p { ui.text("b") } }
+  each(numbers(n), fn(name) name, fn(name) p { ui.text(name) })
+}
+
+fn object(n: usize, between: String) -> String {
+  numbers(n).map(fn(name) "\"${name}\": 1").join(between)
+}
+
+/// What can be asked for. Each gives something that depends on all that it did.
+fn cases() -> Array[(String, fn(usize) -> usize)] {
+  [
+    ("json", fn(n) json.parse("{${object(n, ",")}}").debug().byte_len()),
+    ("yaml", fn(n) yaml.parse(object(n, "\n")).debug().byte_len()),
+    ("toml", fn(n) toml.parse(object(n, "\n").replace(":", " =")).debug().byte_len()),
+    ("csv", fn(n) csv.parse("a,b\n${"1,2\n".repeat(n)}").map(fn(rows) rows.len()).unwrap_or(0)),
+    ("lines", fn(n) {
+      let part = "a".repeat(20).to_bytes()
+      let lines = Stream.from_items(Array.repeat(part, n)).lines(most_bytes: 10000000).to_array()
+      lines.map(fn(lines) lines[0].byte_len()).unwrap_or(0)
+    }),
+    ("args", fn(n) {
+      let given = Array.repeat(["--tag", "a", "b"], n).flatten()
+      let read: Result[Input, Stop] = args.parse(Program.new("tool").positional("files"), given)
+      read.map(fn(input) input.files.len()).unwrap_or(0)
+    }),
+    ("sql", fn(n) {
+      let none: Array[i32] = []
+      let conditions = Array.repeat(sql"a not in (${Query.list(none)})", n)
+      let query = conditions.fold(sql"", fn(all, one) sql"${all} and ${one}")
+      query.text().byte_len()
+    }),
+    ("settings", fn(n) {
+      let text = numbers(n).map(fn(name) "${name} = 1\n").join("")
+      let read: Result[Config, SettingsError] = attempt { Settings.new().text("a.toml", text).read()? }
+      read.debug().byte_len()
+    }),
+    ("html", fn(n) {
+      let mut page = html""
+      for number in 0..n { page = html"${page}<li>${number}</li>" }
+      "${page}".byte_len()
+    }),
+    ("page", fn(n) {
+      with visit.without_calls
+      visit.open([route("/", fn() listing(n))]).text().byte_len()
+    }),
+    ("response", fn(n) {
+      let mut response = http.text("a")
+      for number in 0..n { response = response.add_header("h", "${number}") }
+      response.headers.len()
+    }),
+    ("cookies", fn(n) {
+      let mut response = http.text("a")
+      for number in 0..n { response = response.with_cookie(http.Cookie.new("c${number}", "v")) }
+      response.headers.len()
+    }),
+    ("message", fn(n) {
+      let mut message = kafka.text("topic", "a")
+      for number in 0..n { message = message.with_header("h${number}", "v") }
+      message.headers.len()
+    }),
+    ("append", fn(n) {
+      with files.in_memory
+      for _ in 0..n { let _ = files.append_text("a.txt", "a line\n") }
+      files.read_text("a.txt").map(String.byte_len).unwrap_or(0)
+    }),
+    ("write", fn(n) {
+      with files.in_memory
+      let _ = files.write("a.txt", fn(file) { for _ in 0..n { file.write_text("a line\n")? } })
+      files.read_text("a.txt").map(String.byte_len).unwrap_or(0)
+    }),
+    ("read_line", fn(n) {
+      with files.in_memory([("a.txt", "a line\n".repeat(n))])
+      files.lines("a.txt").fold(0, fn(sum, line) sum + line.byte_len()).unwrap_or(0)
+    }),
+    ("files", fn(n) {
+      with files.in_memory(numbers(n).map(fn(name) ("folder/${name}", "x")))
+      for name in numbers(n) { let _ = files.write_text("other/${name}", "x") }
+      files.list("folder").map(fn(names) names.len()).unwrap_or(0)
+    }),
+    ("send", fn(n) {
+      with async.simulate
+      let (_, sent) = kafka.collected(body: fn() {
+        for name in numbers(n) { let _ = kafka.send(kafka.text("topic", name)) }
+      })
+      sent.len()
+    }),
+    ("log", fn(n) {
+      let (_, entries) = log.collected {
+        for number in 0..n { log.info("a", fields: [Field.new("number", number)]) }
+      }
+      entries.len()
+    }),
+    ("trace", fn(n) {
+      let (_, spans) = trace.collected {
+        for name in numbers(n) { trace.span(name, fn() ()) }
+      }
+      spans.len()
+    }),
+  ]
+}
+
+fn main() {
+  let given = Env.args()
+  let Some(n) = given.get(1).and_then(fn(text) usize.parse(text).ok()) else {
+    print_line(cases().map(fn(one) one.0).join(" "))
+    return
+  }
+  for (name, run) in cases() {
+    if name == given[0] { print_line("${run(n)}") }
+  }
+}
