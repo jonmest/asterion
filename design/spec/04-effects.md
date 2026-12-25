@@ -223,6 +223,19 @@
   }
   ```
   On JavaScript a clause runs alone until it waits, so the turn costs nothing there. In machine code it is a lock.
+- **[EFF-58]** **Tasks and code after `resume`:** A task cannot use a handler that goes on after `resume`, because that handler waits in the middle of one task until the handled code ends. If a clause of a `handle` does something after `resume`, it is a compile-time error when code uses one of the effects of that `handle` in the block of `async.scope`, in a task, or in the block of `async.timeout`, or in a function that runs its code there, such as `async.map` and `HttpServer.serve`, and that scope is under the `handle`. This holds on every target.
+  - The compiler follows the calls: a function that uses the effect in a task is found, and so is one that gets the code as a parameter and calls it under such a `handle`. A function value whose code it cannot follow, such as a field of a record, counts as one that runs tasks if `Async` is among its effects.
+  - Code that only waits uses the handler like all other code. So does code that handles `Async` itself under the `handle`, as `async.simulate` does: it runs its tasks where they can reach the handler.
+  ```ml
+  handle async.scope(fn(s) { s.spawn(fn() { Ask.ask(1) }) }) {   // error: a task uses `Ask`
+    Ask.ask(n) => {
+      let result = resume(n * 2)
+      print_line("asked ${n}")
+      result
+    }
+  }
+  ```
+  The `handle` can be inside of the function of the task, or a clause can end with `resume` and keep what it collects in a `mut` variable (`[EFF-33]`).
 - **[EFF-35]** **When a task fails:** If a task raises a `Fail` that is handled outside of the scope, or panics, every other task of the scope is cancelled. Once all of them have run their pending `defer` expressions, the failure goes on from `async.scope` as if the scope had raised it. If several tasks fail, the first failure is the one that goes on. A panic in a `defer` of a task that is being cancelled goes on in place of a `Fail`, because a panic is never dropped. To keep the failure of one task from the others, handle it inside the task, or let the task give the `Result`.
   - A panic goes on like this from scope to scope, up to the request that `HttpServer.serve` answers with the code (`[PRG-100]`), or to the end of the program. It ends the program only after the other tasks of each of them have run their pending `defer` expressions. The task that panicked and the code that waits for one of these scopes do not run theirs (`[MODE-26]`), and their locks (`[EFF-47]`) and turns (`[EFF-33]`) are free again.
   - The program ends at the latest 5 seconds after the panic, because a `defer` can wait forever, and a task that calculates without an operation of `Async` cannot be stopped (`[EFF-36]`). What did not run by then never runs. On JavaScript a task that calculates also holds up this end, as it holds up every other task there.

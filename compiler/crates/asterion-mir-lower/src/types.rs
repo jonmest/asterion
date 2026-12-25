@@ -56,17 +56,7 @@ pub(crate) struct Names {
 
 /// Replaces the type parameters with these names by these types.
 pub(crate) fn substitute(ty: &Ty, names: &[String], arguments: &[Ty]) -> Ty {
-    let mut leaf = |ty: &Ty| -> Result<Option<Ty>, Infallible> {
-        let Ty::Parameter(name) = ty else {
-            return Ok(None);
-        };
-        let position = names.iter().position(|other| other == name);
-        Ok(position
-            .and_then(|position| arguments.get(position))
-            .cloned())
-    };
-    let Ok(found) = rebuild(ty, &mut leaf);
-    found
+    ty.with_types(names, arguments)
 }
 
 /// A type with the chosen types that a bound fixes replaced by what it fixes them to.
@@ -81,58 +71,8 @@ pub(crate) fn fix(ty: &Ty, fixed: &[Fixed]) -> Ty {
         let found = fixed.iter().find(|other| same_type(&other.of, chosen));
         Ok(found.map(|found| found.ty.clone()))
     };
-    let Ok(found) = rebuild(ty, &mut leaf);
+    let Ok(found) = ty.rebuild(&mut leaf);
     found
-}
-
-/// A type with every type parameter and every chosen type that `leaf` gives something for
-/// replaced. `leaf` is asked about the parts that have no parts of their own to replace first.
-pub(crate) fn rebuild<E>(
-    ty: &Ty,
-    leaf: &mut impl FnMut(&Ty) -> Result<Option<Ty>, E>,
-) -> Result<Ty, E> {
-    let mut all = |types: &[Ty]| -> Result<Box<[Ty]>, E> {
-        types.iter().map(|ty| rebuild(ty, leaf)).collect()
-    };
-    Ok(match ty {
-        Ty::Parameter(_) | Ty::Associated(_) => match leaf(ty)? {
-            Some(found) => found,
-            None => ty.clone(),
-        },
-        Ty::Named {
-            id,
-            name,
-            arguments: inner,
-        } => Ty::Named {
-            id: *id,
-            name: name.clone(),
-            arguments: all(inner)?,
-        },
-        Ty::Array(element) => Ty::Array(Box::new(rebuild(element, leaf)?)),
-        Ty::Tuple(parts) => Ty::Tuple(all(parts)?),
-        Ty::Function {
-            parameters,
-            result,
-            effects,
-        } => Ty::Function {
-            parameters: all(parameters)?,
-            result: Box::new(rebuild(result, leaf)?),
-            effects: Box::new(rebuild(effects, leaf)?),
-        },
-        Ty::Row(effects) => Ty::Row(all(effects)?),
-        Ty::Effect {
-            id,
-            name,
-            arguments: inner,
-        } => Ty::Effect {
-            id: *id,
-            name: name.clone(),
-            arguments: all(inner)?,
-        },
-        Ty::Integer(_) | Ty::Float(_) | Ty::Char | Ty::Bool | Ty::String | Ty::Unit | Ty::Never => {
-            ty.clone()
-        }
-    })
 }
 
 impl Context<'_> {

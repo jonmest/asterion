@@ -9,7 +9,6 @@ use asterion_core::{Associated, Choice, Ty};
 
 use crate::context::Context;
 use crate::problem::{Feature, Lowered, Problem};
-use crate::types;
 
 /// How many implementations can lead to one another, before the search gives up.
 const DEPTH: usize = 16;
@@ -62,7 +61,7 @@ fn search(choices: &[Choice], ty: &Ty, given: (&[String], &[Ty]), depth: usize) 
             | Ty::Effect { .. } => Ok(None),
         }
     };
-    types::rebuild(ty, &mut leaf)
+    ty.rebuild(&mut leaf)
 }
 
 /// The type that `chosen` is for `argument`, which stands for the type parameter before the dot.

@@ -9,7 +9,6 @@ use asterion_core::{Body, Expr, ExprId, VariableId};
 
 use crate::code::{children, closures};
 use crate::control::matches;
-use crate::effects::handle::clauses;
 
 /// The variables of a body that can change and that a clause, a closure, or the code of a `handle`
 /// on a fiber uses or changes from outside of its own code.
@@ -28,7 +27,7 @@ pub(crate) fn shared_variables(body: &Body) -> Vec<VariableId> {
                 add_shared(body, clause.value, &clause.parameters, &mut shared);
             }
             // The code of such a `handle` runs as a function of its own, on a fiber.
-            if clauses::is_later(body, handlers) {
+            if asterion_core::goes_on_after_resume(body, handlers) {
                 add_shared(body, *value, &[], &mut shared);
                 if let Some(finish) = on_return {
                     add_shared(body, finish.value, &[finish.parameter], &mut shared);

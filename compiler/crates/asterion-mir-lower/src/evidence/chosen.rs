@@ -305,7 +305,7 @@ impl Context<'_> {
                 | Ty::Effect { .. } => Ok(None),
             }
         };
-        types::rebuild(ty, &mut leaf)
+        ty.rebuild(&mut leaf)
     }
 
     /// The type that is passed for the chosen type `chosen` of the type parameter at `position`.

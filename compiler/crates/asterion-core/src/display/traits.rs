@@ -4,9 +4,9 @@ use std::fmt::{self, Display, Formatter};
 
 use asterion_span::ItemId;
 
+use crate::display::types::TypeArguments;
 use crate::traits::{Evidence, Implementation, Need, Required, Used};
 use crate::tree::{Program, Stopped};
-use crate::ty::TypeArguments;
 
 impl Program {
     /// `[T: Show, A]`

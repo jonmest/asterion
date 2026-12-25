@@ -9,7 +9,7 @@ mod index;
 #[cfg(test)]
 mod library;
 #[cfg(test)]
-mod names;
+mod messages;
 #[cfg(test)]
 mod outside;
 #[cfg(test)]
