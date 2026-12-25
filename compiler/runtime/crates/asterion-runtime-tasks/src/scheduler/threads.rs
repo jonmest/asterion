@@ -108,9 +108,13 @@ pub(crate) fn after(action: After) {
             scheduler,
             key,
             micros,
+            mut waiting,
         } => {
             tokio().spawn(async move {
-                time::sleep(Duration::from_micros(micros)).await;
+                let time_is_up = time::timeout(Duration::from_micros(micros), waiting.changed());
+                if time_is_up.await.is_ok() {
+                    return;
+                }
                 with(|world| {
                     let now = time(world, scheduler).max(key.due);
                     fire(world, scheduler, now);

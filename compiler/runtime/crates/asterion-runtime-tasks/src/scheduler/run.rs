@@ -12,6 +12,7 @@ use asterion_runtime_fibers::fibers::{Caught, Results};
 use asterion_runtime_fibers::frames::Frame;
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_panics::{caught, failure};
+use tokio::sync::watch;
 
 use super::super::cells::{self, Cell, Counts, NewTask, Origin};
 use super::super::lines::With;
@@ -29,9 +30,12 @@ pub(crate) struct Scheduler {
     /// The tasks that are ready, in the order in which they run.
     pub(super) ready: VecDeque<Id>,
     pub(super) timers: BTreeMap<TimerKey, Timer>,
-    /// With the clock of the machine: the timer that a timer of Tokio waits for, which was the
-    /// first when it was set. It may have been taken away since.
-    pub(super) armed: Option<TimerKey>,
+    /// With the clock of the machine: the timers that a timer of Tokio waits for each, from the one
+    /// that is due last to the one that is due first. Each was the first of all when it was set, and
+    /// may have been taken away since.
+    pub(super) armed: Vec<TimerKey>,
+    /// Ends the timers of Tokio when the scheduler goes. There is none before the first of them.
+    pub(super) waiting: Option<watch::Sender<()>>,
     /// How many timers were set, which orders those that are due at the same moment.
     pub(super) set: u64,
     /// The task that it started with.
@@ -47,7 +51,7 @@ pub(crate) struct Scheduler {
 
 impl Scheduler {
     /// A scheduler that starts now with the task `root`, and numbers its channels from `channels`.
-    fn new(
+    pub(super) fn new(
         clock: Clock,
         root: Id,
         channels: u64,
@@ -59,7 +63,8 @@ impl Scheduler {
             now: 0,
             ready: VecDeque::new(),
             timers: BTreeMap::new(),
-            armed: None,
+            armed: Vec::new(),
+            waiting: None,
             set: 0,
             root,
             channels,

@@ -15,6 +15,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use asterion_runtime_fibers::fibers::Results;
 use asterion_runtime_objects::objects;
 use asterion_runtime_objects::pair::Pair;
+use tokio::sync::watch;
 
 use super::{Clock, stop_results};
 use super::{channels, locks, publishers, scheduler, turns};
@@ -53,6 +54,8 @@ pub(super) enum After {
         scheduler: Id,
         key: scheduler::TimerKey,
         micros: u64,
+        /// Ends with the scheduler.
+        waiting: watch::Receiver<()>,
     },
     /// The first task of a scheduler of `main` ended, or every task waits.
     Done(SyncSender<scheduler::Finish>, scheduler::Finish),
