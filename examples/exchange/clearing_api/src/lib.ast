@@ -25,7 +25,8 @@ pub type ClearingProblem =
   /// Another hold exists with the same order number and different values.
   | HoldConflict { order: i32 }
 
-  /// A trade names an order that has no hold, or whose hold cannot cover the trade.
+  /// A trade names an order that has no hold, or whose hold cannot cover the trade, or a hold
+  /// came for an order that was released.
   | BrokenHold { order: i32, reason: String }
 
   /// The clearing service could not be reached. A transport handler makes this; the service
@@ -69,7 +70,9 @@ pub effect Clearing {
   /// order to the buyer. Calling it again for the same trade does nothing.
   fn settle(trade: TradeView) -> Unit does Fail[ClearingProblem]
 
-  /// Frees whatever the order still holds. Calling it for an order with no hold does nothing.
+  /// Frees whatever the order still holds, and ends it: a `hold` for the same order that arrives
+  /// later is refused. So a caller whose `hold` got no answer calls `release`, and nothing stays
+  /// held. Calling it again, or for an order that holds nothing, is fine.
   fn release(order: i32) -> Unit does Fail[ClearingProblem]
 
   /// The account of `trader`, or an empty one for a trader that has none.

@@ -4,9 +4,17 @@
 /// Requests arrive as messages on one channel and carry a channel for the answer. The engine
 /// checks the pure plan from `engine_plan`, asks the clearing house to hold the order's cash or
 /// shares, commits the plan, asks the clearing house to settle the new trades, publishes the
-/// changes, and only then answers the caller. A trade that cannot settle stays on the tape as
-/// unsettled and is tried again on every later message, so an outage never loses a trade and no
-/// trade settles twice.
+/// changes, and only then answers the caller.
+///
+/// Any call of the clearing house can do its work and lose its answer, and the engine can be
+/// killed at any moment. So the engine first writes down what it is about to do, and does it again
+/// until it knows that it is done:
+/// - The number of an order is used up, and saved with the holds to release, before the clearing
+///   house hears of it. If the hold gets no answer, the order is refused and whatever it holds is
+///   released. No later order gets its number.
+/// - A trade that cannot settle stays on the tape as unsettled and is tried again, so an outage
+///   never loses a trade. The clearing house settles a trade number once.
+/// - A cancelled order leaves the book at once. Its hold is released when its trades have settled.
 ///
 /// The clearing house is an effect (`Clearing`). In the live service it is answered over HTTP by
 /// `clearing_client.through_http`; in the simulation it is answered in memory by
@@ -25,7 +33,6 @@ import exchange_api with
   known_symbols, known_traders
 import journal with BookFile, EngineFile, EngineJournal, SeenFile
 
-/// What a client id already got back from `submit`, so a retry does not place a second order.
 /// A request to the engine task.
 type Msg =
   | SubmitOrder { input: OrderInput, reply: Channel[Result[OrderView, OrderProblem]] }
@@ -139,9 +146,9 @@ fn trades_settled_for(trades: Array[TradeView], id: i32) -> Bool {
     .all(fn(trade) trade.settled)
 }
 
-/// Releases the leftover hold of every closed order whose trades have all settled. A buy order
-/// that filled below its limit price still holds the difference until this runs. Orders whose
-/// trades are unsettled stay in the list for a later retry.
+/// Releases the holds of the orders in `pending`: those that were cancelled, and those whose hold
+/// got no answer. An order whose trades are not all settled keeps its hold, which they need, and
+/// stays in the list for a later retry, as one does whose release got no answer.
 fn release_ready(
   trades: Array[TradeView],
   pending: Array[i32],
@@ -264,6 +271,16 @@ fn serve(
     None => ()
   }
 
+  let save = fn() EngineJournal.save(snapshot_of(
+    books,
+    orders,
+    trades,
+    seen,
+    next_order_id,
+    next_trade_id,
+    release_pending,
+  ))
+
   for message in inbox {
     match message {
       RetryPending => {
@@ -274,15 +291,7 @@ fn serve(
         release_pending = remaining
 
         if !settled_events.is_empty() || released {
-          EngineJournal.save(snapshot_of(
-            books,
-            orders,
-            trades,
-            seen,
-            next_order_id,
-            next_trade_id,
-            release_pending,
-          ))
+          save()
 
           let events = settled_events.concat(account_changes())
           version = announce_all(events, publisher, version)
@@ -310,86 +319,69 @@ fn serve(
                 answer_on(reply, Err(problem))
               }
 
-              Ok(plan) => match do_hold(
-                plan.order.id,
-                input.trader,
-                input.side,
-                input.symbol,
-                input.price,
-                input.quantity,
-              ) {
-                Ok(()) => {
-                  books = plan.books
-                  orders = plan.orders
-                  next_order_id = plan.next_order_id
-                  next_trade_id = plan.next_trade_id
-                  trades = trades.concat(plan.trades)
+              Ok(plan) => {
+                // What an earlier order still holds for nothing must not make this one too dear.
+                let (waiting, _) = release_ready(trades, release_pending)
 
-                  seen = seen.insert(input.client_id, Ok(plan.order))
+                release_pending = waiting.push(plan.order.id)
+                next_order_id = plan.next_order_id
+                save()
 
-                  if plan.order.status == OrderStatus.Filled {
-                    release_pending = release_pending.push(plan.order.id)
-                  }
+                match do_hold(
+                  plan.order.id,
+                  input.trader,
+                  input.side,
+                  input.symbol,
+                  input.price,
+                  input.quantity,
+                ) {
+                  Ok(()) => {
+                    release_pending = waiting
+                    books = plan.books
+                    orders = plan.orders
+                    next_trade_id = plan.next_trade_id
+                    trades = trades.concat(plan.trades)
 
-                  for maker in plan.makers {
-                    if maker.status == OrderStatus.Filled {
-                      release_pending = release_pending.push(maker.id)
+                    seen = seen.insert(input.client_id, Ok(plan.order))
+
+                    // Save the plan before asking the clearing house to settle, so a crash after
+                    // a settlement cannot lose the trade: on restart it is still marked unsettled.
+                    save()
+
+                    let (now_settled, settle_events) = settle_pending(trades)
+                    trades = now_settled
+
+                    let (remaining_releases, _) = release_ready(trades, release_pending)
+                    release_pending = remaining_releases
+
+                    save()
+
+                    let book_view = engine_plan.view_of(books, input.symbol)
+                    let mut events: Array[Change] = []
+
+                    for maker in plan.makers {
+                      events = events.push(Change.OrderUpdated { order: maker, book: book_view })
                     }
+
+                    events = events.push(Change.OrderUpdated { order: plan.order, book: book_view })
+                    for fresh in plan.trades {
+                      let final_trade = trades.find(fn(each) each.id == fresh.id).unwrap_or(fresh)
+                      events = events.push(Change.Traded { trade: final_trade, book: book_view })
+                    }
+
+                    events = events.concat(settle_events)
+                    events = events.concat(account_changes())
+                    version = announce_all(events, publisher, version)
+                    answer_on(reply, Ok(plan.order))
                   }
 
-                  // Save the plan before asking the clearing house to settle, so a crash after
-                  // a settlement cannot lose the trade: on restart it is still marked unsettled.
-                  EngineJournal.save(snapshot_of(
-                    books,
-                    orders,
-                    trades,
-                    seen,
-                    next_order_id,
-                    next_trade_id,
-                    release_pending,
-                  ))
-
-                  let (now_settled, settle_events) = settle_pending(trades)
-                  trades = now_settled
-
-                  let (remaining_releases, _) = release_ready(trades, release_pending)
-                  release_pending = remaining_releases
-
-                  EngineJournal.save(snapshot_of(
-                    books,
-                    orders,
-                    trades,
-                    seen,
-                    next_order_id,
-                    next_trade_id,
-                    release_pending,
-                  ))
-
-                  let book_view = engine_plan.view_of(books, input.symbol)
-                  let mut events: Array[Change] = []
-
-                  for maker in plan.makers {
-                    events = events.push(Change.OrderUpdated { order: maker, book: book_view })
+                  Err(problem) => {
+                    let mapped = hold_problem(problem)
+                    if !is_retryable(mapped) {
+                      seen = seen.insert(input.client_id, Err(mapped))
+                    }
+                    answer_on(reply, Err(mapped))
                   }
-
-                  events = events.push(Change.OrderUpdated { order: plan.order, book: book_view })
-                  for fresh in plan.trades {
-                    let final_trade = trades.find(fn(each) each.id == fresh.id).unwrap_or(fresh)
-                    events = events.push(Change.Traded { trade: final_trade, book: book_view })
-                  }
-
-                  events = events.concat(settle_events)
-                  events = events.concat(account_changes())
-                  version = announce_all(events, publisher, version)
-                  answer_on(reply, Ok(plan.order))
-                }
-
-                Err(problem) => {
-                  let mapped = hold_problem(problem)
-                  if !is_retryable(mapped) {
-                    seen = seen.insert(input.client_id, Err(mapped))
-                  }
-                  answer_on(reply, Err(mapped))
                 }
               }
             }
@@ -400,39 +392,25 @@ fn serve(
       CancelOrder { id, reply } => match engine_plan.plan_cancel(id, orders, books) {
         Err(problem) => answer_on(reply, Err(problem))
 
-        Ok(plan) => match do_release(id) {
-          Err(problem) => {
-            let mapped = match problem {
-              Unreachable { reason } => reason
-              other => "${other}"
-            }
-            answer_on(reply, Err(CancelProblem.ClearingUnavailable(mapped)))
-          }
+        Ok(plan) => {
+          books = plan.books
+          orders = orders.insert(id, plan.order)
+          release_pending = release_pending.push(id)
+          save()
 
-          Ok(()) => {
-            books = plan.books
-            orders = orders.insert(id, plan.order)
+          let (remaining, released) = release_ready(trades, release_pending)
+          release_pending = remaining
+          if released { save() }
 
-            EngineJournal.save(snapshot_of(
-              books,
-              orders,
-              trades,
-              seen,
-              next_order_id,
-              next_trade_id,
-              release_pending,
-            ))
+          let book_view = engine_plan.view_of(books, plan.order.symbol)
+          let mut events: Array[Change] = [Change.OrderUpdated {
+            order: plan.order,
+            book: book_view,
+          }]
 
-            let book_view = engine_plan.view_of(books, plan.order.symbol)
-            let mut events: Array[Change] = [Change.OrderUpdated {
-              order: plan.order,
-              book: book_view,
-            }]
-
-            events = events.concat(account_changes())
-            version = announce_all(events, publisher, version)
-            answer_on(reply, Ok(plan.order))
-          }
+          events = events.concat(account_changes())
+          version = announce_all(events, publisher, version)
+          answer_on(reply, Ok(plan.order))
         }
       }
 

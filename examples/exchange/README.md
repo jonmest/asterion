@@ -94,30 +94,35 @@ conventions.
 
 The scenarios run these checks after a calm market, cancellations and refusals, a clearing outage
 that fails the first settlement and recovers on a 250 ms tick, and a clearing house that refuses
-every call. Each scenario also prints what happened in plain lines.
+every call. Each scenario also prints what happened in plain lines. `storm_test.ast` runs them
+after orders that the computer makes up, on days when calls of the clearing house or their answers
+get lost, and after the engine was killed at any of its saves.
 
 ## How a trade settles
 
 1. The engine task receives a `submit` message on its channel. The business state is pure:
    `engine_plan.plan_order` validates the symbol and trader, matches through `book.execute`, and
    computes the updated book, orders, and trades.
-2. The engine asks the clearing house to `hold` the order's cash or shares. A refusal or a
-   missing clearing house returns an `OrderProblem` and changes nothing.
+2. The engine uses up the order's number and saves it, and then asks the clearing house to
+   `hold` the order's cash or shares. A refusal returns an `OrderProblem` and no order. So does a
+   call without an answer, but then nobody knows whether the hold exists, so the engine asks the
+   clearing house to `release` that number until it says yes, and no other order ever gets it.
 3. The engine commits the plan and saves its snapshot before asking clearing to settle. A crash
    after a settlement cannot lose a trade: the trade is still marked unsettled in the file, and
    the retry loop settles it again, while the clearing house ignores a trade number it has
    already settled.
 4. Trades that settle stay on the tape; trades that cannot settle stay as `settled: false`.
    A background task sends `RetryPending` every 250 ms while the inbox is open. The engine retries
-   all unsettled trades and releases any leftover hold of a filled order, including the part of a
-   buy order's hold that was above the price it actually got.
+   all unsettled trades and releases the holds of cancelled orders whose trades have settled, and
+   of orders whose hold got no answer. What a buy order held above the price that it got is free
+   as soon as the trade settles.
 5. Every change is published with the next version number on a `Publisher`. The clearing house is
    asked for the accounts of the known traders so pages get `AccountUpdated` events too.
 
 The clearing ledger is saved with `Files.write_text` (a new file renamed over the old one) after
-each change, under one `Lock` of `std/async`. The engine snapshot is saved twice for a submitted
-order: once before settlement and once after, so the file never claims more settlement than the
-clearing house has done.
+each change, under one `Lock` of `std/async`. The engine snapshot is saved three times for a
+submitted order: before the hold, before settlement, and after it, so the file never claims more
+settlement than the clearing house has done, and names every hold that may exist for nothing.
 
 ## Files
 
@@ -142,7 +147,7 @@ examples/exchange/
     sim.ast                  deterministic simulator, fixed clock, simulated clearing
     scenarios.ast            showcase scenarios and their reports
     main.ast                 clearing | exchange | simulate
-    *_test.ast               scenario, restart, and full page-through-service tests
+    *_test.ast               scenario, restart, storm, and full page-through-service tests
   exchange_web/src/
     forms.ast                order form state and shared validation errors
     app.ast                  routes, live data, pure change application, page
@@ -152,9 +157,7 @@ examples/exchange/
 ## Limits of this example
 
 It is a demo exchange, not a production one. It has no logins, no TLS, and no database; it keeps
-one snapshot file per service. A crash after a clearing hold is placed but before the engine saves
-its plan leaves a hold with no order (a retry of the same client id reuses the same order number
-and succeeds, but a different client id after that crash meets a `HoldConflict`). The simulator
-runs the engine and clearing in one process with a fixed clock, so it tests the same code under
-controlled failures, not real network timing. The single stream and single snapshot file are fine
-for a demo and not for a busy market.
+one snapshot file per service, which grows with every order. The simulator runs the engine and
+clearing in one process with a fixed clock, so it tests the same code under controlled failures,
+not real network timing. The single stream and single snapshot file are fine for a demo and not
+for a busy market.

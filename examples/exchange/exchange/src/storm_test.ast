@@ -1,0 +1,251 @@
+/// Orders made up by the computer, and a clearing house whose calls get lost, before or after it
+/// did its work: the exchange has to come out of a bad day with every invariant, and has to go on
+/// taking orders. The same after the engine was killed at any of its saves.
+
+import std/async with Async, Publisher
+import std/net/remote with Versioned
+import std/testing with Arbitrary, Choices, assert_panics, forall
+import std/time with Clock, Duration
+
+import checks
+import clearing_api with Clearing, ClearingProblem
+import clearing_room
+import engine
+import exchange_api with Change, Exchange, OrderKind, Side
+import journal with EngineFile, EngineJournal
+import scenarios
+import sim
+
+/// What somebody does at the exchange.
+type Step =
+  | Submit {
+    who: String,
+    side: Side,
+    symbol: String,
+    price: String,
+    count: i32,
+    kind: OrderKind,
+  }
+
+  | Cancel(i32)
+  | Pause
+  deriving (Debug)
+
+impl Arbitrary for Step {
+  fn arbitrary() -> Step does Choices {
+    match Choices.choose(7) {
+      0 => Pause
+      1 => Cancel(one_of([1, 2, 3, 4, 5, 6]))
+      _ => Submit {
+        who: one_of(["ada", "ben", "maker"]),
+        side: one_of([Side.Sell, Side.Buy]),
+        symbol: one_of(["TEA", "BEAN"]),
+        price: one_of(["10.00", "10.50", "11.00"]),
+        count: one_of([1, 2, 3, 4, 5]),
+        kind: one_of([OrderKind.Resting, OrderKind.Resting, OrderKind.AllOrNothing]),
+      }
+    }
+  }
+}
+
+fn one_of[T](items: Array[T]) -> T does Choices {
+  items[Choices.choose(items.len().to_u64() - 1).to_usize()]
+}
+
+/// Does all of `steps`, whose client ids begin with `name`.
+fn do_steps(name: String, steps: Array[Step]) -> Unit does Exchange, Async {
+  for (number, step) in steps.enumerate() {
+    match step {
+      Pause => Async.sleep(Duration.millis(300))
+      Cancel(id) => {
+        let _ = sim.cancel(id)
+      }
+      Submit { who, side, symbol, price, count, kind } => {
+        let _ =
+          sim.submit(scenarios.ticket("${name}-${number}", who, symbol, side, kind, price, count))
+      }
+    }
+  }
+}
+
+/// What happens to a call of the clearing house.
+type Luck =
+  | Fine
+
+  /// The call does not arrive.
+  | CallLost
+
+  /// The work is done, and the answer does not arrive.
+  | AnswerLost
+  deriving (Debug, Arbitrary)
+
+/// Gives the calls of `body` that change something the luck of `plan`, one after the other. The
+/// day is over after a minute, or when the plan is, and then all goes well.
+fn lossy[T, E](
+  plan: Array[Luck],
+  body: fn() -> T does (Clearing, E),
+) -> T does (Clearing, Clock, E) {
+  let evening = Clock.now().plus(Duration.minutes(1))
+  let mut calls: usize = 0
+  let away: Result[Unit, ClearingProblem] = Err(Unreachable { reason: "the test loses this" })
+
+  let with_luck = fn(call: fn() -> Result[Unit, ClearingProblem] does Clearing) {
+    let luck = if Clock.now() < evening {
+      plan.get(calls).unwrap_or(Fine)
+    } else {
+      Fine
+    }
+    calls += 1
+
+    match luck {
+      Fine => call()
+      CallLost => away
+      AnswerLost => {
+        let _ = call()
+        away
+      }
+    }
+  }
+
+  handle body() {
+    Clearing.hold(order, trader, side, symbol, price, quantity) =>
+      resume(with_luck { Clearing.hold(order, trader, side, symbol, price, quantity) })
+    Clearing.settle(trade) => resume(with_luck { Clearing.settle(trade) })
+    Clearing.release(order) => resume(with_luck { Clearing.release(order) })
+    Clearing.account(trader) => resume(Clearing.account(trader))
+    Clearing.ledger() => resume(Clearing.ledger())
+  }
+}
+
+/// Runs `body` on an exchange whose calls of the clearing house have the luck of `plan`.
+fn on_a_bad_day[T, E](
+  plan: Array[Luck],
+  body: fn() -> T does (Exchange, Clearing, Clock, Async, E),
+) -> T does E {
+  async.simulate {
+    async.scope(fn(scope) {
+      let publisher: Publisher[Versioned[Change]] = scope.publisher()
+      with clearing_room.memory
+      with journal.memory
+      with lossy(plan)
+      engine.serving(None, publisher, body)
+    })
+  }
+}
+
+test "every invariant holds after a bad day of the clearing house, and every trade settles" {
+  forall(fn((steps, plan): (Array[Step], Array[Luck])) {
+    let (problems, unsettled) = on_a_bad_day(plan) {
+      do_steps("c", steps)
+      Async.sleep(Duration.minutes(5))
+      let after = checks.gather()
+      (checks.problems(after), after.tape.filter(fn(trade) !trade.settled))
+    }
+    assert(problems == [])
+    assert(unsettled == [])
+  })
+}
+
+test "after a bad day, anybody can buy" {
+  forall(fn((steps, plan): (Array[Step], Array[Luck])) {
+    let bought = on_a_bad_day(plan) {
+      do_steps("c", steps)
+      Async.sleep(Duration.minutes(5))
+      let order = scenarios.ticket("late", "ben", "CAKE", Side.Buy, OrderKind.Resting, "1.00", 1)
+      sim.submit(order).map(fn(_) ())
+    }
+    assert(bought == Ok(()))
+  })
+}
+
+test "an order whose hold got no answer can be sent again with all of the cash" {
+  let answers = on_a_bad_day([AnswerLost]) {
+    // Everything that ada has.
+    let order = scenarios.ticket("all", "ada", "TEA", Side.Buy, OrderKind.Resting, "100.00", 1000)
+    (
+      sim.submit(order).is_ok(),
+      sim.submit(order).is_ok(),
+      checks.problems(checks.gather()),
+    )
+  }
+  assert(answers == (false, true, []))
+}
+
+test "a cancelled order keeps its hold until its trades have settled" {
+  // Both holds arrive, and the first try to settle does not.
+  let (cancelled, unsettled, problems) = on_a_bad_day([Fine, Fine, CallLost]) {
+    let sell = scenarios.ticket("s", "ada", "TEA", Side.Sell, OrderKind.Resting, "10.00", 5)
+    let buy = scenarios.ticket("b", "ben", "TEA", Side.Buy, OrderKind.Resting, "10.00", 2)
+    assert(sim.submit(sell).is_ok() && sim.submit(buy).is_ok())
+
+    let cancelled = sim.cancel(1).is_ok()
+    Async.sleep(Duration.seconds(1))
+
+    let after = checks.gather()
+    (
+      cancelled,
+      after.tape.filter(fn(trade) !trade.settled),
+      checks.problems(after),
+    )
+  }
+
+  assert(cancelled && unsettled == [] && problems == [])
+}
+
+/// Runs `body` on an engine that starts from `start` and is killed when it saves the `last`-th
+/// time, before the file is there or after. Gives the file that is left.
+fn until_killed(
+  start: Option[EngineFile],
+  last: usize,
+  is_kept: Bool,
+  body: fn() -> Unit does (Exchange, Clearing, Clock, Async),
+) -> Option[EngineFile] does Clearing {
+  let mut file = start
+  let mut saves: usize = 0
+
+  let message = assert_panics {
+    async.simulate {
+      async.scope(fn(scope) {
+        let publisher: Publisher[Versioned[Change]] = scope.publisher()
+        handle engine.serving(start, publisher, body) {
+          EngineJournal.save(next) => {
+            saves += 1
+            if saves < last || is_kept { file = Some(next) }
+            if saves == last { panic("killed") }
+            resume(())
+          }
+        }
+      })
+    }
+
+    panic("killed")
+  }
+
+  assert(message.contains("killed"))
+  file
+}
+
+test "every invariant holds after the engine was killed at any save and came back" {
+  let mut times_with_a_file = 0
+
+  forall(fn((steps, later, last, is_kept): (Array[Step], Array[Step], u8, Bool)) {
+    let mut problems: Array[String] = []
+    clearing_room.memory {
+      let file = until_killed(None, (last % 12).to_usize() + 1, is_kept) {
+        do_steps("before", steps)
+      }
+      if file.is_some() { times_with_a_file += 1 }
+
+      // An engine that is never killed: it saves less often than this.
+      let _ = until_killed(file, 1_000_000, true) {
+        do_steps("after", later)
+        Async.sleep(Duration.minutes(5))
+        problems = checks.problems(checks.gather())
+      }
+    }
+
+    assert(problems == [])
+  })
+
+  assert(times_with_a_file > 0)
+}

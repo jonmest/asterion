@@ -342,7 +342,7 @@ pub type CancelProblem =
   | NoOrder { id: i32 }
   /// The order is not open any more.
   | NotOpen { id: i32, status: OrderStatus }
-  /// The clearing house could not be reached to free the order's hold.
+  /// The exchange has stopped, so nobody can say whether the order was cancelled.
   | ClearingUnavailable(String)
   deriving (Eq, Debug, Codec)
 
