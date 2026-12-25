@@ -1,5 +1,7 @@
 /// What topics in memory hold, and how far groups and readers are with them. Nothing here waits.
 
+import std/core/list with List
+import std/core/queue with Queue
 import std/net/kafka/message with Message
 import std/net/kafka/operations with
   Followed, KafkaMember, KafkaMembership, KafkaNotice, KafkaReader, KafkaStart, member_group,
@@ -12,16 +14,19 @@ import std/time with Duration, Time, duration
 let most_bytes: usize = 16777216
 
 pub(pkg) type State = {
-  /// The messages of each partition of each topic.
-  kept: Map[(String, i32), Array[Received]],
-  sent: Array[Message],
+  /// The messages of each partition of each topic, by their numbers from 0 on. Not arrays, because each
+  /// message would copy the one that it goes to.
+  kept: Map[(String, i32), Map[usize, Received]],
+
+  /// The last one first.
+  sent: List[Message],
 
   /// How many messages without a key came, which go to one partition after the other.
   without_key: usize,
   lines: Map[Partition, Line],
   members: Map[i64, KafkaMembership],
   readers: Map[i64, Reading],
-  notices: Array[KafkaNotice],
+  notices: Queue[KafkaNotice],
   is_taken: Bool,
 
   /// How many members and readers there were.
@@ -80,7 +85,7 @@ pub(pkg) let empty: State = State {
   lines: Map.new(),
   members: Map.new(),
   readers: Map.new(),
-  notices: [],
+  notices: Queue.new(),
   is_taken: false,
   last: 0,
   version: 0,
@@ -88,8 +93,8 @@ pub(pkg) let empty: State = State {
 }
 
 /// The messages of a partition.
-fn messages_of(state: State, topic: String, number: i32) -> Array[Received] {
-  state.kept.get_or((topic, number), [])
+fn messages_of(state: State, topic: String, number: i32) -> Map[usize, Received] {
+  state.kept.get_or((topic, number), Map.new())
 }
 
 /// Keeps messages, each in the partition of its key.
@@ -106,18 +111,15 @@ pub(pkg) fn add(state: State, messages: Array[Message], time: Time) -> State {
       }
     }
 
-    let line = kept.get_or((topic, number), [])
+    let line = kept.get_or((topic, number), Map.new())
     let place = KafkaPlace { topic, partition: number, offset: line.len().to_i64() }
 
-    // Nobody else has the line then, so it is not copied for each message.
-    kept = kept.remove((topic, number))
-    kept = kept.insert(
-      (topic, number),
-      line.push(Received { place, time, key, value, headers }),
-    )
+    let received = Received { place, time, key, value, headers }
+    kept = kept.insert((topic, number), line.insert(line.len(), received))
   }
 
-  { state with kept, without_key, sent: state.sent.concat(messages) }
+  let sent = messages.fold(state.sent, fn(sent, message) [message, ..sent])
+  { state with kept, without_key, sent }
 }
 
 /// Where to begin in each partition.
@@ -127,7 +129,7 @@ fn begin(state: State, topic: String, start: KafkaStart) -> Array[usize] {
     match start {
       Oldest => 0
       Newest => line.len()
-      Since(time) => line.position(fn(one) one.time >= time).unwrap_or(line.len())
+      Since(time) => line.values().position(fn(one) one.time >= time).unwrap_or(line.len())
     }
   })
 }
@@ -222,10 +224,11 @@ pub(pkg) fn take(
     let mut to = line.next
 
     while to < end && messages.len() < wanted.most {
-      let size = all[to].size()
+      let Some(received) = all.get(to) else { break }
+      let size = received.size()
       if bytes + size > most_bytes && !messages.is_empty() { break }
       bytes += size
-      messages = messages.push(all[to])
+      messages = messages.push(received)
       to += 1
     }
 
@@ -363,10 +366,10 @@ pub(pkg) fn next_read(state: State, reader: KafkaReader) -> (State, Found[Option
   let (reading, step) = match next_of(state, reading) {
     Some(line) => {
       let at = reading.at[line]
-      let received = messages_of(state, reading.topic, partitions.numbers[line])[at]
+      let messages = messages_of(state, reading.topic, partitions.numbers[line])
       (
         { reading with at: reading.at.set(line, at + 1) },
-        Followed.Came(received),
+        Followed.Came(messages.get(at).expect("a message before the end")),
       )
     }
 

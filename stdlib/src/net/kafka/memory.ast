@@ -119,7 +119,7 @@ pub(pkg) fn keep(
 }
 
 pub(pkg) fn sent(memory: Memory) -> Array[Message] does Async {
-  memory.now().sent
+  memory.now().sent.reverse().to_array()
 }
 
 pub(pkg) fn join(memory: Memory, membership: KafkaMembership) -> KafkaMember does Async {
@@ -226,12 +226,12 @@ pub(pkg) fn take_notices(memory: Memory, is_taken: Bool) -> Unit does Async {
 
 pub(pkg) fn next_notice(memory: Memory) -> Option[KafkaNotice] does Async, Clock {
   let found = memory.wait_for(fn(state, _) {
-    let step: Found[Option[KafkaNotice]] = match state.notices.first() {
-      Some(notice) => Given(Some(notice))
-      None if state.is_taken => Nothing { version: state.version, until: None }
-      None => Given(None)
+    let step: (State, Found[Option[KafkaNotice]]) = match state.notices.pop() {
+      Some((notice, notices)) => ({ state with notices }, Given(Some(notice)))
+      None if state.is_taken => (state, Nothing { version: state.version, until: None })
+      None => (state, Given(None))
     }
-    ({ state with notices: state.notices.skip(1) }, step)
+    step
   })
   found.flatten()
 }

@@ -62,7 +62,9 @@ pub fn push[T](items: Queue[T], item: T) -> Queue[T] {
   }
 }
 
-/// The first element and the queue without it, or `None` if there is none.
+/// The first element and the queue without it, or `None` if there is none. From a queue that somebody
+/// keeps, taking the first element again can take as long as the queue is each time: go on with the queue
+/// that `pop` gives.
 /// also: dequeue, shift, pop_front, poll, first, peek
 pub fn pop[T](items: Queue[T]) -> Option[(T, Queue[T])] {
   // Each element is turned around once, so this costs the same for each of them in the long run.
