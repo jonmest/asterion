@@ -136,6 +136,11 @@ pub(super) fn apply(body: &mut Body, changes: Vec<Change>) {
     }
 }
 
+/// All expressions that the code of a body consists of.
+pub(crate) fn all_code(body: &Body) -> Vec<ExprId> {
+    code_from(body, body.value, usize::MAX).unwrap_or_default()
+}
+
 /// The expressions that the code at `start` consists of. `None` if there are more than `most`.
 pub(super) fn code_from(body: &Body, start: ExprId, most: usize) -> Option<Vec<ExprId>> {
     let mut found = UnorderedSet::default();
@@ -199,7 +204,7 @@ pub(crate) fn needs(body: &Body, code: ExprId, variable: VariableId) -> bool {
 
 /// Takes out what nothing in the body refers to any more. The targets look at all expressions, so what
 /// is left there would count: a closure that is gone would still share the variables that it uses.
-pub(super) fn without_unused(body: &mut Body) {
+pub(crate) fn without_unused(body: &mut Body) {
     let mut used = UnorderedSet::default();
     for id in code_from(body, body.value, usize::MAX).unwrap_or_default() {
         used.insert(id);

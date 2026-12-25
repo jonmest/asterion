@@ -119,7 +119,8 @@ impl<'program> Code<'program> {
         let mut names = Names::default();
         let mut variables = UnorderedMap::default();
         for (id, variable) in body.variables.iter() {
-            variables.insert(id, names.unique(&variable.name));
+            // The part of a tuple is called `state.0`.
+            variables.insert(id, names.unique(&variable.name.replace('.', "_")));
         }
         let named_values = matches::name_values(body, &mut names);
         let deferred = cleanup::name_lists(body, &mut names);

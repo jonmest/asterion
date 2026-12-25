@@ -108,6 +108,7 @@ expressions/EXP_07_changes_of_shared_variables.ast
 expressions/EXP_07_copies_beside_changes_in_place.ast
 expressions/EXP_07_parameters_that_are_mut.ast
 expressions/EXP_07_states_of_a_fold.ast
+expressions/EXP_07_tuples_that_grow.ast
 expressions/EXP_08_default_values.ast
 expressions/EXP_12_match.ast
 expressions/EXP_12_match_on_a_field.ast

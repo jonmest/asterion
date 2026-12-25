@@ -265,6 +265,27 @@ fn cases() -> Array[(String, fn(usize) -> usize)] {
         all.fold([], fn(all: Array[usize], number) all.push(number)).len()
       },
     ),
+    (
+      "fold_tuple",
+      fn(n) {
+        let (all, _) = (0..n).fold(
+          ([], 0),
+          fn(state: (Array[usize], usize), number) {
+            let (all, sum) = state
+            (all.push(number), sum + number)
+          },
+        )
+        all.len()
+      },
+    ),
+    (
+      "tuple",
+      fn(n) {
+        let mut state = ([], "")
+        for number in 0..n { state = (state.0.push(number), "${state.1}a") }
+        state.0.len()
+      },
+    ),
     ("mut_parameter", fn(n) grown([], n).len()),
     ("rounds", fn(n) numbers_down(n, []).len()),
     (
