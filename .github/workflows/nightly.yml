@@ -60,3 +60,6 @@ jobs:
       - uses: actions/checkout@v4
       - run: PROPTEST_RNG_SEED=$RANDOM PROPTEST_CASES=200000 cargo test --release --locked properties
         working-directory: compiler
+      # The parser reads a text in microseconds, and a mistake in it can need a million of them.
+      - run: PROPTEST_RNG_SEED=$RANDOM PROPTEST_CASES=3000000 cargo test --release --locked --package asterion-syntax properties
+        working-directory: compiler

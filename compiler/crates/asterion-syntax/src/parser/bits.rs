@@ -157,8 +157,13 @@ impl Parser<'_> {
         let count = self.errors.len();
         let first = self.errors.iter().rev();
         let first = first.take_while(|error| error.range.start() >= range.start());
-        let mut inside = self.errors.split_off(count - first.count());
+        let kept = count - first.count();
+        let mut inside = self.errors.split_off(kept);
         let is_only = !inside.iter().any(is_inside);
+        // Code without its `}` counts the messages before it, and some of them go now.
+        let before_open_code = self.errors_before.saturating_sub(kept);
+        let of_those = inside.iter().take(before_open_code);
+        self.errors_before -= of_those.filter(|error| is_inside(error)).count();
         inside.retain(|error| !is_inside(error));
         self.errors.append(&mut inside);
         let shown = call.as_deref().unwrap_or(general);
