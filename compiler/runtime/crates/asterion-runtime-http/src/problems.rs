@@ -217,8 +217,12 @@ mod tests {
     fn an_alert_about_the_certificate_of_the_client_is_said_in_words() {
         for alert in ["CertificateExpired", "UnknownCA", "DecryptError"] {
             let error = io::Error::other(format!("received fatal alert: {alert}"));
-            let refused = "no answer came (the server did not accept the certificate of the client)";
-            assert_eq!(of_alert(&error), Some(HttpProblem::Other(refused.to_owned())));
+            let refused =
+                "no answer came (the server did not accept the certificate of the client)";
+            assert_eq!(
+                of_alert(&error),
+                Some(HttpProblem::Other(refused.to_owned()))
+            );
         }
         let other = io::Error::other("received fatal alert: InternalError");
         assert_eq!(of_alert(&other), None);
