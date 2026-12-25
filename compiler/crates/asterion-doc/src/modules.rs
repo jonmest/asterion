@@ -199,7 +199,15 @@ impl Module {
     pub(crate) fn functions_of(&self, ty: &Item) -> Option<Group<'_>> {
         let heading = format!("Functions of `{}`", ty.name);
         let mut sections = self.sections().into_iter();
-        sections.find(|section| ty.is_type() && section.heading == heading)
+        let section = sections.find(|section| ty.is_type() && section.heading == heading);
+        section.or_else(|| {
+            // Those of the effect of a module are among all functions of its page.
+            let own = self.items.iter().filter(|item| {
+                item.kind == Kind::Function && item.written_with.as_ref() == Some(&ty.name)
+            });
+            let own: Vec<_> = own.collect();
+            (ty.is_type() && !own.is_empty()).then(|| Group::new(heading, own))
+        })
     }
 
     /// The declarations that are in no group.
