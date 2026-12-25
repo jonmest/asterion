@@ -112,7 +112,7 @@ while time.time() < until:
             # A browser leaves some calls out of the list of a panic.
             out = re.sub(r"(?m)^\s+(\S+:\d+( in .*)?|\.\.\. the same.*)\n", "", re.sub(r" \(\d+\.\d+s\)", "", out))
         ends.append((code, out, re.sub(r"(?s)warning\[.*?\n\n", "", err)))
-    if any("did not end within" in out or "no memory left" in out for _, out, _ in ends):
+    if any("did not end within" in out or "no memory left" in out or "ran out of memory" in out for _, out, _ in ends):
         count["too much"] += 1
     elif any(is_bad(code, out + err) for code, out, err in ends):
         found("crash", ends[0][1][-300:] + ends[0][2][-300:] + " ### " + ends[1][1][-300:] + ends[1][2][-300:])
