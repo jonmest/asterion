@@ -3,6 +3,7 @@
 
 use std::cell::Cell as StdCell;
 use std::mem;
+use std::panic;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::time::Duration;
@@ -26,7 +27,12 @@ use super::timers::{fire, rearm, time};
 pub fn tokio() -> &'static Runtime {
     static TOKIO: OnceLock<Runtime> = OnceLock::new();
     TOKIO.get_or_init(|| {
-        Builder::new_multi_thread()
+        // Tokio panics if the system refuses a thread, and has no other way to say so.
+        let hook = panic::take_hook();
+        panic::set_hook(Box::new(|_| {
+            failure::panic("the system gives the program no more threads, and its tasks need them")
+        }));
+        let built = Builder::new_multi_thread()
             .enable_time()
             .enable_io()
             .on_thread_start(|| {
@@ -43,8 +49,11 @@ pub fn tokio() -> &'static Runtime {
                 PARKED.fetch_sub(1, Ordering::Relaxed);
             })
             .on_thread_stop(threads::leave)
-            .build()
-            .unwrap_or_else(|_| failure::panic("the threads for tasks could not start"))
+            .build();
+        panic::set_hook(hook);
+        built.unwrap_or_else(|problem| {
+            failure::panic(&format!("the threads for tasks could not start: {problem}"))
+        })
     })
 }
 

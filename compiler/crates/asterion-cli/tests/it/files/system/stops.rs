@@ -248,3 +248,40 @@ fn an_uncaught_foreign_error_flushes_output_in_a_browser() {
         );
     }
 }
+
+const WAITS: &str = r#"import std/async with Async
+import std/time with Duration
+
+fn main() {
+  print_line("begins")
+  Async.sleep(Duration.millis(1))
+  with scope = async.scope
+  scope.spawn { Async.sleep(Duration.millis(1)) }
+}
+"#;
+
+// [EXP-48], [PRG-05]
+#[test]
+fn a_program_says_what_the_system_does_not_give_it() {
+    let folder = folder::empty("stops_without_room");
+    fs::write(folder.join("src/main.ast"), WAITS).unwrap();
+    let built = program::asterion(&["build", folder.to_str().unwrap()]);
+    assert!(built.status.success());
+    let program = folder.join("dist/main");
+    let under = |limit: &str| {
+        let line = format!("ulimit {limit}; exec {}", program.display());
+        let ran = Command::new("sh").args(["-c", &line]).output().unwrap();
+        let said = String::from_utf8(ran.stderr).unwrap();
+        (
+            ran.status.code(),
+            said.lines().next().unwrap_or("").to_owned(),
+        )
+    };
+    let (code, said) = under("-v 400000");
+    let expected =
+        "error: the system gives the program no thread with a stack of 1 GiB of addresses: ";
+    assert!(code == Some(70) && said.starts_with(expected), "{said}");
+    let (code, said) = under("-n 5");
+    let expected = "panic: the threads for tasks could not start: ";
+    assert!(code == Some(101) && said.starts_with(expected), "{said}");
+}

@@ -51,7 +51,12 @@ pub(crate) fn run() -> ! {
         .spawn(move || run_image(&image));
     match program.map(thread::JoinHandle::join) {
         Ok(Ok(code)) => failure::end(code),
-        Ok(Err(_)) | Err(_) => failure::end(70),
+        Ok(Err(_)) => failure::end(70),
+        Err(problem) => {
+            let said = "error: the system gives the program no thread with a stack of 1 GiB of addresses";
+            console::print_error_line(format!("{said}: {problem}").as_bytes());
+            failure::end(70)
+        }
     }
 }
 
