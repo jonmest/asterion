@@ -445,9 +445,10 @@ pub fn shows(page: Visit, text: String) -> Bool {
   page.text().contains(text)
 }
 
-/// The text of the page, without the elements.
+/// The text of the page, without the elements. Each part that has a line of its own, such as a heading, an
+/// item of a list, a cell, or a button, is one here as well.
 pub fn text(page: Visit) -> String {
-  tree.text_of(page.page.now.drawn.nodes)
+  tree.read_text(page.page.now.drawn.nodes)
 }
 
 /// The page as HTML, as a service would write it.

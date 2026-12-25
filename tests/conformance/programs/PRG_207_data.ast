@@ -131,10 +131,10 @@ fn list() -> Unit does View {
 test "changes are put into the list, and one that only the service knows loads it again" {
   served {
     let page = visit.open(app(list))
-    assert(page.text().ends_with("Tea 1;Cake 1;"))
+    assert(page.text().ends_with("Tea 1;\nCake 1;"))
     let more = page.hears(news(), Put(Note { id: 3, title: "Milk" })).hears(news(), Gone(1))
-    assert(more.text().ends_with("Cake 1;Milk;"))
-    assert(more.hears(news(), Unknown).text().ends_with("Tea 2;Cake 2;"))
+    assert(more.text().ends_with("Cake 1;\nMilk;"))
+    assert(more.hears(news(), Unknown).text().ends_with("Tea 2;\nCake 2;"))
   }
 }
 

@@ -21,9 +21,9 @@ fn main() { browser.run(app()) }
 test "clicks change the number" {
   visit.without_calls {
     let page = visit.open(app()).click("+").click("+")
-    assert(page.shows("Counter2"))
-    assert(page.click("-").shows("Counter1"))
+    assert(page.shows("Counter\n2"))
+    assert(page.click("-").shows("Counter\n1"))
     let reset = page.click("Reset")
-    assert(reset.shows("Counter0") && reset.html().contains("disabled>Reset</button>"))
+    assert(reset.shows("Counter\n0") && reset.html().contains("disabled>Reset</button>"))
   }
 }
