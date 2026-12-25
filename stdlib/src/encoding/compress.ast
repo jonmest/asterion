@@ -5,8 +5,8 @@
 ///
 /// fn main() {
 ///   let text = "the same words again and again and again and again"
-///   let small = compress.pack(Zstd, text.to_bytes())
-///   let whole = compress.unpack(Zstd, small)?
+///   let small = compress.pack(Gzip, text.to_bytes())
+///   let whole = compress.unpack(Gzip, small)?
 ///   print_line("${small.len() < whole.len()}")   // true
 /// }
 /// ```
@@ -37,7 +37,8 @@ pub type Format =
   /// The inside of both, without an envelope (RFC 1951).
   | Deflate
 
-  /// Fast, for files and between services (RFC 8878). Packing has one level, whatever `level` says.
+  /// For files and services that need this form (RFC 8878). Packing has one level, whatever `level` says. It takes
+  /// about as long as `Gzip` and gives more bytes, and many more than the `zstd` of others.
   | Zstd
 
   /// The smallest for text, for browsers (RFC 7932).

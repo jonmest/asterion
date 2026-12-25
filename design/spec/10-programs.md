@@ -1957,7 +1957,7 @@ Each effect is in the module of the standard library with its name, such as `std
   - **In parts:** `with packed = compress.writer(Gzip, out)` stands before the code that writes into `packed`, and what is made goes to `out` (`[PRG-123]`). `unpack_stream` reads a stream while its own is read (`[PRG-120]`). At most 1 MiB of the bytes waits in memory, and unpacking gives at most 64 KiB at once.
   - **Limits:** Unpacking stops with `TooLarge` before more than `most_bytes` came out, because a few bytes can stand for very many.
   - **Broken bytes** fail with `Broken` and the reason: bytes of another form, a check that is wrong, an end that is missing, and other bytes after the end. The check that a zstd part can have is compared as well. Several gzip or zstd parts one after another are read as one. A zstd part may need a window of 8 MiB and a brotli one of 16 MiB, as for answers of the client (`[PRG-16]`).
-  - **Levels:** `Fast`, `Usual`, and `Small` say how much work packing is. Zstd has only one, a fast one. The same bytes, format, and level always give the same result with the same version of the library.
+  - **Levels:** `Fast`, `Usual`, and `Small` say how much work packing is. Zstd has only one. It takes about as long as `Gzip`, and gives more bytes than `Gzip` and than the `zstd` of others, so it is for who needs this form. The same bytes, format, and level always give the same result with the same version of the library.
   - Only the native target has this module, as with `std/crypto` (`[PRG-36]`), and those of the next two rules.
 - **[PRG-164]** **Zip files:** `std/system/zip` reads and writes files that have many files in them, which come from anywhere:
   ```ml
