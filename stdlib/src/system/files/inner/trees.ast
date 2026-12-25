@@ -184,6 +184,7 @@ fn copy_folder(
   let how = { how with above: how.above.push(real) }
   let is_new = disk.is_free(to)
   let made = disk.create_folder(to).map_err(fn(error) { error with tried })?
+
   // Nobody else looks into a new one before it is whole.
   let made = if is_new { made.set_permissions(to, 0o700)? } else { made }
   so_far(made)
