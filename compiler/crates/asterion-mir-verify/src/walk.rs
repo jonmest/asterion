@@ -17,11 +17,11 @@ use crate::mistake::{Place, Since, What};
 use crate::owners;
 
 use crate::changes;
-use crate::state::{self, Disagreement, Flow, Held, Slot};
+use crate::state::{self, Disagreement, Flow, Frame, Held, Home, Slot};
 use asterion_mir::Value;
 use asterion_mir::blocks;
 use asterion_mir::ownership;
-use asterion_mir::{Block, Class, LabelId, LocalId, Shared, Statement};
+use asterion_mir::{Block, Class, Homes, LabelId, LocalId, Shared, Statement};
 
 /// How often a loop is walked at most until what holds at its start settles.
 const ROUNDS: usize = 4;
@@ -49,6 +49,8 @@ pub(crate) fn check(reporter: &mut Reporter<'_>, stage: Stage) {
         stage,
         flow: Some(slots),
         frames: Vec::new(),
+        homes: Homes::of(code),
+        around: Vec::new(),
         next: 0,
         last_call: None,
         ending: false,
@@ -65,17 +67,6 @@ pub(crate) fn check(reporter: &mut Reporter<'_>, stage: Stage) {
     }
 }
 
-/// A loop or block around the current statement.
-struct Frame {
-    label: LabelId,
-    /// The loop or block itself.
-    place: Place,
-    /// What holds on the ways that `Break` leaves it.
-    breaks: Flow,
-    /// What holds on the ways that `Continue` starts its next round.
-    continues: Flow,
-}
-
 /// The state of the walk.
 pub(crate) struct Walker<'reporter, 'program> {
     pub(super) reporter: &'reporter mut Reporter<'program>,
@@ -84,6 +75,10 @@ pub(crate) struct Walker<'reporter, 'program> {
     pub(super) flow: Flow,
     /// The loops and blocks around it, the innermost last.
     frames: Vec<Frame>,
+    /// Where the locals of the function are at home.
+    homes: Homes,
+    /// The blocks around the current statement, the innermost last.
+    around: Vec<Home>,
     /// The number of the next statement.
     next: u32,
     /// The local of the last call that gives a stop signal, which a `Stopped` after it is about.
@@ -114,13 +109,20 @@ pub(crate) struct ActiveGuard {
 }
 
 impl Walker<'_, '_> {
-    fn block(&mut self, Block(statements): &Block) {
-        for statement in statements {
+    fn block(&mut self, block: &Block) {
+        self.around.push(Home {
+            locals: self.homes.in_block(block).to_vec(),
+            start: self.flow.clone(),
+        });
+        for statement in &block.0 {
             let place = Place(self.next);
             self.next = self.next.saturating_add(1);
             self.statement(statement, place);
         }
         self.end_way();
+        if let Some(home) = self.around.pop() {
+            home.leave(&mut self.flow, &self.read_from);
+        }
     }
 
     /// After a call that never comes back, no way goes on except into the `Stopped` after it.
@@ -353,6 +355,7 @@ impl Walker<'_, '_> {
         self.frames.push(Frame {
             label,
             place,
+            outside: self.around.len(),
             breaks: None,
             continues: None,
         });
@@ -416,6 +419,7 @@ impl Walker<'_, '_> {
             self.frames.push(Frame {
                 label,
                 place,
+                outside: self.around.len(),
                 breaks: None,
                 continues: None,
             });
@@ -440,11 +444,15 @@ impl Walker<'_, '_> {
 
     /// `Break` or `Continue`: what holds goes to the end or the start of the loop or block.
     fn leave(&mut self, statement: &Statement, label: LabelId) {
-        let flow = self.flow.take();
+        let mut flow = self.flow.take();
         let found = self.frames.iter().rposition(|frame| frame.label == label);
         let Some(position) = found else {
             return;
         };
+        let outside = self.frames.get(position).map_or(0, |frame| frame.outside);
+        for home in self.around.iter().skip(outside).rev() {
+            home.leave(&mut flow, &self.read_from);
+        }
         let Some(frame) = self.frames.get_mut(position) else {
             return;
         };

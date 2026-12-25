@@ -67,6 +67,15 @@ impl Relations {
         }
     }
 
+    /// Forgets every relation about a value that does not stay. If there are none but those of `start`, all
+    /// of their values do.
+    pub(crate) fn keep(&mut self, start: &Relations, stays: impl Fn(ValueKey) -> bool) {
+        if !Rc::ptr_eq(&self.known, &start.known) {
+            let known = Rc::make_mut(&mut self.known);
+            known.retain(|relation| stays(relation.left) && stays(relation.right));
+        }
+    }
+
     /// Forgets every relation that mentions any of `keys`.
     pub(crate) fn forget(&mut self, keys: &BTreeSet<ValueKey>) {
         let is_about =

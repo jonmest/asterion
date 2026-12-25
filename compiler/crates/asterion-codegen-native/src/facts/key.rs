@@ -59,16 +59,23 @@ pub(crate) struct KeyInfo {
     truth: Option<TruthSource>,
 }
 
+impl KeyInfo {
+    pub(super) fn truth(&self) -> Option<TruthSource> {
+        self.truth
+    }
+}
+
 /// The local keys and value facts at one place in a function.
 #[derive(Debug, Clone)]
 pub(crate) struct Facts {
-    locals: Shared<ValueKey>,
-    info: Shared<KeyInfo>,
+    pub(super) locals: Shared<ValueKey>,
+    /// What is known about each key. Nothing is known about the keys after its end.
+    pub(super) info: Shared<KeyInfo>,
     pub(crate) next: usize,
     /// The key of the length of each array value key.
-    lengths: Rc<BTreeMap<ValueKey, ValueKey>>,
+    pub(super) lengths: Rc<BTreeMap<ValueKey, ValueKey>>,
     /// The comparisons that hold between value keys.
-    relations: Relations,
+    pub(super) relations: Relations,
 }
 
 impl Facts {
@@ -96,7 +103,6 @@ impl Facts {
     }
 
     pub(crate) fn ensure_next(&mut self, next: usize) {
-        self.info.grow(next, &KeyInfo::default());
         self.next = self.next.max(next);
     }
 
@@ -390,8 +396,7 @@ impl Facts {
     /// What is known where several ways meet: what all of them know. `None` if no way comes there. After a
     /// `match`, thousands of them can meet.
     pub(crate) fn meet(ways: Vec<Facts>) -> Option<Facts> {
-        let ends = ways.iter().map(|way| way.next.max(way.info.len()));
-        let next = ends.max()?;
+        let next = ways.iter().map(|way| way.next).max()?;
         let mut ways = ways.into_iter();
         let mut merged = ways.next()?;
         merged.ensure_next(next);
@@ -406,8 +411,9 @@ impl Facts {
     fn know_only(&mut self, other: &Facts, made: usize) {
         self.lengths = super::relations::shared_lengths(&self.lengths, &other.lengths);
         self.relations = self.relations.merge(&other.relations);
+        self.info.shorten(other.info.len(), &other.info);
         let nothing = KeyInfo::default();
-        for position in self.info.differences(&other.info) {
+        for position in self.info.differences_in_both(&other.info) {
             let is_known = self.info.get(position) != Some(&nothing);
             if is_known && let Some(info) = self.info.get_mut(position) {
                 *info = KeyInfo::default();

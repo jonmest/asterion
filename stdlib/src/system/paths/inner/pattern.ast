@@ -137,12 +137,50 @@ type Before =
 /// the name in the pattern.
 type At = { step: usize, name: usize, place: usize, before: Before } deriving (Eq, Ord)
 
-/// Whether the names of a path fit a pattern, in which `**` stands for any number of folders and `{a,b}` for one
-/// of several texts.
+/// Whether a pattern has a group such as `{a,b}`.
+pub(pkg) fn has_groups(pattern: String) -> Bool {
+  pattern.contains("{") && !groups_of(pattern.chars()).is_empty()
+}
+
+/// Whether the names of a path fit the names of a pattern without groups, in which `**` stands for any number of
+/// folders. As with `*`, only the last `**` is tried again.
+pub(pkg) fn fits_names(names: Array[String], pattern: Array[String]) -> Bool {
+  let mut at: usize = 0
+  let mut next: usize = 0
+  let mut stars: Option[(usize, usize)] = None
+  let is_shown = fn(name: String) !name.starts_with(".")
+
+  while at < names.len() {
+    let part = pattern.get(next)
+    if part == Some("**") && next + 1 < pattern.len() {
+      stars = Some((at, next))
+      next += 1
+      continue
+    }
+
+    if part == Some("**") && names.skip(at).all(is_shown) { return true }
+
+    if part.map(fn(part) fits_name(names[at], part)) == Some(true) {
+      at += 1
+      next += 1
+      continue
+    }
+
+    let Some((from, place)) = stars else { return false }
+    if !is_shown(names[from]) { return false }
+    stars = Some((from + 1, place))
+    at = from + 1
+    next = place + 1
+  }
+
+  next == pattern.len()
+}
+
+/// Whether the names of a path fit a pattern with groups, in which `{a,b}` stands for one of several texts.
 ///
 /// The time is at most the product of the two lengths, however many texts the pattern stands for: in a search
 /// that takes long, no step is tried twice for one place in the path.
-pub(pkg) fn fits_names(names: Array[String], pattern: String) -> Bool {
+pub(pkg) fn fits_groups(names: Array[String], pattern: String) -> Bool {
   let names = names.map(String.chars)
   let steps = steps_of(pattern.chars())
   let mut left: List[At] = [At { step: 0, name: 0, place: 0, before: First }]

@@ -40532,7 +40532,63 @@ fn impl Ord for At.compare(#0 self: At, #1 other: At) match match impl Ord for u
   }
   #4 result: Ordering => #4
 }
-fn fits_names(#0 names: Array[String], #1 pattern: String) {
+fn has_groups(#0 pattern: String) match contains(#0, "{") {
+  true => not(is_empty[usize, Sign](groups_of(chars(#0))))
+  false => false
+}
+fn fits_names(#0 names: Array[String], #1 pattern: Array[String]) {
+  let mut #2 at: usize = 0usize
+  let mut #3 next: usize = 0usize
+  let mut #4 stars: Option[(usize, usize)] = Option[(usize, usize)].None { }
+  let #6 is_shown: fn(String) -> Bool = fn(#5 name: String) not(starts_with(#5, "."))
+  loop0 match usize.less(#2, len[String](#0)) {
+    true => {
+      let #7 part: Option[String] = get[String](#1, #3)
+      match match impl Eq for Option[T].eq[String] by {impl Eq for String}(#7, Option[String].Some { _0: "**" }) {
+        true => usize.less(usize.add(#3, 1usize), len[String](#1))
+        false => false
+      } {
+        true => {
+          #4 = Option[(usize, usize)].Some { _0: (#2, #3) }
+          #3 = usize.add(#3, 1usize)
+          continue loop0
+        }
+        false => ()
+      }
+      match match impl Eq for Option[T].eq[String] by {impl Eq for String}(#7, Option[String].Some { _0: "**" }) {
+        true => impl Iter for Array[T].all[String, ()](skip[String](#0, #2), #6)
+        false => false
+      } {
+        true => return true
+        false => ()
+      }
+      match impl Eq for Option[T].eq[Bool] by {impl Eq for Bool}(map[String, Bool, ()](#7, fn(#8 part: String) fits_name(array_element(#0, #2), #8)), Option[Bool].Some { _0: true }) {
+        true => {
+          #2 = usize.add(#2, 1usize)
+          #3 = usize.add(#3, 1usize)
+          continue loop0
+        }
+        false => ()
+      }
+      match #4 {
+        Some{_0: (#9 from: usize, #10 place: usize)} => {
+          match not(#6(array_element(#0, #9))) {
+            true => return false
+            false => ()
+          }
+          #4 = Option[(usize, usize)].Some { _0: (usize.add(#9, 1usize), #10) }
+          #2 = usize.add(#9, 1usize)
+          #3 = usize.add(#10, 1usize)
+          ()
+        }
+        _ => return false
+      }
+    }
+    false => break loop0
+  }
+  usize.equal(#3, len[String](#1))
+}
+fn fits_groups(#0 names: Array[String], #1 pattern: String) {
   let #2 names: Array[Array[Char]] = impl Iter for Array[T].map[String, Array[Char], ()](#0, chars)
   let #3 steps: Array[Step] = steps_of(chars(#1))
   let mut #4 left: List[At] = List[At].of(At { step: 0usize, name: 0usize, place: 0usize, before: Before.First { } })
@@ -40951,7 +41007,13 @@ fn inside(#0 folder: String, #1 path: String) {
     } }
   }
 }
-fn matches(#0 path: String, #1 pattern: String) fits_names(parts(#0), #1)
+fn matches(#0 path: String, #1 pattern: String) {
+  let #2 names: Array[String] = parts(#0)
+  match has_groups(#1) {
+    true => fits_groups(#2, #1)
+    false => fits_names(#2, parts(#1))
+  }
+}
 fn shown(#0 path: String) replace(#0, "\0", "\\x")
 fn normalize(#0 path: String) {
   let #1 names: String = join(names_of(#0), "/")
