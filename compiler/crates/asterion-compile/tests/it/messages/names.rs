@@ -154,7 +154,7 @@ fn a_name_that_is_not_declared_is_named() {
 #[test]
 fn a_module_that_is_not_there_is_not_all_that_is_said_about_a_known_name() {
     compare(&[(
-        "import std/core/heap with Heap\nfn f() {}",
+        "import std/core/heap with Heap\nfn f() -> Unit {}",
         "there is no module `std/core/heap`: `Heap` is called `Set` here",
     )]);
 }
