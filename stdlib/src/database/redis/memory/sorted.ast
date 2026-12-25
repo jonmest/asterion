@@ -58,7 +58,8 @@ pub(pkg) fn answer(call: Call) -> Option[Reply] does Store, Fail[Reply] {
     ("zcard", [key]) => counted(scores(key)?.len())
 
     ("zcount", [key, low, high]) => {
-      let (start, end) = between(scores(key)?, low, high)?
+      let wanted = bounds(low, high)?
+      let (start, end) = between(scores(key)?, wanted)
       counted(end - start)
     }
 
@@ -70,16 +71,18 @@ pub(pkg) fn answer(call: Call) -> Option[Reply] does Store, Fail[Reply] {
     }
 
     ("zremrangebyscore", [key, low, high]) => {
+      let wanted = bounds(low, high)?
       let found = scores(key)?
-      let (start, end) = between(found, low, high)?
+      let (start, end) = between(found, wanted)
       let gone = found.slice(start, end)
       change(key, Scores(gone.fold(found, fn(rest, pair) rest.without(pair.0))))
       counted(gone.len())
     }
 
     ("zrange" | "zrevrange", [key, from, to, ..]) => {
+      let (from, to) = (whole(from)?, whole(to)?)
       let found = scores(key)?
-      let (start, end) = part(found.len(), whole(from)?, whole(to)?)
+      let (start, end) = part(found.len(), from, to)
       let pairs = if call.name == "zrevrange" {
         found.slice(found.len() - end, found.len() - start).reverse()
       } else {
@@ -142,9 +145,12 @@ fn number(score: f64) -> Reply {
   }
 }
 
-/// The places of the values with a score from `low` to `high`, each of which is left out if it has a `(` in
-/// front: the first of them, and the one after the last.
-fn between(found: Ranked, low: Array[u8], high: Array[u8]) -> (usize, usize) does Fail[Reply] {
+/// A score at an end of a part, and whether a value with it is left out.
+type Bound = (f64, Bool)
+
+/// Reads the two ends of a part by scores. One with a `(` in front is left out. A real server reads them
+/// before it looks at the key.
+fn bounds(low: Array[u8], high: Array[u8]) -> (Bound, Bound) does Fail[Reply] {
   let bound = fn(text: Array[u8]) {
     let is_out = text.first() == Some(40)
     match score(if is_out { text.skip(1) } else { text }) {
@@ -153,22 +159,33 @@ fn between(found: Ranked, low: Array[u8], high: Array[u8]) -> (usize, usize) doe
     }
   }
 
-  let ((low, no_low), (high, no_high)) = (bound(low)?, bound(high)?)
+  (bound(low)?, bound(high)?)
+}
+
+/// The places of the values between the two: the first of them, and the one after the last.
+fn between(found: Ranked, wanted: (Bound, Bound)) -> (usize, usize) {
+  let ((low, no_low), (high, no_high)) = wanted
   let start = found.count(fn(score, _) score < low || (score == low && no_low))
   let end = found.count(fn(score, _) score < high || (score == high && !no_high))
   (start, end.max(start))
 }
 
 fn ranged(call: local Call) -> Reply does Store, Fail[Reply] {
-  let found = scores(call.given[0])?
-  let (start, end) = between(found, call.given[1], call.given[2])?
   let options = call.given.skip(3)
-  let limit = options.position(fn(option) as_text(option).to_lower() == "limit")
+  let limit = match options.position(fn(option) as_text(option).to_lower() == "limit") {
+    Some(place) if place + 3 == options.len() => {
+      Some((place, count_of(options[place + 1])?, whole(options[place + 2])?))
+    }
+    _ => None
+  }
+
+  let wanted = bounds(call.given[1], call.given[2])?
+  let found = scores(call.given[0])?
+  let (start, end) = between(found, wanted)
 
   match limit {
-    Some(place) if place + 3 == options.len() => {
-      let start = (start + count_of(options[place + 1])?.min(end)).min(end)
-      let most = whole(options[place + 2])?
+    Some((place, left_out, most)) => {
+      let start = (start + left_out.min(end)).min(end)
       // A negative number stands for all.
       let end = if most < 0 {
         end
@@ -178,7 +195,7 @@ fn ranged(call: local Call) -> Reply does Store, Fail[Reply] {
       listed(call, found.slice(start, end), options.take(place))?
     }
 
-    _ => listed(call, found.slice(start, end), options)?
+    None => listed(call, found.slice(start, end), options)?
   }
 }
 

@@ -111,3 +111,20 @@ test "a command in memory lets the server wait for as long as it says itself" {
   let (millis, ended) = after(cmd"blpop a 0", Duration.seconds(1))
   assert(millis == 6000 && ended == Err(ConnectionLost("no reply came within 6s")))
 }
+
+test "a server in memory looks at the arguments of a command before its key, as a real one does" {
+  let said = in_memory {
+    Redis.set("name", "Ada")?
+    [
+      cmd"zcount name x 1",
+      cmd"zrange name 0 x",
+      cmd"zrangebyscore name 0 1 limit a 1",
+      cmd"zcount name 0 1",
+    ].map(fn(command) {
+      let answer: Result[Reply, RedisError] = Redis.ask(command)
+      answer.err().debug()
+    })
+  }
+
+  assert(said.map(fn(text) text.contains("WRONGTYPE")) == [false, false, false, true])
+}

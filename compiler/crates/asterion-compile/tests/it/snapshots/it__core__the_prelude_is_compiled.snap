@@ -14725,17 +14725,17 @@ fn answer(#0 call: Call) does (Fail[Reply], Store) Option[Reply].Some { _0: matc
     let #5 found: Ranked = scores(#1)
     let #8 all: Ranked = {
       {
-        let mut #63 all: Ranked = #5
+        let mut #67 all: Ranked = #5
         {
-          let #64 items: Array[(Array[u8], f64)] = #4
-          let mut #65 state: usize = impl Iter for Array[T].start[(Array[u8], f64)](#64)
-          loop2 match impl Iter for Array[T].next[(Array[u8], f64)](#64, #65) {
-            Some{_0: (#66 item: (Array[u8], f64), #67 next: usize)} => {
-              #65 = #67
+          let #68 items: Array[(Array[u8], f64)] = #4
+          let mut #69 state: usize = impl Iter for Array[T].start[(Array[u8], f64)](#68)
+          loop2 match impl Iter for Array[T].next[(Array[u8], f64)](#68, #69) {
+            Some{_0: (#70 item: (Array[u8], f64), #71 next: usize)} => {
+              #69 = #71
               {
                 {
-                  let #7 pair: (Array[u8], f64) = #66
-                  #63 = with_score(#63, #7.0, #7.1)
+                  let #7 pair: (Array[u8], f64) = #70
+                  #67 = with_score(#67, #7.0, #7.1)
                 }
                 ()
               }
@@ -14743,7 +14743,7 @@ fn answer(#0 call: Call) does (Fail[Reply], Store) Option[Reply].Some { _0: matc
             _ => break loop2
           }
         }
-        #63
+        #67
       }
     }
     change(#1, Content.Scores { _0: #8 })
@@ -14777,25 +14777,26 @@ fn answer(#0 call: Call) does (Fail[Reply], Store) Option[Reply].Some { _0: matc
   }
   ("zcard", [#25 key: Array[u8]]) => counted(len(scores(#25)))
   ("zcount", [#26 key: Array[u8], #27 low: Array[u8], #28 high: Array[u8]]) => {
-    let (#29 start: usize, #30 end: usize) = between(scores(#26), #27, #28)
-    counted(usize.subtract(#30, #29))
+    let #29 wanted: ((f64, Bool), (f64, Bool)) = bounds(#27, #28)
+    let (#30 start: usize, #31 end: usize) = between(scores(#26), #29)
+    counted(usize.subtract(#31, #30))
   }
-  ("zrem", [#31 key: Array[u8], _, ..]) => {
-    let #32 found: Ranked = scores(#31)
-    let #35 rest: Ranked = {
-      let #57 self: Array[Array[u8]] = skip[Array[u8]](#0.given, 1usize)
+  ("zrem", [#32 key: Array[u8], _, ..]) => {
+    let #33 found: Ranked = scores(#32)
+    let #36 rest: Ranked = {
+      let #61 self: Array[Array[u8]] = skip[Array[u8]](#0.given, 1usize)
       {
-        let mut #58 rest: Ranked = #32
+        let mut #62 rest: Ranked = #33
         {
-          let #59 items: Array[Array[u8]] = #57
-          let mut #60 state: usize = impl Iter for Array[T].start[Array[u8]](#59)
-          loop1 match impl Iter for Array[T].next[Array[u8]](#59, #60) {
-            Some{_0: (#61 item: Array[u8], #62 next: usize)} => {
-              #60 = #62
+          let #63 items: Array[Array[u8]] = #61
+          let mut #64 state: usize = impl Iter for Array[T].start[Array[u8]](#63)
+          loop1 match impl Iter for Array[T].next[Array[u8]](#63, #64) {
+            Some{_0: (#65 item: Array[u8], #66 next: usize)} => {
+              #64 = #66
               {
                 {
-                  let #34 value: Array[u8] = #61
-                  #58 = without(#58, #34)
+                  let #35 value: Array[u8] = #65
+                  #62 = without(#62, #35)
                 }
                 ()
               }
@@ -14803,29 +14804,30 @@ fn answer(#0 call: Call) does (Fail[Reply], Store) Option[Reply].Some { _0: matc
             _ => break loop1
           }
         }
-        #58
+        #62
       }
     }
-    change(#31, Content.Scores { _0: #35 })
-    counted(usize.subtract(len(#32), len(#35)))
+    change(#32, Content.Scores { _0: #36 })
+    counted(usize.subtract(len(#33), len(#36)))
   }
-  ("zremrangebyscore", [#36 key: Array[u8], #37 low: Array[u8], #38 high: Array[u8]]) => {
-    let #39 found: Ranked = scores(#36)
-    let (#40 start: usize, #41 end: usize) = between(#39, #37, #38)
-    let #42 gone: Array[(Array[u8], f64)] = slice(#39, #40, #41)
-    change(#36, Content.Scores { _0: {
+  ("zremrangebyscore", [#37 key: Array[u8], #38 low: Array[u8], #39 high: Array[u8]]) => {
+    let #40 wanted: ((f64, Bool), (f64, Bool)) = bounds(#38, #39)
+    let #41 found: Ranked = scores(#37)
+    let (#42 start: usize, #43 end: usize) = between(#41, #40)
+    let #44 gone: Array[(Array[u8], f64)] = slice(#41, #42, #43)
+    change(#37, Content.Scores { _0: {
       {
-        let mut #52 rest: Ranked = #39
+        let mut #56 rest: Ranked = #41
         {
-          let #53 items: Array[(Array[u8], f64)] = #42
-          let mut #54 state: usize = impl Iter for Array[T].start[(Array[u8], f64)](#53)
-          loop0 match impl Iter for Array[T].next[(Array[u8], f64)](#53, #54) {
-            Some{_0: (#55 item: (Array[u8], f64), #56 next: usize)} => {
-              #54 = #56
+          let #57 items: Array[(Array[u8], f64)] = #44
+          let mut #58 state: usize = impl Iter for Array[T].start[(Array[u8], f64)](#57)
+          loop0 match impl Iter for Array[T].next[(Array[u8], f64)](#57, #58) {
+            Some{_0: (#59 item: (Array[u8], f64), #60 next: usize)} => {
+              #58 = #60
               {
                 {
-                  let #44 pair: (Array[u8], f64) = #55
-                  #52 = without(#52, #44.0)
+                  let #46 pair: (Array[u8], f64) = #59
+                  #56 = without(#56, #46.0)
                 }
                 ()
               }
@@ -14833,19 +14835,20 @@ fn answer(#0 call: Call) does (Fail[Reply], Store) Option[Reply].Some { _0: matc
             _ => break loop0
           }
         }
-        #52
+        #56
       }
     } })
-    counted(len[(Array[u8], f64)](#42))
+    counted(len[(Array[u8], f64)](#44))
   }
-  (("zrange" | "zrevrange"), [#45 key: Array[u8], #46 from: Array[u8], #47 to: Array[u8], ..]) => {
-    let #48 found: Ranked = scores(#45)
-    let (#49 start: usize, #50 end: usize) = part(len(#48), whole(#46), whole(#47))
-    let #51 pairs: Array[(Array[u8], f64)] = match String.equal(#0.name, "zrevrange") {
-      true => reverse[(Array[u8], f64)](slice(#48, usize.subtract(len(#48), #50), usize.subtract(len(#48), #49)))
-      false => slice(#48, #49, #50)
+  (("zrange" | "zrevrange"), [#47 key: Array[u8], #48 from: Array[u8], #49 to: Array[u8], ..]) => {
+    let (#50 from: i64, #51 to: i64) = (whole(#48), whole(#49))
+    let #52 found: Ranked = scores(#47)
+    let (#53 start: usize, #54 end: usize) = part(len(#52), #50, #51)
+    let #55 pairs: Array[(Array[u8], f64)] = match String.equal(#0.name, "zrevrange") {
+      true => reverse[(Array[u8], f64)](slice(#52, usize.subtract(len(#52), #54), usize.subtract(len(#52), #53)))
+      false => slice(#52, #53, #54)
     }
-    listed(#0, #51, skip[Array[u8]](#0.given, 3usize))
+    listed(#0, #55, skip[Array[u8]](#0.given, 3usize))
   }
   ("zrangebyscore", [_, _, _, ..]) => ranged(#0)
   _ => {
@@ -14884,50 +14887,56 @@ fn number(#0 score: f64) {
     _ => shown(join(f64.text(#0)))
   }
 }
-fn between(#0 found: Ranked, #1 low: Array[u8], #2 high: Array[u8]) does Fail[Reply] {
-  let #7 bound: fn(Array[u8]) -> (f64, Bool) does Fail[Reply] = fn(#3 text: Array[u8]) does Fail[Reply] {
-    let #4 is_out: Bool = impl Eq for Option[T].eq(first[u8](#3), Option[u8].Some { _0: 40u8 })
-    match try #5 handler: Fail[Reply] score(match #4 {
-      true => skip[u8](#3, 1usize)
-      false => #3
-    }) with #5 {
-      Ok{_0: #6 score: f64} => (#6, #4)
+fn bounds(#0 low: Array[u8], #1 high: Array[u8]) does Fail[Reply] {
+  let #6 bound: fn(Array[u8]) -> (f64, Bool) does Fail[Reply] = fn(#2 text: Array[u8]) does Fail[Reply] {
+    let #3 is_out: Bool = impl Eq for Option[T].eq(first[u8](#2), Option[u8].Some { _0: 40u8 })
+    match try #4 handler: Fail[Reply] score(match #3 {
+      true => skip[u8](#2, 1usize)
+      false => #2
+    }) with #4 {
+      Ok{_0: #5 score: f64} => (#5, #3)
       Err{_0: _} => refuse("ERR", "min or max is not a float")
     }
   }
-  let ((#8 low: f64, #9 no_low: Bool), (#10 high: f64, #11 no_high: Bool)) = (#7(#1), #7(#2))
-  let #14 start: usize = count(#0, fn(#12 score: f64, #13 value: Array[u8]) match f64.less(#12, #8) {
-    true => true
-    false => match f64.equal(#12, #8) {
-      true => #9
-      false => false
-    }
-  })
-  let #17 end: usize = count(#0, fn(#15 score: f64, #16 value: Array[u8]) match f64.less(#15, #10) {
-    true => true
-    false => match f64.equal(#15, #10) {
-      true => not(#11)
-      false => false
-    }
-  })
-  (#14, impl Ord for usize.max(#17, #14))
+  (#6(#0), #6(#1))
 }
-fn ranged(#0 call: Call) does (Store, Fail[Reply]) {
-  let #1 found: Ranked = scores(array_element(#0.given, 0usize))
-  let (#2 start: usize, #3 end: usize) = between(#1, array_element(#0.given, 1usize), array_element(#0.given, 2usize))
-  let #4 options: Array[Array[u8]] = skip[Array[u8]](#0.given, 3usize)
-  let #6 limit: Option[usize] = position[Array[u8], ()](#4, fn(#5 option: Array[u8]) String.equal(to_lower(as_text(#5)), "limit"))
-  match #6 {
-    Some{_0: #7 place: usize} if usize.equal(usize.add(#7, 3usize), len[Array[u8]](#4)) => {
-      let #8 start: usize = impl Ord for usize.min(usize.add(#2, impl Ord for usize.min(count_of(array_element(#4, usize.add(#7, 1usize))), #3)), #3)
-      let #9 most: i64 = whole(array_element(#4, usize.add(#7, 2usize)))
-      let #10 end: usize = match i64.less(#9, 0i64) {
-        true => #3
-        false => usize.add(#8, impl Ord for usize.min(unwrap_or[usize](impl Numeric for i64.try_to_usize(#9), 0usize), usize.subtract(#3, #8)))
-      }
-      listed(#0, slice(#1, #8, #10), take[Array[u8]](#4, #7))
+fn between(#0 found: Ranked, #1 wanted: ((f64, Bool), (f64, Bool))) {
+  let ((#2 low: f64, #3 no_low: Bool), (#4 high: f64, #5 no_high: Bool)) = #1
+  let #8 start: usize = count(#0, fn(#6 score: f64, #7 value: Array[u8]) match f64.less(#6, #2) {
+    true => true
+    false => match f64.equal(#6, #2) {
+      true => #3
+      false => false
     }
-    _ => listed(#0, slice(#1, #2, #3), #4)
+  })
+  let #11 end: usize = count(#0, fn(#9 score: f64, #10 value: Array[u8]) match f64.less(#9, #4) {
+    true => true
+    false => match f64.equal(#9, #4) {
+      true => not(#5)
+      false => false
+    }
+  })
+  (#8, impl Ord for usize.max(#11, #8))
+}
+fn ranged(#0 call: Call) does (Fail[Reply], Store) {
+  let #1 options: Array[Array[u8]] = skip[Array[u8]](#0.given, 3usize)
+  let #4 limit: Option[(usize, usize, i64)] = match position[Array[u8], ()](#1, fn(#2 option: Array[u8]) String.equal(to_lower(as_text(#2)), "limit")) {
+    Some{_0: #3 place: usize} if usize.equal(usize.add(#3, 3usize), len[Array[u8]](#1)) => Option[(usize, usize, i64)].Some { _0: (#3, count_of(array_element(#1, usize.add(#3, 1usize))), whole(array_element(#1, usize.add(#3, 2usize)))) }
+    _ => Option[(usize, usize, i64)].None { }
+  }
+  let #5 wanted: ((f64, Bool), (f64, Bool)) = bounds(array_element(#0.given, 1usize), array_element(#0.given, 2usize))
+  let #6 found: Ranked = scores(array_element(#0.given, 0usize))
+  let (#7 start: usize, #8 end: usize) = between(#6, #5)
+  match #4 {
+    Some{_0: (#9 place: usize, #10 left_out: usize, #11 most: i64)} => {
+      let #12 start: usize = impl Ord for usize.min(usize.add(#7, impl Ord for usize.min(#10, #8)), #8)
+      let #13 end: usize = match i64.less(#11, 0i64) {
+        true => #8
+        false => usize.add(#12, impl Ord for usize.min(unwrap_or[usize](impl Numeric for i64.try_to_usize(#11), 0usize), usize.subtract(#8, #12)))
+      }
+      listed(#0, slice(#6, #12, #13), take[Array[u8]](#1, #9))
+    }
+    None{} => listed(#0, slice(#6, #7, #8), #1)
   }
 }
 fn listed(#0 call: Call, #1 pairs: Array[(Array[u8], f64)], #2 options: Array[Array[u8]]) does Fail[Reply] match impl Iter for Array[T].map[Array[u8], String, ()](#2, fn(#3 option: Array[u8]) to_lower(as_text(#3))) {
