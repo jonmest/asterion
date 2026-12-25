@@ -39,20 +39,21 @@
 /// | Signing out everywhere | `since`, with a time in the account | `SessionStore.remove_all(person)` |
 /// | Two requests at the same time | The answer that comes last wins | `update` loses nothing |
 
-pub import std/web/sessions/session with Session, SignedIn, check_form
-
-pub import std/web/sessions/settings with SessionSettings
-
-/// Around the routes.
+/// Around the routes
 pub import std/web/sessions/in_cookie with in_cookie
 
 pub import std/web/sessions/in_store with in_store
 
-/// Where `in_store` keeps them.
-pub import std/web/sessions/store with SessionError, SessionStore, StoredSession
+pub import std/web/sessions/settings with SessionSettings
 
-pub import std/web/sessions/memory with in_memory
+/// In the code of a route
+pub import std/web/sessions/session with Session, SignedIn, check_form
 
+/// Where `in_store` keeps them
 pub import std/web/sessions/database with in_database, migration
 
 pub import std/web/sessions/redis with in_redis
+
+pub import std/web/sessions/memory with in_memory
+
+pub import std/web/sessions/store with SessionStore, SessionError, StoredSession

@@ -37,7 +37,7 @@ extern "intrinsic" {
 /// is closed.
 type Held = { number: i32 }
 
-/// A call that is open, on either side.
+/// For a handler of `Grpc`: a call that is open, on either side.
 pub(pkg) opaque type Link = { number: i32, held: Held }
 
 /// What comes on a call.

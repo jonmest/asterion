@@ -83,8 +83,8 @@ fn a_name_is_shown_with_its_code_and_its_comment() {
     // Types that are declared nowhere have a module.
     for (name, about) in [
         ("Array", "Values in a row"),
-        ("String", "Text."),
-        ("Char", "Characters."),
+        ("String", "Text: taking it apart"),
+        ("Char", "Single characters"),
     ] {
         let page = doc(&folder, &[name]).output;
         assert!(page.contains(about), "{page}");

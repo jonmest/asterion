@@ -108,7 +108,7 @@ ok main: a line without a price says what is wrong
 
 `asterion check spending` lists the mistakes in the code without running it, and `asterion test spending --watch` runs the tests again after each change. `asterion fmt spending` formats the code. `asterion build spending` writes `spending/dist/spending`, one executable that needs nothing else.
 
-`asterion doc` shows what the library has: `asterion doc split_once`, `asterion doc group_by`, or `asterion doc std/system/files` for a whole module.
+`asterion doc` shows what the library has: `asterion doc split_once`, `asterion doc group_by`, or `asterion doc std/system/files` for a whole module. It also takes your own words: `asterion doc read a file` names the functions that do it, and `asterion doc send mail` says that there is none, and what to do instead.
 
 ## 3. What You Know, and How It Is Written Here
 | Elsewhere | Here |

@@ -2,9 +2,22 @@
 
 import std/time with Duration
 
-/// Waiting for a timer.
+/// Waiting, while other tasks run. What needs it can be cancelled while it waits, and a test handles it with
+/// `async.simulate`, where waiting takes no time.
 pub(pkg) effect Async {
-  /// Waits for at least `duration`.
+  /// Waits for at least `duration`. In a loop, it does something again and again:
+  ///
+  /// ```ml
+  /// import std/async with Async
+  /// import std/time with duration
+  ///
+  /// fn every_minute(work: fn() -> Unit) -> Unit does Async {
+  ///   while true {
+  ///     work()
+  ///     Async.sleep(duration"1m")
+  ///   }
+  /// }
+  /// ```
   /// also: delay, pause
   fn sleep(duration: Duration) -> Unit
 }

@@ -83,6 +83,10 @@ pub(crate) fn run(
     }
     if name.is_empty() {
         write!(out, "{}", terminal::modules(&modules))?;
+        writeln!(
+            err,
+            "\n`asterion doc std/time` shows a module, and `asterion doc read a file` finds what does that"
+        )?;
         return Ok(ExitCode::SUCCESS);
     }
     show(&modules, &name, out, err)
@@ -107,16 +111,31 @@ fn show(
 ) -> io::Result<ExitCode> {
     let found = match asterion_doc::find(modules, name) {
         Answer::Named(found) => found,
-        Answer::Similar(found) if found.is_empty() => {
+        Answer::Known { found, note } => {
+            let note = note.map(terminal::paragraph).unwrap_or_default();
+            if found.is_empty() {
+                write!(err, "{note}")?;
+                return Ok(ExitCode::FAILURE);
+            }
+            let after = if note.is_empty() { "" } else { "\n" };
+            write!(out, "{note}{after}{}", terminal::list(&found))?;
+            return Ok(ExitCode::SUCCESS);
+        }
+        Answer::Similar { found, all_words } => {
+            let what = if all_words {
+                "The words"
+            } else {
+                "Some of the words"
+            };
+            writeln!(err, "nothing is called `{name}`. {what} are in:")?;
+            found
+        }
+        Answer::Nothing => {
             writeln!(
                 err,
-                "nothing is called `{name}` or has these words in its comment"
+                "nothing is called `{name}` or has these words in its comment. `asterion doc` lists the modules"
             )?;
             return Ok(ExitCode::FAILURE);
-        }
-        Answer::Similar(found) => {
-            writeln!(err, "nothing is called `{name}`. The words are in:")?;
-            found
         }
     };
     if let [only] = &*found {

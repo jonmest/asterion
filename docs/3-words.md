@@ -163,6 +163,7 @@ Every technical word we use, sorted by where you meet it.
 | **`libpq`** | The client of Postgres in C, by its own authors. Most others read the same addresses |
 | **Kafka**, **topic**, **partition** | Servers that keep messages in *topics*, so that programs can read them later, more than once, and each at its own pace. A topic is divided into *partitions*, and messages stay in order only within one. `std/net/kafka` is its client |
 | **Group**, **member** (of Kafka) | Programs that share out the messages of topics: each partition belongs to one *member* of the group, and the servers keep how far the group is done with it |
+| **Replica** (of Kafka) | A copy of a partition on another server. One is *in step* if it has everything that was sent so far |
 | **Lag** (of Kafka) | How many messages of a partition a group is not done with yet |
 | **Set aside** (of Kafka) | A message that cannot be handled goes to another topic with the reason, so that the others go on. Others call this a dead letter queue |
 | **CloudEvent** | An event in a form that many services agree on: who says it (`source`), what happened (`type`), its number (`id`), and the data. In Kafka, all of it is in the value, or its attributes are headers |

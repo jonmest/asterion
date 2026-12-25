@@ -16,18 +16,22 @@
 /// }
 /// ```
 
-pub import std/async/channel with Channel, Closed, channel
+/// Waiting, and several things at the same time
+pub import std/async/waiting with Async
+
+pub import std/async/together with map, both, first
+
+pub import std/async/scope with timeout, scope, Scope, Task
+
+/// Trying again
+pub import std/async/retry with retry, CanRetry
+
+/// What tasks share
+pub import std/async/channel with channel, Channel, Closed
+
+pub import std/async/publisher with publisher, Publisher
 
 pub import std/async/lock with Lock
 
-pub import std/async/publisher with Publisher, publisher
-
-pub import std/async/retry with CanRetry, retry
-
-pub import std/async/scope with Scope, Task, scope, timeout
-
-pub import std/async/simulate with epoch, simulate
-
-pub import std/async/together with both, first, map
-
-pub import std/async/waiting with Async
+/// Tests
+pub import std/async/simulate with simulate, epoch

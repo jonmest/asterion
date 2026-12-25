@@ -21,7 +21,7 @@ impl Display for SessionError {
   }
 }
 
-/// A session as a store keeps it.
+/// For a handler of `SessionStore`: a session as a store keeps it.
 pub(pkg) type StoredSession = {
   /// Who is signed in, or `None` for a visitor.
   person: Option[String],
@@ -50,6 +50,7 @@ pub(pkg) effect SessionStore {
   /// Notes that a session was used, if it is still there. It does not change the value.
   fn renew(id: String, used: Time, ends: Time) -> Unit does Fail[SessionError]
 
+  /// Ends one session, as when a person signs out. Does nothing if it is not there.
   fn remove(id: String) -> Unit does Fail[SessionError]
 
   /// Signs a person out everywhere, as after a new password.

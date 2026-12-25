@@ -1,4 +1,4 @@
-/// Text.
+/// Text: taking it apart, putting it together, and looking for something in it.
 ///
 /// ```ml
 /// let line = "  Ada Lovelace, 1815 "

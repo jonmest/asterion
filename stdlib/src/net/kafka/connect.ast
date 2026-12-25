@@ -27,11 +27,11 @@ pub(pkg) type Login =
   | Certificate { chain: String, key: Secret[String] }
   deriving (Debug)
 
-/// Connections that are open.
+/// For a handler of `KafkaClient`: connections that are open.
 pub(pkg) opaque type KafkaConnection = { number: i64 }
 
 /// The client of Kafka, which only native programs have. `connect` performs its operations, which
-/// are those of `Kafka` but for the connections themselves.
+/// are those of `Kafka` but for the connections themselves. Its operations are for a handler, and can change.
 pub(pkg) effect KafkaClient {
   fn open(
     servers: String,

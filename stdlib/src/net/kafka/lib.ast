@@ -8,32 +8,49 @@
 ///
 /// type Order = { id: i64, sum: i64 } deriving (Codec)
 ///
-/// fn show() -> Unit does Kafka, Async, Console, Fail[KafkaError], Fail[DecodeError] {
+/// fn place(order: Order) -> Unit does Kafka, Fail[KafkaError] {
+///   kafka.send(kafka.json("orders", order).with_key("${order.id}"))?
+/// }
+///
+/// fn bill() -> Unit does Kafka, Async, Console, Fail[KafkaError], Fail[DecodeError] {
 ///   with received = kafka.consume("billing", ["orders"], set_aside: Some("broken"))?
 ///   let order: Order = received.decode()?
 ///   print_line("order ${order.id} from ${received.place}")
 /// }
+///
+/// fn main() {
+///   with kafka.connect("localhost:9092")?
+///   place(Order { id: 7, sum: 1200 })?
+///   bill()?
+/// }
 /// ```
+
+/// Connecting
+pub import std/net/kafka/connect with connect, KafkaClient, KafkaConnection, Login
+
+/// Sending
+pub import std/net/kafka/send with send, send_all
+
+pub import std/net/kafka/message with Message, text, json, bytes, removal, KafkaHeader
+
+/// Reading as a group, whose members share the work
+pub import std/net/kafka/consume with consume
 
 pub import std/net/kafka/batches with consume_batches
 
-pub import std/net/kafka/connect with KafkaClient, KafkaConnection, Login, connect
+pub import std/net/kafka/received with KafkaPlace, Received
 
-pub import std/net/kafka/consume with consume
+/// Reading everything that a topic keeps
+pub import std/net/kafka/read with read, follow
+
+/// Seeing what happens, and what goes wrong
+pub import std/net/kafka/observed with logged, measured, problems
 
 pub import std/net/kafka/error with KafkaError
 
-pub import std/net/kafka/message with KafkaHeader, Message, bytes, json, removal, text
+/// Tests
+pub import std/net/kafka/testing with collected
 
-pub import std/net/kafka/observed with logged, measured, problems
-
+/// The effect, and what the functions take
 pub import std/net/kafka/operations with
   Followed, Kafka, KafkaMember, KafkaMembership, KafkaNotice, KafkaReader, KafkaStart
-
-pub import std/net/kafka/read with follow, read
-
-pub import std/net/kafka/received with KafkaPlace, Received
-
-pub import std/net/kafka/send with send, send_all
-
-pub import std/net/kafka/testing with collected

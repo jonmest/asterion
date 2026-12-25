@@ -34,7 +34,7 @@ pub(pkg) fn logged[T, E](
     Seen.see(commands, wait, millis, ended) => {
       let command = Field.new("command", shown(commands))
       match ended {
-        Err(error) => Log.warning("Redis failed", fields: [
+        Err(error) => log.warning("Redis failed", fields: [
           Field.new("millis", millis),
           Field.new("failure", "${error}"),
           command,
@@ -43,13 +43,13 @@ pub(pkg) fn logged[T, E](
         Ok({ waited, replies }) => {
           for reply in replies {
             if let Some(code) = reply.code() {
-              Log.warning("Redis refused a command", fields: [Field.new("failure", code), command])
+              log.warning("Redis refused a command", fields: [Field.new("failure", code), command])
             }
           }
 
           let ran = millis - in_millis(waited)
           if millis > in_millis(longest + wait) {
-            Log.warning("slow command", fields: [
+            log.warning("slow command", fields: [
               Field.new("millis", ran),
               Field.new("waited_millis", in_millis(waited)),
               command,

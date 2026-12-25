@@ -48,7 +48,17 @@ pub fn page(found: &Found<'_>) -> String {
                 if !section.text.is_empty() {
                     out.push('\n');
                 }
+                let operations = section.operations();
+                let operations =
+                    operations.filter_map(|it| Some(Found::Member(module, section.effect?, it)));
+                let operations: Vec<_> = operations.collect();
+                out.push_str(&indented(&list(&operations), "  "));
                 add_items(&mut out, module, section.items);
+            }
+            let inner = module.for_handlers();
+            if !inner.is_empty() {
+                let names: Vec<_> = inner.iter().map(|item| &*item.name).collect();
+                write!(out, "\nFor a handler of your own: {}\n", names.join(", ")).ok();
             }
         }
         Found::Item(module, item) => {
@@ -106,6 +116,27 @@ fn add_text(out: &mut String, comment: &str) {
     }
 }
 
+/// A paragraph, in lines that a terminal has room for.
+#[must_use]
+pub fn paragraph(text: &str) -> String {
+    let mut out = String::new();
+    let mut width = 0;
+    for word in text.split_whitespace() {
+        let length = word.chars().count();
+        if width > 0 && width + 1 + length > WIDEST {
+            out.push('\n');
+            width = 0;
+        } else if width > 0 {
+            out.push(' ');
+            width += 1;
+        }
+        out.push_str(word);
+        width += length;
+    }
+    out.push('\n');
+    out
+}
+
 /// Text without the marks for bold words, which only get in the way.
 fn plain(text: &str) -> String {
     text.replace("**", "")
@@ -124,4 +155,48 @@ fn shortened(text: &str, width: usize) -> String {
     let kept: String = text.chars().take(width.saturating_sub(3)).collect();
     let kept = kept.rsplit_once(' ').map_or(&*kept, |(kept, _)| kept);
     format!("{kept}...")
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::{Answer, ModuleText};
+
+    // [CMD-06]
+    #[test]
+    fn what_only_a_handler_needs_is_named_at_the_end() {
+        let text = "/// Letters.\n\n/// The post.\npub effect Post {\n  /// Sends one.\n  \
+                    fn send(text: String) -> Unit\n\n  /// Opens a box.\n  fn open() -> Box\n}\n\n\
+                    /// For a handler of `Post`: a box that is open.\npub opaque type Box = i32\n\n\
+                    /// Sends two.\npub fn send_both(first: String, other: String) -> Unit does Post {}\n\n\
+                    /// How letters are lost.\npub type Loss = Fire | Rain\n";
+        let modules = crate::read(&[ModuleText {
+            package: "shop",
+            path: "shop/post",
+            text,
+        }]);
+        let page = |name: &str| match crate::find(&modules, name) {
+            Answer::Named(found) => found.iter().map(super::page).collect::<String>(),
+            Answer::Known { .. } | Answer::Similar { .. } | Answer::Nothing => String::new(),
+        };
+        let expected = "shop/post\n\nLetters.\n\nFunctions\n  post.send_both  Sends two.\n\n\
+                        Operations of `Post`\n  Post.send  Sends one.\n\n\
+                        Types\n  Loss  How letters are lost.\n\nEffects\n  Post  The post.\n\n\
+                        For a handler of your own: Box\n";
+        assert_eq!(page("shop/post"), expected);
+        // Somebody who has the name finds it.
+        assert!(
+            page("Box").contains("a box that is open"),
+            "{}",
+            page("Box")
+        );
+        assert!(page("Post.open").contains("Opens a box."));
+    }
+
+    #[test]
+    fn a_paragraph_has_lines_that_fit() {
+        let text = "word ".repeat(30);
+        let lines = super::paragraph(&text);
+        let lengths: Vec<_> = lines.lines().map(str::len).collect();
+        assert_eq!(lengths, [99, 49]);
+    }
 }

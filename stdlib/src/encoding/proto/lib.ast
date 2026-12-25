@@ -15,9 +15,9 @@
 
 /// Messages
 pub import std/encoding/proto/message with
-  Enumeration, ProtoMessage, Unknown, decode, encode, no_unknown
+  encode, decode, no_unknown, ProtoMessage, Enumeration, Unknown
 
 /// JSON
-pub import std/encoding/proto/error with ProtoJsonError
+pub import std/encoding/proto/json with encode_json, decode_json, to_value, from_value
 
-pub import std/encoding/proto/json with decode_json, encode_json, from_value, to_value
+pub import std/encoding/proto/error with ProtoJsonError

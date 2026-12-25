@@ -24,7 +24,7 @@
 /// most 10000 values, and the time is in proportion to the text.
 
 /// Reading
-pub import std/encoding/yaml/read with parse, parse_all, decode
+pub import std/encoding/yaml/read with decode, parse, parse_all
 
 /// Writing
 pub import std/encoding/yaml/write with encode

@@ -23,7 +23,7 @@ pub(pkg) type Run = kept fn() -> Unit does Action
 /// Code that runs when people use the page and gets a value, as the `on_added` of a form.
 pub(pkg) type Handler[T] = kept fn(T) -> Unit does Action
 
-/// What only a draw can do. `View` has it, and the functions of `std/web/page` perform it.
+/// For a handler of `View`: what only a draw can do. The functions of `std/web/page` perform it.
 pub(pkg) effect Drawing {
   /// Starts an element. What comes until the next `close` is inside of it.
   fn open(name: String, class: String, id: String) -> Unit
@@ -90,7 +90,7 @@ pub(pkg) effect Reading {
   fn hears(stream: String) -> Updates
 }
 
-/// What only the code of an event can do.
+/// For a handler of `Action`: what only the code of an event can do.
 pub(pkg) effect Acting {
   /// Makes the state at `place` what `next` gives for its value now, where `None` is its first one.
   fn change(place: String, next: kept fn(Option[Remembered]) -> Option[Value]) -> Unit
@@ -129,7 +129,7 @@ pub(pkg) effect Acting {
   fn begin(run: Run) -> Unit
 }
 
-/// What the page has for a state.
+/// For a handler of `View`: what the page has for a state.
 pub(pkg) opaque type Remembered = Stamped
 
 /// The value of a state as JSON, and a number that no other value of a state has, so that whoever
@@ -146,13 +146,13 @@ pub(pkg) type LinkTarget =
   | Outside
   deriving (Eq, Debug)
 
-/// Something of an element besides its name and what is in it.
+/// For a handler of `View`: something of an element besides its name and what is in it.
 pub(pkg) opaque type Detail = Attribute
 
-/// Something of a page that is no element.
+/// For a handler of `View`: something of a page that is no element.
 pub(pkg) opaque type Wish = Wanted
 
-/// What the page knows of a load.
+/// For a handler of `View`: what the page knows of a load.
 pub(pkg) opaque type Slot = LoadState
 
 pub(pkg) fn detail(attribute: Attribute) -> Detail {

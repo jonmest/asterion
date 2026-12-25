@@ -47,7 +47,7 @@ pub(pkg) type ObjectPage = {
 } deriving (Eq, Debug)
 
 /// When an object is written.
-/// also: If-None-Match, If-Match, precondition
+/// also: IfNoneMatch, IfMatch, precondition
 pub(pkg) type PutCondition =
   | Always
   /// Only if there is none with this key.

@@ -4,6 +4,12 @@
 /// ```ml
 /// import std/system/files with Files, FileError
 ///
+/// fn main() {
+///   Files.write_text("tea.txt", "green\nblack\n")?
+///   print_line(Files.read_text("tea.txt")?)
+///   Files.remove("tea.txt")?
+/// }
+///
 /// fn count_words(folder: String) -> usize does Files, Fail[FileError] {
 ///   let mut words: usize = 0
 ///   for path in Files.find("${folder}/**/*.txt")? {
@@ -20,16 +26,29 @@
 /// }
 /// ```
 
-pub import std/system/files/checking with checked, only_reading
-pub import std/system/files/effect with Files, OpenFile, FileWalk, FileWatch
-pub import std/system/files/file with File, open
-pub import std/system/files/folders with
-  copy_folder, find, folder_size, list, walk, walk_results, watch
-pub import std/system/files/in_memory with in_memory
-pub import std/system/files/kinds with
-  ChangeKind, DiskSpace, FileChange, FileEntry, FileError, FileInfo, FileKind, FileMode,
-  FileProblem, FileUse, LinkRule, LockKind, UserFolder
-pub import std/system/files/places with
-  absolute, exists, inside, is_same, locked, locked_now, set_dates, temporary_file, temporary_folder
+/// Whole files
 pub import std/system/files/whole with
-  append_text, copy, lines, parts, read_bytes, read_text, write, write_bytes, write_text
+  read_text, lines, write_text, append_text, copy, read_bytes, write_bytes, parts, write
+
+/// Folders
+pub import std/system/files/folders with
+  list, find, walk, walk_results, copy_folder, folder_size, watch
+
+/// Paths, dates, locks, and places for a while
+pub import std/system/files/places with
+  exists, inside, absolute, is_same, set_dates, locked, locked_now, temporary_file, temporary_folder
+
+/// Open files
+pub import std/system/files/file with open, File
+
+/// Tests, and limits for code of others
+pub import std/system/files/in_memory with in_memory
+
+pub import std/system/files/checking with checked, only_reading
+
+/// What these take and give
+pub import std/system/files/effect with Files, OpenFile, FileWalk, FileWatch
+
+pub import std/system/files/kinds with
+  FileError, FileProblem, FileInfo, FileKind, FileEntry, FileMode, FileChange, ChangeKind, FileUse,
+  LinkRule, LockKind, DiskSpace, UserFolder

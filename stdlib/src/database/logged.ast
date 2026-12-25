@@ -63,7 +63,7 @@ fn ended(
   let took = Clock.elapsed() - work.start
   if took > longest {
     let fields = [Field.new("millis", millis(took))].concat(fields(work))
-    Log.warning(what, fields: fields.push(Field.new("sql", shortened(work.text))))
+    log.warning(what, fields: fields.push(Field.new("sql", shortened(work.text))))
   }
 }
 
@@ -101,7 +101,7 @@ pub(pkg) fn logged[T, E](
       let took = Clock.elapsed() - start
       if took > longest {
         let fields = about(answer, took).push(Field.new("sql", shortened(query.text())))
-        Log.warning("slow statement", fields:)
+        log.warning("slow statement", fields:)
       }
       counted(within, fn() query.text())
       resume(answer)
@@ -148,7 +148,7 @@ pub(pkg) fn logged[T, E](
       let took = Clock.elapsed() - start
 
       if took > longest {
-        Log.warning("slow insert_all", fields: [
+        log.warning("slow insert_all", fields: [
           Field.new("millis", millis(took)),
           Field.new("rows", count),
           Field.new("table", table),
@@ -168,7 +168,7 @@ pub(pkg) fn logged[T, E](
       if let Ok(transaction) = begun {
         let took = Clock.elapsed() - start
         if took > longest {
-          Log.warning("slow begin", fields: [
+          log.warning("slow begin", fields: [
             Field.new("millis", millis(took)),
             Field.new("waited_millis", millis(transaction.waited())),
           ])

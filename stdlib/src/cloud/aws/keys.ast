@@ -7,6 +7,7 @@ import std/time with Duration
 
 /// The keys with which requests to AWS are signed. `aws.connect` finds them where the tools of AWS do, and
 /// `aws.keys` has one that is given. `aws.send` asks for them.
+/// Its operations are for a handler, and can change.
 pub(pkg) effect AwsKeys {
   /// The keys. Temporary ones are renewed before they end.
   fn current() -> Credentials does Fail[AwsError]

@@ -5,7 +5,7 @@ import std/net/grpc/status with Status
 import std/net/http with ClientCertificates, Header, Tls
 
 /// Connections of gRPC: those of the caller, and servers. Only `std/net/grpc` performs and handles
-/// it.
+/// it. Its operations are for a handler, and can change.
 pub(pkg) effect Grpc {
   /// Starts to take calls at `address`, such as `0.0.0.0:50051`. Port 0 lets the system choose.
   fn listen(address: String, settings: Settings) -> Server does Fail[Status]
@@ -20,7 +20,7 @@ pub(pkg) effect Grpc {
   fn open(call: Outgoing) -> Link does Fail[Status]
 }
 
-/// How a server works.
+/// For a handler of `Grpc`: how a server works.
 pub(pkg) type Settings = {
   most: usize,
   most_calls: usize,
@@ -32,10 +32,10 @@ pub(pkg) type Settings = {
 /// What the runtime library has of a server. When the last reference to it goes, the server stops.
 type Held = { number: i32 }
 
-/// A server that listens.
+/// For a handler of `Grpc`: a server that listens.
 pub(pkg) opaque type Server = { number: i32, address: String, held: Held }
 
-/// How a call begins.
+/// For a handler of `Grpc`: how a call begins.
 pub(pkg) type Outgoing = {
   url: String,
   certificate: Option[Tls],
@@ -47,7 +47,7 @@ pub(pkg) type Outgoing = {
   most_bytes: usize,
 }
 
-/// A call that came to a server.
+/// For a handler of `Grpc`: a call that came to a server.
 pub(pkg) type Arrived = {
   link: Link,
   method: String,

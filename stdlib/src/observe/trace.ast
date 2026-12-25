@@ -73,6 +73,7 @@ pub type Span = {
 } deriving (Eq, Debug)
 
 /// Following the work of a program, wherever its handler sends the spans. Code uses `trace.span`.
+/// Its operations are for a handler, and can change.
 /// also: Tracer
 pub effect Trace {
   /// The place in the trace that the code runs in.

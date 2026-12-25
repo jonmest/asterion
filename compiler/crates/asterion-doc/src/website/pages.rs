@@ -183,7 +183,10 @@ fn about_module(title: &str, modules: &[Module], module: &Module) -> String {
     }
     out.push_str(&markup::blocks(&module.about, &links));
     out.push_str(&contents(module));
-    for group in module.groups() {
+    // The operations of an effect are in its own section.
+    let groups = module.sections().into_iter();
+    let groups = groups.filter(|group| group.effect.is_none());
+    for group in groups {
         let heading = markup::line(&group.heading, &links);
         writeln!(out, "<h2 class=\"group\">{heading}</h2>").ok();
         out.push_str(&markup::blocks(&group.text, &links));
@@ -194,10 +197,11 @@ fn about_module(title: &str, modules: &[Module], module: &Module) -> String {
                 .map(|item| about_item(module, item, &links)),
         );
     }
-    if !module.groups().is_empty() && module.others().next().is_some() {
-        out.push_str("<h2 class=\"group\">More</h2>\n");
+    let inner = module.for_handlers();
+    if !inner.is_empty() {
+        out.push_str("<h2 class=\"group\">For a handler of your own</h2>\n");
+        out.extend(inner.iter().map(|item| about_item(module, item, &links)));
     }
-    out.extend(module.others().map(|item| about_item(module, item, &links)));
     let heading = format!("{} - {title}", module.path);
     let navigation = navigation(title, modules, &root, Some(module));
     page(&heading, &root, &navigation, &out)
@@ -208,7 +212,13 @@ fn contents(module: &Module) -> String {
     let mut out = String::new();
     for section in module.sections() {
         let links = section.items.iter();
-        let links = links.map(|item| format!("<a href=\"#{0}\">{0}</a>", item.name));
+        let links = links.map(|item| (item.name.clone(), &item.name));
+        let operations = section.operations().filter_map(|member| {
+            let effect = &section.effect?.name;
+            Some((format!("{effect}.{}", member.name), &member.name))
+        });
+        let links = links.chain(operations);
+        let links = links.map(|(to, name)| format!("<a href=\"#{to}\">{name}</a>"));
         let links: Vec<_> = links.collect();
         let heading = markup::escaped(&section.heading);
         writeln!(out, "<p><b>{heading}:</b> {}</p>", links.join(", ")).ok();

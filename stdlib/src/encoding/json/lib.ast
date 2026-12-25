@@ -21,7 +21,7 @@
 /// texts `"NaN"`, `"Infinity"`, and `"-Infinity"`, which an `f64` is read from.
 
 /// Reading
-pub import std/encoding/json/read with parse, decode, decode_bytes
+pub import std/encoding/json/read with decode, parse, decode_bytes
 
 /// Writing
 pub import std/encoding/json/write with encode

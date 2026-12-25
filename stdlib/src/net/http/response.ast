@@ -124,6 +124,7 @@ impl Debug for HttpError {
   }
 }
 
+/// What went wrong, in an `HttpError`.
 pub(pkg) type HttpProblem =
   /// There was no connection to the server, so it got nothing. The text says why.
   | NotConnected(String)
