@@ -12,6 +12,7 @@ mod input;
 mod mistakes;
 mod operators;
 mod recover;
+mod signs;
 mod state;
 mod words;
 mod written;

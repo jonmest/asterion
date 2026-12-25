@@ -1184,6 +1184,38 @@ fn a_record_that_is_not_imported_names_the_module_that_has_it() {
     assert_eq!(notes, ["a line is written with `print_line(...)`"]);
 }
 
+/// What a person who knows another language means, or who confuses two things of this one.
+// [MOD-24], [TYP-20], [EXP-19], [PRG-02]
+#[test]
+fn messages_say_what_was_probably_meant() {
+    let text = "text with values in it is written without a letter before it, as in \
+                `\"${count} apples\"`";
+    assert_eq!(notes("f\"${text}\""), [text]);
+    let both = "compare with both ends, as in `'a' <= letter && letter <= 'z'`";
+    assert_eq!(notes("print_line(('a'..='z').len())"), [both]);
+    let call = "this is a function, and no value of it: add `(...)` to call it; `print_line` needs \
+                this for its type parameter `T`";
+    assert_eq!(notes("print_line(i32.min)"), [call]);
+    let code = "effect State { fn get() -> i32 }\n\
+                fn change() -> Unit does State { State.put(3) }\n\
+                type Grid = { cells: Array[i32] }\n\
+                fn main(grid: Grid) { for cell in grid { print_line(cell) } }\n";
+    let compilation = program::compile(code);
+    let reports = compilation.diagnostics.iter();
+    let found: Vec<_> = reports
+        .flat_map(|diagnostic| diagnostic.report().notes().to_vec())
+        .collect();
+    assert_eq!(
+        found,
+        [
+            "it has `get`",
+            "what the program was given is `Env.args()` of `std/system/env`",
+            "go through an array in it, or write `impl Iter for Grid` with `start` and `next`, which \
+             `asterion doc Iter` shows",
+        ]
+    );
+}
+
 /// The notes of the messages about `line` in `main`.
 fn notes(line: &str) -> Vec<String> {
     let code = format!(

@@ -333,6 +333,7 @@ fn postfix(p: &mut Parser<'_>) -> Option<Value> {
         Tail::Value
     };
     loop {
+        value = read_sign(p, value);
         let last = tail;
         tail = Tail::Value;
         value = if p.at(SyntaxKind::Dot) {
@@ -372,6 +373,25 @@ fn postfix(p: &mut Parser<'_>) -> Option<Value> {
             return Some(value);
         };
     }
+}
+
+/// Reads `::` and the name after it, or the `!` of a macro, with the array in `vec![1, 2]`.
+fn read_sign(p: &mut Parser<'_>, value: Value) -> Value {
+    if p.at_double_colon() {
+        p.skip_double_colon();
+        return field(p, value);
+    }
+    if value.shape != Shape::Name || !p.at_macro() {
+        return value;
+    }
+    let is_array = p.nth(1) == SyntaxKind::LBracket;
+    p.skip_macro();
+    if !is_array {
+        return value;
+    }
+    let error = value.node.precede(p);
+    atoms::atom(p);
+    other(error.complete(p, SyntaxKind::Error))
 }
 
 fn creates_record(p: &mut Parser<'_>, shape: Shape) -> bool {

@@ -305,10 +305,14 @@ impl<'program> Lowering<'program> {
         if close != report {
             return close;
         }
-        match missing.advice_in(file) {
-            Some(advice) => advice.on(report),
-            None => suggest::nearest(report, written, &names, Listing::Few),
+        if let Some(advice) = missing.advice_in(file).filter(|_| more.is_empty()) {
+            return advice.on(report);
         }
+        // What another module has is no operation of this effect, and neither is a function beside it.
+        if !more.is_empty() {
+            names = more.iter().map(|name| self.text(*name)).collect();
+        }
+        suggest::nearest(report, written, &names, Listing::Few)
     }
 
     /// Finds the declaration `token` in another module, or in this one. `missing` says what is wrong
