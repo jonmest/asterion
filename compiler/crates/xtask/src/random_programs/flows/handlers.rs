@@ -1,6 +1,25 @@
 //! Handlers of `Ask` with clauses of every kind, and blocks that catch a failure.
 
-use super::parts::{Clauses, Scope, Tasks, Type, Writer};
+use super::parts::{Scope, Tasks, Type, Writer};
+
+/// What the clauses of a handler may do.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Clauses {
+    /// Something after `resume`, too.
+    GoOn,
+    /// `resume` is the last step.
+    End,
+}
+
+/// What all clauses of a `handle` have in common.
+#[derive(Clone, Copy)]
+struct Clause<'names> {
+    /// The type of the `handle`.
+    ty: Type,
+    /// The name of the number that an operation gets.
+    number: &'names str,
+    clauses: Clauses,
+}
 
 impl Writer {
     /// A `handle` whose value has the type.
@@ -21,17 +40,21 @@ impl Writer {
         let statements = self.statements(&mut inner, 3);
         let last = self.value(&inner, ty, depth);
         self.tasks = tasks;
-        self.clauses = clauses;
         let scope = &if tasks == Tasks::Never {
             scope.closed()
         } else {
             scope.unchanging()
         };
         let number = self.fresh();
-        let ask = self.clause(scope, ty, &number, Type::Int);
-        let find = self.clause(scope, ty, &number, Type::Text);
+        let clause = Clause {
+            ty,
+            number: &number,
+            clauses,
+        };
+        let ask = self.clause(scope, clause, Type::Int);
+        let find = self.clause(scope, clause, Type::Text);
         let kept = self.fresh();
-        let keep = self.keep_clause(scope, ty, &number, &kept);
+        let keep = self.keep_clause(scope, clause, &kept);
         format!(
             "handle {{\nTell.tell(\"asked ${{Ask.ask({first})}}\")\n{statements}{last}\n}} {{\n\
              Ask.ask({number}) => {{\nlet _ = {number}\n{ask}\n}}\n\
@@ -52,26 +75,35 @@ impl Writer {
         }
     }
 
-    fn clause(&mut self, scope: &Scope, ty: Type, number: &str, answer: Type) -> String {
+    fn clause(&mut self, scope: &Scope, clause: Clause<'_>, answer: Type) -> String {
         let mut scope = scope.closed();
-        scope.add(number, Type::Int);
-        let clauses = self.clauses;
+        scope.add(clause.number, Type::Int);
         let before = self.statements(&mut scope, 1);
-        self.clauses = clauses;
         let answer = self.answer(&scope, answer);
-        self.around(scope, ty, &before, &answer)
+        self.around(scope, clause, &before, &answer)
     }
 
-    fn keep_clause(&mut self, scope: &Scope, ty: Type, number: &str, kept: &str) -> String {
+    fn keep_clause(&mut self, scope: &Scope, clause: Clause<'_>, kept: &str) -> String {
         let mut scope = scope.closed();
-        scope.add(number, Type::Int);
+        scope.add(clause.number, Type::Int);
         let before = format!("Tell.tell(\"kept ${{{kept}.debug()}}\")\n");
-        self.around(scope, ty, &before, kept)
+        self.around(scope, clause, &before, kept)
     }
 
     /// Goes on at once, goes on and does more after it, or sometimes does not go on.
-    fn around(&mut self, mut scope: Scope, ty: Type, before: &str, answer: &str) -> String {
-        let ways = if self.clauses == Clauses::GoOn { 6 } else { 4 };
+    fn around(
+        &mut self,
+        mut scope: Scope,
+        clause: Clause<'_>,
+        before: &str,
+        answer: &str,
+    ) -> String {
+        let ty = clause.ty;
+        let ways = if clause.clauses == Clauses::GoOn {
+            6
+        } else {
+            4
+        };
         match self.below(ways) {
             0 | 1 => format!("{before}resume({answer})"),
             2 | 3 => {

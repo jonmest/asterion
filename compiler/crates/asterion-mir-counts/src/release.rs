@@ -9,7 +9,7 @@
 //! ways out then hold only what is alive there, and the check of MIR proves the result as it
 //! proves the counts.
 //!
-//! Only a local that one `Let` defines and that is an object is moved, and only when its `Drop`
+//! Only a local that one `Let` or `Declare` defines and that is an object is moved, and only when its `Drop`
 //! is in the run of `Drop`s that ends its block (before `Return`, `Break`, and the like). Nothing
 //! is put between a call and the `Stopped` that checks it, and nothing after a call that never
 //! comes back.
@@ -43,11 +43,13 @@ fn release_in_function(function: &mut Function, ends: &Ends, kept: &BTreeSet<Loc
     function.body = body;
 }
 
-/// The locals of class object that one `Let` defines, and that nothing else gives a value to.
+/// The locals of class object that one `Let` defines, and that nothing else gives a value to, or that one
+/// `Declare` defines.
 fn movable(function: &Function, body: &Block) -> BTreeSet<LocalId> {
     let mut defined = BTreeMap::new();
-    let mut fixed = BTreeSet::new();
-    count_definitions(body, &mut defined, &mut fixed);
+    let mut declared = BTreeSet::new();
+    let mut set = BTreeSet::new();
+    count_definitions(body, &mut defined, &mut declared, &mut set);
     let objects = |local: &LocalId| {
         let position = usize::try_from(local.0).ok();
         let class = position
@@ -57,7 +59,10 @@ fn movable(function: &Function, body: &Block) -> BTreeSet<LocalId> {
     };
     defined
         .into_iter()
-        .filter(|(local, count)| *count == 1 && !fixed.contains(local) && objects(local))
+        .filter(|(local, count)| {
+            let is_whole = declared.contains(local) || !set.contains(local);
+            *count == 1 && is_whole && objects(local)
+        })
         .map(|(local, _)| local)
         .collect()
 }
@@ -65,16 +70,20 @@ fn movable(function: &Function, body: &Block) -> BTreeSet<LocalId> {
 fn count_definitions(
     Block(statements): &Block,
     defined: &mut BTreeMap<LocalId, u32>,
-    fixed: &mut BTreeSet<LocalId>,
+    declared: &mut BTreeSet<LocalId>,
+    set: &mut BTreeSet<LocalId>,
 ) {
     for statement in statements {
         match statement {
-            Statement::Let(local, _) => {
+            Statement::Let(local, _) | Statement::Declare(local) => {
                 let count = defined.entry(*local).or_insert(0);
                 *count = count.saturating_add(1);
+                if matches!(statement, Statement::Declare(_)) {
+                    declared.insert(*local);
+                }
             }
-            Statement::Declare(local) | Statement::Set(local, _) => {
-                fixed.insert(*local);
+            Statement::Set(local, _) => {
+                set.insert(*local);
             }
             Statement::SetGlobal(..)
             | Statement::SetField { .. }
@@ -92,7 +101,7 @@ fn count_definitions(
             | Statement::Drop(_) => {}
         }
         for block in blocks_of(statement) {
-            count_definitions(block, defined, fixed);
+            count_definitions(block, defined, declared, set);
         }
     }
 }
@@ -177,7 +186,7 @@ impl Mover<'_> {
         let mut last = BTreeMap::new();
         let mut defined = BTreeSet::new();
         for (position, statement) in statements.iter().enumerate() {
-            if let Statement::Let(local, _) = statement {
+            if let Statement::Let(local, _) | Statement::Declare(local) = statement {
                 defined.insert(*local);
             }
             mentions(statement, position, &mut last);

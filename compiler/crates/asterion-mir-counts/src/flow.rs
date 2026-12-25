@@ -6,30 +6,109 @@
 //! count knows when it may not.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::ptr;
 
 use asterion_abi::RuntimeFunction;
 use asterion_mir::blocks;
 use asterion_mir::ownership;
-use asterion_mir::{Block, LabelId, LocalId, Statement, Value};
+use asterion_mir::{Block, Function, LabelId, LocalId, Statement, Value};
 
-/// Whether a way through the block changes `written` before it reads `read`.
-#[must_use]
-pub(crate) fn changes_before_read(
-    block: &Block,
-    parameters: &[LocalId],
-    read: LocalId,
-    written: LocalId,
-) -> bool {
-    let aliases = aliases_of(block, parameters, written);
-    let mut flow = Flow {
-        jumps: BTreeMap::new(),
-        bad: false,
-        read,
-        written,
-        aliases,
-    };
-    flow.block(block, State::Idle);
-    flow.bad
+/// What is known about the statements of a function, for many questions about its locals.
+pub(crate) struct Ways<'code> {
+    /// Where each statement is, in the order in which they are written.
+    places: Vec<Position<'code>>,
+    /// The first and the last statement that names each local, as positions in `places`.
+    named: BTreeMap<LocalId, Range>,
+    /// The locals that can hold the same object.
+    aliases: Aliases,
+}
+
+/// Where a statement is.
+#[derive(Clone, Copy)]
+struct Position<'code> {
+    block: &'code Block,
+    /// Which one of its block it is.
+    at: usize,
+    /// The statement around its block, as a position in `places`.
+    around: Option<usize>,
+    /// How many statements are around it.
+    depth: usize,
+}
+
+/// The first and the last of some statements.
+#[derive(Clone, Copy)]
+struct Range {
+    first: usize,
+    last: usize,
+}
+
+impl<'code> Ways<'code> {
+    pub(crate) fn of(function: &'code Function) -> Self {
+        let mut ways = Ways {
+            places: Vec::new(),
+            named: BTreeMap::new(),
+            aliases: Aliases::of(&function.body, &function.parameters),
+        };
+        ways.block(&function.body, None, 0);
+        ways
+    }
+
+    fn block(&mut self, block: &'code Block, around: Option<usize>, depth: usize) {
+        for (at, statement) in block.0.iter().enumerate() {
+            let place = self.places.len();
+            self.places.push(Position {
+                block,
+                at,
+                around,
+                depth,
+            });
+            for local in blocks::locals_of(statement) {
+                let first = Range {
+                    first: place,
+                    last: place,
+                };
+                self.named.entry(local).or_insert(first).last = place;
+            }
+            for inner in blocks::inner_blocks(statement) {
+                self.block(inner, Some(place), depth.saturating_add(1));
+            }
+        }
+    }
+
+    /// Whether a way changes `written` before it reads `read`, which one `Let` gives its value.
+    pub(crate) fn changes_before_read(&self, read: LocalId, written: LocalId) -> bool {
+        let alone = BTreeSet::from([written]);
+        let mut flow = Flow {
+            jumps: BTreeMap::new(),
+            bad: false,
+            read,
+            written,
+            aliases: self.aliases.of_local(written).unwrap_or(&alone),
+        };
+        // Before the first statement that names it, `read` has no value, and after the last one nobody asks.
+        flow.statements(self.statements_with(read), State::Idle);
+        flow.bad
+    }
+
+    /// The shortest run of statements in one block with everything that names a local in it.
+    fn statements_with(&self, local: LocalId) -> &'code [Statement] {
+        let found = || {
+            let Range { first, last } = *self.named.get(&local)?;
+            let mut first = *self.places.get(first)?;
+            let mut last = *self.places.get(last)?;
+            while !ptr::eq(first.block, last.block) {
+                let (is_first, is_last) = (first.depth >= last.depth, last.depth >= first.depth);
+                if is_first {
+                    first = *self.places.get(first.around?)?;
+                }
+                if is_last {
+                    last = *self.places.get(last.around?)?;
+                }
+            }
+            first.block.0.get(first.at..=last.at)
+        };
+        found().unwrap_or_default()
+    }
 }
 
 /// Whether a function of the runtime library changes its first argument in place, or what is inside.
@@ -49,55 +128,57 @@ fn changes_argument(function: RuntimeFunction) -> bool {
     )
 }
 
-/// The locals that can hold the same object as `written`: copies both ways, `Set` both ways,
-/// and all parameters together because a caller can pass one object for two parameters.
-fn aliases_of(block: &Block, parameters: &[LocalId], written: LocalId) -> BTreeSet<LocalId> {
-    let mut aliases = BTreeSet::new();
-    aliases.insert(written);
-    if parameters.contains(&written) {
-        aliases.extend(parameters.iter().copied());
-    }
-    let mut changed = true;
-    while changed {
-        changed = false;
-        if aliases.iter().any(|local| parameters.contains(local))
-            && parameters.iter().any(|local| aliases.insert(*local))
-        {
-            changed = true;
+/// The locals that can hold the same object, in groups: copies both ways, `Set` both ways, and all
+/// parameters together because a caller can pass one object for two parameters.
+struct Aliases {
+    groups: Vec<BTreeSet<LocalId>>,
+    /// The position of the group of each local that is in one.
+    group_of: BTreeMap<LocalId, usize>,
+}
+
+impl Aliases {
+    fn of(block: &Block, parameters: &[LocalId]) -> Aliases {
+        let mut beside: BTreeMap<LocalId, Vec<LocalId>> = BTreeMap::new();
+        let mut join = |one: LocalId, other: LocalId| {
+            beside.entry(one).or_default().push(other);
+            beside.entry(other).or_default().push(one);
+        };
+        for pair in parameters.windows(2) {
+            if let [one, other] = pair {
+                join(*one, *other);
+            }
         }
         for statement in statements_in(block) {
-            let edge = match statement {
-                Statement::Let(local, Value::Copy(source)) => Some((*local, *source)),
-                Statement::Set(target, source) => Some((*target, *source)),
-                Statement::Let(..)
-                | Statement::Declare(_)
-                | Statement::SetGlobal(..)
-                | Statement::If { .. }
-                | Statement::Switch { .. }
-                | Statement::Loop(..)
-                | Statement::Labeled(..)
-                | Statement::Break(_)
-                | Statement::Continue(_)
-                | Statement::Return(_)
-                | Statement::Stopped { .. }
-                | Statement::Unwind { .. }
-                | Statement::SetField { .. }
-                | Statement::Panic(_)
-                | Statement::Dup(_)
-                | Statement::Drop(_) => None,
-            };
-            let Some((one, other)) = edge else {
-                continue;
-            };
-            if aliases.contains(&one) && aliases.insert(other) {
-                changed = true;
-            }
-            if aliases.contains(&other) && aliases.insert(one) {
-                changed = true;
+            if let Statement::Let(one, Value::Copy(other)) | Statement::Set(one, other) = statement
+            {
+                join(*one, *other);
             }
         }
+        let mut aliases = Aliases {
+            groups: Vec::new(),
+            group_of: BTreeMap::new(),
+        };
+        for start in beside.keys() {
+            if aliases.group_of.contains_key(start) {
+                continue;
+            }
+            let mut group = BTreeSet::new();
+            let mut left = vec![*start];
+            while let Some(local) = left.pop() {
+                if group.insert(local) {
+                    aliases.group_of.insert(local, aliases.groups.len());
+                    left.extend(beside.get(&local).into_iter().flatten());
+                }
+            }
+            aliases.groups.push(group);
+        }
+        aliases
     }
-    aliases
+
+    /// The group of a local, or `None` if it is in none.
+    fn of_local(&self, local: LocalId) -> Option<&BTreeSet<LocalId>> {
+        self.groups.get(*self.group_of.get(&local)?)
+    }
 }
 
 fn statements_in(block: &Block) -> Vec<&Statement> {
@@ -163,16 +244,20 @@ struct Jump {
     continuing: Option<State>,
 }
 
-struct Flow {
+struct Flow<'ways> {
     jumps: BTreeMap<LabelId, Jump>,
     bad: bool,
     read: LocalId,
     written: LocalId,
-    aliases: BTreeSet<LocalId>,
+    aliases: &'ways BTreeSet<LocalId>,
 }
 
-impl Flow {
-    fn block(&mut self, Block(statements): &Block, mut state: State) -> Option<State> {
+impl Flow<'_> {
+    fn block(&mut self, Block(statements): &Block, state: State) -> Option<State> {
+        self.statements(statements, state)
+    }
+
+    fn statements(&mut self, statements: &[Statement], mut state: State) -> Option<State> {
         for statement in statements {
             state = self.statement(statement, state)?;
         }

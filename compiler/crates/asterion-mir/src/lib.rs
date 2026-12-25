@@ -8,9 +8,11 @@ pub mod ends;
 pub mod names;
 pub mod ownership;
 pub mod print;
+mod shared;
 mod tree;
 mod values;
 
+pub use shared::Shared;
 pub use tree::{
     Block, Class, Convention, Function, FunctionId, GlobalId, LabelId, Local, LocalId, Program,
     Site, SiteId, Statement, Static, StaticField, StaticId, Test,

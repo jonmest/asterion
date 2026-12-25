@@ -4,6 +4,8 @@
 //! `catch_panic`, every value that gives a stop signal is checked by a `Stopped`, through which a
 //! panic leaves.
 
+use std::collections::{BTreeMap, BTreeSet};
+
 use crate::check::{Reporter, Unchecked};
 use crate::mistake::{Place, What};
 use asterion_mir::Value;
@@ -24,8 +26,8 @@ pub(crate) fn check(reporter: &mut Reporter<'_>, unchecked: Unchecked) {
     }
     let mut names = Names {
         reporter,
-        defined: Vec::new(),
-        labels: Vec::new(),
+        defined: BTreeMap::new(),
+        labels: BTreeSet::new(),
         around: Vec::new(),
         next: 0,
         unchecked,
@@ -37,21 +39,15 @@ pub(crate) fn check(reporter: &mut Reporter<'_>, unchecked: Unchecked) {
 struct Names<'reporter, 'program> {
     reporter: &'reporter mut Reporter<'program>,
     /// The locals that got a value from `Let` or `Declare`, and where.
-    defined: Vec<Defined>,
+    defined: BTreeMap<LocalId, Place>,
     /// The labels so far.
-    labels: Vec<LabelId>,
+    labels: BTreeSet<LabelId>,
     /// The loops and blocks around the current statement, with whether each is a loop.
     around: Vec<Around>,
     /// The number of the next statement.
     next: u32,
     /// Whether a value that gives a stop signal needs a `Stopped`.
     unchecked: Unchecked,
-}
-
-/// A local and where it got its value.
-struct Defined {
-    local: LocalId,
-    place: Place,
 }
 
 /// A loop or block around a statement.
@@ -198,21 +194,19 @@ impl Names<'_, '_> {
             self.reporter
                 .about(Some(local), Some(place), What::ParameterDefined);
         }
-        let earlier = self.defined.iter().find(|defined| defined.local == local);
-        if let Some(first) = earlier {
-            let what = What::DefinedTwice { first: first.place };
+        if let Some(first) = self.defined.get(&local).copied() {
+            let what = What::DefinedTwice { first };
             self.reporter.about(Some(local), Some(place), what);
             return;
         }
-        self.defined.push(Defined { local, place });
+        self.defined.insert(local, place);
     }
 
     fn labeled(&mut self, label: LabelId, is_loop: Looping, body: &Block, place: Place) {
-        if self.labels.contains(&label) {
+        if !self.labels.insert(label) {
             self.reporter
                 .about(None, Some(place), What::LabelTwice(label));
         }
-        self.labels.push(label);
         self.around.push(Around { label, is_loop });
         self.block(body);
         self.around.pop();

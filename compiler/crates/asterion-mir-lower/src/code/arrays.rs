@@ -57,7 +57,37 @@ pub(crate) enum Reached {
     Held,
 }
 
+/// How many elements of an array that is written out are held at once.
+const PART: usize = 64;
+
 impl Lowering<'_, '_> {
+    /// `[a, b]`. A long one is made in parts, because the time that it takes to compile a function grows
+    /// with the values that it holds at once.
+    pub(super) fn array(&mut self, ty: &Ty, elements: &[ExprId]) -> Lowered<Valued> {
+        let mut parts = elements.chunks(PART);
+        let mut array = self.array_of(ty, parts.next().unwrap_or_default())?;
+        for part in parts {
+            let part = self.array_of(ty, part)?;
+            let objects = self.holds_objects(&element_type(ty)?)?;
+            let arguments = vec![array.local, part.local, objects];
+            let longer = Value::Runtime(RuntimeFunction::ArrayConcatOwned, arguments);
+            array = self.assign("array", ty.clone(), longer)?;
+        }
+        Ok(array)
+    }
+
+    fn array_of(&mut self, ty: &Ty, elements: &[ExprId]) -> Lowered<Valued> {
+        let mut locals = Vec::new();
+        for element in elements {
+            let constant = self.constant_object(*element)?;
+            locals.push(match constant {
+                Some(constant) => constant.local,
+                None => self.expression(*element)?.local,
+            });
+        }
+        self.assign("array", ty.clone(), Value::Array(locals))
+    }
+
     /// `[a, b, ..rest]` as a list: a `Link` for each element, and then the rest or `Empty`.
     pub(crate) fn list(
         &mut self,

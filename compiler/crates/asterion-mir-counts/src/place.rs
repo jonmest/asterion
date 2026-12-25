@@ -12,7 +12,7 @@ use asterion_mir::Value;
 use asterion_mir::blocks;
 use asterion_mir::ends::Ends;
 use asterion_mir::ownership;
-use asterion_mir::{Block, Function, LabelId, LocalId, Statement};
+use asterion_mir::{Block, Function, LabelId, LocalId, Shared, Statement};
 
 use crate::held::{self, Held};
 use crate::reads::{self, Reads};
@@ -28,8 +28,8 @@ enum Mode {
 }
 
 pub(crate) struct Uses {
-    /// The locals that own a reference before each `new` statement, by its position.
-    owned_at: BTreeMap<u32, BTreeSet<LocalId>>,
+    /// What each local holds before each `new` statement, by its position.
+    held_at: BTreeMap<u32, Shared<Held>>,
     /// The reads and borrowed reads of the function.
     reads: Reads,
 }
@@ -50,21 +50,22 @@ impl Uses {
             last_call: None,
             ending: false,
             frames: Vec::new(),
-            owned_at: BTreeMap::new(),
+            held_at: BTreeMap::new(),
         };
         let initial = Some(initial_slots(function));
         flow.block(&function.body, initial, Mode::Record);
         Uses {
-            owned_at: flow.owned_at,
+            held_at: flow.held_at,
             reads,
         }
     }
 
     /// Whether `local` owns a reference at the statement at `position` on every way there.
     pub(crate) fn owns(&self, position: u32, local: LocalId) -> bool {
-        self.owned_at
-            .get(&position)
-            .is_some_and(|owned| owned.contains(&local))
+        let held = self.held_at.get(&position);
+        let slot = usize::try_from(local.0).ok();
+        let held = held.zip(slot).and_then(|(held, slot)| held.get(slot));
+        held.is_some_and(|held| held.owned())
     }
 
     /// Whether a borrowed read from `old` is used after `position` on some way, or anywhere in a
@@ -92,10 +93,11 @@ impl Uses {
 }
 
 /// What holds on the ways that reach a statement, or `None` if no way reaches it.
-type Flow = Option<Vec<Held>>;
+type Flow = Option<Shared<Held>>;
 
-fn initial_slots(function: &Function) -> Vec<Held> {
-    let mut slots = vec![Held::Nothing; function.locals.len()];
+fn initial_slots(function: &Function) -> Shared<Held> {
+    let mut slots = Shared::default();
+    slots.grow(function.locals.len(), &Held::Nothing);
     for parameter in &function.parameters {
         if let Ok(position) = usize::try_from(parameter.0)
             && let Some(slot) = slots.get_mut(position)
@@ -111,12 +113,10 @@ fn join(one: Flow, other: Flow) -> Flow {
         (None, flow) | (flow, None) => return flow,
         (Some(one), Some(other)) => (one, other),
     };
-    let mut out = Vec::with_capacity(one.len());
-    for (left, right) in one.iter().zip(other.iter()) {
-        if left == right {
-            out.push(*left);
-        } else {
-            out.push(Held::Mixed);
+    let mut out = one.clone();
+    for position in one.differences(&other) {
+        if let Some(slot) = out.get_mut(position) {
+            *slot = Held::Mixed;
         }
     }
     Some(out)
@@ -135,7 +135,7 @@ struct FlowWalker<'function> {
     last_call: Option<LocalId>,
     ending: bool,
     frames: Vec<Frame>,
-    owned_at: BTreeMap<u32, BTreeSet<LocalId>>,
+    held_at: BTreeMap<u32, Shared<Held>>,
 }
 
 impl FlowWalker<'_> {
@@ -183,7 +183,7 @@ impl FlowWalker<'_> {
         }
     }
 
-    /// Records the locals that own a reference before a `new` statement.
+    /// Records what each local holds before a `new` statement.
     fn record_new(&mut self, statement: &Statement, flow: &Flow, position: u32, mode: Mode) {
         let Mode::Record = mode else {
             return;
@@ -194,13 +194,7 @@ impl FlowWalker<'_> {
         let Some(flow) = flow else {
             return;
         };
-        let owned = flow
-            .iter()
-            .enumerate()
-            .filter(|(_, held)| held.owned())
-            .filter_map(|(position, _)| Some(LocalId(u32::try_from(position).ok()?)))
-            .collect();
-        self.owned_at.insert(position, owned);
+        self.held_at.insert(position, flow.clone());
     }
 
     fn if_statement(&mut self, then: &Block, otherwise: &Block, flow: Flow, mode: Mode) -> Flow {

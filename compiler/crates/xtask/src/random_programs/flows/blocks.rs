@@ -91,7 +91,8 @@ impl Writer {
         }
         let mut inner = scope.of_loop();
         let name = self.fresh();
-        let head = match self.below(7) {
+        let mut before = String::new();
+        let head = match self.below(9) {
             0 | 1 => {
                 inner.add(&name, Type::Int);
                 format!("for {name} in 0..{}", self.below(5))
@@ -116,10 +117,16 @@ impl Writer {
                 let word = self.word();
                 format!("for {name} in counted(\"{word}\", 1, {})", self.below(5))
             }
+            6 | 7 => {
+                inner.add(&name, Type::Int);
+                let (declared, stream) = self.stream_in_a_loop(scope);
+                before = declared;
+                format!("for {name} in {stream}")
+            }
             _ => return self.while_loop(inner, &name),
         };
         let body = self.block(&inner, 4);
-        format!("{head} {{\n{body}}}")
+        format!("{before}{head} {{\n{body}}}")
     }
 
     /// The number of the round is a new variable in each, because a task cannot share the counter.

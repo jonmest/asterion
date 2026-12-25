@@ -1,4 +1,4 @@
-//! A list that is cheap to copy. The walk over a function copies what it knows at each branch, and most
+//! A list that is cheap to copy. The walks over a function copy what they know at each branch, and most
 //! of that is the same on both ways. So a copy shares the parts of the list, and a part is copied only
 //! when one of the two changes it.
 
@@ -9,7 +9,7 @@ const PART: usize = 64;
 
 /// A list whose copies share what did not change.
 #[derive(Debug, Clone)]
-pub(super) struct Shared<T> {
+pub struct Shared<T> {
     parts: Vec<Rc<Vec<T>>>,
     length: usize,
 }
@@ -23,16 +23,33 @@ impl<T> Default for Shared<T> {
     }
 }
 
+impl<T: Clone + PartialEq> PartialEq for Shared<T> {
+    fn eq(&self, other: &Self) -> bool {
+        self.length == other.length && self.differences(other).is_empty()
+    }
+}
+
 impl<T: Clone + PartialEq> Shared<T> {
-    pub(super) fn len(&self) -> usize {
+    /// How many values it has.
+    #[must_use]
+    pub fn len(&self) -> usize {
         self.length
     }
 
-    pub(super) fn get(&self, position: usize) -> Option<&T> {
+    /// Whether it has no value.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.length == 0
+    }
+
+    /// The value at a position.
+    #[must_use]
+    pub fn get(&self, position: usize) -> Option<&T> {
         self.parts.get(position / PART)?.get(position % PART)
     }
 
-    pub(super) fn get_mut(&mut self, position: usize) -> Option<&mut T> {
+    /// The value at a position, to change it. The part that it is in is not shared any more.
+    pub fn get_mut(&mut self, position: usize) -> Option<&mut T> {
         let part = self.parts.get_mut(position / PART)?;
         // Without this, asking for a value that does not exist would copy the part.
         if position >= self.length {
@@ -41,7 +58,8 @@ impl<T: Clone + PartialEq> Shared<T> {
         Rc::make_mut(part).get_mut(position % PART)
     }
 
-    pub(super) fn push(&mut self, value: T) {
+    /// Adds a value at the end.
+    pub fn push(&mut self, value: T) {
         if self.length.is_multiple_of(PART) {
             self.parts.push(Rc::new(Vec::with_capacity(PART)));
         }
@@ -52,7 +70,7 @@ impl<T: Clone + PartialEq> Shared<T> {
     }
 
     /// Adds `value` until the list has `length` values.
-    pub(super) fn grow(&mut self, length: usize, value: &T) {
+    pub fn grow(&mut self, length: usize, value: &T) {
         while self.length < length {
             self.push(value.clone());
         }
@@ -60,7 +78,8 @@ impl<T: Clone + PartialEq> Shared<T> {
 
     /// The positions where two lists have different values, in their order. It does not look into the
     /// parts that they share. A position that only one of them has counts as different.
-    pub(super) fn differences(&self, other: &Self) -> Vec<usize> {
+    #[must_use]
+    pub fn differences(&self, other: &Self) -> Vec<usize> {
         let mut different = Vec::new();
         for number in 0..self.parts.len().max(other.parts.len()) {
             let (left, right) = (self.parts.get(number), other.parts.get(number));

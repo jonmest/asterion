@@ -91,6 +91,39 @@ main(l0)
 
 // [ARC-14]
 #[test]
+fn a_value_that_a_block_gives_is_let_go_of_after_its_last_use_too() {
+    let main = mir::function(
+        "main",
+        1,
+        "flag given* made* joined* last*",
+        vec![
+            mir::declare(1),
+            mir::labeled(
+                1,
+                vec![
+                    mir::define(2, mir::static_text()),
+                    mir::set(1, 2),
+                    mir::leave(1),
+                ],
+            ),
+            mir::define(3, mir::join(1, 1)),
+            mir::when(0, vec![mir::ret(3)], vec![]),
+            mir::define(4, mir::static_text()),
+            mir::ret(4),
+        ],
+    );
+    let text = mir::released(mir::program(vec![main]), 0).to_string();
+    let joined = text.find("ast_text_join").unwrap();
+    let way_out = text.find("if l0").unwrap();
+    let drops: Vec<usize> = text.match_indices("drop l1\n").map(|(at, _)| at).collect();
+    assert!(
+        matches!(drops[..], [drop] if joined < drop && drop < way_out),
+        "{text}"
+    );
+}
+
+// [ARC-14]
+#[test]
 fn the_drops_at_the_ways_out_grow_with_the_length_of_the_function_not_its_square() {
     let eight = drops(&mir::released(checked(8), 0).body);
     let sixteen = drops(&mir::released(checked(16), 0).body);
