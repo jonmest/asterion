@@ -18,7 +18,11 @@ enum Head {
 }
 
 /// An implementation, and its position among those of its trait.
-type Placed = (usize, ItemId);
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Placed {
+    pub(super) position: usize,
+    pub(super) item: ItemId,
+}
 
 /// The implementations of each trait by the outermost part of the type that they are for.
 #[derive(Debug, Default)]
@@ -95,7 +99,7 @@ impl ByHead {
         let known = self.known.get(&(of, head)).into_iter().flatten();
         let others = self.others.get(&of).into_iter().flatten();
         let mut all: Vec<Placed> = known.chain(others).copied().collect();
-        all.sort_unstable_by_key(|(position, _)| *position);
-        Some(all.into_iter().map(|(_, item)| item).collect())
+        all.sort_unstable_by_key(|placed| placed.position);
+        Some(all.into_iter().map(|placed| placed.item).collect())
     }
 }

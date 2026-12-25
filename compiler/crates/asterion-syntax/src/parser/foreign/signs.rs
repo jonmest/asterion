@@ -4,8 +4,8 @@
 
 use asterion_spec::SpecRule;
 
-use super::Parser;
 use crate::kind::TokenSet;
+use crate::parser::Parser;
 use crate::{SyntaxFix, SyntaxKind};
 
 /// What the end of a range in a pattern can be.

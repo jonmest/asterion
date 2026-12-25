@@ -5,7 +5,7 @@ use std::mem;
 use asterion_core::{Arithmetic, Comparison as CoreComparison, Expr, ExprId, Field, Literal};
 use asterion_core::{LoopId, Number, Step, Ty, VariableId};
 
-use crate::code::constants::literal_bits;
+use crate::code::constants;
 use crate::code::function::{Lowering, Valued};
 use crate::effects::{Exit, LeaveTarget, Target};
 use crate::problem::{Lowered, Problem};
@@ -195,7 +195,7 @@ impl Lowering<'_, '_> {
                 self.assign("text", Ty::String, Value::Static(text))
             }
             Literal::Integer(..) | Literal::Float(..) | Literal::Char(_) | Literal::Bool(_) => {
-                let (ty, bits) = literal_bits(literal)?;
+                let (ty, bits) = constants::literal_bits(literal)?;
                 self.number(ty, bits)
             }
         }

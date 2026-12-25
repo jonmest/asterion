@@ -257,22 +257,9 @@ impl<'api> Reading<'api> {
             return false;
         };
         // `Some` of a value that can be `null` is an object, `{"some": ..}`, and of any other the value.
-        let is_object = |types, inner| describe::is_nullable(types, inner, 0);
-        let reads_objects = |inner| is_object(&self.reader.types, inner);
+        let wraps = |types, inner: &[Ty]| matches!(inner, [inner] if describe::is_nullable(types, inner, 0));
+        let reads_objects = wraps(&self.reader.types, &arguments);
         match (name.as_str(), arguments.as_slice(), written) {
-            (
-                "Option",
-                [inner],
-                Form::Library {
-                    name: other,
-                    arguments: others,
-                },
-            ) if other == "Option"
-                && matches!(&others[..], [other]
-                    if is_object(&self.writer.types, other) != reads_objects(inner)) =>
-            {
-                false
-            }
             (
                 _,
                 _,
@@ -281,6 +268,9 @@ impl<'api> Reading<'api> {
                     arguments: others,
                 },
             ) if other == name && others.len() == arguments.len() => {
+                if name == "Option" && reads_objects != wraps(&self.writer.types, &others) {
+                    return false;
+                }
                 for (read, written) in arguments.iter().zip(&others) {
                     self.ty(place, read, written);
                 }
@@ -290,9 +280,7 @@ impl<'api> Reading<'api> {
             // The JSON of a variant is its name if none holds anything (TYP-26).
             ("String", [], Form::Own { shape, .. }) if shape.has_only_names() => true,
             // `Option[T]` reads the JSON of `T` if that is never `null`.
-            ("Option", [inner], written)
-                if !self.is_nullable(&written) && !reads_objects(inner) =>
-            {
+            ("Option", [inner], written) if !self.is_nullable(&written) && !reads_objects => {
                 self.ty(place, inner, writer);
                 true
             }

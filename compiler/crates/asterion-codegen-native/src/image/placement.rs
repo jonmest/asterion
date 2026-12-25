@@ -147,8 +147,8 @@ fn fused(code: &[u8], at: usize) -> usize {
 /// from a block that Cranelift moved to the end of the function, as the one that panics, is not,
 /// and a block that goes to itself is how Cranelift lists a block that does not return.
 pub(super) fn innermost_loop(edges: &[(usize, usize)]) -> Option<Vec<usize>> {
-    let mut next = Neighbours::new();
-    let mut before = Neighbours::new();
+    let mut next = Neighbors::new();
+    let mut before = Neighbors::new();
     for (from, to) in edges {
         next.entry(*from).or_default().push(*to);
         before.entry(*to).or_default().push(*from);
@@ -170,12 +170,12 @@ pub(super) fn innermost_loop(edges: &[(usize, usize)]) -> Option<Vec<usize>> {
 }
 
 /// The blocks that go to each block, or that each block goes to.
-type Neighbours = BTreeMap<usize, Vec<usize>>;
+type Neighbors = BTreeMap<usize, Vec<usize>>;
 
 /// For each block, a number that it shares with the blocks that it can reach and that can reach it.
 /// It goes along each edge once in each direction (the algorithm of Kosaraju): a function that makes
 /// a long text has thousands of jumps back to blocks at its end.
-fn cycles(next: &Neighbours, before: &Neighbours) -> BTreeMap<usize, usize> {
+fn cycles(next: &Neighbors, before: &Neighbors) -> BTreeMap<usize, usize> {
     let mut finished = Vec::new();
     let mut seen = BTreeSet::new();
     for start in next.keys() {
@@ -207,7 +207,7 @@ fn cycles(next: &Neighbours, before: &Neighbours) -> BTreeMap<usize, usize> {
 
 /// The blocks that can be reached from `start` by the edges, and `start`, without going on from
 /// `stop`.
-fn reachable(next: &Neighbours, start: usize, stop: Option<usize>) -> BTreeSet<usize> {
+fn reachable(next: &Neighbors, start: usize, stop: Option<usize>) -> BTreeSet<usize> {
     let mut seen = BTreeSet::from([start]);
     let mut open = vec![start];
     while let Some(block) = open.pop() {

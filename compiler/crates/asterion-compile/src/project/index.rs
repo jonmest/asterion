@@ -59,10 +59,9 @@ impl Index {
         // From the last one that has begun back to where none reaches the place any more.
         let near = entries.iter().zip(reach).take(begun).rev();
         let near = near.take_while(|(_, reach)| **reach >= offset);
-        let around = near.filter(|(entry, _)| entry.range.contains_inclusive(offset));
-        around
-            .map(|(entry, _)| entry)
-            .min_by_key(|entry| entry.range.len())
+        let near = near.map(|(entry, _)| entry);
+        let around = near.filter(|entry| entry.range.contains_inclusive(offset));
+        around.min_by_key(|entry| entry.range.len())
     }
 
     /// Puts the entries of a file into order, for `at`.
