@@ -79,8 +79,9 @@ pub(super) fn new_record(body: &Body, id: ExprId) -> Option<&[Field]> {
     let mut record = id;
     if let Expr::Block { steps, value } = &body.expressions[id]
         && let [kept] = steps.as_ref()
-        && matches!(body.patterns[kept.pattern], Pattern::Variable(_, None))
+        && let Pattern::Variable(old, None) = body.patterns[kept.pattern]
         && tree::is_read(body, kept.value)
+        && only_keeps(body, old, *value)
     {
         record = *value;
     }
@@ -93,6 +94,39 @@ pub(super) fn new_record(body: &Body, id: ExprId) -> Option<&[Field]> {
         return None;
     };
     Some(fields)
+}
+
+/// Whether a new record takes only fields from the old one that a block keeps, as in `R { a: old.a, b: 1 }`,
+/// or changes them, as in `R { a: old.a.push(x) }`. In `R { a: all.a.push(old.b) }`, the argument needs the
+/// variable as well, and it has to stay after the step that declares it.
+fn only_keeps(body: &Body, old: VariableId, record: ExprId) -> bool {
+    let Expr::Create { fields, .. } = &body.expressions[record] else {
+        return false;
+    };
+    let is_old = |id| tree::root(body, id) == &Expr::Variable(old);
+    fields.iter().all(|field| {
+        let mut left = vec![field.value];
+        if let Expr::Call { arguments, .. } | Expr::BuiltIn { arguments, .. } =
+            &body.expressions[field.value]
+            && let Some((first, others)) = arguments.split_first()
+            && is_old(*first)
+        {
+            left = others.to_vec();
+        } else if is_old(field.value) {
+            return true;
+        }
+        while let Some(id) = left.pop() {
+            if body.expressions[id] == Expr::Variable(old) {
+                return false;
+            }
+            left.extend(
+                tree::children(&body.expressions[id])
+                    .iter()
+                    .map(|link| link.expr),
+            );
+        }
+        true
+    })
 }
 
 /// The code that makes a value, and gives it to the variable at its ends.

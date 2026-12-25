@@ -276,3 +276,32 @@ test "what is read before the arguments run is what it was then" {
 
   assert(seen.words.get("a") == Some(9) && seen.text == "b" && seen.count == 3)
 }
+
+test "an argument of a change that needs a variable from the block of the new record" {
+  let mut row = Row { id: 0, items: [3, 6], name: "a" }
+  for _ in 0..3 {
+    row = {
+      let old = row.items
+      Row {
+        id: row.id,
+        items: row.items.push(old.first().unwrap_or(6)).take(4),
+        name: row.name,
+      }
+    }
+  }
+
+  assert(row.items == [3, 6, 3, 3])
+
+  for _ in 0..2 {
+    row = {
+      let old = row
+      Row {
+        id: old.id + 1,
+        items: row.items.push(old.id.to_i32()),
+        name: old.name,
+      }
+    }
+  }
+
+  assert(row.items == [3, 6, 3, 3, 0, 1] && row.id == 2)
+}
