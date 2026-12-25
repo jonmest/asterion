@@ -72,7 +72,7 @@
   - A module can import a module of a dependency only if that one has every target that the first one has. If the dependency is only for the browser and the imported module uses nothing of the browser, the message SHALL show the lines `targets` and `browser_modules` for the dependency.
   - `asterion run` and `asterion build` use the target `native` if `main` has it, and `browser` otherwise. `asterion test` uses `native` if the package has it, and `browser` otherwise. The tests of a library for both therefore run as machine code, while each command checks the library for both. `--target browser` runs them as JavaScript, too. Tests in `browser_modules` run only there.
   - `--target` chooses `browser`, `native`, or the name of a machine (`[ARC-18]`). A target that the package does not have is an error. If nothing but the first rule above says what a package is for, `--target` says it instead.
-  - Node runs the JavaScript of `asterion run` and `asterion test`, so it is needed only by those who write pages. The JavaScript of a program is made for browsers, and is no way to run a service.
+  - Node runs the JavaScript of `asterion run` and `asterion test`, so it is needed only by those who write pages. The JavaScript of a program is made for browsers, and is no way to run a service. It shows no page, so `asterion run` of a program that needs the effect `Browser` is an error that names `asterion dev`.
 - **[PKG-04]** A **workspace** is a directory whose `asterion.toml` lists several packages. They share one lock file and one set of dependency versions.
   ```toml
   [workspace]

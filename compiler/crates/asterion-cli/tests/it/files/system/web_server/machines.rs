@@ -138,7 +138,8 @@ fn a_start_program_of_another_version_is_refused_for_each_machine() {
         assert_eq!(output.status.code(), Some(1));
         let message = format!(
             "error: the runtime library at {} was built for another version of `asterion`\n  \
-             `{command}` builds the one that fits\n",
+             `install.sh` of a release puts it next to `asterion`, and `{command}` builds it in the \
+             repository of Asterion\n",
             start.display()
         );
         assert_eq!(errors(&output), message);
@@ -160,5 +161,6 @@ fn a_start_program_that_is_not_installed_is_named_with_what_builds_it() {
     assert!(shown.contains(&first), "{shown}");
     let file = folder.join(format!("asterion-start-plain-{name}"));
     assert!(shown.contains(file.to_str().unwrap()), "{shown}");
+    assert!(shown.contains("`install.sh` of a release puts it next to `asterion`"));
     assert!(shown.contains(&format!("`just runtime-for {name}` builds it")));
 }

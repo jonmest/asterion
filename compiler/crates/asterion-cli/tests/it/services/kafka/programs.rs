@@ -265,7 +265,8 @@ fn a_program_that_connects_says_that_the_client_is_missing() {
         folder.join("asterion-start-kafka").display()
     );
     assert!(shown.starts_with(&first), "{shown}");
-    let last = "\n  `just runtime-kafka` in the repository of Asterion builds it\n";
+    let last = "\n  `install.sh` of a release puts it next to `asterion`, and `just runtime-kafka` builds \
+                it in the repository of Asterion\n";
     assert!(shown.ends_with(last), "{shown}");
 }
 

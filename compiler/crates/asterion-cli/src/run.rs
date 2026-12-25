@@ -9,6 +9,7 @@ use std::thread;
 use std::time::Duration;
 
 use asterion_compile::PackageTarget;
+use asterion_spec::library::names::BROWSER;
 
 use crate::build::foreign::{self, Wanted};
 use crate::disk;
@@ -29,11 +30,26 @@ pub(crate) enum Replace {
 pub(crate) fn run(path: &Path, arguments: &[String], err: &mut impl Write) -> io::Result<ExitCode> {
     let library = Session::new();
     let compiled = program::compile_to_run(path, PackageTarget::Browser, &library, err)?;
-    let Some((Some(program), places)) =
-        compiled.map(|compiled| (compiled.compilation.program, compiled.places))
+    let Some(program::Compiled {
+        compilation,
+        places,
+        ..
+    }) = compiled
     else {
         return Ok(ExitCode::FAILURE);
     };
+    let Some(program) = compilation.program else {
+        return Ok(ExitCode::FAILURE);
+    };
+    if compilation.effects.iter().any(|name| name == BROWSER.name) {
+        let path = path.display();
+        writeln!(
+            err,
+            "this program is a page, which only a browser can show: `asterion dev {path}` serves \
+             it, and `asterion test {path}` runs its tests without a browser"
+        )?;
+        return Ok(ExitCode::FAILURE);
+    }
     let program = program.for_main();
     let functions = program.foreign.iter().map(|function| Wanted {
         name: &function.name,

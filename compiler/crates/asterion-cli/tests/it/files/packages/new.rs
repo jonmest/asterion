@@ -388,3 +388,18 @@ fn new_here_makes_an_app_with_the_name_of_the_folder() {
     assert_eq!(checked.code, Some(0), "{}", checked.errors);
     assert!(base.join("chores_page/src/main.ast").is_file());
 }
+
+// [PKG-03], [PKG-20]
+#[test]
+fn running_a_page_says_what_shows_it() {
+    let base = empty_for_new("run_a_page");
+    let made = asterion_in(&base, &["new", "things", "--page"]);
+    assert_eq!(made.code, Some(0), "{}", made.errors);
+    let run = asterion_in(&base, &["run", "things"]);
+    assert_eq!((run.code, &*run.output), (Some(1), ""));
+    assert_eq!(
+        run.errors,
+        "this program is a page, which only a browser can show: `asterion dev things` serves it, and \
+         `asterion test things` runs its tests without a browser\n"
+    );
+}

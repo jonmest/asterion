@@ -63,25 +63,37 @@ impl Start {
     }
 }
 
-/// Why the start program for `machine` is not there, and what builds it.
+/// Why the start program for `machine` is not there, and where to get it.
 pub(crate) fn missing(start: Start, machine: Machine, reason: &str) -> String {
     let recipe = recipe(start, machine);
     if start == Start::Kafka {
         return format!(
             "this program connects to Kafka, and the runtime library with the client of Kafka is \
-             not installed: {reason}\n  `{recipe}` in the repository of Asterion builds it"
+             not installed: {reason}\n  {}",
+            source(&recipe)
         );
     }
     if Machine::here() == Some(machine) {
         format!(
-            "cannot read the runtime library of the native target at {reason}\n  `{recipe}` builds it"
+            "cannot read the runtime library of the native target at {reason}\n  {}",
+            source(&recipe)
         )
     } else {
         format!(
-            "the runtime library for {} is not installed: cannot read {reason}\n  `{recipe}` builds it",
-            machine.name()
+            "the runtime library for {} is not installed: cannot read {reason}\n  {}",
+            machine.name(),
+            source(&recipe)
         )
     }
+}
+
+/// Where a start program comes from that is missing or does not fit: from the release that `asterion` is
+/// of, or from `recipe`, for who works on Asterion.
+pub(crate) fn source(recipe: &str) -> String {
+    format!(
+        "`install.sh` of a release puts it next to `asterion`, and `{recipe}` builds it in the \
+         repository of Asterion"
+    )
 }
 
 /// The command that builds the start program for `machine`.
