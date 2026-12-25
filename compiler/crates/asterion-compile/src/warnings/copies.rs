@@ -31,7 +31,7 @@ pub(crate) fn warnings(
         let functions = &changed.program.functions;
         let function = functions.iter().find(|found| found.id == item);
         if let (Some(function), Some(places)) = (function, places.get(&item))
-            && let Some(report) = report(function, places, refusal, around)
+            && let Some(report) = report(functions, function, places, refusal, around)
         {
             diagnostics.warning(report);
         }
@@ -40,6 +40,7 @@ pub(crate) fn warnings(
 }
 
 fn report(
+    functions: &[Function],
     function: &Function,
     places: &Places,
     refusal: &Refusal,
@@ -64,7 +65,12 @@ fn report(
         Repeat::Loop => "each step of this loop copies",
         Repeat::Clause => "each run of this clause copies",
     };
-    let cause = cause(refusal.reason, array, &name);
+    let called = |id| {
+        let mut functions = functions.iter();
+        let found = functions.find(|function| function.id == id);
+        found.map_or_else(String::new, |function| function.name.clone())
+    };
+    let cause = cause(refusal.reason, array, &name, &called);
     let message = format!("{what} `{array}`, because {}", cause.because);
     let mut report = Report::new(SpecRule::EXP_07, changed, message);
     if let Reason::GivenAway(read) = refusal.reason
@@ -88,7 +94,12 @@ struct Cause {
     fix: &'static str,
 }
 
-fn cause(reason: Reason, array: &str, name: &dyn Fn(asterion_core::VariableId) -> String) -> Cause {
+fn cause(
+    reason: Reason,
+    array: &str,
+    name: &dyn Fn(asterion_core::VariableId) -> String,
+    called: &dyn Fn(ItemId) -> String,
+) -> Cause {
     let (because, fix) = match reason {
         Reason::Untracked => (
             format!("the compiler cannot see every read and change of `{array}`"),
@@ -130,6 +141,13 @@ fn cause(reason: Reason, array: &str, name: &dyn Fn(asterion_core::VariableId) -
         Reason::GivenAway(_) => (
             "the array is given away in each round, so the next change has to copy it".to_owned(),
             "give the array away after the loop, or keep a `List`",
+        ),
+        Reason::InFunction(function) => (
+            format!(
+                "`{}` makes the change, and cannot know that nobody else needs the old one",
+                called(function)
+            ),
+            "change the array in the loop itself, or keep a `List` or a `Map`",
         ),
         Reason::Other => (
             "the compiler cannot show that nothing else holds the array".to_owned(),

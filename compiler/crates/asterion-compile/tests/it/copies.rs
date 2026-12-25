@@ -52,6 +52,12 @@ fn a_value_from_a_call_that_can_change_the_array() {
 
 // [EXP-07]
 #[test]
+fn a_function_of_the_program_that_changes_the_array() {
+    assert_snapshot!(warnings(include_str!("../cases/copies/in_function.ast")));
+}
+
+// [EXP-07]
+#[test]
 fn a_change_of_the_result_of_a_change() {
     assert_snapshot!(warnings(include_str!("../cases/copies/chained.ast")));
 }

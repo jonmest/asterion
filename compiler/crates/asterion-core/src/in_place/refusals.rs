@@ -88,6 +88,8 @@ pub enum Reason {
     /// The change is in place, but a read in the same loop or clause gives the array away, so the
     /// next change copies it.
     GivenAway(ExprId),
+    /// A function of the program makes the change: the caller still has the array then, so it copies.
+    InFunction(ItemId),
     /// None of the above.
     Other,
 }

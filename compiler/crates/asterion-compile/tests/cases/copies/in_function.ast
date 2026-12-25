@@ -1,0 +1,47 @@
+// The function gets the array from a variable that still has it, so its change copies the array each time.
+pub type State = { items: Array[i32], count: i32 }
+
+fn with_item(state: State, item: i32) -> State {
+  { state with items: state.items.push(item) }
+}
+
+// A function that only calls another one that changes the array.
+fn counted(item: i32, state: State) -> State {
+  { with_item(state, item) with count: item }
+}
+
+pub fn grow(n: i32) -> State {
+  let mut state = State { items: [], count: 0 }
+  for i in 0..n { state = counted(i, state) }
+  state
+}
+
+pub effect Emit {
+  fn item(n: i32) -> Unit
+}
+
+pub fn collect(body: fn() -> Unit does Emit) -> State {
+  let mut state = State { items: [], count: 0 }
+  handle body() {
+    Emit.item(n) => {
+      state = with_item(state, n)
+      resume(())
+    }
+  }
+  state
+}
+
+// No warning: once, and with a stack that also gets shorter.
+fn without_last(state: State) -> State {
+  { state with items: state.items.take(state.items.len() - 1) }
+}
+
+pub fn once_and_as_a_stack(n: i32) -> State {
+  let mut state = with_item(State { items: [], count: 0 }, 1)
+  state = with_item(state, 2)
+  for i in 0..n {
+    state = with_item(state, i)
+    if i % 2 == 0 { state = without_last(state) }
+  }
+  state
+}

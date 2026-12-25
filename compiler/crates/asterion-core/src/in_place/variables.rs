@@ -9,6 +9,7 @@ use crate::in_place::elements::{self, Release};
 use crate::in_place::exits::Reorder;
 use crate::in_place::inlined::changers::Changers;
 use crate::in_place::library::Library;
+use crate::in_place::reasons;
 use crate::in_place::records::{self, Sharing};
 use crate::in_place::refusals::{self, Refusal};
 use crate::in_place::tree::{self, Tree};
@@ -28,7 +29,8 @@ impl Program {
     /// reason (EXP-07). Tests have none.
     #[must_use]
     pub fn arrays_changed_in_place(mut self) -> InPlace {
-        let library = Library::new(&self);
+        let mut library = Library::new(&self);
+        reasons::copied_parameters(&self.functions, &mut library);
         let changers = Changers::new(&self.functions, &library);
         let mut refusals = Vec::new();
         for function in &mut self.functions {

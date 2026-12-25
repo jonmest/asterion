@@ -19,6 +19,19 @@ pub(super) struct Library {
     readers: UnorderedSet<(ItemId, usize)>,
     /// The positions of the parameters of each function that are functions.
     given: UnorderedMap<ItemId, Vec<usize>>,
+    /// The functions of the program that change an array of a parameter, which copies it
+    /// (`reasons::copied_parameters`).
+    pub(super) copied: Vec<Copied>,
+}
+
+/// A function of the program that changes an array of a parameter.
+#[derive(Clone, Copy)]
+pub(super) struct Copied {
+    pub(super) function: ItemId,
+    /// The position of the parameter.
+    pub(super) position: usize,
+    /// Whether it makes the array shorter.
+    pub(super) takes: bool,
 }
 
 /// The built-in function that a call runs, directly or through a function that only calls it.
@@ -56,6 +69,7 @@ impl Library {
             wrappers,
             readers: readers(&program.functions),
             given,
+            copied: Vec::new(),
         }
     }
 
@@ -68,6 +82,20 @@ impl Library {
             held: held(function),
             array: *called.arguments.first()?,
         })
+    }
+
+    /// The function of the program that a call runs and that changes an array of its argument, and that
+    /// argument.
+    pub(super) fn copying(&self, body: &Body, call: ExprId) -> Option<(Copied, ExprId)> {
+        let Expr::Call {
+            used, arguments, ..
+        } = &body.expressions[call]
+        else {
+            return None;
+        };
+        let mut copied = self.copied.iter();
+        let copied = copied.find(|copied| copied.function == used.function)?;
+        Some((*copied, *arguments.get(copied.position)?))
     }
 
     /// The built-in function that a call runs, and its arguments.
