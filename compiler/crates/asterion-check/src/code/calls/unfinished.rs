@@ -5,7 +5,7 @@ use asterion_resolve::PackageId;
 use asterion_span::ItemId;
 use asterion_spec::SpecRule;
 
-use crate::checked::Unfinished;
+use crate::checked::{Unfinished, UnfinishedKind};
 use crate::checker::Checker;
 use crate::context::Context;
 
@@ -43,8 +43,8 @@ impl Checker<'_, '_> {
             } else {
                 continue;
             };
-            let name = item.name;
-            self.found.unfinished.push(Unfinished { name, node });
+            let kind = UnfinishedKind::Function(item.name);
+            self.found.unfinished.push(Unfinished { kind, node });
             let report = Report::new(SpecRule::PRG_77, self.place(node), message);
             self.diagnostics.warning(report);
         }

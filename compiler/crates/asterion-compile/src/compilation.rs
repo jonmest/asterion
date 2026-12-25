@@ -17,10 +17,10 @@ use crate::project::{Index, Link, LookedAt, Prepared, Project};
 use crate::surface::{Apis, Surface};
 use crate::trust::Audited;
 
-/// A use of `echo` or `todo` of the prelude, which a program that is built does not have (PRG-77).
+/// A use of `echo` or `todo` of the prelude, or a hole, which a program that is built does not have (PRG-77).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Unfinished {
-    /// Its name.
+    /// Its name, or a hole as it is written, such as `?rest`.
     pub name: String,
     /// The path of the file in its package, and the line.
     pub place: String,

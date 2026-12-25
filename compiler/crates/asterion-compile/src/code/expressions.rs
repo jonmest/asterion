@@ -1,6 +1,6 @@
 //! Expressions and blocks.
 
-use asterion_check::TyId;
+use asterion_check::{Placed, TyId};
 use asterion_core::{Arm, BuiltIn, Effects, Expr, Float, Integer, Literal, Pattern, Step, Stopped};
 use asterion_diag::ErrorReported;
 use asterion_resolve::{ExprId, PatternId, Sign, Statement};
@@ -183,6 +183,9 @@ impl Lowering<'_, '_> {
                 effects: Effects::none(),
             });
         }
+        if let asterion_resolve::Expr::Hole(_) = content {
+            return self.hole(id);
+        }
         if let asterion_resolve::Expr::List { elements, rest } = content {
             return self.list(id, elements, *rest);
         }
@@ -195,6 +198,20 @@ impl Lowering<'_, '_> {
         }
         let node = self.node(id);
         Err(self.broken(node, "this code should have been reported as not supported"))
+    }
+
+    /// A hole, which stops the program as `todo()` does (TYP-18).
+    fn hole(&mut self, id: ExprId) -> Result<Expr, ErrorReported> {
+        let node = self.node(id);
+        let Some(Placed::Library(todo)) = self.code.checked.placed.get(&id) else {
+            return Err(self.broken(node, "nothing says what this hole does"));
+        };
+        let place = self.place_of(id).unwrap_or_default();
+        Ok(Expr::Call {
+            used: self.used(todo, node)?,
+            arguments: [self.value(Literal::String(place))].into(),
+            effects: Effects::none(),
+        })
     }
 
     // [EXP-46]

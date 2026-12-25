@@ -21,7 +21,7 @@ mod types;
 
 pub use checked::{
     Checked, ClauseFixing, ClauseTypes, ConstantUse, Creator, Defaulted, Evidence, Failure,
-    Performed, Placed, Unfinished, Use,
+    Performed, Placed, Unfinished, UnfinishedKind, Use,
 };
 pub use code::effects::generics::needs_of_clauses;
 pub use context::Context;

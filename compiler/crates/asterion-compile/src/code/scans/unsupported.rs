@@ -20,7 +20,6 @@ struct Feature {
     what: &'static str,
 }
 
-const HOLES: Feature = Feature::new(SpecRule::TYP_18, "running code with a hole is");
 const OTHERS: Feature = Feature::new(SpecRule::EXP_01, "this kind of code is");
 
 impl Feature {
@@ -145,8 +144,8 @@ fn unsupported_expr(expr: &Expr) -> Option<Feature> {
         | Expr::Template { .. }
         | Expr::Binary { .. }
         | Expr::Const(_)
-        | Expr::Unary { .. } => None,
-        Expr::Hole(_) => Some(HOLES),
+        | Expr::Unary { .. }
+        | Expr::Hole(_) => None,
         Expr::Error(_) => Some(OTHERS),
     }
 }

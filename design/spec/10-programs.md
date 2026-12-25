@@ -28,7 +28,8 @@
   - `echo(value)` writes one line to the standard error and gives the value back: the path of the file in its package, the line, the code of the value, and its `Debug` text, as in `src/cart.ast:12: price * count = 36`. In a browser it is a line of the console. It can stand around any part of an expression, and as a statement of its own, also at the end of a block without a value, where its value may be left alone (`[EXP-45]`).
   - `echo` works in every function and in every test, also in a pure one, and is no effect: a look at a value would otherwise change the type of every function up to `main`. How often and in which order pure code writes is not specified (`[EFF-06]`).
   - `todo()` stands for code that is still to be written, whatever its type is. It is a panic with the place of the call (`[MODE-26]`).
-  - Every use gets a warning. `asterion build` and `asterion publish` refuse a program or package that uses one of them outside of its tests, so nothing that others get writes what its types do not say. `asterion run`, `asterion test`, and `asterion dev` allow both.
+  - A hole such as `?price` (`[TYP-18]`) is a panic with its place as well, and says before which type is needed there.
+  - Every use gets a warning, and so does every hole. `asterion build` and `asterion publish` refuse a program or package that has one of them outside of its tests, so nothing that others get writes what its types do not say. `asterion run`, `asterion test`, and `asterion dev` allow all of them.
 - **[PRG-10]** Library code SHALL NOT assume which handlers `main` installs. Its signatures name the effects it needs, and nothing else is available to it.
 
 ## 2. Startup & Exit

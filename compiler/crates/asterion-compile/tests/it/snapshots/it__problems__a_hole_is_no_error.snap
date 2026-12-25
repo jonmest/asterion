@@ -1,6 +1,5 @@
 ---
 source: crates/asterion-compile/tests/it/problems.rs
-expression: "problems(include_str!(\"../cases/unsupported.ast\"))"
+expression: "program::problems(&compilation).join(\"\\n\")"
 ---
 main.ast:27 warning[TYP-18] `?rest` still has to be written, and should be `i32`
-main.ast:27 error[TYP-18] running code with a hole is not supported yet

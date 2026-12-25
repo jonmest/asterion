@@ -215,7 +215,7 @@ pub(crate) fn uses(compilation: &Compilation) -> String {
 /// The most places of unfinished code that a message names.
 const UNFINISHED: usize = 5;
 
-/// Which parts of the work on a program are still in it: the uses of `echo` and `todo` (PRG-77).
+/// Which parts of the work on a program are still in it: the uses of `echo` and `todo`, and holes (PRG-77).
 pub(crate) fn unfinished(compilation: &Compilation) -> Option<String> {
     let found = &compilation.unfinished;
     let shown = found.iter().take(UNFINISHED);

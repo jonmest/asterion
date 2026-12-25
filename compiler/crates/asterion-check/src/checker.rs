@@ -10,7 +10,7 @@ use asterion_resolve::{
 use asterion_span::{Arena, ItemId, NodeId, Symbol};
 use asterion_spec::SpecRule;
 
-use crate::checked::{Checked, ClauseTypes};
+use crate::checked::{Checked, ClauseTypes, Unfinished, UnfinishedKind};
 use crate::code::closures::Later;
 use crate::code::effects::bounds::Bounded;
 use crate::code::effects::operations::Within;
@@ -436,6 +436,10 @@ impl<'program> Checker<'program, '_> {
                 report = report.note(effects);
             }
             self.diagnostics.warning(report);
+            self.found.unfinished.push(Unfinished {
+                kind: UnfinishedKind::Hole(hole.name),
+                node: hole.node,
+            });
         }
     }
 }

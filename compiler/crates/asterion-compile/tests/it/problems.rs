@@ -27,9 +27,12 @@ fn problems_with_advice(text: &str) -> String {
     shown.join("\n")
 }
 
+// [TYP-18]
 #[test]
-fn not_supported_yet() {
-    assert_snapshot!(problems(include_str!("../cases/unsupported.ast")));
+fn a_hole_is_no_error() {
+    let compilation = program::compile(include_str!("../cases/hole.ast"));
+    assert!(compilation.program.is_some());
+    assert_snapshot!(program::problems(&compilation).join("\n"));
 }
 
 #[test]

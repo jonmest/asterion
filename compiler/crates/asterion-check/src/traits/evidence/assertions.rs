@@ -16,6 +16,7 @@ impl Checker<'_, '_> {
     /// that the message says where it is (MODE-26).
     pub(crate) fn note_placed_calls(&mut self) {
         self.note_placed_library_calls();
+        self.note_holes();
         let assert = self.context.prelude_function("assert");
         let panic = self.context.prelude_function("panic");
         let modules = self.context.program().modules;

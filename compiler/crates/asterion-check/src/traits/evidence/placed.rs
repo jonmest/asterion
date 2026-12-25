@@ -52,6 +52,27 @@ impl Checker<'_, '_> {
         }
     }
 
+    /// Notes that each hole stops the program as `todo()` does, and says where it is (TYP-18).
+    pub(super) fn note_holes(&mut self) {
+        let todo = self.context.prelude_function("todo");
+        let Some(item) = todo.and_then(|todo| self.private_function(todo, "todo_at")) else {
+            return;
+        };
+        for (id, expr) in self.body.expressions.iter() {
+            if matches!(expr.content, Expr::Hole(_)) {
+                self.found.placed.push(PlacedAt {
+                    id,
+                    placed: Placed::Library(Use {
+                        item,
+                        arguments: Box::default(),
+                        evidence: Box::default(),
+                        node: expr.node,
+                    }),
+                });
+            }
+        }
+    }
+
     /// The function `name` in the module of `beside`, if only this module can use it.
     fn private_function(&self, beside: ItemId, name: &str) -> Option<ItemId> {
         let program = self.context.program();
