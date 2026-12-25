@@ -9,12 +9,12 @@
 
 use asterion_span::{ItemId, UnorderedMap};
 
-use crate::in_place;
 use crate::traits::Used;
-use crate::tree::{Body, Expr, ExprId, Handler, Program, VariableId};
+use crate::tree::{Body, ExprId, Program, VariableId};
 use crate::ty::Ty;
 use crate::whole::tasks::find::CodeOf;
 use crate::whole::tasks::names::{Name, Names};
+use crate::whole::tasks::sites::{self, Simulated, Site, What};
 use crate::whole::tasks::summary::{self, Known};
 
 /// How often the summaries are made again, at most, as for the other check of tasks (ARC-20).
@@ -48,38 +48,6 @@ pub(super) struct Pair {
     waits: Vec<Ty>,
 }
 
-/// A place in a body where functions meet.
-struct Site<'program> {
-    at: ExprId,
-    what: What<'program>,
-    /// As in [`Pair`], for the code under the `handle` or for the call.
-    waits: Vec<Ty>,
-}
-
-enum What<'program> {
-    Handle {
-        clauses: Vec<ExprId>,
-        value: ExprId,
-    },
-    Call {
-        used: &'program Used,
-        arguments: &'program [ExprId],
-    },
-    /// A call of a function value with these functions, of which nobody knows what it does with them.
-    Unknown {
-        arguments: Vec<ExprId>,
-    },
-}
-
-/// How the tasks of some code run.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Tasks {
-    /// At the same time, as far as is known here.
-    AtOnce,
-    /// One after the other.
-    InTurn,
-}
-
 /// A body with its places.
 struct Code<'program> {
     names: Names<'program>,
@@ -94,7 +62,7 @@ impl Body {
     /// the functions that are called.
     #[must_use]
     pub fn passes_shared_variables(&self, async_effect: Option<ItemId>) -> bool {
-        let code = Code::new(self, async_effect);
+        let code = Code::new(self, &Simulated::default(), async_effect);
         code.sites.iter().any(|site| {
             let sides: Vec<Side> = match &site.what {
                 What::Handle { clauses, value } => {
@@ -102,6 +70,7 @@ impl Body {
                 }
                 What::Call { arguments, .. } => code.sides(arguments),
                 What::Unknown { arguments } => code.sides(arguments),
+                What::Value(_) => Vec::new(),
             };
             !site.waits.is_empty() && code.has_shared(&sides)
         })
@@ -109,24 +78,21 @@ impl Body {
 }
 
 impl Program {
-    /// The variables that two functions can use at the same time, in the order of the code.
+    /// The variables that two functions can use at the same time, in the order of the code. The tasks of a test take
+    /// turns, so there are none.
     #[must_use]
     pub fn shared_arguments(&self, async_effect: Option<ItemId>) -> Vec<SharedArguments> {
         let known = Known::new(self, async_effect);
         let functions = self.functions.iter();
-        let codes: Vec<(ItemId, Code<'_>)> = functions
-            .map(|function| (function.id, Code::new(&function.body, async_effect)))
-            .collect();
+        let simulated = sites::simulated(&self.functions, async_effect);
+        let code = |body| Code::new(body, &simulated, async_effect);
+        let codes = functions.map(|function| (function.id, code(&function.body)));
+        let codes: Vec<(ItemId, Code<'_>)> = codes.collect();
         let pairs = pairs(&known, &codes);
         let mut found = Vec::new();
         for (id, code) in &codes {
             let meetings = code.meetings(&known, &pairs).into_iter();
             found.extend(meetings.filter_map(|one| code.problem(CodeOf::Function(*id), &one)));
-        }
-        for (position, test) in self.tests.iter().enumerate() {
-            let code = Code::new(&test.body, async_effect);
-            let meetings = code.meetings(&known, &pairs).into_iter();
-            found.extend(meetings.filter_map(|one| code.problem(CodeOf::Test(position), &one)));
         }
         found
     }
@@ -168,6 +134,8 @@ fn pairs(known: &Known<'_>, codes: &[(ItemId, Code<'_>)]) -> Pairs {
 /// What a clause runs, and what runs under its `handle`.
 struct Meeting {
     at: ExprId,
+    /// Whether a function that is used as a value calls one argument twice at the same time.
+    is_twice: bool,
     function: Option<ItemId>,
     in_clause: Side,
     under: Side,
@@ -211,28 +179,11 @@ enum Both {
 }
 
 impl<'program> Code<'program> {
-    fn new(body: &'program Body, async_effect: Option<ItemId>) -> Self {
-        let mut code = Self {
+    fn new(body: &'program Body, simulated: &Simulated, async_effect: Option<ItemId>) -> Self {
+        Self {
             names: Names::new(body),
-            sites: Vec::new(),
-        };
-        let mut open = vec![(body.value, Tasks::AtOnce)];
-        while let Some((id, tasks)) = open.pop() {
-            let expression = &body.expressions[id];
-            if tasks == Tasks::AtOnce {
-                code.sites.extend(site(body, id, async_effect));
-            }
-            // `async.simulate` and whatever else handles `Async` runs one task at a time.
-            let is_call = matches!(expression, Expr::Call { effects, .. }
-                if waits(&effects.row, async_effect).is_empty());
-            let passed = if is_call { Tasks::InTurn } else { tasks };
-            let inside = in_place::children(expression).into_iter().rev();
-            open.extend(inside.map(|link| {
-                let is_closure = matches!(body.expressions[link.expr], Expr::Closure { .. });
-                (link.expr, if is_closure { passed } else { tasks })
-            }));
+            sites: sites::sites(body, simulated, async_effect),
         }
-        code
     }
 
     /// Everything in this code that can run at the same time.
@@ -250,6 +201,7 @@ impl<'program> Code<'program> {
             in_clause: self.side(in_clause, &[in_clause]),
             under: self.side(under, &[under]),
             waits: site.waits.clone(),
+            is_twice: false,
         };
         match &site.what {
             What::Handle { clauses, value } => vec![Meeting {
@@ -262,11 +214,26 @@ impl<'program> Code<'program> {
                 let meetings = pairs.filter_map(|pair| {
                     let in_clause = arguments.get(pair.in_clause)?;
                     let under = arguments.get(pair.under)?;
-                    Some(Meeting {
+                    let can_share = |id| sites::can_share(self.names.body, id);
+                    (can_share(*in_clause) && can_share(*under)).then(|| Meeting {
                         function: Some(used.function),
                         waits: pair.waits,
                         ..of_two(*in_clause, *under)
                     })
+                });
+                meetings.collect()
+            }
+            // Somebody can call it with one function that changes a variable, and then it calls that twice.
+            What::Value(used) => {
+                let pairs = pairs_of_call(known, pairs, used, &site.waits).into_iter();
+                let twice = pairs.filter(|pair| pair.in_clause == pair.under);
+                // Which function of a trait it is, and so what waits, is known only where it is called.
+                let twice = twice.filter(|pair| used.member.is_some() || !pair.waits.is_empty());
+                let meetings = twice.map(|pair| Meeting {
+                    function: Some(used.function),
+                    waits: pair.waits,
+                    is_twice: true,
+                    ..of_two(site.at, site.at)
                 });
                 meetings.collect()
             }
@@ -290,7 +257,7 @@ impl<'program> Code<'program> {
     /// The arguments that are functions.
     fn sides(&self, arguments: &[ExprId]) -> Vec<Side> {
         let functions = arguments.iter();
-        let functions = functions.filter(|id| is_function(self.names.body, **id));
+        let functions = functions.filter(|id| sites::can_share(self.names.body, **id));
         functions.map(|id| self.side(*id, &[*id])).collect()
     }
 
@@ -306,9 +273,12 @@ impl<'program> Code<'program> {
 
     /// The first variable that both sides use.
     fn problem(&self, code: CodeOf, meeting: &Meeting) -> Option<SharedArguments> {
-        let variable = match self.shared(&meeting.in_clause, &meeting.under)? {
-            Both::Use(variable) => Some(self.names.body.variables[variable].name.clone()),
-            Both::CallWhatIsPassed => None,
+        let shared = self.shared(&meeting.in_clause, &meeting.under);
+        let variable = match shared {
+            Some(Both::Use(variable)) => Some(self.names.body.variables[variable].name.clone()),
+            Some(Both::CallWhatIsPassed) => None,
+            None if meeting.is_twice => None,
+            None => return None,
         };
         Some(SharedArguments {
             code,
@@ -363,122 +333,11 @@ fn pairs_of_call(known: &Known<'_>, pairs: &Pairs, used: &Used, waits: &[Ty]) ->
         let types = pair.waits.iter();
         let types = types
             .flat_map(|ty| summary::single(&ty.with_types(&function.type_parameters, &used.types)));
-        let types = types.filter(|ty| known.is_async(ty) || is_unknown(ty));
+        let types = types.filter(|ty| known.is_async(ty) || sites::is_unknown(ty));
         Pair {
             waits: types.collect(),
             ..*pair
         }
     });
     own.collect()
-}
-
-/// The place that an expression is, if it is one.
-fn site(body: &Body, at: ExprId, async_effect: Option<ItemId>) -> Option<Site<'_>> {
-    let expression = &body.expressions[at];
-    if let Expr::Handle {
-        handlers, value, ..
-    } = expression
-    {
-        let waits = waits_in(body, *value, async_effect);
-        let clauses = handlers.iter().flat_map(|handler| handler.clauses.iter());
-        let what = What::Handle {
-            clauses: clauses.map(|clause| clause.value).collect(),
-            value: *value,
-        };
-        let can_run = !handles_async(body, handlers, async_effect) && !waits.is_empty();
-        return can_run.then_some(Site { at, what, waits });
-    }
-    if let Expr::Call {
-        used,
-        arguments,
-        effects,
-    } = expression
-    {
-        let waits = waits(&effects.row, async_effect);
-        let what = What::Call { used, arguments };
-        return Some(Site { at, what, waits });
-    }
-    let Expr::Apply {
-        arguments, effects, ..
-    } = expression
-    else {
-        return None;
-    };
-    let waits = waits(&effects.row, async_effect);
-    let arguments = arguments.iter().copied();
-    let what = What::Unknown {
-        arguments: arguments.filter(|id| is_function(body, *id)).collect(),
-    };
-    (!waits.is_empty()).then_some(Site { at, what, waits })
-}
-
-/// `Async` and the type parameters that are among the effects of the calls in some code. What a closure
-/// does is in the effects of whoever calls it, unless that one handles it.
-fn waits_in(body: &Body, value: ExprId, async_effect: Option<ItemId>) -> Vec<Ty> {
-    let mut found: Vec<Ty> = Vec::new();
-    let mut open = vec![value];
-    while let Some(id) = open.pop() {
-        let expression = &body.expressions[id];
-        if let Expr::Closure { .. } = expression {
-            continue;
-        }
-        if let Expr::Handle {
-            handlers, value, ..
-        } = expression
-            && handles_async(body, handlers, async_effect)
-        {
-            // Whoever handles `Async` runs no tasks, but the clauses can.
-            let inner = waits_in(body, *value, async_effect);
-            found.extend(inner.into_iter().filter(is_unknown));
-            let clauses = handlers.iter().flat_map(|handler| handler.clauses.iter());
-            open.extend(clauses.map(|clause| clause.value));
-            continue;
-        }
-        if let Expr::Call { effects, .. }
-        | Expr::Apply { effects, .. }
-        | Expr::BuiltIn { effects, .. }
-        | Expr::Perform { effects, .. } = expression
-        {
-            found.extend(waits(&effects.row, async_effect));
-        }
-        let inside = in_place::children(expression);
-        open.extend(inside.into_iter().map(|link| link.expr));
-    }
-    let mut once = Vec::new();
-    for ty in found {
-        if !once.contains(&ty) {
-            once.push(ty);
-        }
-    }
-    once
-}
-
-/// `Async` and the effects of a row that are not known here.
-fn waits(row: &Ty, async_effect: Option<ItemId>) -> Vec<Ty> {
-    let effects = summary::single(row).into_iter();
-    effects
-        .filter(|ty| is_unknown(ty) || is_async(ty, async_effect))
-        .collect()
-}
-
-fn handles_async(body: &Body, handlers: &[Handler], async_effect: Option<ItemId>) -> bool {
-    let mut handlers = handlers.iter();
-    handlers.any(|handler| is_async(&body.variables[handler.variable].ty, async_effect))
-}
-
-fn is_async(ty: &Ty, async_effect: Option<ItemId>) -> bool {
-    matches!(ty, Ty::Effect { id, .. } if Some(*id) == async_effect)
-}
-
-fn is_unknown(ty: &Ty) -> bool {
-    matches!(ty, Ty::Parameter(_) | Ty::Associated(_))
-}
-
-/// Whether an argument is a function that may share a variable: one that is written there, or a variable.
-fn is_function(body: &Body, id: ExprId) -> bool {
-    let expression = &body.expressions[id];
-    if let Expr::Variable(variable) = expression {
-        return matches!(body.variables[*variable].ty, Ty::Function { .. });
-    }
-    matches!(expression, Expr::Closure { .. })
 }

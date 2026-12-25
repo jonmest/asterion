@@ -104,6 +104,16 @@ impl Ty {
             if name == "Fail" && matches!(arguments[..], [Self::Never]))
     }
 
+    /// Whether a value of this type may be a function that shares a variable (MODE-20): a function, or a type that is
+    /// not known here, for which a trait can be implemented for functions.
+    #[must_use]
+    pub fn can_be_function(&self) -> bool {
+        matches!(
+            self,
+            Self::Function { .. } | Self::Parameter(_) | Self::Associated(_)
+        )
+    }
+
     /// The types that this one consists of.
     pub fn parts(&self) -> impl Iterator<Item = &Self> {
         let (parts, others) = match self {

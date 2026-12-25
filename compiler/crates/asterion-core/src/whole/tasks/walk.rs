@@ -202,6 +202,9 @@ impl<'program> Walk<'program> {
 
     fn call(&mut self, id: ExprId, used: &Used, arguments: &[ExprId], effects: &Effects) {
         self.used(id, &effects.row, Task::Same);
+        if self.known.calls_unknown(used) {
+            self.unknown(id, &effects.row);
+        }
         let summary = self.known.of_call(used);
         for effect in &summary.effects {
             self.used(id, effect, Task::Other);

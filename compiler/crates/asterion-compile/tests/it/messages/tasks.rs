@@ -33,6 +33,9 @@ fn waiting() -> i32 does (Ask, Async) {
 fn twice[T, E](body: kept fn() -> T does (Async, E)) -> (T, T) does (Async, E) { async.both(body, body) }
 
 pub type Job[E] = { run: fn() -> i32 does (Async, E) }
+
+pub trait Go { fn go(local self) -> i32 does Ask, Async }
+impl Go for fn() -> i32 does (Ask, Async) { fn go(local self) -> i32 does Ask, Async { self() } }
 ";
 
 /// Compiles functions after [`AROUND`], and compares where tasks cannot reach a handler: the line of
@@ -81,6 +84,10 @@ fn a_task_under_a_handler_that_goes_on_is_an_error() {
     // The first of the handlers is the one that counts.
     compare(
         "pub fn f() -> Unit does Async { let _ = now { later { in_a_task() } } }\n",
+        &["1 a task uses `Ask` here"],
+    );
+    compare(
+        "pub fn f[G: Go](g: local G) -> Unit does Async { let _ = later { g.go() } }\n",
         &["1 a task uses `Ask` here"],
     );
     compare(
@@ -162,6 +169,25 @@ impl Notes for Book {
   }
 }
 
+pub trait Note { fn note(local self, n: i32) -> Unit }
+impl Note for fn(i32) -> Unit { fn note(local self, n: i32) -> Unit { self(n) } }
+
+fn with_note[N: Note, T, E](note: local N, body: fn() -> T does (Ask, E)) -> T does E {
+  handle body() { Ask.ask(n) => { note.note(n); resume(n) } }
+}
+
+pub effect Hook { fn run(note: fn(i32) -> Unit, body: fn() -> Unit does (Ask, Async)) -> Unit }
+
+fn hooks[T](body: fn() -> T does (Hook, Async)) -> T does Async {
+  handle body() { Hook.run(note, body) => { noted(note) { body() }; resume(()) } }
+}
+
+fn simulated[T, E](body: fn() -> T does (Async, E)) -> T does E { async.simulate { body() } }
+fn kept[E](body: kept fn() -> i32 does E) -> Job[E] { Job { run: body } }
+
+pub type Job[E] = { run: fn() -> i32 does E }
+pub type Once = { run: fn(fn(i32) -> Unit) -> Unit does Async }
+
 pub type Way = { run: fn(fn(i32) -> Unit, fn() -> Unit does (Ask, Async)) -> Unit does Async }
 
 fn tasks() -> Unit does Ask, Async { async.scope(fn(s) s.spawn(fn() { let _ = Ask.ask(1) }).wait()) }
@@ -219,8 +245,18 @@ fn a_call_whose_functions_share_a_variable_while_tasks_run_is_an_error() {
     let wanted =
         "1 this function shares `sum`, and `twice` can call it for a task while another call";
     assert!(said.len() == 1 && said[0].starts_with(wanted), "{said:?}");
-    let said = said_about_sharing("  (way.run)(note, fn() { tasks(); sum = 3 })");
-    let wanted = "1 the functions that this call passes share `sum`";
+    // Nobody knows what these do with two functions.
+    for code in [
+        "  (way.run)(note, fn() { tasks(); sum = 3 })",
+        "  hooks { Hook.run(note, fn() { tasks(); sum = 3 }) }",
+    ] {
+        let said = said_about_sharing(code);
+        let wanted = "1 the functions that this call passes share `sum`";
+        assert!(said.len() == 1 && said[0].starts_with(wanted), "{said:?}");
+    }
+    let said = said_about_sharing("  let once = Once { run: twice }; (once.run)(note)");
+    let wanted =
+        "1 `twice` calls the function that it gets for a task while another call of it runs";
     assert!(said.len() == 1 && said[0].starts_with(wanted), "{said:?}");
 }
 
@@ -235,6 +271,9 @@ fn a_call_whose_functions_share_a_variable_is_fine_without_tasks_beside_each_oth
         // The code cannot run tasks, or they take turns.
         "  noted(note) { let _ = Ask.ask(1); sum = 3 }",
         "  async.simulate { noted(note) { tasks(); sum = 3 } }",
+        "  simulated { noted(note) { tasks(); sum = 3 } }",
+        // A copy of a number is no function.
+        "  let _ = with_note(note) { [1].fold(sum, fn(sum, n) sum + n) }",
         "  noted(note) { async.simulate { later() }; sum = 3 }",
         // The variable belongs to one of them.
         "  noted(note) { let mut sum = 1; tasks(); sum += 1; let _ = sum }",
@@ -242,4 +281,14 @@ fn a_call_whose_functions_share_a_variable_is_fine_without_tasks_beside_each_oth
     ] {
         assert_eq!(said_about_sharing(code), Vec::<String>::new(), "{code}");
     }
+}
+
+// [EFF-33]
+#[test]
+fn the_tasks_of_a_test_take_turns() {
+    let test = "test \"a\" {\n  let mut sum = 0\n  with simulated\n  with noted(fn(n) sum += n)\n  tasks()\n  \
+                sum = 3\n  assert(sum == 3)\n}\n";
+    let problems = program::problems(&program::check(&format!("{NOTING}{test}")));
+    let errors = problems.iter().filter(|problem| problem.contains("error"));
+    assert_eq!(errors.count(), 0, "{problems:?}");
 }
