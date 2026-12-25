@@ -9,8 +9,8 @@ use crate::workspace::Analyzed;
 
 /// The answer to `textDocument/inlayHint`.
 pub(crate) fn answer(analyzed: &Analyzed<'_>, range: Option<Range>, encoding: Encoding) -> Value {
-    let source = analyzed.compilation.files[analyzed.file].text();
-    let range = range.map(|range| text::text_range(source, range, encoding));
+    let source = &analyzed.compilation.files[analyzed.file];
+    let range = range.map(|range| text::text_range(source.text(), range, encoding));
     let hints = analyzed
         .compilation
         .index
