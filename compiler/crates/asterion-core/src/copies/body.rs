@@ -187,7 +187,7 @@ pub(super) fn code_here(body: &Body, start: ExprId) -> Vec<ExprId> {
 
 /// Whether some code reads a variable, or can go on somewhere else in the function that may read it. What waits
 /// for that code must not have changed the variable yet.
-pub(crate) fn needs(body: &Body, code: ExprId, variable: VariableId) -> bool {
+pub(crate) fn reads(body: &Body, code: ExprId, variable: VariableId) -> bool {
     let all = code_from(body, code, usize::MAX).unwrap_or_default();
     let mut expressions = all.iter().map(|id| &body.expressions[*id]);
     let is_inside = |wanted: LoopId| {
@@ -199,6 +199,15 @@ pub(crate) fn needs(body: &Body, code: ExprId, variable: VariableId) -> bool {
             return !is_inside(*around);
         }
         *expression == Expr::Variable(variable)
+    })
+}
+
+/// Whether some code gives one of these variables a new value.
+pub(crate) fn assigns(body: &Body, code: ExprId, variables: &[VariableId]) -> bool {
+    let all = code_from(body, code, usize::MAX).unwrap_or_default();
+    all.iter().any(|id| {
+        let expression = &body.expressions[*id];
+        matches!(expression, Expr::Assign { variable, .. } if variables.contains(variable))
     })
 }
 

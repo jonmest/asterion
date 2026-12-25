@@ -192,7 +192,7 @@ fn start_again(
     let changed = arguments.iter().enumerate();
     let changed = changed.filter_map(|(at, argument)| Some((*states.get(&at)?, *argument)));
     let changed: Vec<_> = changed.collect();
-    let steps = together::changes(body, &changed);
+    let steps = together::changes(body, &changed, None);
     let again = body.expressions.alloc(Expr::Continue(around));
     body.places.same(again, call);
     body.expressions[call] = Expr::Block {

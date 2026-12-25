@@ -319,13 +319,15 @@ miri toolchain="nightly-2026-02-23" seeds="64":
         --skip is_overwritten_when_it_is_freed --skip in_the_same_order --skip as_the_inline_code_does
 
 # Comparisons by chance that take longer than a test may (tests/suites/chance): both targets with each other for every
-# function, dates and streams with Python, the formats that the library writes with Ruby and Python, programs of the
-# tests that are changed, and those that are formatted. Needs `node`, `python3`, and `ruby`.
+# function, changes in place with a reader that copies everything, dates and streams with Python, the formats that the
+# library writes with Ruby and Python, programs of the tests that are changed, and those that are formatted. Needs
+# `node`, `python3`, and `ruby`.
 chance seed="1":
     cargo build --quiet --locked --package asterion-cli
     rm -rf target/tmp/chance
     mkdir -p target/tmp/chance
     python3 ../tests/suites/chance/both.py target/debug/asterion target/tmp/chance {{seed}} 10
+    python3 ../tests/suites/chance/states.py $PWD/target/debug/asterion target/tmp/chance/states {{seed}} 600
     python3 ../tests/suites/chance/model.py target/debug/asterion target/tmp/chance {{seed}} 20
     python3 ../tests/suites/chance/written.py $PWD/target/debug/asterion target/tmp/chance {{seed}} 2000
     python3 ../tests/suites/chance/urls.py $PWD/target/debug/asterion target/tmp/chance {{seed}} 8000

@@ -188,3 +188,38 @@ test "a tuple that a function gets" {
   for item in 0..2 { state = changed(state, item) }
   assert(start == ([7], 0) && state == ([7, 0, 0, 1, 1], 4))
 }
+
+test "code of a later part that gives the whole tuple a value" {
+  let mut state = ([0], 0)
+  state = (
+    state.0.push(1),
+    {
+      state = ([9], 9)
+      5
+    },
+  )
+
+  assert(state == ([0, 1], 5))
+
+  // A part that stays has its value before that, too.
+  state = (
+    state.0,
+    {
+      state = ([9], 9)
+      state.1
+    },
+  )
+
+  assert(state == ([0, 1], 9))
+
+  let mut texts = ("a", ["b"])
+  texts = (
+    "${texts.0}!",
+    (0..2).fold(texts.1, fn(all, item) {
+      texts = ("lost", all)
+      all.push(item.debug())
+    }),
+  )
+
+  assert(texts == ("a!", ["b", "0", "1"]))
+}
