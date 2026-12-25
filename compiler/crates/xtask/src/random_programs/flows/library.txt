@@ -1,0 +1,80 @@
+import std/core/stream with Stream
+
+type Crate = { n: i32, name: String, items: Array[i32], pair: (i32, String) } deriving (Eq, Ord, Debug)
+
+type Tree =
+  | Leaf
+  | Fork(Tree, i32, Tree)
+  | Named { crate: Crate, next: Option[i32] }
+  deriving (Eq, Ord, Debug)
+
+effect Ask {
+  fn ask(n: i32) -> i32
+  fn find(n: i32) -> String does Fail[String]
+  fn keep[T: Debug](value: T, n: i32) -> T
+}
+
+effect Tell {
+  fn tell(text: String) -> Unit
+}
+
+trait Weigh {
+  fn weight(self) -> i32
+  fn twice(self) -> i32 { self.weight() * 2 % 1009 }
+}
+
+impl Weigh for i32 {
+  fn weight(self) -> i32 { self }
+}
+
+impl Weigh for Crate {
+  fn weight(self) -> i32 { (self.n + self.items.weight()) % 1009 }
+}
+
+impl[T: Weigh] Weigh for Array[T] {
+  fn weight(self) -> i32 { self.fold(0, fn(sum, x) (sum + x.weight()) % 1009) }
+}
+
+impl Weigh for Tree {
+  fn weight(self) -> i32 {
+    match self {
+      Leaf => 1
+      Fork(l, n, r) => (l.twice() + n + r.weight()) % 1009
+      Named { crate, next: Some(n) } => (crate.weight() + n) % 1009
+      Named { crate, .. } => crate.weight()
+    }
+  }
+}
+
+fn times[T, E](count: i32, start: T, step: fn(i32, T) -> T does E) -> T does E {
+  let mut now = start
+  for i in 0..count { now = step(i, now) }
+  now
+}
+
+fn counted(name: String, first: i32, last: i32) -> Stream[i32, Tell] {
+  Stream.unfold(
+    first,
+    fn(n) if n > last { None } else { Some((n, n + 1)) },
+    fn(n) Tell.tell("${name} closed at ${n}"),
+  )
+}
+
+fn answering[T, E](bias: i32, body: fn() -> T does (Ask, E)) -> T does Tell, E {
+  let mut asked = bias
+  handle body() {
+    Ask.ask(n) => {
+      asked = (asked + n) % 97
+      resume(asked)
+    }
+    Ask.find(n) => {
+      Tell.tell("find ${n}")
+      resume(if n % 2 == 0 { Ok("w${n}") } else { Err("no ${n}") })
+    }
+    Ask.keep(value, n) => {
+      Tell.tell("keep ${value.debug()} ${n}")
+      resume(value)
+    }
+  }
+}
+

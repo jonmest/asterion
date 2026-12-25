@@ -3,7 +3,7 @@
 use std::path::{self, Path, PathBuf};
 use std::process::Command;
 
-use super::program;
+use super::{flows, program};
 use crate::Result;
 use crate::files::{self, Repository};
 
@@ -11,6 +11,8 @@ struct Options {
     seed: u64,
     count: usize,
     out: PathBuf,
+    /// Whether the programs are about the order in which things happen, and not about values.
+    flows: bool,
 }
 
 impl Options {
@@ -18,6 +20,7 @@ impl Options {
         let mut seed = None;
         let mut count = None;
         let mut out = None;
+        let mut flows = false;
         let mut parts = arguments.iter();
         while let Some(flag) = parts.next() {
             let value = parts
@@ -37,6 +40,13 @@ impl Options {
                     count = Some(parsed);
                 }
                 "--out" => out = Some(PathBuf::from(value)),
+                "--kind" => {
+                    flows = match value.as_str() {
+                        "values" => false,
+                        "flows" => true,
+                        _ => return Err("--kind is `values` or `flows`".into()),
+                    };
+                }
                 _ => return Err(format!("unknown argument `{flag}`").into()),
             }
         }
@@ -44,6 +54,7 @@ impl Options {
             seed: seed.ok_or("random-programs needs --seed <n>")?,
             count: count.ok_or("random-programs needs --count <k>")?,
             out: out.ok_or("random-programs needs --out <folder>")?,
+            flows,
         })
     }
 }
@@ -66,8 +77,13 @@ fn write_package(out: &Path, options: &Options, position: usize) -> Result<()> {
     let seed = options.seed.wrapping_add(number);
     let manifest = format!("[package]\nname = \"{name}\"\n");
     let package = out.join(&name);
+    let program = if options.flows {
+        flows::generate(seed)
+    } else {
+        program::generate(seed)
+    };
     files::write_file(&package.join("asterion.toml"), &manifest)?;
-    files::write_file(&package.join("src/main.ast"), &program::generate(seed))?;
+    files::write_file(&package.join("src/main.ast"), &program)?;
     Ok(())
 }
 

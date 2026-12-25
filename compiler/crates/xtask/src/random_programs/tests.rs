@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use super::command;
 use super::features::Features;
-use super::program;
+use super::{flows, program};
 use crate::files::{self, Repository};
 
 fn arguments(seed: u64, count: usize, out: &Path) -> Vec<String> {
@@ -199,4 +199,32 @@ fn enough_programs_use_only_core_groups() {
         core_count >= 20,
         "only {core_count} programs use only groups A to C"
     );
+}
+
+// [TST-06]
+#[test]
+fn programs_about_order_use_every_way_to_leave_code() {
+    let sources: Vec<String> = (0..40_u64).map(flows::generate).collect();
+    let again: Vec<String> = (0..40_u64).map(flows::generate).collect();
+    assert_eq!(sources, again);
+    let parts = [
+        "return ",
+        "break",
+        "continue",
+        "defer {",
+        "Fail.raise(",
+        "= resume(",
+        "attempt {",
+        "counted(",
+        "[T: Weigh",
+        "rounds - 1",
+    ];
+    for part in parts {
+        let library = include_str!("flows/library.txt");
+        let count = sources
+            .iter()
+            .filter(|source| source.matches(part).count() > library.matches(part).count())
+            .count();
+        assert!(count >= 3, "only {count} of 40 programs have `{part}`");
+    }
 }
