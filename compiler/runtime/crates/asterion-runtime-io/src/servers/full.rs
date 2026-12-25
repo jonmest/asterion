@@ -3,7 +3,7 @@
 use std::io;
 use std::time::{Duration, Instant};
 
-use asterion_runtime_panics::console;
+use asterion_runtime_panics::notes::{self, Level};
 
 /// How long the same is not said again.
 const QUIET: Duration = Duration::from_secs(60);
@@ -55,7 +55,7 @@ fn is_due(last: &mut Option<Instant>, now: Instant) -> bool {
 }
 
 fn say(text: &str) {
-    console::print_error_line(format!("warning: {text}").as_bytes());
+    notes::say(Level::Warning, &format!("warning: {text}"));
 }
 
 #[cfg(test)]

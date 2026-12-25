@@ -11,6 +11,8 @@ use std::pin::pin;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
+pub(crate) use asterion_runtime_panics::notes::Level;
+
 use tokio::sync::Notify;
 
 use super::writing;
@@ -21,15 +23,6 @@ const MOST: usize = 30;
 
 /// How many notices wait for a program that takes them. The oldest ones go for new ones.
 const WAITING: usize = 1000;
-
-/// How much a notice matters, in the order of the variants of `LogLevel` of `std/observe/log`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Level {
-    Debug,
-    Info,
-    Warning,
-    Error,
-}
 
 /// Something that a person should hear of.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -139,7 +132,7 @@ impl Notices {
         } else {
             drop(said);
             for notice in notices {
-                writing::line(notice.line());
+                writing::line(notice.level, notice.line());
             }
         }
         true
@@ -180,7 +173,7 @@ impl Notices {
             mem::take(&mut said.waiting)
         };
         for notice in left {
-            writing::line(notice.line());
+            writing::line(notice.level, notice.line());
         }
     }
 

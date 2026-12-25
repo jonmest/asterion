@@ -121,3 +121,58 @@ fn a_server_with_no_room_for_more_connections_says_so_once() {
     assert_eq!(String::from_utf8_lossy(&output.stdout), "[204, 204]\n");
     assert_eq!(said.matches(": 1 connection is open").count(), 1, "{said}");
 }
+
+/// A service whose log is JSON, in which a request panics, two others need the only place, and `main` panics.
+const NOTES: &str = r#"import std/async with Async
+import std/net/http with Http, HttpServer, Route
+import std/observe/log
+import std/time with Duration
+
+fn main() {
+  with log.to_standard_error(style: JsonLines)
+  log.info("starts")
+  let items = [1].filter(fn(item) item > 1)
+  let routes = [
+    Route.get("/panic", fn(_) http.text("${items[0]}")),
+    Route.get("/slow", fn(_) {
+      Async.sleep(Duration.millis(300))
+      http.empty()
+    }),
+  ]
+  with url = http.served(fn() HttpServer.serve("127.0.0.1:0", routes, most: 1)?)?
+  let _ = Http.get("${url}/panic")
+  let _ = async.map([1, 2], at_once: 2, change: fn(_) Http.get("${url}/slow").is_ok())
+  panic("over\n\"and\" out")
+}
+"#;
+
+// [PRG-172]
+#[test]
+fn what_the_library_says_is_json_in_a_log_that_is_json() {
+    let folder = folder::empty("http_notes");
+    folder::write(&folder.join("src/main.ast"), NOTES);
+    let output = Command::new(env!("CARGO_BIN_EXE_asterion"))
+        .args(["run", "--target", "native", folder.to_str().unwrap()])
+        .env_remove("ASTERION_RUNTIME")
+        .output()
+        .unwrap();
+    let said = String::from_utf8(output.stderr).unwrap();
+    let messages: Vec<&str> = said
+        .lines()
+        .map(|line| {
+            let line = line.strip_prefix("{\"time\":\"20").expect(line);
+            let line = line.strip_suffix("\",\"fields\":{}}").expect(line);
+            line.split_once("Z\",\"level\":\"").expect(line).1
+        })
+        .collect();
+    let starts = [
+        "info\",\"message\":\"starts",
+        "error\",\"message\":\"panic in the request GET /panic: there is no element at position 0",
+        "warning\",\"message\":\"127.0.0.1:",
+        "error\",\"message\":\"panic: over\\n\\\"and\\\" out\\n  src/main.ast:20 in ",
+    ];
+    assert_eq!(messages.len(), starts.len(), "{said}");
+    for (message, start) in messages.iter().zip(starts) {
+        assert!(message.starts_with(start), "{message}\n{start}");
+    }
+}

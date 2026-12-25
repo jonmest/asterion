@@ -17,7 +17,7 @@ pub use base::{
 };
 pub use case::{to_lower, to_upper};
 pub use chars::{char_count, chars, from_bytes_array, from_chars, skip, take, text_bytes};
-pub use json::{json_escaped, json_text};
+pub use json::{escape_json, json_escaped, json_text};
 pub use make::{none, some_object};
 pub use numbers::{char_code, char_from_code, char_is_letter, is_decimal_number, is_whole_number};
 pub use pad::{pad_end, pad_start, repeat};

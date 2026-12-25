@@ -8,16 +8,20 @@
 
 use std::fmt::{self, Write};
 use std::iter;
+use std::mem;
 use std::ptr;
 use std::slice;
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicPtr, AtomicU8, AtomicUsize, Ordering};
+use std::time::SystemTime;
 
 use asterion_abi::{Lines, Place};
 use asterion_runtime_fibers::frames::{self, Frame};
+use asterion_runtime_values::text;
 
 use crate::failure;
 use crate::listing::{Line, Listing};
+use crate::notes::{self, Level};
 
 /// The table of the lines of the program, and the address that its addresses start at.
 struct Table {
@@ -126,9 +130,15 @@ impl Table {
 /// panic is written.
 pub(crate) fn write(file: i32, around: [&str; 2], message: &[u8], from: From) {
     let [before, after] = around;
+    let style = Style::of(file);
+    let after = if style == Style::Json {
+        notes::END
+    } else {
+        after
+    };
     if frames::is_walking() {
         // Going through the calls failed, and the signal of that came here.
-        write_the_rest(file);
+        write_the_rest(file, style);
         failure::write_all(file, after.as_bytes());
         frames::stop_walking();
         WRITTEN.store(DONE, Ordering::Release);
@@ -144,14 +154,16 @@ pub(crate) fn write(file: i32, around: [&str; 2], message: &[u8], from: From) {
         }
         return;
     }
-    write_first(file, before, message, from);
+    write_first(Output::new(file, style), before, message, from);
     failure::write_all(file, after.as_bytes());
     WRITTEN.store(DONE, Ordering::Release);
 }
 
 /// `write` for the first panic of the program.
-fn write_first(file: i32, before: &str, message: &[u8], from: From) {
-    failure::write_all(file, before.as_bytes());
+fn write_first(mut output: Output, before: &str, message: &[u8], from: From) {
+    output.begin();
+    output.write_bytes(before.as_bytes());
+    output.flush();
     UNWRITTEN.1.store(message.len(), Ordering::Relaxed);
     UNWRITTEN
         .0
@@ -159,7 +171,6 @@ fn write_first(file: i32, before: &str, message: &[u8], from: From) {
     let calls = TABLE.get().zip(from.start());
     let first = calls.and_then(|(table, start)| first_place(table, start));
     UNWRITTEN.0.store(ptr::null_mut(), Ordering::Relaxed);
-    let mut output = Output::new(file);
     write_message(&mut output, message, first.as_ref()).ok();
     output.flush();
     let counts = if matches!(from, From::FullStack(_)) {
@@ -242,7 +253,7 @@ fn first_place(table: &Table, start: Frame) -> Option<Place<'static>> {
 }
 
 /// Writes the message, if it is not written, after going through the calls failed.
-fn write_the_rest(file: i32) {
+fn write_the_rest(file: i32, style: Style) {
     let message = UNWRITTEN.0.swap(ptr::null_mut(), Ordering::Relaxed);
     if message.is_null() {
         return;
@@ -250,7 +261,9 @@ fn write_the_rest(file: i32) {
     let length = UNWRITTEN.1.load(Ordering::Relaxed);
     // SAFETY: `write` put the message there and runs still, so what it borrowed is alive.
     let message = unsafe { slice::from_raw_parts(message, length) };
-    failure::write_all(file, message);
+    let mut output = Output::new(file, style);
+    output.write_bytes(message);
+    output.flush();
 }
 
 /// Writes the message of a panic. The line of it that says no more than the place of the first
@@ -346,19 +359,49 @@ fn write_line(output: &mut impl Write, table: &Table, counted: &Counted) -> fmt:
     }
 }
 
+/// How a panic is written.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Style {
+    Plain,
+    /// As an entry of a log.
+    Json,
+}
+
+impl Style {
+    /// That of the standard error is the one of the log of the program.
+    fn of(file: i32) -> Style {
+        if file == libc::STDERR_FILENO && notes::is_json() {
+            Style::Json
+        } else {
+            Style::Plain
+        }
+    }
+}
+
 /// Text on its way to a file, in a fixed amount of memory.
 struct Output {
     file: i32,
+    style: Style,
     bytes: [u8; 1024],
     count: usize,
 }
 
 impl Output {
-    fn new(file: i32) -> Output {
+    fn new(file: i32, style: Style) -> Output {
         Output {
             file,
+            style,
             bytes: [0; 1024],
             count: 0,
+        }
+    }
+
+    /// Begins an entry, if the panic is one of a log.
+    fn begin(&mut self) {
+        if mem::replace(&mut self.style, Style::Plain) == Style::Json {
+            notes::begin(self, Level::Error, SystemTime::now()).ok();
+            self.flush();
+            self.style = Style::Json;
         }
     }
 
@@ -376,7 +419,11 @@ impl Output {
     }
 
     fn flush(&mut self) {
-        failure::write_all(self.file, self.bytes.get(..self.count).unwrap_or_default());
+        let bytes = self.bytes.get(..self.count).unwrap_or_default();
+        match self.style {
+            Style::Plain => failure::write_all(self.file, bytes),
+            Style::Json => text::escape_json(bytes, |part| failure::write_all(self.file, part)),
+        }
         self.count = 0;
     }
 }

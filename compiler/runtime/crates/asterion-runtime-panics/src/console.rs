@@ -8,6 +8,8 @@ use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
+use crate::notes::{self, Level};
+
 /// Why text for the standard output was lost (PRG-11).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Lost {
@@ -47,7 +49,8 @@ fn lost(error: &io::Error) -> Lost {
     }
     if !SAID.swap(true, Ordering::Relaxed) {
         let why = reason(error);
-        print_error_line(format!("error: cannot write to the standard output: {why}").as_bytes());
+        let line = format!("error: cannot write to the standard output: {why}");
+        notes::say(Level::Error, &line);
     }
     Lost::Failed
 }
@@ -103,12 +106,20 @@ pub fn print_error(text: &[u8]) {
                 1 => "1 text is".to_owned(),
                 _ => format!("{lost} texts are"),
             };
-            let note = format!("{start}nobody read the standard error for a while: {count} lost\n");
-            errors.write_all(note.as_bytes()).ok();
+            let note = format!("nobody read the standard error for a while: {count} lost");
+            let note = notes::shown(Level::Warning, &note);
+            errors.write_all(format!("{start}{note}").as_bytes()).ok();
         }
         errors.write_all(part).ok();
         is_begun = true;
     }
+}
+
+/// Writes text of the program to the standard error, as `print_error`. What the runtime library says has the
+/// style of the log of the program from then on.
+pub fn print_error_of_program(text: &[u8]) {
+    notes::follow(text);
+    print_error(text);
 }
 
 /// How many texts were lost since the reader of the standard error stopped reading.

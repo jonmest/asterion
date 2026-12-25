@@ -42,7 +42,7 @@ pub(crate) extern "C" fn ast_print_error_line(text: u64) -> Pair {
 }
 
 pub(crate) extern "C" fn ast_print_error(text: u64) -> Pair {
-    console::print_error(text::bytes(text));
+    console::print_error_of_program(text::bytes(text));
     tasks::after_writing()
 }
 

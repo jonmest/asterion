@@ -6,7 +6,7 @@ use std::time::Duration;
 use asterion_runtime_database as database;
 use asterion_runtime_database::{Database, Waiting};
 use asterion_runtime_objects::pair::Pair;
-use asterion_runtime_panics::console;
+use asterion_runtime_panics::notes::{self, Level};
 use asterion_runtime_values::text;
 
 use super::places::Pool;
@@ -27,7 +27,7 @@ pub fn open(url: u64, connections: u64, wait: u64, within: u64) -> Pair {
         let warning = settings.target.warning();
         let pool: Arc<dyn Database> = Pool::open(settings).await?;
         if let Some(warning) = warning {
-            console::print_error_line(warning.as_bytes());
+            notes::say(Level::Warning, &warning);
         }
         Ok(pool)
     });

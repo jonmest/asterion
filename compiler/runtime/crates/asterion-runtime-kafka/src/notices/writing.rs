@@ -7,7 +7,7 @@ use std::sync::{Condvar, Mutex, MutexGuard, Once, PoisonError};
 use std::thread;
 use std::time::Duration;
 
-use asterion_runtime_panics::console;
+use asterion_runtime_panics::notes::{self, Level};
 
 /// How many lines wait at most. The oldest ones go for new ones.
 const MOST: usize = 1000;
@@ -21,7 +21,7 @@ struct Writer {
 }
 
 struct Lines {
-    waiting: VecDeque<String>,
+    waiting: VecDeque<(Level, String)>,
     is_writing: bool,
 }
 
@@ -53,19 +53,19 @@ impl Writer {
             };
             lines.is_writing = true;
             drop(lines);
-            console::print_error_line(line.as_bytes());
+            notes::say(line.0, &line.1);
             lines = self.lock();
         }
     }
 }
 
 /// Has a line written soon.
-pub(crate) fn line(line: String) {
+pub(crate) fn line(level: Level, line: String) {
     let mut lines = WRITER.lock();
     if lines.waiting.len() == MOST {
         lines.waiting.pop_front();
     }
-    lines.waiting.push_back(line);
+    lines.waiting.push_back((level, line));
     drop(lines);
     WRITER.thread.call_once(|| {
         let thread = thread::Builder::new().name("kafka-notices".to_owned());

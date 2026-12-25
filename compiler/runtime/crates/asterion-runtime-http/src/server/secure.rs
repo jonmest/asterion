@@ -8,7 +8,7 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use asterion_runtime_io::{race, tls};
-use asterion_runtime_panics::console;
+use asterion_runtime_panics::notes::{self, Level};
 use rustls::server::{ServerConfig, WebPkiClientVerifier};
 use tokio::io::{self, AsyncReadExt, AsyncWriteExt};
 use tokio::net::TcpStream;
@@ -127,7 +127,7 @@ impl Keys {
                     "error: the server goes on with the keys that it has, because {}",
                     problem.message()
                 );
-                console::print_error_line(line.as_bytes());
+                notes::say(Level::Error, &line);
             }
         }
     }
