@@ -10,7 +10,7 @@ import std/core/cell with Cell
 import std/net/http with Http
 import std/system/env with Env
 import std/system/files with Files
-import std/time with Clock, Duration, duration
+import std/time with Clock, Duration, Time
 
 /// What all tasks share.
 type Keeper = {
@@ -25,6 +25,10 @@ type Keeper = {
 
 type Held = {
   loaded: Option[Loaded],
+  /// Keys that AWS refused.
+  refused: Option[Credentials],
+  /// Until when nobody asks again, on `Clock.elapsed()`, because the last answer had no better keys.
+  rest: Duration,
   /// How often nobody gave keys, and why the last time.
   failures: usize,
   why: AwsError,
@@ -57,19 +61,27 @@ pub(pkg) fn connect[T, E](
   body: fn() -> T does (AwsKeys, E),
 ) -> T does Http, Env, Files, Clock, Async, Fail[AwsError], E {
   let source = found(profile)?
-  let first = load(source)?
 
   with tasks = async.scope
   let bell: Channel[Unit] = tasks.channel(1)
 
   let keeper = Keeper {
     source,
-    held: Cell { value: Held { loaded: Some(first), failures: 0, why: NoKeys("nobody asked") } },
+    held: Cell {
+      value: Held {
+        loaded: None,
+        refused: None,
+        rest: Duration.zero(),
+        failures: 0,
+        why: NoKeys("nobody asked"),
+      },
+    },
     ahead: same_clock(),
     asking: Lock.new(),
     bell,
   }
 
+  let _ = asked(keeper)?
   let renewing = tasks.spawn { renew(keeper) }
   defer renewing.cancel()
 
@@ -92,13 +104,17 @@ let early: Duration = Duration.minutes(5)
 
 let late: Duration = Duration.seconds(10)
 
+/// How long nobody asks after an answer with keys that are over. A machine gives the same ones until it has others.
+let pause: Duration = Duration.seconds(30)
+
 /// The keys that last for `length` from now on, if there are some.
 fn lasting(keeper: Keeper, length: Duration) -> Option[Loaded] does Clock {
   let now = Clock.now().plus(keeper.ahead.now().by)
-  keeper.held.now().loaded.filter(fn(loaded) match loaded.until {
-    Some(end) => now.plus(length) < end
-    None => true
-  })
+  keeper.held.now().loaded.filter(fn(loaded) lasts(loaded, now.plus(length)))
+}
+
+fn lasts(loaded: Loaded, time: Time) -> Bool {
+  loaded.until.map(fn(end) time < end).unwrap_or(true)
 }
 
 fn current(keeper: Keeper) -> Credentials does Http, Files, Clock, Async, Fail[AwsError] {
@@ -111,11 +127,13 @@ fn current(keeper: Keeper) -> Credentials does Http, Files, Clock, Async, Fail[A
     return loaded.credentials
   }
 
+  if let Some(loaded) = over(keeper) { return loaded.credentials }
+
   let seen = keeper.held.now().failures
   with keeper.asking.run
 
   // Another task can have asked meanwhile. Whoever waited for it shares what it got.
-  match lasting(keeper, late) {
+  match lasting(keeper, late).or(over(keeper)) {
     Some(loaded) => loaded.credentials
     None => {
       let { failures, why, .. } = keeper.held.now()
@@ -125,13 +143,27 @@ fn current(keeper: Keeper) -> Credentials does Http, Files, Clock, Async, Fail[A
   }
 }
 
+/// Keys that were over when they came, while nobody asks for others. AWS may still take them, and if not, says so.
+fn over(keeper: Keeper) -> Option[Loaded] does Clock {
+  let { loaded, rest, .. } = keeper.held.now()
+  if Clock.elapsed() < rest { loaded } else { None }
+}
+
 /// Asks for keys, and keeps what came of it.
 fn asked(keeper: Keeper) -> Loaded does Http, Files, Clock, Async, Fail[AwsError] {
   let answer = load(keeper.source)
+  let soon = Clock.now().plus(keeper.ahead.now().by).plus(late)
+  let after_pause = Clock.elapsed() + pause
+
   keeper.held.change(fn(held) match answer {
-    Ok(loaded) => ({ held with loaded: Some(loaded) }, ())
+    Ok(loaded) => {
+      let is_over = !lasts(loaded, soon) || held.refused == Some(loaded.credentials)
+      let rest = if is_over { after_pause } else { Duration.zero() }
+      ({ held with loaded: Some(loaded), rest }, ())
+    }
     Err(why) => ({ held with failures: held.failures + 1, why }, ())
   })
+
   answer?
 }
 
@@ -140,18 +172,25 @@ fn renew(keeper: Keeper) -> Unit does Http, Files, Clock, Async {
   for _ in keeper.bell {
     if lasting(keeper, early).is_some() { continue }
     let _ = asked(keeper)
-    // The old ones still work, and whoever asks meanwhile rings again. A machine gives the same ones until it
-    // has others, which can be a while after somebody asked.
+    // The old ones still work, and whoever asks meanwhile rings again.
     if lasting(keeper, early).is_none() {
-      Async.sleep_about(duration"30s")
+      Async.sleep_about(pause)
     }
   }
 }
 
-fn refused(keeper: Keeper, credentials: Credentials) -> Bool {
+fn refused(keeper: Keeper, credentials: Credentials) -> Bool does Clock {
   if let Given(_) = keeper.source { return false }
+
+  let now = Clock.elapsed()
+
   keeper.held.change(fn(held) {
-    let is_held = held.loaded.map(fn(loaded) loaded.credentials) == Some(credentials)
-    (if is_held { { held with loaded: None } } else { held }, true)
+    if held.loaded.map(fn(loaded) loaded.credentials) != Some(credentials) {
+      (held, true)
+    } else if now < held.rest {
+      (held, false)
+    } else {
+      ({ held with loaded: None, refused: Some(credentials) }, true)
+    }
   })
 }

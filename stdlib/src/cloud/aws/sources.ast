@@ -174,6 +174,10 @@ fn of_place() -> Source does Env, Fail[AwsError] {
   let token_file = variable("AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE")
 
   if let Some(path) = variable("AWS_CONTAINER_CREDENTIALS_RELATIVE_URI") {
+    // Without it, the text would go on with the name of the server.
+    if !path.starts_with("/") {
+      Fail.raise(NotSet("`AWS_CONTAINER_CREDENTIALS_RELATIVE_URI` is no path: it begins with `/`"))
+    }
     return Container { url: "http://169.254.170.2${path}", token, token_file }
   }
 

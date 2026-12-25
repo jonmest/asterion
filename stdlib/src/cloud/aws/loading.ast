@@ -4,7 +4,8 @@
 import std/async with Async
 import std/cloud/aws/credentials with Credentials
 import std/cloud/aws/error with AwsError
-import std/cloud/aws/signing with sign
+import std/cloud/aws/keys
+import std/cloud/aws/sending as signed_sending with signed_by_keys
 import std/cloud/aws/sources with Role, Source
 import std/cloud/inner/xml with Element, find, text
 import std/encoding with Value
@@ -54,12 +55,17 @@ pub(pkg) fn load(source: Source) -> Loaded does Loading, Fail[AwsError] {
         Some(id) => [("ExternalId", id)]
         None => []
       }
+
       let { credentials, .. } = load(from)?
       let form = form_of(role, "AssumeRole", id)
-      read_xml(
-        asked(sign(form, credentials, role.region, "sts", Clock.now()), far)?,
-        "AssumeRole",
-      )?
+
+      // The clock of this machine can be wrong already before the first request of the program.
+      with keys.keys(credentials)
+      let answer = patiently {
+        signed_by_keys(form, "sts", role.region, fn(form) text_of_answer(form, far)?)?
+      }?
+
+      read_xml(answer, "AssumeRole")?
     }
   }
 }
@@ -110,19 +116,24 @@ fn of_machine(address: String) -> Loaded does Loading, Fail[AwsError] {
   read_json(get(role)?)?
 }
 
-/// The text of the answer to a request that changes nothing. What it says is only for this address, so no
-/// answer that points elsewhere is followed.
 fn asked(request: Request, within: Duration) -> String does Http, Async, Fail[AwsError] {
-  let answer: Result[String, HttpError] = async.retry(
-    tries: 3,
-    first: duration"200ms",
-    repeatable: true,
-  ) {
-    let answer = accepted(request, exchange(request, only_here(within, 1048576))?)?
-    if answer.status >= 300 { Fail.raise(pointing_elsewhere(request)) }
-    answer.read_text()?
-  }
+  patiently { text_of_answer(request, within)? }?
+}
+
+/// Runs `send`, which changes nothing, up to three times.
+fn patiently[E](
+  send: fn() -> String does (Fail[HttpError], Fail[AwsError], E),
+) -> String does Async, Fail[AwsError], E {
+  let answer: Result[String, HttpError] =
+    async.retry(tries: 3, first: duration"200ms", repeatable: true) { send()? }?
   answer.map_err(NoAnswer)?
+}
+
+/// The text of an answer. What it says is only for this address, so none that points elsewhere is followed.
+fn text_of_answer(request: Request, within: Duration) -> String does Http, Fail[HttpError] {
+  let answer = accepted(request, exchange(request, only_here(within, 1048576))?)?
+  if answer.status >= 300 { Fail.raise(pointing_elsewhere(request)) }
+  answer.read_text()?
 }
 
 fn pointing_elsewhere(request: Request) -> HttpError {

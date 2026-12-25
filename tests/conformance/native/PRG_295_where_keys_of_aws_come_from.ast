@@ -12,7 +12,7 @@ import std/time with Clock, Time
 type World = {
   variables: Array[(String, String)],
   files: Array[(String, String)],
-  answer: fn(Request) -> Response does Clock,
+  answer: fn(Request) -> Response does (Clock, Async),
 }
 
 fn world() -> World {
@@ -187,6 +187,22 @@ test "a role for who has other keys" {
   )
 }
 
+test "a role for who has other keys, on a machine whose clock is wrong" {
+  let sts = { at_home() with
+    answer: fn(request) {
+      if request.header("x-amz-date") == Some("19700102T000000Z") {
+        http.text(from_sts("AssumeRole", 86400 + 3600))
+      } else {
+        http.text("<Code>SignatureDoesNotMatch</Code>", status: 403)
+          .with_header("date", "Fri, 02 Jan 1970 00:00:00 GMT")
+      }
+    },
+  }
+
+  let (credentials, asked) = within(sts, profile: Some("with spaces")) { AwsKeys.current()? }
+  assert(credentials.map(Credentials.id) == Ok("ASIA") && asked.len() == 2)
+}
+
 test "a role for a program in Kubernetes, whose token is read each time" {
   let sts = { world() with
     variables: [
@@ -251,6 +267,10 @@ test "the role of a container" {
 
   let relative = { here with variables: [("AWS_CONTAINER_CREDENTIALS_RELATIVE_URI", "/role")] }
   assert(within(relative) { () }.1[0].url == "http://169.254.170.2/role")
+
+  let no_path = [("AWS_CONTAINER_CREDENTIALS_RELATIVE_URI", ".evil.test/role")]
+  let (answer, asked) = within({ here with variables: no_path }) { () }
+  assert(answer.is_err() && asked.is_empty())
 
   // An answer that points elsewhere, and one that is none.
   let elsewhere = fn(_) http.empty(status: 302).with_header("location", "http://evil.test/")
@@ -378,6 +398,35 @@ test "a machine that gives the same keys again is not asked all the time" {
   assert(answers == Ok(Array.repeat("a", 100)))
   // At the beginning, and then after each half of a minute.
   assert(asked.len() <= 5)
+}
+
+test "a machine whose keys are over is not asked with each request" {
+  let over = { hanging(0, 0) with
+    answer: fn(_) {
+      Async.sleep(time.Duration.millis(100))
+      from_role("a", 0)
+    },
+  }
+
+  let (answers, asked) = within(over) {
+    Async.sleep(time.Duration.seconds(40))
+    let first = async.map((0..50).to_array(), 5, fn(_) AwsKeys.current().is_ok())
+    Async.sleep(time.Duration.seconds(31))
+    first.concat(ten())
+  }
+
+  // AWS says whether it still takes them.
+  assert(answers == Ok(Array.repeat(true, 60)))
+  assert(asked.len() == 3)
+}
+
+test "keys that AWS refuses, and that the machine gives again" {
+  let same = { hanging(0, 0) with answer: fn(_) from_role("a", 86400) }
+  let (helped, asked) = within(same) {
+    (0..10).to_array().map(fn(_) AwsKeys.refused(AwsKeys.current()?))?
+  }
+  assert(helped == Ok([true].concat(Array.repeat(false, 9))))
+  assert(asked.len() == 2)
 }
 
 test "tasks that wait for keys share the failure" {

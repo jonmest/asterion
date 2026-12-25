@@ -106,12 +106,14 @@ pub fn write[T, E](
     })
 
     if size >= part_bytes {
-      let mut waiting = whole(begun.now().waiting)
-      while waiting.len() >= part_bytes {
-        send(waiting.take(part_bytes))
-        waiting = waiting.skip(part_bytes)
+      let waiting = whole(begun.now().waiting)
+      let mut sent: usize = 0
+      while waiting.len() - sent >= part_bytes {
+        send(waiting.slice(sent, sent + part_bytes))
+        sent += part_bytes
       }
-      begun.change(fn(begun) ({ begun with waiting: [waiting], size: waiting.len() }, ()))
+      let rest = waiting.skip(sent)
+      begun.change(fn(begun) ({ begun with waiting: [rest], size: rest.len() }, ()))
     }
   }))
 

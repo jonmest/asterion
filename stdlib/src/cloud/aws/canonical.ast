@@ -30,8 +30,10 @@ pub(pkg) fn parts_of(url: String) -> UrlParts {
   }
 }
 
-/// Headers that something on the way changes, or that stand for the signature itself.
+/// Headers that something on the way changes, as Google does with `accept-encoding`, or that stand for the signature
+/// itself.
 let unsigned: Array[String] = [
+  "accept-encoding",
   "authorization",
   "connection",
   "expect",

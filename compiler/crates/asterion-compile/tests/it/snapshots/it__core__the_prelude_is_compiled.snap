@@ -634,7 +634,7 @@ fn parts_of(#0 url: String) {
   let #10 server: String = to_lower(#8)
   UrlParts { host: unwrap_or[String](strip_suffix(#10, #9), #10), path: join("/", #7), query: #5 }
 }
-fn unsigned() Array[String].of("authorization", "connection", "expect", "transfer-encoding", "user-agent", "x-amzn-trace-id")
+fn unsigned() Array[String].of("accept-encoding", "authorization", "connection", "expect", "transfer-encoding", "user-agent", "x-amzn-trace-id")
 fn signed_headers(#0 request: Request) {
   let #1 start: Map[String, String] = new[String, String]()
   let #8 headers: Map[String, String] = impl Iter for Array[T].fold[Header, Map[String, String], ()](#0.headers, #1, fn(#2 headers: Map[String, String], #3 header: Header) {
@@ -740,21 +740,21 @@ fn is_hex(#0 character: Char) match match is_digit(#0) {
     false => false
   }
 }
-fn connect[T, E](#0 profile: Option[String], #1 body: fn() -> T does (E, AwsKeys)) does (Env, Files, Fail[AwsError], Http, Clock, Async, E) {
+fn connect[T, E](#0 profile: Option[String], #1 body: fn() -> T does (E, AwsKeys)) does (Env, Files, Fail[AwsError], Http, Clock, E, Async) {
   let #2 source: Source = found(#0)
-  let #3 first: Loaded = load(#2)
-  scope[T, (Files, Http, Clock, E)](fn(#4 tasks: Scope[(Files, Http, Clock, E)]) does (Files, Http, Clock, Async, E) {
-    let #5 bell: Channel[Unit] = channel[Unit, (Files, Http, Clock, E)](#4, 1usize)
-    let #6 keeper: Keeper = Keeper { source: #2, held: Cell[Held] { value: Held { loaded: Option[Loaded].Some { _0: #3 }, failures: 0usize, why: AwsError.NoKeys { _0: "nobody asked" } } }, ahead: same_clock(), asking: new(1usize), bell: #5 }
-    let #7 renewing: Task[Unit] = spawn[Unit, (Files, Http, Clock, E)](#4, fn() does (Files, Http, Clock, Async, E) renew(#6))
-    defer cancel[Unit](#7)
-    handle #1() with #9 {
-      #9 handler: AwsKeys
-        current() => resume(try #8 handler: Fail[AwsError] current(#6) with #8)
-        refused(#10 credentials: Credentials) => resume(refused(#6, #10))
-        clock_ahead() => resume(now[Ahead](#6.ahead).by)
-        note_clock_ahead(#11 by: Duration) => {
-          swap[Ahead](#6.ahead, Ahead { by: #11 })
+  scope[T, (Files, Fail[AwsError], Http, Clock, E)](fn(#3 tasks: Scope[(Files, Fail[AwsError], Http, Clock, E)]) does (Files, Fail[AwsError], Http, Clock, E, Async) {
+    let #4 bell: Channel[Unit] = channel[Unit, (Files, Fail[AwsError], Http, Clock, E)](#3, 1usize)
+    let #5 keeper: Keeper = Keeper { source: #2, held: Cell[Held] { value: Held { loaded: Option[Loaded].None { }, refused: Option[Credentials].None { }, rest: impl Zero for Duration.zero(), failures: 0usize, why: AwsError.NoKeys { _0: "nobody asked" } } }, ahead: same_clock(), asking: new(1usize), bell: #4 }
+    asked(#5)
+    let #6 renewing: Task[Unit] = spawn[Unit, (Files, Fail[AwsError], Http, Clock, E)](#3, fn() does (Files, Fail[AwsError], Http, Clock, E, Async) renew(#5))
+    defer cancel[Unit](#6)
+    handle #1() with #8 {
+      #8 handler: AwsKeys
+        current() => resume(try #7 handler: Fail[AwsError] current(#5) with #7)
+        refused(#9 credentials: Credentials) => resume(refused(#5, #9))
+        clock_ahead() => resume(now[Ahead](#5.ahead).by)
+        note_clock_ahead(#10 by: Duration) => {
+          swap[Ahead](#5.ahead, Ahead { by: #10 })
           resume(())
         }
     }
@@ -762,13 +762,12 @@ fn connect[T, E](#0 profile: Option[String], #1 body: fn() -> T does (E, AwsKeys
 }
 fn early() minutes(5i64)
 fn late() seconds(10i64)
+fn pause() seconds(30i64)
 fn lasting(#0 keeper: Keeper, #1 length: Duration) does Clock {
   let #2 now: Time = plus(perform Clock.now(), now[Ahead](#0.ahead).by)
-  filter[Loaded, ()](now[Held](#0.held).loaded, fn(#3 loaded: Loaded) match #3.until {
-    Some{_0: #4 end: Time} => i64.less(plus(#2, #1), #4)
-    None{} => true
-  })
+  filter[Loaded, ()](now[Held](#0.held).loaded, fn(#3 loaded: Loaded) lasts(#3, plus(#2, #1)))
 }
+fn lasts(#0 loaded: Loaded, #1 time: Time) unwrap_or[Bool](map[Time, Bool, ()](#0.until, fn(#2 end: Time) i64.less(#1, #2)), true)
 fn current(#0 keeper: Keeper) does (Clock, Fail[AwsError], Http, Files, Async) {
   match lasting(#0, early) {
     Some{_0: #1 loaded: Loaded} => return #1.credentials
@@ -781,28 +780,51 @@ fn current(#0 keeper: Keeper) does (Clock, Fail[AwsError], Http, Files, Async) {
     }
     _ => ()
   }
-  let #3 seen: usize = now[Held](#0.held).failures
-  run[Credentials, (Clock, Fail[AwsError], Http, Files)](#0.asking, fn() does (Clock, Fail[AwsError], Http, Files, Async) match lasting(#0, late) {
-    Some{_0: #4 loaded: Loaded} => #4.credentials
+  match over(#0) {
+    Some{_0: #3 loaded: Loaded} => return #3.credentials
+    _ => ()
+  }
+  let #4 seen: usize = now[Held](#0.held).failures
+  run[Credentials, (Clock, Fail[AwsError], Http, Files)](#0.asking, fn() does (Clock, Fail[AwsError], Http, Files, Async) match or[Loaded](lasting(#0, late), over(#0)) {
+    Some{_0: #5 loaded: Loaded} => #5.credentials
     None{} => {
-      let {failures: #5 failures: usize, why: #6 why: AwsError} = now[Held](#0.held)
-      match usize.not_equal(#5, #3) {
-        true => perform Fail[AwsError].raise(#6)
+      let {failures: #6 failures: usize, why: #7 why: AwsError} = now[Held](#0.held)
+      match usize.not_equal(#6, #4) {
+        true => perform Fail[AwsError].raise(#7)
         false => ()
       }
       asked(#0).credentials
     }
   })
 }
+fn over(#0 keeper: Keeper) does Clock {
+  let {loaded: #1 loaded: Option[Loaded], rest: #2 rest: Duration} = now[Held](#0.held)
+  match i64.less(perform Clock.elapsed(), #2) {
+    true => #1
+    false => Option[Loaded].None { }
+  }
+}
 fn asked(#0 keeper: Keeper) does (Http, Files, Clock, Async, Fail[AwsError]) {
   let #2 answer: Result[Loaded, AwsError] = try #1 handler: Fail[AwsError] load(#0.source) with #1
-  change[Held, Unit](#0.held, fn(#3 held: Held) match #2 {
-    Ok{_0: #4 loaded: Loaded} => (Held { loaded: Option[Loaded].Some { _0: #4 }, failures: #3.failures, why: #3.why }, ())
-    Err{_0: #5 why: AwsError} => (Held { failures: usize.add(#3.failures, 1usize), why: #5, loaded: #3.loaded }, ())
+  let #3 soon: Time = plus(plus(perform Clock.now(), now[Ahead](#0.ahead).by), late)
+  let #4 after_pause: Duration = impl Add for Duration.add(perform Clock.elapsed(), pause)
+  change[Held, Unit](#0.held, fn(#5 held: Held) match #2 {
+    Ok{_0: #6 loaded: Loaded} => {
+      let #7 is_over: Bool = match not(lasts(#6, #3)) {
+        true => true
+        false => impl Eq for Option[T].eq[Credentials] by {impl Eq for Credentials}(#5.refused, Option[Credentials].Some { _0: #6.credentials })
+      }
+      let #8 rest: Duration = match #7 {
+        true => #4
+        false => impl Zero for Duration.zero()
+      }
+      (Held { loaded: Option[Loaded].Some { _0: #6 }, rest: #8, refused: #5.refused, failures: #5.failures, why: #5.why }, ())
+    }
+    Err{_0: #9 why: AwsError} => (Held { failures: usize.add(#5.failures, 1usize), why: #9, loaded: #5.loaded, refused: #5.refused, rest: #5.rest }, ())
   })
   match #2 {
-    Ok{_0: #6 value: Loaded} => #6
-    Err{_0: #7 error: AwsError} => perform Fail[AwsError].raise(#7)
+    Ok{_0: #10 value: Loaded} => #10
+    Err{_0: #11 error: AwsError} => perform Fail[AwsError].raise(#11)
   }
 }
 fn renew(#0 keeper: Keeper) does (Clock, Http, Files, Async) {
@@ -816,7 +838,7 @@ fn renew(#0 keeper: Keeper) does (Clock, Http, Files, Async) {
       }
       try #2 handler: Fail[AwsError] asked(#0) with #2
       match is_none[Loaded](lasting(#0, early)) {
-        true => sleep_about(duration(Array[String].of("30s"), Array[Never].of()))
+        true => sleep_about(pause)
         false => ()
       }
     }
@@ -828,17 +850,18 @@ fn renew(#0 keeper: Keeper) does (Clock, Http, Files, Async) {
   }
   ()
 }
-fn refused(#0 keeper: Keeper, #1 credentials: Credentials) {
+fn refused(#0 keeper: Keeper, #1 credentials: Credentials) does Clock {
   match #0.source {
     Given{_0: _} => return false
     _ => ()
   }
-  change[Held, Bool](#0.held, fn(#2 held: Held) {
-    let #4 is_held: Bool = impl Eq for Option[T].eq[Credentials] by {impl Eq for Credentials}(map[Loaded, Credentials, ()](#2.loaded, fn(#3 loaded: Loaded) #3.credentials), Option[Credentials].Some { _0: #1 })
-    (match #4 {
-      true => Held { loaded: Option[Loaded].None { }, failures: #2.failures, why: #2.why }
-      false => #2
-    }, true)
+  let #2 now: Duration = perform Clock.elapsed()
+  change[Held, Bool](#0.held, fn(#3 held: Held) match not(impl Eq for Option[T].eq[Credentials] by {impl Eq for Credentials}(map[Loaded, Credentials, ()](#3.loaded, fn(#4 loaded: Loaded) #4.credentials), Option[Credentials].Some { _0: #1 })) {
+    true => (#3, true)
+    false => match i64.less(#2, #3.rest) {
+      true => (#3, false)
+      false => (Held { loaded: Option[Loaded].None { }, refused: Option[Credentials].Some { _0: #1 }, rest: #3.rest, failures: #3.failures, why: #3.why }, true)
+    }
   })
 }
 fn impl Eq for Credentials.eq(#0 self: Credentials, #1 other: Credentials) match String.equal(#0.id, #1.id) {
@@ -927,7 +950,10 @@ fn load(#0 source: Source) does (Files, Fail[AwsError], Http, Async, Clock) matc
     }
     let {credentials: #19 credentials: Credentials} = load(#16)
     let #20 form: Request = form_of(#15, "AssumeRole", #18)
-    read_xml(asked(sign(#20, #19, #15.region, "sts", perform Clock.now()), far), "AssumeRole")
+    keys[Loaded, (Fail[AwsError], Http, Async, Clock)](#19, fn() does (Fail[AwsError], Http, Async, Clock, AwsKeys) {
+      let #22 answer: String = patiently[(Http, Clock, AwsKeys)](fn() does (Fail[AwsError], Http, Clock, AwsKeys, Fail[HttpError]) signed_by_keys[String, Http](#20, "sts", #15.region, fn(#21 form: Request) does (Http, Fail[HttpError]) text_of_answer(#21, far)))
+      read_xml(#22, "AssumeRole")
+    })
   }
 }
 fn token_in(#0 path: String) does (Files, Fail[AwsError]) match try #1 handler: Fail[FileError] read_text(#0) with #1 {
@@ -959,19 +985,21 @@ fn of_machine(#0 address: String) does (Http, Async, Fail[AwsError], Files, Cloc
   }
   read_json(#10(#15))
 }
-fn asked(#0 request: Request, #1 within: Duration) does (Async, Http, Fail[AwsError]) {
-  let #4 answer: Result[String, HttpError] = try #2 handler: Fail[HttpError] retry[String, HttpError, HttpError, HttpError, Http] by {impl CanRetry for HttpError, impl CanRetry for HttpError, impl CanRetry for HttpError}(3usize, duration(Array[String].of("200ms"), Array[Never].of()), duration(Array[String].of("5s"), Array[Never].of()), true, fn() does (Async, Fail[HttpError], Http) {
-    let #3 answer: Response = accepted(#0, exchange(#0, only_here(#1, 1048576usize)))
-    match u16.greater_or_equal(#3.status, 300u16) {
-      true => perform Fail[HttpError].raise(pointing_elsewhere(#0))
-      false => ()
-    }
-    read_text(#3)
-  }) with #2
-  match #4 {
-    Ok{_0: #5 value: String} => #5
-    Err{_0: #6 error: HttpError} => perform Fail[AwsError].raise(fn(#7 value: HttpError) AwsError.NoAnswer { _0: #7 }(#6))
+fn asked(#0 request: Request, #1 within: Duration) does (Fail[AwsError], Http, Async) patiently[Http](fn() does (Fail[AwsError], Fail[HttpError], Http) text_of_answer(#0, #1))
+fn patiently[E](#0 send: fn() -> String does (Fail[HttpError], Fail[AwsError], E)) does (Async, Fail[AwsError], E) {
+  let #2 answer: Result[String, HttpError] = try #1 handler: Fail[HttpError] retry[String, HttpError, AwsError, HttpError, E] by {impl CanRetry for HttpError, impl CanRetry for AwsError, impl CanRetry for HttpError}(3usize, duration(Array[String].of("200ms"), Array[Never].of()), duration(Array[String].of("5s"), Array[Never].of()), true, fn() does (Async, Fail[HttpError], Fail[AwsError], E) #0()) with #1
+  match #2 {
+    Ok{_0: #3 value: String} => #3
+    Err{_0: #4 error: HttpError} => perform Fail[AwsError].raise(fn(#5 value: HttpError) AwsError.NoAnswer { _0: #5 }(#4))
   }
+}
+fn text_of_answer(#0 request: Request, #1 within: Duration) does (Fail[HttpError], Http) {
+  let #2 answer: Response = accepted(#0, exchange(#0, only_here(#1, 1048576usize)))
+  match u16.greater_or_equal(#2.status, 300u16) {
+    true => perform Fail[HttpError].raise(pointing_elsewhere(#0))
+    false => ()
+  }
+  read_text(#2)
 }
 fn pointing_elsewhere(#0 request: Request) HttpError { url: #0.url, problem: HttpProblem.Other { _0: "it points to another address" }, repeatable: false }
 fn form_of(#0 role: Role, #1 action: String, #2 more: Array[(String, String)]) {
@@ -1386,7 +1414,13 @@ fn of_place() does (Env, Fail[AwsError]) {
   let #0 token: Option[Secret[String]] = map[String, Secret[String], ()](variable("AWS_CONTAINER_AUTHORIZATION_TOKEN"), new[String])
   let #1 token_file: Option[String] = variable("AWS_CONTAINER_AUTHORIZATION_TOKEN_FILE")
   match variable("AWS_CONTAINER_CREDENTIALS_RELATIVE_URI") {
-    Some{_0: #2 path: String} => return Source.Container { url: join("http://169.254.170.2", #2), token: #0, token_file: #1 }
+    Some{_0: #2 path: String} => {
+      match not(starts_with(#2, "/")) {
+        true => perform Fail[AwsError].raise(AwsError.NotSet { _0: "`AWS_CONTAINER_CREDENTIALS_RELATIVE_URI` is no path: it begins with `/`" })
+        false => ()
+      }
+      return Source.Container { url: join("http://169.254.170.2", #2), token: #0, token_file: #1 }
+    }
     _ => ()
   }
   match variable("AWS_CONTAINER_CREDENTIALS_FULL_URI") {
@@ -1465,34 +1499,36 @@ fn write[T, E](#0 signer: PartSigner, #1 out: Writer[E], #2 body: fn(Writer[E]) 
     let #9 head: String = join(impl Integer for usize.to_base(len[u8](#6), 16u32), ";chunk-signature=", #7, "\r\n")
     write[E](#1, array_concat(to_bytes(#9), array_concat(#6, Array[u8].of(13u8, 10u8))))
   }
-  let #17 result: T = #2(new[E](fn(#11 bytes: Array[u8]) does E {
+  let #19 result: T = #2(new[E](fn(#11 bytes: Array[u8]) does E {
     let #14 size: usize = change[Begun, usize](#5, fn(#12 begun: Begun) {
       let #13 size: usize = usize.add(#12.size, len[u8](#11))
       (Begun { waiting: List[Array[u8]].of(#11).before(#12.waiting), size: #13, before: #12.before }, #13)
     })
     match usize.greater_or_equal(#14, part_bytes) {
       true => {
-        let mut #15 waiting: Array[u8] = whole(now[Begun](#5).waiting)
-        loop0 match usize.greater_or_equal(len[u8](#15), part_bytes) {
+        let #15 waiting: Array[u8] = whole(now[Begun](#5).waiting)
+        let mut #16 sent: usize = 0usize
+        loop0 match usize.greater_or_equal(usize.subtract(len[u8](#15), #16), part_bytes) {
           true => {
-            #10(take[u8](#15, part_bytes))
-            #15 = skip[u8](#15, part_bytes)
+            #10(slice[u8](#15, #16, usize.add(#16, part_bytes)))
+            #16 = usize.add(#16, part_bytes)
             ()
           }
           false => break loop0
         }
-        change[Begun, Unit](#5, fn(#16 begun: Begun) (Begun { waiting: List[Array[u8]].of(#15), size: len[u8](#15), before: #16.before }, ()))
+        let #17 rest: Array[u8] = skip[u8](#15, #16)
+        change[Begun, Unit](#5, fn(#18 begun: Begun) (Begun { waiting: List[Array[u8]].of(#17), size: len[u8](#17), before: #18.before }, ()))
       }
       false => ()
     }
   }))
-  let #18 waiting: Array[u8] = whole(now[Begun](#5).waiting)
-  match not(is_empty[u8](#18)) {
-    true => #10(#18)
+  let #20 waiting: Array[u8] = whole(now[Begun](#5).waiting)
+  match not(is_empty[u8](#20)) {
+    true => #10(#20)
     false => ()
   }
   #10(Array[u8].of())
-  #17
+  #19
 }
 fn whole(#0 pieces: List[Array[u8]]) flatten[u8](impl Iter for List[T].to_array[Array[u8]](reverse[Array[u8]](#0)))
 fn text_of_part(#0 scope: Scope, #1 before: String, #2 part: Array[u8]) join(Array[String].of("AWS4-HMAC-SHA256-PAYLOAD", moment(#0.time), place_of(#0), #1, sha256(Array[u8].of()), sha256(#2)), "\n")
@@ -53409,6 +53445,7 @@ let epoch
 let unsigned
 let early
 let late
+let pause
 let near
 let far
 let algorithm

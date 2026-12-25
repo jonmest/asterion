@@ -19,7 +19,7 @@ pub(pkg) type Scope = {
 
 /// The request with a signature for a service such as `dynamodb` or `s3`, and with the time in
 /// `x-amz-date`. A service takes it for some minutes. The signature covers every header that the request
-/// has, so it is the last step before sending. `aws.send` does this and more, so it is only for programs that send
+/// has, but for those that something on the way changes, so it is the last step before sending. `aws.send` does this and more, so it is only for programs that send
 /// in a way of their own.
 ///
 /// For `s3`, the request also gets the digest of its body in `x-amz-content-sha256`, with which the server

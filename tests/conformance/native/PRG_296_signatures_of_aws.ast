@@ -46,6 +46,9 @@ test "requests for S3, whose path is signed as it is" {
       == "34b48302e7b5fa45bde8084f4b7868a86f0a534bc59db6670ed5711ef69dc6f7",
   )
 
+  // Google changes this header on the way, so it is in no signature.
+  assert(signature(get.with_header("accept-encoding", "identity")) == signature(get))
+
   // Another service has steps such as `..` taken away.
   let at = fn(service: String, path: String) {
     aws.sign(request(Get, path), example(), "us-east-1", service, midnight())
@@ -140,6 +143,22 @@ test "a body whose parts are signed one after the other" {
 
   let empty = aws.sign_stream(start, example(), "us-east-1", midnight(), size: 0)
   assert(empty.request.header("content-length") == Some("86"))
+}
+
+test "a body that is written at once" {
+  let start = Request.new(Put, "https://s3.amazonaws.com/examplebucket/chunkObject.txt")
+  let body = "0123456789abcdef".repeat(65536).to_bytes()
+  let size = body.len().to_u64() + 1
+  let signed = aws.sign_stream(start, example(), "us-east-1", midnight(), size:)
+
+  let sent = fn(pieces: Array[Array[u8]]) collected {
+    with out = signed.parts.write(Writer.new(fn(bytes) Sent.send(bytes)))
+    for piece in pieces { out.write(piece) }
+  }
+
+  let at_once = sent([body.push(10)])
+  assert(Some("${at_once.len()}") == signed.request.header("content-length"))
+  assert(at_once == sent(body.chunks(100000).push([10])))
 }
 
 test "a key does not show its secret" {
