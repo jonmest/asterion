@@ -276,7 +276,7 @@ fn main() {
 ```
 
 ### When Saving Fails
-A clause can fail, for example because the disk is full. Without more, the failure goes to where the handler stands. That is around `HttpServer.serve`, so one failed save ends the whole service. Let the operation fail instead: declare the failure in the effect, and resume with the `Result` in the clause. Then only the request that wanted to save gets status 500:
+A clause can fail, for example because the disk is full. Without more, the failure goes to where the handler stands. That is around `HttpServer.serve`, so one failed save ends the whole service. Let the operation fail instead: declare the failure in the effect, and resume with the `Result` in the clause. Then only the request that wanted to save gets status 503, or 500 if saving again would not help:
 
 ```ml
 import std/net/http with HttpServer, Request, Response, Route

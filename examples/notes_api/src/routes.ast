@@ -162,7 +162,7 @@ pub fn serving[T, E](
 /// Answers one request, counting it as a request served. A call of `Notes` is done by `serving`,
 /// and the changes are sent as they come; for any other path it gives `None`, and the
 /// service answers the request itself. A change that cannot be saved fails, for which the server
-/// answers with status 500 and goes on.
+/// answers with status 503 and goes on.
 pub fn route(
   request: Request,
 ) -> Response does Store, Requests, Changes, Http, HttpStream, Async, Fail[FileError] {

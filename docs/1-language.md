@@ -1423,7 +1423,7 @@ handle body() {
 }
 ```
 
-A change that cannot be saved, as on a full disk, is an `Err` in `removed`. `resume` gives it to the call that wanted the change, which gets status 500, and nobody hears of a change that did not happen. A `?` here would give it to where this handler stands, around the server, and end the service for everybody.
+A change that cannot be saved, as on a full disk, is an `Err` in `removed`. `resume` gives it to the call that wanted the change, which gets status 503, because it can work later, and nobody hears of a change that did not happen. A `?` here would give it to where this handler stands, around the server, and end the service for everybody.
 
 The handler of `Notes` answers `Notes.changes()` with `resume(Feed.new(Changes.subscribe().stream()))`. A program that is no page goes through the changes with `for change in Notes.changes().values()? { ... }`.
 
