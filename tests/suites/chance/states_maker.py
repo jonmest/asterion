@@ -33,8 +33,14 @@ class Maker:
         self.random, self.count, self.functions = random.Random(seed), 0, []
         # How many values it still makes: what comes after that is only a name or a constant.
         self.left = self.random.choice([10, 20, 35, 60])
-        # Some programs keep functions that see their variables.
-        self.keeps = self.random.choice([0, 0, 0.3])
+        # Each program is made of a few things that it has often. If all had the same mixture, two rare things would
+        # hardly ever meet.
+        pick = self.random.choice
+        self.keeps = pick([0, 0, 0.3])  # functions that see their variables
+        self.tuples = pick([0.3, 0.3, 0.9])
+        self.disturbs = pick([0.1, 0.2, 0.5])  # changes that are disturbed
+        self.changes = pick([0.75, 0.75, 0.97])  # new values that are made from the old ones
+        self.caught_often, self.handled_often, self.applied_often = pick([1, 1, 6]), pick([1, 1, 6]), pick([1, 1, 4])
         # Most programs are about one or two types, so that their variables meet.
         self.types = [self.type() for _ in range(self.random.randint(1, 3))]
 
@@ -46,7 +52,7 @@ class Maker:
         return self.random.random() < chance
 
     def type(self, depth=2):
-        if depth and self.often(0.3):
+        if depth and self.often(self.tuples):
             return tuple(self.type(depth - 1) for _ in range(self.random.randint(2, 3)))
         return self.random.choice(NAMED)
 
@@ -95,8 +101,8 @@ class Maker:
             return self.leaf(scope, ty)
         self.left -= 1
         less = depth - 1
-        kinds = {self.choice: 10, self.leaving: 7, self.steps_first: 9, self.applied: 6, self.folded: 5, self.caught: 3,
-                 self.handled: 4, self.called: 4, self.looked_into: 2, self.made: 50}
+        kinds = {self.choice: 10, self.leaving: 7, self.steps_first: 9, self.applied: 6 * self.applied_often, self.folded: 5,
+                 self.caught: 3 * self.caught_often, self.handled: 4 * self.handled_often, self.called: 4, self.looked_into: 2, self.made: 50}
         kind = self.random.choices(list(kinds), list(kinds.values()))[0]
         return kind(scope, ty, less) or self.made(scope, ty, less)
 
@@ -197,7 +203,7 @@ class Maker:
         """A value that is calculated while a new one is made from an old one. Now and then it changes the variable of
         the old one, or leaves the code, so that the new one must not be there yet."""
         found = [(name, own) for name, own, can_change in scope.names if can_change and name == old[1]] if old[0] == "path" else []
-        if not found or self.left <= 0 or self.often(0.8):
+        if not found or self.left <= 0 or not self.often(self.disturbs):
             return self.value(scope, ty, depth)
         self.left -= 1
         runs = [("risky", scope.can_fail), ("perform", scope.can_ask), ("apply", scope.closures)]
@@ -262,7 +268,7 @@ class Maker:
         changing = [(name, ty) for name, ty, can_change in scope.names if can_change]
         kinds = {self.new: 16, self.assigned: 40, self.placed: 24, self.apart: 6, self.other_name: 8}
         if depth > 0 and self.left > 0:
-            kinds.update({self.loop: 16, self.condition_first: 6, self.deferred: 4, self.closure: 7})
+            kinds.update({self.loop: 16, self.condition_first: 6, self.deferred: 4, self.closure: 7 * self.applied_often})
         if not changing:
             return self.new(scope, None, depth)
         kind = self.random.choices(list(kinds), list(kinds.values()))[0]
@@ -281,7 +287,7 @@ class Maker:
 
     def assigned(self, scope, one, depth):
         name, ty = one
-        if self.often(0.75):
+        if self.often(self.changes):
             return ("put", name, [], self.changed(scope, ("path", name, []), ty, 2), False, False)
         return ("put", name, [], self.value(scope, ty, depth + 1), False, False)
 
