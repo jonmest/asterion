@@ -85,6 +85,30 @@ pub(crate) const FOR_TESTS: &[ForTests] = &[
         ],
     ),
     ForTests::new(
+        names::CLOCK,
+        names::CLOCK_AT,
+        [
+            "write `with ",
+            "(time)` before it, where the clock stands still, or `with async.simulate` for code that waits",
+        ],
+    ),
+    ForTests::new(
+        names::ENV,
+        names::ENV_IN_MEMORY,
+        [
+            "write `with ",
+            "(args: [...], vars: [...])` before it, which has only these",
+        ],
+    ),
+    ForTests::new(
+        names::DATABASE_EFFECT,
+        names::DATABASE_IN_MEMORY,
+        [
+            "write `with ",
+            "` before it, which is a new database without a server",
+        ],
+    ),
+    ForTests::new(
         names::PROCESSES,
         names::PROCESS_ANSWERED,
         [

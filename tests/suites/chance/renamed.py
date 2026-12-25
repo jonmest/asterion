@@ -62,7 +62,8 @@ for number, path in enumerate(files):
         open(file, "w", encoding="utf-8", newline="").write(changed)
         after = outcome(file)
         # A name that JSON or `Debug` writes is in a text of the test, which stays.
-        is_written = re.search(r"\"[^\"\n]*" + re.escape(old), text) and not after[2]
+        texts = re.findall(r'"""(.*?)"""|"((?:[^"\\\n]|\\.)*)"', text, re.S)
+        is_written = any(old in one or old in other for one, other in texts) and not after[2]
         if after != before and new != old and not is_written:
             wrong += 1
             print("   ", os.path.basename(path), at["line"] + 1, old, "->", new, before[:2], after)

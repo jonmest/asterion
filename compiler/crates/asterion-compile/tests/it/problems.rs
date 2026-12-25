@@ -1447,6 +1447,21 @@ fn an_effect_in_a_test_names_what_the_library_has_for_it() {
             "Async.check()",
             "`with async.simulate`",
         ),
+        (
+            "std/time with Clock",
+            "let _ = Clock.now()",
+            "`with time.clock_at(time)`",
+        ),
+        (
+            "std/system/env with Env",
+            "let _ = Env.args()",
+            "`with env.in_memory(",
+        ),
+        (
+            "std/database with Database, sql",
+            "let _ = Database.execute(sql\"a\")",
+            "`with sqlite.in_memory`",
+        ),
     ] {
         let source = format!("import {import}\n\ntest \"it works\" {{ {code} }}\n");
         let problems = problems_with_advice(&source);

@@ -157,8 +157,11 @@ pub mod names {
         BROWSER = BROWSER "Browser";
         CHANNEL = ASYNC "Channel";
         CLOCK = TIME "Clock";
+        CLOCK_AT = TIME "clock_at";
         CONSOLE = CONSOLE "Console";
         CONSOLE_COLLECTED = SYSTEM_CONSOLE "collected";
+        DATABASE_EFFECT = DATABASE "Database";
+        DATABASE_IN_MEMORY = SQLITE "in_memory";
         DATE_TAG = TIME "date";
         DECIMAL_TAG = DECIMAL "decimal";
         DURATION_TAG = TIME "duration";
@@ -169,6 +172,7 @@ pub mod names {
         ENCODE = ENCODING "Encode";
         ENUMERATE = ARRAY "enumerate";
         ENV = ENV "Env";
+        ENV_IN_MEMORY = ENV "in_memory";
         FEED = REMOTE "Feed";
         FILES = FILES "Files";
         FILES_IN_MEMORY = FILES "in_memory";
