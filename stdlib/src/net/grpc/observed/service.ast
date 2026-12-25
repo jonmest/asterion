@@ -14,7 +14,8 @@ import std/system/random with Random
 import std/time with Clock
 
 /// Answers a call with `body`, and writes one entry `call` about it with the fields `method`, `status`, such as
-/// `NOT_FOUND`, and `millis`, the time that `body` took. A call that failed has the text in the field `failure`. The
+/// `NOT_FOUND`, and `millis`, the time that `body` took. A call that failed has the text in the field `failure`,
+/// or the cause that `Status.from_failure` kept. The
 /// level is `Error` if the service did not do its work, as with `Internal` or `Unavailable`, and `Info` otherwise,
 /// also for a method that the service does not have.
 ///
@@ -54,7 +55,7 @@ fn write(answered: Answered, before: Array[Field], after: Array[Field]) -> Unit 
   match status {
     None => log.info("call", fields:)
     Some(status) => {
-      let fields = fields.push(Field.new("failure", status.message))
+      let fields = fields.push(Field.new("failure", status.cause.unwrap_or(status.message)))
       let is_ours = answered.is_known() && is_fault(status)
       if is_ours {
         log.error("call", fields:)

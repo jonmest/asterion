@@ -117,6 +117,10 @@ pub(pkg) type Status = {
   /// Whether making the call again does no more than making it once, because no server began it: there
   /// was no connection, or the server refused the call before that.
   repeatable: Bool,
+
+  /// What went wrong behind it, as `from_failure` keeps it, for the people who run the service. It never leaves the
+  /// program: `observed.logged` writes it, and whoever called does not get it.
+  cause: Option[String],
 } deriving (Eq, Debug)
 
 /// Such as `there is no order 7 (NOT_FOUND)`.
@@ -132,7 +136,52 @@ impl Display for Status {
 
 /// The failure of a call, as in `Fail.raise(Status.new(NotFound, "there is no order 7"))`.
 pub fn new(code: Code, message: String) -> Status {
-  Status { code, message, details: [], trailers: [], repeatable: false }
+  Status {
+    code,
+    message,
+    details: [],
+    trailers: [],
+    repeatable: false,
+    cause: None,
+  }
+}
+
+/// The status for a failure of what a service needs, such as a database: `Unavailable` if the same can work later, which
+/// `is_temporary` says, and otherwise `Internal`. Its message says nothing about why, but its `cause` does. So
+/// it is what a failure of a route is in a web service:
+///
+/// ```ml
+/// import std/database with Database, sql
+/// import std/net/grpc with Status
+///
+/// fn count() -> i64 does Database, Fail[Status] {
+///   Database.query_one(sql"select count(*) from parcels").map_err(Status.from_failure)?
+/// }
+/// ```
+/// also: wrap, convert, internal
+pub fn from_failure[X: Display + CanRetry](failure: X) -> Status {
+  let status = if failure.is_temporary() {
+    new(Unavailable, "the service cannot answer this at the moment")
+  } else {
+    new(Internal, "the service could not answer this call")
+  }
+
+  // It asks for another try only after a failure that did nothing.
+  let pause = if failure.can_retry() { failure.retry_after() } else { None }
+  { status with
+    details: pause.map(fn(pause) [retry_info(pause)]).unwrap_or([]),
+    cause: Some("${failure}"),
+  }
+}
+
+/// The message `google.rpc.RetryInfo` with this time, which `retry_after` reads.
+fn retry_info(pause: Duration) -> Any {
+  let time = proto.encode(well_known.from_duration(pause))
+  { Any.empty() with
+    type_url: "type.googleapis.com/google.rpc.RetryInfo",
+    // The field with the number 1, and how many bytes it has, which are never more than 127.
+    value: [10, time.len().to_u8()].concat(time),
+  }
 }
 
 /// The status with one more detail for programs: a message of your own, or one of those that all
