@@ -487,7 +487,7 @@ Each effect is in the module of the standard library with its name, such as `std
   with server = processes.started(Command.new("python3", ["-m", "http.server"], errors: Shown))?
   for line in server.output_stream().lines()? { print_line(line) }
   ```
-  - What is written to the input comes after the `input` of the command. The program reads its end after `end_input`, for which a program such as `sort` waits. Several tasks can read and write at once. A program waits when it writes more than the system keeps, about 64 KiB, until somebody reads it.
+  - What is written to the input comes after the `input` of the command. The program reads its end after `end_input`, for which a program such as `sort` waits. Several tasks can read and write at once. A program waits when it writes more than the system keeps, about 64 KiB, until somebody reads it. If its task is cancelled meanwhile, as by `async.timeout`, the part that went over stays there, and what is written next comes right behind it.
   - **`wait`** ends the input and gives how the program ended, as often as it is asked. It keeps what nobody reads meanwhile, up to `most_bytes`, for a stream that reads it later. So it never waits for a program that waits for a reader. It fails if the program was stopped for a limit, and so do the streams and the input after `within`.
   - `signal` reaches the program and everything that it started.
   - Using a process after its function has ended is a panic.
