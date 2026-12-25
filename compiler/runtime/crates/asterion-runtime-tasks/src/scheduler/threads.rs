@@ -86,10 +86,12 @@ fn one_is_free() -> bool {
 /// Hands a task of `main` that is ready to a thread that has nothing to do, if there is one, and
 /// otherwise to this thread, if it runs a task and has none to run next, or to the queue of Tokio.
 pub(crate) fn spawn(cell: Arc<Cell>) {
-    if RUNS.get() && one_is_free() {
+    if one_is_free() {
         to_tokio(cell);
         // Tokio keeps the task that a thread started last for this thread, and no other one can
-        // take it from there. So this takes its place, and the task goes to where others look.
+        // take it from there. So this takes its place, and the task goes to where others look. It
+        // also wakes a thread, which matters when no task runs here: this thread then waited for
+        // connections and timers, and if it calculated now, nobody would wait for them.
         drop(tokio().spawn(async {}));
         return;
     }

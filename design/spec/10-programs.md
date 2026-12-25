@@ -719,7 +719,7 @@ Each effect is in the module of the standard library with its name, such as `std
   - A `Connection` has `read(most_bytes)`, which gives at least one byte unless the other side has ended, `read_line`, `write`, `write_text`, and `peer`. Tasks can share it. What was read too far for a line is there for the next `read`.
   - Failures are a `TcpError` with the address and one of `BadAddress`, `InUse`, `Refused`, `NotAllowed`, `TimedOut`, `Closed`, `TooLong`, `NotText`, and `Other`. Using a connection after `close` fails with `Closed`, because another task may have closed it, and closing it again does nothing. After the other side has ended its sending, it can still be written to.
   - The operations wait (`[EFF-20]`), and cancelling a task ends its wait. What is open when `main` ends is closed (`[PRG-05]`), and also when the last reference to it goes, as files are (`[PRG-13]`).
-- **[PRG-18]** **A web server:** `HttpServer.serve(address, routes)` listens at `address`, written as for `[PRG-17]`, and answers each request with the route for it (`[PRG-61]`), in a task of its own (`[EFF-21]`):
+- **[PRG-18]** **A web server:** `HttpServer.serve(address, routes)` listens at `address`, written as for `[PRG-17]`, and answers each request with the route for it (`[PRG-61]`), in a task of its own (`[EFF-21]`). One that calculates for long holds up no other while a processor core is free, also if it waited for something before:
   ```ml
   fn main() {
     HttpServer.serve("127.0.0.1:8080", [Route.get("/hello", fn(_) http.text("hello"))])?

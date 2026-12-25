@@ -25833,11 +25833,15 @@ fn needs_escape(#0 code: u32) match match match match match match u32.less(#0, 3
 fn is_block(#0 text: String) {
   let #1 source: Source = new(#0)
   let #2 first: u32 = unit(#1, 0usize)
-  match match match match contains(#0, "\n") {
+  let #3 begins_plainly: Bool = match match u32.not_equal(#2, 9u32) {
     true => u32.not_equal(#2, 10u32)
     false => false
   } {
     true => u32.not_equal(#2, 32u32)
+    false => false
+  }
+  match match match contains(#0, "\n") {
+    true => #3
     false => false
   } {
     true => not(contains(#0, " \n"))
@@ -30781,7 +30785,7 @@ fn read_all[E](#0 link: Link[E], #1 socket: Socket) does (E, Async) {
   let mut #7 kind: Option[Kind] = Option[Kind].None { }
   loop0 match true {
     true => {
-      let #12 found: Frame = match read_frame(array_share(#4), #5, impl Eq for Option[T].eq[Array[u8]] by {impl Eq for Array[T][u8] by {impl Eq for u8}}(#0.secret, Option[Array[u8]].None { }), usize.subtract(#0.most_bytes, len[u8](#6))) {
+      let #13 found: Frame = match read_frame(array_share(#4), #5, impl Eq for Option[T].eq[Array[u8]] by {impl Eq for Array[T][u8] by {impl Eq for u8}}(#0.secret, Option[Array[u8]].None { }), usize.subtract(#0.most_bytes, len[u8](#6))) {
         Here{_0: #8 found: Frame, _1: #9 end: usize} => {
           #5 = #9
           #8
@@ -30796,59 +30800,62 @@ fn read_all[E](#0 link: Link[E], #1 socket: Socket) does (E, Async) {
               false => ()
             }
             #5 = 0usize
-            let #22 others: Array[u8] = #10
-            #4 = array_concat_owned(#4, #22)
+            let #23 others: Array[u8] = #10
+            #4 = array_concat_owned(#4, #23)
             continue loop0
           }
-          None{} => return ()
+          None{} => {
+            try #11 handler: Fail[Closed] send[Result[SocketMessage, SocketError]](#2, Result[SocketMessage, SocketError].Err { _0: SocketError.Closed { } }) with #11
+            return ()
+          }
         }
-        Wrong{_0: #11 mistake: Mistake} => return stopped[E](#0, #2, #11)
+        Wrong{_0: #12 mistake: Mistake} => return stopped[E](#0, #2, #12)
       }
-      match #12.kind {
+      match #13.kind {
         Ping{} => {
-          try #13 handler: Fail[Closed] send[Sent](#3, Sent { kind: Kind.Pong { }, content: #12.content }) with #13
+          try #14 handler: Fail[Closed] send[Sent](#3, Sent { kind: Kind.Pong { }, content: #13.content }) with #14
           ()
         }
         Pong{} => ()
-        Close{} => return match closing(#12.content) {
-          Ok{_0: #14 code: Option[u16]} => {
-            swap[Code](#0.code, Code { code: #14 })
+        Close{} => return match closing(#13.content) {
+          Ok{_0: #15 code: Option[u16]} => {
+            swap[Code](#0.code, Code { code: #15 })
             ()
           }
-          Err{_0: #15 mistake: Mistake} => stopped[E](#0, #2, #15)
+          Err{_0: #16 mistake: Mistake} => stopped[E](#0, #2, #16)
         }
         (Continued{} | OfText{} | OfBytes{}) => {
-          match Bool.not_equal(impl Eq for Kind.eq(#12.kind, Kind.Continued { }), is_some[Kind](#7)) {
+          match Bool.not_equal(impl Eq for Kind.eq(#13.kind, Kind.Continued { }), is_some[Kind](#7)) {
             true => {
-              let #16 reason: String = "the parts of messages are mixed"
-              return stopped[E](#0, #2, Mistake { code: 1002u16, reason: #16 })
+              let #17 reason: String = "the parts of messages are mixed"
+              return stopped[E](#0, #2, Mistake { code: 1002u16, reason: #17 })
             }
             false => ()
           }
-          let #17 of_message: Kind = unwrap_or[Kind](#7, #12.kind)
+          let #18 of_message: Kind = unwrap_or[Kind](#7, #13.kind)
           match is_empty[u8](#6) {
-            true => #6 = #12.content
+            true => #6 = #13.content
             false => {
-              let #23 others: Array[u8] = #12.content
-              #6 = array_concat_owned(#6, #23)
+              let #24 others: Array[u8] = #13.content
+              #6 = array_concat_owned(#6, #24)
             }
           }
-          match not(#12.is_last) {
+          match not(#13.is_last) {
             true => {
-              #7 = Option[Kind].Some { _0: #17 }
+              #7 = Option[Kind].Some { _0: #18 }
               continue loop0
             }
             false => ()
           }
-          let #19 message: Option[SocketMessage] = match impl Eq for Kind.eq(#17, Kind.OfBytes { }) {
+          let #20 message: Option[SocketMessage] = match impl Eq for Kind.eq(#18, Kind.OfBytes { }) {
             true => Option[SocketMessage].Some { _0: SocketMessage.Bytes { _0: array_share(#6) } }
-            false => map[String, SocketMessage, ()](from_bytes(array_share(#6)), fn(#18 value: String) SocketMessage.Text { _0: #18 })
+            false => map[String, SocketMessage, ()](from_bytes(array_share(#6)), fn(#19 value: String) SocketMessage.Text { _0: #19 })
           }
           #6 = Array[u8].of()
           #7 = Option[Kind].None { }
-          match #19 {
-            Some{_0: #20 message: SocketMessage} => {
-              try #21 handler: Fail[Closed] send[Result[SocketMessage, SocketError]](#2, Result[SocketMessage, SocketError].Ok { _0: #20 }) with #21
+          match #20 {
+            Some{_0: #21 message: SocketMessage} => {
+              try #22 handler: Fail[Closed] send[Result[SocketMessage, SocketError]](#2, Result[SocketMessage, SocketError].Ok { _0: #21 }) with #22
               ()
             }
             _ => return stopped[E](#0, #2, Mistake { code: 1007u16, reason: "a text is not UTF-8" })
@@ -30909,23 +30916,24 @@ fn collected[E](#0 given: Array[SocketMessage], #1 body: fn(Socket) -> Unit does
     Text{_0: #3 text: String} => frame(Kind.OfText { }, to_bytes(#3), Option[Array[u8]].Some { _0: Array[u8].of(1u8, 2u8, 3u8, 4u8) })
     Bytes{_0: #4 bytes: Array[u8]} => frame(Kind.OfBytes { }, #4, Option[Array[u8]].Some { _0: Array[u8].of(1u8, 2u8, 3u8, 4u8) })
   })
-  let #6 left: Cell[Left] = Cell[Left] { value: Left { bytes: flatten[u8](#5) } }
-  let #7 sent: Cell[Messages] = Cell[Messages] { value: Messages { list: Array[SocketMessage].of() } }
-  let #15 write: fn(Array[u8]) -> Result[Unit, HttpError] = fn(#8 bytes: Array[u8]) {
-    let #12 message: Option[SocketMessage] = match read_frame(#8, 0usize, false, len[u8](#8)) {
-      Here{_0: {kind: OfText{}, content: #9 content: Array[u8]}, _1: _} => map[String, SocketMessage, ()](from_bytes(#9), fn(#10 value: String) SocketMessage.Text { _0: #10 })
-      Here{_0: {kind: OfBytes{}, content: #11 content: Array[u8]}, _1: _} => Option[SocketMessage].Some { _0: SocketMessage.Bytes { _0: #11 } }
+  let #6 end: Array[u8] = frame(Kind.Close { }, closing_content(Option[u16].Some { _0: 1000u16 }), Option[Array[u8]].Some { _0: Array[u8].of(1u8, 2u8, 3u8, 4u8) })
+  let #7 left: Cell[Left] = Cell[Left] { value: Left { bytes: flatten[u8](push[Array[u8]](#5, #6)) } }
+  let #8 sent: Cell[Messages] = Cell[Messages] { value: Messages { list: Array[SocketMessage].of() } }
+  let #16 write: fn(Array[u8]) -> Result[Unit, HttpError] = fn(#9 bytes: Array[u8]) {
+    let #13 message: Option[SocketMessage] = match read_frame(#9, 0usize, false, len[u8](#9)) {
+      Here{_0: {kind: OfText{}, content: #10 content: Array[u8]}, _1: _} => map[String, SocketMessage, ()](from_bytes(#10), fn(#11 value: String) SocketMessage.Text { _0: #11 })
+      Here{_0: {kind: OfBytes{}, content: #12 content: Array[u8]}, _1: _} => Option[SocketMessage].Some { _0: SocketMessage.Bytes { _0: #12 } }
       _ => Option[SocketMessage].None { }
     }
-    match #12 {
-      Some{_0: #13 message: SocketMessage} => change[Messages, Unit](#7, fn(#14 before: Messages) (Messages { list: push[SocketMessage](#14.list, #13) }, ()))
+    match #13 {
+      Some{_0: #14 message: SocketMessage} => change[Messages, Unit](#8, fn(#15 before: Messages) (Messages { list: push[SocketMessage](#15.list, #14) }, ()))
       _ => ()
     }
     Result[Unit, HttpError].Ok { _0: () }
   }
-  let #16 link: Link[E] = Link[E] { read: fn() does E Result[Array[u8], HttpError].Ok { _0: swap[Left](#6, Left { bytes: Array[u8].of() }).bytes }, write: #15, secret: Option[Array[u8]].None { }, most_bytes: 1048576usize, quiet: duration(Array[String].of("30s"), Array[Never].of()), code: Cell[Code] { value: Code { code: Option[u16].Some { _0: 1000u16 } } } }
-  used[Unit, E](#16, #1)
-  now[Messages](#7).list
+  let #17 link: Link[E] = Link[E] { read: fn() does E Result[Array[u8], HttpError].Ok { _0: swap[Left](#7, Left { bytes: Array[u8].of() }).bytes }, write: #16, secret: Option[Array[u8]].None { }, most_bytes: 1048576usize, quiet: duration(Array[String].of("30s"), Array[Never].of()), code: Cell[Code] { value: Code { code: Option[u16].Some { _0: 1000u16 } } } }
+  used[Unit, E](#17, #1)
+  now[Messages](#8).list
 }
 fn files[E](#0 path: String, #1 folder: String) get[Unsent, Never, Never, (E, Files, HttpStream)] by {impl Display for Unsent, impl Display for Never, impl Display for Never}(join(unwrap_or[String](strip_suffix(#0, "/"), #0), "/*path"), fn(#2 request: Request) does (Fail[Refusal], Fail[Unsent], Fail[Never], E, Files, HttpStream) {
   let #3 rest: String = param[String] by {impl Decode for String}(#2, "path")

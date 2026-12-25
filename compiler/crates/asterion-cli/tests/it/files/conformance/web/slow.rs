@@ -2,6 +2,7 @@
 //! nobody else.
 
 use std::io::Write;
+use std::thread::sleep;
 use std::time::Duration;
 
 use super::limits::{answer, ask, connect};
@@ -37,6 +38,49 @@ fn a_body_that_comes_slowly_holds_up_no_other_request() {
     }
     slow.write_all(b"llo").unwrap();
     assert!(answer(&mut slow, "hello/slow", SOON));
+}
+
+/// A server with a route that waits a moment and then calculates for longer than anybody else should wait.
+const CALCULATES: &str = r#"import std/async with Async
+import std/time with Clock, Duration
+import std/net/http with HttpServer, Route
+import std/net/tcp
+
+fn calculate(seconds: i64) -> i32 does Clock {
+  let start = Clock.elapsed()
+  let mut rounds = 0
+  while Clock.elapsed() - start < Duration.seconds(seconds) { rounds = (rounds + 1) % 7 }
+  rounds
+}
+
+fn routes() -> Array[Route[(Async, Clock)]] {
+  [
+    Route.get("/quick", fn(_) http.text("/quick")),
+    Route.get("/long", fn(_) {
+      Async.sleep(Duration.millis(20))
+      http.text("${calculate(6)}")
+    }),
+  ]
+}
+
+fn main() {
+  let address = tcp.served(fn(_) (), fn(address) address)?
+  print_line(address)
+  HttpServer.serve(address, routes())?
+}
+"#;
+
+// [PRG-18], [EFF-21]
+#[test]
+fn a_request_that_calculates_after_a_wait_holds_up_no_other_one() {
+    let server = serving("slow_calculating", CALCULATES);
+    let mut long = connect(&server.port);
+    ask(&mut long, "/long");
+    sleep(Duration::from_millis(300));
+    // The threads of the program are idle now, but for the one that calculates.
+    let mut quick = connect(&server.port);
+    ask(&mut quick, "/quick");
+    assert!(answer(&mut quick, "/quick", SOON));
 }
 
 /// Opens two connections that take both places of a server, then ten that wait and are reset, and
