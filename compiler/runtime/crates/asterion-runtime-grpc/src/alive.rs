@@ -6,7 +6,7 @@
 use std::io;
 use std::os::fd::AsFd;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::Duration;
 
 use asterion_runtime_io::race;
@@ -44,7 +44,11 @@ pub(crate) fn watch(stream: &impl AsFd) -> io::Result<()> {
 
 /// How many calls of a connection are open.
 #[derive(Debug, Clone, Default)]
-pub(crate) struct Open(Arc<AtomicUsize>);
+pub(crate) struct Open {
+    count: Arc<AtomicUsize>,
+    /// Whether a call ever came.
+    is_used: Arc<AtomicBool>,
+}
 
 /// A call that is open until this is dropped.
 #[derive(Debug)]
@@ -52,12 +56,18 @@ pub(crate) struct Busy(Arc<AtomicUsize>);
 
 impl Open {
     pub(crate) fn another(&self) -> Busy {
-        self.0.fetch_add(1, Ordering::Relaxed);
-        Busy(Arc::clone(&self.0))
+        self.is_used.store(true, Ordering::Relaxed);
+        self.count.fetch_add(1, Ordering::Relaxed);
+        Busy(Arc::clone(&self.count))
     }
 
     pub(crate) fn count(&self) -> usize {
-        self.0.load(Ordering::Relaxed)
+        self.count.load(Ordering::Relaxed)
+    }
+
+    /// Whether no call came so far.
+    pub(crate) fn is_unused(&self) -> bool {
+        !self.is_used.load(Ordering::Relaxed)
     }
 }
 

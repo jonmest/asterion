@@ -134,8 +134,22 @@ fn a_server_that_is_asked_to_stop_finishes_its_calls_and_refuses_what_is_too_man
 #[test]
 fn a_connection_that_began_before_the_stop_can_still_make_its_call() {
     let program = built("grpc_late");
+    // A client greets the server after the stop, or before it and only its call comes after.
+    for greets in ["later", "greeted"] {
+        let output = late_calls(&program, greets);
+        // On a slow machine, a call can come after the time that a new connection has.
+        let answers = output.trim_end().replace("refused after its time", "late");
+        assert!(
+            ["0 true", "late", "0 true late", "late 0 true"].contains(&answers.as_str()),
+            "{greets}: {output}"
+        );
+    }
+}
+
+/// What clients got whose calls come after a server was asked to stop.
+fn late_calls(program: &Path, greets: &str) -> String {
     let address = free_address();
-    let server = started(&program, &[&address, "serve"]);
+    let server = started(program, &[&address, "serve"]);
     while TcpStream::connect(&address).is_err() {
         thread::sleep(Duration::from_millis(5));
     }
@@ -144,22 +158,14 @@ fn a_connection_that_began_before_the_stop_can_still_make_its_call() {
         .arg(script)
         .arg(address.rsplit(':').next().unwrap())
         .arg(server.id().to_string())
+        .arg(greets)
         .output()
         .unwrap();
     let (output, errors) = proto::texts(&ran);
-    // On a slow machine, a call can come after the time that a new connection has.
-    let right = ["0 true\n", "refused after its time\n"];
-    let both = [
-        "0 true refused after its time\n",
-        "refused after its time 0 true\n",
-    ];
-    assert!(
-        right.contains(&output.as_str()) || both.contains(&output.as_str()),
-        "{output}{errors}"
-    );
     assert!(TcpStream::connect(&address).is_err());
     let ran = server.wait_with_output().unwrap();
     assert_eq!(ran.status.signal(), Some(15));
+    format!("{output}{errors}")
 }
 
 // [PRG-238]
