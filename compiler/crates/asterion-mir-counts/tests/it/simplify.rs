@@ -330,3 +330,31 @@ fn a_field_read_from_an_object_parameter_keeps_its_count() {
     let text = simplified(mir::program(vec![main]), 0);
     assert!(text.contains("dup l2"), "{text}");
 }
+
+// [ARC-14]
+#[test]
+fn a_field_that_is_read_after_its_object_went_into_another_one_keeps_its_count() {
+    let object = |fields: &[u32]| Value::New {
+        tag: 0,
+        fields: fields.iter().map(|field| mir::l(*field)).collect(),
+    };
+    for taken in [Value::Array(vec![mir::l(1)]), object(&[1])] {
+        let main = mir::function(
+            "main",
+            0,
+            "items* inner* read* outer* length both* first*",
+            vec![
+                mir::define(0, object(&[])),
+                mir::define(1, object(&[0])),
+                mir::define(2, Value::Field(mir::l(1), 0)),
+                mir::define(3, taken),
+                mir::define(4, Value::Length(mir::l(2))),
+                mir::define(5, object(&[3, 1])),
+                mir::define(6, Value::Field(mir::l(5), 0)),
+                mir::ret(4),
+            ],
+        );
+        let text = simplified(mir::program(vec![main]), 0);
+        assert!(text.contains("dup l2"), "{text}");
+    }
+}

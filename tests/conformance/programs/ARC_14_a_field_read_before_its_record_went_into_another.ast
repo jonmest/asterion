@@ -1,0 +1,60 @@
+// A field of a record is read, then the record goes into another value while it is still used, and
+// then the field is used: in a record, a tuple, an array, a variant, and another record's field. The
+// record is only read, and no call gets it.
+
+type Crate = { items: Array[i32], n: i32 }
+type Shelf = { crate: Crate, count: i32 }
+type Place = On(Crate, i32) | Off
+
+fn in_a_record(n: i32) -> i32 {
+  let crate = Crate { items: [n, 2], n }
+  let items = crate.items
+  let shelf = Shelf { crate, count: 100 }
+  items[0] + shelf.count + crate.n * 1000 + shelf.crate.items[1]
+}
+
+fn in_a_tuple(n: i32) -> i32 {
+  let crate = Crate { items: [n, 2], n }
+  let items = crate.items
+  let pair = (crate, 100)
+  items[0] + pair.1 + crate.n * 1000 + pair.0.items[1]
+}
+
+fn in_an_array(n: i32) -> i32 {
+  let crate = Crate { items: [n, 2], n }
+  let items = crate.items
+  let all = [crate, crate]
+  items[0] + 100 + crate.n * 1000 + all[1].items[1]
+}
+
+fn in_a_variant(n: i32) -> i32 {
+  let crate = Crate { items: [n, 2], n }
+  let items = crate.items
+
+  let more = match if n > 0 { On(crate, 100) } else { Off } {
+    On(inner, count) => count + inner.items[1]
+    Off => 0
+  }
+
+  items[0] + more + crate.n * 1000
+}
+
+fn in_a_loop(n: i32) -> i32 {
+  let crate = Crate { items: [n, 2], n }
+  let mut shelf = Shelf { crate: Crate { items: [], n: 0 }, count: 0 }
+  let mut sum = 0
+
+  for round in 0..3 {
+    let items = shelf.crate.items
+    shelf = Shelf { crate, count: round }
+    sum += items.len().to_i32() + shelf.count + crate.items[0]
+  }
+
+  sum
+}
+
+test "the field keeps its value" {
+  assert(in_a_record(7) == 7109 && in_a_tuple(7) == 7109)
+  assert(in_an_array(7) == 7109 && in_a_variant(7) == 7109)
+  assert(in_a_loop(7) == 28)
+}

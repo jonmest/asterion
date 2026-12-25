@@ -237,6 +237,7 @@ opaque_types/MOD_21_reading_opaque_types.ast
 opaque_types/TYP_27_deriving.ast
 opaque_types/ids.ast
 programs/ARC_14_a_failure_that_is_caught_is_let_go.ast
+programs/ARC_14_a_field_read_before_its_record_went_into_another.ast
 programs/ARC_14_borrowed_fields_stay_alive.ast
 programs/PRG_04_value_forms.ast
 programs/PRG_04_values.ast
