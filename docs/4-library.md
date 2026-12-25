@@ -7825,6 +7825,10 @@ pub effect Grpc {
 
   /// Begins a call, on a connection that is kept for the calls after it.
   fn open(call: Outgoing) -> Link does Fail[Status]
+
+  /// Says how a call ended that was opened, for a handler that watches the calls. The system does nothing
+  /// then. A call whose answer is a stream says it when it has begun, because its messages come later.
+  fn ended(link: Link, status: Option[Status]) -> Unit
 }
 
 /// How a call begins.
@@ -7900,6 +7904,35 @@ fn new(
 ```ml
 /// The same service under another whole name, for clients that know it by an older one.
 fn renamed[E](service: Service[E], name: String) -> Service[E]
+
+/// The services with `wrap` around the answer to each call, such as a log. `next` answers the call, and what `wrap`
+/// gives back has to come from it. A call for a service that is not in the list never gets here.
+///
+/// ```ml
+/// import std/net/grpc with Service
+/// import std/net/grpc/health
+/// import std/net/grpc/observed
+/// import std/observe/log
+///
+/// fn main() {
+///   with log.to_standard_error
+///   let services = health.with_health([]) |> Service.around(fn(next) {
+///     with observed.logged
+///     next()
+///   })
+///   grpc.serve("0.0.0.0:50051", services)?
+/// }
+/// ```
+///
+/// Also known as `interceptor`, `middleware`.
+fn around[E, F](
+  services: Array[Service[E]],
+  wrap: kept fn(fn() -> Answered does (GrpcCaller, Async, E)) -> Answered does (
+    GrpcCaller,
+    Async,
+    F,
+  ),
+) -> Array[Service[F]]
 ```
 
 ### Functions of `GrpcCaller`
@@ -7945,6 +7978,114 @@ fn with_health[E](
   services: Array[Service[E]],
   is_well: Option[fn(String) -> Bool does (Async, E)] = None,
 ) -> Array[Service[E]]
+```
+
+## `std/net/grpc/observed`
+What gRPC does, seen in the log, in numbers, and in traces.
+
+```ml
+import std/net/grpc with Service
+import std/net/grpc/health
+import std/net/grpc/observed
+import std/observe/log
+import std/observe/metrics
+import std/observe/trace
+
+fn main() {
+  with log.to_standard_error
+  with metrics.in_memory
+  with trace.ignored
+  // The list has the services of the program, such as `orders.orders_service(taking_orders)`.
+  let services = health.with_health([]) |> Service.around(fn(next) {
+    with observed.traced
+    with observed.logged
+    with observed.measured
+    with observed.calls_traced
+    next()
+  })
+  grpc.serve("0.0.0.0:50051", services)?
+}
+```
+
+`traced` stands first, so that the entries of the others have the trace, and `calls_traced` after it and not
+in `main`, where nothing says which call another one belongs to. `calls_logged` and `calls_measured` can stand
+in `main`. The names of numbers and spans are those of OpenTelemetry, so tools know them.
+
+Works only in native programs.
+
+### The calls that a service answers
+
+```ml
+/// Answers a call with `body`, and writes one entry `call` about it with the fields `method`, `status`, such as
+/// `NOT_FOUND`, and `millis`, the time that `body` took. A call that failed has the text in the field `failure`. The
+/// level is `Error` if the service did not do its work, as with `Internal` or `Unavailable`, and `Info` otherwise,
+/// also for a method that the service does not have.
+///
+/// This entry and all of `body` have the field `request_id`: the header `request-id` of the call, or else a new
+/// one with 16 hexadecimal digits.
+///
+/// If `body` is stopped, as when the caller went away or the time for the call was up, the entry is `call stopped`,
+/// without a status.
+///
+/// Also known as `access_log`, `logger`.
+fn logged[E](
+  body: fn() -> Answered does (GrpcCaller, Log, E),
+) -> Answered does GrpcCaller, Log, Clock, Random, E
+
+/// Answers a call with `body`, and measures it: the histogram `rpc_server_call_duration_seconds` with the labels
+/// `rpc_system_name`, which is `grpc`, `rpc_method`, such as `shop.v1.Orders/Place`, and `rpc_status_code`, such as
+/// `OK`. Its `_count` is the number of calls. A method that the service does not have is `_OTHER`. A call that is
+/// stopped, as when the caller went away, is not in the histogram.
+fn measured[E](
+  body: fn() -> Answered does (GrpcCaller, Metrics, E),
+) -> Answered does GrpcCaller, Metrics, Clock, E
+
+/// Answers a call with `body` as a span with the name of the method. If the call has the header `traceparent`, the
+/// span is a part of the caller's. All entries of `body` have the field `trace_id`, so that a person finds what
+/// belongs to a trace. The span has failed if the service did not do its work, as with `Internal`, and not if it
+/// says that there is no such thing.
+fn traced[E](
+  body: fn() -> Answered does (GrpcCaller, Trace, Log, E),
+) -> Answered does GrpcCaller, Trace, Log, E
+```
+
+### The calls that the program makes
+
+```ml
+/// Runs `body`, and writes a warning into the log for each of its calls that failed because the other side did not
+/// do its work, as with `Unavailable` or `DeadlineExceeded`, and for one that took longer than `longest`: with the
+/// method, the address of the service, and the time. That there is no such order is no failure here. A call whose
+/// answer is a stream is watched until it has begun.
+///
+/// ```ml
+/// import std/net/grpc with Target
+/// import std/net/grpc/health
+/// import std/net/grpc/observed
+/// import std/observe/log
+///
+/// fn main() {
+///   with log.to_standard_error
+///   with observed.calls_logged
+///   print_line("${health.is_serving(Target.new("http://127.0.0.1:50051"))?}")
+/// }
+/// ```
+fn calls_logged[T, E](
+  longest: Duration = duration"1s",
+  body: fn() -> T does (Grpc, E),
+) -> T does Grpc, Log, Clock, E
+
+/// Runs `body`, and measures each of its calls: the histogram `rpc_client_call_duration_seconds` with the labels
+/// `rpc_system_name`, which is `grpc`, `rpc_method`, `server_address`, `server_port`, and `rpc_status_code`, such
+/// as `OK` or `UNAVAILABLE`. A call whose answer is a stream is measured until it has begun.
+fn calls_measured[T, E](body: fn() -> T does (Grpc, E)) -> T does Grpc, Metrics, Clock, E
+
+/// Runs `body`, and makes a span of each of its calls, with the name of the method. The call gets the header
+/// `traceparent`, so that the spans of the service that is asked are parts of that span. It has failed with every
+/// status but `OK`. A call whose answer is a stream has a span until it has begun.
+///
+/// The spans are parts of the one around this function, and not of one inside of `body`. So in a service it stands
+/// after `traced`: in `main`, each call would begin a trace of its own.
+fn calls_traced[T, E](body: fn() -> T does (Grpc, E)) -> T does Grpc, Trace, E
 ```
 
 ## `std/net/grpc/stubs`
@@ -8078,6 +8219,39 @@ fn answer_with_many[Q: ProtoMessage, A: ProtoMessage, E](
   call: Call,
   code: fn(Q) -> MessageStream[A] does E,
 ) -> Answered does Async, E
+```
+
+### Functions of `Answered`
+
+```ml
+/// The services with `wrap` around the answer to each call, such as a log. `next` answers the call, and what `wrap`
+/// gives back has to come from it. A call for a service that is not in the list never gets here.
+///
+/// ```ml
+/// import std/net/grpc with Service
+/// import std/net/grpc/health
+/// import std/net/grpc/observed
+/// import std/observe/log
+///
+/// fn main() {
+///   with log.to_standard_error
+///   let services = health.with_health([]) |> Service.around(fn(next) {
+///     with observed.logged
+///     next()
+///   })
+///   grpc.serve("0.0.0.0:50051", services)?
+/// }
+/// ```
+///
+/// Also known as `interceptor`, `middleware`.
+fn around[E, F](
+  services: Array[Service[E]],
+  wrap: kept fn(fn() -> Answered does (GrpcCaller, Async, E)) -> Answered does (
+    GrpcCaller,
+    Async,
+    F,
+  ),
+) -> Array[Service[F]]
 ```
 
 ## `std/net/http`

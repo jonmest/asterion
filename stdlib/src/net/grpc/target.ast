@@ -91,6 +91,7 @@ pub(pkg) fn request_headers[T, E](
 ) -> T does Grpc, E {
   handle body() {
     Grpc.open(call) => resume(Grpc.open({ call with headers: call.headers.concat(headers) }))
+    Grpc.ended(link, status) => resume(Grpc.ended(link, status))
     Grpc.listen(address, settings) => resume(Grpc.listen(address, settings))
     Grpc.next(server) => resume(Grpc.next(server))
     Grpc.stop(server) => resume(Grpc.stop(server))

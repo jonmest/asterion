@@ -350,3 +350,45 @@ fn a_connection_without_a_call_ends_for_one_that_waits() {
     );
     assert_eq!(said.matches(": 1 connection is open").count(), 1, "{said}");
 }
+
+/// A service and its caller, both watched.
+const OBSERVED: &str = include_str!("grpc/observed.ast");
+
+/// What `OBSERVED` prints: the spans, the entries, and how many calls the numbers have.
+const SEEN: &str = "\
+Internal work 1/1 in 0:
+Client grpc.health.v1.Health/Check 1/2 in 1: server.address=127.0.0.1 rpc.status_code=OK
+Server grpc.health.v1.Health/Check 1/3 in 2: rpc.status_code=OK
+Client grpc.health.v1.Health/Check failed 1/4 in 1: server.address=127.0.0.1 rpc.status_code=NOT_FOUND error.type=NOT_FOUND error.message=\"the server has no service `tea`\"
+Server grpc.health.v1.Health/Check 1/5 in 4: rpc.status_code=NOT_FOUND
+Client grpc.health.v1.Health/Tea failed 1/6 in 1: server.address=127.0.0.1 rpc.status_code=UNIMPLEMENTED error.type=UNIMPLEMENTED error.message=\"the service has no method `Tea`\"
+Server _OTHER failed 1/7 in 6: rpc.status_code=UNIMPLEMENTED error.type=UNIMPLEMENTED
+Client grpc.health.v1.Health/Check failed 1/8 in 1: server.address=127.0.0.1 rpc.status_code=UNAVAILABLE error.type=UNAVAILABLE error.message=\"nobody listens there\"
+Warning a call failed: method=grpc.health.v1.Health/Tea status=UNIMPLEMENTED failure=\"the service has no method `Tea`\"
+Warning a call failed: method=grpc.health.v1.Health/Check status=UNAVAILABLE failure=\"nobody listens there\"
+Info call: method=grpc.health.v1.Health/Check status=OK
+Info call: method=grpc.health.v1.Health/Check status=NOT_FOUND failure=\"the server has no service `tea`\"
+Info call: method=grpc.health.v1.Health/Tea status=UNIMPLEMENTED failure=\"the service has no method `Tea`\"
+rpc_client_call_duration_seconds_count{rpc_system_name=\"grpc\",rpc_method=\"grpc.health.v1.Health/Check\",server_address=\"127.0.0.1\",server_port=\"1\",rpc_status_code=\"UNAVAILABLE\"} 1
+rpc_client_call_duration_seconds_count{rpc_system_name=\"grpc\",rpc_method=\"grpc.health.v1.Health/Check\",server_address=\"127.0.0.1\",server_port=\"PORT\",rpc_status_code=\"NOT_FOUND\"} 1
+rpc_client_call_duration_seconds_count{rpc_system_name=\"grpc\",rpc_method=\"grpc.health.v1.Health/Check\",server_address=\"127.0.0.1\",server_port=\"PORT\",rpc_status_code=\"OK\"} 1
+rpc_client_call_duration_seconds_count{rpc_system_name=\"grpc\",rpc_method=\"grpc.health.v1.Health/Tea\",server_address=\"127.0.0.1\",server_port=\"PORT\",rpc_status_code=\"UNIMPLEMENTED\"} 1
+rpc_server_call_duration_seconds_count{rpc_system_name=\"grpc\",rpc_method=\"_OTHER\",rpc_status_code=\"UNIMPLEMENTED\"} 1
+rpc_server_call_duration_seconds_count{rpc_system_name=\"grpc\",rpc_method=\"grpc.health.v1.Health/Check\",rpc_status_code=\"NOT_FOUND\"} 1
+rpc_server_call_duration_seconds_count{rpc_system_name=\"grpc\",rpc_method=\"grpc.health.v1.Health/Check\",rpc_status_code=\"OK\"} 1
+";
+
+// [PRG-174]
+#[test]
+fn a_service_and_its_caller_are_seen_in_the_log_in_numbers_and_in_traces() {
+    let folder = folder::empty("grpc_observed");
+    folder::write(&folder.join("src/main.ast"), OBSERVED);
+    let run = Command::new(env!("CARGO_BIN_EXE_asterion"))
+        .args(["run", "--target", "native", folder.to_str().unwrap()])
+        .env_remove("ASTERION_RUNTIME")
+        .output()
+        .unwrap();
+    let said = String::from_utf8_lossy(&run.stderr);
+    assert!(run.status.success(), "{said}");
+    assert_eq!(String::from_utf8_lossy(&run.stdout), SEEN, "{said}");
+}

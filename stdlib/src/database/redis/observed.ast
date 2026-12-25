@@ -164,9 +164,14 @@ fn about(ended: local Result[Answers, RedisError]) -> Ended {
     Err(error) => Some("${error}")
     Ok({ replies, .. }) => replies.find_map(fn(reply) reply.code())
   }
+
   match problem {
-    Some(text) => Ended { fields: [Field.new("error.message", text)], has_failed: true }
-    None => Ended { fields: [], has_failed: false }
+    Some(text) => Ended {
+      name: None,
+      fields: [Field.new("error.message", text)],
+      has_failed: true,
+    }
+    None => Ended { name: None, fields: [], has_failed: false }
   }
 }
 

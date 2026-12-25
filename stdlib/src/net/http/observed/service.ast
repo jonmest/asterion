@@ -149,5 +149,5 @@ pub(pkg) fn traced[E](
     ending = ending.push(Field.new("error.type", "${response.status}"))
   }
 
-  (response, Ended { fields: ending, has_failed })
+  (response, Ended { name: None, fields: ending, has_failed })
 }

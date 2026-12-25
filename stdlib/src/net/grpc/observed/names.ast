@@ -1,0 +1,61 @@
+/// What the log, the numbers, and the spans say in the same way about calls.
+
+import std/net/grpc/status with Code, Status
+import std/observe/log with Field
+
+/// The ends of the ranges for the time of a call, in seconds, as OpenTelemetry says.
+pub(pkg) let ends: Array[f64] = [
+  0.0001,
+  0.00025,
+  0.0005,
+  0.001,
+  0.0025,
+  0.005,
+  0.01,
+  0.025,
+  0.05,
+  0.1,
+  0.25,
+  0.5,
+  1.0,
+  2.5,
+  5.0,
+  10.0,
+  30.0,
+  60.0,
+]
+
+/// The name of a call whose method the service does not have: anybody can send any.
+pub(pkg) let other: String = "_OTHER"
+
+/// A method without the `/` before it, such as `shop.v1.Orders/Place`. A stranger can send a long one.
+pub(pkg) fn method_of(path: String) -> String {
+  path.strip_prefix("/").unwrap_or(path).take(1000)
+}
+
+/// How a call ended, such as `OK` or `NOT_FOUND`.
+pub(pkg) fn code_of(status: local Option[Status]) -> String {
+  match status {
+    Some({ code, .. }) => "${code}"
+    None => "OK"
+  }
+}
+
+/// The fields of a span at its end.
+pub(pkg) fn ending(status: Option[Status], has_failed: Bool) -> Array[Field] {
+  let code = Field.new("rpc.status_code", code_of(status))
+  if has_failed {
+    [code, Field.new("error.type", code_of(status))]
+  } else {
+    [code]
+  }
+}
+
+/// Whether the side that answers did not do its work. The others say something about the request, as that there is
+/// no such order, or are for the caller.
+pub(pkg) fn is_fault(status: Status) -> Bool {
+  match status.code {
+    Unknown | DeadlineExceeded | Unimplemented | Internal | Unavailable | DataLoss => true
+    _ => false
+  }
+}

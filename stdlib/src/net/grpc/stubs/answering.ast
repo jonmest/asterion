@@ -80,5 +80,5 @@ pub(pkg) fn answer_many_with_many[Q: ProtoMessage, A: ProtoMessage, E](
 pub(pkg) fn answer_unknown(call: Call) -> Answered does Async {
   ending(call, fn() {
     Fail.raise(Status.new(Unimplemented, "the service has no method `${call.method()}`"))
-  })
+  }).unknown()
 }

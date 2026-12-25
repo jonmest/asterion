@@ -18,6 +18,10 @@ pub(pkg) effect Grpc {
 
   /// Begins a call, on a connection that is kept for the calls after it.
   fn open(call: Outgoing) -> Link does Fail[Status]
+
+  /// Says how a call ended that was opened, for a handler that watches the calls. The system does nothing
+  /// then. A call whose answer is a stream says it when it has begun, because its messages come later.
+  fn ended(link: Link, status: Option[Status]) -> Unit
 }
 
 /// How a server works.

@@ -97,12 +97,17 @@ pub fn span[T, E](
   body: fn() -> T does (Trace, E),
 ) -> T does Trace, E {
   let parent = Trace.current()
-  let work = fn() (body(), Ended { fields: [], has_failed: false })
+  let work = fn() (body(), Ended { name: None, fields: [], has_failed: false })
   span_of(name, kind, fields, parent, work)
 }
 
 /// What is known of a span only when it ended.
-pub(pkg) type Ended = { fields: Array[Field], has_failed: Bool }
+pub(pkg) type Ended = {
+  /// Its name, if only its end says which one is right.
+  name: Option[String],
+  fields: Array[Field],
+  has_failed: Bool,
+}
 
 /// Runs `body` as a span below `parent`, with what it says at its end.
 pub(pkg) fn span_of[T, E](
@@ -119,9 +124,9 @@ pub(pkg) fn span_of[T, E](
     (None, None) => return body().0
   }
 
-  let mut ended = Ended { fields: [], has_failed: true }
+  let mut ended = Ended { name: None, fields: [], has_failed: true }
   defer Trace.end(Span {
-    name,
+    name: ended.name.unwrap_or(name),
     kind,
     context,
     parent: parent.map(fn(parent) parent.span),

@@ -1,0 +1,135 @@
+/// The calls that a service answers, in the log, in numbers, and in traces.
+
+import std/encoding/hex
+import std/net/grpc/caller with GrpcCaller
+import std/net/grpc/observed/names with code_of, ending, ends, is_fault, method_of, other
+import std/net/grpc/service with Answered
+import std/net/http/headers with request_id
+import std/observe/log with Field, Log
+import std/observe/metrics with Histogram, Metrics
+import std/observe/trace with Ended, SpanContext, Trace
+import std/system/random with Random
+import std/time with Clock
+
+/// Answers a call with `body`, and writes one entry `call` about it with the fields `method`, `status`, such as
+/// `NOT_FOUND`, and `millis`, the time that `body` took. A call that failed has the text in the field `failure`. The
+/// level is `Error` if the service did not do its work, as with `Internal` or `Unavailable`, and `Info` otherwise,
+/// also for a method that the service does not have.
+///
+/// This entry and all of `body` have the field `request_id`: the header `request-id` of the call, or else a new
+/// one with 16 hexadecimal digits.
+///
+/// If `body` is stopped, as when the caller went away or the time for the call was up, the entry is `call stopped`,
+/// without a status.
+/// also: access_log, logger
+pub(pkg) fn logged[E](
+  body: fn() -> Answered does (GrpcCaller, Log, E),
+) -> Answered does GrpcCaller, Log, Clock, Random, E {
+  let start = Clock.elapsed()
+  let id = request_id(GrpcCaller.headers()).unwrap_or_else(fn() hex.encode(Random.bytes(8)))
+  let method = Field.new("method", method_of(GrpcCaller.method()))
+  with log.fields([Field.new("request_id", id)])
+
+  let mut ending: Option[Answered] = None
+  defer {
+    let millis = Field.new("millis", (Clock.elapsed() - start).to_micros().to_f64() / 1000.0)
+    match ending {
+      None => log.info("call stopped", fields: [method, millis])
+      Some(answered) => write(answered, [method], [millis])
+    }
+  }
+
+  let answered = body()
+  ending = Some(answered)
+  answered
+}
+
+/// Writes the entry about a call that has an answer.
+fn write(answered: Answered, before: Array[Field], after: Array[Field]) -> Unit does Log {
+  let status = answered.failure()
+  let fields = before.concat([Field.new("status", code_of(status))]).concat(after)
+
+  match status {
+    None => log.info("call", fields:)
+    Some(status) => {
+      let fields = fields.push(Field.new("failure", status.message))
+      let is_ours = answered.is_known() && is_fault(status)
+      if is_ours {
+        log.error("call", fields:)
+      } else {
+        log.info("call", fields:)
+      }
+    }
+  }
+}
+
+let durations: Histogram = Histogram.new(
+  "rpc_server_call_duration_seconds",
+  "The time from the head of a call to the end of its answer.",
+  ends,
+  labels: ["rpc_system_name", "rpc_method", "rpc_status_code"],
+)
+
+/// Answers a call with `body`, and measures it: the histogram `rpc_server_call_duration_seconds` with the labels
+/// `rpc_system_name`, which is `grpc`, `rpc_method`, such as `shop.v1.Orders/Place`, and `rpc_status_code`, such as
+/// `OK`. Its `_count` is the number of calls. A method that the service does not have is `_OTHER`. A call that is
+/// stopped, as when the caller went away, is not in the histogram.
+pub(pkg) fn measured[E](
+  body: fn() -> Answered does (GrpcCaller, Metrics, E),
+) -> Answered does GrpcCaller, Metrics, Clock, E {
+  let start = Clock.elapsed()
+  let answered = body()
+
+  let method = if answered.is_known() {
+    method_of(GrpcCaller.method())
+  } else {
+    other
+  }
+
+  durations.observe((Clock.elapsed() - start).to_seconds_f64(), labels: [
+    "grpc",
+    method,
+    code_of(answered.failure()),
+  ])
+
+  answered
+}
+
+/// Answers a call with `body` as a span with the name of the method. If the call has the header `traceparent`, the
+/// span is a part of the caller's. All entries of `body` have the field `trace_id`, so that a person finds what
+/// belongs to a trace. The span has failed if the service did not do its work, as with `Internal`, and not if it
+/// says that there is no such thing.
+pub(pkg) fn traced[E](
+  body: fn() -> Answered does (GrpcCaller, Trace, Log, E),
+) -> Answered does GrpcCaller, Trace, Log, E {
+  let state = GrpcCaller.headers()
+    .filter(fn(header) header.name == "tracestate")
+    .map(fn(header) header.value)
+    .join(",")
+
+  let parent = GrpcCaller.header("traceparent").and_then(
+    fn(text) attempt { SpanContext.parse(text, state:)? }.ok(),
+  )
+
+  let method = method_of(GrpcCaller.method())
+  let fields = [
+    Field.new("rpc.system.name", "grpc"),
+    Field.new("rpc.method", method),
+  ]
+
+  with trace.span_of(method, Server, fields, parent)
+  let place = match Trace.current() {
+    Some(context) => [Field.new("trace_id", context.trace)]
+    None => []
+  }
+
+  let answered = log.fields(place, body)
+  let status = answered.failure()
+  let has_failed = status.map(is_fault).unwrap_or(false)
+  let name = if answered.is_known() { None } else { Some(other) }
+
+  (
+    answered,
+    Ended { name, fields: ending(status, has_failed), has_failed },
+  )
+}

@@ -40,6 +40,9 @@ type Held = { number: i32 }
 /// A call that is open, on either side.
 pub(pkg) opaque type Link = { number: i32, held: Held }
 
+/// The number of a call among those that are open.
+pub(pkg) fn number(link: local Link) -> i32 { link.number }
+
 /// What comes on a call.
 type Came =
   | Part { bytes: Array[u8], is_small: Bool }

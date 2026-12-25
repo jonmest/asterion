@@ -288,6 +288,7 @@ const SYSTEM_OPERATIONS: &[SystemOperation] = &[
     operation(names::GRPC, "next", RuntimeFunction::GrpcNext),
     operation(names::GRPC, "stop", RuntimeFunction::GrpcStopServer),
     operation(names::GRPC, "open", RuntimeFunction::GrpcOpen),
+    operation(names::GRPC, "ended", RuntimeFunction::GrpcEnded),
     operation(names::KAFKA, "open", RuntimeFunction::KafkaOpen),
     operation(names::KAFKA, "keep", RuntimeFunction::KafkaKeep),
     operation(names::KAFKA, "join", RuntimeFunction::KafkaJoin),
