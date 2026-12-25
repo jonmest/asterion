@@ -271,6 +271,12 @@ impl<'api> Reading<'api> {
                 if name == "Option" && reads_objects != wraps(&self.writer.types, &others) {
                     return false;
                 }
+                if name == "Array"
+                    && are_bytes(self.writer, &others)
+                    && !are_bytes(self.reader, &arguments)
+                {
+                    return false;
+                }
                 for (read, written) in arguments.iter().zip(&others) {
                     self.ty(place, read, written);
                 }
@@ -393,6 +399,14 @@ impl<'api> Reading<'api> {
             }
         }
     }
+}
+
+/// Whether an array of `elements` is one text in JSON, which only one of bytes is (TYP-26).
+fn are_bytes(api: &Api, elements: &[Ty]) -> bool {
+    matches!(
+        elements,
+        [element] if matches!(resolve(api, element), Form::Library { name, .. } if name == "u8")
+    )
 }
 
 /// A type of `api` after its aliases, with its type arguments put in.

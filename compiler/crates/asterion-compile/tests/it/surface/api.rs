@@ -448,6 +448,32 @@ fn a_wider_type_breaks_whoever_reads_the_narrower_one() {
 
 // [PRG-26], [TYP-26]
 #[test]
+fn bytes_are_one_text_and_no_other_array_reads_them() {
+    let bytes = "fn send(all: Array[u8]) -> Unit";
+    for others in [
+        "fn send(all: Array[i32]) -> Unit",
+        "fn send(all: Array[Option[u8]]) -> Unit",
+    ] {
+        let both = [gets("Refused"), gets("Refused")];
+        assert_eq!(outcomes(("", bytes), ("", others)), both, "{others}");
+    }
+    // A set of bytes is an array of numbers.
+    let list = "fn send(all: Set[u8]) -> Unit";
+    let larger = "fn send(all: Set[i32]) -> Unit";
+    assert_eq!(
+        outcomes(("", list), ("", larger)),
+        [works(), gets("Refused")]
+    );
+    let small = "fn send(all: Array[i8]) -> Unit";
+    let large = "fn send(all: Array[i32]) -> Unit";
+    assert_eq!(
+        outcomes(("", small), ("", large)),
+        [works(), gets("Refused")]
+    );
+}
+
+// [PRG-26], [TYP-26]
+#[test]
 fn a_type_of_names_is_text_and_stays_readable_when_a_variant_holds_something() {
     let names = "pub type Kind = Plain | Bold deriving (Eq, Ord, Debug, Codec)";
     let holds = "pub type Kind = Plain | Bold | Other(String) deriving (Eq, Ord, Debug, Codec)";
