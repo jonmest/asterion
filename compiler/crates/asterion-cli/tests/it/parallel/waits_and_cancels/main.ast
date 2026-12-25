@@ -35,9 +35,21 @@ fn round(number: i64) -> Bool does Async {
   second.wait() == "second"
 }
 
+/// The one that waits is cancelled first, so it never learns that the other one has no result.
+fn in_order() -> Bool does Async {
+  with tasks = async.scope
+  let task = tasks.spawn { Async.sleep(duration"1h") }
+  let waiter = tasks.spawn { task.wait() }
+  Async.check()
+  waiter.cancel()
+  task.cancel()
+  true
+}
+
 fn main() {
   let right = async.map((0..64).to_array(), at_once: 64, change: fn(line) {
     (0..60).to_array().all(fn(number) round((line * 7 + number).to_i64()))
   })
   print_line("${right.all(fn(right) right)}")
+  print_line("${(0..500).to_array().all(fn(_) in_order())}")
 }
