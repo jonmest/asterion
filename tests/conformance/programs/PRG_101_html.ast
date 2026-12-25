@@ -173,3 +173,25 @@ test "a template can have many lines" {
     """
   assert("${page}" == "<!doctype html>\n<title>a &amp; b</title>\n<h1 class=\"big\">a &amp; b</h1>")
 }
+
+test "a page that grows in a loop, and what was kept of it" {
+  let mut page = html""
+  let mut text = ""
+  let mut kept: Array[(Html, String)] = []
+
+  for number in 0..200 {
+    let more = "x".repeat(number * 7 % 11)
+    page = html"${page}<i>${more}</i>${number}"
+    text = "${text}<i>${more}</i>${number}"
+    if number % 50 == 3 { kept = kept.push((page, text)) }
+    // Two pages can begin with the same one.
+    if number % 60 == 0 {
+      page = html"${html"${page}<hr>"}${html"${page}<br>"}"
+    }
+    if number % 60 == 0 { text = "${text}<hr>${text}<br>" }
+  }
+
+  assert("${page}" == text && page == html.trusted(text) && page != html"${page}<br>")
+  for (page, text) in kept { assert("${page}" == text) }
+  assert(html"<p>${html.trusted("")}</p>" == html"<p></p>")
+}

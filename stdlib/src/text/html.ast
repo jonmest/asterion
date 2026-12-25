@@ -13,12 +13,47 @@
 /// A page that does something in the browser is made with `std/web/page`.
 
 import std/core/decimal with Decimal
+import std/core/list with List
 import std/time with Date, Duration, LocalDateTime, Time, TimeOfDay
 
 /// HTML. `html"..."` makes it, and `"${page}"` is its text.
-pub opaque type Html = { text: String } deriving (Eq, Debug)
+pub opaque type Html = {
+  /// The parts of the text, the last one first, and each shorter than the one before it in the text. What
+  /// is put after them joins those that are not longer, so a loop that adds to a page does not copy all of
+  /// it each time.
+  parts: List[String],
+}
 
-impl Display for Html { fn display(self) -> String { self.text } }
+impl Eq for Html {
+  fn eq(self, other: Self) -> Bool { written(self) == written(other) }
+}
+
+impl Debug for Html {
+  fn debug(self) -> String { "Html { text: ${written(self).debug()} }" }
+}
+
+impl Display for Html { fn display(self) -> String { written(self) } }
+
+fn written(html: local Html) -> String {
+  match html.parts {
+    [] => ""
+    [text] => text
+    parts => parts.reverse().to_array().join("")
+  }
+}
+
+/// `html` with a text after it, which is HTML too.
+fn followed(html: Html, text: String) -> Html {
+  if text.is_empty() { return html }
+  let mut last = text
+  let mut parts = html.parts
+  while let [part, ..others] = parts {
+    if part.byte_len() > last.byte_len() { break }
+    last = "${part}${last}"
+    parts = others
+  }
+  Html { parts: [last, ..parts] }
+}
 
 /// What stands in a `${}` of `html"..."`.
 pub opaque type HtmlPart =
@@ -26,7 +61,7 @@ pub opaque type HtmlPart =
   | Text(String)
 
   /// HTML, which stays as it is.
-  | Piece(String)
+  | Piece(Html)
 
 /// Types whose values can stand in a `${}` of `html"..."`. An own type says so with
 /// `impl ToHtml for Price { fn to_html(self) -> HtmlPart { html"<b>${self.cents} ct</b>".to_html() } }`.
@@ -36,7 +71,7 @@ pub trait ToHtml {
 }
 
 /// HTML stays as it is, so a page can be put together from pieces.
-impl ToHtml for Html { fn to_html(self) -> HtmlPart { Piece(self.text) } }
+impl ToHtml for Html { fn to_html(self) -> HtmlPart { Piece(self) } }
 
 impl ToHtml for String { fn to_html(self) -> HtmlPart { Text(escaped(self)) } }
 
@@ -91,13 +126,14 @@ impl[T: ToHtml] ToHtml for Option[T] {
 /// One after the other, such as the rows of a table.
 impl[T: ToHtml] ToHtml for Array[T] {
   fn to_html(self) -> HtmlPart {
-    Piece(self.map(fn(item) text_of(item.to_html())).join(""))
+    Piece(trusted(self.map(fn(item) text_of(item.to_html())).join("")))
   }
 }
 
 fn text_of(part: HtmlPart) -> String {
   match part {
-    Text(text) | Piece(text) => text
+    Text(text) => text
+    Piece(html) => written(html)
   }
 }
 
@@ -120,12 +156,14 @@ pub(pkg) fn escaped(text: String) -> String {
 /// assert("${Html.join([html"<br>", html"<hr>"])}" == "<br><hr>")
 /// ```
 pub fn join(pieces: Array[Html]) -> Html {
-  Html { text: pieces.map(fn(piece) piece.text).join("") }
+  trusted(pieces.map(written).join(""))
 }
 
 /// Text that is HTML already, such as what another library made. Nothing of it is changed, so it
 /// must not have anything in it that somebody else could write.
-pub fn trusted(text: String) -> Html { Html { text } }
+pub fn trusted(text: String) -> Html {
+  followed(Html { parts: [] }, text)
+}
 
 /// Makes a part of what stands in a `${}` of `html"..."`.
 pub fn embed[T: ToHtml](value: T) -> HtmlPart { value.to_html() }
@@ -143,15 +181,23 @@ pub fn embed[T: ToHtml](value: T) -> HtmlPart { value.to_html() }
 ///
 /// A template ends where text can go on, so that it can stand in another one.
 pub fn html(fragments: Array[String], values: Array[HtmlPart]) -> Html {
-  let mut written: Array[String] = []
+  let mut before = Html { parts: [] }
+  let mut texts: Array[String] = []
   let mut at = start()
 
   for (index, fragment) in fragments.enumerate() {
     at = after(at, fragment)
-    written = written.push(fragment)
+    texts = texts.push(fragment)
+
+    // A page that something is added to stays as it is.
+    if let (0, "", Some(Piece(page))) = (index, fragment, values.first()) {
+      before = page
+      continue
+    }
+
     if let Some(value) = values.get(index) {
       let text = placed(at, value)
-      written = written.push(text)
+      texts = texts.push(text)
       if at.place != Content {
         at = { at with so_far: "${at.so_far}${text}" }
       }
@@ -162,7 +208,7 @@ pub fn html(fragments: Array[String], values: Array[HtmlPart]) -> Html {
     panic("the text of `html\"...\"` ends in ${name_of(at)}")
   }
 
-  Html { text: written.join("") }
+  followed(before, texts.join(""))
 }
 
 /// Where a text of HTML is.
