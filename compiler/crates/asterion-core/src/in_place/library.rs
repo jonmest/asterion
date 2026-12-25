@@ -3,8 +3,7 @@
 use asterion_span::{ItemId, UnorderedMap, UnorderedSet};
 
 use crate::built_in::{BuiltIn, CollectionOperation};
-use crate::in_place::tree::Tree;
-use crate::pattern::Pattern;
+use crate::in_place::tree::{self, Tree};
 use crate::traits::Used;
 use crate::tree::{Body, Expr, ExprId, Function, Program, Step, VariableId};
 use crate::ty::Ty;
@@ -325,10 +324,7 @@ fn passed_to(body: &Body, tree: &Tree, parameter: VariableId) -> Option<Vec<(Ite
 /// The variable that a step only gives the value `read` to, and that never gets another one.
 fn other_name(body: &Body, steps: &[Step], read: ExprId) -> Option<VariableId> {
     let step = steps.iter().find(|step| step.value == read)?;
-    let Pattern::Variable(name, None) = body.patterns[step.pattern] else {
-        return None;
-    };
-    (!body.variables[name].is_mutable).then_some(name)
+    tree::kept(body, *step)
 }
 
 /// The function that `call` gives its argument `read` to, with the position there, or nothing if it only reads

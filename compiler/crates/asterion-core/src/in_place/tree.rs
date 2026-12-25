@@ -145,6 +145,14 @@ pub(crate) fn declared_by(body: &Body, id: ExprId) -> Vec<VariableId> {
     }
 }
 
+/// The variable that a step gives its whole value to, and that never gets another one.
+pub(super) fn kept(body: &Body, step: Step) -> Option<VariableId> {
+    let Pattern::Variable(variable, None) = body.patterns[step.pattern] else {
+        return None;
+    };
+    (!body.variables[variable].is_mutable).then_some(variable)
+}
+
 /// The variables of some patterns.
 fn variables_in(body: &Body, mut left: Vec<PatternId>) -> Vec<VariableId> {
     let mut found = Vec::new();

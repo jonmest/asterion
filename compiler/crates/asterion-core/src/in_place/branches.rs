@@ -4,7 +4,6 @@
 //! this pass only knows the second form.
 
 use crate::in_place::tree::{self, Tree};
-use crate::pattern::Pattern;
 use crate::tree::{Body, Expr, ExprId, Field, Literal, Step, VariableId};
 
 /// Moves an assignment to the ends of the branches and blocks that make its value, if `is_change` says
@@ -79,7 +78,7 @@ pub(super) fn new_record(body: &Body, id: ExprId) -> Option<&[Field]> {
     let mut record = id;
     if let Expr::Block { steps, value } = &body.expressions[id]
         && let [kept] = steps.as_ref()
-        && let Pattern::Variable(old, None) = body.patterns[kept.pattern]
+        && let Some(old) = tree::kept(body, *kept)
         && tree::is_read(body, kept.value)
         && only_keeps(body, old, *value)
     {

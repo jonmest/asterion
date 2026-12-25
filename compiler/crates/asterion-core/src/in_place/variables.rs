@@ -368,7 +368,7 @@ impl<'body> Code<'body> {
             return None;
         };
         let copy = steps.iter().find(|step| {
-            self.body.patterns[step.pattern] == Pattern::Variable(read, None)
+            tree::kept(self.body, **step) == Some(read)
                 && self.body.expressions[step.value] == Expr::Variable(region.variable)
         })?;
         let mut copies = self.reads.get(&read).into_iter().flatten();
@@ -424,10 +424,7 @@ impl<'body> Code<'body> {
             return None;
         };
         let copy = steps.iter().find(|step| step.value == change.receiver)?;
-        let Pattern::Variable(copy, None) = self.body.patterns[copy.pattern] else {
-            return None;
-        };
-        Some(copy)
+        tree::kept(self.body, *copy)
     }
 
     /// Whether an expression is `outer` or inside of it.
@@ -456,10 +453,6 @@ impl<'body> Code<'body> {
 
 /// The variables that steps declare and that never change, with their values.
 fn kept(body: &Body, steps: &[Step]) -> impl Iterator<Item = (VariableId, ExprId)> {
-    steps.iter().filter_map(|step| {
-        let Pattern::Variable(variable, None) = body.patterns[step.pattern] else {
-            return None;
-        };
-        (!body.variables[variable].is_mutable).then_some((variable, step.value))
-    })
+    let variable = |step: &Step| Some((tree::kept(body, *step)?, step.value));
+    steps.iter().filter_map(variable)
 }

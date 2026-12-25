@@ -312,10 +312,7 @@ fn kept_record(body: &Body, value: ExprId) -> Option<(VariableId, ExprId)> {
     let [kept] = steps.as_ref() else {
         return None;
     };
-    let Pattern::Variable(copy, None) = body.patterns[kept.pattern] else {
-        return None;
-    };
-    Some((copy, kept.value))
+    Some((tree::kept(body, *kept)?, kept.value))
 }
 
 /// Whether the code of a function can stand in another one.
