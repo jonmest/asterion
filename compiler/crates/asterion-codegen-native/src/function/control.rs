@@ -44,8 +44,7 @@ impl Translator<'_, '_> {
                 self.panicked_stop(stopping)?
             }
         };
-        let zero = self.builder.ins().iconst(I64, 0);
-        self.set(call, zero)?;
+        self.set_stopped(call)?;
         self.set(value, given)?;
         self.set(signal, stop)?;
         let outside = mem::replace(&mut self.cold, true);

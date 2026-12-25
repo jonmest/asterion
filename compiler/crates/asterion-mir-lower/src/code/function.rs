@@ -1,6 +1,7 @@
 //! What the lowering of one function keeps track of.
 
 use std::mem;
+use std::rc::Rc;
 
 use asterion_core::{Body, ExprId, LoopId, Place, Ty, VariableId};
 use asterion_span::{ItemId, UnorderedMap};
@@ -75,7 +76,7 @@ pub(crate) struct Lowering<'context, 'core> {
     /// What went wrong while a check was added, which `finish` gives back.
     pub(crate) problem: Option<Problem>,
     /// The variables that can change and that clauses share, which live in cells.
-    cells: Vec<VariableId>,
+    pub(crate) cells: Rc<[VariableId]>,
     /// In a clause that can go on after `resume`: the fiber of its `handle` (EFF-12).
     pub(crate) resumed: Option<Resumed>,
     /// In the code of a `handle` on a fiber: the ways out of it into the function around it, with
@@ -137,6 +138,16 @@ struct FoundHandlers {
 impl<'context, 'core> Lowering<'context, 'core> {
     /// Starts to lower a function with this code.
     pub(crate) fn new(context: &'context mut Context<'core>, body: &'core Body) -> Self {
+        Lowering::inside(context, body, effects::shared_variables(body).into())
+    }
+
+    /// Starts to lower a closure or a clause inside of such a function, which has the same cells. They
+    /// are not looked for again, because a function can have thousands of closures.
+    pub(crate) fn inside(
+        context: &'context mut Context<'core>,
+        body: &'core Body,
+        cells: Rc<[VariableId]>,
+    ) -> Self {
         Lowering {
             context,
             body,
@@ -154,7 +165,7 @@ impl<'context, 'core> Lowering<'context, 'core> {
             exits: Vec::new(),
             unchecked: None,
             problem: None,
-            cells: effects::shared_variables(body),
+            cells,
             resumed: None,
             leaving: Vec::new(),
             turn: None,
