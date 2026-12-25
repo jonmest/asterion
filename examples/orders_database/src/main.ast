@@ -7,7 +7,7 @@ import std/database with Database, DatabaseError, Query
 import std/database/driver with Rows
 import std/database/observed as statements
 import std/database/postgres
-import std/database/redis with Redis, RedisError
+import std/database/redis with Redis
 import std/net/http with Http, HttpServer, Refusal, Request, Response, Route
 import std/net/http/observed
 import std/observe/log with Field, Log, LogEntry
@@ -48,21 +48,9 @@ fn orders_routes(settings: SessionSettings) -> Array[Route[App]] {
   ]
 
   Route.around(all, fn(request, next) {
-    with asking_redis?
     with sessions.in_store(settings, request)
     next()?
   })
-}
-
-/// Runs `body`, and refuses the request if Redis gives no answer.
-fn asking_redis[T, E](body: fn() -> T does (Fail[RedisError], E)) -> T does Log, Fail[Refusal], E {
-  let ended: Result[T, RedisError] = body()
-  match ended {
-    Ok(value) => value
-    Err(error) => {
-      Fail.raise(http.refusal(503, "try again in a moment").with_cause("${error}"))
-    }
-  }
 }
 
 type Visitor = { customer: String } deriving (Codec)

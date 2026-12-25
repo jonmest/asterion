@@ -35,6 +35,28 @@ impl CanRetry for Never {}
 
 impl CanRetry for String {}
 
+impl CanRetry for Bool {}
+
+impl CanRetry for Char {}
+
+impl CanRetry for i8 {}
+
+impl CanRetry for i16 {}
+
+impl CanRetry for i32 {}
+
+impl CanRetry for i64 {}
+
+impl CanRetry for u8 {}
+
+impl CanRetry for u16 {}
+
+impl CanRetry for u32 {}
+
+impl CanRetry for u64 {}
+
+impl CanRetry for usize {}
+
 impl CanRetry for NumberError {}
 
 impl CanRetry for TimeError {}

@@ -1,5 +1,5 @@
-//! Answers that cannot be sent, and routes that fail after their answer has begun: both are written
-//! where other failures of a request are.
+//! Answers that cannot be sent, routes that fail after their answer has begun, and failures that go away
+//! again: all are written where other failures of a request are.
 
 use std::io::Read as _;
 use std::io::Write as _;
@@ -120,4 +120,73 @@ fn an_answer_that_cannot_be_sent_is_a_500_and_every_failure_is_written() {
     ];
     assert_eq!(lines, expected, "{errors}");
     assert!(!errors.contains("SECRET"));
+}
+
+const AWAY: &str = r#"import std/async with Async, CanRetry
+import std/net/http with HttpServer, HttpStream, Request, Response, Route
+import std/net/tcp
+import std/time with Duration, duration
+
+type Trouble = { pause: Option[Duration] }
+
+impl CanRetry for Trouble {
+  fn is_temporary(self) -> Bool { true }
+  fn retry_after(self) -> Option[Duration] { self.pause }
+}
+
+impl Display for Trouble {
+  fn display(self) -> String { "the database at 10.0.0.7 is away" }
+}
+
+fn begun(_request: Request) -> Response does HttpStream, Async, Fail[Trouble] {
+  with out = http.stream_answer("text/plain")
+  out.write_text("one")
+  // Until the start of the answer is on its way.
+  Async.sleep(Duration.millis(100))
+  Fail.raise(Trouble { pause: None })
+}
+
+fn routes() -> Array[Route[(HttpStream, Async)]] {
+  [
+    Route.get("/away", fn(_) Fail.raise(Trouble { pause: None })),
+    Route.get("/pause", fn(_) Fail.raise(Trouble { pause: Some(duration"1200ms") })),
+    Route.get("/begun", begun),
+  ]
+}
+
+fn main() {
+  let address = tcp.served(fn(_) (), fn(address) address)?
+  print_line(address)
+  HttpServer.serve(address, routes())?
+}
+"#;
+
+// [PRG-18]
+#[test]
+fn a_failure_that_goes_away_gives_503_and_is_written() {
+    let server = Server::start("system_web_going_away", AWAY);
+    let mut client = Client::connect(server.address);
+    let away = client.get("/away");
+    assert_eq!(away.status, 503);
+    assert_eq!(away.header("retry-after"), None);
+    let told = "{\"title\":\"Service Unavailable\",\"status\":503,\
+                \"detail\":\"the service cannot answer this at the moment\"}";
+    assert_eq!(String::from_utf8(away.body.clone()).unwrap(), told);
+    let pause = client.get("/pause");
+    assert_eq!(pause.status, 503);
+    // Never earlier than the failure says.
+    assert_eq!(pause.header("retry-after"), Some("2"));
+    drop(client);
+
+    // An answer that has begun is broken off, and gets no second one.
+    let begun = rest_of(server.address, "/begun");
+    assert!(begun.starts_with("HTTP/1.1 200 OK\r\n"), "{begun:?}");
+    assert!(
+        !begun.contains("503") && !begun.ends_with("0\r\n\r\n"),
+        "{begun:?}"
+    );
+
+    let line = |path: &str| format!("error: GET {path}: the database at 10.0.0.7 is away\n");
+    let expected = [line("/away"), line("/pause"), line("/begun")].concat();
+    assert_eq!(server.stop(), expected);
 }

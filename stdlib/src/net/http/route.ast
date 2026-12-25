@@ -1,10 +1,11 @@
 /// The routes of a server: which function answers which requests.
 
+import std/async with CanRetry
 import std/net/http/headers with Header, Method
 import std/net/http/inner/matching with Steps, reader_of, steps_of, text_of
 import std/net/http/refusals with Refusal, answer_of
 import std/net/http/request with Request
-import std/net/http/response with HttpError, Response
+import std/net/http/response with HttpError, HttpProblem, Response
 
 /// One kind of request that a server answers, and the function that answers it. An array of them is all
 /// that a server is.
@@ -30,7 +31,7 @@ pub(pkg) opaque type Route[E] = {
 /// Answers `Get` at `path` with `answer`, and `Head` as well. A refusal of `answer` is its answer, and each other
 /// failure an answer with status 500, whose text goes to the people who run the server. Up to three kinds
 /// of them fit.
-pub fn get[X: Display, Y: Display, Z: Display, E](
+pub fn get[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E](
   path: String,
   answer: kept fn(Request) -> Response does (Fail[Refusal], Fail[X], Fail[Y], Fail[Z], E),
 ) -> Route[E] {
@@ -38,7 +39,7 @@ pub fn get[X: Display, Y: Display, Z: Display, E](
 }
 
 /// Answers `Post` at `path`, as `get` does for `Get`.
-pub fn post[X: Display, Y: Display, Z: Display, E](
+pub fn post[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E](
   path: String,
   answer: kept fn(Request) -> Response does (Fail[Refusal], Fail[X], Fail[Y], Fail[Z], E),
 ) -> Route[E] {
@@ -46,7 +47,7 @@ pub fn post[X: Display, Y: Display, Z: Display, E](
 }
 
 /// Answers `Put` at `path`, as `get` does for `Get`.
-pub fn put[X: Display, Y: Display, Z: Display, E](
+pub fn put[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E](
   path: String,
   answer: kept fn(Request) -> Response does (Fail[Refusal], Fail[X], Fail[Y], Fail[Z], E),
 ) -> Route[E] {
@@ -54,7 +55,7 @@ pub fn put[X: Display, Y: Display, Z: Display, E](
 }
 
 /// Answers `Patch` at `path`, as `get` does for `Get`.
-pub fn patch[X: Display, Y: Display, Z: Display, E](
+pub fn patch[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E](
   path: String,
   answer: kept fn(Request) -> Response does (Fail[Refusal], Fail[X], Fail[Y], Fail[Z], E),
 ) -> Route[E] {
@@ -62,7 +63,7 @@ pub fn patch[X: Display, Y: Display, Z: Display, E](
 }
 
 /// Answers `Delete` at `path`, as `get` does for `Get`.
-pub fn delete[X: Display, Y: Display, Z: Display, E](
+pub fn delete[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E](
   path: String,
   answer: kept fn(Request) -> Response does (Fail[Refusal], Fail[X], Fail[Y], Fail[Z], E),
 ) -> Route[E] {
@@ -70,7 +71,7 @@ pub fn delete[X: Display, Y: Display, Z: Display, E](
 }
 
 /// Answers `method` at `path`, as `get` does for `Get`.
-pub fn on[X: Display, Y: Display, Z: Display, E](
+pub fn on[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E](
   method: Method,
   path: String,
   answer: kept fn(Request) -> Response does (Fail[Refusal], Fail[X], Fail[Y], Fail[Z], E),
@@ -80,14 +81,14 @@ pub fn on[X: Display, Y: Display, Z: Display, E](
 
 /// Answers every request that no other route answers, whatever its method and path.
 /// also: fallback, not_found, any
-pub fn all[X: Display, Y: Display, Z: Display, E](
+pub fn all[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E](
   answer: kept fn(Request) -> Response does (Fail[Refusal], Fail[X], Fail[Y], Fail[Z], E),
 ) -> Route[E] {
   made(None, Some(steps_of("/*path")), answer)
 }
 
 /// Answers every method at `path`.
-pub(pkg) fn at[X: Display, Y: Display, Z: Display, E](
+pub(pkg) fn at[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E](
   path: String,
   answer: kept fn(Request) -> Response does (Fail[Refusal], Fail[X], Fail[Y], Fail[Z], E),
 ) -> Route[E] {
@@ -97,7 +98,7 @@ pub(pkg) fn at[X: Display, Y: Display, Z: Display, E](
 /// The most bytes of a body that a route takes, unless `at_most` says another number: 2 MiB.
 let usual_body: usize = 2097152
 
-fn made[X: Display, Y: Display, Z: Display, E](
+fn made[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E](
   method: Option[Method],
   steps: Option[Steps],
   answer: kept fn(Request) -> Response does (Fail[Refusal], Fail[X], Fail[Y], Fail[Z], E),
@@ -137,7 +138,7 @@ pub fn group[E](path: String, routes: Array[Route[E]]) -> Array[Route[E]] {
 ///
 /// The body of a request was read before, unless the route reads it itself.
 /// also: middleware, layer, use
-pub fn around[X: Display, Y: Display, Z: Display, E, F](
+pub fn around[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E, F](
   routes: Array[Route[E]],
   wrap: kept fn(Request, fn() -> Response does (Fail[HttpError], E)) -> Response does (
     Fail[Refusal],
@@ -156,7 +157,7 @@ pub fn around[X: Display, Y: Display, Z: Display, E, F](
 
 /// `around` for what goes around a whole server, such as a log: also around the answers that it gives on its
 /// own, which are 404, 405, and those to `Options`.
-pub fn around_all[X: Display, Y: Display, Z: Display, E, F](
+pub fn around_all[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E, F](
   routes: Array[Route[E]],
   wrap: kept fn(Request, fn() -> Response does (Fail[HttpError], E)) -> Response does (
     Fail[Refusal],
@@ -183,22 +184,29 @@ pub(pkg) fn for_the_rest[E]() -> Route[E] {
 }
 
 /// The function of a route: `answer`, whose refusals are answers and whose other failures are texts.
-fn answering[X: Display, Y: Display, Z: Display, E](
+fn answering[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E](
   answer: kept fn(Request) -> Response does (Fail[Refusal], Fail[X], Fail[Y], Fail[Z], E),
 ) -> fn(Request) -> Response does (Fail[HttpError], E) {
   fn(request) {
     handle answer(request)? {
       Fail[Refusal].raise(refusal) => answer_of(refusal)
-      Fail[X].raise(problem) => failed("${problem}")
-      Fail[Y].raise(problem) => failed("${problem}")
-      Fail[Z].raise(problem) => failed("${problem}")
+      Fail[X].raise(problem) => failed(problem)
+      Fail[Y].raise(problem) => failed(problem)
+      Fail[Z].raise(problem) => failed(problem)
     }
   }
 }
 
-/// A failure of the function of a route, whose text the log gets and nobody else.
-fn failed(message: String) -> Never does Fail[HttpError] {
-  Fail.raise(HttpError { url: "", problem: Failed(message), repeatable: false })
+/// A failure of the function of a route, whose text the log gets and nobody else. It is no answer yet, so that
+/// what stands around the routes takes back what it began, such as a transaction.
+fn failed[X: Display + CanRetry](failure: X) -> Never does Fail[HttpError] {
+  let reason = "${failure}"
+  let problem = if failure.is_temporary() {
+    HttpProblem.Away { reason, retry_after: failure.retry_after() }
+  } else {
+    HttpProblem.Failed(reason)
+  }
+  Fail.raise(HttpError { url: "", problem, repeatable: false })
 }
 
 /// What a server answers: the method and the path of each route, as in `GET /orders/:id`, in order. A test

@@ -4,6 +4,7 @@ import std/core/list with List
 import std/net/http/arrival with HttpStream, without_server
 import std/net/http/headers with Header, is_name, is_value
 import std/net/http/open with HttpOpen, made
+import std/net/http/refusals with answer_to
 import std/net/http/request with Request
 import std/net/http/response with HttpError, Response, is_of_page
 import std/net/http/sending with Http, HttpCall, failed, request_of, with_whole_body
@@ -113,9 +114,22 @@ pub(pkg) fn answered[T, X, E](
         }
         None => made(keep(None, []), 500, [])
       })
+
       // As a server answers it.
-      Ok(Err({ problem: Failed(_), .. })) | Err(_) => Ok(made(keep(None, []), 500, []))
-      Ok(Err(error)) => Err(failed(request, error.problem))
+      Err(_) => Ok(made(keep(None, []), 500, []))
+
+      Ok(Err(error)) => match error.problem {
+        Failed(_) => Ok(made(keep(None, []), 500, []))
+        Away { .. } => {
+          let { status, headers, body, .. } = answer_to(error)
+          Ok(made(
+            keep(None, if request.method == Head { [] } else { body }),
+            status,
+            headers,
+          ))
+        }
+        problem => Err(failed(request, problem))
+      }
     }
   }
 

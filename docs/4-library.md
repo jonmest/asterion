@@ -1272,6 +1272,34 @@ fn map[A, B, E](
   change: kept fn(A) -> B does (Async, E),
 ) -> Array[B] does (Async, E)
 
+/// Runs `each` for every item of a stream, with at most `at_once` of them at the same time, also for a stream that never
+/// ends, such as the orders that wait in a table. The next item is asked for only when one can begin, so
+/// nothing waits in memory, and one that takes long holds up no other. If one fails, the others are cancelled,
+/// the stream is closed, and the failure goes on. Panics if `at_once` is zero.
+///
+/// A function of your own that gives the stream leaves room for the effects of `each`, as in
+/// `fn waiting[E]() -> Stream[Order, (Database, Fail[DatabaseError], E)]`.
+///
+/// ```ml
+/// import std/async with Async
+/// import std/core/stream with Stream
+/// import std/time with Clock, Duration
+///
+/// let taken = async.simulate {
+///   let start = Clock.elapsed()
+///   async.each(Stream.from_items([5, 1, 1, 1]), at_once: 2, each: fn(seconds) Async.sleep(Duration.seconds(seconds)))
+///   Clock.elapsed() - start
+/// }
+/// assert(taken == Duration.seconds(5))
+/// ```
+///
+/// Also known as `worker_pool`, `for_each_concurrent`, `parallel`, `workers`.
+fn each[T, E](
+  items: Stream[T, E],
+  at_once: usize,
+  each: kept fn(T) -> Unit does (Async, E),
+) -> Unit does (Async, E)
+
 /// Runs two things at the same time and gives both results. If one fails, the other one is
 /// cancelled and the failure goes on.
 ///
@@ -4536,7 +4564,7 @@ test "a note gets a number" {
 | Keep several changes or none | `database.transaction` |
 | See what is slow, and why | `observed.logged` of `std/database/observed` |
 
-Works only in native programs.
+`Database` works only in native programs.
 
 ### Functions of `Database`
 
@@ -5010,8 +5038,6 @@ let found = driver.answered(fn(query) {
 }) { stock("tea") }
 assert(found == Ok(12))
 ```
-
-Works only in native programs.
 
 ### Functions of `Rows`
 
@@ -6250,6 +6276,16 @@ fn follow[E](
   stream: String,
   after: Option[String] = None,
 ) -> Stream[StreamEntry, (Redis, Async, Fail[RedisError], E)]
+
+/// The last entries, or those before the one with the name `before`, the oldest first: what somebody sees who comes to a
+/// chat, and what comes when they go back. `follow` with the name of the newest one goes on from there.
+///
+/// Also known as `xrevrange`, `tail`, `latest`, `newest`, `history`.
+fn last(
+  stream: String,
+  before: Option[String] = None,
+  most: usize = 100,
+) -> Array[StreamEntry] does Redis, Fail[RedisError]
 
 /// How many entries there are.
 fn len(stream: String) -> usize does Redis, Fail[RedisError]
@@ -8580,6 +8616,10 @@ pub type HttpProblem =
   /// The function of a route failed, with this text. `next` of `Route.around` and `http.answer` fail with it. The client
   /// gets a 500 without it, and the log all of it.
   | Failed(String)
+
+  /// As `Failed`, for a reason that goes away again, such as a database that does not answer: `is_temporary` of the
+  /// failure says so. The client gets a 503, with the header `retry-after` if the failure names a time.
+  | Away { reason: String, retry_after: Option[Duration] }
   deriving (Eq, Debug)
 // Traits: Eq, Debug
 
@@ -9092,37 +9132,37 @@ fn with_cause(refusal: Refusal, cause: String) -> Refusal
 /// Answers `Get` at `path` with `answer`, and `Head` as well. A refusal of `answer` is its answer, and each other
 /// failure an answer with status 500, whose text goes to the people who run the server. Up to three kinds
 /// of them fit.
-fn get[X: Display, Y: Display, Z: Display, E](
+fn get[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E](
   path: String,
   answer: kept fn(Request) -> Response does (Fail[Refusal], Fail[X], Fail[Y], Fail[Z], E),
 ) -> Route[E]
 
 /// Answers `Post` at `path`, as `get` does for `Get`.
-fn post[X: Display, Y: Display, Z: Display, E](
+fn post[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E](
   path: String,
   answer: kept fn(Request) -> Response does (Fail[Refusal], Fail[X], Fail[Y], Fail[Z], E),
 ) -> Route[E]
 
 /// Answers `Put` at `path`, as `get` does for `Get`.
-fn put[X: Display, Y: Display, Z: Display, E](
+fn put[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E](
   path: String,
   answer: kept fn(Request) -> Response does (Fail[Refusal], Fail[X], Fail[Y], Fail[Z], E),
 ) -> Route[E]
 
 /// Answers `Patch` at `path`, as `get` does for `Get`.
-fn patch[X: Display, Y: Display, Z: Display, E](
+fn patch[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E](
   path: String,
   answer: kept fn(Request) -> Response does (Fail[Refusal], Fail[X], Fail[Y], Fail[Z], E),
 ) -> Route[E]
 
 /// Answers `Delete` at `path`, as `get` does for `Get`.
-fn delete[X: Display, Y: Display, Z: Display, E](
+fn delete[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E](
   path: String,
   answer: kept fn(Request) -> Response does (Fail[Refusal], Fail[X], Fail[Y], Fail[Z], E),
 ) -> Route[E]
 
 /// Answers `method` at `path`, as `get` does for `Get`.
-fn on[X: Display, Y: Display, Z: Display, E](
+fn on[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E](
   method: Method,
   path: String,
   answer: kept fn(Request) -> Response does (Fail[Refusal], Fail[X], Fail[Y], Fail[Z], E),
@@ -9131,7 +9171,7 @@ fn on[X: Display, Y: Display, Z: Display, E](
 /// Answers every request that no other route answers, whatever its method and path.
 ///
 /// Also known as `fallback`, `not_found`, `any`.
-fn all[X: Display, Y: Display, Z: Display, E](
+fn all[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E](
   answer: kept fn(Request) -> Response does (Fail[Refusal], Fail[X], Fail[Y], Fail[Z], E),
 ) -> Route[E]
 
@@ -9156,7 +9196,7 @@ fn group[E](path: String, routes: Array[Route[E]]) -> Array[Route[E]]
 /// The body of a request was read before, unless the route reads it itself.
 ///
 /// Also known as `middleware`, `layer`, `use`.
-fn around[X: Display, Y: Display, Z: Display, E, F](
+fn around[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E, F](
   routes: Array[Route[E]],
   wrap: kept fn(Request, fn() -> Response does (Fail[HttpError], E)) -> Response does (
     Fail[Refusal],
@@ -9169,7 +9209,7 @@ fn around[X: Display, Y: Display, Z: Display, E, F](
 
 /// `around` for what goes around a whole server, such as a log: also around the answers that it gives on its
 /// own, which are 404, 405, and those to `Options`.
-fn around_all[X: Display, Y: Display, Z: Display, E, F](
+fn around_all[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E, F](
   routes: Array[Route[E]],
   wrap: kept fn(Request, fn() -> Response does (Fail[HttpError], E)) -> Response does (
     Fail[Refusal],
@@ -9547,23 +9587,23 @@ are those of OpenTelemetry, so tools know them.
 /// This entry and all of `body` have the field `request_id`: the header `request-id` of the request,
 /// or else a new one with 16 hexadecimal digits.
 ///
-/// If `body` fails, the answer has status 500 and says nothing about why. The entry has the text of the
+/// If `body` fails, the answer has status 500, or 503 if the failure `is_temporary`, and says nothing about why. The entry has the text of the
 /// failure in the field `failure`, so nothing writes it a second time. The field is also there for an
 /// answer from status 500 on that `body` made itself, if that has a cause, as `Refusal.with_cause`
 /// gives it one. If `body` is stopped, as when the caller went away, the entry is `request stopped`,
 /// without a status.
 ///
 /// Also known as `access_log`, `logger`.
-fn logged[X: Display, E](
+fn logged[X: Display + CanRetry, E](
   request: Request,
   body: fn() -> Response does (Fail[Refusal], Fail[X], Log, E),
 ) -> Response does Log, Clock, Random, E
 
 /// Answers a request with `body`, and measures it: the histogram `http_server_request_duration_seconds`
 /// with the labels `http_request_method` and `http_response_status_code`, whose `_count` is the number
-/// of requests, and the gauge `http_server_active_requests`. A failure of `body` counts as status 500
-/// and goes on. A request that is stopped, as when the caller went away, is not in the histogram.
-fn measured[X, E](
+/// of requests, and the gauge `http_server_active_requests`. A failure of `body` counts as the status
+/// that its answer gets, 500 or 503, and goes on. A request that is stopped, as when the caller went away, is not in the histogram.
+fn measured[X: CanRetry, E](
   request: Request,
   body: fn() -> Response does (Fail[Refusal], Fail[X], Metrics, E),
 ) -> Response does Metrics, Clock, Fail[X], E
@@ -15387,7 +15427,7 @@ fn refusal(error: OAuthError) -> Refusal
 /// The two routes of a sign-in. `Get` at `path` starts it: a link to `/sign-in/google?to=/orders` leads to the provider,
 /// and after it to `body`, with the person or why there is none, and with `to`, which is only ever a path of this
 /// service. `body` also hears why nobody could be sent there.
-fn routes[X: Display, E](
+fn routes[X: Display + CanRetry, E](
   sign_in: SignIn,
   path: String,
   body: kept fn(Request, Result[Returned, OAuthError]) -> Response does (

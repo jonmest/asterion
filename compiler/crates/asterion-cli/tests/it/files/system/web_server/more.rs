@@ -42,10 +42,13 @@ fn main() {
 // [PRG-18], [EFF-09]
 #[test]
 fn main_does_not_name_the_failure_of_the_request_function() {
-    let source = r#"import std/net/http with HttpServer, Request, Response, Route
+    let source = r#"import std/async with CanRetry
+import std/net/http with HttpServer, Request, Response, Route
 import std/net/tcp
 
 type Missing = { id: i32 }
+
+impl CanRetry for Missing {}
 
 impl Display for Missing {
   fn display(self) -> String { "there is no note ${self.id}" }

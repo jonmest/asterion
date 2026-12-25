@@ -1,0 +1,120 @@
+// A failure of a route that goes away again is an answer with the status 503, and every other one with 500. It is still a
+// failure for what stands around the route. Nobody who asked sees why.
+
+import std/async with CanRetry
+import std/database with Database, sql
+import std/database/sqlite
+import std/net/http with Client, Http, HttpError, HttpProblem, Request, Response, Route
+import std/net/http/observed
+import std/observe/log
+import std/system/random
+import std/time with Duration, duration
+
+type Trouble =
+  | Asleep
+  | Asks(Duration)
+  | Wrong
+  deriving (Eq)
+
+impl CanRetry for Trouble {
+  fn is_temporary(self) -> Bool { self != Wrong }
+
+  fn retry_after(self) -> Option[Duration] {
+    match self {
+      Asks(pause) => Some(pause)
+      _ => None
+    }
+  }
+}
+
+impl Display for Trouble {
+  fn display(self) -> String { "the secret reason" }
+}
+
+fn troubled(request: Request) -> Response does Fail[Trouble] {
+  match request.query("why") {
+    Some("asleep") => Fail.raise(Asleep)
+    Some("asks") => Fail.raise(Asks(duration"1200ms"))
+    Some("wrong") => Fail.raise(Wrong)
+    _ => http.text("well")
+  }
+}
+
+fn routes[E]() -> Array[Route[E]] {
+  let around = Route.around([Route.get("/inner", troubled)], fn(_, next) next()?)
+  [Route.get("/trouble", troubled)].concat(around)
+}
+
+/// The status, `retry-after`, and the body of an answer that is a failure for a client.
+fn refused(client: Client, path: String) -> (Option[u16], Option[String], String) does Http {
+  let answer: Result[Response, HttpError] = client.get(path)
+  match answer {
+    Err({ problem: Status(response), .. }) => (
+      Some(response.status),
+      response.header("retry-after"),
+      String.from_bytes(response.body).unwrap_or(""),
+    )
+    _ => (None, None, "")
+  }
+}
+
+test "a program that is asked without a network gets the same" {
+  with http.answered(fn(request) http.answer(routes(), request)?)
+  let client = Client.new("http://shop")
+  assert(refused(client, "/trouble?why=asks").0 == Some(503))
+  assert(refused(client, "/trouble?why=asks").1 == Some("2"))
+  assert(refused(client, "/inner?why=wrong").0 == Some(500))
+}
+
+test "the log has the status and the reason" {
+  with async.simulate
+  with random.seeded(7)
+
+  let asked = fn(why: String) {
+    let request = Request.new(Get, "/trouble?why=${why}")
+    let (answer, entries) = log.collected {
+      with observed.logged(request)
+      troubled(request)?
+    }
+    (
+      answer.status,
+      entries.last().and_then(fn(entry) entry.fields.last()),
+    )
+  }
+
+  let reason = Some(log.Field.new("failure", "the secret reason"))
+  assert(asked("asleep") == (503, reason))
+  assert(asked("wrong") == (500, reason))
+}
+
+test "what a transaction around the routes began is taken back" {
+  with sqlite.in_memory
+  let _ = Database.execute(sql"create table seen (id integer)")?
+
+  let write = Route.get("/write", fn(_) {
+    let _ = Database.execute(sql"insert into seen values (1)")?
+    troubled(Request.new(Get, "/?why=asleep"))?
+  })
+
+  let routes = Route.around([write], fn(_, next) {
+    with database.transaction?
+    next()?
+  })
+
+  let answer: Result[Response, HttpError] = http.answer(routes, Request.new(Get, "/write"))
+  assert(answer.is_err())
+
+  let count: i64 = Database.query_one(sql"select count(*) from seen")?
+  assert(count == 0)
+}
+
+test "a failure of the function says that another try can help" {
+  let answer: Result[Response, HttpError] =
+    http.answer(routes(), Request.new(Get, "/trouble?why=asks"))
+  let Err(error) = answer else { return panic("it did not fail") }
+  assert(
+    error.is_temporary() && !error.can_retry() && error.retry_after() == Some(duration"1200ms"),
+  )
+  let expected = HttpProblem.Away { reason: "the secret reason", retry_after: error.retry_after() }
+  assert(error.problem == expected && "${error}" == "the secret reason")
+}

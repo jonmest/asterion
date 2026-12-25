@@ -597,6 +597,55 @@ fn map[A, B, E](#0 items: Array[A], #1 at_once: usize, #2 change: fn(A) -> B doe
   })
   impl Iter for Array[T].map[(usize, B), B, ()](sort_by[(usize, B), ()](#16, fn(#17 result: (usize, B)) #17.0, false), fn(#18 result: (usize, B)) #18.1)
 }
+fn each[T, E](#0 items: Stream[T, E], #1 at_once: usize, #2 each: fn(T) -> Unit does (E, Async)) does (E, Async) {
+  match usize.equal(#1, 0usize) {
+    true => panic("`async.each` needs at least one task at once")
+    false => ()
+  }
+  scope[Unit, E](fn(#3 tasks: Scope[E]) does (E, Async) {
+    let #4 places: Channel[Unit] = channel[Unit, E](#3, #1)
+    {
+      let #5 items: Range[usize] = range[usize] by {impl Step for usize}(1usize, #1)
+      let mut #6 state: Option[usize] = impl Iter for Range[T].start[usize] by {impl Step for usize}(#5)
+      loop0 match impl Iter for Range[T].next[usize] by {impl Step for usize}(#5, #6) {
+        Some{_0: (_, #7 next: Option[usize])} => {
+          #6 = #7
+          {
+            send_now[Unit](#4, ())
+            ()
+          }
+        }
+        _ => break loop0
+      }
+    }
+    {
+      let #8 source: Stream[T, E] = #0
+      defer (which a handler can stop) end[T, E](#8)
+      loop1 match read[T, E](#8) {
+        Some{_0: #9 item: T} => {
+          {
+            spawn[Unit, E](#3, fn() does (E, Async) {
+              defer {
+                send_now[Unit](#4, ())
+                ()
+              }
+              #2(#9)
+            })
+            ()
+          }
+          receive[Unit](#4)
+          ()
+        }
+        _ => break loop1
+      }
+      {
+        defer (which can fail) end[T, E](#8)
+        ()
+      }
+      ()
+    }
+  })
+}
 fn both[A, B, E](#0 one: fn() -> A does (E, Async), #1 other: fn() -> B does (E, Async)) does (E, Async) scope[(A, B), E](fn(#2 tasks: Scope[E]) does (E, Async) {
   let #3 second: Task[B] = spawn[B, E](#2, #1)
   let #4 first: A = #0()
@@ -2377,7 +2426,7 @@ fn seal(#0 links: FolderLinks, #1 text: String) encode_url(hmac(Hash.Sha256 { },
 fn routes[E](#0 links: FolderLinks, #1 most_bytes: usize) {
   let #4 path: String = unwrap_or[String, UrlError](map[Url, String, UrlError, ()](try #2 handler: Fail[UrlError] parse(#0.address) with #2, fn(#3 address: Url) path_text(#3)), #0.address)
   let #6 answering: fn(Request) -> Response does (Fail[Refusal], Fail[StorageError], Storage, Clock, HttpStream) = fn(#5 request: Request) does (Fail[Refusal], Fail[StorageError], Storage, Clock, HttpStream) answer(#0, #5)
-  Array[Route[(E, Storage, Clock, HttpStream)]].of(get[StorageError, Never, Never, (E, Storage, Clock, HttpStream)] by {impl Display for StorageError, impl Display for Never, impl Display for Never}(#4, #6), at_most[(E, Storage, Clock, HttpStream)](put[StorageError, Never, Never, (E, Storage, Clock, HttpStream)] by {impl Display for StorageError, impl Display for Never, impl Display for Never}(#4, #6), #1))
+  Array[Route[(E, Storage, Clock, HttpStream)]].of(get[StorageError, Never, Never, (E, Storage, Clock, HttpStream)] by {impl Display for StorageError, impl CanRetry for StorageError, impl Display for Never, impl CanRetry for Never, impl Display for Never, impl CanRetry for Never}(#4, #6), at_most[(E, Storage, Clock, HttpStream)](put[StorageError, Never, Never, (E, Storage, Clock, HttpStream)] by {impl Display for StorageError, impl CanRetry for StorageError, impl Display for Never, impl CanRetry for Never, impl Display for Never, impl CanRetry for Never}(#4, #6), #1))
 }
 fn answer(#0 links: FolderLinks, #1 request: Request) does (Clock, Storage, HttpStream, Fail[Refusal], Fail[StorageError]) {
   let #4 purpose: LinkPurpose = match ok_or[LinkPurpose, Refusal](purpose_of(#0, #1), refusal(403u16, "this link is not valid, or its time is over")) {
@@ -15506,16 +15555,19 @@ fn range(#0 call: Call, #1 key: Array[u8], #2 ends: (Array[u8], Array[u8])) does
     }
   }
   let #16 count: usize = impl Integer for usize.saturating_sub(#15, #10)
-  let #18 most: usize = match skip[String](words(#0), 3usize) {
+  let #19 most: usize = match skip[String](words(#0), 3usize) {
     [] => #16
-    [#17 word: String, _] if String.equal(to_lower(#17), "count") => impl Ord for usize.min(count_of(array_element(#0.given, 4usize)), #16)
+    [#17 word: String, _] if String.equal(to_lower(#17), "count") => match count_of(array_element(#0.given, 4usize)) {
+      0usize => return Reply.Nothing { }
+      #18 most: usize => impl Ord for usize.min(#18, #16)
+    }
     _ => syntax_error()
   }
-  let #19 found: Array[LogEntry] = match String.equal(#0.name, "xrevrange") {
-    true => reverse[LogEntry](slice[LogEntry](#5, usize.subtract(usize.add(#10, #16), #18), usize.add(#10, #16)))
-    false => slice[LogEntry](#5, #10, usize.add(#10, #18))
+  let #20 found: Array[LogEntry] = match String.equal(#0.name, "xrevrange") {
+    true => reverse[LogEntry](slice[LogEntry](#5, usize.subtract(usize.add(#10, #16), #19), usize.add(#10, #16)))
+    false => slice[LogEntry](#5, #10, usize.add(#10, #19))
   }
-  Reply.Several { _0: impl Iter for Array[T].map[LogEntry, Reply, ()](#19, shown_entry) }
+  Reply.Several { _0: impl Iter for Array[T].map[LogEntry, Reply, ()](#20, shown_entry) }
 }
 fn groups(#0 call: Call, #1 key: Array[u8], #2 group: Array[u8]) does (Store, Fail[Reply]) {
   let #3 words: Array[String] = words(#0)
@@ -16382,6 +16434,13 @@ fn entries(#0 stream: String, #1 after: Option[String], #2 most: usize) does (Fa
   }
   entries_of(ask[Reply] by {impl FromReply for Reply}(cmd(Array[String].of("xrange ", " ", " + count ", ""), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#0), embed[String] by {impl ToParts for String}(#4), embed[usize] by {impl ToParts for usize}(#2))), duration(Array[String].of("0s"), Array[Never].of())))
 }
+fn last(#0 stream: String, #1 before: Option[String], #2 most: usize) does (Fail[RedisError], Redis) {
+  let #4 to: String = match #1 {
+    Some{_0: #3 id: String} => join("(", #3)
+    None{} => "+"
+  }
+  reverse[StreamEntry](entries_of(ask[Reply] by {impl FromReply for Reply}(cmd(Array[String].of("xrevrange ", " ", " - count ", ""), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#0), embed[String] by {impl ToParts for String}(#4), embed[usize] by {impl ToParts for usize}(#2))), duration(Array[String].of("0s"), Array[Never].of()))))
+}
 fn follow[E](#0 stream: String, #1 after: Option[String]) {
   let #2 line: Cell[Line] = Cell[Line] { value: Line { after: #1, waiting: Array[StreamEntry].of(), was_there: false } }
   let #13 next: fn(Unit) -> Option[(StreamEntry, Unit)] does (Redis, Async, Fail[RedisError]) = fn(#3 value: Unit) does (Redis, Async, Fail[RedisError]) {
@@ -16425,10 +16484,7 @@ fn more(#0 stream: String, #1 after: Option[String]) does (Redis, Fail[RedisErro
     let #3 came: Reply = ask[Reply] by {impl FromReply for Reply}(cmd(Array[String].of("xread count 100 block 5000 streams ", " ", ""), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#0), embed[String] by {impl ToParts for String}(#2))), duration(Array[String].of("5s"), Array[Never].of()))
     (#2, entries_of_one(#3))
   }
-  _ => {
-    let #4 last: Array[(String, Reply)] = ask[Array[(String, Reply)]] by {impl FromReply for Array[T][(String, Reply)] by {impl FromReply for (A,B)[String, Reply] by {impl FromReply for String, impl FromReply for Reply}}}(cmd(Array[String].of("xrevrange ", " + - count 1"), Array[CommandParts].of(embed[String] by {impl ToParts for String}(#0))), duration(Array[String].of("0s"), Array[Never].of()))
-    return (unwrap_or[String](map[(String, Reply), String, ()](first[(String, Reply)](#4), fn(#5 entry: (String, Reply)) #5.0), "0-0"), Array[StreamEntry].of())
-  }
+  _ => return (unwrap_or[String](map[StreamEntry, String, ()](last[StreamEntry](last(#0, Option[String].None { }, 1usize)), fn(#4 entry: StreamEntry) #4.id), "0-0"), Array[StreamEntry].of())
 }
 fn entries_of_one(#0 reply: Reply) does Fail[RedisError] {
   let #1 read: Option[Array[(Reply, Reply)]] = impl FromReply for Option[T].from_reply[Array[(Reply, Reply)]] by {impl FromReply for Array[T][(Reply, Reply)] by {impl FromReply for (A,B)[Reply, Reply] by {impl FromReply for Reply, impl FromReply for Reply}}}(#0)
@@ -16438,8 +16494,8 @@ fn entries_of_one(#0 reply: Reply) does Fail[RedisError] {
   }
 }
 fn entries_of(#0 reply: Reply) does Fail[RedisError] {
-  let #1 found: Array[(String, Map[String, Array[u8]])] = impl FromReply for Array[T].from_reply[(String, Map[String, Array[u8]])] by {impl FromReply for (A,B)[String, Map[String, Array[u8]]] by {impl FromReply for String, impl FromReply for Map[String,T][Array[u8]] by {impl FromReply for Array[T][u8] by {impl FromReply for u8}}}}(#0)
-  impl Iter for Array[T].map[(String, Map[String, Array[u8]]), StreamEntry, ()](#1, fn(#2 entry: (String, Map[String, Array[u8]])) StreamEntry { id: #2.0, fields: #2.1 })
+  let #1 found: Option[Array[(String, Map[String, Array[u8]])]] = impl FromReply for Option[T].from_reply[Array[(String, Map[String, Array[u8]])]] by {impl FromReply for Array[T][(String, Map[String, Array[u8]])] by {impl FromReply for (A,B)[String, Map[String, Array[u8]]] by {impl FromReply for String, impl FromReply for Map[String,T][Array[u8]] by {impl FromReply for Array[T][u8] by {impl FromReply for u8}}}}}(#0)
+  impl Iter for Array[T].map[(String, Map[String, Array[u8]]), StreamEntry, ()](unwrap_or[Array[(String, Map[String, Array[u8]])]](#1, Array[(String, Map[String, Array[u8]])].of()), fn(#2 entry: (String, Map[String, Array[u8]])) StreamEntry { id: #2.0, fields: #2.1 })
 }
 fn problem[X: Display + CanRetry](#0 error: X) Option[Problem].Some { _0: Problem { text: join(display[X] by {#0}(#0)), is_temporary: is_temporary[X] by {#1}(#0), retry_after: retry_after[X] by {#1}(#0) } }
 fn tried[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E](#0 entry: StreamEntry, #1 within: Duration, #2 retry_for: Duration, #3 each: fn(StreamEntry) -> Unit does (E, Async, Fail[X], Fail[Y], Fail[Z])) does (Clock, E, Async) {
@@ -27038,8 +27094,8 @@ fn answered[T, X, E](#0 answer: fn(Request) -> Response does (Fail[X], E, HttpSt
   let mut #3 count: i32 = 0i32
   let #6 keep: fn(Option[HttpCall], Array[u8]) -> i32 = fn(#4 call: Option[HttpCall], #5 answer: Array[u8]) {
     #3 = i32.add(#3, 1i32)
-    let #50 item: Open = Open { number: #3, call: #4, sent: List[Array[u8]].of(), answer: #5, at: 0usize }
-    #2 = array_push_owned(#2, #50)
+    let #54 item: Open = Open { number: #3, call: #4, sent: List[Array[u8]].of(), answer: #5, at: 0usize }
+    #2 = array_push_owned(#2, #54)
     #3
   }
   let #10 find: fn(i32) -> Open = fn(#7 number: i32) match impl Iter for Array[T].find[Open, ()](#2, fn(#8 entry: Open) i32.equal(#8.number, #7)) {
@@ -27058,7 +27114,7 @@ fn answered[T, X, E](#0 answer: fn(Request) -> Response does (Fail[X], E, HttpSt
     #2 = impl Iter for Array[T].filter[Open, ()](#2, fn(#15 entry: Open) i32.not_equal(#15.number, #14))
     ()
   }
-  let #33 ask: fn(HttpCall) -> Result[HttpOpen, HttpError] does E = fn(#17 call: HttpCall) does E {
+  let #37 ask: fn(HttpCall) -> Result[HttpOpen, HttpError] does E = fn(#17 call: HttpCall) does E {
     let #18 asked: Request = request_of(#17)
     match try #19 handler: Fail[UrlError] address(#18.url) with #19 {
       Ok{_0: #20 url: String} => match brought(#18.headers) {
@@ -27085,8 +27141,18 @@ fn answered[T, X, E](#0 answer: fn(Request) -> Response does (Fail[X], E, HttpSt
               }
               None{} => made(#6(Option[HttpCall].None { }, Array[u8].of()), 500u16, Array[Header].of())
             } }
-            (Ok{_0: Err{_0: {problem: Failed{_0: _}}}} | Err{_0: _}) => Result[HttpOpen, HttpError].Ok { _0: made(#6(Option[HttpCall].None { }, Array[u8].of()), 500u16, Array[Header].of()) }
-            Ok{_0: Err{_0: #32 error: HttpError}} => Result[HttpOpen, HttpError].Err { _0: failed(#22, #32.problem) }
+            Err{_0: _} => Result[HttpOpen, HttpError].Ok { _0: made(#6(Option[HttpCall].None { }, Array[u8].of()), 500u16, Array[Header].of()) }
+            Ok{_0: Err{_0: #32 error: HttpError}} => match #32.problem {
+              Failed{_0: _} => Result[HttpOpen, HttpError].Ok { _0: made(#6(Option[HttpCall].None { }, Array[u8].of()), 500u16, Array[Header].of()) }
+              Away{} => {
+                let {status: #33 status: u16, headers: #34 headers: Array[Header], body: #35 body: Array[u8]} = answer_to[HttpError] by {impl Display for HttpError, impl CanRetry for HttpError}(#32)
+                Result[HttpOpen, HttpError].Ok { _0: made(#6(Option[HttpCall].None { }, match impl Eq for Method.eq(#22.method, Method.Head { }) {
+                  true => Array[u8].of()
+                  false => #35
+                }), #33, #34) }
+              }
+              #36 problem: HttpProblem => Result[HttpOpen, HttpError].Err { _0: failed(#22, #36) }
+            }
           }
         }
         _ => return Result[HttpOpen, HttpError].Err { _0: failed(#18, HttpProblem.Other { _0: "the request has a header that cannot be sent" }) }
@@ -27094,30 +27160,30 @@ fn answered[T, X, E](#0 answer: fn(Request) -> Response does (Fail[X], E, HttpSt
       _ => return Result[HttpOpen, HttpError].Err { _0: failed(#18, HttpProblem.BadUrl { }) }
     }
   }
-  handle #1() with #35 {
-    #35 handler: Http
-      ask(#34 call: HttpCall) => resume(#33(#34))
-      begin_call(#36 call: HttpCall) => resume(Result[HttpOpen, HttpError].Ok { _0: made(#6(Option[HttpCall].Some { _0: #36 }, Array[u8].of()), 0u16, Array[Header].of()) })
-      upload(#37 upload: HttpOpen, #38 bytes: Array[u8]) => {
-        let #39 entry: Open = #10(number(#37))
-        #13(Open { sent: List[Array[u8]].of(#38).before(#39.sent), number: #39.number, call: #39.call, answer: #39.answer, at: #39.at })
+  handle #1() with #39 {
+    #39 handler: Http
+      ask(#38 call: HttpCall) => resume(#37(#38))
+      begin_call(#40 call: HttpCall) => resume(Result[HttpOpen, HttpError].Ok { _0: made(#6(Option[HttpCall].Some { _0: #40 }, Array[u8].of()), 0u16, Array[Header].of()) })
+      upload(#41 upload: HttpOpen, #42 bytes: Array[u8]) => {
+        let #43 entry: Open = #10(number(#41))
+        #13(Open { sent: List[Array[u8]].of(#42).before(#43.sent), number: #43.number, call: #43.call, answer: #43.answer, at: #43.at })
         resume(Result[Unit, HttpError].Ok { _0: () })
       }
-      reply(#40 upload: HttpOpen) => {
-        let {call: #41 call: Option[HttpCall], sent: #42 sent: List[Array[u8]]} = #10(number(#40))
-        resume(match #41 {
-          Some{_0: #43 call: HttpCall} => #33(with_whole_body(#43, flatten[u8](impl Iter for List[T].to_array[Array[u8]](reverse[Array[u8]](#42)))))
+      reply(#44 upload: HttpOpen) => {
+        let {call: #45 call: Option[HttpCall], sent: #46 sent: List[Array[u8]]} = #10(number(#44))
+        resume(match #45 {
+          Some{_0: #47 call: HttpCall} => #37(with_whole_body(#47, flatten[u8](impl Iter for List[T].to_array[Array[u8]](reverse[Array[u8]](#46)))))
           None{} => panic("this is an answer")
         })
       }
-      drop_call(#44 upload: HttpOpen) => resume(#16(number(#44)))
-      download(#45 incoming: HttpOpen, #46 wanted: usize) => {
-        let #47 entry: Open = #10(number(#45))
-        let #48 end: usize = impl Ord for usize.min(len[u8](#47.answer), impl Integer for usize.saturating_add(#47.at, #46))
-        #13(Open { at: #48, number: #47.number, call: #47.call, sent: #47.sent, answer: #47.answer })
-        resume(Result[Array[u8], HttpError].Ok { _0: slice[u8](#47.answer, #47.at, #48) })
+      drop_call(#48 upload: HttpOpen) => resume(#16(number(#48)))
+      download(#49 incoming: HttpOpen, #50 wanted: usize) => {
+        let #51 entry: Open = #10(number(#49))
+        let #52 end: usize = impl Ord for usize.min(len[u8](#51.answer), impl Integer for usize.saturating_add(#51.at, #50))
+        #13(Open { at: #52, number: #51.number, call: #51.call, sent: #51.sent, answer: #51.answer })
+        resume(Result[Array[u8], HttpError].Ok { _0: slice[u8](#51.answer, #51.at, #52) })
       }
-      drop_answer(#49 incoming: HttpOpen) => resume(#16(number(#49)))
+      drop_answer(#53 incoming: HttpOpen) => resume(#16(number(#53)))
   }
 }
 fn json[T: Encode](#0 value: T, #1 status: u16) of_type(to_bytes(encode[T] by {#0}(#0, 0usize)), "application/json", #1)
@@ -27949,7 +28015,7 @@ fn request_id(#0 headers: Array[Header]) {
 }
 fn health[X: Display, E](#0 check: fn() -> Unit does (E, Fail[X])) {
   let #2 no_store: fn(String) -> Response = fn(#1 told: String) with_header(text(#1, 200u16), "cache-control", "no-store")
-  Array[Route[E]].of(get[Never, Never, Never, E] by {impl Display for Never, impl Display for Never, impl Display for Never}("/health/live", fn(#3 value: Request) does (Fail[Refusal], Fail[Never], E) #2("alive")), get[Never, Never, Never, E] by {impl Display for Never, impl Display for Never, impl Display for Never}("/health/ready", fn(#4 value: Request) does (Fail[Refusal], Fail[Never], E) {
+  Array[Route[E]].of(get[Never, Never, Never, E] by {impl Display for Never, impl CanRetry for Never, impl Display for Never, impl CanRetry for Never, impl Display for Never, impl CanRetry for Never}("/health/live", fn(#3 value: Request) does (Fail[Refusal], Fail[Never], E) #2("alive")), get[Never, Never, Never, E] by {impl Display for Never, impl CanRetry for Never, impl Display for Never, impl CanRetry for Never, impl Display for Never, impl CanRetry for Never}("/health/ready", fn(#4 value: Request) does (Fail[Refusal], Fail[Never], E) {
     let #6 checked: Result[Unit, X] = try #5 handler: Fail[X] #0() with #5
     match #6 {
       Ok{_0: _} => #2("ready")
@@ -29658,7 +29724,7 @@ fn typed(#0 value: Value) {
   }
   Value.Object { _0: Array[(String, Value)].of((#3, #4)) }
 }
-fn logged[X: Display, E](#0 request: Request, #1 body: fn() -> Response does (Log, E, Fail[Refusal], Fail[X])) does (Clock, Random, Log, E) {
+fn logged[X: Display + CanRetry, E](#0 request: Request, #1 body: fn() -> Response does (Log, E, Fail[Refusal], Fail[X])) does (Clock, Random, Log, E) {
   let #2 start: Duration = perform Clock.elapsed()
   let #3 id: String = unwrap_or_else[String, Random](request_id(#0.headers), fn() does Random encode(perform Random.bytes(8usize)))
   fields[Response, (Clock, E)](Array[Field].of(new[String] by {impl Debug for String}("request_id", #3)), fn() does (Clock, Log, E) {
@@ -29667,7 +29733,7 @@ fn logged[X: Display, E](#0 request: Request, #1 body: fn() -> Response does (Lo
     let #6 answered: Result[Response, X] = try #5 handler: Fail[X] or_refused[(Log, E, Fail[X])](#1) with #5
     let #9 response: Response = match #6 {
       Ok{_0: #7 response: Response} => #7
-      Err{_0: #8 problem: X} => with_cause(failed_answer(), join(display[X] by {#0}(#8)))
+      Err{_0: #8 problem: X} => answer_to[X] by {#0, #1}(#8)
     }
     #4 = Option[Response].Some { _0: #9 }
     #9
@@ -29692,7 +29758,7 @@ fn write_request(#0 request: Request, #1 start: Duration, #2 ending: Option[Resp
 }
 fn durations() new("http_server_request_duration_seconds", "The time from a whole request to its answer.", ends, Array[String].of("http_request_method", "http_response_status_code"))
 fn active() new("http_server_active_requests", "The requests that are being answered.", Array[String].of("http_request_method"))
-fn measured[X, E](#0 request: Request, #1 body: fn() -> Response does (Metrics, Fail[Refusal], E, Fail[X])) does (Clock, Metrics, E, Fail[X]) {
+fn measured[X: CanRetry, E](#0 request: Request, #1 body: fn() -> Response does (Metrics, Fail[Refusal], E, Fail[X])) does (Clock, Metrics, E, Fail[X]) {
   let #2 method: String = join(impl Display for Method.display(#0.method))
   let #3 start: Duration = perform Clock.elapsed()
   let #6 finished: fn(u16) -> Unit does (Clock, Metrics) = fn(#4 status: u16) does (Clock, Metrics) {
@@ -29708,7 +29774,10 @@ fn measured[X, E](#0 request: Request, #1 body: fn() -> Response does (Metrics, 
       #9
     }
     Err{_0: #10 problem: X} => {
-      #6(500u16)
+      #6(match is_temporary[X] by {#0}(#10) {
+        true => 503u16
+        false => 500u16
+      })
       perform Fail[X].raise(#10)
     }
   }
@@ -29810,6 +29879,17 @@ fn answer_of(#0 refusal: Refusal) {
   }) }
 }
 fn failed_answer() answer_of(refusal(500u16, "the server could not answer this request"))
+fn answer_to[X: Display + CanRetry](#0 failure: X) {
+  match not(is_temporary[X] by {#1}(#0)) {
+    true => return with_cause(failed_answer(), join(display[X] by {#0}(#0)))
+    false => ()
+  }
+  let #1 away: Refusal = with_cause(refusal(503u16, "the service cannot answer this at the moment"), join(display[X] by {#0}(#0)))
+  answer_of(match retry_after[X] by {#1}(#0) {
+    Some{_0: #2 pause: Duration} => with_header(#1, "retry-after", join(i64.text(i64.divide(i64.add(to_millis(#2), 999i64), 1000i64))))
+    None{} => #1
+  })
+}
 fn or_refused[E](#0 body: fn() -> Response does (E, Fail[Refusal])) does E {
   let #2 answered: Result[Response, Refusal] = try #1 handler: Fail[Refusal] #0() with #1
   unwrap_or_else[Response, Refusal, ()](#2, answer_of)
@@ -30098,6 +30178,13 @@ fn impl Eq for HttpProblem.eq(#0 self: HttpProblem, #1 other: HttpProblem) match
     Failed{_0: #15 right_0: String} => String.equal(#14, #15)
     _ => false
   }
+  Away{reason: #16 left_reason: String, retry_after: #17 left_retry_after: Option[Duration]} => match #1 {
+    Away{reason: #18 right_reason: String, retry_after: #19 right_retry_after: Option[Duration]} => match String.equal(#16, #18) {
+      true => impl Eq for Option[T].eq[Duration] by {impl Eq for Duration}(#17, #19)
+      false => false
+    }
+    _ => false
+  }
 }
 fn impl Debug for HttpProblem.debug(#0 self: HttpProblem) match #0 {
   NotConnected{_0: #1 part_0: String} => join("NotConnected(", impl Debug for String.debug(#1), ")")
@@ -30112,6 +30199,7 @@ fn impl Debug for HttpProblem.debug(#0 self: HttpProblem) match #0 {
   InUse{} => join("InUse")
   Other{_0: #6 part_0: String} => join("Other(", impl Debug for String.debug(#6), ")")
   Failed{_0: #7 part_0: String} => join("Failed(", impl Debug for String.debug(#7), ")")
+  Away{reason: #8 part_reason: String, retry_after: #9 part_retry_after: Option[Duration]} => join("Away { reason: ", impl Debug for String.debug(#8), ", retry_after: ", impl Debug for Option[T].debug[Duration] by {impl Debug for Duration}(#9), " }")
 }
 fn impl Debug for HttpProblem.debug_parts(#0 self: HttpProblem) match #0 {
   NotConnected{_0: #1 part_0: String} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "NotConnected" }), ("values", DebugParts.List { _0: Array[DebugParts].of(impl Debug for String.debug_parts(#1)) })) }
@@ -30126,6 +30214,7 @@ fn impl Debug for HttpProblem.debug_parts(#0 self: HttpProblem) match #0 {
   InUse{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "InUse" })) }
   Other{_0: #6 part_0: String} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Other" }), ("values", DebugParts.List { _0: Array[DebugParts].of(impl Debug for String.debug_parts(#6)) })) }
   Failed{_0: #7 part_0: String} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Failed" }), ("values", DebugParts.List { _0: Array[DebugParts].of(impl Debug for String.debug_parts(#7)) })) }
+  Away{reason: #8 part_reason: String, retry_after: #9 part_retry_after: Option[Duration]} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Away" }), ("reason", impl Debug for String.debug_parts(#8)), ("retry_after", impl Debug for Option[T].debug_parts[Duration] by {impl Debug for Duration}(#9))) }
 }
 fn status(#0 error: HttpError) match #0.problem {
   Status{_0: #1 response: Response} => Option[u16].Some { _0: #1.status }
@@ -30158,11 +30247,11 @@ fn impl Display for HttpError.display(#0 self: HttpError) {
     NotAllowed{} => join(#1, " cannot be used here")
     InUse{} => join(#1, " is already in use")
     Other{_0: #10 reason: String} => join(#1, ": ", #10)
-    Failed{_0: #11 reason: String} => #11
+    (Failed{_0: #11 reason: String} | Away{reason: #11 reason: String}) => #11
   }
 }
 fn reason(#0 error: HttpError) match #0.problem {
-  (NotConnected{_0: #1 reason: String} | Other{_0: #1 reason: String} | Failed{_0: #1 reason: String}) => #1
+  (NotConnected{_0: #1 reason: String} | Other{_0: #1 reason: String} | Failed{_0: #1 reason: String} | Away{reason: #1 reason: String}) => #1
   ConnectionLost{_0: #2 reason: String} => join("the connection was lost: ", #2)
   TimedOut{} => "it did not answer in time"
   Status{_0: #3 response: Response} => join("it answered with status ", u16.text(#3.status))
@@ -30185,7 +30274,7 @@ fn impl CanRetry for HttpError.can_retry(#0 self: HttpError) match #0.problem {
   _ => false
 }
 fn impl CanRetry for HttpError.is_temporary(#0 self: HttpError) match #0.problem {
-  (NotConnected{_0: _} | InUse{} | TimedOut{} | ConnectionLost{_0: _} | Other{_0: _}) => true
+  (NotConnected{_0: _} | InUse{} | TimedOut{} | ConnectionLost{_0: _} | Other{_0: _} | Away{}) => true
   Status{_0: #1 response: Response} => match u16.greater_or_equal(#1.status, 500u16) {
     true => true
     false => contains(Array[u16].of(401u16, 403u16, 408u16, 425u16, 429u16), #1.status)
@@ -30194,6 +30283,7 @@ fn impl CanRetry for HttpError.is_temporary(#0 self: HttpError) match #0.problem
 }
 fn impl CanRetry for HttpError.retry_after(#0 self: HttpError) match #0.problem {
   Status{_0: #1 response: Response} => asked_pause(#1)
+  Away{retry_after: #2 retry_after: Option[Duration]} => #2
   _ => Option[Duration].None { }
 }
 fn asked_pause(#0 response: Response) {
@@ -30212,30 +30302,30 @@ fn asked_pause(#0 response: Response) {
     }
   }
 }
-fn get[X: Display, Y: Display, Z: Display, E](#0 path: String, #1 answer: fn(Request) -> Response does (Fail[Refusal], Fail[X], Fail[Y], Fail[Z], E)) on[X, Y, Z, E] by {#0, #1, #2}(Method.Get { }, #0, #1)
-fn post[X: Display, Y: Display, Z: Display, E](#0 path: String, #1 answer: fn(Request) -> Response does (Fail[Refusal], Fail[X], Fail[Y], Fail[Z], E)) on[X, Y, Z, E] by {#0, #1, #2}(Method.Post { }, #0, #1)
-fn put[X: Display, Y: Display, Z: Display, E](#0 path: String, #1 answer: fn(Request) -> Response does (Fail[Refusal], Fail[X], Fail[Y], Fail[Z], E)) on[X, Y, Z, E] by {#0, #1, #2}(Method.Put { }, #0, #1)
-fn patch[X: Display, Y: Display, Z: Display, E](#0 path: String, #1 answer: fn(Request) -> Response does (Fail[Refusal], Fail[X], Fail[Y], Fail[Z], E)) on[X, Y, Z, E] by {#0, #1, #2}(Method.Patch { }, #0, #1)
-fn delete[X: Display, Y: Display, Z: Display, E](#0 path: String, #1 answer: fn(Request) -> Response does (Fail[Refusal], Fail[X], Fail[Y], Fail[Z], E)) on[X, Y, Z, E] by {#0, #1, #2}(Method.Delete { }, #0, #1)
-fn on[X: Display, Y: Display, Z: Display, E](#0 method: Method, #1 path: String, #2 answer: fn(Request) -> Response does (Fail[Refusal], Fail[X], Fail[Y], Fail[Z], E)) made[X, Y, Z, E] by {#0, #1, #2}(Option[Method].Some { _0: #0 }, Option[Steps].Some { _0: steps_of(#1) }, #2)
-fn all[X: Display, Y: Display, Z: Display, E](#0 answer: fn(Request) -> Response does (Fail[Refusal], Fail[X], Fail[Y], Fail[Z], E)) made[X, Y, Z, E] by {#0, #1, #2}(Option[Method].None { }, Option[Steps].Some { _0: steps_of("/*path") }, #0)
-fn at[X: Display, Y: Display, Z: Display, E](#0 path: String, #1 answer: fn(Request) -> Response does (Fail[Refusal], Fail[X], Fail[Y], Fail[Z], E)) made[X, Y, Z, E] by {#0, #1, #2}(Option[Method].None { }, Option[Steps].Some { _0: steps_of(#0) }, #1)
+fn get[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E](#0 path: String, #1 answer: fn(Request) -> Response does (Fail[Refusal], Fail[X], Fail[Y], Fail[Z], E)) on[X, Y, Z, E] by {#0, #1, #2, #3, #4, #5}(Method.Get { }, #0, #1)
+fn post[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E](#0 path: String, #1 answer: fn(Request) -> Response does (Fail[Refusal], Fail[X], Fail[Y], Fail[Z], E)) on[X, Y, Z, E] by {#0, #1, #2, #3, #4, #5}(Method.Post { }, #0, #1)
+fn put[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E](#0 path: String, #1 answer: fn(Request) -> Response does (Fail[Refusal], Fail[X], Fail[Y], Fail[Z], E)) on[X, Y, Z, E] by {#0, #1, #2, #3, #4, #5}(Method.Put { }, #0, #1)
+fn patch[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E](#0 path: String, #1 answer: fn(Request) -> Response does (Fail[Refusal], Fail[X], Fail[Y], Fail[Z], E)) on[X, Y, Z, E] by {#0, #1, #2, #3, #4, #5}(Method.Patch { }, #0, #1)
+fn delete[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E](#0 path: String, #1 answer: fn(Request) -> Response does (Fail[Refusal], Fail[X], Fail[Y], Fail[Z], E)) on[X, Y, Z, E] by {#0, #1, #2, #3, #4, #5}(Method.Delete { }, #0, #1)
+fn on[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E](#0 method: Method, #1 path: String, #2 answer: fn(Request) -> Response does (Fail[Refusal], Fail[X], Fail[Y], Fail[Z], E)) made[X, Y, Z, E] by {#0, #1, #2, #3, #4, #5}(Option[Method].Some { _0: #0 }, Option[Steps].Some { _0: steps_of(#1) }, #2)
+fn all[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E](#0 answer: fn(Request) -> Response does (Fail[Refusal], Fail[X], Fail[Y], Fail[Z], E)) made[X, Y, Z, E] by {#0, #1, #2, #3, #4, #5}(Option[Method].None { }, Option[Steps].Some { _0: steps_of("/*path") }, #0)
+fn at[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E](#0 path: String, #1 answer: fn(Request) -> Response does (Fail[Refusal], Fail[X], Fail[Y], Fail[Z], E)) made[X, Y, Z, E] by {#0, #1, #2, #3, #4, #5}(Option[Method].None { }, Option[Steps].Some { _0: steps_of(#0) }, #1)
 fn usual_body() 2097152usize
-fn made[X: Display, Y: Display, Z: Display, E](#0 method: Option[Method], #1 steps: Option[Steps], #2 answer: fn(Request) -> Response does (Fail[Refusal], Fail[X], Fail[Y], Fail[Z], E)) Route[E] { method: #0, steps: #1, most_bytes: Option[usize].Some { _0: usual_body }, is_streamed: false, answer: answering[X, Y, Z, E] by {#0, #1, #2}(#2) }
+fn made[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E](#0 method: Option[Method], #1 steps: Option[Steps], #2 answer: fn(Request) -> Response does (Fail[Refusal], Fail[X], Fail[Y], Fail[Z], E)) Route[E] { method: #0, steps: #1, most_bytes: Option[usize].Some { _0: usual_body }, is_streamed: false, answer: answering[X, Y, Z, E] by {#0, #1, #2, #3, #4, #5}(#2) }
 fn at_most[E](#0 route: Route[E], #1 most_bytes: usize) Route[E] { most_bytes: Option[usize].Some { _0: #1 }, method: #0.method, steps: #0.steps, is_streamed: #0.is_streamed, answer: #0.answer }
 fn streamed[E](#0 route: Route[E]) Route[E] { is_streamed: true, most_bytes: Option[usize].None { }, method: #0.method, steps: #0.steps, answer: #0.answer }
 fn group[E](#0 path: String, #1 routes: Array[Route[E]]) {
   let #2 before: Steps = steps_of(#0)
   impl Iter for Array[T].map[Route[E], Route[E], ()](#1, fn(#3 route: Route[E]) Route[E] { steps: map[Steps, Steps, ()](#3.steps, fn(#4 after: Steps) then(#2, #4)), method: #3.method, most_bytes: #3.most_bytes, is_streamed: #3.is_streamed, answer: #3.answer })
 }
-fn around[X: Display, Y: Display, Z: Display, E, F](#0 routes: Array[Route[E]], #1 wrap: fn(Request, fn() -> Response does (E, Fail[HttpError])) -> Response does (Fail[Refusal], Fail[X], Fail[Y], Fail[Z], F)) impl Iter for Array[T].map[Route[E], Route[F], ()](#0, fn(#2 route: Route[E]) {
+fn around[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E, F](#0 routes: Array[Route[E]], #1 wrap: fn(Request, fn() -> Response does (E, Fail[HttpError])) -> Response does (Fail[Refusal], Fail[X], Fail[Y], Fail[Z], F)) impl Iter for Array[T].map[Route[E], Route[F], ()](#0, fn(#2 route: Route[E]) {
   let {method: #3 method: Option[Method], steps: #4 steps: Option[Steps], most_bytes: #5 most_bytes: Option[usize], is_streamed: #6 is_streamed: Bool, answer: #7 answer: fn(Request) -> Response does (E, Fail[HttpError])} = #2
-  let #9 wrapped: fn(Request) -> Response does (F, Fail[HttpError]) = answering[X, Y, Z, F] by {#0, #1, #2}(fn(#8 request: Request) does (Fail[Refusal], Fail[X], Fail[Y], Fail[Z], F) #1(#8, fn() does (E, Fail[HttpError]) #7(#8)))
+  let #9 wrapped: fn(Request) -> Response does (F, Fail[HttpError]) = answering[X, Y, Z, F] by {#0, #1, #2, #3, #4, #5}(fn(#8 request: Request) does (Fail[Refusal], Fail[X], Fail[Y], Fail[Z], F) #1(#8, fn() does (E, Fail[HttpError]) #7(#8)))
   Route[F] { method: #3, steps: #4, most_bytes: #5, is_streamed: #6, answer: #9 }
 })
-fn around_all[X: Display, Y: Display, Z: Display, E, F](#0 routes: Array[Route[E]], #1 wrap: fn(Request, fn() -> Response does (E, Fail[HttpError])) -> Response does (Fail[Refusal], Fail[X], Fail[Y], Fail[Z], F)) {
+fn around_all[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E, F](#0 routes: Array[Route[E]], #1 wrap: fn(Request, fn() -> Response does (E, Fail[HttpError])) -> Response does (Fail[Refusal], Fail[X], Fail[Y], Fail[Z], F)) {
   let #3 has_one: Bool = impl Iter for Array[T].any[Route[E], ()](#0, fn(#2 route: Route[E]) is_none[Steps](#2.steps))
-  around[X, Y, Z, E, F] by {#0, #1, #2}(match #3 {
+  around[X, Y, Z, E, F] by {#0, #1, #2, #3, #4, #5}(match #3 {
     true => #0
     false => push[Route[E]](#0, for_the_rest[E]())
   }, #1)
@@ -30244,17 +30334,24 @@ fn for_the_rest[E]() {
   let #1 answer: fn(Request) -> Response = fn(#0 request: Request) on_its_own(#0)
   Route[E] { method: Option[Method].None { }, steps: Option[Steps].None { }, most_bytes: Option[usize].None { }, is_streamed: true, answer: #1 }
 }
-fn answering[X: Display, Y: Display, Z: Display, E](#0 answer: fn(Request) -> Response does (E, Fail[Refusal], Fail[X], Fail[Y], Fail[Z])) fn(#1 request: Request) does (E, Fail[HttpError]) handle #0(#1) with #3, #5, #7, #9 {
+fn answering[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E](#0 answer: fn(Request) -> Response does (E, Fail[Refusal], Fail[X], Fail[Y], Fail[Z])) fn(#1 request: Request) does (E, Fail[HttpError]) handle #0(#1) with #3, #5, #7, #9 {
   #3 handler: Fail[Refusal]
     raise(#2 refusal: Refusal) => answer_of(#2)
   #5 handler: Fail[X]
-    raise(#4 problem: X) => failed(join(display[X] by {#0}(#4)))
+    raise(#4 problem: X) => failed[X] by {#0, #1}(#4)
   #7 handler: Fail[Y]
-    raise(#6 problem: Y) => failed(join(display[Y] by {#1}(#6)))
+    raise(#6 problem: Y) => failed[Y] by {#2, #3}(#6)
   #9 handler: Fail[Z]
-    raise(#8 problem: Z) => failed(join(display[Z] by {#2}(#8)))
+    raise(#8 problem: Z) => failed[Z] by {#4, #5}(#8)
 }
-fn failed(#0 message: String) does Fail[HttpError] perform Fail[HttpError].raise(HttpError { url: "", problem: HttpProblem.Failed { _0: #0 }, repeatable: false })
+fn failed[X: Display + CanRetry](#0 failure: X) does Fail[HttpError] {
+  let #1 reason: String = join(display[X] by {#0}(#0))
+  let #2 problem: HttpProblem = match is_temporary[X] by {#1}(#0) {
+    true => HttpProblem.Away { reason: #1, retry_after: retry_after[X] by {#1}(#0) }
+    false => HttpProblem.Failed { _0: #1 }
+  }
+  perform Fail[HttpError].raise(HttpError { url: "", problem: #2, repeatable: false })
+}
 fn list[E](#0 routes: Array[Route[E]]) {
   let mut #1 seen: Set[String] = new[String]()
   impl Iter for Array[T].filter_map[Route[E], String, ()](#0, fn(#2 route: Route[E]) match #2.steps {
@@ -30600,9 +30697,13 @@ fn serve_on[E](#0 server: HttpOpen, #1 routes: Array[Route[E]], #2 proxies: Prox
     }
     {
       spawn[Unit, (HttpServer, Fail[HttpError], E)](#3, fn() does (HttpServer, Fail[HttpError], E, Async) {
-        let #10 answered: Option[Response] = http_call_handler(#6, fn(#7 request: Request) does (HttpServer, E, Async) map_err[Response, HttpError, String, ()](try #8 handler: Fail[HttpError] served_by[E](#1, #2, #7) with #8, fn(#9 error: HttpError) join(impl Display for HttpError.display(#9))))
-        match (#10, #6.arrival) {
-          (Some{_0: #11 response: Response}, Some{_0: #12 arrival: Arrival}) => send(#6, #12, #11)
+        let #7 failure: Cell[Option[Response]] = Cell[Option[Response]] { value: Option[Response].None { } }
+        let #11 answered: Option[Response] = http_call_handler(#6, fn(#8 request: Request) does (HttpServer, E, Async) map_err[Response, HttpError, String, ()](try #9 handler: Fail[HttpError] served_by[E](#1, #2, #8) with #9, fn(#10 error: HttpError) {
+          swap[Option[Response]](#7, Option[Response].Some { _0: answer_to[HttpError] by {impl Display for HttpError, impl CanRetry for HttpError}(#10) })
+          join(impl Display for HttpError.display(#10))
+        }))
+        match (#11, #6.arrival) {
+          (Some{_0: #12 response: Response}, Some{_0: #13 arrival: Arrival}) => send(#6, #13, unwrap_or[Response](now[Option[Response]](#7), #12))
           _ => ()
         }
       })
@@ -31116,7 +31217,7 @@ fn collected[E](#0 given: Array[SocketMessage], #1 body: fn(Socket) -> Unit does
   used[Unit, E](#17, #1)
   now[Messages](#8).list
 }
-fn files[E](#0 path: String, #1 folder: String) get[Unsent, Never, Never, (E, Files, HttpStream)] by {impl Display for Unsent, impl Display for Never, impl Display for Never}(join(unwrap_or[String](strip_suffix(#0, "/"), #0), "/*path"), fn(#2 request: Request) does (Fail[Refusal], Fail[Unsent], Fail[Never], E, Files, HttpStream) {
+fn files[E](#0 path: String, #1 folder: String) get[Unsent, Never, Never, (E, Files, HttpStream)] by {impl Display for Unsent, impl CanRetry for Unsent, impl Display for Never, impl CanRetry for Never, impl Display for Never, impl CanRetry for Never}(join(unwrap_or[String](strip_suffix(#0, "/"), #0), "/*path"), fn(#2 request: Request) does (Fail[Refusal], Fail[Unsent], Fail[Never], E, Files, HttpStream) {
   let #3 rest: String = param[String] by {impl Decode for String}(#2, "path")
   match ok_or[Response, Refusal](file_in(#1, #3, #2), refusal(404u16, "there is nothing at this address")) {
     Ok{_0: #4 value: Response} => #4
@@ -34898,7 +34999,7 @@ fn follow[E](#0 request: Request, #1 each: fn(Event) -> Unit does E) does (Http,
   }
 }
 fn route[C: Decode + Call, E](#0 api: Api, #1 serve: fn(C) -> Answer does (Http, HttpStream, Async, E, Caller), #2 origins: Array[String], #3 most_bytes: usize) {
-  let #6 route: Route[(Http, HttpStream, Async, E)] = at[Never, Never, Never, (Http, HttpStream, Async, E)] by {impl Display for Never, impl Display for Never, impl Display for Never}(join(#0.path, "/*operation"), fn(#4 request: Request) does (Fail[Refusal], Fail[Never], Http, HttpStream, Async, E) {
+  let #6 route: Route[(Http, HttpStream, Async, E)] = at[Never, Never, Never, (Http, HttpStream, Async, E)] by {impl Display for Never, impl CanRetry for Never, impl Display for Never, impl CanRetry for Never, impl Display for Never, impl CanRetry for Never}(join(#0.path, "/*operation"), fn(#4 request: Request) does (Fail[Refusal], Fail[Never], Http, HttpStream, Async, E) {
     let #5 response: Option[Response] = answer_in_parts[C, (Http, HttpStream, Async, E)] by {#0, #1}(#0, #4, #1, #2, #3)
     unwrap_or[Response](#5, finished(#0, #4, problem(404u16, "there is no such call")))
   })
@@ -49616,7 +49717,7 @@ fn impl Eq for Returned.eq(#0 self: Returned, #1 other: Returned) match impl Eq 
 }
 fn impl Debug for Returned.debug(#0 self: Returned) join("Returned { person: ", impl Debug for Person.debug(#0.person), ", tokens: ", impl Debug for Tokens.debug(#0.tokens), ", to: ", impl Debug for String.debug(#0.to), " }")
 fn impl Debug for Returned.debug_parts(#0 self: Returned) DebugParts.Object { _0: Array[(String, DebugParts)].of(("person", impl Debug for Person.debug_parts(#0.person)), ("tokens", impl Debug for Tokens.debug_parts(#0.tokens)), ("to", impl Debug for String.debug_parts(#0.to))) }
-fn routes[X: Display, E](#0 sign_in: SignIn, #1 path: String, #2 body: fn(Request, Result[Returned, OAuthError]) -> Response does (Fail[Refusal], Fail[X], E, OAuth, Clock, Random)) {
+fn routes[X: Display + CanRetry, E](#0 sign_in: SignIn, #1 path: String, #2 body: fn(Request, Result[Returned, OAuthError]) -> Response does (Fail[Refusal], Fail[X], E, OAuth, Clock, Random)) {
   let #3 plan: Plan = content(#0)
   let #7 back: String = match try #4 handler: Fail[UrlError] parse(#3.back) with #4 {
     Ok{_0: #5 back: Url} => path_text(#5)
@@ -49626,13 +49727,13 @@ fn routes[X: Display, E](#0 sign_in: SignIn, #1 path: String, #2 body: fn(Reques
     true => Method.Post { }
     false => Method.Get { }
   }
-  Array[Route[(E, OAuth, Clock, Random)]].of(get[X, Never, Never, (E, OAuth, Clock, Random)] by {#0, impl Display for Never, impl Display for Never}(#1, fn(#9 request: Request) does (Fail[Refusal], Fail[X], Fail[Never], E, OAuth, Clock, Random) {
+  Array[Route[(E, OAuth, Clock, Random)]].of(get[X, Never, Never, (E, OAuth, Clock, Random)] by {#0, #1, impl Display for Never, impl CanRetry for Never, impl Display for Never, impl CanRetry for Never}(#1, fn(#9 request: Request) does (Fail[Refusal], Fail[X], Fail[Never], E, OAuth, Clock, Random) {
     let #10 to: String = unwrap_or[String](query(#9, "to"), "/")
     match try #11 handler: Fail[OAuthError] start(#3, #9, #10) with #11 {
       Ok{_0: #12 answer: Response} => #12
       Err{_0: #13 problem: OAuthError} => #2(#9, Result[Returned, OAuthError].Err { _0: #13 })
     }
-  }), on[X, Never, Never, (E, OAuth, Clock, Random)] by {#0, impl Display for Never, impl Display for Never}(#8, #7, fn(#14 request: Request) does (Fail[Refusal], Fail[X], Fail[Never], E, OAuth, Clock, Random) finish[(Fail[X], E)](#3, #14, fn(#15 found: Result[Returned, OAuthError]) does (Fail[Refusal], Fail[X], E, OAuth, Clock, Random) #2(#14, #15))))
+  }), on[X, Never, Never, (E, OAuth, Clock, Random)] by {#0, #1, impl Display for Never, impl CanRetry for Never, impl Display for Never, impl CanRetry for Never}(#8, #7, fn(#14 request: Request) does (Fail[Refusal], Fail[X], Fail[Never], E, OAuth, Clock, Random) finish[(Fail[X], E)](#3, #14, fn(#15 found: Result[Returned, OAuthError]) does (Fail[Refusal], Fail[X], E, OAuth, Clock, Random) #2(#14, #15))))
 }
 fn away(#0 error: OAuthError) with_cause(refusal(502u16, "signing in does not work at the moment"), join(impl Display for OAuthError.display(#0)))
 fn refusal(#0 error: OAuthError) match #0 {
@@ -52835,7 +52936,7 @@ fn pages[E](#0 app: Array[PageRoute], #1 folder: String, #2 answer: fn(Request) 
     }
     #6(#7)
   }
-  push[Route[(Files, E, HttpStream)]](impl Iter for Array[T].map[String, Route[(Files, E, HttpStream)], ()](patterns(#0), fn(#12 path: String) get[Never, Never, Never, (Files, E, HttpStream)] by {impl Display for Never, impl Display for Never, impl Display for Never}(#12, fn(#13 value: Request) does (Files, E, HttpStream, Fail[Refusal], Fail[Never]) #6(#13))), get[Unsent, Never, Never, (Files, E, HttpStream)] by {impl Display for Unsent, impl Display for Never, impl Display for Never}("/*path", fn(#14 value: Request) does (Files, E, HttpStream, Fail[Refusal], Fail[Unsent], Fail[Never]) #11(#14)))
+  push[Route[(Files, E, HttpStream)]](impl Iter for Array[T].map[String, Route[(Files, E, HttpStream)], ()](patterns(#0), fn(#12 path: String) get[Never, Never, Never, (Files, E, HttpStream)] by {impl Display for Never, impl CanRetry for Never, impl Display for Never, impl CanRetry for Never, impl Display for Never, impl CanRetry for Never}(#12, fn(#13 value: Request) does (Files, E, HttpStream, Fail[Refusal], Fail[Never]) #6(#13))), get[Unsent, Never, Never, (Files, E, HttpStream)] by {impl Display for Unsent, impl CanRetry for Unsent, impl Display for Never, impl CanRetry for Never, impl Display for Never, impl CanRetry for Never}("/*path", fn(#14 value: Request) does (Files, E, HttpStream, Fail[Refusal], Fail[Unsent], Fail[Never]) #11(#14)))
 }
 fn first_page[E](#0 app: Array[PageRoute], #1 request: Request, #2 index: String, #3 answer: fn(Request) -> Option[Response] does E) does E {
   let mut #4 used: Array[Answered] = Array[Answered].of()
@@ -57093,6 +57194,61 @@ impl CanRetry for String {
   is_temporary = CanRetry.is_temporary[String] by {own}
   retry_after = CanRetry.retry_after[String] by {own}
 }
+impl CanRetry for Bool {
+  can_retry = CanRetry.can_retry[Bool] by {own}
+  is_temporary = CanRetry.is_temporary[Bool] by {own}
+  retry_after = CanRetry.retry_after[Bool] by {own}
+}
+impl CanRetry for Char {
+  can_retry = CanRetry.can_retry[Char] by {own}
+  is_temporary = CanRetry.is_temporary[Char] by {own}
+  retry_after = CanRetry.retry_after[Char] by {own}
+}
+impl CanRetry for i8 {
+  can_retry = CanRetry.can_retry[i8] by {own}
+  is_temporary = CanRetry.is_temporary[i8] by {own}
+  retry_after = CanRetry.retry_after[i8] by {own}
+}
+impl CanRetry for i16 {
+  can_retry = CanRetry.can_retry[i16] by {own}
+  is_temporary = CanRetry.is_temporary[i16] by {own}
+  retry_after = CanRetry.retry_after[i16] by {own}
+}
+impl CanRetry for i32 {
+  can_retry = CanRetry.can_retry[i32] by {own}
+  is_temporary = CanRetry.is_temporary[i32] by {own}
+  retry_after = CanRetry.retry_after[i32] by {own}
+}
+impl CanRetry for i64 {
+  can_retry = CanRetry.can_retry[i64] by {own}
+  is_temporary = CanRetry.is_temporary[i64] by {own}
+  retry_after = CanRetry.retry_after[i64] by {own}
+}
+impl CanRetry for u8 {
+  can_retry = CanRetry.can_retry[u8] by {own}
+  is_temporary = CanRetry.is_temporary[u8] by {own}
+  retry_after = CanRetry.retry_after[u8] by {own}
+}
+impl CanRetry for u16 {
+  can_retry = CanRetry.can_retry[u16] by {own}
+  is_temporary = CanRetry.is_temporary[u16] by {own}
+  retry_after = CanRetry.retry_after[u16] by {own}
+}
+impl CanRetry for u32 {
+  can_retry = CanRetry.can_retry[u32] by {own}
+  is_temporary = CanRetry.is_temporary[u32] by {own}
+  retry_after = CanRetry.retry_after[u32] by {own}
+}
+impl CanRetry for u64 {
+  can_retry = CanRetry.can_retry[u64] by {own}
+  is_temporary = CanRetry.is_temporary[u64] by {own}
+  retry_after = CanRetry.retry_after[u64] by {own}
+}
+impl CanRetry for usize {
+  can_retry = CanRetry.can_retry[usize] by {own}
+  is_temporary = CanRetry.is_temporary[usize] by {own}
+  retry_after = CanRetry.retry_after[usize] by {own}
+}
 impl CanRetry for NumberError {
   can_retry = CanRetry.can_retry[NumberError] by {own}
   is_temporary = CanRetry.is_temporary[NumberError] by {own}
@@ -61000,6 +61156,11 @@ impl CanRetry for SocketError {
 }
 impl Display for SocketError {
   display = impl Display for SocketError.display
+}
+impl CanRetry for Unsent {
+  can_retry = CanRetry.can_retry[Unsent] by {own}
+  is_temporary = CanRetry.is_temporary[Unsent] by {own}
+  retry_after = CanRetry.retry_after[Unsent] by {own}
 }
 impl Display for Unsent {
   display = impl Display for Unsent.display

@@ -33,7 +33,7 @@ pub(pkg) type Returned = {
 /// The two routes of a sign-in. `Get` at `path` starts it: a link to `/sign-in/google?to=/orders` leads to the provider,
 /// and after it to `body`, with the person or why there is none, and with `to`, which is only ever a path of this
 /// service. `body` also hears why nobody could be sent there.
-pub(pkg) fn routes[X: Display, E](
+pub(pkg) fn routes[X: Display + CanRetry, E](
   sign_in: SignIn,
   path: String,
   body: kept fn(Request, Result[Returned, OAuthError]) -> Response does (

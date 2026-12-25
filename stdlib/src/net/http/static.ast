@@ -10,6 +10,7 @@
 /// }
 /// ```
 
+import std/async with CanRetry
 import std/crypto with digest
 import std/encoding/base64
 import std/net/http with HttpStream, Refusal, Request, Response, Route, media_type
@@ -81,6 +82,8 @@ fn found(folder: String, steps: Array[String]) -> Option[(String, FileInfo)] doe
 
 /// Why a file cannot be sent, for the log.
 pub(pkg) type Unsent = { path: String, reason: String }
+
+impl CanRetry for Unsent {}
 
 impl Display for Unsent {
   fn display(self) -> String { "`${self.path}`: ${self.reason}" }

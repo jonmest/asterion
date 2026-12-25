@@ -1,9 +1,12 @@
 // The function of a route can fail with a `Refusal`, which is its answer, and in three other ways,
 // whose text goes to the people who run the server.
 
+import std/async with CanRetry
 import std/net/http with Refusal, Request, Response, Route
 
 type StorageError = Full | Gone deriving (Debug)
+
+impl CanRetry for StorageError {}
 
 impl Display for StorageError {
   fn display(self) -> String {

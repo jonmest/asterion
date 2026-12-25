@@ -1,10 +1,11 @@
 /// The requests of a service in logs, numbers, and traces.
 
+import std/async with CanRetry
 import std/encoding/hex
 import std/net/http with HttpError, HttpOpen, HttpServer, Refusal, Request, Response
 import std/net/http/headers with request_id
 import std/net/http/observed/names with ends
-import std/net/http/refusals with failed_answer, or_refused
+import std/net/http/refusals with answer_to, or_refused
 import std/observe/log with Field, Log
 import std/observe/metrics with Gauge, Histogram, Metrics
 import std/observe/trace with Ended, SpanContext, Trace
@@ -18,13 +19,13 @@ import std/time with Clock, Duration
 /// This entry and all of `body` have the field `request_id`: the header `request-id` of the request,
 /// or else a new one with 16 hexadecimal digits.
 ///
-/// If `body` fails, the answer has status 500 and says nothing about why. The entry has the text of the
+/// If `body` fails, the answer has status 500, or 503 if the failure `is_temporary`, and says nothing about why. The entry has the text of the
 /// failure in the field `failure`, so nothing writes it a second time. The field is also there for an
 /// answer from status 500 on that `body` made itself, if that has a cause, as `Refusal.with_cause`
 /// gives it one. If `body` is stopped, as when the caller went away, the entry is `request stopped`,
 /// without a status.
 /// also: access_log, logger
-pub(pkg) fn logged[X: Display, E](
+pub(pkg) fn logged[X: Display + CanRetry, E](
   request: Request,
   body: fn() -> Response does (Fail[Refusal], Fail[X], Log, E),
 ) -> Response does Log, Clock, Random, E {
@@ -38,7 +39,7 @@ pub(pkg) fn logged[X: Display, E](
   let answered: Result[Response, X] = or_refused(body)
   let response = match answered {
     Ok(response) => response
-    Err(problem) => failed_answer().with_cause("${problem}")
+    Err(problem) => answer_to(problem)
   }
 
   ending = Some(response)
@@ -87,9 +88,9 @@ let active: Gauge = Gauge.new(
 
 /// Answers a request with `body`, and measures it: the histogram `http_server_request_duration_seconds`
 /// with the labels `http_request_method` and `http_response_status_code`, whose `_count` is the number
-/// of requests, and the gauge `http_server_active_requests`. A failure of `body` counts as status 500
-/// and goes on. A request that is stopped, as when the caller went away, is not in the histogram.
-pub(pkg) fn measured[X, E](
+/// of requests, and the gauge `http_server_active_requests`. A failure of `body` counts as the status
+/// that its answer gets, 500 or 503, and goes on. A request that is stopped, as when the caller went away, is not in the histogram.
+pub(pkg) fn measured[X: CanRetry, E](
   request: Request,
   body: fn() -> Response does (Fail[Refusal], Fail[X], Metrics, E),
 ) -> Response does Metrics, Clock, Fail[X], E {
@@ -111,7 +112,7 @@ pub(pkg) fn measured[X, E](
       response
     }
     Err(problem) => {
-      finished(500)
+      finished(if problem.is_temporary() { 503 } else { 500 })
       Fail.raise(problem)
     }
   }

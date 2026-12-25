@@ -159,6 +159,10 @@ pub(pkg) type HttpProblem =
   /// The function of a route failed, with this text. `next` of `Route.around` and `http.answer` fail with it. The client
   /// gets a 500 without it, and the log all of it.
   | Failed(String)
+
+  /// As `Failed`, for a reason that goes away again, such as a database that does not answer: `is_temporary` of the
+  /// failure says so. The client gets a 503, with the header `retry-after` if the failure names a time.
+  | Away { reason: String, retry_after: Option[Duration] }
   deriving (Eq, Debug)
 
 /// The status of the answer, if the failure is about it: `Err(error) if error.status() == Some(404) => None`.
@@ -202,7 +206,7 @@ impl Display for HttpError {
       NotAllowed => "${url} cannot be used here"
       InUse => "${url} is already in use"
       Other(reason) => "${url}: ${reason}"
-      Failed(reason) => reason
+      Failed(reason) | Away { reason, .. } => reason
     }
   }
 }
@@ -211,7 +215,7 @@ impl Display for HttpError {
 /// address, because a person who used a page reads it.
 pub(pkg) fn reason(error: HttpError) -> String {
   match error.problem {
-    NotConnected(reason) | Other(reason) | Failed(reason) => reason
+    NotConnected(reason) | Other(reason) | Failed(reason) | Away { reason, .. } => reason
     ConnectionLost(reason) => "the connection was lost: ${reason}"
     TimedOut => "it did not answer in time"
     Status(response) => "it answered with status ${response.status}"
@@ -250,7 +254,7 @@ impl CanRetry for HttpError {
   /// Also a login that does not work: somebody repairs it, and the request is right.
   fn is_temporary(self) -> Bool {
     match self.problem {
-      NotConnected(_) | InUse | TimedOut | ConnectionLost(_) | Other(_) => true
+      NotConnected(_) | InUse | TimedOut | ConnectionLost(_) | Other(_) | Away { .. } => true
       Status(response) =>
         response.status >= 500 || [401, 403, 408, 425, 429].contains(response.status)
       _ => false
@@ -261,6 +265,7 @@ impl CanRetry for HttpError {
   fn retry_after(self) -> Option[Duration] {
     match self.problem {
       Status(response) => asked_pause(response)
+      Away { retry_after, .. } => retry_after
       _ => None
     }
   }

@@ -172,7 +172,7 @@ fn routes() -> Array[Route[Orders]] {
   {"at":["count"],"problem":"expected a whole number, found a string"}]}
 ```
 
-A `Refusal` is a failure that becomes an answer. `http.refuse(409, "it is sold")` ends the function with one, and `ok_or(refusal)?` fails with one if an `Option` is empty. Any other failure in the function gives status 500, and there can be three kinds of them: `does Files, Database, Fail[Refusal], Fail[FileError], Fail[DatabaseError]`. Its text goes to the error output and not to whoever asked, and the server goes on. An answer that you make yourself from a failure can keep it for the log: `http.refusal(503, "try again in a moment").with_cause("${error}")`. `observed.logged`, below, writes it, and whoever asked does not get it. 404, 405, `HEAD`, and `OPTIONS` need no code.
+A `Refusal` is a failure that becomes an answer. `http.refuse(409, "it is sold")` ends the function with one, and `ok_or(refusal)?` fails with one if an `Option` is empty. Any other failure in the function gives status 500, or 503 if it goes away again, as when the database does not answer. There can be three kinds of them: `does Files, Database, Fail[Refusal], Fail[FileError], Fail[DatabaseError]`. A failure of your own says with `CanRetry` which it is, and an empty `impl CanRetry for OrderError {}` stands for 500. Its text goes to the error output and not to whoever asked, and the server goes on. An answer that you make yourself from a failure can keep it for the log: `http.refusal(502, "the bank does not answer").with_cause("${error}")`. `observed.logged`, below, writes it, and whoever asked does not get it. 404, 405, `HEAD`, and `OPTIONS` need no code.
 
 What comes from outside has limits without a setting: 2 MiB for a body, which `Route.post(..).at_most(bytes)` changes, 64 KiB for the headers, and times after which a client that sends too slowly is cut off. Behind a proxy, tell `HttpServer.serve` its address, as in `proxies: ["10.0.0.0/8"]`. Then `request.client_address()` is that of the person, and nobody else can write one.
 
@@ -432,7 +432,7 @@ test "an order moves to somebody else" {
 - `Database.query` gives all rows, `query_one` one, and `query_optional` perhaps one. What a row is read as stands at the left: `let count: i64 = Database.query_one(sql"select count(*) from orders")?`, or a tuple, or a record with `deriving (FromRow)`, whose fields are the columns with their names. For a column called `end`, write `ends_at as "end": Time`.
 - All rows are in memory, up to 256 MiB, so a table that grows needs a `limit`. `Database.query_stream` gives any number, one after the other, as below.
 - An array of values is `where id in (${Query.list(ids)})`. Conditions that come and go are an array of queries and `Query.join(conditions, sql" and ")`.
-- `type Status as "snake_case" = Open | InProgress deriving (ToSql, FromColumn)` is a column with the text `open` or `in_progress`, or an enum of PostgreSQL.
+- `type Status as "snake_case" = Open | InProgress deriving (ToSql, FromColumn)` is a column with the text `open` or `in_progress`, or an enum of PostgreSQL. A page can use such a type too, so write it once, in a package for both targets.
 
 ```ml
 import std/database with Database, DatabaseError, sql

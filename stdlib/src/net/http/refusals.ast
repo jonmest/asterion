@@ -102,6 +102,22 @@ pub(pkg) fn failed_answer() -> Response {
   answer_of(refusal(500, "the server could not answer this request"))
 }
 
+/// The answer to a request whose route failed with `failure`: 503 if the same can work later, and otherwise 500. It
+/// says nothing about why, but its cause does. It does not ask to send the request again, because it may have been
+/// done already.
+pub(pkg) fn answer_to[X: Display + CanRetry](failure: X) -> Response {
+  if !failure.is_temporary() {
+    return failed_answer().with_cause("${failure}")
+  }
+
+  let away = refusal(503, "the service cannot answer this at the moment").with_cause("${failure}")
+  answer_of(match failure.retry_after() {
+    // In whole seconds, and never earlier.
+    Some(pause) => away.with_header("retry-after", "${(pause.to_millis() + 999) / 1000}")
+    None => away
+  })
+}
+
 /// Runs `body`, and turns a refusal into its answer.
 pub(pkg) fn or_refused[E](body: fn() -> Response does (Fail[Refusal], E)) -> Response does E {
   let answered: Result[Response, Refusal] = body()
