@@ -263,7 +263,7 @@ pub(super) fn catch(body: &Body, effects: &mut Effects, handlers: &[VariableId])
 }
 
 /// The number that no loop in a body has, and none after it.
-pub(super) fn loops_of(body: &Body) -> usize {
+pub(crate) fn loops_of(body: &Body) -> usize {
     let loops = body.expressions.iter().map(|(_, expression)| {
         if let Expr::Loop { id, .. } = expression {
             id.0 + 1

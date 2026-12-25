@@ -280,7 +280,13 @@ impl Lowering<'_, '_> {
         self.exits.pop();
         let (block, _) = block?;
         self.emit(Statement::Loop(label, block));
-        self.unit()
+        // A loop that nothing leaves has no code after it.
+        let mut all = self.body.expressions.iter();
+        if all.any(|(_, expression)| *expression == Expr::Break(id)) {
+            self.unit()
+        } else {
+            self.never()
+        }
     }
 
     /// `x = value`

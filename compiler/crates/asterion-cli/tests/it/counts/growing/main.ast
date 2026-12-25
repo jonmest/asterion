@@ -265,7 +265,29 @@ fn cases() -> Array[(String, fn(usize) -> usize)] {
         all.fold([], fn(all: Array[usize], number) all.push(number)).len()
       },
     ),
+    ("mut_parameter", fn(n) grown([], n).len()),
+    ("rounds", fn(n) numbers_down(n, []).len()),
+    (
+      "rounds_of_records",
+      fn(n) tags(numbers(n), 0, Input { tag: [], files: [] }).tag.len(),
+    ),
   ]
+}
+
+fn grown(mut all: Array[usize], n: usize) -> Array[usize] {
+  for number in 0..n { all = all.push(number) }
+  all
+}
+
+fn numbers_down(left: usize, all: Array[usize]) -> Array[usize] {
+  if left == 0 { all } else { numbers_down(left - 1, all.push(left)) }
+}
+
+fn tags(names: Array[String], at: usize, all: Input) -> Input {
+  match names.get(at) {
+    None => all
+    Some(name) => tags(names, at + 1, { all with tag: all.tag.push(name) })
+  }
 }
 
 fn main() {

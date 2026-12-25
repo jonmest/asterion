@@ -6,17 +6,14 @@
 //! because the loop reads the variable only for the next round and for its result, and the step ends with a new
 //! value. If the code is left before, by a failure or a panic, nobody reads the variable any more.
 
-use asterion_span::{ItemId, UnorderedSet};
-
 use crate::copies::body;
 use crate::copies::closures::callee::{Callee, State};
 use crate::copies::closures::graft::{self, Copied, Known};
 use crate::copies::closures::placed::{self, Given};
 use crate::copies::closures::returns;
-use crate::in_place::{self, Holds, Reach};
+use crate::in_place::Holds;
 use crate::pattern::Pattern;
 use crate::tree::{Body, Expr, ExprId, LoopId, Program, Step, VariableId};
-use crate::ty::{Definition, Ty};
 
 /// Notes which closure of a call makes the state of the callee, if that state can have arrays. `None` if there is
 /// none, so that the call stays.
@@ -36,19 +33,10 @@ pub(super) fn find(
     };
     let own = *parameters.get(state.argument)?;
     let fits = given.is_moved
-        && can_grow(program, &body.variables[own].ty)
-        && !has_later(body, *value, own);
+        && program.can_grow(&body.variables[own].ty)
+        && !body::has_later(body, *value, own);
     given.state = fits.then_some(state);
     fits.then_some(())
-}
-
-/// Whether code that runs later, such as that of a closure, has the parameter of a function as well. That code
-/// keeps the state of its time, so the parameter has to be a variable of its own.
-fn has_later(body: &Body, value: ExprId, parameter: VariableId) -> bool {
-    let is_it = |id: &ExprId| body.expressions[*id] == Expr::Variable(parameter);
-    let all = body::code_from(body, value, usize::MAX).unwrap_or_default();
-    let here = code_here(body, value);
-    all.iter().filter(|id| is_it(id)).count() != here.iter().filter(|id| is_it(id)).count()
 }
 
 /// Puts the code of a closure into the step of a loop that gives its state a new value.
@@ -75,7 +63,7 @@ pub(super) fn put(body: &mut Body, known: Known, copied: &[Copied], of: State) {
         body.variables[state].name = name;
         body.variables[state].holds = Holds::State;
         placed::move_in(body, value, (known.apply, &effects.handlers));
-        for id in code_here(body, value) {
+        for id in body::code_here(body, value) {
             rename(&mut body.expressions[id], own, state);
         }
         let mut steps = Vec::new();
@@ -146,50 +134,4 @@ fn rename(expression: &mut Expr, from: VariableId, to: VariableId) {
     {
         *variable = to;
     }
-}
-
-/// The code that runs where it is written, and not that of closures, clauses, and `defer`.
-fn code_here(body: &Body, start: ExprId) -> Vec<ExprId> {
-    let mut seen = UnorderedSet::default();
-    let mut all = Vec::new();
-    let mut left = vec![start];
-    while let Some(id) = left.pop() {
-        if seen.insert(id) {
-            all.push(id);
-            let children = in_place::children(&body.expressions[id]).into_iter();
-            let here = children.filter(|link| link.reach == Reach::Here);
-            left.extend(here.map(|link| link.expr));
-        }
-    }
-    all
-}
-
-/// Whether a value of a type can have an array or a text in it, which gets longer when something is added.
-fn can_grow(program: &Program, ty: &Ty) -> bool {
-    let mut seen: UnorderedSet<ItemId> = UnorderedSet::default();
-    let mut left = vec![ty];
-    while let Some(ty) = left.pop() {
-        if let Ty::Array(_) | Ty::String = ty {
-            return true;
-        }
-        if let Ty::Named { id, .. } = ty
-            && seen.insert(*id)
-        {
-            let mut types = program.declared.types.iter();
-            let declared = types.find(|declared| declared.id == *id);
-            match declared.map(|declared| &declared.definition) {
-                Some(Definition::Record(fields)) => {
-                    left.extend(fields.iter().map(|field| &field.ty));
-                }
-                Some(Definition::Sum(variants)) => {
-                    let fields = variants.iter().flat_map(|variant| &variant.fields);
-                    left.extend(fields.map(|field| &field.ty));
-                }
-                Some(Definition::Wrapper(inner)) => left.push(inner),
-                None => {}
-            }
-        }
-        left.extend(ty.parts());
-    }
-    false
 }

@@ -117,8 +117,11 @@ impl Bindings {
         let mut left = vec![value];
         while let Some(expr) = left.pop() {
             // The state of a `fold` in the value has changes of its own.
-            if let Expr::Assign { variable, .. } = code.body.expressions[expr]
-                && code.body.variables[variable].holds == Holds::State
+            if let Expr::Assign {
+                variable: state, ..
+            } = code.body.expressions[expr]
+                && state != variable
+                && code.body.variables[state].holds == Holds::State
             {
                 continue;
             }

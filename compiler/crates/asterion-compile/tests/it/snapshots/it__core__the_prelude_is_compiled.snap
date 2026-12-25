@@ -12969,9 +12969,12 @@ fn is_plain(#0 shape: Shape, #1 text: String) match try #2 handler: Fail[DecodeE
   Ok{_0: _} => false
   Err{_0: _} => true
 }
-fn takes_all(#0 shape: Shape) match #0 {
+fn takes_all(mut #0 shape: Shape) loop0 return match #0 {
   AnyValue{} => true
-  Nullable{_0: #1 inside: fn() -> Shape} => takes_all(#1())
+  Nullable{_0: #1 inside: fn() -> Shape} => {
+    #0 = #1()
+    continue loop0
+  }
   _ => false
 }
 fn read[T: Decode](#0 bytes: Array[u8]) does Fail[RedisError] {
@@ -17781,7 +17784,7 @@ fn next_right_row(#0 window: Window, #1 at: usize, #2 header: Header, #3 is_last
   More{at: #10 at: usize, state: #11 state: Header, open: #12 open: Option[Open]} => Step[Header, Open, Placed].More { at: #10, state: #11, open: #12 }
   Over{} => Step[Header, Open, Placed].Over { }
 }
-fn next_row(#0 window: Window, #1 at: usize, #2 header: Header, #3 is_last: Bool, #4 marks: Marks, #5 skips: Bool) does Fail[DecodeError] {
+fn next_row(#0 window: Window, mut #1 at: usize, mut #2 header: Header, #3 is_last: Bool, #4 marks: Marks, #5 skips: Bool) does Fail[DecodeError] loop0 return {
   let {text: #6 text: Source} = #0
   let #7 start: usize = row_start(#6, #1)
   match u32.equal(unit(#6, #7), end) {
@@ -17817,7 +17820,11 @@ fn next_row(#0 window: Window, #1 at: usize, #2 header: Header, #3 is_last: Bool
     }
   }
   match #2 {
-    Awaited{} => next_row(#0, #16, Header.Known { _0: names_of(#15), _1: position(#0, #7) }, #3, #4, #5)
+    Awaited{} => {
+      #1 = #16
+      #2 = Header.Known { _0: names_of(#15), _1: position(#0, #7) }
+      continue loop0
+    }
     Known{_0: #17 names: Names, _1: _} => {
       match match not(is_empty[String](#17.all)) {
         true => usize.not_equal(len[String](#15), len[String](#17.all))
@@ -18766,9 +18773,12 @@ fn distance(#0 left: String, #1 right: String) {
   }
   array_element(#4, len[Char](#2))
 }
-fn from_text(#0 text: String, #1 shape: Shape, #2 composed: fn(String) -> Result[Value, String]) match #1 {
+fn from_text(#0 text: String, mut #1 shape: Shape, #2 composed: fn(String) -> Result[Value, String]) loop0 return match #1 {
   Nullable{_0: _} if is_empty(#0) => Result[Value, String].Ok { _0: Value.Null { } }
-  Nullable{_0: #3 inside: fn() -> Shape} => from_text(#0, #3(), #2)
+  Nullable{_0: #3 inside: fn() -> Shape} => {
+    #1 = #3()
+    continue loop0
+  }
   (AnyText{} | FormedText{} | NumericText{} | Binary{}) => Result[Value, String].Ok { _0: Value.Text { _0: #0 } }
   Variants{_0: #4 variants: fn() -> Array[(String, Array[(String, Shape)])], _1: _} if impl Iter for Array[T].all[(String, Array[(String, Shape)]), ()](#4(), fn(#5 variant: (String, Array[(String, Shape)])) is_empty[(String, Shape)](#5.1)) => Result[Value, String].Ok { _0: Value.Text { _0: #0 } }
   Flag{} => match #0 {
@@ -18957,8 +18967,11 @@ fn formed[T, X: Display](#0 value: Value, #1 what: String, #2 parse: fn(String) 
   _ => expected(#1, #0)
 }
 fn unknown_names(#0 value: Value, #1 shape: Shape) names_at(#0, #1, Array[String].of())
-fn names_at(#0 value: Value, #1 shape: Shape, #2 path: Array[String]) match (#1, #0) {
-  (Nullable{_0: #3 inside: fn() -> Shape}, _) => names_at(#0, #3(), #2)
+fn names_at(#0 value: Value, mut #1 shape: Shape, #2 path: Array[String]) loop0 return match (#1, #0) {
+  (Nullable{_0: #3 inside: fn() -> Shape}, _) => {
+    #1 = #3()
+    continue loop0
+  }
   ((Elements{_0: #4 inside: fn() -> Shape} | Distinct{_0: #4 inside: fn() -> Shape}), List{_0: #5 items: Array[Value]}) => impl Iter for Array[T].flat_map[(usize, Value), Unknown, ()](enumerate[Value](#5), fn(#6 numbered: (usize, Value)) {
     let (#7 position: usize, #8 item: Value) = #6
     names_at(#8, #4(), push[String](#2, join(usize.text(#7))))
@@ -23386,7 +23399,7 @@ fn has_digits(#0 value: Value) match #0 {
   _ => false
 }
 fn read_node(#0 document: Document, #1 from: Spot, #2 around: Around) does Fail[Wrong] after_properties(#0, gap(#0.text, #1), #2, no_properties)
-fn after_properties(#0 document: Document, #1 gap: Gap, #2 around: Around, #3 before: Properties) does Fail[Wrong] {
+fn after_properties(#0 document: Document, mut #1 gap: Gap, mut #2 around: Around, mut #3 before: Properties) does Fail[Wrong] loop0 return {
   let {text: #4 text: Source} = #0
   let {spot: #5 spot: Spot, has_break: #6 has_break: Bool} = #1
   let #7 is_list: Bool = is_mark(#4, #5.at, 45u32)
@@ -23449,7 +23462,12 @@ fn after_properties(#0 document: Document, #1 gap: Gap, #2 around: Around, #3 be
             true => usize.subtract(#12.end, 1usize)
             false => #12.end
           }))
-          return after_properties(#0, #15, Around { on_line: true, least: #2.least, least_of_list: #2.least_of_list, depth: #2.depth }, #13)
+          return {
+            #1 = #15
+            #2 = Around { on_line: true, least: #2.least, least_of_list: #2.least_of_list, depth: #2.depth }
+            #3 = #13
+            continue loop0
+          }
         }
         false => ()
       }
@@ -31240,22 +31258,28 @@ fn read_texts[T: Decode](#0 texts: Array[String]) does Fail[DecodeError] {
     Err{_0: #4 error: DecodeError} => perform Fail[DecodeError].raise(fn(#5 error: DecodeError) worded(#5, fn(#6 value: Array[String]) #0)(#4))
   }
 }
-fn value_of(#0 words: Array[String], #1 shape: Shape) match (#1, #0) {
-  ((Elements{_0: #2 inside: fn() -> Shape} | Distinct{_0: #2 inside: fn() -> Shape}), _) => Option[Value].Some { _0: Value.List { _0: impl Iter for Array[T].map[String, Value, ()](#0, fn(#3 word: String) one(#3, #2())) } }
-  (Together{_0: #4 inside: fn() -> Array[Shape]}, _) => {
-    let #5 known: Array[Shape] = #4()
-    Option[Value].Some { _0: Value.List { _0: impl Iter for Array[T].map[(usize, String), Value, ()](enumerate[String](#0), fn(#6 numbered: (usize, String)) {
-      let (#7 position: usize, #8 word: String) = #6
-      one(#8, unwrap_or[Shape](get[Shape](#5, #7), Shape.AnyText { }))
-    }) } }
+fn value_of(#0 words: Array[String], mut #13 shape: Shape) loop0 {
+  let #1 shape: Shape = #13
+  return match (#1, #0) {
+    ((Elements{_0: #2 inside: fn() -> Shape} | Distinct{_0: #2 inside: fn() -> Shape}), _) => Option[Value].Some { _0: Value.List { _0: impl Iter for Array[T].map[String, Value, ()](#0, fn(#3 word: String) one(#3, #2())) } }
+    (Together{_0: #4 inside: fn() -> Array[Shape]}, _) => {
+      let #5 known: Array[Shape] = #4()
+      Option[Value].Some { _0: Value.List { _0: impl Iter for Array[T].map[(usize, String), Value, ()](enumerate[String](#0), fn(#6 numbered: (usize, String)) {
+        let (#7 position: usize, #8 word: String) = #6
+        one(#8, unwrap_or[Shape](get[Shape](#5, #7), Shape.AnyText { }))
+      }) } }
+    }
+    (Flag{}, []) => Option[Value].Some { _0: Value.Boolean { _0: false } }
+    (Nullable{_0: #9 inside: fn() -> Shape}, [_, ..]) => match #9() {
+      (Elements{_0: _} | Distinct{_0: _} | Together{_0: _}) => {
+        #13 = #9()
+        continue loop0
+      }
+      _ => map[String, Value, ()](first[String](#0), fn(#10 word: String) one(#10, #1))
+    }
+    (AnyValue{}, [_, _, ..]) => Option[Value].Some { _0: Value.List { _0: impl Iter for Array[T].map[String, Value, ()](#0, fn(#11 value: String) Value.Text { _0: #11 }) } }
+    _ => map[String, Value, ()](first[String](#0), fn(#12 word: String) one(#12, #1))
   }
-  (Flag{}, []) => Option[Value].Some { _0: Value.Boolean { _0: false } }
-  (Nullable{_0: #9 inside: fn() -> Shape}, [_, ..]) => match #9() {
-    (Elements{_0: _} | Distinct{_0: _} | Together{_0: _}) => value_of(#0, #9())
-    _ => map[String, Value, ()](first[String](#0), fn(#10 word: String) one(#10, #1))
-  }
-  (AnyValue{}, [_, _, ..]) => Option[Value].Some { _0: Value.List { _0: impl Iter for Array[T].map[String, Value, ()](#0, fn(#11 value: String) Value.Text { _0: #11 }) } }
-  _ => map[String, Value, ()](first[String](#0), fn(#12 word: String) one(#12, #1))
 }
 fn one(#0 word: String, #1 shape: Shape) {
   let #3 as_written: String = match #1 {
@@ -40702,8 +40726,11 @@ fn is_object(#0 value: Value) match #0 {
   Object{_0: _} => true
   _ => false
 }
-fn value_of(#0 text: String, #1 shape: Shape) match #1 {
-  Nullable{_0: #2 inside: fn() -> Shape} if not(is_empty(#0)) => value_of(#0, #2())
+fn value_of(#0 text: String, mut #1 shape: Shape) loop0 return match #1 {
+  Nullable{_0: #2 inside: fn() -> Shape} if not(is_empty(#0)) => {
+    #1 = #2()
+    continue loop0
+  }
   Variants{_0: #3 variants: fn() -> Array[(String, Array[(String, Shape)])], _1: #4 takes_others: Bool} if is_a_name(#1) => {
     let #6 names: Array[String] = impl Iter for Array[T].map[(String, Array[(String, Shape)]), String, ()](#3(), fn(#5 variant: (String, Array[(String, Shape)])) #5.0)
     match impl Iter for Array[T].find[String, ()](#6, fn(#7 name: String) String.equal(dashed(#7), dashed(#0))) {
@@ -41092,9 +41119,12 @@ fn variable(#0 prefix: String, #1 at: Array[String]) {
   join(#0, #2, to_upper(replace(dashes(#1), "-", "_")))
 }
 fn flag(#0 at: Array[String]) join("--", dashes(#0))
-fn is_flag(#0 shape: Shape) match #0 {
+fn is_flag(mut #0 shape: Shape) loop0 return match #0 {
   Flag{} => true
-  Nullable{_0: #1 inside: fn() -> Shape} => is_flag(#1())
+  Nullable{_0: #1 inside: fn() -> Shape} => {
+    #0 = #1()
+    continue loop0
+  }
   _ => false
 }
 fn without_source[T](#0 settings: Settings[T], #1 source: String, #2 place: String, #3 problem: String) {
@@ -49477,9 +49507,12 @@ fn is_formed(#0 shape: Shape) match #0 {
   (FormedText{} | NumericText{}) => true
   _ => false
 }
-fn is_number(#0 shape: Shape) match #0 {
+fn is_number(mut #0 shape: Shape) loop0 return match #0 {
   Numeric{} => true
-  Nullable{_0: #1 inside: fn() -> Shape} => is_number(#1())
+  Nullable{_0: #1 inside: fn() -> Shape} => {
+    #0 = #1()
+    continue loop0
+  }
   _ => false
 }
 fn reason(#0 mistake: Mistake, #1 field: (String, Shape), #2 texts: Array[(String, String)]) {

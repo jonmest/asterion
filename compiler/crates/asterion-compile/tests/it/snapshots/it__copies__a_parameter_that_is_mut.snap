@@ -2,6 +2,4 @@
 source: crates/asterion-compile/tests/it/copies.rs
 expression: "warnings(include_str!(\"../cases/copies/untracked.ast\"))"
 ---
-main.ast:4 warning[EXP-07] each step of this loop copies `items`, because the compiler cannot see every read and change of `items`
-  main.ast:3: the loop repeats the change
-  note: keep the array in a `let mut` variable of its own, and change only that
+

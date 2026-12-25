@@ -1,0 +1,228 @@
+import std/async with Async
+import std/core/list with List
+import std/core/stream with Stream
+import std/time with Clock, Duration
+
+type State = { items: Array[i32], count: i32 } deriving (Eq)
+type Refused = | Refused(i32) deriving (Eq)
+
+effect Log { fn write(step: i32) -> i32 }
+
+fn logged[T](run: fn() -> T does Log) -> (T, Array[i32]) {
+  let mut steps: Array[i32] = []
+  let value = handle run() {
+    Log.write(step) => {
+      steps = steps.push(step)
+      resume(step)
+    }
+  }
+  (value, steps)
+}
+
+fn count_down(left: i32, all: Array[i32]) -> Array[i32] {
+  if left == 0 { all } else { count_down(left - 1, all.push(left)) }
+}
+
+test "whoever has the array of the first call keeps it as it was" {
+  let start = [9]
+  let one = count_down(3, start)
+  let other = count_down(2, start)
+  assert(start == [9] && one == [9, 3, 2, 1] && other == [9, 2, 1])
+  let mut all = [0]
+  for left in 1..4 { all = count_down(left, all) }
+  assert(all == [0, 1, 2, 1, 3, 2, 1])
+  assert(count_down(20000, []).len() == 20000)
+}
+
+fn from_list(items: List[i32], state: State) -> State {
+  match items {
+    [] => state
+    [item, ..rest] if item < 0 => from_list(rest, state)
+    [item, ..rest] => from_list(rest, { state with
+      items: state.items.push(item),
+      count: state.count + 1,
+    })
+  }
+}
+
+test "a list, and a record with an array" {
+  let start = State { items: [], count: 0 }
+  let state = from_list([1, -5, 2, 3], start)
+  assert(state == State { items: [1, 2, 3], count: 3 } && start.items.is_empty())
+}
+
+fn swapped(left: i32, a: Array[i32], b: Array[i32]) -> (Array[i32], Array[i32]) {
+  if left == 0 { (a, b) } else { swapped(left - 1, b.push(left), a) }
+}
+
+fn crossed(left: i32, a: Array[i32], b: Array[i32]) -> (Array[i32], Array[i32]) {
+  if left == 0 { return (a, b) }
+  crossed(left - 1, a.push(b.len().to_i32()), b.push(a.len().to_i32()))
+}
+
+test "all arguments are calculated from the values before the call" {
+  assert(swapped(3, [], [0]) == ([0, 3, 1], [2]))
+  assert(crossed(3, [], [0]) == ([1, 2, 3], [0, 0, 1, 2]))
+}
+
+fn told(left: i32, all: Array[i32], last: i32) -> Array[i32] does Log {
+  if left == 0 { return all.push(last) }
+  told(
+    Log.write(left) - 1,
+    all.push(Log.write(left * 10)),
+    Log.write(all.len().to_i32()),
+  )
+}
+
+test "arguments run once, in their order" {
+  assert(logged(fn() told(2, [], 7)) == ([20, 10, 1], [2, 20, 0, 1, 10, 1]))
+}
+
+fn kept(left: i32, all: Array[i32], later: Array[fn() -> Array[i32]]) -> Array[fn() -> Array[i32]] {
+  if left == 0 { return later }
+  kept(left - 1, all.push(left), later.push(fn() all.push(left * 10)))
+}
+
+fn histories(left: i32, all: Array[i32], before: Array[Array[i32]]) -> Array[Array[i32]] {
+  if left == 0 { return before.push(all) }
+  histories(left - 1, all.push(left), before.push(all))
+}
+
+test "whoever keeps a value of one round has the one of that round" {
+  let results = kept(3, [], []).map(fn(one) one())
+  assert(results == [[30], [3, 20], [3, 2, 10]])
+  assert(histories(3, [], []) == [[], [3], [3, 2], [3, 2, 1]])
+}
+
+fn within(rows: Array[Array[i32]], at: usize, all: Array[i32]) -> Array[i32] {
+  let Some(row) = rows.get(at) else { return all }
+  for item in row {
+    if item < 0 { return within(rows, at + 1, all.push(item)) }
+    for other in [1, 2] {
+      if item == other { return within(rows, at + 2, all.push(item)) }
+    }
+  }
+  within(rows, at + 1, all)
+}
+
+test "a call from the middle of a loop" {
+  assert(within([[5, -1, 1], [7], [8, 2], [3], [6, -6]], 0, []) == [-1, 2, -6])
+}
+
+fn left_early(all: Array[i32], left: i32) -> Array[i32] {
+  if left == 0 { return all }
+  for item in [1, 2, 3] {
+    if item < 3 {
+      return left_early(all.push(item), if item == 1 { continue } else { left - 1 })
+    }
+  }
+  all
+}
+
+test "an argument that leaves for the next round of a loop" {
+  assert(left_early([], 2) == [2, 2])
+}
+
+fn checked(items: Array[i32], at: usize, all: Array[i32]) -> Array[i32] does Fail[Refused] {
+  let Some(item) = items.get(at) else { return all }
+  checked(items, at + 1, all.push(small(item)?))?
+}
+
+fn small(item: i32) -> i32 does Fail[Refused] {
+  if item > 3 { Fail.raise(Refused(item)) }
+  item
+}
+
+fn caught(left: i32, all: Array[i32]) -> Array[i32] {
+  if left == 0 { return all }
+  let more = checked([left, 1], 0, all).unwrap_or([])
+  caught(left - 1, more.concat(all).push(0))
+}
+
+test "failures" {
+  assert(checked([1, 2], 0, [0]) == Ok([0, 1, 2]) && checked([1, 9, 2], 0, []) == Err(Refused(9)))
+  assert(caught(1, [5]) == [5, 1, 1, 5, 0] && caught(4, []).len() == 29)
+}
+
+fn with_defer(left: i32, all: Array[i32]) -> Array[i32] does Log {
+  defer {
+    let _ = Log.write(all.len().to_i32())
+  }
+  if left == 0 { all } else { with_defer(left - 1, all.push(left)) }
+}
+
+fn with_handler(left: i32, all: Array[i32]) -> Array[i32] does Log {
+  if left == 0 { return all.push(Log.write(0)) }
+  handle with_handler(left - 1, all.push(left)) {
+    Log.write(step) => resume(Log.write(step + 1))
+  }
+}
+
+test "calls with something left to do afterwards" {
+  assert(logged(fn() with_defer(2, [])) == ([2, 1], [2, 1, 0]))
+  assert(logged(fn() with_handler(2, [])) == ([2, 1, 2], [2]))
+}
+
+fn through[T, E](
+  items: Array[T],
+  at: usize,
+  all: Array[T],
+  fits: fn(T) -> Bool does E,
+) -> Array[T] does E {
+  match items.get(at) {
+    None => all
+    Some(item) => through(items, at + 1, if fits(item) { all.push(item) } else { all }, fits)
+  }
+}
+
+fn turned[A, B](left: i32, a: Array[A], b: Array[B]) -> usize {
+  if left == 0 { return a.len() * 10 + b.len() }
+  match a.first() {
+    None => turned(left - 1, b, a)
+    Some(item) => turned(left - 1, b, a.push(item))
+  }
+}
+
+test "a function for any type, and one that passes other types" {
+  assert(through(["a", "bb", "c"], 0, [], fn(text) text.byte_len() == 1) == ["a", "c"])
+  assert(
+    logged(fn() through([1, 2, 3], 0, [], fn(item) Log.write(item) != 2)) == ([1, 3], [1, 2, 3]),
+  )
+  assert(turned(4, [1], ["a", "b"]) == 34)
+}
+
+fn text_of(left: i32, text: String) -> String {
+  if left == 0 { text } else { text_of(left - 1, "${text}${left}") }
+}
+
+fn tree(depth: i32, all: Array[i32]) -> Array[i32] {
+  if depth == 0 { return all }
+  tree(depth - 1, tree(depth - 1, all).push(depth))
+}
+
+fn streamed(left: i32, all: Array[i32]) -> Array[i32] {
+  for item in Stream.from_items([left]) {
+    if item > 0 { return streamed(left - 1, all.push(item)) }
+  }
+  all
+}
+
+test "text, trees, and streams" {
+  assert(text_of(4, "") == "4321")
+  assert(tree(3, []) == [1, 2, 1, 3, 1, 2, 1])
+  assert(streamed(3, []) == [3, 2, 1])
+}
+
+fn slowly(left: i32, all: Array[i32]) -> Array[i32] does Async {
+  if left == 0 { return all }
+  Async.sleep(Duration.seconds(1))
+  slowly(left - 1, all.push(left))
+}
+
+test "tasks that wait in it" {
+  with async.simulate
+  let started = Clock.elapsed()
+  let all = async.map([1, 2, 3], at_once: 3, change: fn(left) slowly(left, [0]))
+  assert(all == [[0, 1], [0, 2, 1], [0, 3, 2, 1]])
+  assert(Clock.elapsed() - started == Duration.seconds(3))
+}

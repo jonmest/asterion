@@ -253,6 +253,10 @@ impl<'body> Code<'body> {
             blocks: UnorderedMap::default(),
             values: UnorderedMap::default(),
         };
+        // Whoever calls the function can still have the array of a parameter, which has no mark then.
+        for parameter in &body.parameters {
+            code.blocks.insert(*parameter, body.value);
+        }
         for id in code.tree.all() {
             let (id, expr) = (*id, &body.expressions[*id]);
             if let Expr::Variable(variable) = expr {

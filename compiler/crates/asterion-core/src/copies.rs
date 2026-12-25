@@ -25,5 +25,7 @@ mod simple;
 mod steps;
 mod within;
 
+pub(crate) use body::{has_later, needs};
 pub(crate) use children::children_mut;
+pub(crate) use closures::loops_of;
 pub(crate) use inside::Inside;

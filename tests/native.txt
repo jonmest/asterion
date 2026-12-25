@@ -106,6 +106,7 @@ expressions/EXP_07_changes_in_place_in_arrays_of_records.ast
 expressions/EXP_07_changes_in_place_in_records.ast
 expressions/EXP_07_changes_of_shared_variables.ast
 expressions/EXP_07_copies_beside_changes_in_place.ast
+expressions/EXP_07_parameters_that_are_mut.ast
 expressions/EXP_07_states_of_a_fold.ast
 expressions/EXP_08_default_values.ast
 expressions/EXP_12_match.ast
@@ -145,6 +146,7 @@ expressions/EXP_30_closures_in_loops.ast
 expressions/EXP_30_constant_stack.ast
 expressions/EXP_30_return_itself.ast
 expressions/EXP_30_rounds.ast
+expressions/EXP_30_rounds_that_change_an_array.ast
 expressions/EXP_30_tail_calls.ast
 expressions/EXP_32_defer.ast
 expressions/EXP_33_every_way_out.ast

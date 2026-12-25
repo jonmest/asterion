@@ -1,0 +1,24 @@
+fn grown(mut all: Array[i32], n: i32) -> Array[i32] {
+  let before = all
+  for number in 0..n { all = all.push(number) }
+  if before.len() > 90 { before } else { all }
+}
+
+fn counted(mut all: Array[i32], add: fn(i32) -> i32) -> Array[i32] {
+  let more = fn(item: i32) { all = all.push(add(item)) }
+  more(1)
+  more(2)
+  all
+}
+
+test "a parameter that is `mut` leaves the array of the caller as it was" {
+  let start = [7]
+  let mut own = [0]
+  for item in 1..4 {
+    own = own.push(item)
+    let longer = grown(own, 2)
+    assert(longer.len() == own.len() + 2 && grown(own, 0) == own)
+  }
+  assert(own == [0, 1, 2, 3] && grown(start, 2) == [7, 0, 1] && start == [7])
+  assert(counted(own, fn(item) item * 5) == [0, 1, 2, 3, 5, 10] && own.len() == 4)
+}

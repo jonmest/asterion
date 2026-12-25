@@ -1,4 +1,5 @@
-// A parameter that is `mut` comes from the caller, so the compiler cannot see who else has it.
+// No warning: a parameter that is `mut` comes from the caller, which can still have the array, so the first
+// change copies it. The others are in place.
 pub fn grow(mut items: Array[i32], n: i32) -> Array[i32] {
   for i in 0..n {
     items = items.push(i)

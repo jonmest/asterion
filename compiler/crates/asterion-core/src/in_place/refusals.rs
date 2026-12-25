@@ -24,7 +24,8 @@ pub enum Holds {
     /// each time and keep no second reference. For other targets it is a variable like any other.
     Place,
     /// Its value, which is the state of a loop of the library that a closure makes a new one of in each
-    /// round, as in `fold`. For all targets it is a variable like any other.
+    /// round, as in `fold`, or a parameter of a function that ends by calling itself. For all targets it is a
+    /// variable like any other.
     State,
 }
 

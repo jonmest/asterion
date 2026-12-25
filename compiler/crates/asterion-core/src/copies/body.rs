@@ -3,9 +3,9 @@
 use asterion_span::UnorderedSet;
 
 use crate::copies::within::Within;
-use crate::in_place;
+use crate::in_place::{self, Reach};
 use crate::traits::Used;
-use crate::tree::{Body, Clause, Effects, Expr, ExprId, Handler, Literal};
+use crate::tree::{Body, Clause, Effects, Expr, ExprId, Handler, Literal, LoopId, VariableId};
 use crate::ty::{Associated, Fixed, Ty};
 
 impl Within<'_> {
@@ -153,6 +153,48 @@ pub(super) fn code_from(body: &Body, start: ExprId, most: usize) -> Option<Vec<E
         left.extend(children.map(|link| link.expr));
     }
     Some(all)
+}
+
+/// Whether code that runs later, such as that of a closure, has the parameter of a function as well. That code
+/// keeps the state of its time, so the parameter has to be a variable of its own.
+pub(crate) fn has_later(body: &Body, value: ExprId, parameter: VariableId) -> bool {
+    let is_it = |id: &ExprId| body.expressions[*id] == Expr::Variable(parameter);
+    let all = code_from(body, value, usize::MAX).unwrap_or_default();
+    let here = code_here(body, value);
+    all.iter().filter(|id| is_it(id)).count() != here.iter().filter(|id| is_it(id)).count()
+}
+
+/// The code that runs where it is written, and not that of closures, clauses, and `defer`.
+pub(super) fn code_here(body: &Body, start: ExprId) -> Vec<ExprId> {
+    let mut seen = UnorderedSet::default();
+    let mut all = Vec::new();
+    let mut left = vec![start];
+    while let Some(id) = left.pop() {
+        if seen.insert(id) {
+            all.push(id);
+            let children = in_place::children(&body.expressions[id]).into_iter();
+            let here = children.filter(|link| link.reach == Reach::Here);
+            left.extend(here.map(|link| link.expr));
+        }
+    }
+    all
+}
+
+/// Whether some code reads a variable, or can go on somewhere else in the function that may read it. What waits
+/// for that code must not have changed the variable yet.
+pub(crate) fn needs(body: &Body, code: ExprId, variable: VariableId) -> bool {
+    let all = code_from(body, code, usize::MAX).unwrap_or_default();
+    let mut expressions = all.iter().map(|id| &body.expressions[*id]);
+    let is_inside = |wanted: LoopId| {
+        let mut expressions = all.iter().map(|id| &body.expressions[*id]);
+        expressions.any(|expression| matches!(expression, Expr::Loop { id, .. } if *id == wanted))
+    };
+    expressions.any(|expression| {
+        if let Expr::Break(around) | Expr::Continue(around) = expression {
+            return !is_inside(*around);
+        }
+        *expression == Expr::Variable(variable)
+    })
 }
 
 /// Takes out what nothing in the body refers to any more. The targets look at all expressions, so what

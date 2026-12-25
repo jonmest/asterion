@@ -15,3 +15,5 @@ mod graft;
 mod placed;
 mod returns;
 mod states;
+
+pub(crate) use graft::loops_of;

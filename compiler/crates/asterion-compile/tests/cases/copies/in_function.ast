@@ -45,3 +45,14 @@ pub fn once_and_as_a_stack(n: i32) -> State {
   }
   state
 }
+
+// The calls of itself change the array in place, but the first call gets one that the variable still has.
+fn counted_down(left: i32, items: Array[i32]) -> Array[i32] {
+  if left == 0 { items } else { counted_down(left - 1, items.push(left)) }
+}
+
+pub fn count_down(n: i32) -> Array[i32] {
+  let mut items: Array[i32] = []
+  for i in 0..n { items = counted_down(i, items) }
+  items
+}
