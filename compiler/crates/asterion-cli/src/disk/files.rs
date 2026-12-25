@@ -195,6 +195,11 @@ pub(crate) fn replace(path: &Path, text: &str) -> io::Result<()> {
     put(path, text.as_bytes(), permissions)
 }
 
+/// Whether the permissions of a file let nobody write it. A new file can still take its place.
+pub(crate) fn is_only_for_reading(path: &Path) -> io::Result<bool> {
+    Ok(fs::metadata(path)?.permissions().readonly())
+}
+
 /// Whether `path` is a link, without following it. `false` if it is not there.
 pub(crate) fn is_link(path: &Path) -> io::Result<bool> {
     match fs::symlink_metadata(path) {
