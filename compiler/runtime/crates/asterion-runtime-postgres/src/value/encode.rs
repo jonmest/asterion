@@ -41,8 +41,15 @@ pub(crate) fn given<'value>(
 /// The text form of a value that is not null for a place of this type.
 pub(crate) fn text<'value>(value: &'value Value, ty: &Type) -> Result<Cow<'value, str>, Unfit> {
     let Some(text) = written(value, ty) else {
+        let help = match (value, &ty.inside().form) {
+            (Value::Text(_), Form::Json | Form::Jsonb) => {
+                ": give a `Value`, which `json.parse(text)` makes of a text and `order.encode()` of \
+                 a record"
+            }
+            _ => "",
+        };
         return Err(Unfit(format!(
-            "is {}, which does not fit `{}`",
+            "is {}, which does not fit `{}`{help}",
             described(value),
             ty.name
         )));
@@ -65,7 +72,7 @@ fn described(value: &Value) -> &'static str {
         Value::Text(_) => "a `String`",
         Value::Moment(_) => "a `Time`",
         Value::Id(_) => "a `Uuid`",
-        Value::Document(_) => "`Json`",
+        Value::Document(_) => "a `Value`",
         Value::Bytes(_) => "bytes",
         Value::Items(_) => "an array with other elements",
         Value::Unread => "a value that was not read",
@@ -299,6 +306,9 @@ mod tests {
         let found = given(&values, &[ty("int4"), ty("int4")]);
         let message = "the value $2 is a whole number, which does not fit `int4`";
         assert_eq!(found, Err(Problem::BadValue(message.into())));
+        let text = [Value::Text("{}".into())];
+        let found = given(&text, &[ty("jsonb")]);
+        assert!(matches!(found, Err(Problem::BadValue(text)) if text.contains("json.parse(text)")));
         let found = given(&values, &[]);
         assert!(matches!(found, Err(Problem::BadValue(text)) if text.contains("quotes")));
     }
