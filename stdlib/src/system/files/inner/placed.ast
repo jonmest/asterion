@@ -1,0 +1,87 @@
+/// Which places a disk in memory has, and what is at them, by its number. It also knows what is in a folder and
+/// how many places something has, so that nobody has to look through all places for it.
+
+import std/system/paths
+
+/// Places with the numbers of what is there.
+pub(pkg) opaque type Placed = {
+  numbers: Map[String, usize],
+  /// The places directly in each folder that has some.
+  inside: Map[String, Set[String]],
+  /// How many places something has, if it has one.
+  links: Map[usize, usize],
+}
+
+/// No places.
+pub(pkg) fn nothing() -> Placed {
+  Placed { numbers: Map.new(), inside: Map.new(), links: Map.new() }
+}
+
+/// The number of what is at a place.
+pub(pkg) fn at(placed: local Placed, place: local String) -> Option[usize] {
+  placed.numbers.get(place)
+}
+
+/// Whether something is at a place.
+pub(pkg) fn has(placed: local Placed, place: local String) -> Bool {
+  placed.numbers.contains(place)
+}
+
+/// How many places something has.
+pub(pkg) fn links(placed: local Placed, number: usize) -> usize {
+  placed.links.get_or(number, 0)
+}
+
+/// The places of what is directly in a folder, in their order.
+pub(pkg) fn inside(placed: local Placed, folder: local String) -> Array[String] {
+  placed.inside.get(folder).map(Set.to_array).unwrap_or([])
+}
+
+/// A place and all below it.
+pub(pkg) fn below(placed: local Placed, place: String) -> Array[String] {
+  let mut found = [place]
+  let mut at: usize = 0
+  while at < found.len() {
+    found = found.concat(inside(placed, found[at]))
+    at += 1
+  }
+  found
+}
+
+/// The places after something got one, instead of what was there.
+pub(pkg) fn put(placed: Placed, place: String, number: usize) -> Placed {
+  let { numbers, inside, links } = without(placed, place)
+  Placed {
+    numbers: numbers.insert(place, number),
+    inside: match paths.parent(place) {
+      Some(folder) => {
+        inside.update(folder, fn(others) others.unwrap_or(Set.new()).insert(place))
+      }
+      None => inside
+    },
+    links: links.update(number, fn(count) count.unwrap_or(0) + 1),
+  }
+}
+
+/// The places without one of them.
+pub(pkg) fn without(placed: Placed, place: String) -> Placed {
+  let Some(number) = at(placed, place) else { return placed }
+  let { numbers, inside, links } = placed
+  let folder = paths.parent(place).unwrap_or("")
+  let others = inside.get_or(folder, Set.new()).remove(place)
+  let left = links.get_or(number, 1) - 1
+
+  Placed {
+    numbers: numbers.remove(place),
+    inside: if others.is_empty() {
+      inside.remove(folder)
+    } else {
+      inside.insert(folder, others)
+    },
+    links: if left == 0 {
+      links.remove(number)
+    } else {
+      links.insert(number, left)
+    },
+  }
+}

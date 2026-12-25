@@ -1,6 +1,7 @@
 /// The state of `files.in_memory`: a disk, and what is open on it. Each function is an operation of
 /// `Files`.
 
+import std/system/files/inner/content
 import std/system/files/inner/disk with Access, Disk
 import std/system/files/inner/trees with Walk, Watch
 import std/system/files/kinds with
@@ -99,7 +100,7 @@ fn open_as(
     match old {
       Some(file) if mode != None => {
         let emptied = if mode == Some(Write) {
-          memory.disk.with_bytes(file, [])
+          memory.disk.with_bytes(file, content.empty())
         } else {
           memory.disk
         }
@@ -174,7 +175,7 @@ pub(pkg) fn read(
   count: usize,
 ) -> (Memory, Array[u8]) does Fail[FileError] {
   let opened = to_read(memory, file, "read")?
-  let bytes = memory.disk.bytes(opened.file).skip(opened.position).take(count)
+  let bytes = memory.disk.bytes(opened.file).part(opened.position, count)
   (moved_by(memory, file, bytes.len()), bytes)
 }
 
@@ -191,7 +192,7 @@ pub(pkg) fn read_at(
   count: usize,
 ) -> Array[u8] does Fail[FileError] {
   let opened = to_read(memory, file, "read")?
-  memory.disk.bytes(opened.file).skip(place(position)).take(count)
+  memory.disk.bytes(opened.file).part(place(position), count)
 }
 
 /// The next line of a file without its line end, and the memory after that, also if it is no text.
@@ -201,11 +202,12 @@ pub(pkg) fn read_line(memory: Memory, file: i32) -> (Memory, Result[Option[Strin
     Err(error) => return (memory, Err(error))
   }
 
-  let left = memory.disk.bytes(opened.file).skip(opened.position)
-  if left.is_empty() { return (memory, Ok(None)) }
+  let bytes = memory.disk.bytes(opened.file)
+  let from = opened.position
+  if from >= bytes.len() { return (memory, Ok(None)) }
 
-  let end = left.position(fn(byte) byte == 10)
-  let line = left.take(end.unwrap_or(left.len()))
+  let end = bytes.position(from, 10)
+  let line = bytes.part(from, end.unwrap_or(bytes.len()) - from)
 
   let line = if end.is_some() && line.last() == Some(13) {
     line.take(line.len() - 1)
@@ -213,7 +215,7 @@ pub(pkg) fn read_line(memory: Memory, file: i32) -> (Memory, Result[Option[Strin
     line
   }
 
-  let memory = moved_by(memory, file, end.map(fn(end) end + 1).unwrap_or(left.len()))
+  let memory = moved_by(memory, file, end.map(fn(end) end + 1).unwrap_or(bytes.len()) - from)
   match String.from_bytes(line) {
     Some(text) => (memory, Ok(Some(text)))
     None => {
@@ -228,23 +230,12 @@ fn place(position: u64) -> usize {
   position.to_usize()
 }
 
-/// Bytes with others in them from a place on. If they end before that, zeros fill them up.
-fn written(old: Array[u8], from: usize, new: Array[u8]) -> Array[u8] {
-  resized(old, from).concat(new).concat(old.skip(from + new.len()))
-}
-
-/// The first `size` bytes, with zeros behind them if there are fewer.
-fn resized(bytes: Array[u8], size: usize) -> Array[u8] {
-  let kept = bytes.take(size)
-  kept.concat((kept.len()..size).to_array().map(fn(_) 0))
-}
-
 /// Writes bytes where the program is in the file.
 pub(pkg) fn write(memory: Memory, file: i32, bytes: Array[u8]) -> Memory does Fail[FileError] {
   let opened = to_write(memory, file, "write")?
   let old = memory.disk.bytes(opened.file)
   let from = if opened.mode == Some(Append) { old.len() } else { opened.position }
-  let disk = memory.disk.with_bytes(opened.file, written(old, from, bytes))
+  let disk = memory.disk.with_bytes(opened.file, old.written(from, bytes))
   moved_by({ memory with disk }, file, bytes.len())
 }
 
@@ -259,14 +250,14 @@ pub(pkg) fn write_at(
   if opened.mode == Some(Append) {
     refuse("write at a place in", opened.path, WrongMode)
   }
-  let new = written(memory.disk.bytes(opened.file), place(position), bytes)
+  let new = memory.disk.bytes(opened.file).written(place(position), bytes)
   { memory with disk: memory.disk.with_bytes(opened.file, new) }
 }
 
 /// Cuts a file, or makes it longer with zeros.
 pub(pkg) fn set_size(memory: Memory, file: i32, size: u64) -> Memory does Fail[FileError] {
   let opened = to_write(memory, file, "set the size of")?
-  let new = resized(memory.disk.bytes(opened.file), place(size))
+  let new = memory.disk.bytes(opened.file).resized(place(size))
   { memory with disk: memory.disk.with_bytes(opened.file, new) }
 }
 

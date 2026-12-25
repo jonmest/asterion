@@ -2,12 +2,14 @@
 /// functions fail where a disk does, with the same words.
 
 import std/core/list with List
+import std/system/files/inner/content with Content
+import std/system/files/inner/placed with Placed
 import std/system/files/kinds with FileEntry, FileError, FileInfo, FileKind, FileProblem
 import std/system/paths
 import std/time with Time
 
 /// The content of something at a path.
-type Body = Bytes(Array[u8]) | Inside | Leads(String) deriving (Eq)
+type Body = Bytes(Content) | Inside | Leads(String)
 
 /// Something on the disk. Several paths can lead to a file.
 type Node = {
@@ -26,7 +28,12 @@ type Node = {
 /// Folders, files and links. A file that is open has the number of its node, so it can still be read
 /// after somebody removed it or put another one at its path. Paths here start at the root and go
 /// through no link.
-pub(pkg) opaque type Disk = { places: Map[String, usize], nodes: Array[Node], changes: i64 }
+pub(pkg) opaque type Disk = {
+  places: Placed,
+  /// By their numbers, which go up from 0. A map, because a change of an array would copy all of them.
+  nodes: Map[usize, Node],
+  changes: i64,
+}
 
 /// Whether the last name of a path leads on, if it is a link.
 pub(pkg) type Last = Through | Itself deriving (Eq)
@@ -48,7 +55,7 @@ pub(pkg) let home: String = "/home/user"
 
 /// A disk with these files, each a path and a text, and with their folders.
 pub(pkg) fn with_files(files: Array[(String, String)]) -> Disk {
-  let mut disk = Disk { places: Map.new(), nodes: [], changes: 0 }
+  let mut disk = Disk { places: placed.nothing(), nodes: Map.new(), changes: 0 }
   for folder in ["/", "/tmp", current, home] {
     disk = with_folders(disk, folder)
   }
@@ -56,7 +63,7 @@ pub(pkg) fn with_files(files: Array[(String, String)]) -> Disk {
   for (path, text) in files {
     let place = paths.normalize(from_root(path))
     disk = with_folders(disk, paths.parent(place).unwrap_or("/"))
-    let (next, number) = with_node(disk, Bytes(text.to_bytes()), 0o644)
+    let (next, number) = with_node(disk, Bytes(content.from_bytes(text.to_bytes())), 0o644)
     disk = put(next, place, number)
   }
 
@@ -93,20 +100,26 @@ fn with_node(disk: Disk, body: Body, permissions: u32) -> (Disk, usize) {
     version: disk.changes,
   }
 
-  ({ disk with nodes: disk.nodes.push(node) }, disk.nodes.len())
+  let number = disk.nodes.len()
+  ({ disk with nodes: disk.nodes.insert(number, node) }, number)
 }
 
 /// A new file that is at no path yet, and its number.
 pub(pkg) fn with_file(disk: Disk) -> (Disk, usize) {
-  with_node(disk, Bytes([]), 0o600)
+  with_node(disk, Bytes(content.empty()), 0o600)
+}
+
+/// The node with a number, which is there, because nodes stay when their places are gone.
+fn node(disk: local Disk, number: usize) -> Node {
+  disk.nodes.get(number).expect("a node with this number")
 }
 
 fn put(disk: Disk, place: String, number: usize) -> Disk {
-  { disk with places: disk.places.insert(place, number) }
+  { disk with places: disk.places.put(place, number) }
 }
 
 fn with_folders(disk: Disk, place: String) -> Disk {
-  if disk.places.contains(place) { return disk }
+  if disk.places.has(place) { return disk }
   let above = match paths.parent(place) {
     Some(folder) => with_folders(disk, folder)
     None => disk
@@ -117,16 +130,19 @@ fn with_folders(disk: Disk, place: String) -> Disk {
 
 fn change(disk: Disk, number: usize, change: fn(Node) -> Node) -> Disk {
   let disk = later(disk)
-  let node = { change(disk.nodes[number]) with version: disk.changes }
-  { disk with nodes: disk.nodes.set(number, node) }
+  let node = { change(node(disk, number)) with version: disk.changes }
+  { disk with nodes: disk.nodes.insert(number, node) }
 }
 
 fn node_at(disk: local Disk, place: local String) -> Option[Node] {
-  disk.places.get(place).map(fn(number) disk.nodes[number])
+  disk.places.at(place).map(fn(number) node(disk, number))
 }
 
 fn is_folder(disk: local Disk, place: local String) -> Bool {
-  node_at(disk, place).map(fn(node) node.body == Inside).unwrap_or(false)
+  match node_at(disk, place).map(fn(node) node.body) {
+    Some(Inside) => true
+    _ => false
+  }
 }
 
 /// Where a path leads, link after link: the place of something, or one in a folder where nothing is
@@ -173,7 +189,7 @@ fn known(
   last: Last,
 ) -> (String, usize) does Fail[FileError] {
   let place = find(disk, path, last).map_err(fn(problem) FileError { path, tried, problem })?
-  match disk.places.get(place) {
+  match disk.places.at(place) {
     Some(number) => (place, number)
     None => refuse(tried, path, NotFound)
   }
@@ -203,7 +219,7 @@ pub(pkg) fn for_file(
   if is_folder(disk, place) || path.ends_with("/") {
     refuse(tried, path, IsFolder)
   }
-  (place, disk.places.get(place))
+  (place, disk.places.at(place))
 }
 
 /// The number of a file that is there.
@@ -216,7 +232,7 @@ pub(pkg) fn file(disk: local Disk, tried: String, path: String) -> usize does Fa
 /// Whether nothing is at a path, not even a link.
 pub(pkg) fn is_free(disk: local Disk, path: String) -> Bool {
   match find(disk, path, Itself) {
-    Ok(place) => !disk.places.contains(place)
+    Ok(place) => !disk.places.has(place)
     Err(_) => true
   }
 }
@@ -242,30 +258,26 @@ fn without_umask(permissions: u32) -> u32 {
 }
 
 /// The bytes of a file.
-pub(pkg) fn bytes(disk: local Disk, number: usize) -> Array[u8] {
-  match disk.nodes[number].body {
+pub(pkg) fn bytes(disk: local Disk, number: usize) -> Content {
+  match node(disk, number).body {
     Bytes(bytes) => bytes
-    Inside | Leads(_) => []
+    Inside | Leads(_) => content.empty()
   }
 }
 
 /// Gives a file other bytes.
-pub(pkg) fn with_bytes(disk: Disk, number: usize, bytes: Array[u8]) -> Disk {
+pub(pkg) fn with_bytes(disk: Disk, number: usize, bytes: Content) -> Disk {
   let now = (disk.changes + 1) * 1000000
   change(disk, number, fn(node) { node with body: Bytes(bytes), changed: now })
 }
 
 /// Describes a file or folder by its number.
 pub(pkg) fn about(disk: local Disk, number: usize) -> FileInfo {
-  let node = disk.nodes[number]
+  let node = node(disk, number)
   let time = Time.from_unix_micros
 
   let (kind, size, links) = match node.body {
-    Bytes(bytes) => (
-      FileKind.PlainFile,
-      bytes.len(),
-      disk.places.values().count(fn(other) other == number),
-    )
+    Bytes(bytes) => (FileKind.PlainFile, bytes.len(), disk.places.links(number))
     Inside => (Folder, 0, 1)
     Leads(_) => (Link, 0, 1)
   }
@@ -292,8 +304,8 @@ pub(pkg) fn info(disk: local Disk, path: String, last: Last) -> FileInfo does Fa
 /// The number of what is at a path, and the change of the disk that it had last.
 pub(pkg) fn version(disk: local Disk, path: String) -> Option[(usize, i64)] {
   let place = find(disk, path, Itself).ok()
-  let number = place.and_then(fn(place) disk.places.get(place))
-  number.map(fn(number) (number, disk.nodes[number].version))
+  let number = place.and_then(fn(place) disk.places.at(place))
+  number.map(fn(number) (number, node(disk, number).version))
 }
 
 /// What is directly in a folder, in the order of the names.
@@ -304,7 +316,7 @@ pub(pkg) fn entries(
 ) -> Array[FileEntry] does Fail[FileError] {
   let (place, _) = known(disk, tried, folder, Through)?
   if !is_folder(disk, place) { refuse(tried, folder, NotFolder) }
-  inside(disk, place).map(fn(place) FileEntry {
+  disk.places.inside(place).map(fn(place) FileEntry {
     path: paths.join(folder, paths.name(place)),
     kind: match node_at(disk, place).map(fn(node) node.body) {
       Some(Inside) => Folder
@@ -312,11 +324,6 @@ pub(pkg) fn entries(
       Some(Bytes(_)) | None => PlainFile
     },
   })
-}
-
-/// The places of what is directly in a folder.
-fn inside(disk: local Disk, folder: String) -> Array[String] {
-  disk.places.keys().filter(fn(place) paths.parent(place) == Some(folder))
 }
 
 /// Creates a folder and those above it that are missing.
@@ -337,7 +344,7 @@ pub(pkg) fn create_folder(disk: Disk, path: String) -> Disk does Fail[FileError]
 
     match find(disk, part, Through) {
       Ok(place) if is_folder(disk, place) => {}
-      Ok(place) if disk.places.contains(place) => {
+      Ok(place) if disk.places.has(place) => {
         refuse(tried, path, if count == names.len() { Exists } else { NoFolder })
       }
       Ok(place) => disk = with_folders(disk, place)
@@ -368,7 +375,7 @@ pub(pkg) fn create_hard_link(disk: Disk, path: String, to: String) -> Disk does 
 
 fn place_for_link(disk: local Disk, path: String) -> String does Fail[FileError] {
   let place = new_place(disk, "create the link", path, Itself)?
-  if disk.places.contains(place) {
+  if disk.places.has(place) {
     refuse("create the link", path, Exists)
   }
   place
@@ -376,7 +383,7 @@ fn place_for_link(disk: local Disk, path: String) -> String does Fail[FileError]
 
 /// Where a link leads, as it is written.
 pub(pkg) fn read_link(disk: local Disk, path: String) -> String does Fail[FileError] {
-  match disk.nodes[known(disk, "read the link", path, Itself)?.1].body {
+  match node(disk, known(disk, "read the link", path, Itself)?.1).body {
     Leads(to) => to
     Bytes(_) | Inside => refuse("read the link", path, Other("it is no link"))
   }
@@ -392,26 +399,27 @@ pub(pkg) fn move(disk: Disk, from: String, to: String) -> Disk does Fail[FileErr
   let (old, number) = known(disk, "move", from, Itself)?
   let tried = "move `${from}` to"
   let new = new_place(disk, tried, to, Itself)?
-  if disk.places.get(new) == Some(number) { return disk }
+  if disk.places.at(new) == Some(number) { return disk }
 
   if paths.is_inside(new, old) {
     refuse(tried, to, Other("it would be inside of itself"))
   }
 
-  if disk.places.contains(new) {
+  if disk.places.has(new) {
     let is_folder_moved = is_folder(disk, old)
     if is_folder(disk, new) && !is_folder_moved {
       refuse(tried, to, IsFolder)
     }
-    if is_folder_moved && (!is_folder(disk, new) || !inside(disk, new).is_empty()) {
+    if is_folder_moved && (!is_folder(disk, new) || !disk.places.inside(new).is_empty()) {
       refuse(tried, to, Exists)
     }
   }
 
   let mut places = disk.places
-  for (place, number) in disk.places.to_array() {
-    if paths.is_inside(place, old) {
-      places = places.remove(place).insert("${new}${place.strip_prefix(old).unwrap_or("")}", number)
+  for place in disk.places.below(old) {
+    let to = "${new}${place.strip_prefix(old).unwrap_or("")}"
+    if let Some(number) = disk.places.at(place) {
+      places = places.without(place).put(to, number)
     }
   }
 
@@ -421,10 +429,10 @@ pub(pkg) fn move(disk: Disk, from: String, to: String) -> Disk does Fail[FileErr
 /// Removes a file, a link, or a folder that is empty.
 pub(pkg) fn remove(disk: Disk, path: String) -> Disk does Fail[FileError] {
   let (place, _) = known(disk, "remove", path, Itself)?
-  if !inside(disk, place).is_empty() {
+  if !disk.places.inside(place).is_empty() {
     refuse("remove", path, NotEmpty)
   }
-  later({ disk with places: disk.places.remove(place) })
+  later({ disk with places: disk.places.without(place) })
 }
 
 /// Removes what is at a path and below it, if there is something.
@@ -432,7 +440,8 @@ pub(pkg) fn remove_all(disk: Disk, path: String) -> Disk does Fail[FileError] {
   match find(disk, path, Itself) {
     Ok("/") => refuse("remove", path, Other("that would remove everything"))
     Ok(place) => {
-      later({ disk with places: disk.places.filter(fn((other, _)) !paths.is_inside(other, place)) })
+      let places = disk.places.below(place).fold(disk.places, placed.without)
+      later({ disk with places })
     }
     Err(NotFound) => disk
     Err(problem) => refuse("remove", path, problem)

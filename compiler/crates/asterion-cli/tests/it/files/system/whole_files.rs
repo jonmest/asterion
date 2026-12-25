@@ -86,3 +86,21 @@ fn saving_leaves_the_whole_old_file_or_the_whole_new_one_when_files_wait() {
     let folder = run_saving("system_whole_files_waiting", imports, main);
     assert_no_new_files(&folder);
 }
+
+// [PRG-13]
+#[test]
+fn files_in_memory_do_what_those_on_a_disk_do() {
+    let folder = folder::empty("system_same_files");
+    folder::write(
+        &folder.join("src/main.ast"),
+        include_str!("same_files/main.ast"),
+    );
+    let output = Command::new(env!("CARGO_BIN_EXE_asterion"))
+        .arg("run")
+        .current_dir(&folder)
+        .output()
+        .unwrap();
+    assert_eq!(String::from_utf8(output.stderr).unwrap(), "");
+    let printed = String::from_utf8(output.stdout).unwrap();
+    assert_eq!(printed, "true\ntrue [\"true\", \"a/b/c/3\"]\n");
+}

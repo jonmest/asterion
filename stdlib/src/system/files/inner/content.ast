@@ -1,0 +1,97 @@
+/// The bytes of a file in memory, in blocks: a program that writes a long file in small parts changes
+/// one block with each of them, and not a copy of the whole file.
+
+/// Bytes in blocks of `block_size`, of which the last one can be shorter.
+pub(pkg) opaque type Content = { size: usize, blocks: Map[usize, Array[u8]] }
+
+let block_size: usize = 1024
+
+/// A file without bytes.
+pub(pkg) fn empty() -> Content {
+  Content { size: 0, blocks: Map.new() }
+}
+
+/// These bytes.
+pub(pkg) fn from_bytes(bytes: Array[u8]) -> Content {
+  Content {
+    size: bytes.len(),
+    blocks: Map.from_array(bytes.chunks(block_size).enumerate()),
+  }
+}
+
+/// How many there are.
+pub(pkg) fn len(content: local Content) -> usize { content.size }
+
+/// At most `count` bytes from a place on.
+pub(pkg) fn part(content: local Content, from: usize, count: usize) -> Array[u8] {
+  if from >= content.size || count == 0 { return [] }
+
+  let end = from + count.min(content.size - from)
+  let first = from / block_size
+  let mut bytes: Array[u8] = []
+  for number in first..=(end - 1) / block_size {
+    bytes = bytes.concat(block(content, number))
+  }
+
+  bytes.slice(from - first * block_size, end - first * block_size)
+}
+
+/// All of them.
+pub(pkg) fn to_bytes(content: local Content) -> Array[u8] {
+  part(content, 0, content.size)
+}
+
+fn block(content: local Content, number: usize) -> Array[u8] {
+  content.blocks.get_or(number, [])
+}
+
+/// The place of the next byte that is `wanted`, from a place on.
+pub(pkg) fn position(content: local Content, from: usize, wanted: u8) -> Option[usize] {
+  let mut at = from
+  while at < content.size {
+    let start = at / block_size * block_size
+    let block = block(content, at / block_size)
+    for inner in at - start..block.len() {
+      if block[inner] == wanted { return Some(start + inner) }
+    }
+    at = start + block_size
+  }
+  None
+}
+
+/// The first `size` bytes, with zeros behind them if there are fewer.
+pub(pkg) fn resized(content: Content, size: usize) -> Content {
+  if size > content.size {
+    return written(content, content.size, Array.repeat(0, size - content.size))
+  }
+
+  let last = size / block_size
+  let blocks = content.blocks.filter(fn((number, _)) number < last)
+  let rest = block(content, last).take(size - last * block_size)
+  Content {
+    size,
+    blocks: if rest.is_empty() { blocks } else { blocks.insert(last, rest) },
+  }
+}
+
+/// The content with other bytes from a place on. If it ends before that, zeros fill it up.
+pub(pkg) fn written(content: Content, from: usize, bytes: Array[u8]) -> Content {
+  if bytes.is_empty() { return content }
+
+  let filled = if from > content.size { resized(content, from) } else { content }
+  let end = from + bytes.len()
+  let mut blocks = filled.blocks
+  let mut at = from
+
+  while at < end {
+    let number = at / block_size
+    let start = number * block_size
+    let next = end.min(start + block_size)
+    let old = block(filled, number)
+    let new = old.take(at - start).concat(bytes.slice(at - from, next - from))
+    blocks = blocks.insert(number, new.concat(old.skip(next - start)))
+    at = next
+  }
+
+  Content { size: filled.size.max(end), blocks }
+}
