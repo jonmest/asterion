@@ -48,7 +48,7 @@ fn api() -> Api { Api { path: "/api/notes", version: "1" } }
 
 fn kind(problem: CallProblem, base: String) -> String {
   match problem {
-    Unreachable { address, reason } => {
+    Unreachable { address, reason, .. } => {
       "Unreachable ${address.replace(base, "")} ${reason.starts_with("the connection was lost: ")}"
     }
     Unreadable(reason) => "Unreadable ${reason}"
