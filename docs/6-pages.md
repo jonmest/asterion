@@ -25,205 +25,9 @@ service, and waits on the line where it waits.
 `browser.run` of `std/web/page/browser` shows the pages of an app, `std/web/page/server` writes
 the first page of each in a service, and `std/web/page/visit` uses them in a test.
 
-### What a page and its code can do
-
-- `Detail`, an opaque type. Something of an element besides its name and what is in it.
-- `Remembered`, an opaque type. What the page has for a state.
-- `Slot`, an opaque type. What the page knows of a load.
-- `Wish`, an opaque type. Something of a page that is no element.
-
-```ml
-/// What only the code of an event can do.
-pub effect Acting {
-  /// Makes the state at `place` what `next` gives for its value now, where `None` is its first one.
-  fn change(place: String, next: kept fn(Option[Remembered]) -> Option[Value]) -> Unit
-
-  /// The same for a state that the address or the browser keeps as texts.
-  fn change_outside(place: String, next: kept fn(Array[String]) -> Array[String]) -> Unit
-
-  /// Does the load at `place` again.
-  fn load_again(place: String) -> Unit
-
-  /// Says why the code with this key failed, or that it did not.
-  fn end_code(key: String, problem: Option[String]) -> Unit
-
-  /// Sends the request of a call, and waits for its answer.
-  fn call(request: Request) -> Result[Response, HttpError]
-
-  /// Goes to `address`, as a link does.
-  fn visit(address: String) -> Unit
-
-  /// Puts the focus on the field or the button `label`.
-  fn move_focus(label: String) -> Unit
-
-  /// Puts the focus on the field of the state at `place`.
-  fn move_focus_to(place: String) -> Unit
-
-  /// Puts `content` into the clipboard.
-  fn put_in_clipboard(content: String) -> Unit
-
-  /// Gives the person a file with these bytes.
-  fn hand_over(name: String, bytes: Array[u8]) -> Unit
-
-  /// The bytes of the file with this number that a person chose, or `None` if it cannot be read.
-  fn bytes_of(file: i32) -> Option[Array[u8]]
-
-  /// Runs `run` beside the code that asks for it.
-  fn begin(run: Run) -> Unit
-}
-
-/// What the code of an event can do: read and change states, call a service and wait for it, go to
-/// another address, wait for a time, and ask for the time and for random numbers. Nothing else is in
-/// it, so that a test can answer all of it.
-pub effect Action = Acting, Reading, Http, Async, Clock, Random
-
-/// What only a draw can do. `View` has it, and the functions of `std/web/page` perform it.
-pub effect Drawing {
-  /// Starts an element. What comes until the next `close` is inside of it.
-  fn open(name: String, class: String, id: String) -> Unit
-
-  /// Ends the element that was opened last.
-  fn close() -> Unit
-
-  /// Puts text into the element that is open.
-  fn write(content: String) -> Unit
-
-  /// Gives the element that is open an attribute, an event, or something for the runner.
-  fn add(detail: Detail) -> Unit
-
-  /// Tells the runner something about the page as a whole, such as a load that it wants.
-  fn tell(wish: Wish) -> Unit
-
-  /// The place of the list that is written at `at`, whose items have the keys `keys`.
-  fn list(at: String, keys: Array[String]) -> String
-
-  /// Starts the item with `key` of the list at `place`.
-  fn enter(place: String, key: String) -> Unit
-
-  /// Ends the part that was entered last.
-  fn leave() -> Unit
-
-  /// The place of the state or load that the code at `at` makes in the part that is drawn.
-  fn place(at: String) -> String
-
-  /// The key of the code of the button or the form that is written at `at`, whether that code runs
-  /// now, and why it failed when it ran last.
-  fn code(at: String) -> (String, Bool, Option[String])
-
-  /// A name for an element that another one refers to, which no other element of the draw has.
-  fn name_element() -> String
-
-  /// The part `name` of the address, or `None` if the pattern of the route has no such part.
-  fn part_of_address(name: String) -> Option[String]
-
-  /// What a link to `address` is for this app.
-  fn target(address: String) -> LinkTarget
-
-  /// How many fields of drafts were drawn so far.
-  fn count_draft_fields() -> usize
-
-  /// What is wrong with the drafts that had a field after the first `from`, and stands beside none.
-  fn unsaid(from: usize) -> Array[String]
-
-  /// Ends the draw: there is no such page.
-  fn no_page() -> Never
-}
-
-/// Code that runs when people use the page and gets a value, as the `on_added` of a form.
-pub type Handler[T] = kept fn(T) -> Unit does Action
-
-/// What a draw and the code of an event can both read.
-pub effect Reading {
-  /// The value of the state at `place`, or `None` while it has its first value.
-  fn cell(place: String) -> Option[Remembered]
-
-  /// The texts that the address or the browser has for the state at `place`.
-  fn outside(place: String) -> Array[String]
-
-  /// What was loaded for `place`, or `None` before anything was asked.
-  fn slot(place: String) -> Option[Slot]
-
-  /// Whether the page hears the stream with this key.
-  fn hears(stream: String) -> Updates
-}
-
-/// Code that runs when people use the page, as the `on_changed` of a row.
-pub type Run = kept fn() -> Unit does Action
-
-/// What a link leads to.
-pub type LinkTarget =
-  /// The page that is shown.
-  | Here
-  /// Another page of the app.
-  | Inside
-  /// Something else, which is the matter of the browser.
-  | Outside
-  deriving (Eq, Debug)
-
-/// Whether the page hears the changes of a stream.
-pub type Updates =
-  | Listening
-
-  /// The stream ended (`None`) or broke, and the page listens again in a moment.
-  | Paused(Option[CallProblem])
-
-  /// The page does not listen any more, as when it is older than the service.
-  | Stopped(CallProblem)
-  deriving (Eq, Debug)
-
-/// Says what is on a page. Such a function runs again for every draw and changes nothing.
-pub effect View = Drawing, Reading
-```
-
 ### What is on the page
 
 ```ml
-/// A link to `address` with anything in it, such as a picture; `link` has only text. The page goes to
-/// an address of the app without loading again, and the browser loads every other one. A link to the
-/// page that is shown has `aria-current`, so a style can show where people are.
-fn a[E](
-  address: String,
-  class: String = "",
-  body: fn() -> Unit does (View, E),
-) -> Unit does View, E
-
-/// Gives the element that is open an attribute, such as `attribute("lang", "en")`, or `attribute("hidden",
-/// "")` for one without a value. An address that is code, such as `javascript:alert(1)` in
-/// `href`, becomes `about:invalid`. An attribute whose value is code, such as `onclick`, is a panic:
-/// `on_click` and the functions beside it are for that.
-fn attribute(name: String, value: String) -> Unit does View
-
-/// A part of a page without a meaning of its own, for `class`.
-fn div[E](
-  class: String = "",
-  id: String = "",
-  body: fn() -> Unit does (View, E),
-) -> Unit does View, E
-
-/// The element `name` of HTML, for those that have no function of their own, such as
-/// `element("details")`, or `element("main")`, whose name every program uses itself. A `script` and a
-/// `style` belong into `index.html`: drawing one is a panic.
-fn element[E](
-  name: String,
-  class: String = "",
-  id: String = "",
-  body: fn() -> Unit does (View, E),
-) -> Unit does View, E
-
-/// Text that is stressed.
-fn em[E](
-  class: String = "",
-  id: String = "",
-  body: fn() -> Unit does (View, E),
-) -> Unit does View, E
-
-/// What stands at the bottom of a page or a section.
-fn footer[E](
-  class: String = "",
-  id: String = "",
-  body: fn() -> Unit does (View, E),
-) -> Unit does View, E
-
 /// The heading of the page. A page has one, which is read aloud when it appears.
 fn h1[E](
   class: String = "",
@@ -245,10 +49,22 @@ fn h3[E](
   body: fn() -> Unit does (View, E),
 ) -> Unit does View, E
 
-/// What stands at the top of a page or a section.
-fn header[E](
+/// A paragraph.
+fn p[E](
   class: String = "",
   id: String = "",
+  body: fn() -> Unit does (View, E),
+) -> Unit does View, E
+
+/// Puts text into the element that is open.
+fn text(content: String) -> Unit does View
+
+/// A link to `address` with anything in it, such as a picture; `link` has only text. The page goes to
+/// an address of the app without loading again, and the browser loads every other one. A link to the
+/// page that is shown has `aria-current`, so a style can show where people are.
+fn a[E](
+  address: String,
+  class: String = "",
   body: fn() -> Unit does (View, E),
 ) -> Unit does View, E
 
@@ -256,22 +72,8 @@ fn header[E](
 /// decorates.
 fn img(address: String, alt: String, class: String = "") -> Unit does View
 
-/// A field without a label of its own. `field` has one, which people need to know what it is for.
-fn input[E](
-  kind: String = "text",
-  class: String = "",
-  body: fn() -> Unit does (View, E),
-) -> Unit does View, E
-
-/// An item of a list.
-fn li[E](
-  class: String = "",
-  id: String = "",
-  body: fn() -> Unit does (View, E),
-) -> Unit does View, E
-
-/// The links that lead around.
-fn nav[E](
+/// A list. `each` draws its items.
+fn ul[E](
   class: String = "",
   id: String = "",
   body: fn() -> Unit does (View, E),
@@ -284,8 +86,140 @@ fn ol[E](
   body: fn() -> Unit does (View, E),
 ) -> Unit does View, E
 
-/// The code that runs when a person ticks the box that is open, or takes the tick away.
-fn on_check(at: String = caller, run: Handler[Bool]) -> Unit does View
+/// An item of a list.
+fn li[E](
+  class: String = "",
+  id: String = "",
+  body: fn() -> Unit does (View, E),
+) -> Unit does View, E
+
+/// Text that matters more than what is around it.
+fn strong[E](
+  class: String = "",
+  id: String = "",
+  body: fn() -> Unit does (View, E),
+) -> Unit does View, E
+
+/// Text that is stressed.
+fn em[E](
+  class: String = "",
+  id: String = "",
+  body: fn() -> Unit does (View, E),
+) -> Unit does View, E
+
+/// A part of a text without a meaning of its own, for `class`.
+fn span[E](
+  class: String = "",
+  id: String = "",
+  body: fn() -> Unit does (View, E),
+) -> Unit does View, E
+
+/// A part of a page without a meaning of its own, for `class`.
+fn div[E](
+  class: String = "",
+  id: String = "",
+  body: fn() -> Unit does (View, E),
+) -> Unit does View, E
+
+/// A part of a page with a heading.
+fn section[E](
+  class: String = "",
+  id: String = "",
+  body: fn() -> Unit does (View, E),
+) -> Unit does View, E
+
+/// What stands at the top of a page or a section.
+fn header[E](
+  class: String = "",
+  id: String = "",
+  body: fn() -> Unit does (View, E),
+) -> Unit does View, E
+
+/// What stands at the bottom of a page or a section.
+fn footer[E](
+  class: String = "",
+  id: String = "",
+  body: fn() -> Unit does (View, E),
+) -> Unit does View, E
+
+/// The links that lead around.
+fn nav[E](
+  class: String = "",
+  id: String = "",
+  body: fn() -> Unit does (View, E),
+) -> Unit does View, E
+
+/// Text whose spaces and lines are shown as they are.
+fn pre[E](
+  class: String = "",
+  id: String = "",
+  body: fn() -> Unit does (View, E),
+) -> Unit does View, E
+
+/// A table, with `thead` and `tbody` in it.
+fn table[E](
+  class: String = "",
+  id: String = "",
+  body: fn() -> Unit does (View, E),
+) -> Unit does View, E
+
+/// The rows of a table with the headings of the columns.
+fn thead[E](
+  class: String = "",
+  id: String = "",
+  body: fn() -> Unit does (View, E),
+) -> Unit does View, E
+
+/// The rows of a table.
+fn tbody[E](
+  class: String = "",
+  id: String = "",
+  body: fn() -> Unit does (View, E),
+) -> Unit does View, E
+
+/// A row of a table.
+fn tr[E](
+  class: String = "",
+  id: String = "",
+  body: fn() -> Unit does (View, E),
+) -> Unit does View, E
+
+/// The heading of a column or a row.
+fn th[E](
+  class: String = "",
+  id: String = "",
+  body: fn() -> Unit does (View, E),
+) -> Unit does View, E
+
+/// A cell of a table.
+fn td[E](
+  class: String = "",
+  id: String = "",
+  body: fn() -> Unit does (View, E),
+) -> Unit does View, E
+
+/// A field without a label of its own. `field` has one, which people need to know what it is for.
+fn input[E](
+  kind: String = "text",
+  class: String = "",
+  body: fn() -> Unit does (View, E),
+) -> Unit does View, E
+
+/// The element `name` of HTML, for those that have no function of their own, such as
+/// `element("details")`, or `element("main")`, whose name every program uses itself. A `script` and a
+/// `style` belong into `index.html`: drawing one is a panic.
+fn element[E](
+  name: String,
+  class: String = "",
+  id: String = "",
+  body: fn() -> Unit does (View, E),
+) -> Unit does View, E
+
+/// Gives the element that is open an attribute, such as `attribute("lang", "en")`, or `attribute("hidden",
+/// "")` for one without a value. An address that is code, such as `javascript:alert(1)` in
+/// `href`, becomes `about:invalid`. An attribute whose value is code, such as `onclick`, is a panic:
+/// `on_click` and the functions beside it are for that.
+fn attribute(name: String, value: String) -> Unit does View
 
 /// The code that runs when a person clicks the element that is open. While it waits, another click
 /// does nothing. A keyboard reaches only a `button` and a link.
@@ -293,6 +227,9 @@ fn on_click(at: String = caller, run: Run) -> Unit does View
 
 /// The code that runs for each change of the text of the field that is open.
 fn on_input(at: String = caller, run: Handler[String]) -> Unit does View
+
+/// The code that runs when a person ticks the box that is open, or takes the tick away.
+fn on_check(at: String = caller, run: Handler[Bool]) -> Unit does View
 
 /// The code that runs when a person presses `key` while the focus is inside of the element that is
 /// open: `on_key("Escape") { is_editing.set(false) }`. It also runs while the focus is nowhere, as after
@@ -306,93 +243,6 @@ fn on_key(key: String, at: String = caller, run: Run) -> Unit does View
 /// The code that runs when the focus goes from the inside of the element that is open to something
 /// outside, as when a person goes on to another field.
 fn on_leave(at: String = caller, run: Run) -> Unit does View
-
-/// A paragraph.
-fn p[E](
-  class: String = "",
-  id: String = "",
-  body: fn() -> Unit does (View, E),
-) -> Unit does View, E
-
-/// Text whose spaces and lines are shown as they are.
-fn pre[E](
-  class: String = "",
-  id: String = "",
-  body: fn() -> Unit does (View, E),
-) -> Unit does View, E
-
-/// A part of a page with a heading.
-fn section[E](
-  class: String = "",
-  id: String = "",
-  body: fn() -> Unit does (View, E),
-) -> Unit does View, E
-
-/// A part of a text without a meaning of its own, for `class`.
-fn span[E](
-  class: String = "",
-  id: String = "",
-  body: fn() -> Unit does (View, E),
-) -> Unit does View, E
-
-/// Text that matters more than what is around it.
-fn strong[E](
-  class: String = "",
-  id: String = "",
-  body: fn() -> Unit does (View, E),
-) -> Unit does View, E
-
-/// A table, with `thead` and `tbody` in it.
-fn table[E](
-  class: String = "",
-  id: String = "",
-  body: fn() -> Unit does (View, E),
-) -> Unit does View, E
-
-/// The rows of a table.
-fn tbody[E](
-  class: String = "",
-  id: String = "",
-  body: fn() -> Unit does (View, E),
-) -> Unit does View, E
-
-/// A cell of a table.
-fn td[E](
-  class: String = "",
-  id: String = "",
-  body: fn() -> Unit does (View, E),
-) -> Unit does View, E
-
-/// Puts text into the element that is open.
-fn text(content: String) -> Unit does View
-
-/// The heading of a column or a row.
-fn th[E](
-  class: String = "",
-  id: String = "",
-  body: fn() -> Unit does (View, E),
-) -> Unit does View, E
-
-/// The rows of a table with the headings of the columns.
-fn thead[E](
-  class: String = "",
-  id: String = "",
-  body: fn() -> Unit does (View, E),
-) -> Unit does View, E
-
-/// A row of a table.
-fn tr[E](
-  class: String = "",
-  id: String = "",
-  body: fn() -> Unit does (View, E),
-) -> Unit does View, E
-
-/// A list. `each` draws its items.
-fn ul[E](
-  class: String = "",
-  id: String = "",
-  body: fn() -> Unit does (View, E),
-) -> Unit does View, E
 ```
 
 ### What people press, type into, and choose from
@@ -454,6 +304,33 @@ fn button[X: Display, Y: Display](
   run: kept fn() -> Unit does (Action, Fail[X], Fail[Y]),
 ) -> Unit does View
 
+/// A link with the text `label`. The page goes to an address of the app without loading again, and
+/// the browser loads every other one. An address that is code, such as `javascript:alert(1)`, leads
+/// nowhere.
+fn link(label: String, address: String, class: String = "") -> Unit does View
+
+/// A field for one line of text, with the label that people and tests find it by. `hint` says below
+/// it what to type, and `problem` why the value is refused, which a field of a draft says itself.
+fn field(
+  label: String,
+  state: State[String],
+  kind: FieldKind = Text,
+  placeholder: String = "",
+  hint: String = "",
+  problem: Option[String] = None,
+  disabled: Bool = false,
+) -> Unit does View
+
+/// A field for several lines of text, as `field`.
+fn long_field(
+  label: String,
+  state: State[String],
+  placeholder: String = "",
+  hint: String = "",
+  problem: Option[String] = None,
+  disabled: Bool = false,
+) -> Unit does View
+
 /// A box that is ticked while `state` is true.
 fn checkbox(label: String, state: State[Bool], disabled: Bool = false) -> Unit does View
 
@@ -475,40 +352,6 @@ fn choice[T: Eq + Display](
   label: String,
   state: State[T],
   all: Array[T],
-  hint: String = "",
-  problem: Option[String] = None,
-  disabled: Bool = false,
-) -> Unit does View
-
-/// A part of the page that stands in front of it with the title `label` while `state` is true. Nothing
-/// behind it can be used meanwhile, and the focus goes back to where it was. Escape closes it.
-///
-/// ```ml
-/// import std/web/page with View, button, dialog, p, state, text
-///
-/// fn delete_part() -> Unit does View {
-///   let is_asking = state(false)
-///   button("Delete", kind: Danger) { is_asking.set(true) }
-///   dialog("Delete this note?", is_asking) {
-///     p { text("It cannot be brought back.") }
-///     button("Keep it") { is_asking.set(false) }
-///   }
-/// }
-/// ```
-fn dialog[E](
-  label: String,
-  state: State[Bool],
-  class: String = "",
-  body: fn() -> Unit does (View, E),
-) -> Unit does View, E
-
-/// A field for one line of text, with the label that people and tests find it by. `hint` says below
-/// it what to type, and `problem` why the value is refused, which a field of a draft says itself.
-fn field(
-  label: String,
-  state: State[String],
-  kind: FieldKind = Text,
-  placeholder: String = "",
   hint: String = "",
   problem: Option[String] = None,
   disabled: Bool = false,
@@ -548,28 +391,6 @@ fn form[X: Display, Y: Display, E](
   body: fn() -> Unit does (Form, View, E),
 ) -> Unit does View, E
 
-/// A link with the text `label`. The page goes to an address of the app without loading again, and
-/// the browser loads every other one. An address that is code, such as `javascript:alert(1)`, leads
-/// nowhere.
-fn link(label: String, address: String, class: String = "") -> Unit does View
-
-/// A field for several lines of text, as `field`.
-fn long_field(
-  label: String,
-  state: State[String],
-  placeholder: String = "",
-  hint: String = "",
-  problem: Option[String] = None,
-  disabled: Bool = false,
-) -> Unit does View
-
-/// Says something in passing, such as `Saved`, and is read aloud when it changes. It has its place on
-/// the page also while `message` is empty, because only a change of what is there is read aloud.
-fn notice(message: String) -> Unit does View
-
-/// Says that something went wrong, and is read aloud when it appears.
-fn problem(message: String) -> Unit does View
-
 /// The button that sends the `form` around it. While the code of the form runs, it is as a `button`
 /// whose code runs. With `disabled`, the form cannot be sent, also not with Enter.
 fn submit(
@@ -577,6 +398,35 @@ fn submit(
   kind: ButtonKind = Main,
   disabled: Bool = false,
 ) -> Unit does View, Form
+
+/// A part of the page that stands in front of it with the title `label` while `state` is true. Nothing
+/// behind it can be used meanwhile, and the focus goes back to where it was. Escape closes it.
+///
+/// ```ml
+/// import std/web/page with View, button, dialog, p, state, text
+///
+/// fn delete_part() -> Unit does View {
+///   let is_asking = state(false)
+///   button("Delete", kind: Danger) { is_asking.set(true) }
+///   dialog("Delete this note?", is_asking) {
+///     p { text("It cannot be brought back.") }
+///     button("Keep it") { is_asking.set(false) }
+///   }
+/// }
+/// ```
+fn dialog[E](
+  label: String,
+  state: State[Bool],
+  class: String = "",
+  body: fn() -> Unit does (View, E),
+) -> Unit does View, E
+
+/// Says something in passing, such as `Saved`, and is read aloud when it changes. It has its place on
+/// the page also while `message` is empty, because only a change of what is there is read aloud.
+fn notice(message: String) -> Unit does View
+
+/// Says that something went wrong, and is read aloud when it appears.
+fn problem(message: String) -> Unit does View
 ```
 
 ### What the page remembers
@@ -584,6 +434,35 @@ fn submit(
 - `State[T]`, an opaque type. Something that a page remembers from draw to draw. Read it with `get`, in a draw and in the code of an event alike: there it is the value at that moment, also after a wait.
 
 ```ml
+/// A state with `first` as its value until it is changed:
+///
+/// ```ml
+/// import std/web/page with View, button, p, state, text
+///
+/// fn counter() -> Unit does View {
+///   let count = state(0)
+///   p { text("${count.get()} clicks") }
+///   button("Click") { count.update(fn(old) old + 1) }
+/// }
+/// ```
+///
+/// It is found again by where the call is written (`at`, which the compiler fills in). So a state
+/// inside of an `if` is its own, and one that a draw does not make is gone, and comes back with
+/// `first`. The items of a list are drawn with `each`, which gives each item states of its own.
+fn state[T: Encode + Decode](first: T, at: String = caller) -> State[T] does View
+
+/// A state that is kept in the address, as `?name=value`, so that it is there after a reload and for
+/// whoever gets the link: `let show = query("show", All)`. While it has its first value, the address
+/// does not name it. A change makes no new entry in the history of the browser; `go` and `link` do.
+/// The same name is the same state everywhere on the page.
+fn query[T: Encode + Decode](name: String, first: T) -> State[T] does View
+
+/// A state that the browser keeps for the next visit, and for the other tabs with a page of the same
+/// server: `let me = stored("me", "")`. The same name is the same state everywhere on the page. The
+/// first page of a service has its first value. A browser may keep nothing, as when a person forbids
+/// it; the state is then as one of `state`.
+fn stored[T: Encode + Decode](name: String, first: T) -> State[T] does View
+
 /// Draws `body` for each of `items`, with states of its own for each. `key` says which item it is,
 /// such as the id of a note, so that a row keeps its states, its focus, and what people typed when
 /// other rows come, go, or move:
@@ -617,35 +496,6 @@ fn keyed[E](
   at: String = caller,
   body: fn() -> Unit does (View, E),
 ) -> Unit does View, E
-
-/// A state that is kept in the address, as `?name=value`, so that it is there after a reload and for
-/// whoever gets the link: `let show = query("show", All)`. While it has its first value, the address
-/// does not name it. A change makes no new entry in the history of the browser; `go` and `link` do.
-/// The same name is the same state everywhere on the page.
-fn query[T: Encode + Decode](name: String, first: T) -> State[T] does View
-
-/// A state with `first` as its value until it is changed:
-///
-/// ```ml
-/// import std/web/page with View, button, p, state, text
-///
-/// fn counter() -> Unit does View {
-///   let count = state(0)
-///   p { text("${count.get()} clicks") }
-///   button("Click") { count.update(fn(old) old + 1) }
-/// }
-/// ```
-///
-/// It is found again by where the call is written (`at`, which the compiler fills in). So a state
-/// inside of an `if` is its own, and one that a draw does not make is gone, and comes back with
-/// `first`. The items of a list are drawn with `each`, which gives each item states of its own.
-fn state[T: Encode + Decode](first: T, at: String = caller) -> State[T] does View
-
-/// A state that the browser keeps for the next visit, and for the other tabs with a page of the same
-/// server: `let me = stored("me", "")`. The same name is the same state everywhere on the page. The
-/// first page of a service has its first value. A browser may keep nothing, as when a person forbids
-/// it; the state is then as one of `state`.
-fn stored[T: Encode + Decode](name: String, first: T) -> State[T] does View
 ```
 
 ### What people type into a form, checked and read as a record
@@ -697,8 +547,8 @@ fn draft_from[T: Encode + Decode, V: Encode](
 
 ### Data of a service
 
-- `Changes[C]`, an opaque type. A stream of changes that a page listens to. `changes` makes it.
 - `Data[T]`, an opaque type. Data that a part loads. `load` and `live` make it.
+- `Changes[C]`, an opaque type. A stream of changes that a page listens to. `changes` makes it.
 
 ```ml
 /// What the page has of the data.
@@ -720,12 +570,14 @@ pub type Streams[C, R] = fn(
 ```
 
 ```ml
-/// The stream of an operation of an API that gives a `Feed`:
-/// `changes(Notes.listen) { Notes.changes() }`.
-fn changes[C, R](
-  api: Streams[Versioned[C], R],
-  call: kept fn() -> remote.Feed[Versioned[C]] does R,
-) -> Changes[C]
+/// The data that `call` asks the service of an API for, loaded when the part appears and whenever
+/// the request changes: `let stats = load(Notes.exchange) { Notes.stats() }`. What a call depends on
+/// is read before it, as in `let searched = search.get()`. `show` draws it.
+fn load[T: Encode + Decode, R](
+  api: Calls[T, Never, R],
+  at: String = caller,
+  call: kept fn() -> T does (Fail[Never], R),
+) -> Data[T] does View
 
 /// The data that `call` asks for, as `load` gives it, kept current with a stream of changes: `apply`
 /// gives the value after a change, or `None` when only a new load can say it. A change that the
@@ -763,21 +615,6 @@ fn live[T: Encode + Decode, C: Encode + Decode, R](
   call: kept fn() -> Versioned[T] does (Fail[Never], R),
 ) -> Data[T] does View
 
-/// The data that `call` asks the service of an API for, loaded when the part appears and whenever
-/// the request changes: `let stats = load(Notes.exchange) { Notes.stats() }`. What a call depends on
-/// is read before it, as in `let searched = search.get()`. `show` draws it.
-fn load[T: Encode + Decode, R](
-  api: Calls[T, Never, R],
-  at: String = caller,
-  call: kept fn() -> T does (Fail[Never], R),
-) -> Data[T] does View
-
-/// The JSON that another service answers `request` with, as `load` gives it.
-fn load_from[T: Encode + Decode](
-  request: Request,
-  at: String = caller,
-) -> Data[T] does View
-
 /// Draws `body` with the data, and says in words that it is on its way, that it cannot be had, with a
 /// button that tries again, and that its changes are not heard for a moment:
 /// `show(notes, fn(notes) { .. })`. What was there before a load failed stays below the words.
@@ -790,6 +627,19 @@ fn show[T: Decode](
   at: String = caller,
   body: fn(T) -> Unit does View,
 ) -> Unit does View
+
+/// The JSON that another service answers `request` with, as `load` gives it.
+fn load_from[T: Encode + Decode](
+  request: Request,
+  at: String = caller,
+) -> Data[T] does View
+
+/// The stream of an operation of an API that gives a `Feed`:
+/// `changes(Notes.listen) { Notes.changes() }`.
+fn changes[C, R](
+  api: Streams[Versioned[C], R],
+  call: kept fn() -> remote.Feed[Versioned[C]] does R,
+) -> Changes[C]
 ```
 
 ### What the code of an event does
@@ -816,6 +666,10 @@ fn ask[T, X, R](
   call: kept fn() -> T does (Fail[X], R),
 ) -> T does Action, Fail[Problem[X]]
 
+/// Goes to `address`, as a `link` does: what no route of the app has, the browser loads, and an address
+/// that is code, such as `javascript:alert(1)`, leads nowhere.
+fn go(address: String) -> Unit does Action
+
 /// Puts `content` into the clipboard.
 fn copy(content: String) -> Unit does Action
 
@@ -826,32 +680,6 @@ fn download(name: String, bytes: Array[u8]) -> Unit does Action
 /// and then `focus("Title")`. If several have this label, it is the one nearest to what has the
 /// focus now.
 fn focus(label: String) -> Unit does Action
-
-/// Goes to `address`, as a `link` does: what no route of the app has, the browser loads, and an address
-/// that is code, such as `javascript:alert(1)`, leads nowhere.
-fn go(address: String) -> Unit does Action
-
-/// Runs `run` once when the part of the page appears, and stops it when the part goes:
-///
-/// ```ml
-/// import std/async with Async
-/// import std/time with Clock, Duration, Time
-/// import std/web/page with State, View, on_appear, p, state, text
-///
-/// fn clock() -> Unit does View {
-///   let now: State[Option[Time]] = state(None)
-///   on_appear {
-///     while true {
-///       now.set(Some(Clock.now()))
-///       Async.sleep(Duration.seconds(1))
-///     }
-///   }
-///   if let Some(now) = now.get() { p { text("${now}") } }
-/// }
-/// ```
-///
-/// A service that writes the first page does not run it.
-fn on_appear(at: String = caller, run: Run) -> Unit does View
 
 /// Runs `run` beside the code of this event, which goes on at once. So a button is not busy while a
 /// message waits to go away:
@@ -874,6 +702,28 @@ fn on_appear(at: String = caller, run: Run) -> Unit does View
 /// }
 /// ```
 fn start(run: Run) -> Unit does Action
+
+/// Runs `run` once when the part of the page appears, and stops it when the part goes:
+///
+/// ```ml
+/// import std/async with Async
+/// import std/time with Clock, Duration, Time
+/// import std/web/page with State, View, on_appear, p, state, text
+///
+/// fn clock() -> Unit does View {
+///   let now: State[Option[Time]] = state(None)
+///   on_appear {
+///     while true {
+///       now.set(Some(Clock.now()))
+///       Async.sleep(Duration.seconds(1))
+///     }
+///   }
+///   if let Some(now) = now.get() { p { text("${now}") } }
+/// }
+/// ```
+///
+/// A service that writes the first page does not run it.
+fn on_appear(at: String = caller, run: Run) -> Unit does View
 ```
 
 ### The pages of an app
@@ -881,14 +731,6 @@ fn start(run: Run) -> Unit does Action
 - `PageRoute`, an opaque type. A page and its address.
 
 ```ml
-/// Ends the page: there is none at this address, as for a note that was deleted. A service answers
-/// with status 404.
-fn not_found() -> Never does View
-
-/// The part `name` of the address. If its text is no `T`, as `/notes/tea` for an `i32`, there is no
-/// such page.
-fn param[T: Decode](name: String) -> T does View
-
 /// The page `view` at the addresses of `path`, which is written as on a server: `/notes/:id` has a
 /// part with a name, which `param("id")` reads, and `*` at the end stands for all that is left, as in
 /// `/files/*path`. If several routes fit, the one that says most counts, whatever their order.
@@ -910,9 +752,167 @@ fn param[T: Decode](name: String) -> T does View
 /// the page for what is not found; without one, the page says that there is none.
 fn route(path: String, view: kept fn() -> Unit does View) -> PageRoute
 
+/// The part `name` of the address. If its text is no `T`, as `/notes/tea` for an `i32`, there is no
+/// such page.
+fn param[T: Decode](name: String) -> T does View
+
 /// The title of the window, which the history and the bookmarks show, and which is read aloud when
 /// the page appears. Without one, it is that of `index.html`.
 fn title(text: String) -> Unit does View
+
+/// Ends the page: there is none at this address, as for a note that was deleted. A service answers
+/// with status 404.
+fn not_found() -> Never does View
+```
+
+### What a page and its code can do
+
+- `Detail`, an opaque type. For a handler of `View`: something of an element besides its name and what is in it.
+- `Remembered`, an opaque type. For a handler of `View`: what the page has for a state.
+- `Slot`, an opaque type. For a handler of `View`: what the page knows of a load.
+- `Wish`, an opaque type. For a handler of `View`: something of a page that is no element.
+
+```ml
+/// Says what is on a page. Such a function runs again for every draw and changes nothing.
+pub effect View = Drawing, Reading
+
+/// What the code of an event can do: read and change states, call a service and wait for it, go to
+/// another address, wait for a time, and ask for the time and for random numbers. Nothing else is in
+/// it, so that a test can answer all of it.
+pub effect Action = Acting, Reading, Http, Async, Clock, Random
+
+/// What a draw and the code of an event can both read.
+pub effect Reading {
+  /// The value of the state at `place`, or `None` while it has its first value.
+  fn cell(place: String) -> Option[Remembered]
+
+  /// The texts that the address or the browser has for the state at `place`.
+  fn outside(place: String) -> Array[String]
+
+  /// What was loaded for `place`, or `None` before anything was asked.
+  fn slot(place: String) -> Option[Slot]
+
+  /// Whether the page hears the stream with this key.
+  fn hears(stream: String) -> Updates
+}
+
+/// Code that runs when people use the page and gets a value, as the `on_added` of a form.
+pub type Handler[T] = kept fn(T) -> Unit does Action
+
+/// Code that runs when people use the page, as the `on_changed` of a row.
+pub type Run = kept fn() -> Unit does Action
+
+/// What a link leads to.
+pub type LinkTarget =
+  /// The page that is shown.
+  | Here
+  /// Another page of the app.
+  | Inside
+  /// Something else, which is the matter of the browser.
+  | Outside
+  deriving (Eq, Debug)
+
+/// Whether the page hears the changes of a stream.
+pub type Updates =
+  | Listening
+
+  /// The stream ended (`None`) or broke, and the page listens again in a moment.
+  | Paused(Option[CallProblem])
+
+  /// The page does not listen any more, as when it is older than the service.
+  | Stopped(CallProblem)
+  deriving (Eq, Debug)
+
+/// For a handler of `Action`: what only the code of an event can do.
+pub effect Acting {
+  /// Makes the state at `place` what `next` gives for its value now, where `None` is its first one.
+  fn change(place: String, next: kept fn(Option[Remembered]) -> Option[Value]) -> Unit
+
+  /// The same for a state that the address or the browser keeps as texts.
+  fn change_outside(place: String, next: kept fn(Array[String]) -> Array[String]) -> Unit
+
+  /// Does the load at `place` again.
+  fn load_again(place: String) -> Unit
+
+  /// Says why the code with this key failed, or that it did not.
+  fn end_code(key: String, problem: Option[String]) -> Unit
+
+  /// Sends the request of a call, and waits for its answer.
+  fn call(request: Request) -> Result[Response, HttpError]
+
+  /// Goes to `address`, as a link does.
+  fn visit(address: String) -> Unit
+
+  /// Puts the focus on the field or the button `label`.
+  fn move_focus(label: String) -> Unit
+
+  /// Puts the focus on the field of the state at `place`.
+  fn move_focus_to(place: String) -> Unit
+
+  /// Puts `content` into the clipboard.
+  fn put_in_clipboard(content: String) -> Unit
+
+  /// Gives the person a file with these bytes.
+  fn hand_over(name: String, bytes: Array[u8]) -> Unit
+
+  /// The bytes of the file with this number that a person chose, or `None` if it cannot be read.
+  fn bytes_of(file: i32) -> Option[Array[u8]]
+
+  /// Runs `run` beside the code that asks for it.
+  fn begin(run: Run) -> Unit
+}
+
+/// For a handler of `View`: what only a draw can do. The functions of `std/web/page` perform it.
+pub effect Drawing {
+  /// Starts an element. What comes until the next `close` is inside of it.
+  fn open(name: String, class: String, id: String) -> Unit
+
+  /// Ends the element that was opened last.
+  fn close() -> Unit
+
+  /// Puts text into the element that is open.
+  fn write(content: String) -> Unit
+
+  /// Gives the element that is open an attribute, an event, or something for the runner.
+  fn add(detail: Detail) -> Unit
+
+  /// Tells the runner something about the page as a whole, such as a load that it wants.
+  fn tell(wish: Wish) -> Unit
+
+  /// The place of the list that is written at `at`, whose items have the keys `keys`.
+  fn list(at: String, keys: Array[String]) -> String
+
+  /// Starts the item with `key` of the list at `place`.
+  fn enter(place: String, key: String) -> Unit
+
+  /// Ends the part that was entered last.
+  fn leave() -> Unit
+
+  /// The place of the state or load that the code at `at` makes in the part that is drawn.
+  fn place(at: String) -> String
+
+  /// The key of the code of the button or the form that is written at `at`, whether that code runs
+  /// now, and why it failed when it ran last.
+  fn code(at: String) -> (String, Bool, Option[String])
+
+  /// A name for an element that another one refers to, which no other element of the draw has.
+  fn name_element() -> String
+
+  /// The part `name` of the address, or `None` if the pattern of the route has no such part.
+  fn part_of_address(name: String) -> Option[String]
+
+  /// What a link to `address` is for this app.
+  fn target(address: String) -> LinkTarget
+
+  /// How many fields of drafts were drawn so far.
+  fn count_draft_fields() -> usize
+
+  /// What is wrong with the drafts that had a field after the first `from`, and stands beside none.
+  fn unsaid(from: usize) -> Array[String]
+
+  /// Ends the draw: there is no such page.
+  fn no_page() -> Never
+}
 ```
 
 ### Functions of `State`
@@ -1053,6 +1053,7 @@ Works only in the browser.
 
 ```ml
 /// The window of a browser with a page in it. Only a page has it, and only `browser.run` uses it.
+/// Its operations are for a handler, and can change.
 pub effect Browser {
   /// The path and the query of the address, and the name of the entry of the history.
   fn address() -> (String, String)

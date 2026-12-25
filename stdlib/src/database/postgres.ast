@@ -32,14 +32,14 @@ extern "intrinsic" {
 /// connections when the last reference to it goes.
 type Held = { number: i32 }
 
-/// Connections to a server. `Postgres.close` ends their use.
+/// For a handler of `Postgres`: connections to a server. `Postgres.close` ends their use.
 pub opaque type PostgresPool = { number: i64, held: Held }
 
-/// A connection that hears what others send to a channel.
+/// For a handler of `Postgres`: a connection that hears what others send to a channel.
 pub opaque type Notifications = { number: i64, held: Held }
 
 /// The client of Postgres, which only the native target has. `connect`, `Postgres.listen`, and
-/// `in_test` perform its operations.
+/// `in_test` perform its operations. Its operations are for a handler, and can change.
 pub effect Postgres {
   /// Opens a first connection, so that a wrong address or password is a failure at once.
   fn open(

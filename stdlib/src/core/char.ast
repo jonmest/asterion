@@ -1,4 +1,4 @@
-/// Characters.
+/// Single characters: letters, digits, signs, and their numbers in Unicode.
 ///
 /// ```ml
 /// assert('é'.is_letter() && !'é'.is_ascii_letter())

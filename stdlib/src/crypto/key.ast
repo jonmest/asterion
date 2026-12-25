@@ -171,7 +171,7 @@ pub fn open(
 /// import std/system/random with Random
 ///
 /// fn back_up(key: Key) -> Unit does Files, Random, Fail[FileError] {
-///   with file = Files.write("orders.sealed")?
+///   with file = files.write("orders.sealed")?
 ///   for part in key.seal_stream(Files.parts("orders.db"))? { file.write(part)? }
 /// }
 /// ```

@@ -79,11 +79,11 @@ pub fn logged[T, E](
       ]
 
       match failure {
-        Some(error) if !is_expected(error) => Log.warning(
+        Some(error) if !is_expected(error) => log.warning(
           "the storage failed",
           fields: fields.push(Field.new("failure", "${error}")),
         )
-        _ => if took > longest { Log.warning("slow storage", fields:) }
+        _ => if took > longest { log.warning("slow storage", fields:) }
       }
 
       resume(())

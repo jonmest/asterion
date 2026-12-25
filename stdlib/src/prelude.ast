@@ -53,6 +53,8 @@ pub trait Debug {
 /// Functions with this effect can fail. A call of one gives a `Result`, and `?` after the call passes
 /// the failure on.
 pub effect Fail[E] {
+  /// Ends the block with a failure, which `?`, `match`, or `attempt` of a caller gets.
+  ///
   /// also: throw, fail
   fn raise(err: E) -> Never
 }

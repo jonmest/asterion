@@ -1,0 +1,146 @@
+# What people look for with `asterion doc`, in their words, and where it is. A line has what they say, with commas
+# between, then `:` and the names, the best one first, and after `- ` what to know about it. A line without names is
+# about something that the library does not have. Words such as `a` and `the` do not count, and neither does the
+# end of a word: `reading files` is `read a file`.
+
+# Files
+
+read a file, open a file, load a file, file to string, read a text file: Files.read_text, Files.lines, Files.read_bytes, Files.open, embed.text
+read a file line by line, read lines: Files.lines, File.read_line
+write a file, save a file, create a file, write to a file: Files.write_text, Files.write_bytes, Files.append_text, files.write
+append to a file: Files.append_text, Files.open
+delete a file, remove a file, delete a folder, remove a folder, delete a directory: Files.remove, Files.remove_all
+rename a file, move a file: Files.move
+copy a file, copy a folder: Files.copy, Files.copy_folder
+list files, files in a folder, read a folder, read a directory, list a directory, walk a directory: Files.list, Files.find, Files.walk
+make a folder, create a folder, create a directory, make a directory: Files.create_folder
+file exists: Files.exists
+file size: Files.info, Files.folder_size
+watch a file, watch files, file changes: Files.watch
+temporary file, temp file, temporary folder: Files.temporary_file, Files.temporary_folder
+upload a file, file upload: std/net/http/upload, Storage.put_file
+unzip, zip a folder, extract an archive: std/system/zip, std/system/tar
+
+# Formats
+
+parse json, read json, json decode, json to object: json.decode, json.parse
+write json, json encode, stringify, object to json: json.encode
+parse csv, read csv: csv.decode, csv.parse
+excel, spreadsheet: std/encoding/csv - The library reads and writes no files of Excel. Every spreadsheet opens CSV.
+xml: - The library has nothing for XML. For HTML that a program writes, there is `std/text/html`.
+pdf: - The library has nothing for PDF. `std/system/processes` runs a program that makes one, such as a browser.
+image, resize an image, picture, png, jpeg: - The library reads and changes no pictures. `std/system/processes` runs a program that does. In a page, `img` shows one.
+markdown: - The library has nothing for Markdown.
+template: std/text/html - A text with values in it is `"${name} has ${count}"`, and `html"<b>${name}</b>"` is the same for HTML.
+
+# Time
+
+current time, current date, get the time, what time is it, timestamp: Clock.now, Clock.today, Clock.elapsed
+parse a date, read a date, string to date, text to date: Date.parse, Date.parse_as, Time.parse, LocalDateTime.parse
+format a date, format time, date to string, date to text: Date.format, Time.format, LocalDateTime.format, std/time
+difference between dates, days between, compare dates: Date.days_since, Time.since
+add days, add months, tomorrow, yesterday: Date.plus_days, Date.plus_months
+time zone, convert time zone: Zone.parse, Time.to_local, LocalDateTime.to_time
+measure time, stopwatch, how long, benchmark: Clock.elapsed
+wait a second, pause, delay, set timeout: Async.sleep, async.timeout
+run something every minute, every second, every hour, every day, run periodically, interval, timer: Async.sleep, async.scope - A loop with `Async.sleep` does something again and again while the program runs. Nothing in the library starts something at a time of day: `cron` or a timer of `systemd` starts the program then.
+cron, schedule, run at a time, scheduled job: Async.sleep - Nothing in the library starts something at a time of day: `cron` or a timer of `systemd` starts the program then. Again and again while it runs is a loop with `Async.sleep`.
+
+# Several things at the same time
+
+thread, spawn a thread, goroutine, parallel, concurrent, at the same time: async.map, async.both, async.scope, std/async
+background job, background task, run in background: Scope.spawn, async.scope, std/database/redis/streams, std/net/kafka - A task ends with its scope. Work that must not be lost when the program stops belongs into a queue such as a stream of Redis.
+mutex: Lock, std/database/redis/locks
+job queue, message queue, task queue: std/database/redis/streams, std/net/kafka, Channel
+try again, retry a call: async.retry
+rate limit, throttle: std/async/rate
+memoize, keep results in memory: std/async/cache, Redis.cached
+
+# The network
+
+http request, fetch, fetch a url, download a page, call an api, get a url, curl, http client: Http.get, Http.post, Http.send, Client
+download a file: Client.open, Http.get, Files.write_bytes
+post json, send json: Http.post, Client.post
+web server, http server, start a server, serve http, rest api, web service, create an api: HttpServer.serve, Route.get, std/net/http
+serve files, static files, serve a folder: std/net/http/static
+websocket, web socket: std/net/http/socket
+server sent events, sse, live updates: std/net/http/events, Streams.changes
+send mail, send email, send an email, mail, email, smtp: std/net/http - The library sends no mail itself (SMTP). A service that sends mail takes it as a request, which `Http.post` or a `Client` sends.
+sms, push notification: std/net/http - The library has nothing for it. A service that sends them takes a request, which `Http.post` or a `Client` sends.
+ftp, ssh, sftp: std/system/processes - The library has nothing for it. `Command` runs programs such as `ssh` and `rsync`.
+udp, dns: - The library has nothing for it, only connections with TCP in `std/net/tcp`.
+graphql: std/net/http - The library has nothing for GraphQL. A query is a `Http.post` of JSON.
+parse a url, query string: Url.parse, urls.decode_query
+url encode, escape a url: urls.encode
+
+s3, object storage, blob storage, bucket, upload to s3: std/cloud/storage, std/cloud/aws
+
+# Signing in, and secrets
+
+login, sign in, login with google, log in with google, sign in with github, single sign on, authentication: std/web/oauth/sign_in, std/web/sessions, std/crypto/passwords
+hash a password, check a password, store a password, bcrypt, argon2: passwords.hash, passwords.matches
+encrypt, encryption, decrypt, aes: Key.seal, Key.open, std/crypto
+checksum, sha256, md5: std/crypto
+sign a token, json web token: std/crypto/jwt
+api key, hide a password: Secret, Env.var, std/system/settings
+
+# What a program is given, and what it says
+
+environment variable, env var, getenv: Env.var, std/system/settings
+command line arguments, command line options, argv, parse arguments, flags: Env.args, std/system/args
+configuration, config file: std/system/settings
+read input, user input, ask the user, read from the keyboard, stdin, standard input: output.ask, Console.read_line, output.input
+write to the screen, print text, standard output, hello world: output.print_line, output.print
+logging, write a log, log a message: log.info, std/observe/log
+print a value, find a mistake, debugging: echo, log.debug
+run a program, run a command, shell, execute a command, subprocess: Processes.output, Processes.run, Command
+exit, quit, exit code, stop the program: ExitCode, exit_code
+
+# Values
+
+random number, dice: Random.between, Random.number, std/system/random
+unique id, generate an id: Uuid.v7, Uuid.new
+string to int, string to number, text to number, convert string to int, parse int, parse a number, parse a float: Integer.parse, Float.parse, Decimal.parse
+number to string, int to string, number to text, convert to string: Display - `"${value}"` is the text of every value that has `Display`.
+round a number: Float.round, Decimal.round, Decimal.to_fixed
+money, currency: std/core/decimal
+sort a list, sort an array, sort by: array.sort, array.sort_by
+split a string, split text: string.split, string.split_once, string.lines, string.words
+join strings, concatenate strings, combine strings: array.join - `"${first} ${second}"` puts texts together, and `join` those of an array.
+replace text, find and replace, replace in a string: string.replace, Regex.replace
+upper case, lower case, uppercase, lowercase: string.to_upper, string.to_lower
+substring, part of a string, slice a string: string.take, string.skip, string.split_once, string.strip_prefix
+length of a string, string length: string.char_len, string.byte_len
+length of an array, array length, size of a list: array.len
+dictionary, hash map, hashmap, object with keys: Map
+remove duplicates, unique values: array.distinct, Set.from_array
+reverse a string: string.chars, string.from_chars, array.reverse
+regular expression, match a pattern, validate an email: std/text/regex
+
+# Databases and tests
+
+connect to a database, mysql, query a database: std/database, std/database/postgres, std/database/sqlite - There are drivers for Postgres and SQLite, and `std/database/redis`. There is none for MySQL.
+mongodb, orm: std/database - The library has nothing for it. `std/database` reads the rows of a query as records.
+write a test, unit test, test a function, mock: std/testing, console.collected, files.in_memory, http.answered - A test is `test "what is true" { assert(..) }` in any file, and `asterion test` runs them all.
+web page, frontend, user interface, gui, html page: std/web/page, std/text/html, std/web/page/browser
+machine learning, statistics, matrix: - The library has nothing for it.
+
+# Going through values
+
+loop, iterate over a list, go through an array, for loop, foreach: Range, Iter - `for item in items { .. }` goes through every array, map, set, and stream, and `0..10` is a range of numbers. `map`, `filter`, and `fold` make something of all elements.
+iterate over a map, loop over a map, go through a dictionary: Map - `for (key, value) in map { .. }` goes through the entries in the order of their keys.
+largest element, find the largest, biggest value, maximum, minimum, smallest element: Iter.max, Iter.min
+add up numbers, sum of an array, sum of a list: Iter.sum
+split a list into chunks, split an array, batches of a list: array.chunks, array.partition, array.windows
+remove whitespace, trim a string, strip whitespace: string.trim, string.trim_start, string.trim_end
+
+# What other languages have
+
+null, undefined, missing value: Option - There is no `null`. A value that may be missing is an `Option`: `Some(value)` or `None`.
+class, object oriented, inheritance: - There are no classes. A record has the values, the functions of its module are called on it as `value.name()`, and a `trait` says what several types can do.
+async await, promise, future: async.both, Scope.spawn, Task - There is no `await`: a call that has to wait does so where it stands, and other tasks run meanwhile.
+progress bar: Console.write, output.styled - The library has none. `Console.write` writes without a line end.
+
+# Failures
+
+handle errors, error handling, handle a failure, exceptions, try and catch: attempt, Fail, Result - A call of a function that can fail gives a `Result`: `match` looks at it, `?` passes the failure on, and `unwrap_or` has a value for that case.

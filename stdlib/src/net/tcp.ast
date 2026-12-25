@@ -31,7 +31,7 @@ pub opaque type Listener = { number: i32, address: String, held: Held }
 /// also: Socket, Stream
 pub opaque type Connection = { open: TcpOpen, unread: Cell[Unread] }
 
-/// What the system knows of a connection.
+/// For a handler of `Tcp`: what the system knows of a connection.
 pub opaque type TcpOpen = { number: i32, peer: String, held: Held }
 
 /// What keeps a listener or a connection in use. The runtime library puts a value of its own here, and
@@ -44,6 +44,7 @@ type Unread = { part: Array[u8], at: usize }
 /// Why something with a connection did not work.
 pub type TcpError = { address: String, problem: TcpProblem } deriving (Eq, Debug)
 
+/// What went wrong, in a `TcpError`.
 pub type TcpProblem =
   /// The address cannot be read, or its name was not found.
   | BadAddress
@@ -101,7 +102,7 @@ impl Display for TcpError {
   }
 }
 
-/// Connections. Its operations may change: call the functions below.
+/// Connections: call `tcp.connected` and the others. Its operations are for a handler, and can change.
 /// also: Net, Socket
 pub effect Tcp {
   /// Starts to take connections at `address`. Port 0 lets the system choose.

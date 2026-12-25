@@ -1789,7 +1789,7 @@ Types, effects, traits, and functions can be imported by name. Variants cannot: 
 <!-- from: stdlib/src/encoding/yaml/lib.ast -->
 ```ml
 /// Reading
-pub import std/encoding/yaml/read with parse, parse_all, decode
+pub import std/encoding/yaml/read with decode, parse, parse_all
 
 /// Writing
 pub import std/encoding/yaml/write with encode

@@ -14,8 +14,13 @@ struct Program(PathBuf);
 impl Program {
     /// Compiles a copy of a file or a folder, because the result is written beside it.
     fn build(source: &str) -> Program {
+        Program::build_in(source, source)
+    }
+
+    /// The same in a folder with this name, for a program that several tests build.
+    fn build_in(name: &str, source: &str) -> Program {
         let from = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/it/library/storage");
-        let place = folder::empty(&format!("storage_{source}"));
+        let place = folder::empty(&format!("storage_{name}"));
         let source = from.join(source);
         let name = if source.join("asterion.toml").exists() {
             folder::create(&place.join("src"));
@@ -132,29 +137,50 @@ fn ten_programs_that_people_write_work_with_every_storage() {
     }
 }
 
+/// What `count` programs made at random say, beginning with the one of the number `first`.
+fn random_programs_say(program: &Program, first: &str, count: &str, place: &[&str]) -> String {
+    program.printed(&[&[first, count], place].concat())
+}
+
+/// Compares 20 programs in a folder with memory. They wait for the disk hundreds of times, so no test has more.
+fn a_folder_does_the_same(first: &str) {
+    let random = Program::build_in(&format!("random_from_{first}"), "random");
+    let folder = new_folder(&format!("storage_random_data_{first}"));
+    let in_memory = random_programs_say(&random, first, "20", &["within", "memory"]);
+    assert!(in_memory.lines().count() > 500);
+    let in_folder = random_programs_say(&random, first, "20", &["within", "folder", &folder]);
+    assert_eq!(in_memory, in_folder);
+}
+
 // [PRG-291], [PRG-292], [PRG-293]
 #[test]
-fn programs_made_at_random_do_the_same_with_every_storage() {
-    let random = Program::build("random");
-    let folder = new_folder("storage_random_data");
-    let run = |count: &str, keys: &str, place: &[&str]| {
-        random.printed(&[&["1", count, keys], place].concat())
-    };
+fn programs_made_at_random_do_the_same_in_a_folder_1_of_2() {
+    a_folder_does_the_same("1");
+}
 
-    let in_memory = run("40", "within", &["memory"]);
-    assert!(in_memory.lines().count() > 1000);
-    assert_eq!(in_memory, run("40", "within", &["folder", &folder]));
-    if let Some(real) = Real::find() {
-        let keys = if real.lacks == "within" {
-            "apart"
-        } else {
-            "within"
-        };
-        assert_eq!(
-            run("20", keys, &["memory"]),
-            run("20", keys, &real.arguments())
-        );
-    }
+// [PRG-291], [PRG-292], [PRG-293]
+#[test]
+fn programs_made_at_random_do_the_same_in_a_folder_2_of_2() {
+    a_folder_does_the_same("21");
+}
+
+// [PRG-291], [PRG-292], [PRG-293]
+#[test]
+fn programs_made_at_random_do_the_same_with_a_real_server() {
+    let Some(real) = Real::find() else {
+        return;
+    };
+    let random = Program::build("random");
+    let keys = if real.lacks == "within" {
+        "apart"
+    } else {
+        "within"
+    };
+    let place = real.arguments();
+    assert_eq!(
+        random_programs_say(&random, "1", "20", &[keys, "memory"]),
+        random_programs_say(&random, "1", "20", &[&[keys], &place[..]].concat())
+    );
 }
 
 // [PRG-291], [PRG-296]

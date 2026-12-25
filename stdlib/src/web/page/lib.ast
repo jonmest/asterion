@@ -18,34 +18,34 @@
 /// `browser.run` of `std/web/page/browser` shows the pages of an app, `std/web/page/server` writes
 /// the first page of each in a service, and `std/web/page/visit` uses them in a test.
 
-/// What a page and its code can do
-pub import std/web/page/inner/effects with
-  Acting, Action, Detail, Drawing, Handler, Remembered, Reading, Run, Slot, LinkTarget, Updates,
-  View, Wish
-
 /// What is on the page
 pub import std/web/page/elements with
-  a, attribute, div, element, em, footer, h1, h2, h3, header, img, input, li, nav, ol, on_check,
-  on_click, on_input, on_key, on_leave, p, pre, section, span, strong, table, tbody, td, text, th,
-  thead, tr, ul
+  h1, h2, h3, p, text, a, img, ul, ol, li, strong, em, span, div, section, header, footer, nav, pre,
+  table, thead, tbody, tr, th, td, input, element, attribute, on_click, on_input, on_check, on_key,
+  on_leave
 
 /// What people press, type into, and choose from
 pub import std/web/page/controls with
-  ButtonKind, FieldKind, Form, button, checkbox, choice, dialog, field, file_field, form, link,
-  long_field, notice, problem, submit
+  button, link, field, long_field, checkbox, choice, file_field, form, submit, dialog, notice,
+  problem, ButtonKind, FieldKind, Form
 
 /// What the page remembers
-pub import std/web/page/state with State, each, keyed, query, state, stored
+pub import std/web/page/state with state, query, stored, each, keyed, State
 
 /// What people type into a form, checked and read as a record
-pub import std/web/page/draft with Draft, draft, draft_from
+pub import std/web/page/draft with draft, draft_from, Draft
 
 /// Data of a service
-pub import std/web/page/data with Changes, Data, Load, Streams, changes, live, load, load_from, show
+pub import std/web/page/data with load, live, show, load_from, changes, Data, Load, Changes, Streams
 
 /// What the code of an event does
 pub import std/web/page/action with
-  Calls, PageFile, ask, copy, download, focus, go, on_appear, start
+  ask, go, copy, download, focus, start, on_appear, Calls, PageFile
 
 /// The pages of an app
-pub import std/web/page/routes with PageRoute, not_found, param, route, title
+pub import std/web/page/routes with route, param, title, not_found, PageRoute
+
+/// What a page and its code can do
+pub import std/web/page/inner/effects with
+  View, Action, Reading, Handler, Run, LinkTarget, Updates, Acting, Detail, Drawing, Remembered,
+  Slot, Wish

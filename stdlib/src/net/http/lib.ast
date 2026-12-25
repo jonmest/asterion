@@ -1,4 +1,4 @@
-/// Services, and clients of services.
+/// HTTP: services that answer requests, and requests to other services.
 ///
 /// ```ml
 /// import std/net/http with HttpServer, Refusal, Request, Response, Route
@@ -22,9 +22,21 @@
 /// }
 /// ```
 ///
-/// A client is `Client.new("https://shop.example.com/api")`, and `Http.get(url)?` asks one address. What goes around
-/// routes is in `std/net/http/around` and `std/net/http/observed`; files, forms with files, events, and web
-/// sockets are in `static`, `upload`, `events`, and `socket` below this module.
+/// `Http` asks one address, and a `Client` asks a service again and again:
+///
+/// ```ml
+/// import std/net/http with Client, Http
+///
+/// fn main() {
+///   print_line(Http.get("https://example.com")?.read_text()?)
+///   let shop = Client.new("https://shop.example.com/api").with_header("accept", "application/json")
+///   print_line(shop.get("/books")?.read_text()?)
+/// }
+/// ```
+///
+/// What goes around routes, such as a log and a limit of time, is in `std/net/http/around` and
+/// `std/net/http/observed`. Files, forms with files, events, and web sockets are in `static`, `upload`, `events`, and
+/// `socket` below this module.
 
 /// Requests and answers
 pub import std/net/http/headers with Header, Method

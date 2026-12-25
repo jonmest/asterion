@@ -8,6 +8,7 @@ import std/web/page/inner/session with Order, Session
 import std/web/page/inner/tree with Html
 
 /// The window of a browser with a page in it. Only a page has it, and only `browser.run` uses it.
+/// Its operations are for a handler, and can change.
 pub(pkg) effect Browser {
   /// The path and the query of the address, and the name of the entry of the history.
   fn address() -> (String, String)

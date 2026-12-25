@@ -26,6 +26,7 @@ pub(pkg) type About = {
   encoding: Option[String],
 } deriving (Eq, Debug, Codec)
 
+/// What is said about an object, as in `About.new("image/png")`.
 pub fn new(
   content_type: String,
   metadata: Array[(String, String)] = [],

@@ -111,7 +111,7 @@ fn the_documentation_has_the_index_and_not_its_parts() {
     );
     assert_eq!(
         doc(&["notes/text"]),
-        "notes/text\n\nNotes as text.\n\nReading\n  Note        What a text holds.\n  text.parse\n"
+        "notes/text\n\nNotes as text.\n\nReading\n  Note        What a text holds.\n  Note.parse\n"
     );
     let yaml = doc(&["yaml"]);
     let (reading, writing) = (yaml.find("\nReading\n"), yaml.find("\nWriting\n"));

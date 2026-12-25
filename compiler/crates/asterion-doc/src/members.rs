@@ -4,7 +4,7 @@
 use asterion_syntax::ast::{AstNode, Fn, TypeDecl};
 use asterion_syntax::{SyntaxKind, SyntaxNode};
 
-use crate::modules::{self, Kind, Member};
+use crate::modules::{self, Kind, Member, Role};
 
 /// The operations of an effect, or the functions of a trait. Other nodes have none.
 pub(crate) fn members(node: &SyntaxNode, text: &str) -> Vec<Member> {
@@ -34,7 +34,11 @@ fn member(node: &SyntaxNode, text: &str) -> Option<Member> {
         comment: modules::comment(node),
         other_names: asterion_syntax::other_names(node),
         code: without_indent(code, column(text, code)),
-        is_given: has_body(node),
+        role: if has_body(node) {
+            Role::Given
+        } else {
+            Role::Own
+        },
     })
 }
 

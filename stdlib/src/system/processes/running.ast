@@ -5,7 +5,8 @@ import std/system/processes/command with Command, programs
 import std/system/processes/problem with
   Exit, Finished, ProcessError, exit_of_all, failed_one, failure
 
-/// Other programs. A test answers for them with `processes.answered`.
+/// Other programs: call `Processes.run(command)` and the others. A test answers for them with
+/// `processes.answered`. Its operations are for a handler, and can change.
 /// also: subprocess, exec, shell
 pub(pkg) effect Processes {
   /// Runs all programs of a command to their ends. `Processes.finish` puts together what they gave.

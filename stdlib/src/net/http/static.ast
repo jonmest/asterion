@@ -1,4 +1,4 @@
-/// The files of a site.
+/// Answering with the files of a folder, such as the pictures and scripts of a site.
 ///
 /// ```ml
 /// import std/system/files with Files

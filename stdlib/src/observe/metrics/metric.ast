@@ -15,7 +15,7 @@ pub(pkg) type MetricKind =
   | Sorting(Array[f64])
   deriving (Eq)
 
-/// A change of a number.
+/// For a handler of `Metrics`: a change of a number.
 pub(pkg) type MetricChange =
   /// The number is this much larger, or smaller if it is negative.
   | Added(f64)

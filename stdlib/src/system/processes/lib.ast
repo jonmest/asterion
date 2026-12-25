@@ -4,18 +4,28 @@
 /// ```ml
 /// import std/system/processes with Command, ProcessError, Processes
 ///
-/// fn main() -> Unit does Processes, Fail[ProcessError] {
+/// fn main() -> Unit does Processes, Console, Fail[ProcessError] {
+///   print_line(Processes.output(Command.new("uname", ["-s"]))?)
+///
+///   // `printf .. | sort | uniq -c` in a shell.
 ///   let words = Command.new("printf", ["pear\\napple\\npear\\n"])
 ///   let sorted = words.pipe(Command.new("sort", [])).pipe(Command.new("uniq", ["-c"]))
 ///   assert(Processes.output(sorted)?.contains("2 pear"))
 ///
+///   // A program that runs beside this one, and is stopped at the end of the block.
 ///   with clock = processes.started(Command.new("sh", ["-c", "while true; do date; sleep 1; done"]))?
 ///   for part in clock.output_stream().take(1)? { assert(part.len() > 0) }
 /// }
 /// ```
 
-pub import std/system/processes/answered with answered, prints
-pub import std/system/processes/command with Command, Destination, ProcessInput
-pub import std/system/processes/problem with Exit, Finished, ProcessError, ProcessProblem
+/// Running a program
 pub import std/system/processes/running with
-  Process, Processes, ProcessSignal, finish, output, run, started
+  output, run, finish, started, Process, ProcessSignal, Processes
+
+pub import std/system/processes/command with Command, ProcessInput, Destination
+
+/// How it ended, and what went wrong
+pub import std/system/processes/problem with Finished, Exit, ProcessError, ProcessProblem
+
+/// Tests
+pub import std/system/processes/answered with answered, prints

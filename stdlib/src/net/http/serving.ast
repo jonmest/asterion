@@ -22,7 +22,8 @@ extern "intrinsic" {
   fn http_write_failure(text: local String) -> Unit does ()
 }
 
-/// Servers that answer requests. Its operations may change: call `HttpServer.serve`.
+/// Servers that answer requests. Its operations are for a handler, and can change:
+/// call `HttpServer.serve`.
 pub(pkg) effect HttpServer {
   /// Starts to take requests at `address`. Port 0 lets the system choose.
   fn listen_at(address: String, settings: HttpSettings) -> HttpOpen does Fail[HttpError]
@@ -47,7 +48,7 @@ pub(pkg) type ClientCertificates =
   | Required(String)
   deriving (Eq, Debug)
 
-/// How a server listens. Lengths of time are in milliseconds.
+/// For a handler of `HttpServer`: how a server listens. Lengths of time are in milliseconds.
 pub(pkg) opaque type HttpSettings = {
   most: usize,
   idle: u64,

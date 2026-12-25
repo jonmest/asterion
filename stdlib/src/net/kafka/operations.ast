@@ -17,7 +17,7 @@ pub(pkg) type KafkaStart =
   | Since(Time)
   deriving (Eq, Debug)
 
-/// What a member of a group wants to read, and how it works.
+/// For a handler of `Kafka`: what a member of a group wants to read, and how it works.
 pub(pkg) type KafkaMembership = {
   group: String,
   topics: Array[String],
@@ -28,7 +28,7 @@ pub(pkg) type KafkaMembership = {
   set_aside: Option[String],
 }
 
-/// A member of a group.
+/// For a handler of `Kafka`: a member of a group.
 pub(pkg) opaque type KafkaMember = { number: i64, group: String }
 
 pub(pkg) fn new_member(number: i64, group: String) -> KafkaMember {
@@ -43,7 +43,7 @@ pub(pkg) fn member_group(member: KafkaMember) -> String {
   member.group
 }
 
-/// Someone who reads a topic without a group.
+/// For a handler of `Kafka`: someone who reads a topic without a group.
 pub(pkg) opaque type KafkaReader = { number: i64 }
 
 pub(pkg) fn new_reader(number: i64) -> KafkaReader {
@@ -54,7 +54,8 @@ pub(pkg) fn reader_number(reader: KafkaReader) -> i64 {
   reader.number
 }
 
-/// Something that a person should hear of. The same `about` is said once a minute at most.
+/// For a handler of `Kafka`: something that a person should hear of. The same `about` is said once a
+/// minute at most.
 pub(pkg) type KafkaNotice = {
   level: LogLevel,
   about: String,
@@ -72,8 +73,8 @@ pub(pkg) type Followed =
   | CaughtUp
   deriving (Eq, Debug)
 
-/// Topics of messages. Programs call the functions of `std/net/kafka`, which perform its operations,
-/// and only the library handles it.
+/// Topics of messages: call `kafka.send(message)` and the others. Its operations are for a handler, and can
+/// change.
 pub(pkg) effect Kafka {
   /// Sends messages in their order, and waits until every one is kept.
   fn keep(messages: Array[Message]) -> Unit does Fail[KafkaError]

@@ -31,33 +31,34 @@ pub import std/cloud/storage/s3/connect with connect_s3
 
 pub import std/cloud/storage/folder/connect with in_folder
 
-pub import std/cloud/storage/folder/links with FolderLinks
-
 pub import std/cloud/storage/memory with in_memory
 
 pub import std/cloud/storage/failing with failing
 
-/// Objects
-pub import std/cloud/storage/effect with Storage
+/// Writing
+pub import std/cloud/storage/writing with put, write, put_file, copy, remove
 
 pub import std/cloud/storage/about with About, attachment
 
-pub import std/cloud/storage/error with StorageError
-
-pub import std/cloud/storage/kinds with
-  ObjectInfo, ObjectItem, ObjectPage, PartUpload, PutCondition, StoredObject, UploadLink,
-  UploadedPart
-
-/// Writing
-pub import std/cloud/storage/writing with copy, put, put_file, remove, write
-
 /// Reading
-pub import std/cloud/storage/reading with find, get, get_file, get_range, get_stream, info
+pub import std/cloud/storage/reading with get, find, get_stream, get_range, get_file, info
 
 pub import std/cloud/storage/listing with list, page
 
-/// Others
+/// Links that anybody can use for a while
 pub import std/cloud/storage/links with download_link, upload_link
 
+pub import std/cloud/storage/folder/links with FolderLinks
+
+/// Uploads in parts, which can go on after a break
 pub import std/cloud/storage/uploads with
-  cancel, finish, part_link, put_part, start_upload, uploaded_parts
+  start_upload, put_part, part_link, uploaded_parts, finish, cancel
+
+/// The effect, and what the functions take and give
+pub import std/cloud/storage/effect with Storage
+
+pub import std/cloud/storage/kinds with
+  StoredObject, ObjectInfo, ObjectItem, ObjectPage, PutCondition, UploadLink, PartUpload,
+  UploadedPart
+
+pub import std/cloud/storage/error with StorageError

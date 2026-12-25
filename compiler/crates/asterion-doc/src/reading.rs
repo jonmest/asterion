@@ -5,9 +5,10 @@ use asterion_syntax::ast::{AstNode, Import, ImportList};
 use asterion_syntax::{SyntaxKind, SyntaxNode};
 
 use crate::members;
-use crate::modules::{self, Item, Kind, Module, ModuleText, PassedOn};
+use crate::modules::{self, Item, Kind, Module, ModuleText, PassedOn, Role};
 use crate::names::Names;
 use crate::traits::Traits;
+use crate::written::{self, Calls};
 
 /// Who can import a declaration from a module, or what an import passes on.
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -47,9 +48,16 @@ pub fn read(modules: &[ModuleText<'_>]) -> Vec<Module> {
         .map(|module| parts(module, &traits))
         .collect();
     let parts: Vec<_> = all.iter().flat_map(|index| parts_of(index, &all)).collect();
+    let calls = Calls::of(modules);
     let mut found = Vec::new();
     for read in &all {
-        let items = items(read, &all);
+        let mut items = items(read, &all);
+        written::note(&read.path, &mut items, &calls);
+        let inner = items.iter().filter(|item| item.is_for_handlers());
+        let inner: Vec<_> = inner.map(|item| item.name.clone()).collect();
+        for item in &mut items {
+            item.note_operations(&inner);
+        }
         // Nobody imports the prelude, and other packages do not import the parts of an index.
         let is_nothing = items.is_empty() && read.path != "prelude";
         if is_nothing || parts.contains(&&read.path) {
@@ -83,7 +91,10 @@ fn given(path: &str, traits: &Traits, all: &[Read]) -> Option<String> {
     let items = items.map(|(_, item)| item);
     let items = items.filter(|item| item.kind == Kind::Trait && of.contains(&item.name));
     let given = items.filter_map(|item| {
-        let names = item.members.iter().filter(|member| member.is_given);
+        let names = item
+            .members
+            .iter()
+            .filter(|member| member.role == Role::Given);
         let names: Vec<_> = names.map(|member| format!("`{}`", member.name)).collect();
         (!names.is_empty()).then(|| format!("- `{}`: {}", item.name, names.join(", ")))
     });
@@ -339,7 +350,7 @@ mod tests {
         let modules = yaml();
         let found = |name: &str| match search::find(&modules, name) {
             Answer::Named(found) => found.iter().map(Found::name).collect(),
-            Answer::Similar(_) => Vec::new(),
+            Answer::Known { .. } | Answer::Similar { .. } | Answer::Nothing => Vec::new(),
         };
         for name in ["Null", "Json.Null", "yaml.Json.Null"] {
             assert_eq!(found(name), ["Json"], "{name}");
@@ -386,7 +397,8 @@ mod tests {
         }));
         let page = |name: &str| match search::find(&modules, name) {
             Answer::Named(found) => found.iter().map(terminal::page).collect(),
-            Answer::Similar(found) => vec![format!("{} similar ones", found.len())],
+            Answer::Known { .. } | Answer::Nothing => Vec::new(),
+            Answer::Similar { found, .. } => vec![format!("{} similar ones", found.len())],
         };
         let expected = "prelude\n\npub opaque type Map[K, V]\n\nKeys with values.\n\nIt is a tree.\n\n\
                         Functions\n  Map.len  How many.\n";
@@ -404,8 +416,8 @@ mod tests {
     fn the_groups_of_an_index_have_the_headings_of_its_imports() {
         let modules = yaml();
         let page = terminal::page(&Found::Module(modules.first().unwrap()));
-        let expected = "shop/yaml\n\nYAML.\n\nWriting\n  yaml.to_text  Writes one.\n\n\
-                        Reading\n\nFrom text.\n\n  yaml.parse  Reads one.\n  \
+        let expected = "shop/yaml\n\nYAML.\n\nWriting\n  Json.to_text  Writes one.\n\n\
+                        Reading\n\nFrom text.\n\n  Json.parse  Reads one.\n  \
                         Json        What a text holds.\n\nFunctions\n  yaml.own\n";
         assert_eq!(page, expected);
         let page = markdown::page("", &modules);
@@ -460,7 +472,7 @@ mod tests {
         assert_eq!(about, Some(expected));
         let name = |name| match crate::find(&modules, name) {
             Answer::Named(all) => all.iter().map(Found::name).collect(),
-            Answer::Similar(_) => Vec::new(),
+            Answer::Known { .. } | Answer::Similar { .. } | Answer::Nothing => Vec::new(),
         };
         // The bound of a function is not the type that it is about.
         assert_eq!(name("Range.step_by"), ["Range.step_by"]);

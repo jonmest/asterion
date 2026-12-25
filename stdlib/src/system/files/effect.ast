@@ -5,17 +5,17 @@ import std/system/files/kinds with
   DiskSpace, FileChange, FileEntry, FileError, FileInfo, FileMode, LinkRule, LockKind, UserFolder
 import std/time with Time
 
-/// A file that the handler of `Files` opened. A program has a `File` around it.
+/// For a handler of `Files`: a file that it opened. A program has a `File` around it.
 pub(pkg) opaque type OpenFile = { number: i32, held: Held }
 
 /// What keeps something in use. The native target puts a value of its own here, and closes what it
 /// stands for when the last reference to it goes.
 type Held = { number: i32 }
 
-/// A walk through a folder that the handler of `Files` goes on with. `Files.walk` uses it.
+/// For a handler of `Files`: a walk through a folder that it goes on with. `Files.walk` uses it.
 pub(pkg) opaque type FileWalk = { number: i32, held: Held }
 
-/// A folder that the handler of `Files` watches. `Files.watch` uses it.
+/// For a handler of `Files`: a folder that it watches. `Files.watch` uses it.
 pub(pkg) opaque type FileWatch = { number: i32, held: Held }
 
 /// The file system. A path is text with `/` between folders. If it does not start at the root, it
