@@ -1341,7 +1341,7 @@ fn wait[T](task: Task[T]) -> T does Async
 
 /// Stops `task` where it waits, or at its next operation of `Async`, and runs its `defer`
 /// expressions. It does not wait for them, and does nothing to a task that ended. The other tasks of
-/// the scope go on.
+/// the scope go on, and one that waits for the result of `task` panics: cancel that one first.
 ///
 /// Also known as `abort`, `kill`.
 fn cancel[T](task: Task[T]) -> Unit does Async
@@ -10909,14 +10909,12 @@ and the text in which it reads them.
 ```ml
 import std/observe/metrics with Counter, Metrics
 
-let orders: Counter = Counter.new("orders_total", "Orders placed.", labels: ["item"])
+let orders = Counter.new("orders_total", "Orders placed.", labels: ["item"])
 
-fn main() {
-  with metrics.in_memory
-  orders.count(labels: ["tea"])
-  orders.count(labels: ["bread"], by: 2.0)
-  assert(Metrics.text().contains("orders_total{item=\"bread\"} 2.0"))
-}
+with metrics.in_memory
+orders.count(labels: ["tea"])
+orders.count(labels: ["bread"], by: 2.0)
+assert(Metrics.text().contains("orders_total{item=\"bread\"} 2.0"))
 ```
 
 A metric stands at the top level of a module, so that all of it can count. A service answers

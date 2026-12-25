@@ -9014,34 +9014,17 @@ fn read_all(#0 object: Value) does Fail[Unit] {
     Object{_0: #14 fields: Array[(String, Value)]} => impl Iter for Array[T].filter[(String, Value), ()](#14, fn(#15 field: (String, Value)) not(contains[String] by {impl Eq for String}(registered, #15.0)))
     _ => Array[(String, Value)].of()
   }
-  {
-    let #17 items: Array[(String, Value)] = #16
-    let mut #18 state: usize = impl Iter for Array[T].start[(String, Value)](#17)
-    loop0 match impl Iter for Array[T].next[(String, Value)](#17, #18) {
-      Some{_0: ((_, #20 value: Value), #19 next: usize)} => {
-        #18 = #19
-        match #20 {
-          Number{_0: #21 number: Number} => match f64.greater_or_equal(abs_f64(to_f64(#21)), 9007199254740992.0f64) {
-            true => perform Fail[Unit].raise(())
-            false => ()
-          }
-          _ => ()
-        }
-      }
-      _ => break loop0
-    }
-  }
   Claims { subject: #3("sub"), issuer: #3("iss"), audience: #13, expires: #8("exp"), not_before: #8("nbf"), issued: #8("iat"), id: #3("jti"), more: #16 }
 }
 fn impl Debug for TokenKey.debug(#0 self: TokenKey) join("TokenKey(", #0.name, ", ***)")
 fn shared(#0 secret: Array[u8], #1 issuer: String, #2 id: Option[String], #3 hash: Hash) does Fail[KeyError] {
+  match impl Eq for Hash.eq(#3, Hash.Sha1 { }) {
+    true => panic("tokens are not signed with SHA-1")
+    false => ()
+  }
   let #4 least: usize = length(#3)
   match usize.less(len[u8](#0), #4) {
     true => perform Fail[KeyError].raise(KeyError.TooShort { bytes: len[u8](#0), least: #4 })
-    false => ()
-  }
-  match impl Eq for Hash.eq(#3, Hash.Sha1 { }) {
-    true => panic("tokens are not signed with SHA-1")
     false => ()
   }
   TokenKey { name: join("HS", usize.text(usize.multiply(#4, 8usize))), content: Content.Shared { _0: #3, _1: hidden(#0) }, issuer: Option[String].Some { _0: #1 }, id: #2 }
@@ -9073,10 +9056,20 @@ fn name_of(#0 kind: KeyKind, #1 scheme: Scheme) match (#0, #1) {
   _ => Option[String].None { }
 }
 fn from_json(#0 set: Value, #1 issuer: String) from_set(#0, Option[String].Some { _0: #1 })
-fn from_set(#0 set: Value, #1 issuer: Option[String]) impl Iter for Array[T].map[SetKey, TokenKey, ()](read(#0), fn(#2 found: SetKey) {
+fn from_set(#0 set: Value, #1 issuer: Option[String]) impl Iter for Array[T].filter_map[SetKey, TokenKey, ()](read(#0), fn(#2 found: SetKey) {
+  match match match is_some[String](#1) {
+    true => is_some[String](#2.issuer)
+    false => false
+  } {
+    true => not(impl Eq for Option[T].eq[String] by {impl Eq for String}(#2.issuer, #1))
+    false => false
+  } {
+    true => return Option[TokenKey].None { }
+    false => ()
+  }
   let (#3 name: String, #4 scheme: Scheme) = algorithm(kind(#2.key), #2.scheme)
   let #5 content: Content = Content.Checking { _0: #4, _1: #2.key }
-  TokenKey { name: #3, content: #5, issuer: or[String](#2.issuer, #1), id: #2.id }
+  Option[TokenKey].Some { _0: TokenKey { name: #3, content: #5, issuer: or[String](#2.issuer, #1), id: #2.id } }
 })
 fn to_json(#0 keys: Array[TokenKey]) write(impl Iter for Array[T].filter_map[TokenKey, (String, SetKey), ()](#0, fn(#1 key: TokenKey) {
   let #4 public: PublicKey = match #1.content {
@@ -27886,7 +27879,7 @@ fn ask_traced(#0 call: HttpCall) does (Trace, Http) {
     Some{_0: (#2 name: String, #3 port: u16)} => Array[Field].of(new[String] by {impl Debug for String}("server.address", #2), new[u16] by {impl Debug for u16}("server.port", #3))
     None{} => Array[Field].of()
   }
-  let #5 fields: Array[Field] = concat[Field](Array[Field].of(new[String] by {impl Debug for String}("http.request.method", join(impl Display for Method.display(#1.method))), new[String] by {impl Debug for String}("url.full", address_of(#1))), #4)
+  let #5 fields: Array[Field] = concat[Field](Array[Field].of(new[String] by {impl Debug for String}("http.request.method", join(impl Display for Method.display(#1.method))), new[String] by {impl Debug for String}("url.full", address_of(#1.url))), #4)
   span_of[Result[HttpOpen, HttpError], Http](join(impl Display for Method.display(#1.method)), SpanKind.Client { }, #5, perform Trace.current(), fn() does (Trace, Http) {
     let #6 answer: Result[HttpOpen, HttpError] = perform Http.ask(carrying(#0))
     let (#7 status: Option[u16], #8 problem: String) = outcome(#6)
@@ -27909,7 +27902,7 @@ fn ask_traced(#0 call: HttpCall) does (Trace, Http) {
     }
     match #6 {
       Err{_0: #11 error: HttpError} => {
-        let #14 item: Field = new[String] by {impl Debug for String}("error.message", join(impl Display for HttpError.display(#11)))
+        let #14 item: Field = new[String] by {impl Debug for String}("error.message", text_of(#11))
         #9 = array_push_owned(#9, #14)
         ()
       }
@@ -27990,8 +27983,16 @@ fn uploads[T, E](#0 body: fn() -> T does (E, Uploads)) does E {
       }
   }
 }
-fn address_of(#0 request: Request) {
-  let #1 address: String = replace(without_password(#0.url), "://***@", "://")
+fn server_of(#0 request: Request) match try #1 handler: Fail[UrlError] parse(address_of(#0.url)) with #1 {
+  Ok{_0: #2 url: Url} => Option[(String, u16)].Some { _0: (host(#2), unwrap_or[u16](port(#2), match String.equal(scheme(#2), "https") {
+    true => 443u16
+    false => 80u16
+  })) }
+  Err{_0: _} => Option[(String, u16)].None { }
+}
+fn ends() Array[f64].of(0.005f64, 0.01f64, 0.025f64, 0.05f64, 0.075f64, 0.1f64, 0.25f64, 0.5f64, 0.75f64, 1.0f64, 2.5f64, 5.0f64, 7.5f64, 10.0f64)
+fn address_of(#0 url: String) {
+  let #1 address: String = replace(without_password(#0), "://***@", "://")
   let #2 address: String = array_element(split(array_element(split(#1, "?"), 0usize), "#"), 0usize)
   match split_once(#2, "://") {
     Some{_0: (#3 scheme: String, #4 rest: String)} => {
@@ -28001,14 +28002,10 @@ fn address_of(#0 request: Request) {
     _ => return #2
   }
 }
-fn server_of(#0 request: Request) match try #1 handler: Fail[UrlError] parse(address_of(#0)) with #1 {
-  Ok{_0: #2 url: Url} => Option[(String, u16)].Some { _0: (host(#2), unwrap_or[u16](port(#2), match String.equal(scheme(#2), "https") {
-    true => 443u16
-    false => 80u16
-  })) }
-  Err{_0: _} => Option[(String, u16)].None { }
+fn text_of(#0 error: HttpError) {
+  let #1 url: String = address_of(#0.url)
+  join(impl Display for HttpError.display(HttpError { url: #1, problem: #0.problem, repeatable: #0.repeatable }))
 }
-fn ends() Array[f64].of(0.005f64, 0.01f64, 0.025f64, 0.05f64, 0.075f64, 0.1f64, 0.25f64, 0.5f64, 0.75f64, 1.0f64, 2.5f64, 5.0f64, 7.5f64, 10.0f64)
 fn pause() duration(Array[String].of("1s"), Array[Never].of())
 fn longest_pause() duration(Array[String].of("30s"), Array[Never].of())
 fn patience() duration(Array[String].of("5s"), Array[Never].of())
@@ -28121,13 +28118,7 @@ fn send_all(#0 collector: Collector, #1 before: State) does (Waiting, Http, Log,
       }
       match send(#0, #3) {
         Taken{} => {
-          match match is_some[String](#2.problem) {
-            true => true
-            false => usize.greater(#4, 0usize)
-          } {
-            true => say_again(usize.add(#2.lost, #4))
-            false => ()
-          }
+          say_taken(#2, usize.add(#2.lost, #4))
           #2 = State { problem: Option[String].None { }, wait: pause, lost: 0usize }
           ()
         }
@@ -28152,17 +28143,29 @@ fn say_away(#0 before: State, #1 problem: String) does Log match is_none[String]
   true => warning("traces cannot be sent", Array[Field].of(new[String] by {impl Debug for String}("problem", #1)))
   false => ()
 }
-fn say_again(#0 lost: usize) does Log match usize.greater(#0, 0usize) {
-  true => warning("traces are sent again, and some are lost", Array[Field].of(new[usize] by {impl Debug for usize}("lost", #0)))
-  false => info("traces are sent again", Array[Field].of())
+fn say_taken(#0 before: State, #1 lost: usize) does Log {
+  let #2 was_away: Bool = is_some[String](#0.problem)
+  match usize.greater(#1, 0usize) {
+    true => {
+      let #3 message: String = match #2 {
+        true => "traces are sent again, and some are lost"
+        false => "too many traces came at once, and some are lost"
+      }
+      warning(#3, Array[Field].of(new[usize] by {impl Debug for usize}("lost", #1)))
+    }
+    false => match #2 {
+      true => info("traces are sent again", Array[Field].of())
+      false => ()
+    }
+  }
 }
 fn send(#0 collector: Collector, #1 spans: Array[Finished]) does Http {
   let {url: #2 url: String, service: #3 service: String, headers: #4 headers: Array[Header]} = #0
   match try #5 handler: Fail[HttpError] post[Value] by {impl Encode for Value}(new(#2, #4, patience, 16777216usize, true, Option[Tls].None { }, Option[String].None { }, Option[String].None { }), "", spans_json(#3, #1)) with #5 {
     Ok{_0: _} => Outcome.Taken { }
     Err{_0: #6 error: HttpError} => match status(#6) {
-      Some{_0: #7 status: u16} if not(contains(Array[u16].of(429u16, 502u16, 503u16, 504u16), #7)) => Outcome.Refused { _0: join(impl Display for HttpError.display(#6)) }
-      _ => Outcome.Away { _0: join(impl Display for HttpError.display(#6)) }
+      Some{_0: #7 status: u16} if not(contains(Array[u16].of(429u16, 502u16, 503u16, 504u16), #7)) => Outcome.Refused { _0: text_of(#6) }
+      _ => Outcome.Away { _0: text_of(#6) }
     }
   }
 }
@@ -34826,20 +34829,26 @@ fn described(#0 name: String, #1 help: String, #2 labels: Array[String], #3 kind
     false => ()
   }
   {
-    let #9 items: Array[String] = #2
-    let mut #10 state: usize = impl Iter for Array[T].start[String](#9)
-    loop1 match impl Iter for Array[T].next[String](#9, #10) {
-      Some{_0: (#12 label: String, #11 next: usize)} => {
+    let #9 items: Array[(usize, String)] = enumerate[String](#2)
+    let mut #10 state: usize = impl Iter for Array[T].start[(usize, String)](#9)
+    loop1 match impl Iter for Array[T].next[(usize, String)](#9, #10) {
+      Some{_0: ((#12 position: usize, #13 label: String), #11 next: usize)} => {
         #10 = #11
-        match match match starts_with(#12, "__") {
-          true => true
-          false => String.equal(#12, "le")
-        } {
-          true => true
-          false => String.equal(#12, "quantile")
-        } {
-          true => panic(join("`", #0, "` cannot have the label `", #12, "`, which Prometheus uses itself"))
-          false => ()
+        {
+          match contains[String] by {impl Eq for String}(take[String](#2, #12), #13) {
+            true => panic(join("`", #0, "` has the label `", #13, "` twice"))
+            false => ()
+          }
+          match match match starts_with(#13, "__") {
+            true => true
+            false => String.equal(#13, "le")
+          } {
+            true => true
+            false => String.equal(#13, "quantile")
+          } {
+            true => panic(join("`", #0, "` cannot have the label `", #13, "`, which Prometheus uses itself"))
+            false => ()
+          }
         }
       }
       _ => break loop1
@@ -35032,34 +35041,44 @@ fn parse(#0 text: String, #1 state: String) does Fail[String] {
 }
 fn most_state() 512usize
 fn first_entries(#0 state: String) {
+  match not(impl Iter for Array[T].all[Char, ()](chars(#0), fn(#1 one: Char) match match Char.greater_or_equal(#1, ' ') {
+    true => Char.less_or_equal(#1, '~')
+    false => false
+  } {
+    true => true
+    false => Char.equal(#1, '\t')
+  })) {
+    true => return ""
+    false => ()
+  }
   match usize.less_or_equal(byte_len(#0), most_state) {
     true => return #0
     false => ()
   }
-  let mut #1 kept: String = ""
+  let mut #2 kept: String = ""
   {
-    let #2 items: Array[String] = split(#0, ",")
-    let mut #3 state: usize = impl Iter for Array[T].start[String](#2)
-    loop0 match impl Iter for Array[T].next[String](#2, #3) {
-      Some{_0: (#5 entry: String, #4 next: usize)} => {
-        #3 = #4
+    let #3 items: Array[String] = split(#0, ",")
+    let mut #4 state: usize = impl Iter for Array[T].start[String](#3)
+    loop0 match impl Iter for Array[T].next[String](#3, #4) {
+      Some{_0: (#6 entry: String, #5 next: usize)} => {
+        #4 = #5
         {
-          let #6 next: String = match is_empty(#1) {
-            true => #5
-            false => join(#1, ",", #5)
+          let #7 next: String = match is_empty(#2) {
+            true => #6
+            false => join(#2, ",", #6)
           }
-          match usize.greater(byte_len(#6), most_state) {
+          match usize.greater(byte_len(#7), most_state) {
             true => break loop0
             false => ()
           }
-          #1 = #6
+          #2 = #7
           ()
         }
       }
       _ => break loop0
     }
   }
-  #1
+  #2
 }
 fn no_context() "this is not `00-`, 32 digits of a trace, `-`, 16 of a span, `-`, and 2 more"
 fn is_hex(#0 text: String, #1 length: usize) {
@@ -51960,7 +51979,6 @@ fn impl Numeric for f64.try_to_i64(#0 self: f64) match match f64.greater_or_equa
   true => Option[i64].Some { _0: narrow_f64_to_i64(#0) }
   false => Option[i64].None { }
 }
-fn impl Float for f64.abs(#0 self: f64) abs_f64(#0)
 fn impl Iter for Array[T].find_map[T, B, E](#0 self: Array[T], #1 change: fn(T) -> Option[B] does E) does E {
   {
     let #2 items: Array[T] = #0
@@ -52265,6 +52283,7 @@ fn impl Debug for Date.debug_parts(#0 self: Date) DebugParts.Text { _0: impl Deb
 fn impl Debug for TimeOfDay.debug_parts(#0 self: TimeOfDay) DebugParts.Text { _0: impl Debug for TimeOfDay.debug(#0) }
 fn impl Debug for LocalDateTime.debug_parts(#0 self: LocalDateTime) DebugParts.Text { _0: impl Debug for LocalDateTime.debug(#0) }
 fn impl Debug for Uuid.debug_parts(#0 self: Uuid) DebugParts.Text { _0: impl Debug for Uuid.debug(#0) }
+fn impl Float for f64.abs(#0 self: f64) abs_f64(#0)
 fn impl Numeric for f64.try_to_i8(#0 self: f64) match match f64.greater(#0, -129.0f64) {
   true => f64.less(#0, 128.0f64)
   false => false

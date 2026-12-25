@@ -4,14 +4,12 @@
 /// ```ml
 /// import std/observe/metrics with Counter, Metrics
 ///
-/// let orders: Counter = Counter.new("orders_total", "Orders placed.", labels: ["item"])
+/// let orders = Counter.new("orders_total", "Orders placed.", labels: ["item"])
 ///
-/// fn main() {
-///   with metrics.in_memory
-///   orders.count(labels: ["tea"])
-///   orders.count(labels: ["bread"], by: 2.0)
-///   assert(Metrics.text().contains("orders_total{item=\"bread\"} 2.0"))
-/// }
+/// with metrics.in_memory
+/// orders.count(labels: ["tea"])
+/// orders.count(labels: ["bread"], by: 2.0)
+/// assert(Metrics.text().contains("orders_total{item=\"bread\"} 2.0"))
 /// ```
 ///
 /// A metric stands at the top level of a module, so that all of it can count. A service answers
