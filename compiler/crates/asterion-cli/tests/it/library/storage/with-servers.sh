@@ -29,10 +29,11 @@ api_bind_addr = "[::]:3900"
 TOML
 chmod -R a+rX "$place"
 
+# What the servers keep is in memory, because they wait for the disk at each write.
 start() {
     local server=$1 port=$2
     shift 2
-    docker run --detach --rm --name "$name-$server" --publish "127.0.0.1::$port" --memory 1g "$@" >/dev/null
+    docker run --detach --rm --name "$name-$server" --publish "127.0.0.1::$port" --memory 1g --tmpfs /tmp "$@" >/dev/null
     docker port "$name-$server" "$port/tcp" | head -n 1 | sed 's/.*://'
 }
 
@@ -72,7 +73,7 @@ port=$(start versity 7070 --env ROOT_ACCESS_KEY=$key --env ROOT_SECRET_KEY=$secr
 wait_for "$port"
 check versity "$port" us-east-1 $key $secret within
 
-port=$(start rustfs 9000 --env RUSTFS_ACCESS_KEY=$key --env RUSTFS_SECRET_KEY=$secret \
+port=$(start rustfs 9000 --tmpfs /data:mode=1777 --env RUSTFS_ACCESS_KEY=$key --env RUSTFS_SECRET_KEY=$secret \
     rustfs/rustfs@sha256:2b7ab5b97481d4670de29826b09999ec809ad94e1825cec39642023477742620)
 wait_for "$port"
 make_bucket "$port"
