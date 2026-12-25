@@ -1,7 +1,7 @@
 /// The first page of an app, written by a service: its elements, its title, its data, and its status.
 
 import std/encoding/json
-import std/net/http with Request, Response
+import std/net/http with HttpError, Request, Response
 import std/net/remote with Api
 import std/net/remote/calling
 import std/system/files
@@ -148,4 +148,21 @@ test "a call that changes something is left for the script" {
   }
   let html = text_of(answer([page.route("/", view)], get("/")))
   assert(html.contains("Loading...") && !html.contains("page-answers"))
+}
+
+test "a page whose service is away is a failure of the page, and the server goes on" {
+  with files.in_memory([("web/index.html", index())])
+  with http.without_server
+
+  let away = fn(_: Request) -> Option[Response] does Fail[HttpError] {
+    Fail.raise(HttpError { url: "http://notes", problem: TimedOut, repeatable: true })
+  }
+
+  let pages = server.pages(app(), "web", away)
+  let found: Result[Response, HttpError] = http.answer(pages, get("/"))
+  let Err({ problem: Away { reason, .. }, .. }) = found else { panic("it did not fail") }
+  assert(reason.contains("did not answer in time"))
+
+  let missing: Result[Response, HttpError] = http.answer(pages, get("/nothing.js"))
+  assert(missing.map(fn(answer) answer.status) == Ok(404))
 }

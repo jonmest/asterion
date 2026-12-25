@@ -2,7 +2,7 @@
 /// `cargo xtask codegen` makes this module from the `.proto` files in
 /// `compiler/crates/asterion-proto/protos/`.
 
-import std/async with Async
+import std/async with Async, CanRetry
 import std/encoding
 import std/encoding/proto
 import std/encoding/proto/coding
@@ -72,11 +72,15 @@ pub(pkg) fn health_at[T, E](
 }
 
 /// The service `Health` for `grpc.serve`. `code` is the handler of `Health` that answers, and
-/// is around each call.
-pub(pkg) fn health_service[E](
+/// is around each call. If it fails, only its call does.
+pub(pkg) fn health_service[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E](
   code: kept fn(fn() -> stubs.Answered does (Health, Async)) -> stubs.Answered does (
     grpc.GrpcCaller,
     Async,
+    Fail[grpc.Status],
+    Fail[X],
+    Fail[Y],
+    Fail[Z],
     E,
   ),
 ) -> grpc.Service[E] {
@@ -90,7 +94,7 @@ pub(pkg) fn health_service[E](
         "Watch" => call.answer_with_many(fn(request) Health.watch(request))
         _ => call.answer_unknown()
       }
-    }),
+    })?,
   )
 }
 

@@ -3646,7 +3646,8 @@ fn map_err[T, X, Y, E](
   change: kept fn(X) -> Y,
 ) -> Stream[T, (Fail[Y], E)]
 
-/// Arrays of `size` values each, and what is left in the last one. Panics if `size` is zero.
+/// Arrays of `size` values each, and what is left in the last one. Panics if `size` is zero. If the stream fails, the values
+/// that it gave for an array that is not full yet are lost.
 ///
 /// Also known as `batch`, `window`, `buffer`.
 fn chunks[T, E](stream: Stream[T, E], size: usize) -> Stream[Array[T], E]
@@ -8171,11 +8172,15 @@ fn renamed[E](service: Service[E], name: String) -> Service[E]
 /// ```
 ///
 /// Also known as `interceptor`, `middleware`.
-fn around[E, F](
+fn around[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E, F](
   services: Array[Service[E]],
   wrap: kept fn(fn() -> Answered does (GrpcCaller, Async, E)) -> Answered does (
     GrpcCaller,
     Async,
+    Fail[Status],
+    Fail[X],
+    Fail[Y],
+    Fail[Z],
     F,
   ),
 ) -> Array[Service[F]]
@@ -8468,11 +8473,20 @@ fn failure(answered: local Answered) -> Option[Status]
 /// The name of the method, such as `Place`.
 fn method(call: local Call) -> String
 
-/// Makes a service from its whole name, its file, and the function that answers a call.
-fn service[E](
+/// Makes a service from its whole name, its file, and the function that answers a call. If `answer` fails, only this call
+/// does: with the `Status` that it fails with, or with `Status.from_failure` of another failure.
+fn service[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E](
   name: String,
   file: File,
-  answer: kept fn(Call) -> Answered does (GrpcCaller, Async, E),
+  answer: kept fn(Call) -> Answered does (
+    GrpcCaller,
+    Async,
+    Fail[Status],
+    Fail[X],
+    Fail[Y],
+    Fail[Z],
+    E,
+  ),
 ) -> Service[E]
 
 /// The `.proto` file of a service.
@@ -8532,11 +8546,15 @@ fn answer_with_many[Q: ProtoMessage, A: ProtoMessage, E](
 /// ```
 ///
 /// Also known as `interceptor`, `middleware`.
-fn around[E, F](
+fn around[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E, F](
   services: Array[Service[E]],
   wrap: kept fn(fn() -> Answered does (GrpcCaller, Async, E)) -> Answered does (
     GrpcCaller,
     Async,
+    Fail[Status],
+    Fail[X],
+    Fail[Y],
+    Fail[Z],
     F,
   ),
 ) -> Array[Service[F]]
@@ -10714,9 +10732,28 @@ fn answered[C: Decode + Call, T, E](
 /// A browser says from which site a call comes, and one of another site that changes something is
 /// refused, unless `origins` has it, as `https://app.example.com`. A body of more than `most_bytes` is
 /// refused before it is read.
-fn route[C: Decode + Call, E](
+///
+/// `serve` can fail in the ways that the function of a route can (`Route.get`), and then this one call fails: with 503
+/// if the failure `is_temporary`, and otherwise with 500.
+fn route[
+  C: Decode + Call,
+  X: Display + CanRetry,
+  Y: Display + CanRetry,
+  Z: Display + CanRetry,
+  E,
+](
   api: Api,
-  serve: kept fn(C) -> Answer does (Caller, Http, HttpStream, Async, E),
+  serve: kept fn(C) -> Answer does (
+    Caller,
+    Http,
+    HttpStream,
+    Async,
+    Fail[Refusal],
+    Fail[X],
+    Fail[Y],
+    Fail[Z],
+    E,
+  ),
   origins: Array[String] = [],
   most_bytes: usize = 1048576,
 ) -> Route[(Http, HttpStream, Async, E)]

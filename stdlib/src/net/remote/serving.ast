@@ -1,9 +1,9 @@
 /// A service that answers the calls of an API, over HTTP or in the same process.
 
-import std/async with Async
+import std/async with Async, CanRetry
 import std/core/stream with Stream
 import std/encoding with Decode, Value
-import std/net/http with Header, Http, HttpStream, Request, Response, Route
+import std/net/http with Header, Http, HttpStream, Refusal, Request, Response, Route
 import std/net/http/events
 import std/net/http/open with made
 import std/net/http/route as routes with at
@@ -21,14 +21,33 @@ import std/net/remote/feed with Feed, values_here
 /// A browser says from which site a call comes, and one of another site that changes something is
 /// refused, unless `origins` has it, as `https://app.example.com`. A body of more than `most_bytes` is
 /// refused before it is read.
-pub(pkg) fn route[C: Decode + Call, E](
+///
+/// `serve` can fail in the ways that the function of a route can (`Route.get`), and then this one call fails: with 503
+/// if the failure `is_temporary`, and otherwise with 500.
+pub(pkg) fn route[
+  C: Decode + Call,
+  X: Display + CanRetry,
+  Y: Display + CanRetry,
+  Z: Display + CanRetry,
+  E,
+](
   api: Api,
-  serve: kept fn(C) -> Answer does (Caller, Http, HttpStream, Async, E),
+  serve: kept fn(C) -> Answer does (
+    Caller,
+    Http,
+    HttpStream,
+    Async,
+    Fail[Refusal],
+    Fail[X],
+    Fail[Y],
+    Fail[Z],
+    E,
+  ),
   origins: Array[String] = [],
   most_bytes: usize = 1048576,
 ) -> Route[(Http, HttpStream, Async, E)] {
   let route = at("${api.path}/*operation", fn(request) {
-    let response = answer_in_parts(api, request, serve, origins: origins, most_bytes: most_bytes)
+    let response = answer_in_parts(api, request, serve, origins: origins, most_bytes: most_bytes)?
     response.unwrap_or(finished(api, request, problem(404, "there is no such call")))
   })
   // `respond` says itself that a body is larger than its limit, so that the caller gets the reason.

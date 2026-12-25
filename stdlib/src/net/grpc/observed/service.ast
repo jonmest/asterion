@@ -44,7 +44,7 @@ pub(pkg) fn logged[E](
 
   let answered = body()
   ending = Some(answered)
-  answered
+  answered.told()
 }
 
 /// Writes the entry about a call that has an answer.

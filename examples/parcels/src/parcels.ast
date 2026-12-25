@@ -1,6 +1,6 @@
 /// Made by `asterion proto` from `parcels.proto`. Change that file, and not this one.
 
-import std/async with Async
+import std/async with Async, CanRetry
 import std/encoding
 import std/encoding/proto
 import std/encoding/proto/coding
@@ -70,11 +70,15 @@ pub fn parcels_at[T, E](
 }
 
 /// The service `Parcels` for `grpc.serve`. `code` is the handler of `Parcels` that answers, and
-/// is around each call.
-pub fn parcels_service[E](
+/// is around each call. If it fails, only its call does.
+pub fn parcels_service[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E](
   code: kept fn(fn() -> stubs.Answered does (Parcels, Async)) -> stubs.Answered does (
     grpc.GrpcCaller,
     Async,
+    Fail[grpc.Status],
+    Fail[X],
+    Fail[Y],
+    Fail[Z],
     E,
   ),
 ) -> grpc.Service[E] {
@@ -87,7 +91,7 @@ pub fn parcels_service[E](
         "Track" => call.answer_with_many(fn(request) Parcels.track(request))
         _ => call.answer_unknown()
       }
-    }),
+    })?,
   )
 }
 

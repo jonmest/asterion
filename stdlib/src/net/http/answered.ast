@@ -4,7 +4,7 @@ import std/core/list with List
 import std/net/http/arrival with HttpStream, without_server
 import std/net/http/headers with Header, is_name, is_value
 import std/net/http/open with HttpOpen, made
-import std/net/http/refusals with answer_to
+import std/net/http/refusals with answer_to, failed_answer
 import std/net/http/request with Request
 import std/net/http/response with HttpError, Response, is_of_page
 import std/net/http/sending with Http, HttpCall, failed, request_of, with_whole_body
@@ -102,6 +102,12 @@ pub(pkg) fn answered[T, X, E](
 
     let request = { asked with url, headers }
 
+    // As a server answers a failure.
+    let refused = fn(answer: Response) {
+      let body = if request.method == Head { [] } else { answer.body }
+      made(keep(None, body), answer.status, answer.headers)
+    }
+
     let given: Result[Result[Response, HttpError], X] = attempt {
       let response: Result[Response, HttpError] = without_server(fn() answer(request)?)?
       response
@@ -116,19 +122,10 @@ pub(pkg) fn answered[T, X, E](
         None => made(keep(None, []), 500, [])
       })
 
-      // As a server answers it.
-      Err(_) => Ok(made(keep(None, []), 500, []))
+      Err(_) => Ok(refused(failed_answer()))
 
       Ok(Err(error)) => match error.problem {
-        Failed(_) => Ok(made(keep(None, []), 500, []))
-        Away { .. } => {
-          let { status, headers, body, .. } = answer_to(error)
-          Ok(made(
-            keep(None, if request.method == Head { [] } else { body }),
-            status,
-            headers,
-          ))
-        }
+        Failed(_) | Away { .. } => Ok(refused(answer_to(error)))
         problem => Err(failed(request, problem))
       }
     }

@@ -16,7 +16,9 @@
 /// }
 /// ```
 
-import std/net/http with HttpStream, Refusal, Request, Response, Route
+import std/async with CanRetry
+import std/net/http with HttpError, HttpStream, Refusal, Request, Response, Route
+import std/net/http/route with failed
 import std/net/http/static with Unsent
 import std/system/files with Files
 import std/text/html as safe
@@ -33,24 +35,44 @@ import std/web/page/routes with PageRoute
 /// `answer` answers the calls that the page needs to begin, in this process: for an API, it is
 /// `fn(request) calling.answer(api(), request, fn(call) serving { Notes.serve(call) })` with
 /// `std/net/remote/calling`. Each has the cookies of whoever asked for the page, so it shows what that
-/// person may see. A call that gets `None` is left for the script.
+/// person may see. A call that gets `None` is left for the script. If it fails, this page does, as a route that fails.
 ///
 /// The status is 404 for an address that a page says `not_found` for, and for one that no page has,
 /// if the app has a page `*` for those.
-pub fn pages[E](
+pub fn pages[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E](
   app: Array[PageRoute],
   folder: String,
-  answer: kept fn(Request) -> Option[Response] does (Files, HttpStream, E),
+  answer: kept fn(Request) -> Option[Response] does (
+    Files,
+    HttpStream,
+    Fail[X],
+    Fail[Y],
+    Fail[Z],
+    E,
+  ),
 ) -> Array[Route[(Files, HttpStream, E)]] {
-  let first = fn(request: Request) -> Response does Files, HttpStream, E {
+  let given = fn(request: Request) -> Option[Response] does (
+    Files,
+    HttpStream,
+    Fail[HttpError],
+    E,
+  ) {
+    handle answer(request)? {
+      Fail[X].raise(failure) => failed(failure)
+      Fail[Y].raise(failure) => failed(failure)
+      Fail[Z].raise(failure) => failed(failure)
+    }
+  }
+
+  let first = fn(request: Request) -> Response does Files, HttpStream, Fail[HttpError], E {
     match Files.read_text("${folder}/index.html") {
-      Ok(index) => first_page(app, request, index, answer)
+      Ok(index) => first_page(app, request, index, given)?
       Err(_) => http.text("there is no index.html: build the page first", status: 404)
     }
   }
 
   let rest = fn(request: Request) -> Response does Files, HttpStream, Fail[Refusal], Fail[Unsent],
-    E {
+    Fail[HttpError], E {
     let path: String = request.param("path")?
     if let Some(file) = static.file_in(folder, path, request)? {
       return file
@@ -59,7 +81,7 @@ pub fn pages[E](
     if !is_page || !routes.has_missing(app) {
       http.refuse(404, "there is nothing at this address")
     }
-    first(request)
+    first(request)?
   }
 
   routes.patterns(app).map(fn(path) Route.get(path, first)).push(Route.get("/*path", rest))

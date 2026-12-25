@@ -14,17 +14,59 @@ use crate::files::folder;
 
 /// A copy of the package `calls`, with the module for its `.proto` file, and its executable.
 fn built(name: &str) -> PathBuf {
-    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/it/services/grpc/calls");
+    built_from("calls", "letters", name)
+}
+
+/// The executable of a copy of `package`, whose `.proto` file is `messages`.
+fn built_from(package: &str, messages: &str, name: &str) -> PathBuf {
+    let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/it/services/grpc");
+    let source = source.join(package);
     let folder = folder::empty(name);
-    for file in ["asterion.toml", "proto/letters.proto", "src/main.ast"] {
+    let proto_file = format!("proto/{messages}.proto");
+    for file in ["asterion.toml", proto_file.as_str(), "src/main.ast"] {
         proto::put(&folder.join(file), folder::read(&source.join(file)));
     }
     assert_eq!(
         proto::asterion(&["proto"], &folder).0,
-        "wrote src/letters.ast\n"
+        format!("wrote src/{messages}.ast\n")
     );
     proto::asterion(&["build"], &folder);
-    folder.join("dist/calls")
+    folder.join("dist").join(package)
+}
+
+// [PRG-75], [PRG-174]
+#[test]
+fn a_handler_that_fails_ends_only_its_call() {
+    let program = built_from("failing", "stock", "grpc_failing");
+    let output = Command::new(program)
+        .args([free_address(), free_address()])
+        .output()
+        .unwrap();
+    let said = String::from_utf8(output.stdout).unwrap();
+    let once = "bread: 3\ngold: there is no gold (NOT_FOUND)\n\
+                tea: the service cannot answer this at the moment (UNAVAILABLE)\n\
+                milk: the service could not answer this call (INTERNAL)\nbread: 3\n";
+    let errors = String::from_utf8(output.stderr).unwrap();
+    assert_eq!(said, [once, once].concat(), "{errors}");
+    assert!(output.status.success(), "{errors}");
+    // Each reason is there once: the server writes it, or the log around the service has it.
+    let lines: Vec<&str> = errors.lines().collect();
+    assert_eq!(lines.len(), 4, "{errors}");
+    assert_eq!(
+        &lines[..2],
+        [
+            "error: stock.v1.Stock/Count: the database at 10.0.0.7 is away",
+            "error: stock.v1.Stock/Count: the secret of the milk",
+        ]
+    );
+    assert!(
+        lines[2].contains("UNAVAILABLE") && lines[2].contains("10.0.0.7"),
+        "{errors}"
+    );
+    assert!(
+        lines[3].contains("INTERNAL") && lines[3].contains("the milk"),
+        "{errors}"
+    );
 }
 
 /// An address of this machine whose port nobody uses.

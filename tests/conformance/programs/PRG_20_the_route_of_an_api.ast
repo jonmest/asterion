@@ -1,7 +1,8 @@
 // `Stock.route(code)`, which `deriving (Remote)` writes for a server, next to other routes.
 
+import std/async with CanRetry
 import std/net/http with Route
-import std/net/remote with Api, Caller
+import std/net/remote with Api, CallProblem, Caller
 
 effect Stock {
   fn left(item: String) -> i32
@@ -17,4 +18,51 @@ fn serving[T, E](body: fn() -> T does (Stock, E)) -> T does Caller, E {
 
 test "a route has all operations of the API" {
   assert(Route.list([Stock.route(serving)]) == ["any /api/stock/*operation"])
+}
+
+type Away = {}
+
+impl CanRetry for Away {
+  fn is_temporary(self) -> Bool { true }
+}
+
+impl Display for Away {
+  fn display(self) -> String { "the secret address of the database" }
+}
+
+/// A handler that fails in ways of its own.
+fn failing[T, E](body: fn() -> T does (Stock, E)) -> T does Fail[Away], Fail[String], E {
+  handle body() {
+    Stock.left(item) => resume(match item {
+      "tea" => Fail.raise(Away {})
+      "milk" => Fail.raise("the secret of the milk")
+      _ => 3
+    })
+  }
+}
+
+test "a handler that fails ends only its call, and the caller learns whether it goes away" {
+  with async.simulate
+  with http.answered(fn(request) {
+    with http.without_server
+    with http.answered(fn(_) http.empty(status: 404))
+    http.answer([Stock.route(failing)], request)?
+  })
+
+  let left = fn(item: String) {
+    let left: Result[i32, CallProblem] = Stock.at("http://stock") { Stock.left(item) }
+    left
+  }
+  assert(left("bread") == Ok(3))
+
+  let away = CallProblem.Refused {
+    status: 503,
+    message: "the service cannot answer this at the moment",
+  }
+  assert(left("tea") == Err(away))
+
+  let wrong =
+    CallProblem.Refused { status: 500, message: "the server could not answer this request" }
+  assert(left("milk") == Err(wrong))
+  assert(left("bread") == Ok(3))
 }

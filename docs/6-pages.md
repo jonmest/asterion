@@ -1118,14 +1118,21 @@ Works only in native programs.
 /// `answer` answers the calls that the page needs to begin, in this process: for an API, it is
 /// `fn(request) calling.answer(api(), request, fn(call) serving { Notes.serve(call) })` with
 /// `std/net/remote/calling`. Each has the cookies of whoever asked for the page, so it shows what that
-/// person may see. A call that gets `None` is left for the script.
+/// person may see. A call that gets `None` is left for the script. If it fails, this page does, as a route that fails.
 ///
 /// The status is 404 for an address that a page says `not_found` for, and for one that no page has,
 /// if the app has a page `*` for those.
-fn pages[E](
+fn pages[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E](
   app: Array[PageRoute],
   folder: String,
-  answer: kept fn(Request) -> Option[Response] does (Files, HttpStream, E),
+  answer: kept fn(Request) -> Option[Response] does (
+    Files,
+    HttpStream,
+    Fail[X],
+    Fail[Y],
+    Fail[Z],
+    E,
+  ),
 ) -> Array[Route[(Files, HttpStream, E)]]
 ```
 

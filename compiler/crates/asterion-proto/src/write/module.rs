@@ -181,7 +181,7 @@ impl Writer<'_> {
         if own.iter().any(|file| !file.services.is_empty()) {
             needs(paths::GRPC);
             needs(paths::GRPC_STUBS);
-            needs(&format!("{} with Async", paths::ASYNC));
+            needs(&format!("{} with Async, CanRetry", paths::ASYNC));
         }
         for import in imports {
             self.line(&import);
