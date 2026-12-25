@@ -323,7 +323,7 @@ Each effect is in the module of the standard library with its name, such as `std
       assert(Files.read_text("notes/a.txt") == Ok("old"))
     }
     ```
-- The real `Files` handler waits for every operation only when `main` names both `Async` and `Files`; otherwise it blocks. A task that waits for a lock or for a change can be cancelled.
+- The real `Files` handler waits for every operation only when `main` names both `Async` and `Files`; otherwise it blocks. A task that waits for a lock or for a change can be cancelled. So can one that reads. A task that is cancelled while it changes something, as with `write_text`, `move`, or `remove`, stops after that (`[EFF-36]`): otherwise the change could come after one that the program makes later, and an old text would take the place of a new one. What is not at its place yet stays away, and a copy of a folder ends between two of its files.
 - **[PRG-110]** **What is known, and links:**
   ```ml
   pub type FileInfo = {

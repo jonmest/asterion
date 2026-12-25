@@ -268,6 +268,11 @@ impl Cell {
         self.asked.store(true, Ordering::Release);
     }
 
+    /// Whether the task was ever asked to stop.
+    pub(super) fn is_asked(&self) -> bool {
+        self.asked.load(Ordering::Acquire)
+    }
+
     /// Stops the task at its next operation of `Async` if it was cancelled: gives back its signal.
     pub(super) fn stop_if_cancelled(&self) -> Option<Pair> {
         // A cancel that comes after this look finds the task waiting, or running until its next

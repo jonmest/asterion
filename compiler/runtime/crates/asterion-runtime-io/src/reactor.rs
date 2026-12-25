@@ -121,6 +121,15 @@ where
     T: Send + 'static,
     W: FnOnce() -> T + Send + 'static,
 {
+    wait_boxed(work, Box::new(code))
+}
+
+/// The same for code of one type, so that the program has the code that waits once for each type of result,
+/// and not once for each thing that is done.
+fn wait_boxed<T: Send + 'static>(
+    work: Work,
+    code: Box<dyn FnOnce() -> T + Send + 'static>,
+) -> Waited<T> {
     if !tasks::in_task() && work != Work::Input {
         return match tasks::stop_main_here() {
             Some(stop) => Waited::Stopped(stop),
@@ -131,6 +140,26 @@ where
         Waited::Done(Ok(value)) => Waited::Done(value),
         Waited::Done(Err(_)) => failure::panic("work for the file system stopped"),
         Waited::Stopped(stop) => Waited::Stopped(stop),
+    }
+}
+
+/// Runs `code`, which changes something outside of the program, as [`wait_blocking`] does. A task that is cancelled
+/// meanwhile stops after it. `code` hears of that, so that it can end where it can be left.
+pub fn change_blocking<T, W>(work: Work, code: W) -> Waited<T>
+where
+    T: Send + 'static,
+    W: FnOnce(&tasks::Asked) -> T + Send + 'static,
+{
+    change_boxed(work, Box::new(code))
+}
+
+/// Code that changes something, and hears whether its task was asked to stop.
+type Change<T> = Box<dyn FnOnce(&tasks::Asked) -> T + Send>;
+
+fn change_boxed<T: Send + 'static>(work: Work, code: Change<T>) -> Waited<T> {
+    match tasks::to_the_end(|asked| wait_boxed(work, Box::new(move || code(&asked)))) {
+        Ok((_, Some(stop))) | Err(stop) => Waited::Stopped(stop),
+        Ok((waited, None)) => waited,
     }
 }
 

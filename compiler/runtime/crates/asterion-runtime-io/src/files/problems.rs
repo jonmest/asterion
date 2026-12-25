@@ -1,9 +1,11 @@
 //! What went wrong with a file or folder: the variants of `FileProblem`, from the errors of the
 //! system (PRG-13).
 
+use std::cell::RefCell;
 use std::io;
 
 use asterion_runtime_objects::pair::Pair;
+use asterion_runtime_tasks::Asked;
 use asterion_runtime_values::{text, values};
 
 use crate::reactor::{self, Work};
@@ -102,6 +104,36 @@ pub(crate) fn wait<T: Send + 'static>(
 ) -> Pair {
     let waited = reactor::wait_blocking(Work::File, work);
     results::answer(waited, |result| answer(result, make))
+}
+
+/// The same for work that changes something. A task that is cancelled meanwhile stops after it, so that nothing
+/// changes any more when the program goes on: a file that it writes then would be written over later. Long work
+/// looks at [`go_on`] between its steps.
+pub(crate) fn change<T: Send + 'static>(
+    work: impl FnOnce() -> Result<T, Failed> + Send + 'static,
+    make: impl FnOnce(T) -> u64,
+) -> Pair {
+    let waited = reactor::change_blocking(Work::File, move |asked| {
+        let before = ASKED.replace(Some(asked.clone()));
+        let result = work();
+        ASKED.set(before);
+        result
+    });
+    results::answer(waited, |result| answer(result, make))
+}
+
+thread_local! {
+    /// What says whether the task whose work this thread does was cancelled.
+    static ASKED: RefCell<Option<Asked>> = const { RefCell::new(None) };
+}
+
+/// Fails if the task that waits for the work of [`change`] was cancelled. Nobody sees this failure, because the
+/// task stops.
+pub(super) fn go_on() -> io::Result<()> {
+    if ASKED.with_borrow(|asked| asked.as_ref().is_some_and(Asked::is_now)) {
+        return Err(io::Error::from(io::ErrorKind::Interrupted));
+    }
+    Ok(())
 }
 
 /// The problem of an error of the system.

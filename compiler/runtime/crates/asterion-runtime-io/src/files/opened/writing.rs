@@ -9,7 +9,7 @@ use std::path::Path;
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_values::bytes;
 
-use super::file::{Mode, OpenFile, at_once, with_file};
+use super::file::{Mode, OpenFile, at_once, change_file};
 use crate::files::names;
 use crate::files::problems::Failed;
 use crate::files::replacing::Moment;
@@ -81,7 +81,7 @@ pub fn write(file: u64, bytes: u64) -> Pair {
         let written = file.write_now(&bytes);
         written.map_err(|error| file.failed("write", &error))
     };
-    with_file(file, work, |()| results::ok_number(0))
+    change_file(file, work)
 }
 
 /// `Files.write_part_at(file, position, bytes)`. The system writes everything at the end of a file with
@@ -99,7 +99,7 @@ pub fn write_at(file: u64, position: u64, bytes: u64) -> Pair {
         let written = file.file.write_all_at(&bytes, position);
         written.map_err(|error| file.failed("write", &error))
     };
-    with_file(file, work, |()| results::ok_number(0))
+    change_file(file, work)
 }
 
 /// `Files.resize(file, size)`.
@@ -112,7 +112,7 @@ pub fn set_size(file: u64, size: u64) -> Pair {
         let changed = file.file.set_len(size);
         changed.map_err(|error| file.failed("set the size of", &error))
     };
-    with_file(file, work, |()| results::ok_number(0))
+    change_file(file, work)
 }
 
 /// `Files.sync_file(file)`: waits until the content is on the disk, and the name of a file that this
@@ -142,7 +142,7 @@ pub fn sync(file: u64) -> Pair {
             Ok(()) | Err(_) => Ok(()),
         }
     };
-    with_file(file, work, |()| results::ok_number(0))
+    change_file(file, work)
 }
 
 /// Waits until the names in the folder of a file are on the disk. A folder that cannot be read is
@@ -177,5 +177,5 @@ pub fn keep(file: u64, is_lasting: u64) -> Pair {
             None => Ok(()),
         }
     };
-    with_file(file, work, |()| results::ok_number(0))
+    change_file(file, work)
 }
