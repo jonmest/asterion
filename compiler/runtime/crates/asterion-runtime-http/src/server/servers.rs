@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 use asterion_runtime_io::addresses;
 use asterion_runtime_io::ending;
 use asterion_runtime_io::handles::{self, Handle};
+use asterion_runtime_io::places::{Place, Places, Seat};
 use asterion_runtime_io::race::{self, Stopper};
 use asterion_runtime_io::reactor::{self, Waited, Work};
 use asterion_runtime_io::results;
@@ -25,15 +26,14 @@ use hyper::service::service_fn;
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::Mutex as Lock;
-use tokio::sync::{OwnedSemaphorePermit, mpsc};
+use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 use tokio::time;
 
 use super::answers::{self, Waiting};
 use super::arrived::{self, Arrival, Arrived, Peer};
 use super::ending::finishing::{Finishing, Open};
-use super::limits::busy::{self, Requests};
-use super::limits::full::Places;
+use super::limits::busy;
 use super::limits::patience::Patient;
 use super::open_files;
 use super::secure::{self, Keys};
@@ -141,6 +141,12 @@ fn listening(listener: TcpListener, address: &str, setup: Setup) -> u64 {
     shapes::server(number, &address)
 }
 
+/// What a connection has of its server: its place, and the end of the server.
+pub(crate) struct Around {
+    pub(crate) seat: Arc<Seat>,
+    pub(crate) finishing: Arc<Finishing>,
+}
+
 /// What takes the connections of a server.
 struct Taking {
     setup: Setup,
@@ -156,9 +162,12 @@ impl Taking {
         let mut places = Places::new(self.setup.settings.most, &self.server.address);
         let finishing = &self.server.finishing;
         let coming = async {
-            while let Some(place) = places.next(&listener, finishing).await {
+            while let Some(free) = places.next(&listener).await {
                 match listener.accept().await {
-                    Ok((stream, peer)) => self.begin(stream, peer, (place, finishing.opened())),
+                    Ok((stream, peer)) => {
+                        let place = (places.taken(free), finishing.opened());
+                        self.begin(stream, peer, place);
+                    }
                     Err(error) => {
                         places.refused(&error);
                         time::sleep(AFTER_A_REFUSAL).await;
@@ -171,24 +180,27 @@ impl Taking {
         let last: Vec<_> = last.map(|one| (one, finishing.opened())).collect();
         finishing.end().has_left();
         for (one, open) in last {
-            let Some(place) = places.last().await else {
+            let Some(free) = places.last().await else {
                 return;
             };
-            self.begin(one.stream, one.peer, (place, open));
+            self.begin(one.stream, one.peer, (places.taken(free), open));
         }
     }
 
     /// Answers the requests of a connection in a task of Tokio.
-    fn begin(&self, stream: TcpStream, peer: SocketAddr, place: (OwnedSemaphorePermit, Open)) {
+    fn begin(&self, stream: TcpStream, peer: SocketAddr, place: (Place, Open)) {
         let from: Arc<str> = Arc::from(addresses::text(peer));
         let arrival = Arc::clone(&self.arrival);
         let stopped = self.server.stopped.stopped();
-        let finishing = Arc::clone(&self.server.finishing);
+        let around = Around {
+            seat: place.0.seat(),
+            finishing: Arc::clone(&self.server.finishing),
+        };
         if let Some(keys) = &self.setup.keys {
-            let connection = secure::serve(keys, stream, from, arrival, finishing);
+            let connection = secure::serve(keys, stream, from, arrival, around);
             reactor::tokio().spawn(until_closed(connection, stopped, place));
         } else {
-            let connection = serve(stream, from, arrival, finishing);
+            let connection = serve(stream, from, arrival, around);
             reactor::tokio().spawn(until_closed(connection, stopped, place));
         }
     }
@@ -198,7 +210,7 @@ impl Taking {
 async fn until_closed(
     connection: impl Future<Output = ()>,
     stopped: impl Future<Output = ()>,
-    place: (OwnedSemaphorePermit, Open),
+    place: (Place, Open),
 ) {
     race::unless(connection, stopped).await;
     drop(place);
@@ -209,7 +221,7 @@ fn serve(
     stream: TcpStream,
     from: Arc<str>,
     arrival: Arc<Arrival>,
-    finishing: Arc<Finishing>,
+    around: Around,
 ) -> impl Future<Output = ()> {
     drop(stream.set_nodelay(true));
     let peer = Peer {
@@ -217,7 +229,7 @@ fn serve(
         client: None,
         running: Running::default(),
     };
-    serve_http1(stream, Arc::new(peer), arrival, finishing)
+    serve_http1(stream, Arc::new(peer), arrival, around)
 }
 
 /// Answers the requests of one connection with HTTP/1.1, also over TLS, and runs what goes on in
@@ -227,24 +239,25 @@ pub(crate) fn serve_http1<S>(
     stream: S,
     peer: Arc<Peer>,
     arrival: Arc<Arrival>,
-    finishing: Arc<Finishing>,
+    around: Around,
 ) -> impl Future<Output = ()> + use<S>
 where
     S: AsyncRead + AsyncWrite + Unpin + Send + 'static,
 {
     let of_connection = Arc::clone(&peer);
-    let requests = Requests::none();
-    let of_service = Arc::clone(&requests);
-    let of_end = Arc::clone(&requests);
+    let Around { seat, finishing } = around;
+    let of_service = Arc::clone(&seat);
+    let of_reading = Arc::clone(&seat);
     let of_answers = Arc::clone(&finishing);
     let service = service_fn(move |request| {
         let answer = arrived::arrived(request, Arc::clone(&peer), Arc::clone(&arrival));
         let answer = busy::counted(&of_service, answer);
         let finishing = Arc::clone(&of_answers);
+        let seat = Arc::clone(&of_service);
         async move {
             let mut answer = answer.await?;
             // So the client begins no other request on this connection.
-            let closes = finishing.end().is_asked() || finishing.is_crowded();
+            let closes = finishing.end().is_asked() || seat.is_crowded();
             if closes && answer.status() != StatusCode::SWITCHING_PROTOCOLS {
                 let close = HeaderValue::from_static("close");
                 answer.headers_mut().insert(CONNECTION, close);
@@ -258,13 +271,18 @@ where
         .header_read_timeout(finishing.idle())
         .max_buf_size(MOST_OF_HEAD)
         .max_headers(MOST_HEADERS)
-        .serve_connection(Io(Patient::new(stream, Some(requests))), service)
+        .serve_connection(Io(Patient::new(stream, Some(of_reading))), service)
         .with_upgrades();
     async move {
         let mut connection = pin!(connection);
-        let asked = finishing.asked_on(Instant::now(), || Requests::is_unused(&of_end));
-        let ended = race::unless(connection.as_mut(), asked).await;
+        let asked = finishing.asked_on(Instant::now(), || seat.is_unused());
+        let over = race::either(asked, seat.leaves());
+        let ended = race::unless(connection.as_mut(), over).await;
         if ended.is_none() {
+            // hyper would wait for the first request, which others who wait should not do.
+            if !finishing.end().is_asked() && seat.is_silent() {
+                return;
+            }
             connection.as_mut().graceful_shutdown();
             drop(connection.await);
         }

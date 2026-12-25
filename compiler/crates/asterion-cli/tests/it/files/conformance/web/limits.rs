@@ -8,16 +8,22 @@ use std::time::Duration;
 
 use super::serving::programs::{by_node, serving};
 
-/// A server that has two connections open at once.
-const TWO: &str = r"import std/net/http with HttpServer, Request, Route
+/// A server that has two connections open at once. The answer to a path with `slow` takes some time.
+const TWO: &str = r#"import std/async with Async
+import std/net/http with HttpServer, Request, Route
 import std/net/tcp
+import std/time with Duration
 
 fn main() {
   let address = tcp.served(fn(_) (), fn(address) address)?
   print_line(address)
-  HttpServer.serve(address, [Route.all(fn(request: Request) http.text(request.url))], most: 2)?
+  let route = Route.all(fn(request: Request) {
+    if request.url.contains("slow") { Async.sleep(Duration.millis(1500)) }
+    http.text(request.url)
+  })
+  HttpServer.serve(address, [route], most: 2)?
 }
-";
+"#;
 
 /// Asks for `path` on `connection`.
 pub(super) fn ask(connection: &mut TcpStream, path: &str) {
@@ -62,23 +68,53 @@ fn a_connection_over_the_limit_waits_until_another_one_closes() {
     let server = serving("limit_connections", TWO);
     let mut first = connect(&server.port);
     let mut second = connect(&server.port);
-    ask(&mut first, "/first");
-    assert!(answer(&mut first, "/first", long));
-    ask(&mut second, "/second");
-    assert!(answer(&mut second, "/second", long));
+    ask(&mut first, "/slow_first");
+    ask(&mut second, "/slow_second");
     let mut third = connect(&server.port);
     let mut fourth = connect(&server.port);
-    ask(&mut third, "/third");
+    ask(&mut third, "/slow_third");
     ask(&mut fourth, "/fourth");
     let short = Duration::from_millis(300);
-    assert!(!answer(&mut third, "/third", short));
+    assert!(!answer(&mut third, "/slow_third", short));
     drop(first);
-    assert!(answer(&mut third, "/third", long));
-    // Somebody waited, so the answer to the third one ended its connection, though its client keeps it.
+    assert!(!answer(&mut fourth, "/fourth", short));
+    // Somebody waited, so the answer to the second one ended its connection, though its client keeps it.
+    assert!(answer(&mut second, "/slow_second", long));
+    assert_eq!(second.read(&mut [0]).unwrap(), 0);
+    assert!(answer(&mut third, "/slow_third", long));
     assert!(answer(&mut fourth, "/fourth", long));
-    assert_eq!(third.read(&mut [0]).unwrap(), 0);
+}
+
+// [PRG-183]
+#[test]
+fn the_connection_that_is_idle_for_longest_ends_for_one_that_waits() {
+    let long = Duration::from_secs(4);
+    let server = serving("limit_idle", TWO);
+    let mut first = connect(&server.port);
+    let mut second = connect(&server.port);
+    for (connection, path) in [(&mut first, "/first"), (&mut second, "/second")] {
+        ask(connection, path);
+        assert!(answer(connection, path, long));
+    }
+    let mut third = connect(&server.port);
+    ask(&mut third, "/third");
+    assert!(answer(&mut third, "/third", Duration::from_secs(1)));
+    assert_eq!(first.read(&mut [0]).unwrap(), 0);
     ask(&mut second, "/again");
     assert!(answer(&mut second, "/again", long));
+}
+
+// [PRG-183]
+#[test]
+fn a_connection_that_says_nothing_ends_for_one_that_waits() {
+    let server = serving("limit_silent", TWO);
+    let silent = [connect(&server.port), connect(&server.port)];
+    let mut third = connect(&server.port);
+    ask(&mut third, "/third");
+    // They have some time for a greeting from far away.
+    assert!(!answer(&mut third, "/third", Duration::from_secs(4)));
+    assert!(answer(&mut third, "/third", Duration::from_secs(4)));
+    drop(silent);
 }
 
 /// A server over TLS whose answer to `/slow` takes longer than a connection may be unused.

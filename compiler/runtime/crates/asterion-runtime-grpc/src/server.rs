@@ -9,6 +9,7 @@ use std::time::{Duration, Instant as Beginning};
 
 use asterion_runtime_http::shared::Connection;
 use asterion_runtime_io::handles::{self, Handle};
+use asterion_runtime_io::places::{Busy, Place, Places, Seat};
 use asterion_runtime_io::race::{self, Stopper};
 use asterion_runtime_io::{addresses, reactor};
 use bytes::Bytes;
@@ -16,11 +17,11 @@ use h2::server::{self, SendResponse};
 use h2::{Reason, RecvStream};
 use http::{HeaderMap, HeaderValue, Method, Request, Response, StatusCode};
 use tokio::net::{TcpListener, TcpStream};
-use tokio::sync::{Mutex as Lock, OwnedSemaphorePermit, Semaphore, mpsc, watch};
+use tokio::sync::{Mutex as Lock, Semaphore, mpsc, watch};
 use tokio::task::JoinHandle;
 use tokio::time::{self, Instant};
 
-use crate::alive::{self, Busy, Open, Over};
+use crate::alive::{self, Over};
 use crate::calls::coming::{self, Reader};
 use crate::calls::sending::{self, Answer, Body, Part, State};
 use crate::calls::{Around, Call};
@@ -91,6 +92,7 @@ pub(crate) fn begin(listener: TcpListener, settings: Settings) -> (u64, String) 
         queue: sender,
     };
     let taking = Taking {
+        address: address.clone(),
         settings,
         shared: Arc::new(shared),
         server: Arc::clone(&server),
@@ -148,6 +150,7 @@ impl Server {
 
 /// What takes the connections of a server.
 struct Taking {
+    address: String,
     settings: Settings,
     shared: Arc<Shared>,
     server: Arc<Server>,
@@ -157,43 +160,45 @@ impl Taking {
     /// Takes the connections of a listener, each into a task of Tokio. When the program ends, those that wait in the
     /// system are the last ones.
     async fn run(self, listener: TcpListener) {
-        let places = Arc::new(Semaphore::new(places(self.settings.most)));
+        let mut places = Places::new(self.settings.most, &self.address);
         let ending = &self.server.ending;
         let coming = async {
-            while let Ok(place) = Arc::clone(&places).acquire_owned().await {
-                if let Ok((stream, peer)) = listener.accept().await {
-                    self.begin(stream, peer, (place, ending::opened(ending)));
-                } else {
-                    time::sleep(AFTER_A_REFUSAL).await;
+            while let Some(free) = places.next(&listener).await {
+                match listener.accept().await {
+                    Ok((stream, peer)) => {
+                        let place = (places.taken(free), ending::opened(ending));
+                        self.begin(stream, peer, place);
+                    }
+                    Err(error) => {
+                        places.refused(&error);
+                        time::sleep(AFTER_A_REFUSAL).await;
+                    }
                 }
             }
         };
         race::unless(coming, ending.end.leaves()).await;
         for (one, open) in ending::last_connections(ending, listener) {
-            let Ok(place) = Arc::clone(&places).acquire_owned().await else {
+            let Some(free) = places.last().await else {
                 return;
             };
-            self.begin(one.stream, one.peer, (place, open));
+            self.begin(one.stream, one.peer, (places.taken(free), open));
         }
     }
 
     /// Takes the calls of a connection in a task of Tokio.
-    fn begin(
-        &self,
-        stream: TcpStream,
-        peer: SocketAddr,
-        place: (OwnedSemaphorePermit, ending::Open),
-    ) {
+    fn begin(&self, stream: TcpStream, peer: SocketAddr, place: (Place, ending::Open)) {
         let keys = self.settings.keys.clone();
         let shared = Arc::clone(&self.shared);
         let ending = Arc::clone(&self.server.ending);
+        let seat = place.0.seat();
         let began = Beginning::now();
         let connection = async move {
             let from = addresses::text(peer);
             let (stream, client) = match keys {
                 Some(keys) => {
                     let greeting = keys.accept(stream);
-                    let greeted = race::unless(greeting, ending.end.asked_on(began, || true)).await;
+                    let asked = race::either(ending.end.asked_on(began, || true), seat.leaves());
+                    let greeted = race::unless(greeting, asked).await;
                     match greeted.flatten() {
                         Some((stream, client)) => (stream, client),
                         None => return,
@@ -202,11 +207,11 @@ impl Taking {
                 None => (plain(stream), None),
             };
             let peer = (from.as_str(), client.as_deref());
-            serve(stream, began, peer, &shared, &ending).await;
+            serve(stream, began, peer, &shared, (&ending, &seat)).await;
         };
         let stopped = self.server.stopped.stopped();
         drop(reactor::tokio().spawn(async move {
-            race::unless(connection, stopped).await;
+            Box::pin(race::unless(connection, stopped)).await;
             drop(place);
         }));
     }
@@ -223,8 +228,9 @@ async fn serve(
     began: Beginning,
     peer: (&str, Option<&str>),
     shared: &Shared,
-    ending: &Ending,
+    around: (&Ending, &Arc<Seat>),
 ) {
+    let (ending, seat) = around;
     let mut builder = server::Builder::new();
     builder
         .max_concurrent_streams(shared.most_calls)
@@ -233,23 +239,24 @@ async fn serve(
         .data_frame_budget(coming::budget(CONNECTION_WINDOW))
         .max_header_list_size(HEADERS);
     let greeting = time::timeout(PATIENCE, builder.handshake(stream));
-    let greeting = race::unless(greeting, ending.end.asked_on(began, || true)).await;
+    let asked = race::either(ending.end.asked_on(began, || true), seat.leaves());
+    let greeting = race::unless(greeting, asked).await;
     let Some(Ok(Ok(mut connection))) = greeting else {
         return;
     };
-    let open = Open::default();
     let mut over = Over::Unused;
     {
         let pings = connection.ping_pong();
         let end = async {
-            let alive = alive::over(pings, &open, alive::OF_A_SERVER);
+            let alive = alive::over(pings, seat, alive::OF_A_SERVER);
             // Its first call can still be on its way after the greeting.
-            let asked = ending.end.asked_on(began, || open.is_unused());
+            let asked = ending.end.asked_on(began, || seat.is_unused());
+            let asked = race::either(asked, seat.leaves());
             if let Some(why) = race::unless(alive, asked).await {
                 over = why;
             }
         };
-        let mut calls = pin!(calls_of(&mut connection, &open, peer, shared));
+        let mut calls = pin!(calls_of(&mut connection, seat, peer, shared));
         if race::unless(calls.as_mut(), end).await.is_some() {
             return;
         }
@@ -261,24 +268,24 @@ async fn serve(
         let without_calls = async {
             loop {
                 time::sleep(PATIENCE).await;
-                if open.count() == 0 {
+                if !seat.is_busy() {
                     return;
                 }
             }
         };
-        let calls = calls_of(&mut connection, &open, peer, shared);
+        let calls = calls_of(&mut connection, seat, peer, shared);
         race::unless(calls, without_calls).await;
     }
 }
 
 async fn calls_of(
     connection: &mut server::Connection<Connection, Bytes>,
-    open: &Open,
+    seat: &Arc<Seat>,
     peer: (&str, Option<&str>),
     shared: &Shared,
 ) {
     while let Some(Ok((request, answer))) = connection.accept().await {
-        arrived(request, answer, peer, (open.another(), shared));
+        arrived(request, answer, peer, (seat.another(), shared));
     }
 }
 

@@ -306,3 +306,47 @@ fn the_package_grpc_extras_passes_its_tests() {
     let (output, errors) = proto::asterion(&["test"], &package);
     assert!(output.ends_with(" tests passed\n"), "{output}{errors}");
 }
+
+/// A server with one place, and a caller with two connections: the names of the server are two. The first
+/// connection stays open without a call for five minutes.
+const FULL: &str = r#"import std/async with Async
+import std/net/grpc with Target
+import std/net/grpc/health
+import std/net/tcp
+import std/time with Duration
+
+fn main() {
+  let address = tcp.served(fn(_) (), fn(address) address)?
+  let port = address.split(":").last().unwrap_or("")
+  async.scope(fn(scope) {
+    let server = scope.spawn(fn() {
+      grpc.serve(address, health.with_health([]), most: 1)?
+    })
+    Async.sleep(Duration.millis(300))
+    for name in ["127.0.0.1", "localhost"] {
+      let target = Target.new("http://${name}:${port}", within: Duration.seconds(4))
+      print_line(health.is_serving(target).debug())
+    }
+    server.cancel()
+  })?
+}
+"#;
+
+// [PRG-183]
+#[test]
+fn a_connection_without_a_call_ends_for_one_that_waits() {
+    let folder = folder::empty("grpc_full");
+    folder::write(&folder.join("src/main.ast"), FULL);
+    let run = Command::new(env!("CARGO_BIN_EXE_asterion"))
+        .args(["run", "--target", "native", folder.to_str().unwrap()])
+        .env_remove("ASTERION_RUNTIME")
+        .output()
+        .unwrap();
+    let said = String::from_utf8_lossy(&run.stderr);
+    assert_eq!(
+        String::from_utf8_lossy(&run.stdout),
+        "Ok(true)\nOk(true)\n",
+        "{said}"
+    );
+    assert_eq!(said.matches(": 1 connection is open").count(), 1, "{said}");
+}

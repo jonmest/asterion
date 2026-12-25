@@ -5,10 +5,9 @@
 
 use std::io;
 use std::os::fd::AsFd;
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::time::Duration;
 
+use asterion_runtime_io::places::Seat;
 use asterion_runtime_io::race;
 use h2::{Ping, PingPong};
 use socket2::{SockRef, TcpKeepalive};
@@ -42,41 +41,6 @@ pub(crate) fn watch(stream: &impl AsFd) -> io::Result<()> {
     socket.set_tcp_user_timeout(Some(UNANSWERED))
 }
 
-/// How many calls of a connection are open.
-#[derive(Debug, Clone, Default)]
-pub(crate) struct Open {
-    count: Arc<AtomicUsize>,
-    /// Whether a call ever came.
-    is_used: Arc<AtomicBool>,
-}
-
-/// A call that is open until this is dropped.
-#[derive(Debug)]
-pub(crate) struct Busy(Arc<AtomicUsize>);
-
-impl Open {
-    pub(crate) fn another(&self) -> Busy {
-        self.is_used.store(true, Ordering::Relaxed);
-        self.count.fetch_add(1, Ordering::Relaxed);
-        Busy(Arc::clone(&self.count))
-    }
-
-    pub(crate) fn count(&self) -> usize {
-        self.count.load(Ordering::Relaxed)
-    }
-
-    /// Whether no call came so far.
-    pub(crate) fn is_unused(&self) -> bool {
-        !self.is_used.load(Ordering::Relaxed)
-    }
-}
-
-impl Drop for Busy {
-    fn drop(&mut self) {
-        self.0.fetch_sub(1, Ordering::Relaxed);
-    }
-}
-
 /// Why a connection should end.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Over {
@@ -87,8 +51,8 @@ pub(crate) enum Over {
 }
 
 /// Ends when the connection of `pings` should end, whose other side is asked every `asking`.
-pub(crate) async fn over(pings: Option<PingPong>, open: &Open, asking: Duration) -> Over {
-    let gone = race::unless(gone(pings, asking), unused(open)).await;
+pub(crate) async fn over(pings: Option<PingPong>, seat: &Seat, asking: Duration) -> Over {
+    let gone = race::unless(gone(pings, asking), unused(seat)).await;
     gone.map_or(Over::Unused, |()| Over::Gone)
 }
 
@@ -106,11 +70,11 @@ async fn gone(mut pings: Option<PingPong>, asking: Duration) {
 }
 
 /// Ends when the connection had no call for a while.
-async fn unused(open: &Open) {
+async fn unused(seat: &Seat) {
     let mut looks = 0;
     while looks < UNUSED {
         time::sleep(LOOKING).await;
-        looks = if open.count() == 0 { looks + 1 } else { 0 };
+        looks = if seat.is_busy() { 0 } else { looks + 1 };
     }
 }
 

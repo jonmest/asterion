@@ -6,6 +6,7 @@ use std::task::{Context, Poll, Waker};
 use std::time::Duration;
 
 use asterion_runtime_http::shared::Address;
+use asterion_runtime_io::places::Seat;
 use asterion_runtime_io::{race, reactor};
 use bytes::Bytes;
 use h2::client::{self, SendRequest};
@@ -13,7 +14,7 @@ use http::{HeaderMap, HeaderValue, Method, Request, Version};
 use tokio::sync::{Mutex as Lock, mpsc, watch};
 use tokio::time::{self, Instant};
 
-use crate::alive::{self, Open};
+use crate::alive;
 use crate::calls::coming::{self, Reader};
 use crate::calls::sending::{self, Body, State};
 use crate::calls::{Around, Call};
@@ -54,7 +55,7 @@ pub(crate) struct Asked {
 #[derive(Clone)]
 struct Connection {
     sender: SendRequest<Bytes>,
-    open: Open,
+    open: Arc<Seat>,
 }
 
 /// The connections to one server. Who needs a new one makes it while the others wait.
@@ -200,9 +201,9 @@ async fn connect(address: &Address) -> Result<Connection, Status> {
     let made = time::timeout(CONNECTING, connecting).await;
     let late = || unavailable("the server did not answer".to_owned());
     let (sender, mut connection) = made.map_err(|_| late())??;
-    let open = Open::default();
+    let open = Seat::alone();
     let pings = connection.ping_pong();
-    let of_connection = open.clone();
+    let of_connection = Arc::clone(&open);
     drop(reactor::tokio().spawn(async move {
         let over = async {
             alive::over(pings, &of_connection, alive::OF_A_CLIENT).await;

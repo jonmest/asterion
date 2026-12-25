@@ -119,9 +119,5 @@ fn a_server_with_no_room_for_more_connections_says_so_once() {
     let said = String::from_utf8_lossy(&output.stderr);
     assert!(output.status.success(), "{said}");
     assert_eq!(String::from_utf8_lossy(&output.stdout), "[204, 204]\n");
-    assert_eq!(
-        said.matches(": 1 connections are open").count(),
-        1,
-        "{said}"
-    );
+    assert_eq!(said.matches(": 1 connection is open").count(), 1, "{said}");
 }

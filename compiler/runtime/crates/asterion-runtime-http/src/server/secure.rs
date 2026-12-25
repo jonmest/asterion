@@ -17,10 +17,11 @@ use tokio_rustls::TlsAcceptor;
 use tokio_rustls::server::TlsStream;
 
 use super::arrived::{Arrival, Peer};
-use super::ending::finishing::Finishing;
+
 use super::keys::{self, KeyFiles};
 use super::limits::idle;
-use super::{names, servers};
+use super::names;
+use super::servers::{self, Around};
 use crate::io::upgraded::Running;
 use crate::problems::HttpProblem;
 use crate::shapes::{Clients, Tls, TlsKeys};
@@ -203,12 +204,16 @@ pub(crate) fn serve(
     stream: TcpStream,
     from: Arc<str>,
     arrival: Arc<Arrival>,
-    finishing: Arc<Finishing>,
+    around: Around,
 ) -> impl Future<Output = ()> + use<> {
     let keys = Arc::clone(keys);
     let began = Instant::now();
     async move {
-        let accepted = race::unless(accept(keys, stream), finishing.asked_on(began, || true)).await;
+        let accepted = {
+            let asked = around.finishing.asked_on(began, || true);
+            let over = race::either(asked, around.seat.leaves());
+            race::unless(accept(keys, stream), over).await
+        };
         let Some(secure) = accepted.flatten() else {
             return;
         };
@@ -219,9 +224,9 @@ pub(crate) fn serve(
         });
         let http2 = secure.get_ref().1.alpn_protocol() == Some(b"h2");
         if !http2 {
-            servers::serve_http1(secure, peer, arrival, finishing).await;
+            servers::serve_http1(secure, peer, arrival, around).await;
             return;
         }
-        idle::serve_http2(secure, peer, arrival, finishing).await;
+        idle::serve_http2(secure, peer, arrival, around).await;
     }
 }
