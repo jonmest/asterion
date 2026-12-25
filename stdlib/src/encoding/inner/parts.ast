@@ -41,7 +41,12 @@ pub(pkg) fn pieces[S, P, T, E](
   step: kept fn(Window, usize, S, Bool) -> Step[S, P, T] does Fail[DecodeError],
   goes_on: kept fn(Source, P) -> Option[P],
 ) -> Stream[T, (Fail[DecodeError], E)] {
-  let window = Window { text: Source.new(""), base: Position { line: 1, column: 1 }, from: 0 }
+  let window = Window {
+    text: Source.new(""),
+    base: Position { line: 1, column: 1 },
+    from: 0,
+  }
+
   let nothing = Reading {
     window,
     at: 0,
@@ -59,10 +64,15 @@ pub(pkg) fn pieces[S, P, T, E](
         let { window, at, state, is_last, .. } = reading
         match step(window, at, state, is_last)? {
           Found { value, end, state } => {
-            return Some((value, { reading with window: window.moved_to(end), at: end, state: state }))
+            return Some((
+              value,
+              { reading with window: window.moved_to(end), at: end, state: state },
+            ))
           }
+
           Over => return None
           More { .. } if is_last => return None
+
           More { at, state, open } => {
             let from = { reading with at: at, state: state }
             reading = longer(from, open, most_bytes, goes_on, fn() bytes.next())?

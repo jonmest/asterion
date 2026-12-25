@@ -23,7 +23,13 @@ pub(pkg) fn decode[T: Decode](
   strict: Bool = false,
 ) -> Array[T] does Fail[DecodeError] {
   let window = all_of(text)
-  let how = Reading { shape: T.shape(), marks: marks(separator), is_strict: strict, skips: false }
+  let how = Reading {
+    shape: T.shape(),
+    marks: marks(separator),
+    is_strict: strict,
+    skips: false,
+  }
+
   let mut found: Array[T] = []
   let mut mistakes: Array[Mistake] = []
   let mut state = start(header)
@@ -73,7 +79,13 @@ pub(pkg) fn decode_stream[T: Decode, E](
   strict: Bool = false,
   most_bytes: usize = 16777216,
 ) -> Stream[T, (Fail[DecodeError], E)] {
-  let how = Reading { shape: T.shape(), marks: marks(separator), is_strict: strict, skips: false }
+  let how = Reading {
+    shape: T.shape(),
+    marks: marks(separator),
+    is_strict: strict,
+    skips: false,
+  }
+
   pieces(
     bytes,
     most_bytes,
@@ -121,7 +133,13 @@ pub(pkg) fn decode_results[T: Decode, E](
   strict: Bool = false,
   most_bytes: usize = 16777216,
 ) -> Stream[Result[T, DecodeError], (Fail[DecodeError], E)] {
-  let how = Reading { shape: T.shape(), marks: marks(separator), is_strict: strict, skips: true }
+  let how = Reading {
+    shape: T.shape(),
+    marks: marks(separator),
+    is_strict: strict,
+    skips: true,
+  }
+
   pieces(
     bytes,
     most_bytes,

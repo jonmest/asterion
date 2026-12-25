@@ -143,6 +143,8 @@ test "`concat` opens the second stream when the first one has ended, and closes 
   }
   assert(whole == ["open a", "close a", "open b", "close b"])
 
-  let part = logged { assert(noted("a", [1, 2]).concat(noted("b", [3])).take(1).to_array() == Some([1])) }
+  let part = logged {
+    assert(noted("a", [1, 2]).concat(noted("b", [3])).take(1).to_array() == Some([1]))
+  }
   assert(part == ["open a", "close a"])
 }

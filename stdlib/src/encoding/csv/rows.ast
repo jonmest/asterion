@@ -1,8 +1,7 @@
 /// Rows of CSV with their texts, and `CsvRow`, for columns that are known only while the program runs.
 
 import std/core/stream with Stream
-import std/encoding/csv/scan with
-  Marks, Open, field_start, goes_on, line_end, marks, row, row_start
+import std/encoding/csv/scan with Marks, Open, field_start, goes_on, line_end, marks, row, row_start
 import std/encoding/error with DecodeError, at_position
 import std/encoding/inner/document with Window, all_of, reading
 import std/encoding/inner/parts with Step, pieces
@@ -99,8 +98,10 @@ pub(pkg) fn next_row(
 
   let { texts, end } = match reading(window, fn(text) row(text, start, marks)?) {
     Ok(fields) => fields
+
     // Without its header, no row can be read.
     Err(error) if !skips || is_awaited(header) => Fail.raise(error)
+
     Err(error) => {
       let end = line_end(text, start)
       return if end == text.units() && !is_last {
@@ -202,7 +203,11 @@ pub(pkg) fn parse_stream[E](
       match next_right_row(window, at, header, is_last, marks)? {
         Found { value, end, state } => {
           let line = window.base.line + window.text.breaks(window.from, value.at)
-          Found { value: CsvRow { line, names: value.names, values: value.texts }, end, state }
+          Found {
+            value: CsvRow { line, names: value.names, values: value.texts },
+            end,
+            state,
+          }
         }
         More { at, state, open } => More { at, state, open }
         Over => Over

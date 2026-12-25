@@ -32,7 +32,10 @@ test "rows after a wrong one are read, wherever the parts end" {
     "line 9, column 5: the row has 3 fields, and the header has 2",
     "j 8",
   ]
-  for size in [1, 2, 3, 7, 1000] { assert(visits(text, size)? == expected) }
+
+  for size in [1, 2, 3, 7, 1000] {
+    assert(visits(text, size)? == expected)
+  }
 }
 
 test "a quote without a partner takes only its line, and a wrong header everything" {

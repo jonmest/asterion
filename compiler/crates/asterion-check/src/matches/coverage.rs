@@ -165,9 +165,10 @@ impl Checker<'_, '_> {
         let Findings { unused, forgotten } = findings;
         let mut warnings = Vec::new();
         let unused = unused.iter().filter_map(|index| choice.options.get(*index));
-        let message = match choice.kind {
-            ChoiceKind::Match => "this arm is never used, because the arms before it cover it",
-            _ => "this pattern never fits",
+        let message = if choice.kind == ChoiceKind::Match {
+            "this arm is never used, because the arms before it cover it"
+        } else {
+            "this pattern never fits"
         };
         for Candidate { node, .. } in unused {
             warnings.push(Report::new(SpecRule::EXP_15, self.place(*node), message));

@@ -77,11 +77,12 @@ impl Checker<'_, '_> {
             return;
         }
         if self.unifier.unify(ty, found).is_err() {
-            let inside = match self.unifier.get(ty) {
-                Ty::Named(item, parts) if self.context.option() == Some(*item) => {
-                    parts.first().copied()
-                }
-                _ => None,
+            let inside = if let Ty::Named(item, parts) = self.unifier.get(ty)
+                && self.context.option() == Some(*item)
+            {
+                parts.first().copied()
+            } else {
+                None
             };
             let (value, pattern) = self.writer().both(ty, found);
             let message = format!("this fits only `{pattern}`, but the value is `{value}`");
