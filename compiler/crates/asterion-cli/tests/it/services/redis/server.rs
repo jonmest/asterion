@@ -4,7 +4,7 @@
 use std::io::{self, BufRead, BufReader, Write};
 use std::net::{Shutdown, SocketAddr, TcpListener, TcpStream};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{Barrier, Mutex};
+use std::sync::{Condvar, Mutex};
 use std::thread;
 use std::time::Duration;
 
@@ -14,8 +14,39 @@ pub(super) struct Server {
     has_ended: AtomicBool,
     connections: AtomicUsize,
     commands: Mutex<Vec<String>>,
-    /// Lets nobody go on before three connections wait at it.
-    meeting: Barrier,
+    meeting: Meeting,
+}
+
+/// Lets nobody go on before three connections wait at it. Who waits too long goes away: if one of three never
+/// came, the other two would stand in the way of the next three for ever.
+#[derive(Default)]
+struct Meeting {
+    /// How many wait, and how many times three have met.
+    state: Mutex<(usize, usize)>,
+    changed: Condvar,
+}
+
+impl Meeting {
+    /// Whether three have met. A program waits 400 ms for the answer.
+    fn wait(&self) -> bool {
+        let mut state = self.state.lock().unwrap();
+        state.0 += 1;
+        if state.0 == 3 {
+            *state = (0, state.1 + 1);
+            self.changed.notify_all();
+            return true;
+        }
+        let met = state.1;
+        let longest = Duration::from_millis(300);
+        let waited = self
+            .changed
+            .wait_timeout_while(state, longest, |state| state.1 == met);
+        let (mut state, _) = waited.unwrap();
+        if state.1 == met {
+            state.0 -= 1;
+        }
+        state.1 != met
+    }
 }
 
 /// What becomes of a connection after a command.
@@ -39,7 +70,7 @@ impl Server {
             has_ended: AtomicBool::new(false),
             connections: AtomicUsize::new(0),
             commands: Mutex::new(Vec::new()),
-            meeting: Barrier::new(3),
+            meeting: Meeting::default(),
         };
         thread::scope(|scope| {
             let end = End(&server);
@@ -55,6 +86,13 @@ impl Server {
             test(server);
             drop(end);
         });
+    }
+
+    /// Somebody comes alone to where three have to meet, and goes away again.
+    pub(super) fn is_visited_by_one(&self) {
+        let mut one = TcpStream::connect(self.address).unwrap();
+        one.write_all(b"*2\r\n$3\r\nget\r\n$4\r\nmeet\r\n").unwrap();
+        thread::sleep(Duration::from_millis(50));
     }
 
     pub(super) fn url(&self) -> String {
@@ -128,7 +166,9 @@ impl Server {
                 "$2\r\nok\r\n"
             }
             "meet" => {
-                self.meeting.wait();
+                if !self.meeting.wait() {
+                    return Next::Silence;
+                }
                 "$3\r\nmet\r\n"
             }
             "large" => "$99999999999999\r\n",
