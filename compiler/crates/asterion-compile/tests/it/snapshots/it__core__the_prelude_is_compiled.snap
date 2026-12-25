@@ -28901,7 +28901,7 @@ fn wanted(#0 request: Request) {
   let mut #8 best: Option[Format] = Option[Format].None { }
   let mut #9 most: f64 = 0.0f64
   {
-    let #10 items: Array[(Format, String)] = Array[(Format, String)].of((Format.Brotli { }, "br"), (Format.Zstd { }, "zstd"), (Format.Gzip { }, "gzip"))
+    let #10 items: Array[(Format, String)] = Array[(Format, String)].of((Format.Brotli { }, "br"), (Format.Gzip { }, "gzip"), (Format.Zstd { }, "zstd"))
     let mut #11 state: usize = impl Iter for Array[T].start[(Format, String)](#10)
     loop0 match impl Iter for Array[T].next[(Format, String)](#10, #11) {
       Some{_0: ((#13 format: Format, #14 name: String), #12 next: usize)} => {

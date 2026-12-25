@@ -54,7 +54,7 @@ fn form(path: String, takes: String) -> Option[String] {
 
 test "the client says which form it takes and which one it likes most" {
   assert(form("/text", "gzip, deflate, br, zstd") == Some("br"))
-  assert(form("/text", "gzip, zstd") == Some("zstd"))
+  assert(form("/text", "gzip, zstd") == Some("gzip"))
   assert(form("/text", "br;q=0.5, GZIP; q=0.8") == Some("gzip"))
   assert(form("/text", "br;q=0, identity") == None)
   assert(form("/text", "br;q=much") == None)

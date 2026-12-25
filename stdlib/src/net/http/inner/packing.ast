@@ -98,7 +98,7 @@ fn wanted(request: Request) -> Option[Format] {
   let mut best: Option[Format] = None
   let mut most = 0.0
 
-  for (format, name) in [(Format.Brotli, "br"), (Format.Zstd, "zstd"), (Format.Gzip, "gzip")] {
+  for (format, name) in [(Format.Brotli, "br"), (Format.Gzip, "gzip"), (Format.Zstd, "zstd")] {
     let weight = weights.find(fn(one) one.0 == name).map(fn(one) one.1).unwrap_or(0.0)
     if weight > most {
       best = Some(format)

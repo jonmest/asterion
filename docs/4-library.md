@@ -9310,7 +9310,7 @@ fn timeout[E](
 /// Also known as `helmet`, `security_headers`.
 fn secure_headers[E](body: fn() -> Response does E) -> Response does E
 
-/// Makes the answer smaller in the best form that the client takes: brotli, zstd, or gzip. It is for text, such as HTML,
+/// Makes the answer smaller in the best form that the client takes: brotli, gzip, or zstd. It is for text, such as HTML,
 /// JSON, and scripts, from 1 KiB on, and also for files of `std/net/http/static` of at most 4 MiB. What a program sends
 /// over time goes out as it comes.
 ///
