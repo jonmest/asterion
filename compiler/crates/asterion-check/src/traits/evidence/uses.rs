@@ -4,7 +4,7 @@ use std::mem;
 
 use asterion_diag::Report;
 use asterion_resolve::{
-    BinaryOperator, Expr, Item, PackageId, Primitive, Signature, SignatureKind,
+    BinaryOperator, Expr, Item, PackageId, ParamId, Primitive, Signature, SignatureKind, TypeRef,
 };
 use asterion_span::{ItemId, NodeId, Symbol, UnorderedSet};
 use asterion_spec::SpecRule;
@@ -234,8 +234,13 @@ impl Checker<'_, '_> {
         if let Ty::Param(parameter) = *self.unifier.get(ty) {
             report = self.with_bounds_to_add(report, parameter, together);
         }
-        let note = self.why_needed(ty, of, together, || {
-            self.what_needs(used.item, signature, need, of)
+        // Nothing decided the type, so it became `Never` (EFF-09).
+        let is_unknown = self.unifier.is(ty, Primitive::Never);
+        let unknown = is_unknown.then(|| self.unknown_in_effect(used.item, signature, need));
+        let note = unknown.flatten().or_else(|| {
+            self.why_needed(ty, of, together, || {
+                self.what_needs(used.item, signature, need, of)
+            })
         });
         Some(match note {
             Some(note) => report.note(note),
@@ -301,6 +306,40 @@ impl Checker<'_, '_> {
         let (function, parameter) = (self.text(function.name), self.text(generic.name));
         Some(format!(
             "`{function}` needs this for its type parameter `{parameter}`"
+        ))
+    }
+
+    /// Where to write a type that nothing decides, if a function has it in an effect of its parameter, such as
+    /// `Session[T]`.
+    fn unknown_in_effect(
+        &self,
+        function: ItemId,
+        signature: &Signature,
+        need: Need,
+    ) -> Option<String> {
+        let generic = signature.generics.get(need.parameter)?;
+        let rows = signature.types.iter().filter_map(|(_, ty)| {
+            if let TypeRef::Function(function) = &ty.content {
+                Some(&function.effects)
+            } else if let TypeRef::Row(row) = &ty.content {
+                Some(row)
+            } else {
+                None
+            }
+        });
+        let mut effects = rows.flat_map(|row| row.effects.iter());
+        let wanted = ParamId::new(need.parameter);
+        let found = effects.find(|effect| {
+            let mut arguments = effect.arguments.iter();
+            arguments.any(|argument| {
+                matches!(signature.types[*argument].content, TypeRef::Param(found) if found == wanted)
+            })
+        })?;
+        let (function, parameter) = (self.text(function.name), self.text(generic.name));
+        let effect = self.text(found.effect.name);
+        Some(format!(
+            "nothing says what `{parameter}` is in `{effect}[{parameter}]` of `{function}`: write it in the \
+             type of the code that uses `{effect}`, as in `does {effect}[Unit]` or `Route[{effect}[Unit]]`"
         ))
     }
 

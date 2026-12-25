@@ -192,6 +192,7 @@ pub mod names {
         POSTGRES = POSTGRES "Postgres";
         PROCESSES = PROCESSES "Processes";
         PROCESS_ANSWERED = PROCESSES "answered";
+        PROTO_UNKNOWN = PROTO "Unknown";
         RANDOM = RANDOM "Random";
         RANGE_WITHOUT_END = RANGE "range";
         RANGE_WITH_END = RANGE "range_with_end";

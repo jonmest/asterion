@@ -133,7 +133,58 @@ impl Checker<'_, '_> {
                           `fn(_) ...` always gives the same";
             return Some(advice.to_owned());
         }
-        self.wrap_advice(want, found)
+        let advice = self.wrap_advice(want, found);
+        advice.or_else(|| self.advice_for_more_effects(want, found, node))
+    }
+
+    /// How a function gives a value that fits code with more effects, where `node` is a call of one whose result
+    /// names only some of them: `Route[Desk]` is no `Route[(Desk, Http)]` (EFF-07).
+    fn advice_for_more_effects(&self, want: TyId, found: TyId, node: NodeId) -> Option<String> {
+        let mut expressions = self.body.expressions.iter();
+        let (_, call) = expressions
+            .find(|(_, expr)| expr.node == node && matches!(expr.content, Expr::Call { .. }))?;
+        let Expr::Call { function, .. } = call.content else {
+            return None;
+        };
+        let Expr::Function(function) = self.body.expressions[function].content else {
+            return None;
+        };
+        let fewer = self.fewer_effects(want, found)?;
+        let (text, row) = (self.writer().text(found), self.writer().text(fewer));
+        let more = match row.strip_suffix(')') {
+            Some(row) if row.starts_with('(') => format!("{row}, E)"),
+            _ => format!("({row}, E)"),
+        };
+        let text = text.replacen(&format!("[{row}]"), &format!("[{more}]"), 1);
+        let name = self.text(function.name);
+        Some(format!(
+            "`fn {name}[E](...) -> {text}` gives a value that fits wherever there are more effects"
+        ))
+    }
+
+    /// The effects in `found` that are only a part of those in `want`, if the types are the same otherwise.
+    fn fewer_effects(&self, want: TyId, found: TyId) -> Option<TyId> {
+        let types = (self.unifier.get(want), self.unifier.get(found));
+        if let (Ty::Array(want), Ty::Array(found)) = types {
+            return self.fewer_effects(*want, *found);
+        }
+        if let (Ty::Named(item, want), Ty::Named(of, found)) = types
+            && item == of
+        {
+            let mut parts = want.iter().zip(found);
+            return parts.find_map(|(want, found)| self.fewer_effects(*want, *found));
+        }
+        let (Ty::Row(_), Ty::Row(_)) = types else {
+            return None;
+        };
+        let resolved = |ty: TyId| -> Vec<TyId> {
+            let known = self.unifier.effects(ty).known;
+            let known = known.into_iter().map(|ty| self.unifier.resolve(ty));
+            known.collect()
+        };
+        let (want, own) = (resolved(want), resolved(found));
+        let is_part = !own.is_empty() && own.iter().all(|effect| want.contains(effect));
+        (is_part && own.len() < want.len()).then_some(found)
     }
 
     /// The constructor for a value of the type `found`, where an `Option` or a `Result` of one is needed.

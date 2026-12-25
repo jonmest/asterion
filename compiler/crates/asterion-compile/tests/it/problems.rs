@@ -1589,3 +1589,39 @@ fn read() -> Unit {effects} {{
     });
     insta::assert_snapshot!(shown.concat());
 }
+
+// [EFF-07], [TYP-20], [TYP-06]
+#[test]
+fn what_is_missing_is_said_as_it_is_written() {
+    let effects = "import std/net/http with Http, Route\n\
+        effect Desk { fn left() -> i32 }\n\
+        fn small() -> Route[Desk] { Route.get(\"/\", fn(_) http.text(\"${Desk.left()}\")) }\n\
+        fn large() -> Route[(Desk, Http)] { Route.get(\"/a\", fn(_) http.text(\"${Desk.left()}\")) }\n\
+        fn all() -> Array[Route[(Desk, Http)]] { [large(), small()] }\n";
+    let unknown = "import std/crypto with Key\n\
+        import std/net/http with Route\n\
+        import std/web/sessions with Session, SessionSettings\n\
+        fn main() {\n  let settings = SessionSettings.new(Key.new())\n  \
+        let routes = [Route.get(\"/\", fn(_) http.text(\"${Session.current().is_some()}\"))]\n  \
+        let _ = routes |> Route.around(fn(request, next) {\n    \
+        with sessions.in_store(settings, request)\n    next()?\n  })\n}\n";
+    let message = "import std/encoding/proto/well_known with StringValue\n\
+        fn tea() -> StringValue { StringValue { value: \"tea\" } }\n";
+    let all = [effects, unknown, message].map(problems_with_advice);
+    assert_eq!(
+        all.join("\n"),
+        "main.ast:5 error[TYP-15] this element should be a `Route` of `(Desk, Http)`, but is a \
+         `Route` of `Desk`\n  \
+         `fn small[E](...) -> Route[(Desk, E)]` gives a value that fits wherever there are more \
+         effects\n\
+         main.ast:8 error[TYP-20] `Never` does not implement `Encode`\n  \
+         nothing says what `T` is in `Session[T]` of `in_store`: write it in the type of the code \
+         that uses `Session`, as in `does Session[Unit]` or `Route[Session[Unit]]`\n\
+         main.ast:8 error[TYP-20] `Never` does not implement `Decode`\n  \
+         nothing says what `T` is in `Session[T]` of `in_store`: write it in the type of the code \
+         that uses `Session`, as in `does Session[Unit]` or `Route[Session[Unit]]`\n\
+         main.ast:2 error[TYP-06] `unknown: Unknown` is missing in this `StringValue`\n  \
+         write `{ StringValue.empty() with ... }`, which has a value for each field that is not \
+         written"
+    );
+}

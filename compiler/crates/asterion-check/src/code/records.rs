@@ -155,7 +155,7 @@ impl Checker<'_, '_> {
         if unknown.is_empty() {
             let message = format!("{missing_here} in this `{owner}`");
             let report = Report::new(SpecRule::TYP_06, self.place(node), message);
-            self.report(report.fix(self.fields_to_add(missing, node)));
+            self.report(self.with_missing_fields(report, &owner, missing, node));
             return;
         }
         let name = |name: &Symbol| format!("`{}`", self.text(*name));
@@ -178,20 +178,6 @@ impl Checker<'_, '_> {
             report = report.fix(Fix::rename(self.place(field.node), from, to));
         }
         self.report(report);
-    }
-
-    fn fields_to_add(&self, missing: &[TypedField], node: NodeId) -> Fix {
-        let names: Vec<_> = missing.iter().map(|field| self.text(field.name)).collect();
-        let title = match &names[..] {
-            [only] => format!("add the field `{only}`"),
-            _ => "add the missing fields".to_owned(),
-        };
-        let fields = names.iter().map(|name| format!("{name}: todo()"));
-        let edit = Edit::Fields {
-            location: self.place(node),
-            fields: fields.collect(),
-        };
-        Fix::new(title, edit)
     }
 
     /// `name: Type`

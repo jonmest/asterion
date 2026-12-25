@@ -4,8 +4,10 @@
 use asterion_diag::{Edge, Edit, Fix, Location, Report};
 use asterion_resolve::{Expr, Item, Literal, ParamId, Primitive};
 use asterion_span::{ItemId, NodeId};
+use asterion_spec::library::names;
 
 use crate::checker::Checker;
+use crate::code::constructors::TypedField;
 use crate::code::methods::found;
 use crate::types::ty::{Ty, TyId};
 
@@ -158,5 +160,47 @@ impl Checker<'_, '_> {
         let fix = Fix::new(title, Edit::Bounds { location, names });
         let imports = traits.iter().filter_map(|of| self.import_of(*of));
         report.fix(imports.fold(fix, Fix::and))
+    }
+
+    /// Says how to write a value whose fields `missing` are missing.
+    pub(crate) fn with_missing_fields(
+        &self,
+        report: Report,
+        owner: &str,
+        missing: &[TypedField],
+        node: NodeId,
+    ) -> Report {
+        if self.is_message(missing) {
+            // Nobody writes by hand what the program does not know.
+            report.note(format!(
+                "write `{{ {owner}.empty() with ... }}`, which has a value for each field that is not \
+                 written"
+            ))
+        } else {
+            report.fix(self.fields_to_add(missing, node))
+        }
+    }
+
+    /// Whether the fields that are missing are those of a message of a `.proto` file, which has one for what
+    /// the program does not know.
+    fn is_message(&self, missing: &[TypedField]) -> bool {
+        missing.iter().any(|field| {
+            matches!(self.unifier.get(field.ty), Ty::Named(item, _)
+                if self.context.is(*item, names::PROTO_UNKNOWN))
+        })
+    }
+
+    fn fields_to_add(&self, missing: &[TypedField], node: NodeId) -> Fix {
+        let names: Vec<_> = missing.iter().map(|field| self.text(field.name)).collect();
+        let title = match &names[..] {
+            [only] => format!("add the field `{only}`"),
+            _ => "add the missing fields".to_owned(),
+        };
+        let fields = names.iter().map(|name| format!("{name}: todo()"));
+        let edit = Edit::Fields {
+            location: self.place(node),
+            fields: fields.collect(),
+        };
+        Fix::new(title, edit)
     }
 }
