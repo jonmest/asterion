@@ -548,7 +548,7 @@ fn is_disjoint[T: Ord](set: local Set[T], other: local Set[T]) -> Bool
 - `Map[K, V]`, an opaque type. Values by their keys, in the order of the keys. Also known as `HashMap`, `BTreeMap`, `Dict`, `Dictionary`, `TreeMap`, `Hash`, `Object`. Traits: `Eq`, `Ord`, `Iter`, `Debug`, `FromReply`, `Encode`, `Decode`, `Shaped`, `Arbitrary`.
 - `Range[T]`, an opaque type. The values from one to another, or every so many of them. `a..b` is from `a` up to, but not including, `b`, and `a..=b` is with `b`. If `last` is smaller than `first`, they go down. Also known as `Interval`. Traits: `Eq`, `Iter`, `Debug`.
 - `Set[T]`, an opaque type. Values of which no two are equal, in their order. With pairs such as `(time, job)`, `first` and `remove` take the smallest one next. Also known as `HashSet`, `BTreeSet`, `TreeSet`, `SortedSet`, `Heap`, `PriorityQueue`. Traits: `Eq`, `Ord`, `Iter`, `Debug`, `Encode`, `Decode`, `Shaped`, `Arbitrary`.
-- `ExitCode`, an opaque type. The code a program ends with, from 0 to 255. `main` may return it. Traits: `Eq`, `ToExitCode`.
+- `ExitCode`, an opaque type. The code a program ends with, from 0 to 255. `main` may return it. Traits: `Eq`, `Debug`, `ToExitCode`.
 
 ```ml
 /// Types whose values can be equal. `==` and `!=` call it.
@@ -3060,6 +3060,8 @@ fn is_digit(character: Char) -> Bool
 fn is_letter(character: Char) -> Bool
 
 /// Whether the character is one of `a` to `z` or `A` to `Z`.
+///
+/// Also known as `is_ascii_alpha`, `is_ascii_alphabetic`.
 fn is_ascii_letter(character: Char) -> Bool
 
 /// Whether the character is white space in Unicode, which `String.trim` removes: a space of any kind,
@@ -14805,7 +14807,7 @@ fn start_of_day(date: local Date, zone: local Zone) -> Time
 /// assert("${shown.date}" == "2027-02-01" && shown.time.hour() == 8)
 /// ```
 ///
-/// Also known as `in_zone`, `at_zone`, `to_zone`.
+/// Also known as `in_zone`, `at_zone`, `to_zone`, `in_utc`, `to_utc`.
 fn to_local(time: local Time, zone: local Zone) -> LocalDateTime
 
 /// Makes a pattern, as in `pattern"${Year}-${Month}-${Day}"`.

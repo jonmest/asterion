@@ -37,6 +37,7 @@ pub fn is_letter(character: Char) -> Bool {
 }
 
 /// Whether the character is one of `a` to `z` or `A` to `Z`.
+/// also: is_ascii_alpha, is_ascii_alphabetic
 pub fn is_ascii_letter(character: Char) -> Bool {
   (character >= 'a' && character <= 'z') || (character >= 'A' && character <= 'Z')
 }

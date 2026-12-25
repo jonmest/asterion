@@ -78,7 +78,7 @@ impl Debug for LocalDateTime {
 }
 
 /// What the calendars and clocks of a zone show at a moment.
-/// also: in_zone, at_zone, to_zone
+/// also: in_zone, at_zone, to_zone, in_utc, to_utc
 ///
 /// ```ml
 /// import std/time with Time, Zone

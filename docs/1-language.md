@@ -1052,6 +1052,7 @@ fn count() -> i32 does Async {
 ```text
 error[EFF-31]: the block after the call shares the variable `total`, so it cannot run as a task
   = note: to use the value that `total` has now, copy it first, as in `let now = total`
+  = note: a task gives what it found as its result, and tasks change one thing together through a handler around their scope
 ```
 
 Let each task give its result, which `wait` returns. If the tasks have to change one thing together, put it into a handler around the scope. A handler deals with one operation at a time:

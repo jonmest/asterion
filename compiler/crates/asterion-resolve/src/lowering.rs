@@ -214,6 +214,9 @@ impl<'program> Lowering<'program> {
         let place = self.place(self.node(token.clone()));
         let message = format!("there is no {what} called `{text}` here");
         let report = Report::new(SpecRule::MOD_24, place, message);
+        if let Some(note) = suggest::in_its_own_let(token) {
+            return self.diagnostics.error(report.note(note));
+        }
         if let Some(report) = self.told_apart(token, &report) {
             return self.diagnostics.error(report);
         }

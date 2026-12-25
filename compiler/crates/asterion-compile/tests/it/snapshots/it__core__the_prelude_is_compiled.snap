@@ -2,6 +2,10 @@
 source: crates/asterion-compile/tests/it/core.rs
 expression: "program::library().program.to_string()"
 ---
+fn impl Debug for ExitCode.debug(#0 self: ExitCode) {
+  let wrapped(#1 number: i32) = #0
+  join("exit_code(", i32.text(#1), ")")
+}
 fn exit_code(#0 code: i32) {
   match match i32.less(#0, 0i32) {
     true => true
@@ -26893,13 +26897,41 @@ fn request_headers[T, E](#0 headers: Array[Header], #1 body: fn() -> T does (E, 
     next(#8 server: Server) => resume(perform Grpc.next(#8))
     stop(#9 server: Server) => resume(perform Grpc.stop(#9))
 }
+fn address(#0 url: String) does Fail[UrlError] {
+  match is_of_page(#0) {
+    true => return #0
+    false => ()
+  }
+  let #1 whole: Url = parse(replace(array_element(split(#0, "#"), 0usize), " ", "%20"))
+  match match String.not_equal(scheme(#1), "http") {
+    true => String.not_equal(scheme(#1), "https")
+    false => false
+  } {
+    true => perform Fail[UrlError].raise(UrlError.NoScheme { })
+    false => ()
+  }
+  match String.equal(join(impl Display for Url.display(#1)), join(#0, "/")) {
+    true => #0
+    false => join(impl Display for Url.display(#1))
+  }
+}
+fn brought(#0 headers: Array[Header]) {
+  match not(impl Iter for Array[T].all[Header, ()](#0, fn(#1 header: Header) match is_name(#1.name) {
+    true => is_value(#1.value)
+    false => false
+  })) {
+    true => return Option[Array[Header]].None { }
+    false => ()
+  }
+  Option[Array[Header]].Some { _0: impl Iter for Array[T].map[Header, Header, ()](#0, fn(#2 header: Header) Header { value: trim(#2.value), name: #2.name }) }
+}
 fn answered[T, X, E](#0 answer: fn(Request) -> Response does (Fail[X], E, HttpStream, Fail[HttpError]), #1 body: fn() -> T does (E, Http)) does E {
   let mut #2 open: Array[Open] = Array[Open].of()
   let mut #3 count: i32 = 0i32
   let #6 keep: fn(Option[HttpCall], Array[u8]) -> i32 = fn(#4 call: Option[HttpCall], #5 answer: Array[u8]) {
     #3 = i32.add(#3, 1i32)
-    let #44 item: Open = Open { number: #3, call: #4, sent: List[Array[u8]].of(), answer: #5, at: 0usize }
-    #2 = array_push_owned(#2, #44)
+    let #50 item: Open = Open { number: #3, call: #4, sent: List[Array[u8]].of(), answer: #5, at: 0usize }
+    #2 = array_push_owned(#2, #50)
     #3
   }
   let #10 find: fn(i32) -> Open = fn(#7 number: i32) match impl Iter for Array[T].find[Open, ()](#2, fn(#8 entry: Open) i32.equal(#8.number, #7)) {
@@ -26918,50 +26950,66 @@ fn answered[T, X, E](#0 answer: fn(Request) -> Response does (Fail[X], E, HttpSt
     #2 = impl Iter for Array[T].filter[Open, ()](#2, fn(#15 entry: Open) i32.not_equal(#15.number, #14))
     ()
   }
-  let #27 ask: fn(HttpCall) -> Result[HttpOpen, HttpError] does E = fn(#17 call: HttpCall) does E {
-    let #18 request: Request = request_of(#17)
-    let #20 is_right: Bool = impl Iter for Array[T].any[String, ()](Array[String].of("http://", "https://"), fn(#19 start: String) starts_with(#18.url, #19))
-    match match not(#20) {
-      true => not(is_of_page(#18.url))
-      false => false
-    } {
-      true => return Result[HttpOpen, HttpError].Err { _0: failed(#18, HttpProblem.BadUrl { }) }
-      false => ()
-    }
-    let #24 given: Result[Result[Response, HttpError], X] = try #21 handler: Fail[X] {
-      let #23 response: Result[Response, HttpError] = try #22 handler: Fail[HttpError] without_server[Response, (Fail[X], E, Fail[HttpError])](fn() does (Fail[X], E, HttpStream, Fail[HttpError]) #0(#18)) with #21, #22
-      #23
-    }
-    match #24 {
-      Ok{_0: Ok{_0: #25 response: Response}} => Result[HttpOpen, HttpError].Ok { _0: made(#6(Option[HttpCall].None { }, #25.body), #25.status, #25.headers) }
-      (Ok{_0: Err{_0: {problem: Failed{_0: _}}}} | Err{_0: _}) => Result[HttpOpen, HttpError].Ok { _0: made(#6(Option[HttpCall].None { }, Array[u8].of()), 500u16, Array[Header].of()) }
-      Ok{_0: Err{_0: #26 error: HttpError}} => Result[HttpOpen, HttpError].Err { _0: failed(#18, #26.problem) }
+  let #33 ask: fn(HttpCall) -> Result[HttpOpen, HttpError] does E = fn(#17 call: HttpCall) does E {
+    let #18 asked: Request = request_of(#17)
+    match try #19 handler: Fail[UrlError] address(#18.url) with #19 {
+      Ok{_0: #20 url: String} => match brought(#18.headers) {
+        Some{_0: #21 headers: Array[Header]} => {
+          let #22 request: Request = Request { url: #20, headers: #21, method: #18.method, body: #18.body, params: #18.params, arrival: #18.arrival }
+          let #26 given: Result[Result[Response, HttpError], X] = try #23 handler: Fail[X] {
+            let #25 response: Result[Response, HttpError] = try #24 handler: Fail[HttpError] without_server[Response, (Fail[X], E, Fail[HttpError])](fn() does (Fail[X], E, HttpStream, Fail[HttpError]) #0(#22)) with #23, #24
+            #25
+          }
+          match #26 {
+            Ok{_0: Ok{_0: {status: #27 status: u16, headers: #28 headers: Array[Header], body: #29 body: Array[u8]}}} => Result[HttpOpen, HttpError].Ok { _0: match brought(#28) {
+              Some{_0: #30 headers: Array[Header]} => {
+                let #31 has_body: Bool = match match not(impl Eq for Method.eq(#22.method, Method.Head { })) {
+                  true => u16.not_equal(#27, 204u16)
+                  false => false
+                } {
+                  true => u16.not_equal(#27, 304u16)
+                  false => false
+                }
+                made(#6(Option[HttpCall].None { }, match #31 {
+                  true => #29
+                  false => Array[u8].of()
+                }), #27, #30)
+              }
+              None{} => made(#6(Option[HttpCall].None { }, Array[u8].of()), 500u16, Array[Header].of())
+            } }
+            (Ok{_0: Err{_0: {problem: Failed{_0: _}}}} | Err{_0: _}) => Result[HttpOpen, HttpError].Ok { _0: made(#6(Option[HttpCall].None { }, Array[u8].of()), 500u16, Array[Header].of()) }
+            Ok{_0: Err{_0: #32 error: HttpError}} => Result[HttpOpen, HttpError].Err { _0: failed(#22, #32.problem) }
+          }
+        }
+        _ => return Result[HttpOpen, HttpError].Err { _0: failed(#18, HttpProblem.Other { _0: "the request has a header that cannot be sent" }) }
+      }
+      _ => return Result[HttpOpen, HttpError].Err { _0: failed(#18, HttpProblem.BadUrl { }) }
     }
   }
-  handle #1() with #29 {
-    #29 handler: Http
-      ask(#28 call: HttpCall) => resume(#27(#28))
-      begin_call(#30 call: HttpCall) => resume(Result[HttpOpen, HttpError].Ok { _0: made(#6(Option[HttpCall].Some { _0: #30 }, Array[u8].of()), 0u16, Array[Header].of()) })
-      upload(#31 upload: HttpOpen, #32 bytes: Array[u8]) => {
-        let #33 entry: Open = #10(number(#31))
-        #13(Open { sent: List[Array[u8]].of(#32).before(#33.sent), number: #33.number, call: #33.call, answer: #33.answer, at: #33.at })
+  handle #1() with #35 {
+    #35 handler: Http
+      ask(#34 call: HttpCall) => resume(#33(#34))
+      begin_call(#36 call: HttpCall) => resume(Result[HttpOpen, HttpError].Ok { _0: made(#6(Option[HttpCall].Some { _0: #36 }, Array[u8].of()), 0u16, Array[Header].of()) })
+      upload(#37 upload: HttpOpen, #38 bytes: Array[u8]) => {
+        let #39 entry: Open = #10(number(#37))
+        #13(Open { sent: List[Array[u8]].of(#38).before(#39.sent), number: #39.number, call: #39.call, answer: #39.answer, at: #39.at })
         resume(Result[Unit, HttpError].Ok { _0: () })
       }
-      reply(#34 upload: HttpOpen) => {
-        let {call: #35 call: Option[HttpCall], sent: #36 sent: List[Array[u8]]} = #10(number(#34))
-        resume(match #35 {
-          Some{_0: #37 call: HttpCall} => #27(with_whole_body(#37, flatten[u8](impl Iter for List[T].to_array[Array[u8]](reverse[Array[u8]](#36)))))
+      reply(#40 upload: HttpOpen) => {
+        let {call: #41 call: Option[HttpCall], sent: #42 sent: List[Array[u8]]} = #10(number(#40))
+        resume(match #41 {
+          Some{_0: #43 call: HttpCall} => #33(with_whole_body(#43, flatten[u8](impl Iter for List[T].to_array[Array[u8]](reverse[Array[u8]](#42)))))
           None{} => panic("this is an answer")
         })
       }
-      drop_call(#38 upload: HttpOpen) => resume(#16(number(#38)))
-      download(#39 incoming: HttpOpen, #40 wanted: usize) => {
-        let #41 entry: Open = #10(number(#39))
-        let #42 end: usize = impl Ord for usize.min(len[u8](#41.answer), impl Integer for usize.saturating_add(#41.at, #40))
-        #13(Open { at: #42, number: #41.number, call: #41.call, sent: #41.sent, answer: #41.answer })
-        resume(Result[Array[u8], HttpError].Ok { _0: slice[u8](#41.answer, #41.at, #42) })
+      drop_call(#44 upload: HttpOpen) => resume(#16(number(#44)))
+      download(#45 incoming: HttpOpen, #46 wanted: usize) => {
+        let #47 entry: Open = #10(number(#45))
+        let #48 end: usize = impl Ord for usize.min(len[u8](#47.answer), impl Integer for usize.saturating_add(#47.at, #46))
+        #13(Open { at: #48, number: #47.number, call: #47.call, sent: #47.sent, answer: #47.answer })
+        resume(Result[Array[u8], HttpError].Ok { _0: slice[u8](#47.answer, #47.at, #48) })
       }
-      drop_answer(#43 incoming: HttpOpen) => resume(#16(number(#43)))
+      drop_answer(#49 incoming: HttpOpen) => resume(#16(number(#49)))
   }
 }
 fn json[T: Encode](#0 value: T, #1 status: u16) of_kind(to_bytes(encode[T] by {#0}(#0, 0usize)), "application/json", #1)
@@ -27228,6 +27276,7 @@ fn send(#0 client: Client, #1 request: Request) does (Fail[HttpError], Http) {
 fn ask(#0 client: Client, #1 request: Request) does (Http, Fail[HttpError]) exchange(prepared(#0, #1), #0.ways)
 fn send_stream[E](#0 client: Client, #1 request: Request, #2 body: fn(Writer[(Fail[HttpError], Http)]) -> Unit does (Fail[HttpError], Http, E)) does (Fail[HttpError], Http, E) {
   let #3 request: Request = prepared(#0, #1)
+  check_body(#3, true)
   let #6 upload: HttpOpen = match perform Http.begin_call(prepared_call(#3, #0.ways, true)) {
     Ok{_0: #4 value: HttpOpen} => #4
     Err{_0: #5 error: HttpError} => perform Fail[HttpError].raise(#5)
@@ -27246,6 +27295,7 @@ fn send_stream[E](#0 client: Client, #1 request: Request, #2 body: fn(Writer[(Fa
 }
 fn open(#0 client: Client, #1 request: Request) does (Fail[HttpError], Http) {
   let #2 request: Request = prepared(#0, #1)
+  check_body(#2, not(is_empty[u8](#2.body)))
   let #5 incoming: HttpOpen = match perform Http.ask(prepared_call(#2, #0.ways, false)) {
     Ok{_0: #3 value: HttpOpen} => #3
     Err{_0: #4 error: HttpError} => perform Fail[HttpError].raise(#4)
@@ -30274,7 +30324,21 @@ fn url_of(#0 call: HttpCall) #0.url
 fn without_redirects(#0 call: HttpCall) HttpCall { follows_redirects: false, method: #0.method, url: #0.url, headers: #0.headers, body: #0.body, within: #0.within, is_whole: #0.is_whole, certificate: #0.certificate, roots: #0.roots, proxy: #0.proxy }
 fn with_call_header(#0 call: HttpCall, #1 name: String, #2 value: String) HttpCall { headers: replaced(#0.headers, #1, #2), method: #0.method, url: #0.url, body: #0.body, within: #0.within, is_whole: #0.is_whole, follows_redirects: #0.follows_redirects, certificate: #0.certificate, roots: #0.roots, proxy: #0.proxy }
 fn prepared_call(#0 request: Request, #1 ways: Ways, #2 is_whole: Bool) HttpCall { method: #0.method, url: #0.url, headers: #0.headers, body: #0.body, within: unwrap_or[u64](impl Numeric for i64.try_to_u64(to_millis(#1.within)), 0u64), is_whole: #2, follows_redirects: #1.follows_redirects, certificate: #1.certificate, roots: #1.roots, proxy: #1.proxy }
-fn exchange(#0 request: Request, #1 ways: Ways) does (Http, Fail[HttpError]) {
+fn check_body(#0 request: Request, #1 has_body: Bool) does Fail[HttpError] match match #1 {
+  true => match impl Eq for Method.eq(#0.method, Method.Get { }) {
+    true => true
+    false => impl Eq for Method.eq(#0.method, Method.Head { })
+  }
+  false => false
+} {
+  true => {
+    let #2 problem: HttpProblem = HttpProblem.Other { _0: join("a ", impl Display for Method.display(#0.method), " request has no body") }
+    perform Fail[HttpError].raise(failed(#0, #2))
+  }
+  false => ()
+}
+fn exchange(#0 request: Request, #1 ways: Ways) does (Fail[HttpError], Http) {
+  check_body(#0, not(is_empty[u8](#0.body)))
   let #4 incoming: HttpOpen = match perform Http.ask(prepared_call(#0, #1, true)) {
     Ok{_0: #2 value: HttpOpen} => #2
     Err{_0: #3 error: HttpError} => perform Fail[HttpError].raise(#3)
@@ -39054,9 +39118,14 @@ fn create_folder(#0 disk: Disk, #1 path: String) does Fail[FileError] {
               true => FileProblem.Exists { }
               false => FileProblem.NoFolder { }
             })
-            Ok{_0: #14 place: String} => #3 = with_folders(#3, #14)
+            Err{_0: #14 problem: FileProblem} if match not(impl Eq for FileProblem.eq(#14, FileProblem.NotFound { })) {
+              true => usize.less(#8, len[String](#4))
+              false => false
+            } => refuse(#2, #1, #14)
+            _ if is_some[usize](at(#3.places, unwrap_or[String, FileProblem](try #15 handler: Fail[FileProblem] find(#3, #10, Last.Itself { }) with #15, ""))) => refuse(#2, #1, FileProblem.Exists { })
+            Ok{_0: #16 place: String} => #3 = with_folders(#3, #16)
             Err{_0: NotFound{}} => refuse(#2, #1, FileProblem.NoFolder { })
-            Err{_0: #15 problem: FileProblem} => refuse(#2, #1, #15)
+            Err{_0: #17 problem: FileProblem} => refuse(#2, #1, #17)
           }
         }
       }
@@ -39610,15 +39679,22 @@ fn changes(#0 disk: Disk, #1 watch: Watch) {
 fn copy(#0 disk: Disk, #1 from: String, #2 to: String, #3 links: LinkRule, #4 leave_out: Array[String]) does Fail[FileError] {
   let #5 tried: String = join("copy `", #1, "` to")
   entries(#0, "copy", #1)
-  let #7 near: String = unwrap_or[String, FileProblem](try #6 handler: Fail[FileProblem] find(#0, #2, Last.Through { }) with #6, #2)
-  match is_inside(#7, real_path(#0, #1)) {
+  match is_inside(nearest(#0, #2), real_path(#0, #1)) {
     true => {
-      let #8 problem: FileProblem = FileProblem.Other { _0: join("it would be inside of `", #1, "`") }
-      perform Fail[FileError].raise(FileError { path: #2, tried: #5, problem: #8 })
+      let #6 problem: FileProblem = FileProblem.Other { _0: join("it would be inside of `", #1, "`") }
+      perform Fail[FileError].raise(FileError { path: #2, tried: #5, problem: #6 })
     }
     false => ()
   }
   copy_folder(#0, #1, #2, Copying { from: #1, links: #3, leave_out: #4, above: Array[String].of() })
+}
+fn nearest(#0 disk: Disk, mut #1 path: String) loop0 return match (try #2 handler: Fail[FileError] real_path(#0, #1) with #2, parent(#1)) {
+  (Ok{_0: #3 real: String}, _) => #3
+  (Err{_0: _}, Some{_0: #4 above: String}) => {
+    #1 = #4
+    continue loop0
+  }
+  (Err{_0: _}, None{}) => unwrap_or[String, FileError](try #5 handler: Fail[FileError] real_path(#0, ".") with #5, "/")
 }
 fn copy_folder(#0 disk: Disk, #1 from: String, #2 to: String, #3 how: Copying) does Fail[FileError] {
   let #4 tried: String = join("copy `", #3.from, "` to")
@@ -39666,33 +39742,39 @@ fn copy_folder(#0 disk: Disk, #1 from: String, #2 to: String, #3 how: Copying) d
   }
 }
 fn copy_entry(#0 disk: Disk, #1 entry: FileEntry, #2 to: String, #3 how: Copying) does Fail[FileError] {
-  let #4 kind: FileKind = match match impl Eq for FileKind.eq(#1.kind, FileKind.Link { }) {
+  let #9 kind: FileKind = match match impl Eq for FileKind.eq(#1.kind, FileKind.Link { }) {
     true => impl Eq for LinkRule.eq(#3.links, LinkRule.Followed { })
     false => false
   } {
-    true => info(#0, #1.path, Last.Through { }).kind
+    true => {
+      let #5 found: Result[FileInfo, FileError] = try #4 handler: Fail[FileError] info(#0, #1.path, Last.Through { }) with #4
+      match #5 {
+        Ok{_0: #6 value: FileInfo} => #6
+        Err{_0: #7 error: FileError} => perform Fail[FileError].raise(fn(#8 error: FileError) FileError { tried: "copy", path: #8.path, problem: #8.problem }(#7))
+      }.kind
+    }
     false => #1.kind
   }
-  match #4 {
+  match #9 {
     Folder{} => {
-      match impl Eq for Result[T,E].eq[Bool, FileError] by {impl Eq for Bool, impl Eq for FileError}(map[FileInfo, Bool, FileError, ()](try #5 handler: Fail[FileError] info(#0, #2, Last.Itself { }) with #5, fn(#6 info: FileInfo) not(impl Eq for FileKind.eq(#6.kind, FileKind.Folder { }))), Result[Bool, FileError].Ok { _0: true }) {
+      match impl Eq for Result[T,E].eq[Bool, FileError] by {impl Eq for Bool, impl Eq for FileError}(map[FileInfo, Bool, FileError, ()](try #10 handler: Fail[FileError] info(#0, #2, Last.Itself { }) with #10, fn(#11 info: FileInfo) not(impl Eq for FileKind.eq(#11.kind, FileKind.Folder { }))), Result[Bool, FileError].Ok { _0: true }) {
         true => {
-          let #7 tried: String = join("copy `", #3.from, "` to")
-          perform Fail[FileError].raise(FileError { path: #2, tried: #7, problem: FileProblem.NotFolder { } })
+          let #12 tried: String = join("copy `", #3.from, "` to")
+          perform Fail[FileError].raise(FileError { path: #2, tried: #12, problem: FileProblem.NotFolder { } })
         }
         false => ()
       }
       copy_folder(#0, #1.path, #2, #3)
     }
     PlainFile{} => {
-      let #8 bytes: Content = bytes(#0, file(#0, "copy", #1.path))
-      let (#9 disk: Disk, #10 new: usize) = with_file(free_file(#0, #2, join("copy `", #3.from, "` to")))
-      let #11 copied: Disk = put_file(with_bytes(#9, #10, #8), place_in(#9, #2), #10, Access.Usual { })
-      with_facts_of(#11, #1.path, #2)
+      let #13 bytes: Content = bytes(#0, file(#0, "copy", #1.path))
+      let (#14 disk: Disk, #15 new: usize) = with_file(free_file(#0, #2, join("copy `", #3.from, "` to")))
+      let #16 copied: Disk = put_file(with_bytes(#14, #15, #13), place_in(#14, #2), #15, Access.Usual { })
+      with_facts_of(#16, #1.path, #2)
     }
     Link{} if impl Eq for LinkRule.eq(#3.links, LinkRule.Kept { }) => {
-      let #12 target: String = read_link(#0, #1.path)
-      create_link(free_file(#0, #2, join("copy `", #3.from, "` to")), #2, #12)
+      let #17 target: String = read_link(#0, #1.path)
+      create_link(free_file(#0, #2, join("copy `", #3.from, "` to")), #2, #17)
     }
     (Link{} | Pipe{} | Socket{} | Device{}) => #0
   }
@@ -56335,6 +56417,10 @@ let most_messages
 let nothing
 impl Eq for ExitCode {
   eq = impl Eq for i32.eq
+}
+impl Debug for ExitCode {
+  debug = impl Debug for ExitCode.debug
+  debug_parts = Debug.debug_parts[ExitCode] by {own}
 }
 impl Display for i8 {
   display = impl Display for i8.display

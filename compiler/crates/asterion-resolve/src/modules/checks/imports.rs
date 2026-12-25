@@ -7,6 +7,7 @@ use asterion_spec::SpecRule;
 use crate::modules::elsewhere::{self, Advice, Missing, Place, Role};
 use crate::modules::item_tree::{Import, ImportedName};
 use crate::modules::names::Program;
+use crate::modules::other_names::Parts;
 use crate::modules::suggest;
 
 /// How the paths of the standard library begin.
@@ -64,6 +65,13 @@ pub(crate) fn right_module(
     let mut hints = for_each_name(program, from, import, place);
     if hints.is_empty() {
         hints.extend(same_word.into_iter().map(|(_, hint)| hint));
+    }
+    if hints.is_empty() {
+        return names.iter().find_map(|name| {
+            let missing = Missing::used(program, from, *name);
+            let known = missing.other_name_of_known(Parts::LeftOut);
+            known.or_else(|| missing.other_name())
+        });
     }
     (!hints.is_empty()).then_some(Advice::Changes(hints))
 }

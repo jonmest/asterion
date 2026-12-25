@@ -150,6 +150,32 @@ fn a_name_that_is_not_declared_is_named() {
     ]);
 }
 
+// [MOD-08]
+#[test]
+fn a_module_that_is_not_there_is_not_all_that_is_said_about_a_known_name() {
+    compare(&[(
+        "import std/core/heap with Heap\nfn f() {}",
+        "there is no module `std/core/heap`: `Heap` is called `Set` here",
+    )]);
+}
+
+// [MOD-24]
+#[test]
+fn a_name_in_the_value_of_its_own_let_is_explained() {
+    compare(&[
+        (
+            "fn f() -> i32 { let half = fn(n: i32) if n < 2 { 0 } else { half(n / 2) }; half(8) }",
+            "there is no name called `half` here: a function in a `let` cannot call itself: write \
+             `fn half(...) { ... }` outside of this function, with a parameter for each variable \
+             that it uses",
+        ),
+        (
+            "fn f() -> i32 { let late = 1 + late; late }",
+            "there is no name called `late` here: `late` is there only after its `let`",
+        ),
+    ]);
+}
+
 // [MOD-32]
 #[test]
 fn a_name_that_only_looks_alike_is_not_suggested() {

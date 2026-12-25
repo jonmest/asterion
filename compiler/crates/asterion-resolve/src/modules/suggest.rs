@@ -4,6 +4,8 @@ use std::fmt::Display;
 use std::mem;
 
 use asterion_diag::{Fix, Report};
+use asterion_syntax::ast::{self, AstNode};
+use asterion_syntax::{SyntaxKind, SyntaxToken};
 
 /// Words that people write who know other languages, and what to write instead.
 const FOREIGN: &[(&str, &str)] = &[
@@ -82,6 +84,31 @@ const ARRAY: &str = "values in a row have the type `Array`, as in `Array[i32]`";
 pub(crate) fn foreign(written: &str) -> Option<&'static str> {
     let found = FOREIGN.iter().find(|(word, _)| *word == written);
     found.map(|(_, advice)| *advice)
+}
+
+/// What to do about a name in the value of the `let` that gives it.
+pub(crate) fn in_its_own_let(token: &SyntaxToken) -> Option<String> {
+    let name = token.text();
+    let mut is_in_function = false;
+    for node in token.parent_ancestors() {
+        is_in_function |= node.kind() == SyntaxKind::ClosureExpr;
+        let Some(statement) = ast::LetStmt::cast(node) else {
+            continue;
+        };
+        let given = statement.pattern();
+        if given.is_none_or(|pattern| pattern.syntax().text() != name) {
+            continue;
+        }
+        return Some(if is_in_function {
+            format!(
+                "a function in a `let` cannot call itself: write `fn {name}(...) {{ ... }}` outside of this \
+                 function, with a parameter for each variable that it uses"
+            )
+        } else {
+            format!("`{name}` is there only after its `let`")
+        });
+    }
+    None
 }
 
 /// The type of this language for one of another language, if one is meant most of the time.

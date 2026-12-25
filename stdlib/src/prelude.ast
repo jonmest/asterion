@@ -21,6 +21,13 @@ pub import std/core/set with Set
 /// The code a program ends with, from 0 to 255. `main` may return it.
 pub opaque type ExitCode = i32 deriving (Eq)
 
+impl Debug for ExitCode {
+  fn debug(self) -> String {
+    let ExitCode(number) = self
+    "exit_code(${number})"
+  }
+}
+
 /// The exit code with this number, which is from 0 to 255. Panics for another number.
 pub fn exit_code(code: i32) -> ExitCode {
   if code < 0 || code > 255 {

@@ -155,10 +155,17 @@ impl Checker<'_, '_> {
             rule
         };
         let report = Report::new(rule, Location::node(self.item, limit.node), message);
-        match mode_of_trait.or_else(|| self.advice_to_keep(limit)) {
+        let report = match mode_of_trait.or_else(|| self.advice_to_keep(limit)) {
             Some(advice) => report.note(advice),
             None => report,
+        };
+        if rule == SpecRule::EFF_31 && limit.reason == Reason::Shares {
+            return report.note(
+                "a task gives what it found as its result, and tasks change one thing together through a \
+                 handler around their scope",
+            );
         }
+        report
     }
 
     /// Why a parameter of a function of an implementation is `local` without the word (MODE-17).

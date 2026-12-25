@@ -18,7 +18,7 @@
   - `asterion audit` and `asterion build` list the effects of `main`, and an editor shows them after `main()`.
   - Nothing can call a `main` that leaves out its effects, or use it as a value: that is an error at the call.
 - **[PRG-02]** `main` SHALL have no parameters and no type parameters, and SHALL return `Unit` or `ExitCode`. Command-line arguments are read with `Env.args()`.
-- **[PRG-42]** `ExitCode` is an opaque type of the prelude around a whole number from 0 to 255. `exit_code(number)` makes one from such a number, and panics for another; `exit_number(exit_code)` gives its number. Values of `ExitCode` are equal when their numbers are equal.
+- **[PRG-42]** `ExitCode` is an opaque type of the prelude around a whole number from 0 to 255. `exit_code(number)` makes one from such a number, and panics for another; `exit_number(exit_code)` gives its number. Values of `ExitCode` are equal when their numbers are equal, and `Debug` writes them as `exit_code(3)`.
 - **[PRG-03]** The effect row of `main` MAY contain only system effects (`[PRG-06]`) and `Fail[X]`, where `X` implements `Display`. Every other effect SHALL be handled inside the program. The row of `main`, written or found out (`[PRG-78]`), therefore lists everything the program can do to the outside world.
 - **[PRG-77]** **Code that is being worked on:** Two functions of the prelude are for the time before a program is finished:
   ```ml
