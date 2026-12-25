@@ -75,8 +75,9 @@ fn main() {
     print_line(span(one))
   }
 
-  for one in entries.sort_by(fn(entry) entry.message) {
-    print_line(entry(one))
+  // The entry about a call comes after its answer, so the one of the next call can come before it.
+  for line in entries.map(fn(one) entry(one)).sort() {
+    print_line(line)
   }
 
   let counts = Metrics.text().split("\n").filter(fn(line) line.contains("_count{"))

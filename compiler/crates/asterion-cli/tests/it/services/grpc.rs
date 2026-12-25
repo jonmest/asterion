@@ -364,11 +364,11 @@ Server grpc.health.v1.Health/Check 1/5 in 4: rpc.status_code=NOT_FOUND
 Client grpc.health.v1.Health/Tea failed 1/6 in 1: server.address=127.0.0.1 rpc.status_code=UNIMPLEMENTED error.type=UNIMPLEMENTED error.message=\"the service has no method `Tea`\"
 Server _OTHER failed 1/7 in 6: rpc.status_code=UNIMPLEMENTED error.type=UNIMPLEMENTED
 Client grpc.health.v1.Health/Check failed 1/8 in 1: server.address=127.0.0.1 rpc.status_code=UNAVAILABLE error.type=UNAVAILABLE error.message=\"nobody listens there\"
-Warning a call failed: method=grpc.health.v1.Health/Tea status=UNIMPLEMENTED failure=\"the service has no method `Tea`\"
-Warning a call failed: method=grpc.health.v1.Health/Check status=UNAVAILABLE failure=\"nobody listens there\"
-Info call: method=grpc.health.v1.Health/Check status=OK
 Info call: method=grpc.health.v1.Health/Check status=NOT_FOUND failure=\"the server has no service `tea`\"
+Info call: method=grpc.health.v1.Health/Check status=OK
 Info call: method=grpc.health.v1.Health/Tea status=UNIMPLEMENTED failure=\"the service has no method `Tea`\"
+Warning a call failed: method=grpc.health.v1.Health/Check status=UNAVAILABLE failure=\"nobody listens there\"
+Warning a call failed: method=grpc.health.v1.Health/Tea status=UNIMPLEMENTED failure=\"the service has no method `Tea`\"
 rpc_client_call_duration_seconds_count{rpc_system_name=\"grpc\",rpc_method=\"grpc.health.v1.Health/Check\",server_address=\"127.0.0.1\",server_port=\"1\",rpc_status_code=\"UNAVAILABLE\"} 1
 rpc_client_call_duration_seconds_count{rpc_system_name=\"grpc\",rpc_method=\"grpc.health.v1.Health/Check\",server_address=\"127.0.0.1\",server_port=\"PORT\",rpc_status_code=\"NOT_FOUND\"} 1
 rpc_client_call_duration_seconds_count{rpc_system_name=\"grpc\",rpc_method=\"grpc.health.v1.Health/Check\",server_address=\"127.0.0.1\",server_port=\"PORT\",rpc_status_code=\"OK\"} 1
