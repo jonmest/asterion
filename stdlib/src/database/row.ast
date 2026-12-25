@@ -39,6 +39,7 @@ fn columns_of(all: Array[Column]) -> Columns {
 /// columns with their names, a tuple of two to six, by place, and everything that a column can hold, if
 /// the row has only one. An opaque type around another, and a sum type whose variants all hold nothing,
 /// derive `FromRow` next to `FromColumn` for that.
+/// also: Row, FromSqlRow
 ///
 /// ```ml
 /// import std/database with Database, DatabaseError, sql

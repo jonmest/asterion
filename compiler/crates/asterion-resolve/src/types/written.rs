@@ -411,7 +411,6 @@ impl Lowering<'_> {
 
     /// Resolves the name of a trait.
     pub(crate) fn trait_name(&mut self, name: &ast::TypeName) -> Result<ItemId, ErrorReported> {
-        let node = self.node(name.syntax().clone());
         match self.type_name(name, "trait")? {
             Found::Definition(Definition::Trait(item)) => Ok(item),
             Found::Definition(Definition::Error(error)) => Err(error),
@@ -419,7 +418,7 @@ impl Lowering<'_> {
             | Found::Param(_)
             | Found::Associated(..)
             | Found::Own(_)
-            | Found::Chosen(..) => Err(self.error(SpecRule::TYP_20, node, "this is not a trait")),
+            | Found::Chosen(..) => Err(self.no_trait(name)),
         }
     }
 
