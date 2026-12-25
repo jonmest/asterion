@@ -381,6 +381,8 @@ environment = ["SHOP_ADDRESS=0.0.0.0:8080", "DATABASE_URL"]
 - `name = "ghcr.io/acme/shop"` is another name than that of the package. The version is the tag.
 - `docker run --restart always` starts it again after it ended.
 
+**If you give a program to others**, as a file or as an image, the licenses of what is in it go along: it contains code of other authors, and most of them ask for that. The texts are `LICENSES.txt` and `LICENSES-RUST.html` in the archive of the [release](https://github.com/jonmest/asterion/releases) that built it. A program that stays on your own machines needs nothing.
+
 `asterion build --image` for a page with its service, such as `examples/projects_board`, gives one image with both.
 
 ## SQL Databases
@@ -921,7 +923,7 @@ test "an order that comes twice is one bill" {
 
 A topic often has more kinds of messages than a program wants. End the type of the messages with `| Other as _`: it takes every kind that the type does not have, so that only broken messages are failures ([Other names](1-language.md#json)).
 
-The servers look like `one.example.com:9093,two.example.com:9093`, with `plaintext://` in front for a server on the same machine without TLS. Programs with Kafka need `just runtime-kafka` once. [`examples/orders_events`](../examples/orders_events) writes events, and [`examples/orders_billing`](../examples/orders_billing) reads them.
+The servers look like `one.example.com:9093,two.example.com:9093`, with `plaintext://` in front for a server on the same machine without TLS. An `asterion` from `just install` needs `just runtime-kafka "" ~/.cargo/bin` once for programs with Kafka. [`examples/orders_events`](../examples/orders_events) writes events, and [`examples/orders_billing`](../examples/orders_billing) reads them.
 
 ## gRPC
 Services in all languages call each other with gRPC. `asterion proto` makes a module from each `.proto` file in the folder `proto` of a package. This is a part of `examples/parcels`:

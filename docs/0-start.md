@@ -5,13 +5,22 @@ From nothing to a program that you can use, then to one with tests that need not
 Every program here is whole, and is also a folder in [`examples/`](../examples): [`spending`](../examples/spending), [`bill`](../examples/bill), and [`guest_book`](../examples/guest_book). The tests of the repository run them.
 
 ## 1. Install
-You need Linux, a C compiler, [Rust](https://rustup.rs), [`just`](https://just.systems), and [Node](https://nodejs.org), which runs the tests of pages. Then, in a copy of this repository:
+You need Linux on x86-64 or arm64, and nothing else:
 
 ```text
-just install
+curl -fsSLO https://github.com/jonmest/asterion/releases/latest/download/install.sh
+sh install.sh
 ```
 
-This compiles everything, which takes a few minutes. After it, `asterion --help` lists the commands. `ast` is a short name for `asterion`.
+This puts the programs into `~/.local/bin`, which takes 90 MB. If that folder is not in your PATH, the script shows the line to add. After it, `asterion --help` lists the commands. `ast` is a short name for `asterion`.
+
+- `wget` in place of `curl -fsSLO` does the same.
+- `sh install.sh --to /usr/local/bin`, as root, installs for everybody on the machine.
+- Running the script again installs the newest version, and `--version 0.1.0` one that you name.
+- To remove Asterion, delete `asterion`, `ast`, and `asterion-start*` in that folder, and `~/.cache/asterion`.
+- Some commands use a program of the system: the tests of pages [Node](https://nodejs.org), packages from Git `git`, and the debugger `gdb` or `lldb`.
+
+**From the source:** There is no release yet, so the lines above work only from 0.1.0 on. Until then you need a C compiler, [Rust](https://rustup.rs), and [`just`](https://just.systems) as well. In a copy of this repository, `just install` compiles everything, which takes a few minutes.
 
 ## 2. A Program That Does Something
 Make a program and run it:
@@ -460,4 +469,4 @@ Everything that a page is written with is in `std/web/page`:
 - [The tools](7-tools.md) for every day: checking, watching, documentation, a debugger, and trying a few lines.
 - [Mistakes](9-mistakes.md) has a wrong and a right program for the most common messages. `asterion doc EFF-06` shows the one for a rule.
 - [`examples/projects_board`](../examples/projects_board) is a page and a service with accounts and a list that stays current on every open page. [`examples/notes_database`](../examples/notes_database) is a small service with SQLite.
-- [`editors/`](../editors) has an extension for VS Code, and syntax colors for other editors. `asterion lsp` is the language server.
+- [Your editor](7-tools.md#in-your-editor): [`editors/`](../editors) has an extension for VS Code, and syntax colors for other editors. `asterion lsp` is the language server.

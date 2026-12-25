@@ -339,21 +339,23 @@ The READMEs of [`asterion-mir`](../compiler/crates/asterion-mir/README.md), [`as
 `ASTERION_FOR_DEBUGGER=1` makes a debug build of `asterion` build every program like this, so `ASTERION_FOR_DEBUGGER=1 asterion build` leaves a file to look at. [Decision 0060](../design/decisions/0060-debuggers.md) says why it is so.
 
 ### Releases
-`just dist` makes the files of a release in `compiler/target/dist`: an archive for `linux-x64` and one for `linux-arm64`, `install.sh`, the extension for VS Code, and `SHA256SUMS`. It needs `clang` and `npm`, and works on both kinds of machine. An archive has `asterion`, `ast`, the start programs for both machines, and the licenses of all packages inside.
+`just dist` makes the files of a release in `compiler/target/dist`: an archive for `linux-x64` and one for `linux-arm64`, `install.sh`, the extension for VS Code, `asterion.cdx.json`, which lists what is inside, and `SHA256SUMS`. It needs `clang`, `npm`, `curl`, `perl`, `make`, and `patch`, and works on both kinds of machine. An archive has `asterion`, `ast`, the start programs for both machines, and the licenses of all packages inside.
 
-To make a release, a person sets `version` in `compiler/Cargo.toml` and pushes a tag with the same version, such as `v0.1.0`. GitHub then runs all checks, builds the programs of each machine on one of its kind, tries the archives on both, and makes a draft of the release, which a person reads and publishes. `install.sh` finds a release only after that. To try the script before, give it the folder:
+To make a release, a person sets `version` in `compiler/Cargo.toml` and, with its lock file, in `editors/vscode/package.json`, takes the sentences out of the documents that say that there is no release, and pushes a tag with the same version, such as `v0.1.0`. GitHub then runs all checks, builds the programs of each machine on one of its kind, tries the archives on both, and makes a draft of the release, which a person reads and publishes. `install.sh` finds a release only after that. To try the script before, give it the folder:
 
 ```text
 $ sh install.sh --from "file://$PWD/compiler/target/dist" --to /tmp/asterion
 installed asterion 0.1.0 (fce2cbd18495 2026-12-22) in /tmp/asterion
 ```
 
+Who wants to know that a file comes from this repository, and from which commit, asks GitHub: `gh attestation verify asterion-linux-x64.tar.gz --repo jonmest/asterion`.
+
 [Decision 0040](../design/decisions/0040-releases.md) says why it is so, and which parts of a release come out the same when they are built again.
 
 ### Switches for people who work on the compiler
 | Variable | What it does |
 |---|---|
-| `ASTERION_RUNTIME` | The file of the start program for every program, instead of `asterion-start` or `asterion-start-plain` next to `asterion`. If it cannot be read, the compiler prints `error: cannot read the runtime library of the native target at <path>: <reason>` and tells you that `just runtime` builds it; it exits with 1. A file that was built for another version of `asterion` is refused as well: a start program has a mark with a number that is made from the list of the functions of the runtime library and the form of the image. |
+| `ASTERION_RUNTIME` | The file of the start program for every program, instead of `asterion-start` or `asterion-start-plain` next to `asterion`. If it cannot be read, the compiler prints `error: cannot read the runtime library of the native target at <path>: <reason>` and tells you where it comes from; it exits with 1. A file that was built for another version of `asterion` is refused as well: a start program has a mark with a number that is made from the list of the functions of the runtime library and the form of the image. |
 | `ASTERION_RUN_WITH` | The program that `asterion run` and `asterion test` start for an executable that is for another machine, with the executable and its arguments after it, such as `qemu-aarch64-static`. Without it they start the executable itself, which works only if the system knows how to run it. For a program for this machine it has no effect. |
 | `ASTERION_PARENT` | `asterion` sets it to the number of its own process when it waits for a program, such as the tests of one package in a workspace. The program then ends when `asterion` ends, however that happens |
 | `ASTERION_PASSED_TESTS` | `asterion test --watch` sets it for the `asterion test` that it starts: a file with a number for each test that passed. A test that would get the same number again, because nothing that it can reach is different, is left out |
