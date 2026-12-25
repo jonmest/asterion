@@ -1,0 +1,113 @@
+// [PRG-272], [PRG-270] Months of visits by chance: a browser is signed in as long as the settings say, and what it
+// keeps is what it kept last, in a cookie and in a store.
+
+import std/async with Async
+import std/crypto with Key
+import std/net/http with Header, Request, Response
+import std/system/random with Random
+import std/testing with forall
+import std/time with Clock, Duration, Time
+import std/web/sessions with Session, SessionSettings, SessionStore
+
+type Visit = Leaves | SignsIn | Keeps(i32) | Looks | LooksAgain deriving (Eq, Debug, Arbitrary)
+
+type Seen = { started: Option[Time], kept: Option[i32], cookie: Option[String] }
+
+/// One request with the cookie of the browser, and what its page saw.
+fn asked(
+  settings: SessionSettings,
+  cookie: Option[String],
+  visit: Visit,
+  in_store: Bool,
+) -> Seen does Async, Clock, Random, SessionStore {
+  let mut started: Option[Time] = None
+  let mut kept: Option[i32] = None
+  let headers = cookie.map(fn(value) [Header { name: "cookie", value }]).unwrap_or([])
+  let request: Request = { Request.new(Get, "/") with headers }
+
+  let page = fn() -> Response does Session[i32] {
+    started = Session.current().map(fn(found) found.started)
+    kept = Session.data()
+    match visit {
+      Leaves => Session.stop()
+      SignsIn => Session.start("ada")
+      Keeps(number) => Session.keep(number)
+      Looks | LooksAgain => ()
+    }
+    http.empty()
+  }
+
+  let answer = http.without_server {
+    if in_store {
+      sessions.in_store(settings, request, page)
+    } else {
+      sessions.in_cookie(settings, request, body: page)
+    }
+  }
+
+  let cookie = match answer.header("set-cookie") {
+    Some(set) if set.to_lower().contains("max-age=0") => None
+    Some(set) => Some(set.split(";")[0])
+    None => cookie
+  }
+
+  Seen { started, kept, cookie }
+}
+
+fn months(
+  idle: Duration,
+  longest: Duration,
+  visits: Array[(Visit, u16)],
+  in_store: Bool,
+) -> Unit does Async, Clock, Random, SessionStore {
+  let settings = SessionSettings.new(Key.new(), idle:, longest:)
+  let mut cookie: Option[String] = None
+  let mut started: Option[Time] = None
+  let mut kept: Option[i32] = None
+  let mut used = Clock.now()
+
+  for (visit, pause) in visits {
+    let now = Clock.now()
+    let quiet = now.since(used)
+    let seen = asked(settings, cookie, visit, in_store)
+    let is_over = quiet >= idle || started.map(fn(time) now.since(time) >= longest).unwrap_or(false)
+
+    // A visit is noted once in each 24th part of `idle`, so in the last one it can be over already.
+    let can_be_over = quiet.times(24) >= idle.times(23)
+    if is_over || can_be_over && seen.started == None { started = None }
+    assert(seen.started == started)
+    if seen.kept.is_some() { assert(seen.kept == kept) }
+    if started.is_some() && seen.kept == None { assert(kept == None) }
+    used = now
+    cookie = seen.cookie
+
+    match visit {
+      Leaves => {
+        started = None
+        kept = None
+      }
+      SignsIn => {
+        started = Some(now)
+        kept = seen.kept
+      }
+      Keeps(number) => kept = Some(number)
+      Looks | LooksAgain => if seen.kept == None { kept = None }
+    }
+
+    Async.sleep(Duration.minutes((pause % 9000).to_i64()))
+  }
+}
+
+test "a session lives as long as its settings say, however somebody comes and goes" {
+  with random.seeded(7)
+  forall(inputs: 60, property: fn((idle, longest, visits): (u8, u16, Array[(Visit, u16)])) {
+    let idle = Duration.hours((idle % 200 + 1).to_i64())
+    let longest = Duration.hours((longest % 900 + 1).to_i64())
+    for in_store in [false, true] {
+      async.simulate {
+        with sessions.in_memory
+        months(idle, longest, visits, in_store)
+      }
+    }
+  })
+}
