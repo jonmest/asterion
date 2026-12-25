@@ -33,7 +33,7 @@ pub fn number() -> u64 does Random {
 
 /// A number from `low` to `high`, both included, each with the same chance. Panics if `low` is
 /// larger than `high`.
-/// also: range, int, next_int, randint, gen_range
+/// also: range, int, integer, next_int, randint, gen_range
 pub fn between[N: Integer](low: N, high: N) -> N does Random {
   between_at("", low, high)
 }

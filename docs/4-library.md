@@ -4620,7 +4620,9 @@ fn insert_all[T: ToRow](
 ///
 /// Fails with `BadMigration` if a statement fails, or if one that was applied has changed since. The
 /// database may have more migrations than the list, after all of it, so the version before this one can
-/// be started again: let a migration only add, and remove what nobody uses in a later one.
+/// be started again: let a migration only add, and remove what nobody uses in a later one. Two programs with
+/// migrations of their own need a database each, or in Postgres a schema each, with
+/// `?options=-c%20search_path%3Dbooks` in the address.
 ///
 /// `within` is the time for each of them, and for waiting for another program that migrates. A migration
 /// that waits for a table lets the others go first and tries again until then, because everybody else
@@ -4910,8 +4912,9 @@ pub trait ToRow {
   fn to_row(self) -> Array[(String, SqlPart)]
 }
 
-/// Types whose values can stand in a `${}` of `sql`: everything that a column can hold, an `Option`,
-/// whose `None` is `null`, and a `Query`, which becomes a piece of the new one. `deriving (ToSql)` writes
+/// Types whose values can stand in a `${}` of `sql`: numbers, `Bool`, `String`, `Decimal`, `Time`, `Date`,
+/// `TimeOfDay`, `Duration` for an interval, `Uuid`, `Value` for JSON, bytes, an `Option`, whose `None` is `null`, and
+/// a `Query`, which becomes a piece of the new one. `deriving (ToSql)` writes
 /// it for an opaque type around another, and for a sum type whose variants all hold nothing, which is
 /// text.
 ///
@@ -8783,7 +8786,8 @@ pub effect HttpServer {
 fn health[X: Display, E](check: kept fn() -> Unit does (Fail[X], E)) -> Array[Route[E]]
 
 /// The answer of `routes` to `request`, without a server: what a test calls. A failure of the route goes on. For
-/// routes with `HttpStream`, `with http.without_server` comes before it.
+/// routes with `HttpStream`, `with http.without_server` comes before it. Panics if two routes answer the same
+/// requests, as a server does when it starts.
 ///
 /// ```ml
 /// import std/net/http with Request, Route
@@ -12374,7 +12378,7 @@ pub effect Files {
   fn entries(path: String) -> Array[FileEntry] does Fail[FileError]
 
   /// Creates a folder, and the folders above it that are missing. Does nothing if it exists.
-  /// also: mkdir, create_dir, make_dir
+  /// also: mkdir, create_dir, make_dir, make_folder
   fn create_folder(path: String) -> Unit does Fail[FileError]
 
   /// Creates a symbolic link at `path` that leads to `to`, whether something is there or not. If
@@ -13181,7 +13185,7 @@ fn number() -> u64 does Random
 /// A number from `low` to `high`, both included, each with the same chance. Panics if `low` is
 /// larger than `high`.
 ///
-/// Also known as `range`, `int`, `next_int`, `randint`, `gen_range`.
+/// Also known as `range`, `int`, `integer`, `next_int`, `randint`, `gen_range`.
 fn between[N: Integer](low: N, high: N) -> N does Random
 
 /// A number that is at least 0 and less than 1.

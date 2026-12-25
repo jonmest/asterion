@@ -43,8 +43,9 @@ pub(pkg) opaque type SqlPart =
   /// `Query.list` without items.
   | NoItems
 
-/// Types whose values can stand in a `${}` of `sql`: everything that a column can hold, an `Option`,
-/// whose `None` is `null`, and a `Query`, which becomes a piece of the new one. `deriving (ToSql)` writes
+/// Types whose values can stand in a `${}` of `sql`: numbers, `Bool`, `String`, `Decimal`, `Time`, `Date`,
+/// `TimeOfDay`, `Duration` for an interval, `Uuid`, `Value` for JSON, bytes, an `Option`, whose `None` is `null`, and
+/// a `Query`, which becomes a piece of the new one. `deriving (ToSql)` writes
 /// it for an opaque type around another, and for a sum type whose variants all hold nothing, which is
 /// text.
 ///
