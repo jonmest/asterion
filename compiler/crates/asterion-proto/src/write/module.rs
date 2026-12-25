@@ -139,7 +139,17 @@ impl Writer<'_> {
     /// Writes what a comment of a `.proto` file says, and then the lines of `more`.
     pub(super) fn comment(&mut self, comment: &[String], more: &[String]) {
         for line in comment.iter().chain(more) {
-            let line = format!("/// {line}");
+            // A sign that turns text around cannot be in code as it is (LEX-26).
+            let mut shown = String::new();
+            for sign in line.chars() {
+                match sign {
+                    '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}' => {
+                        shown.extend(sign.escape_unicode());
+                    }
+                    _ => shown.push(sign),
+                }
+            }
+            let line = format!("/// {shown}");
             self.line(line.trim_end());
         }
     }

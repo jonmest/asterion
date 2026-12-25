@@ -213,7 +213,8 @@ fn try_replace(text: u64, part: &str, by: &[u8]) -> Option<u64> {
 }
 
 /// Text as it is written in code: in quotes, with `\n`, `\r`, `\t`, `\"`, `\\`, and `\${`
-/// escaped, and every other control character as `\u{..}`.
+/// escaped, and every other control character as `\u{..}`, and so are the signs that turn text around,
+/// which code cannot have as they are (LEX-26).
 #[must_use]
 pub fn quote(text: &str) -> String {
     format!("\"{}\"", escaped(text))
@@ -229,6 +230,10 @@ pub fn quote_character(character: char) -> String {
     }
 }
 
+fn turns_text(character: char) -> bool {
+    matches!(character, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+}
+
 fn escaped(text: &str) -> String {
     let mut quoted = String::with_capacity(text.len());
     let mut characters = text.chars().peekable();
@@ -240,7 +245,7 @@ fn escaped(text: &str) -> String {
             '"' => quoted.push_str("\\\""),
             '\\' => quoted.push_str("\\\\"),
             '$' if characters.peek() == Some(&'{') => quoted.push_str("\\$"),
-            control if control.is_control() => {
+            control if control.is_control() || turns_text(control) => {
                 write!(quoted, "\\u{{{:x}}}", u32::from(control)).ok();
             }
             other => quoted.push(other),
@@ -263,6 +268,11 @@ mod tests {
             quote("a\"b\\c\n${x}$y\u{1}"),
             "\"a\\\"b\\\\c\\n\\${x}$y\\u{1}\""
         );
+        assert_eq!(
+            quote("\u{202a}\u{202e}\u{2066}\u{2069}\u{200f}"),
+            "\"\\u{202a}\\u{202e}\\u{2066}\\u{2069}\u{200f}\""
+        );
+        assert_eq!(quote_character('\u{202e}'), "'\\u{202e}'");
         assert_eq!(quote_character('\''), "'\\''");
         assert_eq!(quote_character('"'), "'\"'");
         assert_eq!(quote_character('\t'), "'\\t'");

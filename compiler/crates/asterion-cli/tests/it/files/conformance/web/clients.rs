@@ -103,6 +103,16 @@ fn a_server_knows_its_clients_by_their_certificates() {
         "{}",
         String::from_utf8_lossy(&ran.stderr)
     );
+    // Whoever runs the servers sees whom they refused.
+    let line = |port: &str, reason: &str| {
+        format!("warning: 127.0.0.1:{port}: refused a client at 127.0.0.1, {reason}\n")
+    };
+    let stranger = "whose certificate leads to none of those in `clients`";
+    let wanted = line(&optional.port, stranger);
+    assert_eq!(optional.problems(), wanted);
+    let missing = line(&required.port, "which presented no certificate");
+    let both = format!("{missing}{}", line(&required.port, stranger));
+    assert_eq!(required.problems(), both);
 }
 
 /// Asks the server with a certificate for a name with a zero in it, and with one for two names.

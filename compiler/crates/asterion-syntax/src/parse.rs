@@ -53,11 +53,13 @@ pub fn parse_as(entry: Entry, text: &str) -> Parse {
         mut errors,
         unclosed,
     } = lexer::lex(text);
+    let direction_errors = lexer::direction_errors(text, &tokens);
     let (green, parse_errors) = parser::parse(entry, text, &tokens);
     errors.extend(parse_errors);
     if !unclosed.is_empty() {
         errors.retain(|error| !follows_from_quote(error, &unclosed, text));
     }
+    errors.extend(direction_errors);
     errors.sort_by_key(|error| (error.range.start(), error.range.end()));
     Parse { green, errors }
 }

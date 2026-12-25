@@ -47,7 +47,7 @@ fn is_whole(content: &[u8]) -> bool {
 }
 
 /// Whether one of the files changed less than `limit` ago, so that somebody may still write it.
-pub(super) fn changed_lately<'path>(
+pub(in crate::server) fn changed_lately<'path>(
     paths: impl IntoIterator<Item = &'path str>,
     limit: Duration,
 ) -> bool {

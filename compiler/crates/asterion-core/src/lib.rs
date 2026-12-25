@@ -37,5 +37,6 @@ pub use ty::{
     FunctionType, Integer, Number, OperationType, Ty, TypeDeclaration, VariantType,
 };
 pub use whole::{
-    Collection, Entry, ForLoop, Known, LibraryCode, OrderOf, Reach, ReachedFrom, Walk, Walked,
+    CodeOf, Collection, Entry, ForLoop, HandlerOf, Known, LibraryCode, OrderOf, Reach, ReachedFrom,
+    Unreachable, Walk, Walked, goes_on_after_resume,
 };

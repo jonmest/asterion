@@ -132,3 +132,11 @@ fn the_name_of_a_module_is_one_of_the_language() {
     assert_eq!(make("Match/type.proto"), "match_/type");
     assert_eq!(make("cup_test.proto"), "cup_test_");
 }
+
+// [LEX-26]
+#[test]
+fn a_comment_with_a_sign_that_turns_text_around_becomes_code() {
+    let code =
+        module("syntax = \"proto3\";\n// Reads \u{202e} back.\nmessage A { int32 b = 1; }\n");
+    assert!(has(&code, &["/// Reads \\u{202e} back."]), "{code}");
+}

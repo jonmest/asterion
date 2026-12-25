@@ -57,7 +57,7 @@ fn sequence<'der>(rest: &mut &'der [u8]) -> Option<&'der [u8]> {
 }
 
 /// The common name of the subject of a certificate in DER, if it has exactly one.
-pub(super) fn common_name(certificate: &[u8]) -> Option<String> {
+pub(in crate::server) fn common_name(certificate: &[u8]) -> Option<String> {
     let mut whole = certificate;
     let mut signed = sequence(&mut whole)?;
     let mut fields = sequence(&mut signed)?;

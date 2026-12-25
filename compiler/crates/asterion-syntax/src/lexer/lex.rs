@@ -4,6 +4,7 @@ use asterion_span::{TextRange, TextSize};
 use asterion_spec::SpecRule;
 
 use super::cursor::Cursor;
+use super::direction;
 use super::token::{Token, slice};
 use crate::kind::PUNCTUATION;
 use crate::{SyntaxError, SyntaxKind};
@@ -201,7 +202,7 @@ impl Lexer<'_> {
                 self.cursor.eat_while(char::is_alphanumeric);
                 let message = "names consist of the letters a to z, digits, and `_`";
                 self.error_from(SpecRule::LEX_07, start, message);
-            } else if !BIT_OPERATORS.contains(first) {
+            } else if !BIT_OPERATORS.contains(first) && !direction::turns(first) {
                 let advice = match first {
                     '#' => ": a comment starts with `//`",
                     '`' => {

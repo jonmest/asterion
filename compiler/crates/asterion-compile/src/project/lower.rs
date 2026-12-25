@@ -1,7 +1,7 @@
 //! Turns the checked declarations into Core.
 
 use asterion_check::{ClauseTypes, Context, Need};
-use asterion_core::{Foreign, Function, InPlace, Point, Program, Reach, Start, Test};
+use asterion_core::{Body, Foreign, Function, InPlace, Point, Program, Reach, Start, Test};
 use asterion_diag::{Diagnostics, Location, ice};
 use asterion_resolve as resolve;
 use asterion_resolve::{Generic, ItemKind, PackageId, Signature, SignatureKind};
@@ -19,7 +19,7 @@ use crate::project::library::reuse::Reuse;
 use crate::project::program::Whole;
 use crate::project::{Prepared, Project, Resolved};
 use crate::start;
-use crate::warnings::copies;
+use crate::warnings::{copies, tasks};
 
 /// The steps that look at all of the Core of a program.
 pub(crate) fn with_steps_for_all(program: Program) -> InPlace {
@@ -44,8 +44,8 @@ impl Project<'_> {
         found: &mut Vec<Diagnostics>,
     ) -> Program {
         let mut own = Program::default();
-        let lowered = self.lower(whole.known, whole.own, whole.checked, &mut own);
-        found.extend(lowered.found);
+        let mut lowered = self.lower(whole.known, whole.own, whole.checked, &mut own);
+        found.append(&mut lowered.found);
         own.main = main;
         let is_test_file = |file| whole.known.program.modules.is_test_file(file);
         let needed = self.needed_for_problems(&own, &is_test_file);
@@ -63,6 +63,7 @@ impl Project<'_> {
             }
             Reuse::Again => self.behind_checked_library(whole, own, context, found),
         };
+        found.push(tasks::errors(&program, &lowered, context.async_effect()));
         // The steps below take longer than all others together if they look at the whole library.
         let changed = with_steps_for_all(program);
         found.push(copies::warnings(
@@ -83,7 +84,11 @@ impl Project<'_> {
         is_test_file: &dyn Fn(FileId) -> bool,
     ) -> Option<Vec<ItemId>> {
         let has_foreign = own.foreign.iter().any(|foreign| foreign.package > 0);
-        if !self.wanted.is_only_read() || has_foreign {
+        // What a task of the program uses can be known only with the functions that it calls.
+        let tests = own.tests.iter().map(|test| &test.body);
+        let mut bodies = own.functions.iter().map(|one| &one.body).chain(tests);
+        let has_tasks_to_follow = bodies.any(Body::has_later_handler);
+        if !self.wanted.is_only_read() || has_foreign || has_tasks_to_follow {
             return None;
         }
         let functions = own.functions.iter();
@@ -128,6 +133,7 @@ impl Project<'_> {
     ) -> LoweredAll {
         let mut found = Vec::new();
         let mut places = UnorderedMap::default();
+        let mut tests = Vec::new();
         for declaration in declarations {
             let (id, signature) = (declaration.item, declaration.signature);
             let context = known.context(declaration);
@@ -165,7 +171,10 @@ impl Project<'_> {
             places.insert(id, own);
             if signature.kind == SignatureKind::Test {
                 match self.test(declaration, body, code) {
-                    Ok(test) => program.tests.extend(test),
+                    Ok(test) => {
+                        tests.extend(test.is_some().then_some(id));
+                        program.tests.extend(test);
+                    }
                     Err(problem) => found.push(problem),
                 }
                 continue;
@@ -173,7 +182,11 @@ impl Project<'_> {
             let fixed = self.fixed(declaration, &needs, &context);
             self.add_code(declaration, (&needs, fixed), body, program);
         }
-        LoweredAll { found, places }
+        LoweredAll {
+            found,
+            places,
+            tests,
+        }
     }
 
     /// Adds what a declaration says without its code to `program`: a trait, an implementation, or types.
@@ -305,7 +318,7 @@ impl Project<'_> {
     fn test(
         &self,
         declaration: &Resolved<'_>,
-        body: asterion_core::Body,
+        body: Body,
         code: Code<'_, '_>,
     ) -> Result<Option<Test>, Diagnostics> {
         let id = declaration.item;
@@ -339,7 +352,7 @@ impl Project<'_> {
         &self,
         declaration: &Resolved<'_>,
         given: (&[Need], Vec<asterion_core::Fixed>),
-        body: asterion_core::Body,
+        body: Body,
         program: &mut Program,
     ) {
         let (needs, fixed) = given;
@@ -388,6 +401,8 @@ pub(crate) struct LoweredAll {
     pub(crate) found: Vec<Diagnostics>,
     /// For each function and test, where its loops, assignments, and reads are in the code.
     pub(crate) places: UnorderedMap<ItemId, Places>,
+    /// The declarations of the tests that were added, in their order.
+    pub(crate) tests: Vec<ItemId>,
 }
 
 /// The text between the quotes of `test "name"`, which identifies a test.

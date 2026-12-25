@@ -1,6 +1,6 @@
 //! Types in Core.
 
-use std::fmt;
+use std::convert::Infallible;
 
 use asterion_span::ItemId;
 
@@ -129,6 +129,77 @@ impl Ty {
         };
         parts.iter().chain(others.into_iter().flatten())
     }
+
+    /// The type with the type parameters of these names replaced by these types.
+    #[must_use]
+    pub fn with_types(&self, names: &[String], arguments: &[Ty]) -> Ty {
+        let mut leaf = |ty: &Ty| -> Result<Option<Ty>, Infallible> {
+            let Ty::Parameter(name) = ty else {
+                return Ok(None);
+            };
+            let position = names.iter().position(|other| other == name);
+            Ok(position
+                .and_then(|position| arguments.get(position))
+                .cloned())
+        };
+        let Ok(found) = self.rebuild(&mut leaf);
+        found
+    }
+
+    /// A type with every type parameter and every chosen type that `leaf` gives something for
+    /// replaced. `leaf` is asked about the parts that have no parts of their own to replace first.
+    ///
+    /// # Errors
+    ///
+    /// The first one that `leaf` gives.
+    pub fn rebuild<E>(&self, leaf: &mut impl FnMut(&Ty) -> Result<Option<Ty>, E>) -> Result<Ty, E> {
+        let mut all = |types: &[Ty]| -> Result<Box<[Ty]>, E> {
+            types.iter().map(|ty| ty.rebuild(leaf)).collect()
+        };
+        Ok(match self {
+            Ty::Parameter(_) | Ty::Associated(_) => match leaf(self)? {
+                Some(found) => found,
+                None => self.clone(),
+            },
+            Ty::Named {
+                id,
+                name,
+                arguments: inner,
+            } => Ty::Named {
+                id: *id,
+                name: name.clone(),
+                arguments: all(inner)?,
+            },
+            Ty::Array(element) => Ty::Array(Box::new(element.rebuild(leaf)?)),
+            Ty::Tuple(parts) => Ty::Tuple(all(parts)?),
+            Ty::Function {
+                parameters,
+                result,
+                effects,
+            } => Ty::Function {
+                parameters: all(parameters)?,
+                result: Box::new(result.rebuild(leaf)?),
+                effects: Box::new(effects.rebuild(leaf)?),
+            },
+            Ty::Row(effects) => Ty::Row(all(effects)?),
+            Ty::Effect {
+                id,
+                name,
+                arguments: inner,
+            } => Ty::Effect {
+                id: *id,
+                name: name.clone(),
+                arguments: all(inner)?,
+            },
+            Ty::Integer(_)
+            | Ty::Float(_)
+            | Ty::Char
+            | Ty::Bool
+            | Ty::String
+            | Ty::Unit
+            | Ty::Never => self.clone(),
+        })
+    }
 }
 
 /// The types for whole numbers (TYP-01).
@@ -199,70 +270,6 @@ impl Integer {
             Self::Usize => (0, (1 << 53) - 1),
         }
     }
-}
-
-impl fmt::Display for Ty {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self {
-            Self::Integer(integer) => f.write_str(integer.name()),
-            Self::Float(integer) => f.write_str(integer.name()),
-            Self::Char => f.write_str("Char"),
-            Self::Bool => f.write_str("Bool"),
-            Self::String => f.write_str("String"),
-            Self::Unit => f.write_str("Unit"),
-            Self::Never => f.write_str("Never"),
-            Self::Parameter(name) => f.write_str(name),
-            Self::Named {
-                name, arguments, ..
-            }
-            | Self::Effect {
-                name, arguments, ..
-            } => write!(f, "{name}{}", TypeArguments(arguments)),
-            Self::Array(element) => write!(f, "Array[{element}]"),
-            Self::Associated(ty) => write!(f, "{}.{}", ty.of, ty.name),
-            Self::Tuple(parts) => write!(f, "({})", list(parts)),
-            Self::Function {
-                parameters,
-                result,
-                effects,
-            } => {
-                write!(f, "fn({}) -> {result}{}", list(parameters), After(effects))
-            }
-            Self::Row(effects) => match &effects[..] {
-                [only] => write!(f, "{only}"),
-                _ => write!(f, "({})", list(effects)),
-            },
-        }
-    }
-}
-
-/// ` does Fail[i32]`, or nothing if there are no effects.
-pub(crate) struct After<'types>(pub(crate) &'types Ty);
-
-impl fmt::Display for After<'_> {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        if self.0.is_pure() {
-            return Ok(());
-        }
-        write!(f, " does {}", self.0)
-    }
-}
-
-/// `[i32, Bool]`, or nothing if there are none.
-pub(crate) struct TypeArguments<'types>(pub(crate) &'types [Ty]);
-
-impl fmt::Display for TypeArguments<'_> {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        if self.0.is_empty() {
-            return Ok(());
-        }
-        write!(f, "[{}]", list(self.0))
-    }
-}
-
-fn list(types: &[Ty]) -> String {
-    let types: Vec<_> = types.iter().map(Ty::to_string).collect();
-    types.join(", ")
 }
 
 /// The types for floating-point numbers (TYP-02).

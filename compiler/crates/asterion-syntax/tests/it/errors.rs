@@ -695,3 +695,55 @@ fn a_format_in_a_text_names_the_functions_for_it() {
         );
     }
 }
+
+// [LEX-26]
+#[test]
+fn signs_that_turn_text_around_are_an_error_everywhere() {
+    let says = |number: &str| {
+        let escape = number.to_lowercase();
+        format!(
+            "LEX-26 U+{number} turns the direction of the text after it around, so code looks \
+             different from what it does: leave it out, or write `\\u{{{escape}}}` in a string\n"
+        )
+    };
+    let code = "/// Doc \u{202e} here.\n\
+                fn f() -> Unit {\n  \
+                // } if is_admin { \u{2066} only for admins\n  \
+                /* a \u{2069} */\n  \
+                let a = \"b\u{202a}${\"c\u{202b}\"}\"\n  \
+                let d = '\u{202c}'\n  \
+                let e = sql\"f\u{202d}\"\n  \
+                let g = \"\"\"\n    h\u{2067}\n    \"\"\"\n  \
+                f()\u{2068}\n\
+                }\n";
+    let places = [
+        ("1:9", "202E"),
+        ("3:22", "2066"),
+        ("4:8", "2069"),
+        ("5:13", "202A"),
+        ("5:18", "202B"),
+        ("6:12", "202C"),
+        ("7:16", "202D"),
+        ("9:6", "2067"),
+        ("11:6", "2068"),
+    ];
+    let expected = places.map(|(place, number)| format!("{place} {}", says(number)));
+    assert_eq!(errors(Entry::File, code), expected.concat());
+
+    // Only where an escape has a meaning can an editor put it there.
+    let parsed = asterion_syntax::parse(code);
+    let fixes = parsed
+        .errors()
+        .iter()
+        .filter_map(|error| error.fix.as_ref());
+    let fixes: Vec<_> = fixes.map(|fix| fix.text.as_str()).collect();
+    assert_eq!(fixes, ["\\u{202a}", "\\u{202b}", "\\u{202c}", "\\u{202d}"]);
+}
+
+// [LEX-26]
+#[test]
+fn text_from_right_to_left_needs_no_such_sign() {
+    let code = "// \u{5e9}\u{5dc}\u{5d5}\u{5dd}, and \u{645}\u{631}\u{62d}\u{628}\u{627}\u{200f}!\n\
+                let a: String = \"\u{5e9}\u{5dc}\u{5d5}\u{5dd} C++\u{200e} \u{61c}(1) \\u{202e}\"\n";
+    assert_eq!(errors(Entry::File, code), "");
+}

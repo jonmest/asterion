@@ -3,5 +3,6 @@
 pub(crate) mod copies;
 pub(crate) mod outside;
 pub(crate) mod parts;
+pub(crate) mod tasks;
 pub(crate) mod unreached;
 pub(crate) mod unused;

@@ -18,9 +18,10 @@ use tokio_rustls::server::TlsStream;
 
 use super::arrived::{Arrival, Peer};
 
-use super::keys::{self, KeyFiles};
+use super::certificates::keys::{self, KeyFiles};
+use super::certificates::names;
+use super::certificates::refused::Refused;
 use super::limits::idle;
-use super::names;
 use super::servers::{self, Around};
 use crate::io::upgraded::Running;
 use crate::problems::HttpProblem;
@@ -39,6 +40,7 @@ const LOOKING_AGAIN: Duration = Duration::from_secs(1);
 pub(crate) struct Keys {
     tls: Tls,
     kept: Mutex<Kept>,
+    refused: Refused,
 }
 
 /// What the files of a server had in them, and the settings of TLS that the server uses.
@@ -80,6 +82,7 @@ pub(crate) fn keys(tls: &Tls) -> Result<Keys, HttpProblem> {
     Ok(Keys {
         tls: tls.clone(),
         kept: Mutex::new(kept),
+        refused: Refused::default(),
     })
 }
 
@@ -186,10 +189,12 @@ pub(crate) fn client_name(secure: &TlsStream<TcpStream>) -> Option<String> {
 /// TLS.
 pub(crate) async fn accept(keys: Arc<Keys>, stream: TcpStream) -> Option<TlsStream<TcpStream>> {
     drop(stream.set_nodelay(true));
-    let accepting = keys.current().await.accept(stream).into_fallible();
+    let accepting = Arc::clone(&keys).current().await;
+    let accepting = accepting.accept(stream).into_fallible();
     match time::timeout(HANDSHAKE, accepting).await {
         Ok(Ok(secure)) => Some(secure),
-        Ok(Err((_, stream))) => {
+        Ok(Err((error, stream))) => {
+            keys.refused.note(&error, &stream);
             refuse(stream).await;
             None
         }

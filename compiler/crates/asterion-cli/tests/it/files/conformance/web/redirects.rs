@@ -185,3 +185,55 @@ fn a_request_that_a_server_took_is_not_sent_again_for_what_another_one_says() {
     ];
     assert_eq!(lines, expected.concat());
 }
+
+/// Sends every request to the address in `to`, or says what it was asked for.
+const LETTERS_SERVER: &str = r#"import std/async with Async
+import std/time with Duration
+import std/net/http with HttpServer, Request, Route
+
+fn main() {
+  with url = http.served(fn() HttpServer.serve("127.0.0.1:0", [Route.all(fn(request: Request) {
+    let answer = http.text("${request.method} ${request.url}", status: 200)
+    match request.query("to") {
+      Some(to) => { answer with status: 307 }.with_header("location", to)
+      None => answer
+    }
+  })])?)?
+  print_line(url)
+  Async.sleep(Duration.days(9))
+}
+"#;
+
+const LETTERS_CLIENT: &str = r#"import std/net/http with Http, Request
+import std/net/urls
+
+fn main() {
+  for to in ["/ä", "ö/👩?q=å", "/%C3%A4", "ADDRESS/ü"] {
+    let path = "ADDRESS/a/b?${urls.encode_query([("to", to)])}"
+    // The browser target follows the first one by itself, and the others step by step.
+    let requests = [
+      Request.new(Get, path),
+      Request.new(Get, path).with_header("x-key", "1"),
+      Request.new(Post, path),
+    ]
+    for request in requests { print_line(Http.send(request)?.read_text()?) }
+  }
+}
+"#;
+
+// [PRG-16]
+#[test]
+fn an_answer_can_point_to_an_address_with_letters_as_they_are() {
+    let serving = same::serving("pointing_letters", LETTERS_SERVER, 1);
+    let address = serving.addresses.first().unwrap();
+    let client = LETTERS_CLIENT.replace("ADDRESS", address);
+    let printed = same::same_on_both("pointing_letters", &client);
+    let asked = [
+        "/%C3%A4",
+        "/a/%C3%B6/%F0%9F%91%A9?q=%C3%A5",
+        "/%C3%A4",
+        "/%C3%BC",
+    ];
+    let lines = asked.map(|path| format!("GET {path}\nGET {path}\nPOST {path}\n"));
+    assert_eq!(printed, lines.concat());
+}
