@@ -96,7 +96,7 @@ pub fn read_all() -> String does Console {
 
 /// The bytes of the standard input, one part after the other: `Console.input().lines()`.
 /// also: stdin
-pub fn input() -> Stream[Array[u8], Console] {
+pub fn input[E]() -> Stream[Array[u8], (Console, E)] {
   let next = fn(_: Unit) {
     let part = Console.read_bytes(65536)
     if part.is_empty() { None } else { Some((part, ())) }

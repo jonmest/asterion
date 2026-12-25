@@ -33,11 +33,11 @@ pub(pkg) fn copy_folder(
 /// all that is in them. With `depth: Some(1)`, it is only what is directly in the folder. Fails
 /// when it comes to a folder that cannot be read: `walk_results` goes on.
 /// also: walk_dir, list_recursive, rglob
-pub(pkg) fn walk(
+pub(pkg) fn walk[E](
   folder: String,
   leave_out: Array[String] = [],
   depth: Option[usize] = None,
-) -> Stream[FileEntry, (Files, Fail[FileError])] {
+) -> Stream[FileEntry, (Files, Fail[FileError], E)] {
   walking(folder, leave_out, depth).map(fn(found) found?)
 }
 
@@ -45,11 +45,11 @@ pub(pkg) fn walk(
 /// its error, and then what is behind it. If `folder` itself cannot be read, its error is all there
 /// is.
 /// also: each, onerror
-pub(pkg) fn walk_results(
+pub(pkg) fn walk_results[E](
   folder: String,
   leave_out: Array[String] = [],
   depth: Option[usize] = None,
-) -> Stream[Result[FileEntry, FileError], Files] {
+) -> Stream[Result[FileEntry, FileError], (Files, E)] {
   walking(folder, leave_out, depth)
 }
 
@@ -131,10 +131,10 @@ pub(pkg) fn folder_size(folder: String) -> u64 does Files, Fail[FileError] {
 /// task that waits for the next changes can be cancelled. Links are not followed, and what the
 /// program changes itself counts too.
 /// also: notify, on_change
-pub(pkg) fn watch(
+pub(pkg) fn watch[E](
   path: String,
   leave_out: Array[String] = [],
-) -> Stream[Array[FileChange], (Files, Fail[FileError])] does Files {
+) -> Stream[Array[FileChange], (Files, Fail[FileError], E)] does Files {
   // The watch is only in what the stream remembers, so it ends when the stream is closed.
   Stream.unfold(
     Files.start_watch(path, leave_out),

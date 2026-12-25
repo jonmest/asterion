@@ -49,12 +49,12 @@ pub(pkg) fn get_range(
 ///
 /// `from` and `count` are for a part of it, as for a video in which somebody jumps.
 /// also: download, reader, open
-pub(pkg) fn get_stream(
+pub(pkg) fn get_stream[E](
   key: String,
   from: u64 = 0,
   count: Option[u64] = None,
   version: Option[String] = None,
-) -> Stream[Array[u8], (Storage, Fail[StorageError])] {
+) -> Stream[Array[u8], (Storage, Fail[StorageError], E)] {
   Stream.new(
     fn() {
       let open = Storage.open_object(checked_key(key)?, ObjectRange { from, count, version })?

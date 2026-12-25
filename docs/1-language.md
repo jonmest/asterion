@@ -1133,6 +1133,8 @@ fn main() {
 
 Nothing is read before the loop asks for it, so a function that gives a stream does not fail itself. `map`, `filter`, `take`, `concat`, `chunks`, and `fold` are those of arrays, `to_array` gives all values together, and `lines` makes lines of bytes from anywhere. An array is still the simplest thing for values that are all there: it can be used again, and a loop through it needs no `?`.
 
+The type of `names` says exactly which effects its values have. To put such a stream together with one of another kind, as with `concat` and the rows of a table, leave room for more, as the functions of the library do: `fn names[E](path: String) -> Stream[String, (Files, Fail[FileError], E)]`.
+
 A stream of your own has three parts: `Stream.new` takes what opens it, what gives the next value, and what closes it. `Stream.unfold` is for everything that is there already, such as a connection, or that is calculated. It remembers something from value to value:
 
 ```ml

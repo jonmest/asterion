@@ -206,7 +206,7 @@ pub(pkg) fn whole(
 }
 
 /// The body of an answer in parts. The answer is closed at the end of the stream.
-pub(pkg) fn body_of(incoming: HttpOpen) -> Stream[Array[u8], (Http, Fail[HttpError])] {
+pub(pkg) fn body_of[E](incoming: HttpOpen) -> Stream[Array[u8], (Http, Fail[HttpError], E)] {
   let next = fn(incoming: HttpOpen) {
     let part = Http.download(incoming, 65536)?
     if part.is_empty() { None } else { Some((part, incoming)) }

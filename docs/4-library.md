@@ -2188,12 +2188,12 @@ fn find(key: String) -> Option[ObjectInfo] does Storage, Fail[StorageError]
 /// `from` and `count` are for a part of it, as for a video in which somebody jumps.
 ///
 /// Also known as `download`, `reader`, `open`.
-fn get_stream(
+fn get_stream[E](
   key: String,
   from: u64 = 0,
   count: Option[u64] = None,
   version: Option[String] = None,
-) -> Stream[Array[u8], (Storage, Fail[StorageError])]
+) -> Stream[Array[u8], (Storage, Fail[StorageError], E)]
 
 /// `count` bytes of an object from the position `from` on, or fewer if it ends before. With `version`, it fails with
 /// `Changed` if the object has another one, so that several parts belong together.
@@ -2226,7 +2226,7 @@ fn info(key: String) -> ObjectInfo does Storage, Fail[StorageError]
 /// there all the time come, and those that come or go may or may not.
 ///
 /// Also known as `list_objects`, `iterate`, `keys`.
-fn list(prefix: String) -> Stream[ObjectItem, (Storage, Fail[StorageError])]
+fn list[E](prefix: String) -> Stream[ObjectItem, (Storage, Fail[StorageError], E)]
 
 /// One page of the same list, for a page of a program that shows it. With `by_folder`, keys that have a `/` after the
 /// prefix are put together, as files in a folder are. `most` is at most 1000, and a page can have fewer although
@@ -3346,7 +3346,7 @@ fn read_all() -> String does Console
 /// The bytes of the standard input, one part after the other: `Console.input().lines()`.
 ///
 /// Also known as `stdin`.
-fn input() -> Stream[Array[u8], Console]
+fn input[E]() -> Stream[Array[u8], (Console, E)]
 
 /// A `Writer` to the standard output, for what writes in parts, such as `tar.create`.
 ///
@@ -4581,7 +4581,7 @@ fn query_optional[T: FromRow](query: Query) -> Option[T] does Database, Fail[Dat
 /// Postgres does not.
 ///
 /// Also known as `fetch`, `cursor`, `iterate`, `stream`.
-fn query_stream[T: FromRow](query: Query) -> Stream[T, (Database, Fail[DatabaseError])]
+fn query_stream[T: FromRow, E](query: Query) -> Stream[T, (Database, Fail[DatabaseError], E)]
 
 /// Runs a statement whose answer does not matter, such as `insert` or `create table`.
 ///
@@ -5409,10 +5409,10 @@ fn connect[T, E](
 /// arrive: use the address of the database itself then.
 ///
 /// Also known as `subscribe`, `notify`.
-fn listen(
+fn listen[E](
   url: String,
   channel: String,
-) -> Stream[Option[String], (Postgres, Fail[DatabaseError])]
+) -> Stream[Option[String], (Postgres, Fail[DatabaseError], E)]
 
 /// Runs `body` with a database of its own on a real server, which has the migrations and nothing else, and
 /// removes it afterwards. Only a test can call it. `body` also has the real `Async` and `Clock`, so
@@ -5649,7 +5649,7 @@ fn remove_all(keys: Array[String]) -> usize does Redis, Fail[RedisError]
 /// left out, and one can come twice.
 ///
 /// Also known as `scan`.
-fn keys(pattern: String) -> Stream[String, (Redis, Fail[RedisError])]
+fn keys[E](pattern: String) -> Stream[String, (Redis, Fail[RedisError], E)]
 
 /// Reads what `set` and the other functions kept, or another program did: a text and bytes as they
 /// are, a number as its digits, and everything else as JSON.
@@ -5707,7 +5707,7 @@ fn publish[T: Encode](topic: String, message: T) -> usize does Redis, Fail[Redis
 /// ```
 ///
 /// Also known as `subscribe`, `psubscribe`, `pubsub`.
-fn listen(topics: Array[Topic]) -> Stream[TopicEvent, (Redis, Async, Fail[RedisError])]
+fn listen[E](topics: Array[Topic]) -> Stream[TopicEvent, (Redis, Async, Fail[RedisError], E)]
 ```
 
 ### Every other command
@@ -6240,10 +6240,10 @@ fn entries(
 /// the first question does.
 ///
 /// Also known as `tail`, `xread`.
-fn follow(
+fn follow[E](
   stream: String,
   after: Option[String] = None,
-) -> Stream[StreamEntry, (Redis, Async, Fail[RedisError])]
+) -> Stream[StreamEntry, (Redis, Async, Fail[RedisError], E)]
 
 /// How many entries there are.
 fn len(stream: String) -> usize does Redis, Fail[RedisError]
@@ -8976,7 +8976,7 @@ fn read_text(request: Request) -> String does Fail[Refusal]
 /// be as long as the program allows. A body that was read already comes in one part.
 ///
 /// Also known as `body_reader`, `chunks`.
-fn body_stream(request: Request) -> Stream[Array[u8], (HttpStream, Fail[Refusal])]
+fn body_stream[E](request: Request) -> Stream[Array[u8], (HttpStream, Fail[Refusal], E)]
 
 /// The token in the header `authorization: Bearer <token>`. Without one, it gives 401 and asks for it.
 /// Whom it belongs to is for the program to say, as with `std/crypto/jwt`.
@@ -9495,7 +9495,7 @@ fn answer[E](
 /// The events that a service sends at `path`, until it ends them. Nothing is sent before the first one is asked for.
 ///
 /// Also known as `subscribe`, `EventSource`.
-fn listen(client: Client, path: String) -> Stream[Event, (Http, Fail[EventError])]
+fn listen[E](client: Client, path: String) -> Stream[Event, (Http, Fail[EventError], E)]
 ```
 
 ## `std/net/http/observed`
@@ -9722,7 +9722,7 @@ fn connect[T, E](
 /// whether this one is still there. Only one task may go through them at a time.
 ///
 /// Also known as `receive`, `recv`, `on_message`.
-fn messages(socket: Socket) -> Stream[SocketMessage, (Async, Fail[SocketError])]
+fn messages[E](socket: Socket) -> Stream[SocketMessage, (Async, Fail[SocketError], E)]
 
 /// Sends a message, and first waits while many others wait to be sent. It fails with `Closed` if the other side is gone.
 fn send(socket: Socket, message: SocketMessage) -> Unit does Async, Fail[SocketError]
@@ -9849,7 +9849,7 @@ fn save[T: Decode](
 /// are those of `save`.
 ///
 /// Also known as `multipart`, `iter_parts`.
-fn parts(
+fn parts[E](
   request: Request,
   most: usize = 100,
   most_text_bytes: usize = 65536,
@@ -9857,7 +9857,7 @@ fn parts(
   most_bytes: usize = 67108864,
 ) -> Stream[
   (FormPart, Stream[Array[u8], (HttpStream, Fail[Refusal])]),
-  (HttpStream, Fail[Refusal]),
+  (HttpStream, Fail[Refusal], E),
 ]
 
 /// A field with a text, for `with_files`: `FormPart.text("title", "Dune")`.
@@ -10181,10 +10181,10 @@ fn consume_batches[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + Ca
 ///   count
 /// }
 /// ```
-fn read(
+fn read[E](
   topic: String,
   from: KafkaStart = Oldest,
-) -> Stream[Received, (Kafka, Fail[KafkaError])]
+) -> Stream[Received, (Kafka, Fail[KafkaError], E)]
 
 /// Every message of a topic that is kept, `CaughtUp`, and then each new one, without an end. For a
 /// table in memory from a topic that keeps the last message of each key.
@@ -10203,10 +10203,10 @@ fn read(
 /// ```
 ///
 /// Also known as `tail`, `subscribe`.
-fn follow(
+fn follow[E](
   topic: String,
   from: KafkaStart = Oldest,
-) -> Stream[Followed, (Kafka, Fail[KafkaError])]
+) -> Stream[Followed, (Kafka, Fail[KafkaError], E)]
 ```
 
 ### Seeing what happens, and what goes wrong
@@ -10639,7 +10639,7 @@ fn new[T](values: Stream[T, Async]) -> Feed[T]
 /// one left, and nothing after its end. Reading fails with `Unreachable` when the connection breaks,
 /// and with `Unreadable` for a value that the API does not know. When the loop ends, the service sees
 /// the caller go away.
-fn values[T](feed: Feed[T]) -> Stream[T, (Http, Async, Fail[CallProblem])]
+fn values[T, E](feed: Feed[T]) -> Stream[T, (Http, Async, Fail[CallProblem], E)]
 ```
 
 ## `std/net/remote/calling`
@@ -12018,7 +12018,7 @@ fn read_text(path: String) -> String does Files, Fail[FileError]
 /// `for line in Files.lines("server.log")? { ... }`
 ///
 /// Also known as `read_lines`, `readlines`.
-fn lines(path: String) -> Stream[String, (Files, Fail[FileError])]
+fn lines[E](path: String) -> Stream[String, (Files, Fail[FileError], E)]
 
 /// Replaces the whole file at `path` with text in UTF-8, or creates it. With `private: true`, only
 /// the user can ever read it. See `files.write`.
@@ -12065,10 +12065,10 @@ fn write_bytes(
 /// The bytes of a file in parts of at most `size` bytes, for a file of any size.
 ///
 /// Also known as `chunks`, `read_chunks`.
-fn parts(
+fn parts[E](
   path: String,
   size: usize = 65536,
-) -> Stream[Array[u8], (Files, Fail[FileError])]
+) -> Stream[Array[u8], (Files, Fail[FileError], E)]
 
 /// Replaces the whole file at `path`, or creates it, with what `body` writes to the file that it
 /// gets. A crash, or a failure of `body`, leaves the whole old file, and nobody ever sees a part of
@@ -12107,22 +12107,22 @@ fn find(
 /// when it comes to a folder that cannot be read: `walk_results` goes on.
 ///
 /// Also known as `walk_dir`, `list_recursive`, `rglob`.
-fn walk(
+fn walk[E](
   folder: String,
   leave_out: Array[String] = [],
   depth: Option[usize] = None,
-) -> Stream[FileEntry, (Files, Fail[FileError])]
+) -> Stream[FileEntry, (Files, Fail[FileError], E)]
 
 /// `walk` that does not stop at a folder that cannot be read: after the entry of the folder comes
 /// its error, and then what is behind it. If `folder` itself cannot be read, its error is all there
 /// is.
 ///
 /// Also known as `each`, `onerror`.
-fn walk_results(
+fn walk_results[E](
   folder: String,
   leave_out: Array[String] = [],
   depth: Option[usize] = None,
-) -> Stream[Result[FileEntry, FileError], Files]
+) -> Stream[Result[FileEntry, FileError], (Files, E)]
 
 /// Copies a folder with everything in it to `to`, with permissions and dates. If `to` is there
 /// already, it gets what is missing, and its files are replaced. Names that fit a pattern in
@@ -12151,10 +12151,10 @@ fn folder_size(folder: String) -> u64 does Files, Fail[FileError]
 /// program changes itself counts too.
 ///
 /// Also known as `notify`, `on_change`.
-fn watch(
+fn watch[E](
   path: String,
   leave_out: Array[String] = [],
-) -> Stream[Array[FileChange], (Files, Fail[FileError])] does Files
+) -> Stream[Array[FileChange], (Files, Fail[FileError], E)] does Files
 ```
 
 ### Paths, dates, locks, and places for a while
@@ -13082,12 +13082,12 @@ fn prints(text: String) -> Finished
 /// process.output_stream().lines()? { }`. A program waits when nobody reads the last 64 KiB.
 ///
 /// Also known as `stdout`.
-fn output_stream(process: Process) -> Stream[Array[u8], (Processes, Fail[ProcessError])]
+fn output_stream[E](process: Process) -> Stream[Array[u8], (Processes, Fail[ProcessError], E)]
 
 /// What the program writes to its standard error.
 ///
 /// Also known as `stderr`.
-fn error_stream(process: Process) -> Stream[Array[u8], (Processes, Fail[ProcessError])]
+fn error_stream[E](process: Process) -> Stream[Array[u8], (Processes, Fail[ProcessError], E)]
 
 /// The input of the program, after what its command has for it:
 /// `process.input().write_text("yes\n")?`. Writing waits while the program reads nothing.

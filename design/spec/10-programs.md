@@ -2427,6 +2427,7 @@ Each effect is in the module of the standard library with its name, such as `std
   fn parse[E](parts: Stream[Array[u8], E]) -> Stream[Row, (Fail[DecodeError], E)]
   ```
   - **It does nothing until a value is read.** A function that gives a stream SHOULD NOT have a `Fail` of its own: what goes wrong while it is opened is the failure of the first value.
+  - **It fits where more effects are needed:** A function of the library that gives a stream has a type parameter for more effects at the end of its row, as `lines[E]`, whose result is `Stream[String, (Files, Fail[FileError], E)]`. So the lines of a file go before the rows of a table with `concat`, and into `grpc.messages`. The tables of this chapter leave this `E` out. A program SHOULD do the same in a function that others put together with streams of another kind.
   - **One value at a time** is in memory, and each comes once. After the end, `next` gives `None`.
   - **`Iter` or `Stream`:** What is in memory implements `Iter` (`[TYP-34]`): an `Array`, `List`, `Map`, `Set`, or `Range`. Going through it changes nothing, has no effects, and can be done again. A stream changes with each value, can wait and fail, and has to be closed, which `next` of `Iter` can do none of. `Stream.from_items(items)` makes a stream of everything with `Iter`, and `to_array` goes the other way.
   - A stream is used by one task at a time. If two ask it for a value at the same moment, the second one panics, because the values would go to them by chance. A channel hands values to several tasks (`[EFF-23]`).

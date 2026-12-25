@@ -127,7 +127,7 @@ pub(pkg) fn opens_stream(incoming: local HttpOpen) -> Bool {
 }
 
 /// The JSON values in the events of an answer, which ends when the service has ended it.
-fn events_of(incoming: HttpOpen) -> Stream[Value, (Http, Async, Fail[CallProblem])] {
+fn events_of[E](incoming: HttpOpen) -> Stream[Value, (Http, Async, Fail[CallProblem], E)] {
   let next = fn(coming: Reader) match events.next_of(coming) {
     Ok(Some(event)) => {
       let value = json.parse(event.data).map_err(fn(error) CallProblem.Unreadable(error.display()))?

@@ -427,7 +427,7 @@ fn more[E](link: Link[E], outgoing: Channel[Sent]) -> Option[Array[u8]] does Asy
 /// when a program ends or a network breaks: what it wanted to send can be lost. This also answers when the other side asks
 /// whether this one is still there. Only one task may go through them at a time.
 /// also: receive, recv, on_message
-pub fn messages(socket: Socket) -> Stream[SocketMessage, (Async, Fail[SocketError])] {
+pub fn messages[E](socket: Socket) -> Stream[SocketMessage, (Async, Fail[SocketError], E)] {
   let next = fn(_) match socket.incoming.receive() {
     Some(Ok(message)) => Some((message, ()))
     Some(Err(error)) => Fail.raise(error)

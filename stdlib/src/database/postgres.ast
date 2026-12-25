@@ -176,10 +176,10 @@ fn serving[T, E](pool: PostgresPool, body: fn() -> T does (Database, E)) -> T do
 /// It fails only if the first connection does, or if a pooler stands between, where nothing would ever
 /// arrive: use the address of the database itself then.
 /// also: subscribe, notify
-pub fn listen(
+pub fn listen[E](
   url: String,
   channel: String,
-) -> Stream[Option[String], (Postgres, Fail[DatabaseError])] {
+) -> Stream[Option[String], (Postgres, Fail[DatabaseError], E)] {
   Stream.new(
     fn() Postgres.start_listening(url, channel)?,
     fn(listening) Some(Postgres.next_notification(listening)),

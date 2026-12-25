@@ -65,10 +65,10 @@ pub(pkg) fn entries(
 /// of them. If the connection is lost, it goes on where it was, for as long as that takes. It fails if
 /// the first question does.
 /// also: tail, xread
-pub(pkg) fn follow(
+pub(pkg) fn follow[E](
   stream: String,
   after: Option[String] = None,
-) -> Stream[StreamEntry, (Redis, Async, Fail[RedisError])] {
+) -> Stream[StreamEntry, (Redis, Async, Fail[RedisError], E)] {
   let line = Cell { value: Line { after, waiting: [], was_there: false } }
 
   let next = fn(_) {

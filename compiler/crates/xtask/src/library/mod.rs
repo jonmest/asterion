@@ -257,6 +257,21 @@ mod tests {
     }
 
     #[test]
+    fn a_stream_leaves_room_for_more_effects() {
+        let text = format!(
+            "{EXAMPLE}pub fn lines(path: String) -> Stream[String, (Files, Fail[Lost])] {{ made() }}\n\
+             pub fn input() -> Stream[Array[u8], Console] {{ made() }}\n\
+             pub fn rows[E](path: String) -> Stream[String, (Files, Fail[Lost], E)] {{ made() }}\n\
+             pub fn all[T, E](from: Stream[T, E]) -> Stream[T, E] {{ from }}\n"
+        );
+        let what = "a `Stream` leaves room for more effects, with `E` at the end of its row";
+        assert_eq!(
+            found(&[("std/system/names", &text)]),
+            ["input", "lines"].map(|name| format!("std/system/names.{name}: {what}"))
+        );
+    }
+
+    #[test]
     fn the_list_only_gets_shorter() {
         let set = |lines: &[&str]| -> BTreeSet<String> {
             lines.iter().map(|line| (*line).to_owned()).collect()

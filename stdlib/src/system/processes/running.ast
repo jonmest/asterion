@@ -118,17 +118,17 @@ pub(pkg) fn started[T, E](
 /// What the program writes to its standard output, as it comes: `for line in
 /// process.output_stream().lines()? { }`. A program waits when nobody reads the last 64 KiB.
 /// also: stdout
-pub fn output_stream(process: Process) -> Stream[Array[u8], (Processes, Fail[ProcessError])] {
+pub fn output_stream[E](process: Process) -> Stream[Array[u8], (Processes, Fail[ProcessError], E)] {
   stream_of(process, false)
 }
 
 /// What the program writes to its standard error.
 /// also: stderr
-pub fn error_stream(process: Process) -> Stream[Array[u8], (Processes, Fail[ProcessError])] {
+pub fn error_stream[E](process: Process) -> Stream[Array[u8], (Processes, Fail[ProcessError], E)] {
   stream_of(process, true)
 }
 
-fn stream_of(process: Process, errors: Bool) -> Stream[Array[u8], (Processes, Fail[ProcessError])] {
+fn stream_of[E](process: Process, errors: Bool) -> Stream[Array[u8], (Processes, Fail[ProcessError], E)] {
   let next = fn(_: Unit) {
     let part = Processes.read_part(process, errors, 65536)?
     if part.is_empty() { None } else { Some((part, ())) }
