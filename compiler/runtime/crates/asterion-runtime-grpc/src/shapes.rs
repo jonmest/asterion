@@ -52,6 +52,8 @@ pub(crate) struct Outgoing {
     pub(crate) url: String,
     /// The `Tls` of the client, which is only read before the call waits.
     pub(crate) keys: Option<u64>,
+    /// The path of the roots that the certificate of the server has to lead to.
+    pub(crate) roots: Option<String>,
     pub(crate) path: String,
     pub(crate) headers: Option<HeaderMap>,
     pub(crate) limit: Option<Duration>,
@@ -75,6 +77,7 @@ pub(crate) fn outgoing(outgoing: u64) -> Outgoing {
         headers: added.map(|()| headers),
         limit: time(objects::field(outgoing, 4)),
         most: size(objects::field(outgoing, 5)),
+        roots: inside(objects::field(outgoing, 6)).map(text::string),
     }
 }
 
@@ -178,8 +181,9 @@ mod tests {
             values::object_array(&[header]),
             values::fields(0, &[1500], 0),
             9,
+            values::fields(0, &[text::new("roots.pem")], 0b1),
         ];
-        let object = values::fields(0, &made, 0b01_1111);
+        let object = values::fields(0, &made, 0b101_1111);
         let read = outgoing(object);
         assert_eq!(
             (read.url.as_str(), read.path.as_str()),
@@ -188,6 +192,7 @@ mod tests {
         assert_eq!(read.headers.map(|headers| headers.len()), Some(1));
         assert_eq!(read.limit.map(|limit| limit.as_millis()), Some(1500));
         assert_eq!((read.keys, read.most), (None, 9));
+        assert_eq!(read.roots.as_deref(), Some("roots.pem"));
         objects::release(object);
 
         let failed = failure(&Status::new(5, "gone"));

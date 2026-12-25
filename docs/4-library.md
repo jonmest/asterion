@@ -8016,6 +8016,8 @@ pub type Outgoing = {
   /// How many milliseconds the call may take. The `async.timeout` around a call holds as well.
   limit: Option[i64],
   most_bytes: usize,
+  /// A PEM file with the roots that the certificate of the server has to lead to.
+  roots: Option[String],
 }
 
 /// For a handler of `Grpc`: how a server works.
@@ -8038,7 +8040,8 @@ pub type Settings = {
 ///
 /// `headers` go with each call. A call that sends one message and gets one may take as long as `within`.
 /// One with a stream takes as long as its messages come: use `async.timeout` around it. `certificate`
-/// is for a server that asks who calls. A message with more than `most_bytes` is refused, and
+/// is for a server that asks who calls, and `roots` a PEM file with the roots that the certificate of the
+/// server has to lead to, in place of those of the system. A message with more than `most_bytes` is refused, and
 /// `compresses` makes large ones smaller with gzip.
 ///
 /// ```ml
@@ -8053,6 +8056,7 @@ fn new(
   headers: Array[Header] = [],
   within: Duration = duration"30s",
   certificate: Option[Tls] = None,
+  roots: Option[String] = None,
   most_bytes: usize = 4194304,
   compresses: Bool = false,
 ) -> Target

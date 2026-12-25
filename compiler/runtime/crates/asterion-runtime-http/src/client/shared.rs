@@ -34,12 +34,13 @@ impl Display for Problem {
 pub struct Address(Target);
 
 impl Address {
-    /// Reads a URL such as `https://shop.example.com:443`. `keys` is a `Tls` of the program.
+    /// Reads a URL such as `https://shop.example.com:443`. `keys` is a `Tls` of the program, and
+    /// `roots` the path of the roots that it trusts, in place of those of the system.
     ///
     /// # Errors
     ///
     /// Says why if the URL or a file cannot be used.
-    pub fn read(url: &str, keys: Option<u64>) -> Result<Address, Problem> {
+    pub fn read(url: &str, keys: Option<u64>, roots: Option<String>) -> Result<Address, Problem> {
         let mut target = target::target(url).map_err(|problem| {
             if matches!(problem, HttpProblem::Other(_)) {
                 return Problem(problem);
@@ -55,7 +56,7 @@ impl Address {
         })?;
         let trust = Trust {
             keys: keys.map(shapes::tls_keys),
-            roots: None,
+            roots,
         };
         target.identity = tls::identity(&trust).map_err(Problem)?;
         target.proxy = proxies::of(&target, None).map_err(Problem)?;

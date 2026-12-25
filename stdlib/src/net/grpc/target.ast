@@ -14,6 +14,7 @@ pub(pkg) opaque type Target = {
   headers: Array[Header],
   within: Duration,
   certificate: Option[Tls],
+  roots: Option[String],
   most_bytes: usize,
   compresses: Bool,
 }
@@ -29,7 +30,8 @@ impl Debug for Target {
 ///
 /// `headers` go with each call. A call that sends one message and gets one may take as long as `within`.
 /// One with a stream takes as long as its messages come: use `async.timeout` around it. `certificate`
-/// is for a server that asks who calls. A message with more than `most_bytes` is refused, and
+/// is for a server that asks who calls, and `roots` a PEM file with the roots that the certificate of the
+/// server has to lead to, in place of those of the system. A message with more than `most_bytes` is refused, and
 /// `compresses` makes large ones smaller with gzip.
 ///
 /// ```ml
@@ -44,10 +46,19 @@ pub fn new(
   headers: Array[Header] = [],
   within: Duration = duration"30s",
   certificate: Option[Tls] = None,
+  roots: Option[String] = None,
   most_bytes: usize = 4194304,
   compresses: Bool = false,
 ) -> Target {
-  Target { url: address, headers, within, certificate, most_bytes, compresses }
+  Target {
+    url: address,
+    headers,
+    within,
+    certificate,
+    roots,
+    most_bytes,
+    compresses,
+  }
 }
 
 pub(pkg) fn most_bytes(target: local Target) -> usize {
@@ -80,6 +91,7 @@ pub(pkg) fn open(
     headers,
     limit: within.map(fn(within) within.to_millis()),
     most_bytes: target.most_bytes,
+    roots: target.roots,
   })?
 }
 
