@@ -13,7 +13,7 @@ and ends the process. `just runtime` builds it twice and copies each next to the
   regular expressions, the client of Postgres, and SQLite.
 - `asterion-start-plain`, built with `--no-default-features`: without them, about half the size.
   `asterion build --target native` takes it for a program that needs none of them, as
-  `build/starts.rs` of `asterion-cli` says. `ASTERION_RUNTIME` names one file for every program
+  `build/native/starts.rs` of `asterion-cli` says. `ASTERION_RUNTIME` names one file for every program
   instead.
 
 `just runtime-kafka` builds it once more. Nobody else needs that, and it takes minutes the first

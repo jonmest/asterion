@@ -33,7 +33,7 @@ From the bottom up. Each part uses only those above it in this list, except that
 
 ## What callers rely on
 
-- The order of the fields of `Options` is that of `stdlib/src/postgres.ast`.
+- The order of the fields of `Options` is that of `stdlib/src/database/postgres.ast`.
 - No message holds the password or a value of a statement. A new place that makes a message out of
   words of the server passes them through `Case` or `problems::without_values`.
 - A work that is dropped in the middle, because its task was cancelled, never leaves a connection

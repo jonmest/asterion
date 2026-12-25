@@ -20,7 +20,7 @@ client of HTTP (PRG-16, decision 0035). It uses `asterion-abi`, `asterion-runtim
 
 - **Without the feature `full`** there are only the decoders of gzip and deflate. The start program
   `asterion-start-plain` is built that way.
-- **The names of the forms** in `worker.rs` are those that `name` of `stdlib/src/compress.ast` gives.
+- **The names of the forms** in `worker.rs` are those that `name` of `stdlib/src/encoding/compress.ast` gives.
 - **What an encoder writes may change with its version.** Tests compare what comes back, not the
   smaller bytes.
 

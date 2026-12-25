@@ -23,8 +23,8 @@ of it. It uses `asterion-abi`, `asterion-runtime-objects`, `asterion-runtime-val
 ## What callers rely on
 
 - The order of the variants of `Value`, `DatabaseError`, `Constraint`, and `Isolation`, and of the
-  fields of `Query` and `Rows`, is that of `stdlib/src/database.ast` and
-  `stdlib/src/database/types.ast`.
+  fields of `Query` and `Rows`, is that of the files with these names in
+  `stdlib/src/database/`: `value.ast`, `error.ast`, `ask.ast`, `query.ast`, and `answer.ast`.
 - `finish` does not wait, so it works in a `defer` of a task that was cancelled.
 
 ## Tests
