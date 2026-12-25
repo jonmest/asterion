@@ -22,7 +22,9 @@ fn answer(connection: Connection) -> Unit does Tcp, Fail[TcpError] {
     return connection.write_text("HTTP/1.1 200 OK\r\ncontent-length: 2\r\nconnection: close\r\n\r\nok")?
   }
 
-  connection.write_text("HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\ntransfer-encoding: chunked\r\n\r\n")?
+  // It says that it closes after a whole answer, or the client could begin its next request on the connection.
+  let close = if line.contains("/whole/") { "connection: close\r\n" } else { "" }
+  connection.write_text("HTTP/1.1 200 OK\r\ncontent-type: text/event-stream\r\n${close}transfer-encoding: chunked\r\n\r\n")?
   chunk(connection, ": a comment\n\ndata: {\"title\":\"tea\"}\n\n")?
 
   if line.contains("/half/") { chunk(connection, "data: {\"title\":\"ca")? }
