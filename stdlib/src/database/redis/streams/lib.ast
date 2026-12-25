@@ -20,6 +20,7 @@
 /// }
 /// ```
 
-pub import std/database/redis/streams/entry with StreamEntry, add, decode, entries, follow, len
+pub import std/database/redis/streams/entry with
+  StreamEntry, add, decode, entries, follow, last, len
 
 pub import std/database/redis/streams/consuming with GroupStart, consume

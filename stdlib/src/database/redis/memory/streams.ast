@@ -165,7 +165,11 @@ fn range(
   let count = end.saturating_sub(start)
   let most = match words(call).skip(3) {
     [] => count
-    [word, _] if word.to_lower() == "count" => count_of(call.given[4])?.min(count)
+    [word, _] if word.to_lower() == "count" => match count_of(call.given[4])? {
+      // As a server answers it.
+      0 => return Nothing
+      most => most.min(count)
+    }
     _ => syntax_error()
   }
 

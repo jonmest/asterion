@@ -75,6 +75,22 @@ test "each entry is done once, however long it takes" {
   }
 }
 
+test "the last entries come with the oldest first, and those before them after that" {
+  in_memory {
+    assert(streams.last("work")? == [])
+    add_all(5)?
+
+    let numbers = fn(entries: Array[streams.StreamEntry]) -> Array[i32] {
+      entries.map(fn(entry) streams.decode(entry)?)?
+    }
+    let two = streams.last("work", most: 2)?
+    assert(numbers(two)? == [4, 5])
+    assert(numbers(streams.last("work", before: Some(two[0].id), most: 2)?)? == [2, 3])
+    assert(streams.last("work")? == streams.entries("work")?)
+    assert(streams.last("work", most: 0)? == [] && streams.entries("work", most: 0)? == [])
+  }
+}
+
 test "what goes away by itself is tried again, and the rest is set aside" {
   in_memory {
     add_all(3)?

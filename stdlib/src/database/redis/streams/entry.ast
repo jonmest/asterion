@@ -60,6 +60,21 @@ pub(pkg) fn entries(
   entries_of(ask(cmd"xrange ${stream} ${from} + count ${most}")?)?
 }
 
+/// The last entries, or those before the one with the name `before`, the oldest first: what somebody sees who comes to a
+/// chat, and what comes when they go back. `follow` with the name of the newest one goes on from there.
+/// also: xrevrange, tail, latest, newest, history
+pub(pkg) fn last(
+  stream: String,
+  before: Option[String] = None,
+  most: usize = 100,
+) -> Array[StreamEntry] does Redis, Fail[RedisError] {
+  let to = match before {
+    Some(id) => "(${id}"
+    None => "+"
+  }
+  entries_of(ask(cmd"xrevrange ${stream} ${to} - count ${most}")?)?.reverse()
+}
+
 /// The entries after the one with the name `after`, and then every one that is added, as it comes.
 /// Without `after`, only those that are added from now on. Each program that follows a stream gets all
 /// of them. If the connection is lost, it goes on where it was, for as long as that takes. It fails if
@@ -113,13 +128,17 @@ fn more(
   after: Option[String],
 ) -> (String, Array[StreamEntry]) does Redis, Fail[RedisError] {
   let Some(after) = after else {
-    let last: Array[(String, Reply)] = ask(cmd"xrevrange ${stream} + - count 1")?
-    return (last.first().map(fn(entry) entry.0).unwrap_or("0-0"), [])
+    return (
+      last(stream, most: 1)?.last().map(fn(entry) entry.id).unwrap_or("0-0"),
+      [],
+    )
   }
+
   let came: Reply = ask(
     cmd"xread count 100 block 5000 streams ${stream} ${after}",
     wait: duration"5s",
   )?
+
   (after, entries_of_one(came)?)
 }
 
@@ -134,6 +153,7 @@ pub(pkg) fn entries_of_one(reply: Reply) -> Array[StreamEntry] does Fail[RedisEr
 
 /// The entries in a reply.
 pub(pkg) fn entries_of(reply: Reply) -> Array[StreamEntry] does Fail[RedisError] {
-  let found: Array[(String, Map[String, Array[u8]])] = Array.from_reply(reply)?
-  found.map(fn(entry) StreamEntry { id: entry.0, fields: entry.1 })
+  // A server that was asked for none of them says nothing, and not that there are none.
+  let found: Option[Array[(String, Map[String, Array[u8]])]] = Option.from_reply(reply)?
+  found.unwrap_or([]).map(fn(entry) StreamEntry { id: entry.0, fields: entry.1 })
 }
