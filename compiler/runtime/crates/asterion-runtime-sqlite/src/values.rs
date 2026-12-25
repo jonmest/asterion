@@ -13,6 +13,8 @@ enum Unfit {
     NoNumber,
     /// Its year has more than four digits, or is negative.
     Year,
+    /// It is a whole number above the largest one of `SQLite`, which would store it as another one.
+    Large,
     /// JSON has no infinite numbers.
     Endless,
     /// JSON has no bytes.
@@ -26,6 +28,9 @@ impl Display for Unfit {
         formatter.write_str(match self {
             Unfit::NoNumber => "is not a number",
             Unfit::Year => "is outside of the years 0 to 9999, which SQLite cannot keep",
+            Unfit::Large => {
+                "is larger than 9223372036854775807, the largest whole number that SQLite can keep"
+            }
             Unfit::Endless => "has an element that JSON has no number for",
             Unfit::Bytes => "is an array of bytes, which JSON cannot have",
             Unfit::Unread => "was not read",
@@ -38,7 +43,9 @@ pub(crate) fn parameter(what: impl FnOnce() -> String, value: &Value) -> Result<
     stored(value).map_err(|unfit| {
         let problem = format!("{} {unfit}", what());
         match unfit {
-            Unfit::NoNumber | Unfit::Year | Unfit::Endless => Problem::BadInput(problem),
+            Unfit::NoNumber | Unfit::Year | Unfit::Large | Unfit::Endless => {
+                Problem::BadInput(problem)
+            }
             Unfit::Bytes | Unfit::Unread => Problem::BadValue(problem),
         }
     })
@@ -60,6 +67,7 @@ fn stored(value: &Value) -> Result<Stored, Unfit> {
         Value::Shown { day, micros } => Stored::Text(shown(*day, *micros)?),
         Value::Bytes(bytes) => Stored::Blob(bytes.clone()),
         Value::Items(items) => Stored::Text(array(items)?),
+        Value::Large(_) => return Err(Unfit::Large),
         Value::Unread => return Err(Unfit::Unread),
     })
 }
@@ -105,6 +113,7 @@ fn array(items: &[Value]) -> Result<String, Unfit> {
             Value::Document(json) => json.clone(),
             Value::Items(items) => array(items)?,
             Value::Bytes(_) => return Err(Unfit::Bytes),
+            Value::Large(_) => return Err(Unfit::Large),
             Value::Unread => return Err(Unfit::Unread),
         });
     }
@@ -160,7 +169,8 @@ pub(crate) fn kind(rows: &[Vec<Value>], position: usize) -> &'static str {
             | Value::Id(_)
             | Value::Document(_)
             | Value::Items(_)
-            | Value::Length(_) => continue,
+            | Value::Length(_)
+            | Value::Large(_) => continue,
         };
         match found {
             Some(other) if other != kind => return "ANY",

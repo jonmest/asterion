@@ -209,3 +209,32 @@ test "arrays are read from an array of Postgres and from the JSON of SQLite" {
     Database.query(sql"select value from json_each(${Query.array([3, 4])}) order by value")?
   assert(some == [3, 4])
 }
+
+test "a whole number above the largest i64 is one that SQLite cannot keep, wherever it goes" {
+  let large: u64 = 9223372036854775808
+  let kind = fn(result: Result[Unit, DatabaseError]) match result {
+    Err(BadInput(text)) => text
+    other => other.debug()
+  }
+
+  with sqlite.in_memory
+  assert(
+    Database.execute(sql"create table t (id integer primary key, n integer, name text, f real)")
+      == Ok(()),
+  )
+
+  for column in ["id", "n", "name", "f"] {
+    let place = Query.identifier(column)
+    let said = kind(Database.execute(sql"insert into t (${place}) values (${large})"))
+    assert(said.starts_with("the value $1 is larger than 9223372036854775807"))
+  }
+
+  let found: Result[Array[i64], DatabaseError] =
+    Database.query(sql"select id from t where id = ${large}")
+  assert(kind(found.map(fn(_) ())).contains("larger than"))
+
+  let listed = Database.execute(sql"insert into t (name) values (${Query.array([large])})")
+  assert(kind(listed).contains("larger than"))
+  assert(Database.execute(sql"insert into t (id) values (${large - 1})") == Ok(()))
+  assert(sql"${large}".values() == [TooLargeInteger(large)])
+}

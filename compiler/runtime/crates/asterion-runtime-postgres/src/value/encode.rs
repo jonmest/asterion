@@ -64,11 +64,14 @@ pub(crate) fn text<'value>(value: &'value Value, ty: &Type) -> Result<Cow<'value
             }
             _ => "",
         };
-        if let (Value::Whole(_), Form::Int2 | Form::Int4 | Form::Oid) = (value, &ty.inside().form) {
-            let problem = format!(
-                "is a number that is too large or too small for `{}`",
-                ty.name
-            );
+        if is_out_of_range(value, ty) {
+            let is_array = matches!(value, Value::Items(_));
+            let what = if is_array {
+                "has a number"
+            } else {
+                "is a number"
+            };
+            let problem = format!("{what} that is too large or too small for `{}`", ty.name);
             return Err(Unfit::Input(problem));
         }
         return Err(Unfit::Type(format!(
@@ -84,12 +87,28 @@ pub(crate) fn text<'value>(value: &'value Value, ty: &Type) -> Result<Cow<'value
     Ok(text)
 }
 
+/// Whether a value that does not fit is a whole number for a type of whole numbers, or an array in which only such
+/// numbers do not fit.
+fn is_out_of_range(value: &Value, ty: &Type) -> bool {
+    let form = &ty.inside().form;
+    if let (Value::Items(items), Form::Array(inner)) = (value, form) {
+        let mut unfit = items.iter().filter(|item| element(item, inner).is_none());
+        return unfit.all(|item| {
+            // An array in an array has the same type.
+            let is_array = matches!(item, Value::Items(_));
+            is_out_of_range(item, if is_array { ty } else { inner })
+        });
+    }
+    matches!(value, Value::Whole(_) | Value::Large(_))
+        && matches!(form, Form::Int2 | Form::Int4 | Form::Int8 | Form::Oid)
+}
+
 /// The type of a value for people.
 fn described(value: &Value) -> &'static str {
     match value {
         Value::Null => "null",
         Value::Flag(_) => "a `Bool`",
-        Value::Whole(_) => "a whole number",
+        Value::Whole(_) | Value::Large(_) => "a whole number",
         Value::Float(_) => "a floating-point number",
         Value::Exact(_) => "a `Decimal`",
         Value::Text(_) => "a `String`",
@@ -126,6 +145,7 @@ fn written<'value>(value: &'value Value, ty: &Type) -> Option<Cow<'value, str>> 
         }
         Value::Flag(value) if *form == Form::Flag => value.to_string(),
         Value::Whole(number) if fits(*number, form) => number.to_string(),
+        Value::Large(number) if *form == Form::Numeric => number.to_string(),
         Value::Float(number) if matches!(form, Form::Float4 | Form::Float8) => float(*number),
         Value::Moment(micros) if *form == Form::Moment => times::moment_text(*micros),
         Value::Day(day) if *form == Form::Day => times::day_text(*day),
@@ -140,6 +160,7 @@ fn written<'value>(value: &'value Value, ty: &Type) -> Option<Cow<'value, str>> 
         Value::Null
         | Value::Flag(_)
         | Value::Whole(_)
+        | Value::Large(_)
         | Value::Float(_)
         | Value::Moment(_)
         | Value::Day(_)
@@ -295,6 +316,8 @@ mod tests {
         let infinite = sent(Value::Float(f64::NEG_INFINITY), "float4");
         assert_eq!(infinite.as_deref(), Some("-Infinity"));
         assert_eq!(sent(Value::Float(0.1), "numeric"), None);
+        let large = sent(Value::Large(u64::MAX), "numeric");
+        assert_eq!(large.as_deref(), Some("18446744073709551615"));
         assert_eq!(sent(Value::Unread, "text"), None);
         assert_eq!(sent(Value::Text("a\0".into()), "text"), None);
     }
@@ -306,6 +329,11 @@ mod tests {
         let inputs = [
             refused(Value::Text("a\0".into()), "text"),
             refused(Value::Whole(70_000), "int2"),
+            refused(Value::Large(1 << 63), "int8"),
+            refused(
+                Value::Items(vec![Value::Null, Value::Whole(1), Value::Large(1 << 63)]),
+                "int8[]",
+            ),
         ];
         for problem in inputs {
             assert!(matches!(problem, Problem::BadInput(_)), "{problem:?}");
@@ -313,6 +341,11 @@ mod tests {
         let mistakes = [
             refused(Value::Text("7".into()), "int4"),
             refused(Value::Whole(7), "text"),
+            refused(Value::Large(1 << 63), "text"),
+            refused(
+                Value::Items(vec![Value::Large(1 << 63), Value::Flag(true)]),
+                "int8[]",
+            ),
         ];
         for problem in mistakes {
             assert!(matches!(problem, Problem::BadValue(_)), "{problem:?}");

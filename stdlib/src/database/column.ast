@@ -202,6 +202,8 @@ impl FromColumn for u64 {
         Ok(number) => number
         Err(_) => fitting(cell, "u64", fn(number) number.try_to_u64())?
       }
+      // From a handler that gives back what it got.
+      TooLargeInteger(number) => number
       _ => fitting(cell, "u64", fn(number) number.try_to_u64())?
     }
   }

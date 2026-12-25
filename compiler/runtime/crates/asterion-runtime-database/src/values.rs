@@ -50,6 +50,8 @@ pub enum Value {
     },
     /// The microseconds of a `Duration`.
     Length(i64),
+    /// A whole number above the largest `i64`.
+    Large(u64),
 }
 
 /// The name of a column and the name of its type.
@@ -129,6 +131,7 @@ impl Value {
             12 => Value::Id(id_text(field)),
             13 => Value::Document(text::string(field)),
             14 => Value::Length(field.cast_signed()),
+            16 => Value::Large(field),
             _ => Value::Items(
                 elements(field)
                     .into_iter()
@@ -164,6 +167,7 @@ impl Value {
             Value::Document(value) => values::fields(13, &[text::new(value)], 1),
             Value::Length(micros) => values::fields(14, &[micros.cast_unsigned()], 0),
             Value::Unread => values::fields(15, &[], 0),
+            Value::Large(number) => values::fields(16, &[*number], 0),
         }
     }
 
@@ -180,6 +184,7 @@ impl Value {
             Value::Null
             | Value::Flag(_)
             | Value::Whole(_)
+            | Value::Large(_)
             | Value::Float(_)
             | Value::Moment(_)
             | Value::Unread

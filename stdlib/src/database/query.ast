@@ -386,7 +386,7 @@ impl ToSql for u64 {
   fn to_sql(self) -> SqlPart {
     match self.try_to_i64() {
       Some(number) => Single(Integer(number))
-      None => Single(Decimal("${self}"))
+      None => Single(TooLargeInteger(self))
     }
   }
 }

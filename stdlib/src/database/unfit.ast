@@ -36,7 +36,7 @@ pub(pkg) fn expected(
     Text(text) if !found.is_loose() && !is_text(kind) =>
       "${shown} cannot be `${text}`; a condition in the query can leave such rows out"
     Unread => "the type of the column was changed a moment ago; ask again"
-    Bool(_) | Integer(_) | Float(_) | Bytes(_) | List(_) | JsonText(_) | Decimal(_) | Text(_) =>
+    Bool(_) | Integer(_) | Float(_) | Bytes(_) | List(_) | JsonText(_) | Decimal(_) | Text(_) | TooLargeInteger(_) =>
       "${shown} cannot be read from `${kind}`"
     _ => "${shown} cannot be read from `${kind}`, but a cast in the query can make it another type, as in `::text`"
   })

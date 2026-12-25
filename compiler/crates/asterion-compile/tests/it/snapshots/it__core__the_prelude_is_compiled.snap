@@ -10746,7 +10746,7 @@ fn kind_of(#0 value: ColumnValue) Option[String].Some { _0: match #0 {
   Bool{_0: _} => "bool"
   Integer{_0: _} => "int8"
   Float{_0: _} => "float8"
-  Decimal{_0: _} => "numeric"
+  (Decimal{_0: _} | TooLargeInteger{_0: _}) => "numeric"
   Text{_0: _} => "text"
   Bytes{_0: _} => "bytea"
   List{_0: #1 items: Array[ColumnValue]} => join(unwrap_or[String](first[String](impl Iter for Array[T].filter_map[ColumnValue, String, ()](#1, kind_of)), "text"), "[]")
@@ -11070,7 +11070,8 @@ fn impl FromColumn for u64.from_column(#0 cell: ColumnCell) does Fail[DatabaseEr
     Ok{_0: #3 number: u64} => #3
     Err{_0: _} => fitting[u64](#0, "u64", fn(#4 number: i64) impl Numeric for i64.try_to_u64(#4))
   }
-  _ => fitting[u64](#0, "u64", fn(#5 number: i64) impl Numeric for i64.try_to_u64(#5))
+  TooLargeInteger{_0: #5 number: u64} => #5
+  _ => fitting[u64](#0, "u64", fn(#6 number: i64) impl Numeric for i64.try_to_u64(#6))
 }
 fn impl FromColumn for usize.from_column(#0 cell: ColumnCell) does Fail[DatabaseError] fitting[usize](#0, "usize", fn(#1 number: i64) impl Numeric for i64.try_to_usize(#1))
 fn impl FromColumn for f32.from_column(#0 cell: ColumnCell) does Fail[DatabaseError] match value(#0) {
@@ -12059,7 +12060,7 @@ fn impl ToSql for u16.to_sql(#0 self: u16) SqlPart.Single { _0: ColumnValue.Inte
 fn impl ToSql for u32.to_sql(#0 self: u32) SqlPart.Single { _0: ColumnValue.Integer { _0: convert_u32_to_i64(#0) } }
 fn impl ToSql for u64.to_sql(#0 self: u64) match impl Numeric for u64.try_to_i64(#0) {
   Some{_0: #1 number: i64} => SqlPart.Single { _0: ColumnValue.Integer { _0: #1 } }
-  None{} => SqlPart.Single { _0: ColumnValue.Decimal { _0: join(u64.text(#0)) } }
+  None{} => SqlPart.Single { _0: ColumnValue.TooLargeInteger { _0: #0 } }
 }
 fn impl ToSql for usize.to_sql(#0 self: usize) impl ToSql for u64.to_sql(convert_usize_to_u64(#0))
 fn impl ToSql for f32.to_sql(#0 self: f32) SqlPart.Single { _0: ColumnValue.Float { _0: convert_f32_to_f64(#0) } }
@@ -16993,7 +16994,7 @@ fn expected(#0 what: String, #1 found: ColumnCell) does Fail[DatabaseError] {
       false => false
     } => join(#2, " cannot be `", #4, "`; a condition in the query can leave such rows out")
     Unread{} => "the type of the column was changed a moment ago; ask again"
-    (Bool{_0: _} | Integer{_0: _} | Float{_0: _} | Bytes{_0: _} | List{_0: _} | JsonText{_0: _} | Decimal{_0: _} | Text{_0: _}) => join(#2, " cannot be read from `", #3, "`")
+    (Bool{_0: _} | Integer{_0: _} | Float{_0: _} | Bytes{_0: _} | List{_0: _} | JsonText{_0: _} | Decimal{_0: _} | Text{_0: _} | TooLargeInteger{_0: _}) => join(#2, " cannot be read from `", #3, "`")
     _ => join(#2, " cannot be read from `", #3, "`, but a cast in the query can make it another type, as in `::text`")
   })
 }
@@ -17063,6 +17064,10 @@ fn impl Eq for ColumnValue.eq(#0 self: ColumnValue, #1 other: ColumnValue) match
     Unread{} => true
     _ => false
   }
+  TooLargeInteger{_0: #30 left_0: u64} => match #1 {
+    TooLargeInteger{_0: #31 right_0: u64} => u64.equal(#30, #31)
+    _ => false
+  }
 }
 fn impl Debug for ColumnValue.debug(#0 self: ColumnValue) match #0 {
   Null{} => join("Null")
@@ -17081,6 +17086,7 @@ fn impl Debug for ColumnValue.debug(#0 self: ColumnValue) match #0 {
   JsonText{_0: #13 part_0: String} => join("JsonText(", impl Debug for String.debug(#13), ")")
   Duration{_0: #14 part_0: Duration} => join("Duration(", impl Debug for Duration.debug(#14), ")")
   Unread{} => join("Unread")
+  TooLargeInteger{_0: #15 part_0: u64} => join("TooLargeInteger(", impl Debug for u64.debug(#15), ")")
 }
 fn impl Debug for ColumnValue.debug_parts(#0 self: ColumnValue) match #0 {
   Null{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Null" })) }
@@ -17099,6 +17105,7 @@ fn impl Debug for ColumnValue.debug_parts(#0 self: ColumnValue) match #0 {
   JsonText{_0: #13 part_0: String} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "JsonText" }), ("values", DebugParts.List { _0: Array[DebugParts].of(impl Debug for String.debug_parts(#13)) })) }
   Duration{_0: #14 part_0: Duration} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Duration" }), ("values", DebugParts.List { _0: Array[DebugParts].of(impl Debug for Duration.debug_parts(#14)) })) }
   Unread{} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Unread" })) }
+  TooLargeInteger{_0: #15 part_0: u64} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "TooLargeInteger" }), ("values", DebugParts.List { _0: Array[DebugParts].of(impl Debug for u64.debug_parts(#15)) })) }
 }
 fn impl Eq for DebugParts.eq(#0 self: DebugParts, #1 other: DebugParts) match #0 {
   Null{} => match #1 {

@@ -71,4 +71,8 @@ pub(pkg) type ColumnValue =
   /// A value whose form nobody knew, because somebody changed the type of the column a moment ago. The
   /// next statement reads it.
   | Unread
+
+  /// A whole number above the largest `i64`, which goes only to a `numeric`. No other type of a whole number, and
+  /// nothing in SQLite, has room for it. It never comes back: a `numeric` gives `Decimal`.
+  | TooLargeInteger(u64)
   deriving (Eq, Debug)

@@ -1317,7 +1317,7 @@ Each effect is in the module of the standard library with its name, such as `std
   | `Conflict` | Another transaction was in the way, and nothing was kept. The same transaction can succeed when it runs again |
   | `Violated` | It broke a rule of a table: the kind of constraint (`Unique`, `ForeignKey`, `Check`, `NotNull`, `Exclusion`), its name, and the table |
   | `Rejected` | The database refused it for another reason, with its code |
-  | `BadInput` | A value has the right type, and the database cannot keep it: a text that is longer than its column, a number or a time out of range, a character U+0000 in Postgres, or in SQLite `NaN`, a year of more than four digits, and more than a gigabyte. It is apart from `BadValue`, a mistake of the program, because it often comes from outside: a service answers it with 400 |
+  | `BadInput` | A value has the right type, and the database cannot keep it: a text that is longer than its column, a number or a time out of range, a character U+0000 in Postgres, or in SQLite `NaN`, a whole number above the largest `i64`, a year of more than four digits, and more than a gigabyte. It is apart from `BadValue`, a mistake of the program, because it often comes from outside: a service answers it with 400 |
   | `BadValue`, `BadColumn`, `NoRow`, `ManyRows`, `TooLarge` | What was sent, or what came, does not fit the program |
   | `BadMigration` | `[PRG-222]` |
 

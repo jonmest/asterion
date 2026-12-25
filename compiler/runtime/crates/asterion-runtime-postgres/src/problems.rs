@@ -271,6 +271,7 @@ pub(crate) fn without_values(message: &str, values: &[Value]) -> String {
                 message = without(message, text);
             }
             Value::Whole(number) => message = without(message, &number.to_string()),
+            Value::Large(number) => message = without(message, &number.to_string()),
             Value::Items(items) => message = without_items(&message, items),
             // The server writes the others in another form, and never as a whole.
             Value::Null

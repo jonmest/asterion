@@ -30,7 +30,7 @@ fn kind_of(value: ColumnValue) -> Option[String] {
     Bool(_) => "bool"
     Integer(_) => "int8"
     Float(_) => "float8"
-    Decimal(_) => "numeric"
+    Decimal(_) | TooLargeInteger(_) => "numeric"
     Text(_) => "text"
     Bytes(_) => "bytea"
     List(items) => "${items.filter_map(kind_of).first().unwrap_or("text")}[]"
