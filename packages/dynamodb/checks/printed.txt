@@ -18,3 +18,4 @@ transaction: ()
 refused transaction: ConditionFailed { write: 1 }
 read together: [Some(Some(Number("1"))), None, Some(None)]
 counted by twenty at once: Some(Number(20))
+five looked at: true, 5 spans, 5 entries

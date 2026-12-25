@@ -18,14 +18,10 @@ pub(pkg) fn get_many(
   keys: Array[Attribute],
   consistent: Bool,
 ) -> Array[Option[Attribute]] does Asking, Fail[DynamoError] {
-  // DynamoDB refuses a request that has a key twice.
-  let named = keys.map(fn(key) (name_of(key, key), key))
-  let different = Map.from_array(named).values()
-
   let mut items: Map[String, Attribute] = Map.new()
   let Some(keys_of) = keys.first() else { return [] }
 
-  for part in different.chunks(100) {
+  for part in each_once(keys).chunks(100) {
     until_done(part.map(item_json), fn(keys) {
       let asked = Value.Object([("Keys", List(keys)), ("ConsistentRead", Boolean(consistent))])
       let input = [("RequestItems", Value.Object([(table, asked)]))]
@@ -37,7 +33,12 @@ pub(pkg) fn get_many(
     })?
   }
 
-  named.map(fn(key) items.get(key.0))
+  keys.map(fn(key) items.get(name_of(key, key)))
+}
+
+/// The keys without those that are there already, because DynamoDB refuses a request that has one twice.
+pub(pkg) fn each_once(keys: Array[Attribute]) -> Array[Attribute] {
+  Map.from_array(keys.map(fn(key) (name_of(key, key), key))).values()
 }
 
 /// Sends puts and deletes, up to 25 with each request.
@@ -55,31 +56,36 @@ pub(pkg) fn write_many(
   }
 }
 
-/// How often something is asked for that is left out each time.
-let rounds: usize = 10
+/// How often all of the rest is left out before nobody waits any more.
+let most_idle: usize = 10
 
-/// Runs `send` with `items`, and with those again that it gives back, after growing pauses.
+/// Runs `send` with `items`, and with those again that it gives back, after pauses that grow as long as it takes none.
 fn until_done[E](
   items: Array[Value],
   send: fn(Array[Value]) -> Array[Value] does (Async, Fail[DynamoError], E),
 ) -> Unit does Async, Fail[DynamoError], E {
   let mut rest = items
   let mut pause = duration"50ms"
+  let mut idle: usize = 0
 
-  for _ in 0..rounds {
+  while idle < most_idle {
     let before = rest.len()
     rest = send(rest)?
     if rest.is_empty() { return }
+
     // As long as something of it goes on, it is only slow.
-    pause = if rest.len() < before {
-      duration"50ms"
+    if rest.len() < before {
+      idle = 0
+      pause = duration"50ms"
     } else {
-      (pause + pause).min(duration"2s")
+      idle += 1
+      pause = (pause + pause).min(duration"2s")
     }
+
     Async.sleep_about(pause)
   }
 
-  Fail.raise(Throttled("${rest.len()} of ${items.len()} were not taken ${rounds} times"))
+  Fail.raise(Throttled("${rest.len()} of ${items.len()} were not taken ${most_idle} times"))
 }
 
 /// A text that is the same for an item and for its key. `key` says which attributes the key has. DynamoDB writes a

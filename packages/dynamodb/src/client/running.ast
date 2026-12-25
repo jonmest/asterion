@@ -5,7 +5,7 @@ import std/system/uuid
 
 import attribute with Attribute
 import client/asking with Asking, Server, call, elements
-import client/batches with get_many, write_many
+import client/batches with each_once, get_many, write_many
 import client/creating with create
 import client/forms with item_from, item_json, search_json, write_json
 import driver with Answer, Request, nothing
@@ -61,7 +61,7 @@ pub(pkg) fn run(server: Server, request: Request) -> Answer does Asking, Fail[Dy
     }
 
     DeleteAll { table, keys } => {
-      let deletes = keys.map(fn(key) wrapped("DeleteRequest", "Key", key))
+      let deletes = each_once(keys).map(fn(key) wrapped("DeleteRequest", "Key", key))
       write_many(server, table, deletes)?
       nothing()
     }

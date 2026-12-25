@@ -60,6 +60,9 @@ A request that was not taken is sent again after a growing pause, 8 times togeth
 
 `can_retry` of `std/async` is true only for a failure after which nothing was done, so `async.retry` around a transaction is safe.
 
+## Seeing what happens
+`dynamodb/observed` has `logged` for what fails and what is slow, `measured` for numbers, and `traced` for spans, as `std/database/observed` has. They show the operation and the table, and never a key or a value.
+
 ## Testing
 `answered` runs code against a function from a `Request` to its `Answer`:
 

@@ -26,7 +26,8 @@ pub(pkg) fn transact_write(writes: Array[Write]) -> Unit does Dynamo, Fail[Dynam
 }
 
 /// Keeps the items, each in place of the one that has its key. It sends 25 at once, and those again
-/// that DynamoDB did not take. After a failure, some of them can be there.
+/// that DynamoDB did not take. After a failure, some of them can be there. No two of them have the same key: DynamoDB
+/// refuses that if it sees both at once.
 /// also: batch_write
 pub(pkg) fn put_all[T: Encode](
   table: String,

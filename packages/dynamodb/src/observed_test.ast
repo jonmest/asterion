@@ -1,0 +1,74 @@
+//! What a program does with DynamoDB in the log, in numbers, and in traces.
+
+import std/async with Async
+import std/observe/log
+import std/observe/metrics with Metrics
+import std/observe/trace
+import std/time with duration
+
+import attribute with key
+import driver with Answer, Dynamo, Request, answered, nothing
+import error with DynamoError
+import expression with expr
+import observed with logged, measured, traced
+import write as writes with only_if, update
+import writing with transact_write, write
+
+/// A DynamoDB that needs a second for each request, refuses conditions, and does not know one table.
+fn slow(request: Request) -> Answer does Async, Fail[DynamoError] {
+  Async.sleep(duration"1s")
+  match request {
+    Change { write, .. } if write.table == "none" => Fail.raise(NoTable("none"))
+    Change { write, .. } if write.only_if.is_some() => Fail.raise(ConditionFailed { write: 0 })
+    _ => nothing()
+  }
+}
+
+fn work() -> Unit does Dynamo {
+  let change = fn(table: String) {
+    update(table, key("mail", "ada@example.com"), expr"set phone = ${"555"}")
+  }
+  let _ = write(change("people"))
+  let _ = write(change("none"))
+  let _ = write(change("people").only_if(expr"attribute_exists(mail)"))
+  let _ = transact_write([change("people"), change("links"), change("people")])
+}
+
+test "what is slow or fails, and no key and no value" {
+  let ((text, spans), entries) = async.simulate {
+    with log.collected
+    with trace.collected
+    with metrics.in_memory
+    with answered(slow)
+    with logged(longest: duration"800ms")
+    with measured
+    with traced
+    work()
+    Metrics.text()
+  }
+
+  assert(entries.map(fn(entry) "${entry.message} ${entry.fields.debug()}") == [
+    "slow DynamoDB [operation=update, table=people, millis=1000]",
+    "DynamoDB failed [operation=update, table=none, millis=1000, failure=\"there is no such table or index: none\"]",
+    "slow DynamoDB [operation=update, table=people, millis=1000]",
+    "slow DynamoDB [operation=transact_write, table=\"links, people\", millis=1000]",
+  ])
+
+  for line in [
+    "dynamodb_operation_duration_seconds_sum{operation=\"update\",table=\"people\"} 2",
+    "dynamodb_failures_total{operation=\"update\",table=\"none\",failure=\"NoTable\"} 1",
+    "dynamodb_failures_total{operation=\"update\",table=\"people\",failure=\"ConditionFailed\"} 1",
+  ] {
+    assert(text.contains(line))
+  }
+
+  assert(spans.map(fn(span) (span.name, span.has_failed)) == [
+    ("dynamodb update", false),
+    ("dynamodb update", true),
+    ("dynamodb update", false),
+    ("dynamodb transact_write", false),
+  ])
+
+  let all = "${text} ${spans.debug()} ${entries.debug()}"
+  assert(!all.contains("ada@") && !all.contains("555"))
+}

@@ -1,0 +1,201 @@
+/// What a program does with DynamoDB, seen in the log, in numbers, and in traces, with the table and never with a key or
+/// a value. `logged` and `measured` stand after the line that connects. `traced` stands around the answer to each
+/// request, because its spans are parts of the span around it.
+///
+/// ```ml
+/// import std/cloud/aws
+/// import std/observe/log
+///
+/// import dynamodb with key
+/// import dynamodb/observed
+///
+/// type Link = { code: String, url: String } deriving (Codec)
+///
+/// fn main() {
+///   with log.to_standard_error
+///   with aws.connect?
+///   with dynamodb.connect(aws.region()?)
+///   with observed.logged
+///   let link: Option[Link] = dynamodb.get("links", key("code", "tea"))?
+///   print_line(link.map(fn(link) link.url).unwrap_or("nobody has it"))
+/// }
+/// ```
+
+import std/observe/log with Field, Log
+import std/observe/metrics with Counter, Histogram, Metrics
+import std/observe/trace with Span, Trace
+import std/time with Clock, Duration, duration
+
+import driver with Dynamo, Request
+import error with DynamoError
+
+/// What a request does, and with which tables.
+fn work_of(request: Request) -> (String, String) {
+  match request {
+    Get { table, .. } => ("get", table)
+    TransactGet(keys) => ("transact_get", each_of(keys.map(fn(key) key.0)))
+    Find(search) => (if search.key.is_some() { "query" } else { "scan" }, search.table)
+    Count(search) => ("count", search.table)
+
+    Change { write, .. } => (
+      match write.action {
+        Put => "put"
+        Update(_) => "update"
+        Delete => "delete"
+        Check => "check"
+      },
+      write.table,
+    )
+
+    PutAll { table, .. } => ("put_all", table)
+    DeleteAll { table, .. } => ("delete_all", table)
+    TransactWrite(writes) => ("transact_write", each_of(writes.map(fn(write) write.table)))
+    Create(table) => ("create_table", table.name)
+  }
+}
+
+fn each_of(tables: Array[String]) -> String {
+  Set.from_array(tables).to_array().join(", ")
+}
+
+/// Whether a failure is an answer that a program can expect.
+fn is_expected(error: DynamoError) -> Bool {
+  match error {
+    ConditionFailed { .. } => true
+    _ => false
+  }
+}
+
+/// Runs `body`, and writes a warning into the log for everything that fails, and for what takes longer than `longest`,
+/// all tries together. That the condition of a write is not true is no failure here.
+pub fn logged[T, E](
+  longest: Duration = duration"500ms",
+  body: fn() -> T does (Dynamo, E),
+) -> T does Dynamo, Log, Clock, E {
+  handle body() {
+    Dynamo.run(request) => {
+      let start = Clock.elapsed()
+      let answer = Dynamo.run(request)
+      let took = Clock.elapsed() - start
+
+      let (operation, table) = work_of(request)
+      let fields = [
+        Field.new("operation", operation),
+        Field.new("table", table),
+        Field.new("millis", took.to_micros().to_f64() / 1000.0),
+      ]
+
+      match answer {
+        Err(error) if !is_expected(error) => Log.warning(
+          "DynamoDB failed",
+          fields: fields.push(Field.new("failure", "${error}")),
+        )
+        _ => if took > longest { Log.warning("slow DynamoDB", fields:) }
+      }
+
+      resume(answer)
+    }
+  }
+}
+
+let ends: Array[f64] = [
+  0.001,
+  0.0025,
+  0.005,
+  0.01,
+  0.025,
+  0.05,
+  0.1,
+  0.25,
+  0.5,
+  1.0,
+  2.5,
+  5.0,
+  10.0,
+]
+
+let times: Histogram = Histogram.new(
+  "dynamodb_operation_duration_seconds",
+  "How long operations of DynamoDB took, all tries together.",
+  ends,
+  labels: ["operation", "table"],
+)
+
+let failures: Counter = Counter.new(
+  "dynamodb_failures_total",
+  "Operations that failed, by what they did and the kind of the failure.",
+  labels: ["operation", "table", "failure"],
+)
+
+/// Runs `body`, and measures its use of DynamoDB, for a page as `Metrics.text()` makes it:
+///
+/// | Measurement | What it is |
+/// |---|---|
+/// | `dynamodb_operation_duration_seconds` | How long operations took, by `operation`, such as `get` or `put_all`, and `table` |
+/// | `dynamodb_failures_total` | What failed, by `operation`, `table`, and `failure`, such as `Throttled` |
+pub fn measured[T, E](body: fn() -> T does (Dynamo, E)) -> T does Dynamo, Metrics, Clock, E {
+  handle body() {
+    Dynamo.run(request) => {
+      let start = Clock.elapsed()
+      let answer = Dynamo.run(request)
+      let (operation, table) = work_of(request)
+      times.observe((Clock.elapsed() - start).to_seconds_f64(), labels: [operation, table])
+      if let Err(error) = answer {
+        failures.count(labels: [operation, table, kind_of(error)])
+      }
+      resume(answer)
+    }
+  }
+}
+
+fn kind_of(error: DynamoError) -> String {
+  match error {
+    ConditionFailed { .. } => "ConditionFailed"
+    Throttled(_) => "Throttled"
+    Conflict(_) => "Conflict"
+    NoTable(_) => "NoTable"
+    NotAllowed(_) => "NotAllowed"
+    NotSetUp(_) => "NotSetUp"
+    NotConnected(_) => "NotConnected"
+    ConnectionLost(_) => "ConnectionLost"
+    TimedOut(_) => "TimedOut"
+    Rejected { .. } => "Rejected"
+    Unreadable(_) => "Unreadable"
+  }
+}
+
+/// Runs `body` with a span for everything that it asks DynamoDB for, such as `dynamodb get`, each a part of the span
+/// around this block. In a service, it stands in `route.around_all` after `observed.traced(request)` of
+/// `std/net/http/observed`. In `main`, where no request is around it, each would begin a trace of its own.
+pub fn traced[T, E](body: fn() -> T does (Dynamo, E)) -> T does Dynamo, Trace, E {
+  handle body() {
+    Dynamo.run(request) => {
+      let parent = Trace.current()
+      let begun = Trace.begin(parent)
+      let answer = Dynamo.run(request)
+
+      match begun {
+        Some((context, start, begun)) if context.is_kept => {
+          let (operation, table) = work_of(request)
+          let error = answer.err()
+          let message = error.map(fn(error) [Field.new("error.message", "${error}")]).unwrap_or([])
+
+          Trace.end(Span {
+            name: "dynamodb ${operation}",
+            kind: Client,
+            context,
+            parent: parent.map(fn(parent) parent.span),
+            fields: [Field.new("dynamodb.table", table)].concat(message),
+            start,
+            begun,
+            has_failed: error.filter(fn(error) !is_expected(error)).is_some(),
+          })
+        }
+
+        _ => {}
+      }
+
+      resume(answer)
+    }
+  }
+}

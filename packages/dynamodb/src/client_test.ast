@@ -15,7 +15,7 @@ import items with get, get_all
 import search with query
 import searching with count, stream
 import write as writes with check, delete, only_if, put, update
-import writing with delete_all, transact_write, write, write_and_get
+import writing with delete_all, put_all, transact_write, write, write_and_get
 
 /// What the server does with a request.
 type Reply =
@@ -274,6 +274,37 @@ test "what a batch did not do is sent again, and the items come in the order of 
 
   let counts = asked.map(fn(one) one.1.split("DeleteRequest").len() - 1)
   assert(counts == [25, 1, 5])
+
+  // DynamoDB refuses a key that is there twice, however its number is written.
+  let twice = [
+    key("code", 1),
+    Object([("code", Attribute.Number("1.0"))]),
+  ]
+
+  assert(
+    against([Says(200, "{}")]) { delete_all("links", twice)? }.1.map(
+      fn(one) one.1.split("DeleteRequest").len(),
+    )
+      == [2],
+  )
+}
+
+test "what DynamoDB takes slowly goes on until all of it is there" {
+  let left = fn(count: usize) {
+    let one = "{\"PutRequest\":{\"Item\":${written()}}}"
+    Says(
+      200,
+      "{\"UnprocessedItems\":{\"links\":[${Array.repeat(one, count).join(",")}]}}",
+    )
+  }
+
+  let items = Array.repeat(link(), 25)
+  let slowly = (1..25).to_array().reverse().map(fn(count) left(count))
+  let (answer, asked) = against(slowly.push(Says(200, "{}"))) { put_all("links", items)? }
+  assert(answer == Ok(()) && asked.len() == 25)
+
+  let (answer, asked) = against(Array.repeat(left(25), 20)) { put_all("links", items)? }
+  assert(answer == Err(Throttled("25 of 25 were not taken 10 times")) && asked.len() == 10)
 }
 
 test "a search goes on where a page ended" {

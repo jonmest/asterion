@@ -6,10 +6,14 @@ import std/async with Async
 import std/cloud/aws
 import std/core/decimal with Decimal
 import std/encoding with Value
+import std/observe/log
+import std/observe/metrics
+import std/observe/trace
 import std/system/env with Env
 import std/time with Clock, Time, duration
 
 import dynamodb with Attribute, Dynamo, DynamoError, KeyShape, Table, expr, key
+import dynamodb/observed
 
 type Kind =
   | Page
@@ -227,6 +231,38 @@ fn at_once() -> Unit does Console, Dynamo, Async, Clock {
   }
 }
 
+/// A handler around the real one that needs a moment for each request.
+fn slowly[T, E](body: fn() -> T does (Dynamo, E)) -> T does Dynamo, Async, E {
+  handle body() {
+    Dynamo.run(request) => {
+      Async.sleep(duration"300ms")
+      resume(Dynamo.run(request))
+    }
+  }
+}
+
+/// Whoever looks at the requests does not make them wait for each other.
+fn seen_at_once() -> Unit does Console, Dynamo, Async, Clock {
+  let ((is_fast, spans), entries) = {
+    with log.collected
+    with trace.collected
+    with metrics.in_memory
+    with slowly
+    with observed.logged(longest: duration"200ms")
+    with observed.measured
+    with observed.traced
+
+    let start = Clock.elapsed()
+    let _ = async.map([1, 2, 3, 4, 5], 5, fn(number) {
+      let _: Result[Option[Value], DynamoError] = dynamodb.get(table(), at("a", number))
+    })
+
+    Clock.elapsed() - start < duration"1200ms"
+  }
+
+  print_line("five looked at: ${is_fast}, ${spans.len()} spans, ${entries.len()} entries")
+}
+
 fn main() {
   with aws.connect?
   with dynamodb.connect(
@@ -240,4 +276,5 @@ fn main() {
   many_items()
   transactions()
   at_once()
+  seen_at_once()
 }
