@@ -31,6 +31,8 @@ pub(pkg) type Settings = {
   most_bytes: usize,
   tls: Option[Tls],
   clients: ClientCertificates,
+  /// How many milliseconds the calls that run have to end when the program is asked to stop.
+  ends_within: u64,
 }
 
 /// What the runtime library has of a server. When the last reference to it goes, the server stops.

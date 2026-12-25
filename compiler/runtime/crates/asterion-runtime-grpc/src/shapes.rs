@@ -21,6 +21,8 @@ pub(crate) struct Settings {
     /// The most bytes of a message that is taken.
     pub(crate) most_bytes: usize,
     pub(crate) keys: Option<ServerKeys>,
+    /// How long the calls that run may take to end when the program is asked to stop.
+    pub(crate) ends_within: Duration,
 }
 
 /// What an `Option` of the program holds.
@@ -41,6 +43,7 @@ pub(crate) fn settings(settings: u64) -> Result<Settings, Problem> {
         most_calls: size(objects::field(settings, 1)),
         most_bytes: size(objects::field(settings, 2)),
         keys: tls.map(|tls| ServerKeys::read(tls, clients)).transpose()?,
+        ends_within: Duration::from_millis(objects::field(settings, 5)),
     })
 }
 

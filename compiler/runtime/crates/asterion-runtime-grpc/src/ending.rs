@@ -13,9 +13,6 @@ use tokio::net::TcpListener;
 use tokio::sync::watch;
 use tokio::time;
 
-/// How long the calls that run may take to end, as the requests of a web server.
-const LIMIT: Duration = Duration::from_secs(10);
-
 /// How long nothing is said about a wait for them.
 const QUIET: Duration = Duration::from_millis(500);
 
@@ -23,6 +20,8 @@ const QUIET: Duration = Duration::from_millis(500);
 pub(crate) struct Ending {
     pub(crate) end: End,
     open: watch::Sender<usize>,
+    /// How long the calls that run may take to end.
+    limit: Duration,
 }
 
 /// The servers that listen, and whether the program ends.
@@ -33,11 +32,12 @@ fn all() -> MutexGuard<'static, Vec<Arc<Ending>>> {
     ALL.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// That of a new server.
-pub(crate) fn of_server() -> Arc<Ending> {
+/// That of a new server, whose calls have up to `limit` to end.
+pub(crate) fn of_server(limit: Duration) -> Arc<Ending> {
     let ending = Arc::new(Ending {
         end: End::default(),
         open: watch::Sender::new(0),
+        limit,
     });
     all().push(Arc::clone(&ending));
     if IS_ENDING.load(Ordering::SeqCst) {
@@ -76,7 +76,8 @@ impl Drop for Open {
     }
 }
 
-/// Has all servers take no more calls, and waits until those that run have ended, for at most `LIMIT`.
+/// Has all servers take no more calls, and waits until those that run have ended, for at most
+/// the longest time that one of them has.
 /// What still runs then is cancelled with `main`. Gives back at once if no server listens. Called on a
 /// thread that runs no tasks.
 pub fn finish() {
@@ -87,7 +88,9 @@ pub fn finish() {
     }
     let ends: Vec<&End> = servers.iter().map(|server| &server.end).collect();
     ending::ask(&ends);
-    if closed_within(&servers, QUIET) {
+    let limit = servers.iter().map(|server| server.limit).max();
+    let limit = limit.unwrap_or_default();
+    if closed_within(&servers, limit.min(QUIET)) || limit <= QUIET {
         return;
     }
     let open: usize = servers.iter().map(|server| *server.open.borrow()).sum();
@@ -98,10 +101,10 @@ pub fn finish() {
     };
     let line = format!(
         "stopping: the calls of {connections} still run, and have {} seconds to end",
-        LIMIT.as_secs()
+        limit.as_secs()
     );
     notes::say(Level::Info, &line);
-    closed_within(&servers, LIMIT.saturating_sub(QUIET));
+    closed_within(&servers, limit.saturating_sub(QUIET));
 }
 
 /// Waits until no connection of the servers is open, for at most `limit`, and says whether that is so.
