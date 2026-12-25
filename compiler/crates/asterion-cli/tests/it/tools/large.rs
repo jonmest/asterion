@@ -146,3 +146,49 @@ fn the_code_of_a_record_with_many_fields_grows_with_the_fields() {
     };
     assert_grows_with_the_text("run", "wide_record", record, 100);
 }
+
+/// Decodes a text for a record with 120 fields, whose field at `wrong` is a number, for each of them and
+/// for none.
+const WIDE: &str = r#"
+fn text(wrong: i32) -> String {
+  let part = fn(i: i32) if i == wrong { "\"f${i}\": 7" } else { "\"f${i}\": \"value ${i}\"" }
+  "{${(0..120).map(part).join(", ")}}"
+}
+
+fn main() {
+  for wrong in 0..=120 {
+    let read: Result[Wide, DecodeError] = attempt { json.decode(text(wrong))? }
+    match read {
+      Ok(wide) => {
+        let again: Result[Wide, DecodeError] = attempt { json.decode(json.encode(wide))? }
+        assert(wrong == 120 && again == Ok(wide))
+      }
+      Err(error) => assert("${error}".ends_with("f${wrong}: expected a string, found a number"))
+    }
+  }
+}
+"#;
+
+// [ARC-14]
+#[test]
+fn a_wide_record_leaves_nothing_behind_wherever_its_decoder_stops() {
+    let mut text =
+        "import std/encoding with DecodeError\nimport std/encoding/json\n\ntype Wide = {"
+            .to_owned();
+    for number in 0..120 {
+        write!(text, " f{number}: String,").unwrap();
+    }
+    text.push_str(" } deriving (Eq, Codec)\n");
+    text.push_str(WIDE);
+    let file = folder::empty("wide_decoder").join("main.ast");
+    folder::write(&file, &text);
+    let output = Command::new(env!("CARGO_BIN_EXE_asterion"))
+        .arg("run")
+        .arg(&file)
+        // The program panics if an object is let go of twice, or is left at the end.
+        .env("ASTERION_CHECK_OBJECTS", "2")
+        .output()
+        .unwrap();
+    let shown = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "{shown}");
+}
