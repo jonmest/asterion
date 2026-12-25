@@ -11,7 +11,7 @@ use asterion_runtime_values::text;
 
 use super::paths::Place;
 use super::problems::{self, Failed, FileProblem};
-use super::{names, permissions, replacing};
+use super::{copying, names, permissions, replacing};
 use crate::results;
 
 /// `Files.move(from, to)`.
@@ -25,7 +25,7 @@ pub fn move_to(from: u64, to: u64) -> Pair {
         };
         moved(&way)
     };
-    problems::wait(work, |()| results::ok_number(0))
+    problems::change(work, |()| results::ok_number(0))
 }
 
 /// From where something moves, and to where.
@@ -126,6 +126,7 @@ fn failed(error: &io::Error, path: &Path) -> Failed {
 fn copy(from: &Path, new: &Path, way: &Way) -> Result<(), Failed> {
     let reading = |error: io::Error| failed(&error, from);
     let writing = |error: io::Error| way.to.failed(&error);
+    problems::go_on().map_err(reading)?;
     let old = fs::symlink_metadata(from).map_err(reading)?;
     if old.is_symlink() {
         let target = fs::read_link(from).map_err(reading)?;
@@ -150,7 +151,7 @@ fn copy(from: &Path, new: &Path, way: &Way) -> Result<(), Failed> {
     let options = options.write(true).create_new(true);
     let options = options.mode(permissions::PRIVATE);
     let mut file = options.open(new).map_err(writing)?;
-    io::copy(&mut source, &mut file).map_err(writing)?;
+    copying::copy_parts(&mut source, &mut file).map_err(writing)?;
     finish(&file, &old).map_err(writing)
 }
 

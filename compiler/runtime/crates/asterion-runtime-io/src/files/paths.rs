@@ -63,6 +63,19 @@ pub(super) fn with_path<T: Send + 'static>(
     problems::wait(move || work(&Place::of(tried, &path)?), make)
 }
 
+/// The same for work that changes something, which a task that is cancelled does not leave.
+fn change_path(
+    tried: &'static str,
+    path: u64,
+    work: impl FnOnce(&Place) -> Result<(), Failed> + Send + 'static,
+) -> Pair {
+    let path = text::string(path);
+    problems::change(
+        move || work(&Place::of(tried, &path)?),
+        |()| results::ok_number(0),
+    )
+}
+
 /// Something that is directly in a folder.
 pub(super) struct Entry {
     pub(super) path: String,
@@ -113,7 +126,7 @@ pub(super) fn not_listed(place: &Place, error: &io::Error) -> Failed {
 pub fn create_folder(path: u64) -> Pair {
     let work =
         |place: &Place| fs::create_dir_all(&place.path).map_err(|error| place.not_made(&error));
-    with_path("create the folder", path, work, |()| results::ok_number(0))
+    change_path("create the folder", path, work)
 }
 
 /// `Files.create_temporary_folder()`: nobody can guess its name, and nobody else can open it.
@@ -129,7 +142,7 @@ pub fn create_temporary_folder() -> Pair {
         made.map_err(|error| place.not_made(&error))?;
         Ok(path)
     };
-    problems::wait(work, |path| results::ok_object(text::new(&path)))
+    problems::change(work, |path| results::ok_object(text::new(&path)))
 }
 
 /// `Files.remove(path)`: a file, or a folder that is empty.
@@ -144,7 +157,7 @@ pub fn remove(path: u64) -> Pair {
         };
         removed.map_err(|error| place.failed(&error))
     };
-    with_path("remove", path, work, |()| results::ok_number(0))
+    change_path("remove", path, work)
 }
 
 /// `Files.remove_all(path)`. The standard library of Rust opens each folder from the one above it, so
@@ -164,7 +177,7 @@ pub fn remove_all(path: u64) -> Pair {
             Ok(()) | Err(_) => Ok(()),
         }
     };
-    with_path("remove", path, work, |()| results::ok_number(0))
+    change_path("remove", path, work)
 }
 
 /// Whether a path is the root, and not a link to it.
@@ -185,9 +198,7 @@ pub fn set_permissions(path: u64, permissions: u64) -> Pair {
         fs::set_permissions(&place.path, Permissions::from_mode(mode))
             .map_err(|error| place.failed(&error))
     };
-    with_path("change the permissions of", path, work, |()| {
-        results::ok_number(0)
-    })
+    change_path("change the permissions of", path, work)
 }
 
 /// `Files.set_owner(path, user, group)`.
@@ -197,9 +208,7 @@ pub fn set_owner(path: u64, user: u64, group: u64) -> Pair {
         let id = |number: Option<u64>| number.and_then(|number| u32::try_from(number).ok());
         chown(&place.path, id(Some(user)), id(Some(group))).map_err(|error| place.failed(&error))
     };
-    with_path("change the owner of", path, work, |()| {
-        results::ok_number(0)
-    })
+    change_path("change the owner of", path, work)
 }
 
 /// `Files.change_dates(path, changed, read)`, where `None` keeps a date.
@@ -222,9 +231,7 @@ pub fn change_dates(path: u64, changed: u64, read: u64) -> Pair {
         set.and_then(|file| file.set_times(times))
             .map_err(|error| place.failed(&error))
     };
-    with_path("change the dates of", path, work, |()| {
-        results::ok_number(0)
-    })
+    change_path("change the dates of", path, work)
 }
 
 /// The moment in an `Option[Time]`.

@@ -489,3 +489,46 @@ fn a_task_that_waits_with_a_checked_file_keeps_no_other_waiting() {
         "the second waits\nthe first lets go\nthe second has it\n1 change\ntrue\n"
     );
 }
+
+/// Writes a long text and gives up after a while, and then a short one to the same file, as a service does whose
+/// client goes away while it saves. Then the same with a copy, which stops between two of its files.
+const GIVEN_UP: &str = r#"import std/async with Async
+import std/system/files with Files
+import std/time with Duration, duration
+
+fn main() {
+  let long = "old ".repeat(5000000)
+  let mut given_up = 0
+  let mut wrong = 0
+
+  for wait in 1..=10 {
+    let done = async.timeout(Duration.millis(wait * 12)) { Files.write_text("note.txt", long)? }?
+    if done == None { given_up += 1 }
+    Files.write_text("note.txt", "new")?
+    Async.sleep(duration"60ms")
+    if Files.read_text("note.txt")? != "new" { wrong += 1 }
+  }
+
+  let left = Files.list(".")?.filter(fn(name) name.starts_with(".asterion"))
+  print_line("${given_up > 0} ${wrong} ${left.len()}")
+
+  let part = "x".repeat(1000000)
+  Files.create_folder("from")?
+  for n in 0..100 { Files.write_text("from/${n}.txt", part)? }
+  let copied = async.timeout(duration"5ms") { Files.copy_folder("from", "to")? }?
+  let before = Files.list("to").unwrap_or([]).len()
+  Async.sleep(duration"100ms")
+  let after = Files.list("to").unwrap_or([]).len()
+  print_line("${copied == None} ${before < 100} ${after == before}")
+}
+"#;
+
+// [PRG-13], [EFF-46]
+#[test]
+fn a_change_of_a_file_that_was_given_up_does_not_come_later() {
+    let folder = write_program("files_given_up", GIVEN_UP);
+    let output = run_in(&folder);
+    let problems = String::from_utf8_lossy(&output.stderr);
+    let printed = String::from_utf8_lossy(&output.stdout);
+    assert_eq!(printed, "true 0 0\ntrue true true\n", "{problems}");
+}

@@ -110,6 +110,18 @@ pub(super) fn with_file<T: Send + 'static>(
     problems::wait(work, make)
 }
 
+/// The same for work that changes the file, which a task that is cancelled does not leave.
+pub(super) fn change_file(
+    file: u64,
+    work: impl FnOnce(&mut OpenFile) -> Result<(), Failed> + Send + 'static,
+) -> Pair {
+    let Some(file) = file_of(file) else {
+        return failure::raised(CLOSED);
+    };
+    let work = move || work(&mut file.lock().unwrap_or_else(PoisonError::into_inner));
+    problems::change(work, |()| results::ok_number(0))
+}
+
 /// Does something with an open file that needs no work of the system, on this thread. Gives `None` if
 /// the file was closed, if another task uses it at this moment, or if `work` does: then `with_file`
 /// does it.

@@ -44,15 +44,20 @@ pub fn replace(path: u64, private: u64) -> Pair {
 }
 
 fn opened(path: String, mode: Mode, access: Access) -> Pair {
-    problems::wait(
-        move || open_file(path, mode, access),
-        |file| {
-            let number = handles::number(Handle::File);
-            OPEN.insert(number, file);
-            let held = handles::held(Handle::File, number);
-            results::ok_object(values::fields(0, &[number, held], 0b10))
-        },
-    )
+    let changes = mode.can_write() || mode == Mode::Replace;
+    let work = move || open_file(path, mode, access);
+    let make = |file| {
+        let number = handles::number(Handle::File);
+        OPEN.insert(number, file);
+        let held = handles::held(Handle::File, number);
+        results::ok_object(values::fields(0, &[number, held], 0b10))
+    };
+    // Opening can make a file, or empty one.
+    if changes {
+        problems::change(work, make)
+    } else {
+        problems::wait(work, make)
+    }
 }
 
 /// The mode in a value of `Mode`, and whether `Private` is around it.
