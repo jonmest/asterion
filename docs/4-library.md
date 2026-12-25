@@ -7601,7 +7601,7 @@ pub type Response = {
   url: String,
   /// Why a service could not answer, for its own log, as `with_cause` keeps it. Nobody else gets it.
   cause: Option[String],
-} deriving (Eq, Debug)
+} deriving (Eq)
 // Traits: Eq, Debug
 
 /// Whether a browser sends a cookie with requests that come from pages of other sites.

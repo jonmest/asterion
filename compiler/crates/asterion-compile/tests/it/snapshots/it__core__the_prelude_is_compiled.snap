@@ -26094,8 +26094,12 @@ fn impl Eq for Response.eq(#0 self: Response, #1 other: Response) match match u1
   }
   false => false
 }
-fn impl Debug for Response.debug(#0 self: Response) join("Response { status: ", impl Debug for u16.debug(#0.status), ", headers: ", impl Debug for Array[T].debug[Header] by {impl Debug for Header}(#0.headers), ", body: ", impl Debug for Array[T].debug[u8] by {impl Debug for u8}(#0.body), ", url: ", impl Debug for String.debug(#0.url), ", cause: ", impl Debug for Option[T].debug[String] by {impl Debug for String}(#0.cause), " }")
-fn impl Debug for Response.debug_parts(#0 self: Response) DebugParts.Object { _0: Array[(String, DebugParts)].of(("status", impl Debug for u16.debug_parts(#0.status)), ("headers", impl Debug for Array[T].debug_parts[Header] by {impl Debug for Header}(#0.headers)), ("body", impl Debug for Array[T].debug_parts[u8] by {impl Debug for u8}(#0.body)), ("url", impl Debug for String.debug_parts(#0.url)), ("cause", impl Debug for Option[T].debug_parts[String] by {impl Debug for String}(#0.cause))) }
+fn impl Debug for Response.debug(#0 self: Response) {
+  let #1 url: String = impl Debug for String.debug(without_password(#0.url))
+  let {status: #2 status: u16, headers: #3 headers: Array[Header], body: #4 body: Array[u8], cause: #5 cause: Option[String]} = #0
+  join("Response { status: ", u16.text(#2), ", headers: ", impl Debug for Array[T].debug[Header] by {impl Debug for Header}(#3), ", body: ", impl Debug for Array[T].debug[u8] by {impl Debug for u8}(#4), ", url: ", #1, ", cause: ", impl Debug for Option[T].debug[String] by {impl Debug for String}(#5), " }")
+}
+fn impl Debug for Response.debug_parts(#0 self: Response) DebugParts.Object { _0: Array[(String, DebugParts)].of(("status", impl Debug for u16.debug_parts(#0.status)), ("headers", impl Debug for Array[T].debug_parts[Header] by {impl Debug for Header}(#0.headers)), ("body", impl Debug for Array[T].debug_parts[u8] by {impl Debug for u8}(#0.body)), ("url", DebugParts.Text { _0: without_password(#0.url) }), ("cause", impl Debug for Option[T].debug_parts[String] by {impl Debug for String}(#0.cause))) }
 fn header(#0 response: Response, #1 name: String) found(#0.headers, #1)
 fn header_values(#0 response: Response, #1 name: String) all(#0.headers, #1)
 fn with_header(#0 response: Response, #1 name: String, #2 value: String) Response { headers: replaced(#0.headers, #1, #2), status: #0.status, body: #0.body, url: #0.url, cause: #0.cause }
