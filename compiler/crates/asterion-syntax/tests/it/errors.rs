@@ -398,6 +398,8 @@ fn a_block_after_a_call_in_a_header_says_what_to_write() {
         "for x in list(items) { b } { c }",
         "handle run(a) { b } { return x => x }",
         "match Stock.at(u) { b } { _ => 1 }",
+        "if lock.run_now { b } == None { c }",
+        "while go(x) { b } != 1 && d { c }",
     ] {
         assert_eq!(
             errors(Entry::Fragment, code),
@@ -415,6 +417,8 @@ fn a_block_after_a_call_in_a_header_says_what_to_write() {
         "if ready { b }\n{ c }",
         "while match rounds { 2 => true, _ => false } { a }",
         "for x in match f(a) { _ => items } { b }",
+        "while match f(a) { _ => 1 } == 2 { b }",
+        "if go(x) { b } else { c } == 1",
     ] {
         assert_eq!(errors(Entry::Fragment, code), "", "{code}");
     }

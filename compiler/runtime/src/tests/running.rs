@@ -90,6 +90,10 @@ impl Test<'_> {
         match (status, message) {
             (_, None) => Some(limit.message()),
             (Some(0), Some(_)) => None,
+            // The system does not say more, and most often it is this.
+            (None, Some(message)) if message.is_empty() => {
+                Some("the system ended the test, as it does when no memory is left".to_owned())
+            }
             (_, Some(message)) if message.is_empty() => {
                 Some("the test ended without a message".to_owned())
             }

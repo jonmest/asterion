@@ -15,10 +15,23 @@ pub(super) fn at_block(p: &Parser<'_>) -> bool {
     p.at(SyntaxKind::LBrace) && p.spacing(0) != Spacing::NewLine && p.braces() == Braces::Allowed
 }
 
+/// What comes after a block after a call in a header, and never after the body of an `if` or a loop.
+const AFTER_BLOCK: TokenSet = TokenSet::new(&[
+    SyntaxKind::LBrace,
+    SyntaxKind::EqEq,
+    SyntaxKind::BangEq,
+    SyntaxKind::Lt,
+    SyntaxKind::LtEq,
+    SyntaxKind::Gt,
+    SyntaxKind::GtEq,
+    SyntaxKind::AmpAmp,
+    SyntaxKind::PipePipe,
+]);
+
 /// Whether a `{` here, between `if`, `match`, `for`, `while`, or `handle` and its body, is most
 /// likely a block after a call that a person wrote there: the block that it starts has no `=>` of
 /// its own, so it holds no arms of a `match` in the header, and it ends on a line where another
-/// `{` follows it, which can only be the body. Reports it, so that the block is read as the one
+/// `{` or a comparison follows it, so the body comes later. Reports it, so that the block is read as the one
 /// after the call, and the body after it as the body (GRM-13).
 pub(super) fn at_block_in_header(p: &mut Parser<'_>) -> bool {
     let is_header = p.braces() == Braces::Forbidden;
@@ -38,7 +51,7 @@ pub(super) fn at_block_in_header(p: &mut Parser<'_>) -> bool {
             depth -= 1;
         } else if kind == SyntaxKind::RBrace {
             let next = ahead + 1;
-            break p.nth(next) == SyntaxKind::LBrace && p.spacing(next) != Spacing::NewLine;
+            break AFTER_BLOCK.contains(p.nth(next)) && p.spacing(next) != Spacing::NewLine;
         }
         ahead += 1;
     };
