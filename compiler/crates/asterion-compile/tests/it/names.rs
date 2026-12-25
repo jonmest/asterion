@@ -248,6 +248,30 @@ fn a_record_that_takes_over_fields_and_an_impl_without_a_trait_have_one_message(
     ]);
 }
 
+// [ARC-22], [TYP-34]
+#[test]
+fn an_impl_of_a_type_with_parameters_and_a_bound_of_an_associated_type_have_one_message() {
+    compare(&[
+        (
+            "type Box[T] = { item: T }\n\nimpl[T] Box[T] {\n  fn get(self) -> T { self.item }\n}",
+            "`impl` is for a trait, as in `impl[T] Display for Box[T]`; a function of `Box` stands \
+             beside the type, as in `fn show[T](value: Box[T]) -> String`, and is called as \
+             `value.show()`: ",
+        ),
+        (
+            "type Pair[A, B] = { a: A, b: B }\n\nimpl Pair[i32, B] { fn sum(self) -> i32 { 1 } }",
+            "`impl` is for a trait, as in `impl[B] Display for Pair[i32, B]`; a function of `Pair` \
+             stands beside the type, as in `fn show[B](value: Pair[i32, B]) -> String`, and is \
+             called as `value.show()`: ",
+        ),
+        (
+            "trait Graph {\n  type Node: Eq + Ord\n  fn next(self) -> Self.Node\n}",
+            "a type that a trait declares has no bound; a function that needs one gives the type a \
+             name, as in `fn f[T: Ord, A: Trait[Node = T]](a: A)`: ",
+        ),
+    ]);
+}
+
 // [EXP-42], [TYP-20]
 #[test]
 fn a_part_of_an_array_and_the_text_of_a_value_are_explained() {

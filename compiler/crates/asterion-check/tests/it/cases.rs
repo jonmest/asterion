@@ -873,6 +873,18 @@ fn is_answered(statements: &[(&str, &str)]) {
     }
 }
 
+// [MOD-14], [EXP-49]
+#[test]
+fn a_list_of_its_parts_says_how_a_list_is_written() {
+    let program = "import std/core/list with List\n\nfn f() -> List[i32] { Cons(1, Nil) }\n";
+    let problems = Project::new(program).problems();
+    assert!(
+        problems[0].contains("a list is written `[first, ..rest]`"),
+        "{}",
+        problems[0]
+    );
+}
+
 // [EXP-27], [EXP-39], [EXP-45], [TYP-23]
 #[test]
 fn what_other_languages_do_with_collections_is_answered() {
