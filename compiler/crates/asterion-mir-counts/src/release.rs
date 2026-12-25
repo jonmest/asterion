@@ -10,8 +10,10 @@
 //! proves the counts.
 //!
 //! Only a local that one `Let` or `Declare` defines and that is an object is moved, and only when its `Drop`
-//! is in the run of `Drop`s that ends its block (before `Return`, `Break`, and the like). Nothing
-//! is put between a call and the `Stopped` that checks it, and nothing after a call that never
+//! is in the run of `Drop`s that ends its block (before `Return`, `Break`, and the like), or when only the
+//! blocks inside have one, after its last use: then nobody reaches the end of its block, as where each branch
+//! of an `if` goes on with the next round of a loop. An array that waits there for its `Drop` would have one
+//! more reference, so that a change in the branch copies it. Nothing is put between a call and the `Stopped` that checks it, and nothing after a call that never
 //! comes back.
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -184,28 +186,33 @@ impl Mover<'_> {
             }
         }
         let mut last = BTreeMap::new();
+        let mut inside = BTreeMap::new();
         let mut defined = BTreeSet::new();
         for (position, statement) in statements.iter().enumerate() {
             if let Statement::Let(local, _) | Statement::Declare(local) = statement {
                 defined.insert(*local);
             }
             mentions(statement, position, &mut last);
+            for inner in blocks_of(statement) {
+                drops(inner, position + 1, &mut inside);
+            }
         }
         let settled = self.settled(statements);
+        inside.retain(|local, _| !ending.contains_key(local));
+        ending.retain(|_, count| *count == 1);
+        // Each with a position. Right before it, a `Drop` is where it was.
+        let ending = ending.into_keys().map(|local| (local, start));
         let mut cuts = BTreeMap::new();
-        for (local, count) in ending {
-            if count != 1 {
-                continue;
-            }
+        for (local, before) in ending.chain(inside) {
             let Some(after) = last.get(&local).copied() else {
                 continue;
             };
-            if !defined.contains(&local) || !self.movable.contains(&local) || after >= start {
+            if !defined.contains(&local) || !self.movable.contains(&local) || after >= before {
                 continue;
             }
             let place = settled.get(after).copied().flatten();
             match place.map(|after| keep_together(statements, after)) {
-                Some(after) if after + 1 < start => {
+                Some(after) if after + 1 < before => {
                     cuts.insert(local, after);
                 }
                 _ => {}
@@ -319,6 +326,18 @@ fn mentions(statement: &Statement, position: usize, last: &mut BTreeMap<LocalId,
     for Block(inner) in blocks_of(statement) {
         for statement in inner {
             mentions(statement, position, last);
+        }
+    }
+}
+
+/// Notes `position` as the last one for every local of which a block, or one inside it, has a `Drop`.
+fn drops(Block(statements): &Block, position: usize, last: &mut BTreeMap<LocalId, usize>) {
+    for statement in statements {
+        if let Statement::Drop(local) = statement {
+            last.insert(*local, position);
+        }
+        for inner in blocks_of(statement) {
+            drops(inner, position, last);
         }
     }
 }
