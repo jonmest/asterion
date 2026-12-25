@@ -39,7 +39,8 @@ A panic of code that the program wrote prints its message, and then the file and
 | `items[i] = item` or `items.set(position, item)` where the position is not in the array | the same | Compare the position with `items.len()` first |
 | `items.slice(from, to)` when `from > to` | `slice start 3 is larger than end 2` + place | Compare them first, or `items.take(to).skip(from)`, which gives fewer elements |
 | `items.slice(from, to)` when `to` is larger than the length | `slice end 5 is larger than array length 3` + place | Compare them first, or `items.take(to).skip(from)`, which gives fewer elements |
-| `items.insert(position, item)` or `items.remove(position)` where there is no such place | `there is no place 5 in an array with 3 elements` + place | Compare the position with `items.len()` first |
+| `items.insert(position, item)` where `position` is larger than the length | `there is no place 5 in an array with 3 elements` + place | Compare the position with `items.len()` first |
+| `items.remove(position)` where the position is not in the array | `there is no element at position 5 in an array with 3 elements` + place | Compare the position with `items.len()` first |
 | `push`, `concat`, `Array.repeat(item, count)`, and all others that make an array of more elements than the target can hold, about 268 million on the native target | `the array is too large` | Compare the count with a limit first |
 | `take`, `skip`, `zip`, `enumerate`, ranges, and `Map` or `Set` lookups | none: they stop at the length, give an empty array, or give `Option` | no check is needed |
 | `text.split(separator)`, `text.split_once(separator)`, or `text.split_last(separator)` with an empty separator | `text cannot be split at an empty separator` + place | Ask `separator.is_empty()` first |
