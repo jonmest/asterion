@@ -347,6 +347,10 @@ fn postfix(p: &mut Parser<'_>) -> Option<Value> {
             call
         } else if p.continues_with(SyntaxKind::LBracket) {
             index(p, value)
+        } else if last == Tail::Name && p.report_tag_after_dot() {
+            let error = value.node.precede(p);
+            atoms::string(p);
+            other(error.complete(p, SyntaxKind::Error))
         } else if p.at_choice() {
             let error = value.node.precede(p);
             p.skip_choice();
