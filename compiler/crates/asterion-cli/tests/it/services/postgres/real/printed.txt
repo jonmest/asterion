@@ -1,5 +1,5 @@
 2 migrations
-BadMigration { name: "create links", problem: "was applied, but the program has `another name` at its place" }
+BadMigration { name: "create links", problem: "was applied, but the program has `another name` at its place; if another program made this database, this one needs its own, or a schema of its own" }
 1
 [decimal"0", decimal"0.05", decimal"12345.678", decimal"10000", decimal"-0.00001234"]
 []
