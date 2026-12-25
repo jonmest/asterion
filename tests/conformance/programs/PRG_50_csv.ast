@@ -82,3 +82,15 @@ test "a column by its name, of several with the same one the first" {
   assert(rows.map(fn(row) row.get("a")) == [Some("1"), Some("5")])
   assert(rows.map(fn(row) row.get("c")) == [Some("4"), Some("8")] && rows[1].get("d") == None)
 }
+
+test "a header with a wrong name is a mistake also without a row" {
+  let right: Array[Person] = csv.decode("name,age,note\n")?
+  let empty: Array[Person] = csv.decode("")?
+  assert(right == [] && empty == [])
+
+  let wrong: Result[Array[Person], DecodeError] = csv.decode("nam,age,note\n")
+  assert(failure(wrong) == "line 1: name: the header does not have this name, but `nam`")
+  let streamed: Stream[Person, Fail[DecodeError]] =
+    csv.decode_stream(Stream.from_items(["nam,a".to_bytes(), "ge,note\n".to_bytes()]))
+  assert(failure(attempt { streamed.to_array()? }) == failure(wrong))
+}

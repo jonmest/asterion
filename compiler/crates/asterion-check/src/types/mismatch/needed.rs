@@ -320,7 +320,7 @@ impl Checker<'_, '_> {
             let report = self.where_fixed(report, found, node);
             return self.number_advice(report, found, want.ty, node);
         }
-        let advice = self.advice(want.ty, found, node);
+        let advice = self.advice(want, found, node);
         advice.into_iter().fold(report, Report::note)
     }
 

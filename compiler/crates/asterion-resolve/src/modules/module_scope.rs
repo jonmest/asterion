@@ -160,8 +160,8 @@ impl<'program> Builder<'program> {
             {
                 // [EXP-29]
                 report = report.note(format!(
-                    "leave `{text}` out after `with`: the import of the module is enough for the \
-                     tag `{text}\"...\"`, and `{text}.{text}` is the function"
+                    "leave `{text}` out after `with`: the import of the module is enough, and \
+                     `{text}.{text}(...)` is the function, or `{text}\"...\"` if it is a tag"
                 ));
             }
             self.diagnostics.error(report);

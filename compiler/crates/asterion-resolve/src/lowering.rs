@@ -315,7 +315,13 @@ impl<'program> Lowering<'program> {
         if !more.is_empty() {
             names = more.iter().map(|name| self.text(*name)).collect();
         }
-        suggest::nearest(report, written, &names, Listing::Few)
+        let report = suggest::nearest(report, written, &names, Listing::Few);
+        match program.modules.path_of(file) {
+            Some(path) if !more.is_empty() && program.modules.is_in_library(file) => report.note(
+                format!("`asterion doc {path}` shows the functions beside its operations"),
+            ),
+            _ => report,
+        }
     }
 
     /// Finds the declaration `token` in another module, or in this one. `missing` says what is wrong
