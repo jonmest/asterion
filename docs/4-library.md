@@ -9676,7 +9676,8 @@ Works only in native programs.
 /// with a dot, or goes through a link gets 404.
 ///
 /// A browser keeps a file and asks each time whether it is still the same, with `etag` and `last-modified`. A
-/// request for a part, as for a video or a download that goes on, gets that part. No file is ever all in memory.
+/// request for a part, as for a video or a download that goes on, gets that part. A file goes out in parts, so a large
+/// one is never all in memory.
 ///
 /// Also known as `serve_dir`, `public`, `file_server`.
 fn files[E](path: String, folder: String) -> Route[(Files, HttpStream, E)]

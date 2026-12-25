@@ -30899,56 +30899,95 @@ fn found(#0 folder: String, #1 steps: Array[String]) does Files {
   Option[(String, FileInfo)].None { }
 }
 fn impl Display for Unsent.display(#0 self: Unsent) join("`", #0.path, "`: ", #0.reason)
-fn answer(#0 request: Request, #1 path: String, #2 info: FileInfo) does (Fail[Refusal], Files, HttpStream, Fail[Unsent]) {
-  let #3 tag: String = join("\"", u64.text(#2.size), "-", i64.text(to_unix_micros(#2.changed)), "\"")
-  let #4 about: Response = with_header(with_header(with_header(with_header(empty(304u16), "etag", #3), "last-modified", to_http_date(#2.changed)), "cache-control", "no-cache"), "accept-ranges", "bytes")
-  match is_known(#0, #3, Option[Time].Some { _0: #2.changed }) {
+fn first_real_second() 978307200i64
+fn most_read() 4194304u64
+fn version(#0 path: String, #1 info: FileInfo) does (Files, Fail[Unsent]) {
+  match i64.greater_or_equal(to_unix_seconds(#1.changed), first_real_second) {
+    true => {
+      let #2 tag: String = join("\"", u64.text(#1.size), "-", i64.text(to_unix_micros(#1.changed)), "\"")
+      return Version { tag: Option[String].Some { _0: #2 }, changed: Option[Time].Some { _0: #1.changed } }
+    }
+    false => ()
+  }
+  match u64.greater(#1.size, most_read) {
+    true => return Version { tag: Option[String].None { }, changed: Option[Time].None { } }
+    false => ()
+  }
+  let #7 bytes: Array[u8] = match try #3 handler: Fail[FileError] read_bytes(#0) with #3 {
+    Ok{_0: #4 value: Array[u8]} => #4
+    Err{_0: #5 error: FileError} => perform Fail[Unsent].raise(fn(#6 error: FileError) Unsent { path: #0, reason: join(impl Display for FileError.display(#6)) }(#5))
+  }
+  let #8 short: Array[u8] = take[u8](digest(Hash.Sha256 { }, #7), 16usize)
+  Version { tag: Option[String].Some { _0: join("\"", replace(encode(#8), "=", ""), "\"") }, changed: Option[Time].None { } }
+}
+fn answer(#0 request: Request, #1 path: String, #2 info: FileInfo) does (Files, Fail[Unsent], Fail[Refusal], HttpStream) {
+  let #3 version: Version = version(#1, #2)
+  let mut #4 about: Response = with_header(with_header(empty(304u16), "cache-control", "no-cache"), "accept-ranges", "bytes")
+  match #3.tag {
+    Some{_0: #5 tag: String} => {
+      #4 = with_header(#4, "etag", #5)
+      ()
+    }
+    _ => ()
+  }
+  match #3.changed {
+    Some{_0: #6 changed: Time} => {
+      #4 = with_header(#4, "last-modified", to_http_date(#6))
+      ()
+    }
+    _ => ()
+  }
+  let #7 tag: String = unwrap_or[String](#3.tag, "")
+  match match is_some[String](#3.tag) {
+    true => is_known(#0, #7, #3.changed)
+    false => false
+  } {
     true => return #4
     false => ()
   }
-  let (#8 status: u16, #9 first: u64, #10 count: u64) = match wanted(#0, #3, #2.size) {
+  let (#11 status: u16, #12 first: u64, #13 count: u64) = match wanted(#0, #7, #2.size) {
     All{} => (200u16, 0u64, #2.size)
-    From{_0: #5 first: u64, _1: #6 last: u64} => (206u16, #5, u64.add(u64.subtract(#6, #5), 1u64))
+    From{_0: #8 first: u64, _1: #9 last: u64} => (206u16, #8, u64.add(u64.subtract(#9, #8), 1u64))
     Outside{} => {
-      let #7 refusal: Refusal = refusal(416u16, "the file does not have these bytes")
-      return perform Fail[Refusal].raise(with_header(#7, "content-range", join("bytes */", u64.text(#2.size))))
+      let #10 refusal: Refusal = refusal(416u16, "the file does not have these bytes")
+      return perform Fail[Refusal].raise(with_header(#10, "content-range", join("bytes */", u64.text(#2.size))))
     }
   }
-  let #11 about: Response = with_header(#4, "content-length", join(u64.text(#10)))
-  let #12 about: Response = match u16.equal(#8, 206u16) {
-    true => with_header(#11, "content-range", join("bytes ", u64.text(#9), "-", u64.text(u64.subtract(u64.add(#9, #10), 1u64)), "/", u64.text(#2.size)))
-    false => #11
+  let #14 about: Response = with_header(#4, "content-length", join(u64.text(#13)))
+  let #15 about: Response = match u16.equal(#11, 206u16) {
+    true => with_header(#14, "content-range", join("bytes ", u64.text(#12), "-", u64.text(u64.subtract(u64.add(#12, #13), 1u64)), "/", u64.text(#2.size)))
+    false => #14
   }
-  let #13 kind: String = media_type(#1)
+  let #16 kind: String = media_type(#1)
   match impl Eq for Method.eq(#0.method, Method.Head { }) {
-    true => return with_header(Response { status: #8, headers: #12.headers, body: #12.body, url: #12.url, cause: #12.cause }, "content-type", #13)
+    true => return with_header(Response { status: #11, headers: #15.headers, body: #15.body, url: #15.url, cause: #15.cause }, "content-type", #16)
     false => ()
   }
-  let #15 unsent: fn(String) -> Unsent = fn(#14 reason: String) Unsent { path: #1, reason: #14 }
-  let #20 file: File = match try #16 handler: Fail[FileError] open(#1, FileMode.Read { }) with #16 {
-    Ok{_0: #17 value: File} => #17
-    Err{_0: #18 error: FileError} => perform Fail[Unsent].raise(fn(#19 error: FileError) #15(join(impl Display for FileError.display(#19)))(#18))
+  let #18 unsent: fn(String) -> Unsent = fn(#17 reason: String) Unsent { path: #1, reason: #17 }
+  let #23 file: File = match try #19 handler: Fail[FileError] open(#1, FileMode.Read { }) with #19 {
+    Ok{_0: #20 value: File} => #20
+    Err{_0: #21 error: FileError} => perform Fail[Unsent].raise(fn(#22 error: FileError) #18(join(impl Display for FileError.display(#22)))(#21))
   }
-  defer close(#20)
-  match try #21 handler: Fail[FileError] seek(#20, #9) with #21 {
-    Ok{_0: #22 value: Unit} => #22
-    Err{_0: #23 error: FileError} => perform Fail[Unsent].raise(fn(#24 error: FileError) #15(join(impl Display for FileError.display(#24)))(#23))
+  defer close(#23)
+  match try #24 handler: Fail[FileError] seek(#23, #12) with #24 {
+    Ok{_0: #25 value: Unit} => #25
+    Err{_0: #26 error: FileError} => perform Fail[Unsent].raise(fn(#27 error: FileError) #18(join(impl Display for FileError.display(#27)))(#26))
   }
-  stream_answer[(Files, Fail[Unsent])](#13, #8, #12.headers, fn(#25 out: Writer[HttpStream]) does (Files, HttpStream, Fail[Unsent]) {
-    let mut #26 left: u64 = #10
-    loop0 match u64.greater(#26, 0u64) {
+  stream_answer[(Files, Fail[Unsent])](#16, #11, #15.headers, fn(#28 out: Writer[HttpStream]) does (Files, Fail[Unsent], HttpStream) {
+    let mut #29 left: u64 = #13
+    loop0 match u64.greater(#29, 0u64) {
       true => {
-        let #27 most: usize = unwrap_or[usize](impl Numeric for u64.try_to_usize(impl Ord for u64.min(#26, 65536u64)), 65536usize)
-        let #32 part: Array[u8] = match try #28 handler: Fail[FileError] read(#20, #27) with #28 {
-          Ok{_0: #29 value: Array[u8]} => #29
-          Err{_0: #30 error: FileError} => perform Fail[Unsent].raise(fn(#31 error: FileError) #15(join(impl Display for FileError.display(#31)))(#30))
+        let #30 most: usize = unwrap_or[usize](impl Numeric for u64.try_to_usize(impl Ord for u64.min(#29, 65536u64)), 65536usize)
+        let #35 part: Array[u8] = match try #31 handler: Fail[FileError] read(#23, #30) with #31 {
+          Ok{_0: #32 value: Array[u8]} => #32
+          Err{_0: #33 error: FileError} => perform Fail[Unsent].raise(fn(#34 error: FileError) #18(join(impl Display for FileError.display(#34)))(#33))
         }
-        match is_empty[u8](#32) {
-          true => perform Fail[Unsent].raise(#15("the file got shorter while it was sent"))
+        match is_empty[u8](#35) {
+          true => perform Fail[Unsent].raise(#18("the file got shorter while it was sent"))
           false => ()
         }
-        write[HttpStream](#25, #32)
-        #26 = u64.subtract(#26, convert_usize_to_u64(len[u8](#32)))
+        write[HttpStream](#28, #35)
+        #29 = u64.subtract(#29, convert_usize_to_u64(len[u8](#35)))
         ()
       }
       false => break loop0
@@ -56089,6 +56128,8 @@ let most_fields
 let shown
 let usual_body
 let most_left_out
+let first_real_second
+let most_read
 let most_collected
 let batch
 let shortest
