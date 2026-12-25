@@ -201,7 +201,7 @@ test "a stream that breaks gives its values, and then raises Unreachable" {
 
   let reason = "the connection was lost: the service went away"
   assert(came == ["tea"])
-  assert(broken == Err(Unreachable { address: "/api/notes/changes", reason }))
+  assert(broken == Err(Unreachable { address: "/api/notes/changes", reason, repeatable: false }))
 }
 
 test "an event that is no value of the operation raises Unreadable" {

@@ -171,7 +171,7 @@ test "the answer of the service becomes the result, or the problem on the way" {
 
   assert(
     calling.read(api, down).err()
-      == Some(Unreachable { address: "/api/notes/count", reason: "refused" }),
+      == Some(Unreachable { address: "/api/notes/count", reason: "refused", repeatable: true }),
   )
 
   assert(calling.read(api, answer(200, "{")).is_err())

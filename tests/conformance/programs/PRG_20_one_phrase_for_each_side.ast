@@ -81,11 +81,15 @@ test "at waits at most 30 seconds for an answer" {
     Async.sleep(Duration.seconds(31))
     service(request)
   }
+
   let late: Result[i32, CallProblem] = async.simulate {
     http.answered(slow) { Stock.at("http://stock") { Stock.left("tea") } }
   }
+
   let address = "http://stock/api/stock/left?item=%22tea%22"
-  assert(late == Err(Unreachable { address, reason: "it did not answer in time" }))
+  assert(
+    late == Err(Unreachable { address, reason: "it did not answer in time", repeatable: false }),
+  )
 }
 
 /// The real code of a service that asks who calls (PRG-22).

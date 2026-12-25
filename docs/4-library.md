@@ -10242,8 +10242,9 @@ pub type Api = {
 /// Why a call gave no result that the caller can use. The failures that an operation declares are
 /// not here: they are part of its result.
 pub type CallProblem =
-  /// No answer came, as when the service is not running.
-  | Unreachable { address: String, reason: String }
+  /// No answer came, as when the service is not running. `repeatable` says whether making the call again is safe:
+  /// the service did not get it, or the operation only reads.
+  | Unreachable { address: String, reason: String, repeatable: Bool }
 
   /// The caller and the service were built with different versions of the API.
   | OtherVersion { caller: String, service: String }
@@ -10341,6 +10342,14 @@ fn route[C: Decode + Call, E](
   origins: Array[String] = [],
   most_bytes: usize = 1048576,
 ) -> Route[(Http, HttpStream, Async, E)]
+```
+
+### Functions of `CallProblem`
+
+```ml
+/// What the log of a service should have of the problem: with the address of the other service, which the text for a
+/// person leaves out, as in `http.refusal(503, "try again in a moment").with_cause(problem.cause())`.
+fn cause(problem: CallProblem) -> String
 ```
 
 ### Functions of `Feed`

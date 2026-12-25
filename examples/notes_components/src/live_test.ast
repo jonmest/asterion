@@ -57,7 +57,7 @@ test "a stream that ends pauses the updates, and later the page loads what it mi
       page.hears_end(app.news()),
       page.hears_end(
         app.news(),
-        problem: Some(Unreachable { address: "", reason: "refused" }),
+        problem: Some(Unreachable { address: "", reason: "refused", repeatable: false }),
       ),
     ] {
       assert(lost.shows("Live updates start again in a moment.") && titles(lost) == ["A"])

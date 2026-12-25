@@ -75,6 +75,7 @@ test "an answer that stops in its middle is closed when the time is up" {
   assert(result == Err(Unreachable {
     address: "http://notes/api/notes/text",
     reason: "it did not answer in time",
+    repeatable: false,
   }))
 
   assert(is_closed)

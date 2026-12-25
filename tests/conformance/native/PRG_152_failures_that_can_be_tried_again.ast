@@ -174,7 +174,7 @@ test "connections, calls, and logins" {
   let calls: Array[CallProblem] = [
     Refused { status: 429, message: "no" },
     Refused { status: 503, message: "no" },
-    Unreachable { address: "", reason: "no" },
+    Unreachable { address: "", reason: "no", repeatable: false },
     Denied("no"),
     OtherVersion { caller: "1", service: "2" },
     Refused { status: 500, message: "no" },

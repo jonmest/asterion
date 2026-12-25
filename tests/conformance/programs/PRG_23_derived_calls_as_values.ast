@@ -52,10 +52,11 @@ test "the request is the call that the code makes, and the answer becomes the me
     repeatable: false,
   })
 
-  assert(
-    answered(down)
-      == Counted(Err(OnTheWay(Unreachable { address: "/api/notes/count", reason: "refused" }))),
-  )
+  assert(answered(down) == Counted(Err(OnTheWay(Unreachable {
+    address: "/api/notes/count",
+    reason: "refused",
+    repeatable: true,
+  }))))
 
   match answered(Ok(http.text("\"four\""))) {
     Counted(Err(OnTheWay(Unreadable(_)))) => ()
