@@ -319,6 +319,43 @@ fn a_task_that_never_stops_does_not_keep_a_native_program_that_panicked() {
     assert_eq!(String::from_utf8(ran.stdout).unwrap(), "cleaned\n");
 }
 
+// [EFF-32]
+#[test]
+fn a_task_that_was_started_while_all_threads_worked_runs_as_soon_as_one_is_free() {
+    let source = r#"import std/async with Async
+import std/time with Clock, Duration
+
+fn calculate(millis: i64) -> i32 does Clock {
+  let start = Clock.elapsed()
+  let mut rounds = 0
+  while Clock.elapsed() - start < Duration.millis(millis) { rounds = (rounds + 1) % 7 }
+  rounds
+}
+
+fn main() {
+  with scope = async.scope
+  // Both threads have nothing to do now.
+  Async.sleep(Duration.millis(50))
+  scope.spawn { let _ = calculate(300) }
+  scope.spawn {
+    let _ = calculate(100)
+    with inner = async.scope
+    inner.spawn { print_line("child") }
+    let _ = calculate(3000)
+    print_line("parent")
+  }
+}
+"#;
+    let dir = folder::empty("system_tasks_kept_back");
+    fs::write(dir.join("src/main.ast"), source).unwrap();
+    let ran = Command::new(env!("CARGO_BIN_EXE_asterion"))
+        .args(["run", dir.to_str().unwrap()])
+        .env("TOKIO_WORKER_THREADS", "2")
+        .output()
+        .unwrap();
+    assert_eq!(String::from_utf8(ran.stdout).unwrap(), "child\nparent\n");
+}
+
 // [EFF-35], [PRG-05]
 #[test]
 fn failure_in_a_task_exits_1_after_defer() {
