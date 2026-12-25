@@ -14429,7 +14429,7 @@ fn to_times(shown: local LocalDateTime, zone: local Zone) -> Array[Time]
 
 ```ml
 /// RFC 3339 without a fraction and with the offset of the zone, such as `2027-01-31T09:30:00+01:00`.
-/// `Time.parse` reads it.
+/// `Time.parse` reads it, but for a time from before there were zones, whose offset has seconds.
 fn rfc3339() -> Pattern
 ```
 
