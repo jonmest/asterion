@@ -65,7 +65,7 @@ fn tasks_are_found_in_other_words_and_after_the_names_of_a_program() {
     let reading = known(&all, "reading some files").expect("a task");
     assert_eq!(reading.first().map(String::as_str), Some("Files.read_text"));
     let every = known(&all, "how do I run something every minute?").expect("a task");
-    assert_eq!(every.first().map(String::as_str), Some("Async.sleep"));
+    assert_eq!(every.first().map(String::as_str), Some("jobs.repeated"));
     assert_eq!(
         known(&all, "send mail to a customer").map(|all| all.len()),
         Some(1)

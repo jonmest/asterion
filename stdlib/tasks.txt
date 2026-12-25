@@ -26,6 +26,8 @@ unzip, zip a folder, extract an archive: std/system/zip, std/system/tar
 parse json, read json, json decode, json to object: json.decode, json.parse
 write json, json encode, stringify, object to json: json.encode
 parse csv, read csv: csv.decode, csv.parse
+latin-1, iso-8859-1, windows-1252, cp1252, text in another encoding: encodings.from_windows_1252 - Browsers read Latin-1 as Windows-1252 too: the same but for control characters.
+broken utf-8, invalid utf-8, text that is not utf-8, bytes to string: string.from_bytes, string.from_bytes_lossy, encodings.from_windows_1252
 excel, spreadsheet: std/encoding/csv - The library reads and writes no files of Excel. Every spreadsheet opens CSV.
 xml: - The library has nothing for XML. For HTML that a program writes, there is `std/text/html`.
 pdf: - The library has nothing for PDF. `std/system/processes` runs a program that makes one, such as a browser.
@@ -43,8 +45,8 @@ add days, add months, tomorrow, yesterday: Date.plus_days, Date.plus_months
 time zone, convert time zone: Zone.parse, Time.to_local, LocalDateTime.to_time
 measure time, stopwatch, how long, benchmark: Clock.elapsed
 wait a second, pause, delay, set timeout: Async.sleep, async.timeout
-run something every minute, every second, every hour, every day, run periodically, interval, timer: Async.sleep, async.scope - A loop with `Async.sleep` does something again and again while the program runs. Nothing in the library starts something at a time of day: `cron` or a timer of `systemd` starts the program then.
-cron, schedule, run at a time, scheduled job: Async.sleep - Nothing in the library starts something at a time of day: `cron` or a timer of `systemd` starts the program then. Again and again while it runs is a loop with `Async.sleep`.
+run something every minute, every second, every hour, every day, run periodically, interval, timer: jobs.repeated, Async.sleep - `jobs.repeated` does something again and again while the program runs, also after it failed. Nothing in the library starts something at a time of day: `cron` or a timer of `systemd` starts the program then.
+cron, schedule, run at a time, scheduled job: jobs.repeated - Nothing in the library starts something at a time of day: `cron` or a timer of `systemd` starts the program then. Again and again while it runs is `jobs.repeated`.
 
 # Several things at the same time
 
@@ -53,7 +55,7 @@ background job, background task, run in background: Scope.spawn, async.scope, st
 mutex: Lock, std/database/redis/locks
 job queue, message queue, task queue: std/database/redis/streams, std/net/kafka, Channel
 try again, retry a call: async.retry
-rate limit, throttle: std/async/rate
+rate limit, throttle: std/async/rate, std/database/redis/rates - The first one counts in one program, the second one for all machines of a service together.
 memoize, keep results in memory: std/async/cache, Redis.cached
 
 # The network

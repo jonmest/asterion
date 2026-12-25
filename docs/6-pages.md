@@ -1205,6 +1205,8 @@ fn forward(page: Visit) -> Visit does Http
 fn wait(page: Visit, time: Duration) -> Visit does Http
 
 /// The page after it heard `change` on the stream `changes`, as the next change after what it shows.
+/// A visit opens no stream itself, not even one of a service that `http.answered` runs: a test can go on from one page
+/// in two ways, and a stream cannot.
 fn hears[C: Encode](page: Visit, changes: Changes[C], change: C) -> Visit does Http
 
 /// The page after the stream `changes` ended, or broke for the reason `problem`. It is heard again
