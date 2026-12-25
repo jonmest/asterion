@@ -1102,6 +1102,7 @@ fn room(request: Request) -> Response
 Each listener has a connection to Redis then. For many thousands of them, one task of each copy listens, with `Redis.listen` or `Postgres.listen`, and tells the others through a `Publisher`. What is heard this way is only a sign to look, and never the message itself:
 - Subscribe first, and then read what is stored after the last place. The other way round, what comes in between is lost.
 - Read again from the last place at each sign, and also when `Redis.listen` says `Listening`, when `Postgres.listen` says `None`, and when the channel of the `Publisher` ends, which it does for a listener that is too slow. Each of them means that signs can be missing.
+- A connection can go dead without a word. `Redis.listen` notices it after up to 40 seconds and says `Listening` then, so nothing is lost, but it is late. `streams.follow` needs about 10 seconds. If that is too long, look every few seconds as well, also without a sign.
 - The places have to appear in their order. The numbers of a column `serial` or `generated always as identity` do not: a transaction that began earlier can end later, so 8 is there before 7, and whoever has 8 never asks for 7. A number that is taken with `update rooms set last = last + 1 where name = ${name} returning last` in the same transaction is right, because the row is locked until its end.
 - Whoever listens comes again after every end of the connection, also one that looks right.
 
