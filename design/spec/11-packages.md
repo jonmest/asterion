@@ -39,7 +39,11 @@
     | `std/cloud/aws` | `native` |
     | `std/cloud/storage` | `native` |
     | `std/crypto` | `native` |
-    | `std/database` | `native` |
+    | `Database` of `std/database` | `native` |
+    | `std/database/observed` | `native` |
+    | `std/database/postgres` | `native` |
+    | `std/database/redis` | `native` |
+    | `std/database/sqlite` | `native` |
     | `std/encoding/compress` | `native` |
     | `std/foreign` | `browser` |
     | `HttpServer` and `HttpStream` of `std/net/http` | `native` |
@@ -66,6 +70,8 @@
     | `std/web/oauth` | `native` |
     | `std/web/sessions` | `native` |
     | Functions in `extern "js"` blocks (`[FFI-01]`) | `browser` |
+
+    The traits for columns, such as `ToSql` and `FromColumn`, are in every target, so a type that a page shows and a database keeps is written once, in a package for both.
 
     What `deriving (Remote)` writes for a service may use `HttpStream` in a package for both, because a page does not call it.
   - `browser_modules` names modules that only the browser has, in a package for both, each with everything below it. So a library can have a part that shows its components in a page, and a service can write the same components as HTML. They are checked and compiled only for `browser`, and only modules like them can import them. If `main` is one of them, the package is a page whose other modules a service can use.

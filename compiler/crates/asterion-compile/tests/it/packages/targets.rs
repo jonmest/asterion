@@ -203,6 +203,28 @@ fn an_api_with_derived_calls_works_everywhere() {
     assert_eq!(found, [""; 0]);
 }
 
+// [PKG-03], [PRG-216]
+#[test]
+fn a_type_of_a_page_can_be_a_column() {
+    let both = |module: &str| problems(package(&[Native, Browser], &[], &[("lib", module)]));
+    let found = both(
+        "import std/database with FromColumn, ToSql\n\n\
+         pub type Status = | Waiting | Paid deriving (Codec, ToSql, FromColumn)\n",
+    );
+    assert_eq!(found, [""; 0]);
+    // A page has no database.
+    let found = both(
+        "import std/database with Database, DatabaseError, sql\n\n\
+         pub fn clear() -> Unit does Database, Fail[DatabaseError] {\n  \
+         let _ = Database.execute(sql\"delete from notes\")?\n}\n",
+    );
+    let message = "error[PKG-03] `Database` works only in native programs, and this module is for";
+    assert!(
+        found.iter().any(|problem| problem.contains(message)),
+        "{found:?}"
+    );
+}
+
 // [PKG-03]
 #[test]
 fn a_part_of_a_folder_is_where_the_folder_is() {
