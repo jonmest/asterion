@@ -33508,7 +33508,39 @@ fn refused(#0 refusal: Refusal) {
     true => 400u16
     false => #0.status
   }
-  let #4 response: Response = impl Iter for Array[T].fold[Header, Response, ()](#0.headers, problem(#1, #0.message), fn(#2 response: Response, #3 header: Header) add_header(#2, #3.name, #3.value))
+  let #4 response: Response = {
+    let #6 self: Array[Header] = #0.headers
+    let #7 start: Response = problem(#1, #0.message)
+    {
+      let mut #8 response: Response = #7
+      {
+        let #9 items: Array[Header] = #6
+        let mut #10 state: usize = impl Iter for Array[T].start[Header](#9)
+        loop0 match impl Iter for Array[T].next[Header](#9, #10) {
+          Some{_0: (#11 item: Header, #12 next: usize)} => {
+            #10 = #12
+            {
+              {
+                let #3 header: Header = #11
+                let #13 name: String = #3.name
+                let #14 value: String = #3.value
+                let #15 name: String = #13
+                let #16 value: String = #14
+                let #17 item: Header = checked(#15, #16)
+                #8 = Response { headers: array_push_owned(#8.headers, #17), status: #8.status, body: #8.body, url: #8.url, cause: #8.cause }
+              }
+              ()
+            }
+          }
+          _ => break loop0
+        }
+      }
+      {
+        array_share(#8.headers)
+        #8
+      }
+    }
+  }
   unwrap_or[Response](map[String, Response, ()](#0.cause, fn(#5 cause: String) with_cause(#4, #5)), #4)
 }
 fn versioned(#0 api: Api, #1 response: Response) with_header(#1, "api-version", #0.version)
