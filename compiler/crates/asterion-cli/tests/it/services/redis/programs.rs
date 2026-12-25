@@ -39,7 +39,8 @@ fn printed(program: &str, arguments: &[&str]) -> String {
 }
 
 /// The address of a database of a real server, if there is one. Each test has a database of its own,
-/// because they run at the same time and empty it. `just test` prints whether there is a server.
+/// because they run at the same time and empty it. `redis.in_test` takes the first ones that are free, from 1 on, so
+/// the other tests have the last ones. `just test` prints whether there is a server.
 fn real_server(database: usize) -> Option<String> {
     let url = env::var_os("ASTERION_TEST_REDIS").map(|url| url.into_string().unwrap());
     let line = if url.is_some() {
@@ -103,7 +104,7 @@ fn tested(url: Option<&str>) -> (bool, String) {
 // [PRG-250]
 #[test]
 fn a_real_redis_does_the_same_as_the_one_in_memory() {
-    if let Some(server) = real_server(1) {
+    if let Some(server) = real_server(13) {
         assert_eq!(printed("checks", &[&server]), include_str!("checks.txt"));
     }
 }
@@ -120,7 +121,7 @@ fn ten_programs_work_with_a_server_in_memory() {
 // [PRG-250]
 #[test]
 fn ten_programs_work_with_a_real_redis() {
-    if let Some(server) = real_server(2) {
+    if let Some(server) = real_server(14) {
         assert_eq!(
             printed("programs", &[&server]),
             include_str!("programs.txt")
@@ -131,7 +132,7 @@ fn ten_programs_work_with_a_real_redis() {
 // [PRG-258]
 #[test]
 fn random_commands_do_the_same_in_a_real_redis_and_in_memory() {
-    if let Some(server) = real_server(3) {
+    if let Some(server) = real_server(15) {
         assert_eq!(
             printed("random.ast", &[&server, "1", "200"]),
             "200 programs, 0 differ\n"
