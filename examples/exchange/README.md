@@ -41,7 +41,8 @@ asterion run examples/exchange/exchange -- clearing /tmp/exchange/clearing &
 asterion run examples/exchange/exchange -- exchange /tmp/exchange/engine &
 ```
 
-Without the folders they keep everything in memory. The clearing service answers at
+Without the folders they keep everything in memory, so start both again and not only the exchange,
+whose numbers begin at 1 again. The clearing service answers at
 `http://127.0.0.1:8094` (`CLEARING_ADDRESS`), and the exchange at `http://127.0.0.1:8093`
 (`EXCHANGE_ADDRESS`), and calls clearing at `http://127.0.0.1:8094` (`CLEARING_URL`).
 
@@ -90,13 +91,14 @@ conventions.
 - each order's filled quantity adds up from the tape and never exceeds what it asked for;
 - accounts never have negative cash or shares, and never hold more than they have;
 - total cash and total shares of each symbol are the same as at the start;
-- once every trade has settled, held cash and held shares equal what open orders still need.
+- once every trade has settled, held cash and held shares equal what open orders still need, and
+  each account has what the trades on the tape gave and took.
 
 The scenarios run these checks after a calm market, cancellations and refusals, a clearing outage
 that fails the first settlement and recovers on a 250 ms tick, and a clearing house that refuses
 every call. Each scenario also prints what happened in plain lines. `storm_test.ast` runs them
 after orders that the computer makes up, on days when calls of the clearing house or their answers
-get lost, and after the engine was killed at any of its saves.
+get lost, after the engine was killed at any of its saves, and after saves that failed.
 
 ## How a trade settles
 
@@ -109,8 +111,11 @@ get lost, and after the engine was killed at any of its saves.
    clearing house to `release` that number until it says yes, and no other order ever gets it.
 3. The engine commits the plan and saves its snapshot before asking clearing to settle. A crash
    after a settlement cannot lose a trade: the trade is still marked unsettled in the file, and
-   the retry loop settles it again, while the clearing house ignores a trade number it has
-   already settled.
+   the retry loop settles it again, while the clearing house ignores a trade that it has already
+   settled. If the snapshot cannot be saved, as on a full disk, the order is refused with
+   `NotSaved`, and nothing is asked of the clearing house until a save succeeds. Otherwise a
+   crash would bring the same trade number again for another trade, which would look settled
+   although nothing moved. The clearing house refuses such a trade as well.
 4. Trades that settle stay on the tape; trades that cannot settle stay as `settled: false`.
    A background task sends `RetryPending` every 250 ms while the inbox is open. The engine retries
    all unsettled trades and releases the holds of cancelled orders whose trades have settled, and
@@ -147,7 +152,7 @@ examples/exchange/
     sim.ast                  deterministic simulator, fixed clock, simulated clearing
     scenarios.ast            showcase scenarios and their reports
     main.ast                 clearing | exchange | simulate
-    *_test.ast               scenario, restart, storm, and full page-through-service tests
+    *_test.ast               scenario, restart, storm, full disk, and full page-through-service tests
   exchange_web/src/
     forms.ast                order form state and shared validation errors
     app.ast                  routes, live data, pure change application, page

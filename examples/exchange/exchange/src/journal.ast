@@ -1,11 +1,11 @@
 /// What the engine writes down so that a restart does not lose its books, orders, or what each
 /// client id already got back.
 ///
-/// The live exchange calls `EngineJournal.save` after a plan is committed and again after a
-/// trade settles, inside the actor task, so one writer saves in order. A crash between the two
-/// saves leaves trades marked unsettled; the retry loop settles them again, and the clearing
-/// house ignores a trade number it has already settled. `file_journal` writes the snapshot with
-/// `Files.write_text`; `memory_journal` keeps nothing, for tests and simulation.
+/// The live exchange calls `EngineJournal.save` before each thing that it asks of the clearing
+/// house, and asks only if the save succeeded. A crash after a settlement leaves its trade marked
+/// unsettled; the retry loop settles it again, and the clearing house ignores a trade that it has
+/// already settled. `file_journal` writes the snapshot with `Files.write_text`; `memory` keeps
+/// nothing, for tests and simulation.
 
 import std/encoding with DecodeError
 import std/encoding/json
@@ -37,14 +37,15 @@ pub type EngineFile = {
 
 /// Saves the engine's state.
 pub effect EngineJournal {
-  fn save(file: EngineFile) -> Unit
+  /// Fails with the reason if it is not certain that the state is kept.
+  fn save(file: EngineFile) -> Unit does Fail[String]
 }
 
 /// Runs `body` with `EngineJournal` ignored. Good for tests and simulation, where nothing needs
 /// to survive the process.
 pub fn memory[T, E](body: fn() -> T does (EngineJournal, E)) -> T does E {
   handle body() {
-    EngineJournal.save(_) => resume(())
+    EngineJournal.save(_) => resume(Ok(()))
   }
 }
 
@@ -69,20 +70,27 @@ pub fn load(folder: String) -> Result[Option[EngineFile], String] does Files {
 }
 
 /// Runs `body` with `EngineJournal.save` writing `folder/engine.json` with `Files.write_text`.
-/// A save that fails is reported on the console, and the exchange keeps going in memory.
+/// The engine tries again and again, so the console hears only of the first save that fails, and of
+/// the first one that succeeds after it.
 pub fn file_journal[T, E](
   folder: String,
   body: fn() -> T does (EngineJournal, E),
 ) -> T does (Files, Console, E) {
+  let path = "${folder}/engine.json"
+  let mut is_failing = false
+
   handle body() {
     EngineJournal.save(file) => {
       let _ = Files.create_folder(folder)
-      let path = "${folder}/engine.json"
-      match Files.write_text(path, json.encode(file)) {
-        Ok(_) => ()
-        Err(error) => Console.print_line("exchange: cannot save `${path}`: ${error.display()}")
+      let saved = Files.write_text(path, json.encode(file))
+      match saved {
+        Err(error) if !is_failing =>
+          Console.print_line("exchange: cannot save `${path}`: ${error.display()}")
+        Ok(_) if is_failing => Console.print_line("exchange: can save `${path}` again")
+        _ => ()
       }
-      resume(())
+      is_failing = saved.is_err()
+      resume(saved.map_err(fn(error) error.display()))
     }
   }
 }
@@ -94,7 +102,7 @@ pub fn recorded[T, E](body: fn() -> T does (EngineJournal, E)) -> (T, Option[Eng
   let result = handle body() {
     EngineJournal.save(file) => {
       last = Some(file)
-      resume(())
+      resume(Ok(()))
     }
   }
   (result, last)

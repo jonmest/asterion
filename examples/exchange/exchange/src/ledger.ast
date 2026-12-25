@@ -45,8 +45,8 @@ pub type Ledger = {
   accounts: Map[Trader, Account],
   holds: Map[i32, Hold],
 
-  /// The numbers of the settled trades.
-  settled: Set[i32],
+  /// The settled trades by their numbers.
+  settled: Map[i32, TradeView],
 
   /// The numbers of the orders that were released and hold nothing any more.
   released: Set[i32],
@@ -75,7 +75,7 @@ pub fn initial() -> Ledger {
   Ledger {
     accounts,
     holds: Map.new(),
-    settled: Set.new(),
+    settled: Map.new(),
     released: Set.new(),
   }
 }
@@ -195,9 +195,14 @@ fn broken(order: i32, reason: String) -> Result[Ledger, ClearingProblem] {
 
 /// Settles `trade`: moves the held cash of the buyer's order to the seller, and the held shares
 /// of the seller's order to the buyer. If the trade was cheaper than the price of the buyer's
-/// order, the difference is free again. Settling the same trade number again does nothing.
+/// order, the difference is free again. Settling the same trade again does nothing. Another trade
+/// with its number is refused: it must not look settled, because nothing was moved for it.
 pub fn settle(ledger: Ledger, trade: TradeView) -> Result[Ledger, ClearingProblem] {
-  if ledger.settled.contains(trade.id) { return Ok(ledger) }
+  match ledger.settled.get(trade.id) {
+    Some(known) if known == { trade with settled: known.settled } => return Ok(ledger)
+    Some(_) => return broken(trade.buyer_order, "trade ${trade.id} was another one before")
+    None => ()
+  }
 
   let amount = price_amount(trade.price)
   let count = trade.quantity.to_i64()
@@ -297,7 +302,7 @@ pub fn settle(ledger: Ledger, trade: TradeView) -> Result[Ledger, ClearingProble
     .insert(trade.seller_order, seller_left)
     .filter(fn((_, hold)) hold.remaining_cash > Decimal.zero() || hold.remaining_shares > 0)
 
-  let settled = ledger.settled.insert(trade.id)
+  let settled = ledger.settled.insert(trade.id, trade)
   Ok({ ledger with accounts, holds, settled })
 }
 
@@ -498,6 +503,9 @@ test "a buy hold, a settle, and a release keep the totals and never move anythin
     assert(ben_view.cash == Decimal.new(100020))
     assert(settle(settled, trade) == Ok(settled))
 
+    let other = settle(settled, { trade with seller_order: 3 })
+    assert(other == Err(BrokenHold { order: 1, reason: "trade 1 was another one before" }))
+
     let released = release(settled, 69)
     assert(released.accounts == settled.accounts && released.holds == settled.holds)
   })
@@ -649,7 +657,7 @@ pub type HoldFile = {
 pub type LedgerFile = {
   accounts: Array[AccountFile],
   holds: Array[HoldFile],
-  settled: Array[i32],
+  settled: Array[TradeView],
   released: Array[i32],
 } deriving (Eq, Debug, Codec)
 
@@ -680,7 +688,7 @@ pub fn to_file(ledger: Ledger) -> LedgerFile {
         remaining_shares: pair.1.remaining_shares,
       }
     }),
-    settled: ledger.settled.to_array(),
+    settled: ledger.settled.to_array().map(fn(pair) pair.1),
     released: ledger.released.to_array(),
   }
 }
@@ -721,7 +729,7 @@ pub fn from_file(file: LedgerFile) -> Ledger {
   Ledger {
     accounts,
     holds,
-    settled: Set.from_array(file.settled),
+    settled: Map.from_array(file.settled.map(fn(trade) (trade.id, trade))),
     released: Set.from_array(file.released),
   }
 }

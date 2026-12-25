@@ -1,0 +1,68 @@
+/// The disk of the exchange is full for a while, and the engine starts again from its last file,
+/// while the clearing house goes on. Its real journal writes to files in memory.
+
+import std/async with Async, Publisher
+import std/net/remote with Versioned
+import std/system/console
+import std/system/files with Files
+import std/time with Clock, Duration
+
+import checks
+import clearing_api with Clearing
+import clearing_room
+import engine
+import exchange_api with Change, Exchange, OrderInput, OrderKind, Side
+import journal
+import scenarios
+import sim
+
+/// Runs `body` on an engine that begins from its file, and is gone afterwards.
+fn from_file[T, E](
+  body: fn() -> T does (Exchange, Clearing, Clock, Async, Files, E),
+) -> T does Clearing, Files, E {
+  let start = journal.load("engine").expect("a file that can be read")
+  let (result, _) = console.collected {
+    async.simulate {
+      async.scope(fn(scope) {
+        let publisher: Publisher[Versioned[Change]] = scope.publisher()
+        with journal.file_journal("engine")
+        engine.serving(start, publisher, body)
+      })
+    }
+  }
+
+  result
+}
+
+/// An order of 2 pieces of tea by ben, for the price at which ada sells.
+fn buys(client: String) -> OrderInput {
+  scenarios.ticket(client, "ben", "TEA", Side.Buy, OrderKind.Resting, "10.00", 2)
+}
+
+test "a trade that could not be saved is not settled, and its number loses no later trade" {
+  let mut is_full = false
+  with clearing_room.memory
+  with files.in_memory
+  with files.checked(fn(use) if use.writes && is_full { Err(NoSpace) } else { Ok(()) })
+
+  let refused = from_file {
+    let sell = scenarios.ticket("s", "ada", "TEA", Side.Sell, OrderKind.Resting, "10.00", 5)
+    assert(sim.submit(sell).is_ok())
+    is_full = true
+    let refused = sim.submit(buys("first"))
+    Async.sleep(Duration.seconds(1))
+    assert(Exchange.tape().value == [])
+    refused
+  }
+  assert(refused.is_err())
+
+  is_full = false
+
+  let problems = from_file {
+    assert(sim.submit(buys("second")).is_ok())
+    Async.sleep(Duration.seconds(1))
+    checks.problems(checks.gather())
+  }
+
+  assert(problems == [])
+}

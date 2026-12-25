@@ -8,7 +8,8 @@
 /// - each order's filled quantity adds up from the tape, and is never more than it asked for;
 /// - accounts never go negative, and never hold more than they have;
 /// - total cash and total shares are the same as at the start;
-/// - once every trade has settled, the holds equal what open orders still need.
+/// - once every trade has settled, the holds equal what open orders still need, and each account
+///   has what the trades of the tape gave and took.
 
 import std/core/decimal with Decimal
 
@@ -175,6 +176,44 @@ fn expected_held_shares(snapshot: Snapshot, symbol: String) -> i32 {
     .fold(0, fn(total, order) total + (order.quantity - order.filled))
 }
 
+/// What the trades of the tape moved into an account and out of it, against what the account has.
+fn moved_problems(snapshot: Snapshot, account: AccountView) -> Array[String] {
+  let mut found: Array[String] = []
+  let bought = snapshot.tape.filter(fn(trade) trade.buyer == account.trader)
+  let sold = snapshot.tape.filter(fn(trade) trade.seller == account.trader)
+
+  let cost = fn(trades: Array[TradeView]) {
+    trades.fold(Decimal.zero(), fn(sum, trade) {
+      sum + price_amount(trade.price) * Decimal.new(trade.quantity.to_i64())
+    })
+  }
+
+  let cash = Decimal.new(100000) - cost(bought) + cost(sold)
+  if account.cash != cash {
+    found = found.push("${account.trader} has ${account.cash} cash, but the tape says ${cash}")
+  }
+
+  for symbol in known_symbols() {
+    let count = fn(trades: Array[TradeView]) {
+      trades
+        .filter(fn(trade) trade.symbol == symbol)
+        .fold(0, fn(sum, trade) sum + trade.quantity)
+    }
+
+    let shares = 1000 + count(bought) - count(sold)
+    let has = account.positions
+      .find(fn(position) position.symbol == "${symbol}")
+      .map(fn(position) position.shares)
+      .unwrap_or(0)
+
+    if has != shares {
+      found = found.push("${account.trader} has ${has} ${symbol}, but the tape says ${shares}")
+    }
+  }
+
+  found
+}
+
 /// Every invariant that `snapshot` breaks. An empty array means the snapshot is sound.
 pub fn problems(snapshot: Snapshot) -> Array[String] {
   let mut found: Array[String] = []
@@ -240,9 +279,16 @@ pub fn problems(snapshot: Snapshot) -> Array[String] {
 
   let all_settled = snapshot.tape.all(fn(trade) trade.settled)
   if all_settled {
+    for account in snapshot.accounts {
+      for problem in moved_problems(snapshot, account) {
+        found = found.push(problem)
+      }
+    }
+
     if sum_held_cash(snapshot.accounts) != expected_held_cash(snapshot) {
       found = found.push("held cash is ${sum_held_cash(snapshot.accounts)} but open buy orders need ${expected_held_cash(snapshot)}")
     }
+
     for symbol in known_symbols() {
       let name = "${symbol}"
       let expected = expected_held_shares(snapshot, name)

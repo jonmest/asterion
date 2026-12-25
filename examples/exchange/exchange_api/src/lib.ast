@@ -318,6 +318,9 @@ pub type OrderProblem =
 
   /// The clearing house could not be reached or could not hold the order's money or shares.
   | ClearingUnavailable(String)
+
+  /// The exchange could not save the order, so there is none. It can be sent again.
+  | NotSaved(String)
   deriving (Eq, Debug, Codec)
 
 impl Display for OrderProblem {
@@ -332,6 +335,7 @@ impl Display for OrderProblem {
       CannotFill { wanted, available } =>
         "cannot fill all ${wanted} shares now; only ${available} are available at this price"
       ClearingUnavailable(reason) => "the clearing house is unavailable: ${reason}"
+      NotSaved(reason) => "the exchange could not save the order: ${reason}"
     }
   }
 }
@@ -344,6 +348,8 @@ pub type CancelProblem =
   | NotOpen { id: i32, status: OrderStatus }
   /// The exchange has stopped, so nobody can say whether the order was cancelled.
   | ClearingUnavailable(String)
+  /// The exchange could not save this, so the order is still open.
+  | NotSaved(String)
   deriving (Eq, Debug, Codec)
 
 impl Display for CancelProblem {
@@ -352,6 +358,7 @@ impl Display for CancelProblem {
       NoOrder { id } => "there is no order ${id}"
       NotOpen { id, status } => "order ${id} is ${status}, not open"
       ClearingUnavailable(reason) => "the clearing house is unavailable: ${reason}"
+      NotSaved(reason) => "the exchange could not save this: ${reason}"
     }
   }
 }
@@ -396,7 +403,7 @@ pub effect Exchange {
 
 /// Where the exchange service answers calls of `Exchange`. The version changes with every change
 /// of `Exchange` or of its types that an older page cannot use.
-pub fn api() -> Api { Api { path: "/api/exchange", version: "1" } }
+pub fn api() -> Api { Api { path: "/api/exchange", version: "2" } }
 
 test "a symbol, a price, a quantity, a trader, and a client id are checked" {
   assert(symbol("TEA").is_ok())

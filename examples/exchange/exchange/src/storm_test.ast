@@ -1,6 +1,7 @@
 /// Orders made up by the computer, and a clearing house whose calls get lost, before or after it
 /// did its work: the exchange has to come out of a bad day with every invariant, and has to go on
-/// taking orders. The same after the engine was killed at any of its saves.
+/// taking orders. The same after the engine was killed at any of its saves, and after saves that
+/// failed.
 
 import std/async with Async, Publisher
 import std/net/remote with Versioned
@@ -117,6 +118,13 @@ fn lossy[T, E](
   }
 }
 
+/// What is wrong at a moment at which everything should have settled.
+fn wrong() -> Array[String] does Exchange, Clearing {
+  let now = checks.gather()
+  let unsettled = now.tape.filter(fn(trade) !trade.settled)
+  checks.problems(now).concat(unsettled.map(fn(trade) "trade ${trade.id} never settled"))
+}
+
 /// Runs `body` on an exchange whose calls of the clearing house have the luck of `plan`.
 fn on_a_bad_day[T, E](
   plan: Array[Luck],
@@ -192,10 +200,22 @@ test "a cancelled order keeps its hold until its trades have settled" {
   assert(cancelled && unsettled == [] && problems == [])
 }
 
-/// Runs `body` on an engine that starts from `start` and is killed when it saves the `last`-th
-/// time, before the file is there or after. Gives the file that is left.
+/// What happens to a save of the engine.
+type Disk =
+  | Kept
+
+  /// The save fails, and the file is the old one.
+  | Full
+
+  /// The save fails, and the file is there all the same.
+  | KeptAndFailed
+  deriving (Eq, Debug, Arbitrary)
+
+/// Runs `body` on an engine that starts from `start`, whose saves go as `disk` says, and that is
+/// killed at its `last`-th save, before the file is there or after. Gives the file that is left.
 fn until_killed(
   start: Option[EngineFile],
+  disk: Array[Disk],
   last: usize,
   is_kept: Bool,
   body: fn() -> Unit does (Exchange, Clearing, Clock, Async),
@@ -209,10 +229,11 @@ fn until_killed(
         let publisher: Publisher[Versioned[Change]] = scope.publisher()
         handle engine.serving(start, publisher, body) {
           EngineJournal.save(next) => {
+            let luck = disk.get(saves).unwrap_or(Kept)
             saves += 1
-            if saves < last || is_kept { file = Some(next) }
+            if luck != Full && (saves < last || is_kept) { file = Some(next) }
             if saves == last { panic("killed") }
-            resume(())
+            resume(if luck == Kept { Ok(()) } else { Err("the test fails this save") })
           }
         }
       })
@@ -225,27 +246,167 @@ fn until_killed(
   file
 }
 
+/// What is wrong after an engine did `steps`, was killed, and came back for `later`, with the same
+/// clearing house, and whether there was a file.
+fn after_a_kill(
+  steps: Array[Step],
+  disk: Array[Disk],
+  last: u8,
+  is_kept: Bool,
+  later: Array[Step],
+) -> (Array[String], Bool) {
+  let mut problems: Array[String] = []
+  let mut has_file = false
+
+  clearing_room.memory {
+    let file = until_killed(None, disk, (last % 16).to_usize() + 1, is_kept) {
+      do_steps("before", steps)
+    }
+    has_file = file.is_some()
+
+    // An engine that is never killed: it saves less often than this.
+    let _ = until_killed(file, [], 1_000_000, true) {
+      do_steps("after", later)
+      Async.sleep(Duration.minutes(5))
+      problems = wrong()
+    }
+  }
+
+  (problems, has_file)
+}
+
 test "every invariant holds after the engine was killed at any save and came back" {
   let mut times_with_a_file = 0
 
   forall(fn((steps, later, last, is_kept): (Array[Step], Array[Step], u8, Bool)) {
-    let mut problems: Array[String] = []
-    clearing_room.memory {
-      let file = until_killed(None, (last % 12).to_usize() + 1, is_kept) {
-        do_steps("before", steps)
-      }
-      if file.is_some() { times_with_a_file += 1 }
-
-      // An engine that is never killed: it saves less often than this.
-      let _ = until_killed(file, 1_000_000, true) {
-        do_steps("after", later)
-        Async.sleep(Duration.minutes(5))
-        problems = checks.problems(checks.gather())
-      }
-    }
-
+    let (problems, has_file) = after_a_kill(steps, [], last, is_kept, later)
+    if has_file { times_with_a_file += 1 }
     assert(problems == [])
   })
 
   assert(times_with_a_file > 0)
+}
+
+test "every invariant holds after saves failed and the engine was killed" {
+  forall(fn(
+    (steps, disk, (last, is_kept), later): (Array[Step], Array[Disk], (u8, Bool), Array[Step]),
+  ) {
+    let (problems, _) = after_a_kill(steps, disk, last, is_kept, later)
+    assert(problems == [])
+  })
+}
+
+/// An engine takes a sell of ada, and then a buy of ben that is sent twice at once, whose saves go
+/// as `disk` says. A second later it is gone, and the next one begins from its file. Gives whether
+/// the buy was taken each time, the trades that were on the tape then, and what is wrong in the end.
+fn buy_with(disk: Array[Disk]) -> ((Bool, Bool), usize, Array[String]) {
+  let mut taken = (false, false)
+  let mut trades: usize = 0
+  let mut problems: Array[String] = []
+  let sell = scenarios.ticket("s", "ada", "TEA", Side.Sell, OrderKind.Resting, "10.00", 5)
+  let buy = scenarios.ticket("b", "ben", "TEA", Side.Buy, OrderKind.Resting, "10.00", 2)
+  let of_sell = [Kept, Kept, Kept]
+
+  clearing_room.memory {
+    let file = until_killed(None, of_sell.concat(disk), 1_000_000, true) {
+      assert(sim.submit(sell).is_ok())
+      taken = (sim.submit(buy).is_ok(), sim.submit(buy).is_ok())
+      Async.sleep(Duration.seconds(1))
+      trades = Exchange.tape().value.len()
+    }
+
+    let _ = until_killed(file, [], 1_000_000, true) {
+      assert(sim.submit(buy).is_ok())
+      Async.sleep(Duration.seconds(1))
+      problems = wrong()
+    }
+  }
+
+  (taken, trades, problems)
+}
+
+test "an order whose trades cannot be saved is refused, whether its file is there or not" {
+  let rest = Array.repeat(Full, 100)
+  assert(buy_with([Full].concat(rest)) == ((false, false), 0, []))
+  assert(buy_with([Kept, Full].concat(rest)) == ((false, false), 0, []))
+  // The file says that ben has bought. So the hold must not be released before the next save.
+  assert(buy_with([Kept, KeptAndFailed].concat(rest)) == ((false, false), 0, []))
+  // The trade is saved, and only that it settled is not.
+  assert(buy_with([Kept, Kept].concat(rest)) == ((true, true), 1, []))
+  // The disk is full for one save.
+  assert(buy_with([Kept, Full]) == ((false, true), 1, []))
+}
+
+test "orders and cancels are refused while saves fail, and go on afterwards" {
+  let mut is_full = false
+  let mut asked = 0
+
+  let (refused, still_open, bought, problems) = async.simulate {
+    async.scope(fn(scope) {
+      let publisher: Publisher[Versioned[Change]] = scope.publisher()
+      with clearing_room.memory
+
+      with counting(fn() asked += 1)
+      with saved_if(fn() !is_full)
+
+      engine.serving(None, publisher) {
+        let sell = scenarios.ticket("s", "ada", "TEA", Side.Sell, OrderKind.Resting, "10.00", 5)
+        let buy = scenarios.ticket("b", "ben", "TEA", Side.Buy, OrderKind.Resting, "10.00", 2)
+        assert(sim.submit(sell).is_ok())
+
+        is_full = true
+
+        let before = asked
+        let refused = (sim.submit(buy), sim.cancel(1))
+        Async.sleep(Duration.seconds(5))
+        assert(asked == before)
+
+        is_full = false
+
+        let still_open = Exchange.orders().value.map(fn(order) order.status)
+        let bought = sim.submit(buy).map(fn(order) order.filled)
+        Async.sleep(Duration.seconds(1))
+        (refused, still_open, bought, wrong())
+      }
+    })
+  }
+
+  assert(refused == (Err(NotSaved("full")), Err(NotSaved("full"))))
+  assert(still_open == [Open] && bought == Ok(2) && problems == [])
+}
+
+/// Runs `body` with saves that succeed while `can_save` says so.
+fn saved_if[T, E](
+  can_save: fn() -> Bool does E,
+  body: fn() -> T does (EngineJournal, E),
+) -> T does E {
+  handle body() {
+    EngineJournal.save(_) => resume(if can_save() { Ok(()) } else { Err("full") })
+  }
+}
+
+/// Calls `count` for each call of `body` that asks the clearing house to change something.
+fn counting[T, E](
+  count: fn() -> Unit does E,
+  body: fn() -> T does (Clearing, E),
+) -> T does Clearing, E {
+  handle body() {
+    Clearing.hold(order, trader, side, symbol, price, quantity) => {
+      count()
+      resume(Clearing.hold(order, trader, side, symbol, price, quantity))
+    }
+
+    Clearing.settle(trade) => {
+      count()
+      resume(Clearing.settle(trade))
+    }
+
+    Clearing.release(order) => {
+      count()
+      resume(Clearing.release(order))
+    }
+
+    Clearing.account(trader) => resume(Clearing.account(trader))
+    Clearing.ledger() => resume(Clearing.ledger())
+  }
 }
