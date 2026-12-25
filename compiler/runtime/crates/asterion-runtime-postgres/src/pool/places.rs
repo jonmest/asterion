@@ -11,7 +11,7 @@ use asterion_runtime_database::{
     Usage, Wait, Waiters, Waiting,
 };
 use asterion_runtime_io::reactor;
-use tokio::sync::{Notify, OwnedSemaphorePermit, Semaphore};
+use tokio::sync::{Notify, OwnedSemaphorePermit, Semaphore, oneshot};
 use tokio::time::{self, Instant};
 
 use super::care;
@@ -122,9 +122,9 @@ impl Pool {
         let began = Instant::now();
         let until = began + self.settings.wait;
         let place = self.place(until).await?;
-        let connection = match self.free().await {
-            Some(connection) => connection,
-            None => self.opened(until).await?,
+        let (connection, place) = match self.free().await {
+            Some(connection) => (connection, place),
+            None => self.opened_for(place, until).await?,
         };
         Ok(Taken::new(
             connection,
@@ -145,6 +145,30 @@ impl Pool {
             None,
             Duration::ZERO,
         ))
+    }
+
+    /// Opens a connection in a task of its own, which goes on if nobody waits for it any more: the next one gets
+    /// it. A login that breaks off takes the server as long, and its place would be free at once, so that
+    /// people who leave early would make a program open far more connections than it may.
+    async fn opened_for(
+        self: &Arc<Pool>,
+        place: OwnedSemaphorePermit,
+        until: Instant,
+    ) -> Result<(Connection, OwnedSemaphorePermit), Problem> {
+        let (sender, opened) = oneshot::channel();
+        let pool = Arc::clone(self);
+        drop(reactor::tokio().spawn(async move {
+            let found = pool
+                .opened(until)
+                .await
+                .map(|connection| (connection, place));
+            if let Err(Ok((connection, place))) = sender.send(found) {
+                pool.keep(connection);
+                drop(place);
+            }
+        }));
+        let gone = |_| Problem::NotConnected("the connection could not be opened".to_owned());
+        opened.await.map_err(gone)?
     }
 
     async fn place(&self, until: Instant) -> Result<OwnedSemaphorePermit, Problem> {
@@ -294,7 +318,7 @@ impl Pool {
 
     /// Closes all connections, those in use when they come back: the server only reads now, and a
     /// new connection finds the one that took its place.
-    pub(super) fn renew(&self) {
+    pub(crate) fn renew(&self) {
         *self.renewed.lock().unwrap_or_else(PoisonError::into_inner) = Instant::now();
         let idle: Vec<Connection> = self.idle().drain(..).collect();
         for connection in idle {
