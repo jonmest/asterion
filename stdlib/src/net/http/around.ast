@@ -28,6 +28,7 @@ import std/async/rate with Rate, TooMany
 import std/crypto with digest
 import std/encoding/base64
 import std/net/http with Header, HttpStream, Method, Refusal, Request, Response
+import std/net/http/headers with with_missing
 import std/net/http/inner/conditions with is_known, of_no_body
 import std/net/http/inner/origins with is_from_another_site
 import std/net/http/inner/packing
@@ -155,7 +156,8 @@ pub fn compressed[E](
 
 /// Lets browsers and caches keep the answer to a `Get` for `lives` without asking again. After that, they ask whether it
 /// is still the same, and a 304 without a body says so. With a length of zero they ask each time. What a person sees
-/// who sent a cookie or a token is only kept by the browser of this person. Only an answer that comes whole, has
+/// who sent a cookie or a token is only kept by the browser of this person, and what somebody without one sees is not
+/// given to them. Only an answer that comes whole, has
 /// status 200, and says nothing else in `cache-control` is kept.
 /// also: etag, cache_control
 pub fn cached[E](
@@ -186,7 +188,11 @@ pub fn cached[E](
     "\"${base64.encode(short).replace("=", "")}\""
   })
 
+  // Somebody without a cookie can get another answer than somebody with one, and a cache that many use would give the
+  // answer of the first one to all.
+  let vary = Header { name: "vary", value: "cookie, authorization" }
   let response = response.with_header("cache-control", rule).with_header("etag", tag)
+  let response = { response with headers: with_missing(response.headers, [vary]) }
   if !is_known(request, tag, None) { return response }
 
   { response with

@@ -44,6 +44,16 @@ test "what belongs to a person is kept only by their browser, and some answers b
   )
 
   assert(kept(get([]), http.text("x"), Duration.zero()) == Some("public, no-cache"))
+
+  // A cache that many use does not give the page of a visitor to somebody who is signed in.
+  let visitor = around.cached(get([]), hour, fn() http.text("x").with_header("vary", "accept"))
+  let varies = visitor.headers.filter(fn(header) header.name == "vary").map(fn(header) header.value)
+  assert(varies == ["accept", "cookie, authorization"])
+
+  let tag = visitor.header("etag").unwrap_or("")
+  let same = around.cached(get([("if-none-match", tag)]), hour, fn() http.text("x"))
+  assert(same.status == 304 && same.header("vary") == Some("cookie, authorization"))
+
   assert(
     kept(
       get([]),

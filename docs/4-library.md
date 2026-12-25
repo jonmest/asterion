@@ -9404,7 +9404,8 @@ fn compressed[E](
 
 /// Lets browsers and caches keep the answer to a `Get` for `lives` without asking again. After that, they ask whether it
 /// is still the same, and a 304 without a body says so. With a length of zero they ask each time. What a person sees
-/// who sent a cookie or a token is only kept by the browser of this person. Only an answer that comes whole, has
+/// who sent a cookie or a token is only kept by the browser of this person, and what somebody without one sees is not
+/// given to them. Only an answer that comes whole, has
 /// status 200, and says nothing else in `cache-control` is kept.
 ///
 /// Also known as `etag`, `cache_control`.
