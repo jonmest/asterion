@@ -9002,6 +9002,13 @@ fn from_part(#0 bytes: Array[u8]) {
         {
           let #6 end: usize = usize.subtract(len[u8](#0), #5)
           let #7 byte: u8 = array_element(#0, #6)
+          match match u8.greater_or_equal(#7, 128u8) {
+            true => u8.less(#7, 192u8)
+            false => false
+          } {
+            true => continue loop0
+            false => ()
+          }
           let #8 length: usize = match u8.greater_or_equal(#7, 240u8) {
             true => 4usize
             false => match u8.greater_or_equal(#7, 224u8) {
@@ -9009,16 +9016,17 @@ fn from_part(#0 bytes: Array[u8]) {
               false => 2usize
             }
           }
-          match match match u8.greater_or_equal(#7, 194u8) {
-            true => u8.less_or_equal(#7, 244u8)
-            false => false
+          match match match u8.less(#7, 194u8) {
+            true => true
+            false => u8.greater(#7, 244u8)
           } {
-            true => usize.greater(#8, #5)
-            false => false
+            true => true
+            false => usize.less_or_equal(#8, #5)
           } {
-            true => return map[String, (String, Array[u8]), ()](from_bytes(take[u8](#0, #6)), fn(#9 text: String) (#9, skip[u8](#0, #6)))
+            true => return Option[(String, Array[u8])].None { }
             false => ()
           }
+          return map[String, (String, Array[u8]), ()](from_bytes(take[u8](#0, #6)), fn(#9 text: String) (#9, skip[u8](#0, #6)))
         }
       }
       _ => break loop0

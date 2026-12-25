@@ -340,3 +340,25 @@ fn a_part_of_an_array_and_the_text_of_a_value_are_explained() {
         ),
     ]);
 }
+
+// [LEX-19]
+#[test]
+fn a_tag_with_its_module_says_how_a_tag_is_written() {
+    compare(&[(
+        "import std/text/regex\n\nfn f() -> Bool { regex.regex\"a+\".is_match(\"a\") }",
+        "a tag stands alone before its text: import it by its name, with `with regex`, and write \
+         `regex\"...\"`: ",
+    )]);
+}
+
+// [EFF-07]
+#[test]
+fn a_stream_that_fails_in_two_ways_says_how_one_is_named() {
+    compare(&[(
+        "import std/core/stream with Stream\n\nfn f(s: Stream[i32, (Fail[i64], Fail[String])]) -> Unit {\n  \
+         let _ = s.map_err(fn(error) \"${error}\")\n}",
+        "`stream` of `map_err` is `Stream[i32, (Fail[i64], Fail[String])]`, and it is not clear which \
+         of its effects is which one in `Stream[_, Fail[_]]`: write the type of the one that is \
+         meant, as in `fn(error: i64) ...`",
+    )]);
+}
