@@ -4,8 +4,10 @@ import std/async with Async, CanRetry
 import std/encoding/proto
 import std/net/grpc with Service, Status, Target
 import std/net/grpc/observed
+import std/net/tcp with Tcp, TcpError
 import std/observe/log
 import std/system/env with Env
+import std/time with Duration
 
 import stock with Item, Left, Stock
 
@@ -47,10 +49,20 @@ fn ask(address: String) -> Unit does grpc.Grpc, Async, Console {
   }
 }
 
+/// Waits until a server listens at `address`.
+fn until_it_listens(address: String) -> Unit does Tcp, Async {
+  while true {
+    let tried: Result[Unit, TcpError] = attempt { tcp.open(address)?.close() }
+    if tried.is_ok() { return }
+    Async.sleep(Duration.millis(10))
+  }
+}
+
 fn main() {
   let [first, second] = Env.arguments() else { panic("two addresses") }
   with log.to_standard_error(least: Error)
   let service = stock.stock_service(counting)
+
   let logged = [service] |> Service.around(fn(next) {
     with observed.logged
     next()
@@ -61,6 +73,11 @@ fn main() {
     scope.spawn { grpc.serve(first, [service])? },
     scope.spawn { grpc.serve(second, logged)? },
   ]
-  for address in [first, second] { ask(address) }
+
+  for address in [first, second] {
+    until_it_listens(address)
+    ask(address)
+  }
+
   for server in servers { server.cancel() }
 }
