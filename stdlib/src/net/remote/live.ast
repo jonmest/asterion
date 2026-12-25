@@ -39,6 +39,13 @@ pub(pkg) fn changed[C](live: Live[C], change: Versioned[C]) -> (Live[C], Array[C
   }
 }
 
+/// Whether a change before the last one did not come, though what the page shows needs it. Then it starts again with
+/// `live()`, gives it the change that came, and loads the value once more. A service can lose one when its copies tell
+/// each other what they change, as with `Redis.publish`.
+pub(pkg) fn misses[C](live: Live[C]) -> Bool {
+  live.shown.is_some() && !live.waiting.is_empty()
+}
+
 /// What the page does with a value that was loaded at `version`: show it with the changes that
 /// came after it, or keep what it shows.
 pub(pkg) fn loaded[C](live: Live[C], version: u64) -> (Live[C], Load[C]) {

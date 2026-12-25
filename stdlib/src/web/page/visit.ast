@@ -378,8 +378,7 @@ fn went_to(page: Visit, at: usize) -> Visit does Http {
   settled(with_session({ page with at }, now))
 }
 
-/// The page after `time` went by, with what `start` and `on_appear` began, and with the streams
-/// heard again that broke.
+/// The page after `time` went by, with what `start` and `on_appear` began, and broken streams heard again.
 pub fn wait(page: Visit, time: Duration) -> Visit does Http {
   let after = pretend.waited(page.page, time)
   let now = session.paused(after.now).fold(after.now, fn(now, stream) {
@@ -388,21 +387,24 @@ pub fn wait(page: Visit, time: Duration) -> Visit does Http {
   settled(with_session({ page with page: after }, now))
 }
 
-/// The page after it heard `change` on the stream `changes`, as the next change after what it shows.
-/// A visit opens no stream itself, not even one of a service that `http.answered` runs: a test can go on from one page
-/// in two ways, and a stream cannot.
-pub fn hears[C: Encode](page: Visit, changes: Changes[C], change: C) -> Visit does Http {
+/// The page after it heard `change` on `changes`: the next one after what it shows, or with `skipped` others before it that
+/// did not come. A visit opens no stream itself: a test can go on from one page in two ways, and a stream cannot.
+pub fn hears[C: Encode](
+  page: Visit,
+  changes: Changes[C],
+  change: C,
+  skipped: u64 = 0,
+) -> Visit does Http {
   let stream = key_of(listened(changes).request)
   is_heard(page, stream)
   let now = session.heard(page.page.now, stream, fn(load) {
-    let version = calling.shown(load.versions).unwrap_or(0) + 1
+    let version = calling.shown(load.versions).unwrap_or(0) + 1 + skipped
     Next(Versioned { version, value: change.encode() })
   })
   settled(with_session(page, now))
 }
 
-/// The page after the stream `changes` ended, or broke for the reason `problem`. It is heard again
-/// after a `wait`.
+/// The page after the stream `changes` ended, or broke because of `problem`. After a `wait` it is heard again.
 pub fn hears_end[C: Encode](
   page: Visit,
   changes: Changes[C],
