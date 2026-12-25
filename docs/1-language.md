@@ -1372,11 +1372,11 @@ With `asterion dev` instead of `asterion run`, the service starts again when you
 
 ```sh
 curl -s -X POST http://127.0.0.1:8082/api/notes/add -d '{"input":{"title":"Tea","text":"green"}}'
-# {"id":1,"title":"Tea","text":"green","created_ms":1797697093636}
+# {"id":1,"title":"Tea","text":"green","created_ms":1797697093636.0}
 curl -s 'http://127.0.0.1:8082/api/notes/list?query=%22tea%22'
-# {"version":"1","value":[{"id":1,"title":"Tea","text":"green","created_ms":1797697093636}]}
+# {"version":1,"value":[{"id":1,"title":"Tea","text":"green","created_ms":1797697093636.0}]}
 curl -s http://127.0.0.1:8082/api/notes/stats
-# {"version":"1","value":{"notes":1,"requests":3}}
+# {"version":1,"value":{"notes":1,"requests":3}}
 curl -s http://127.0.0.1:8082/api/notes/add
 # {"problem":"a call is sent with POST"}
 ```
@@ -1840,7 +1840,7 @@ Files, web servers, databases, and much of the library are only in native progra
 error[PKG-03]: `std/system/files` works only in native programs, and this module is for the browser
 ```
 
-- `asterion build --target linux-arm64` builds for the other machine, after `just runtime-for linux-arm64`.
+- `asterion build --target linux-arm64` builds for the other machine. An `asterion` from `just install` needs `just runtime-for linux-arm64 ~/.cargo/bin` for that once.
 - `asterion test --target browser` runs the tests of a library as JavaScript, which needs Node.
 - A library for both can keep modules for the browser: `browser_modules = ["screen"]`.
 - `dist/build.json` lists what went into a build, with the effects of the program and a hash of each file. The same input gives the same bytes on every machine.

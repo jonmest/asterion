@@ -451,9 +451,8 @@ fn runtime(start: Start, machine: Machine, err: &mut impl Write) -> io::Result<O
         )?,
         Ok(bytes) if !StartMark::is_in(&bytes) => writeln!(
             err,
-            "error: the runtime library at {shown} was built for another version of `asterion`\n  \
-             `{}` builds the one that fits",
-            starts::recipe(start, machine)
+            "error: the runtime library at {shown} was built for another version of `asterion`\n  {}",
+            starts::source(&starts::recipe(start, machine))
         )?,
         Ok(bytes) => return Ok(Some(bytes)),
         Err(error) => {

@@ -41,16 +41,19 @@ test "a bill is shared in whole cents" {
 There is no `null`, a function that can fail says so in its type, and nothing changes a value that somebody else holds.
 
 ## Install
-You need Linux, a C compiler, [Rust](https://rustup.rs), [`just`](https://just.systems), and, for the tests of pages, [Node](https://nodejs.org). In a copy of this repository:
+You need Linux on x86-64 or arm64, and nothing else:
 
 ```text
-just install
+curl -fsSLO https://github.com/jonmest/asterion/releases/latest/download/install.sh
+sh install.sh
 asterion new hello
 asterion run hello
 asterion test hello
 ```
 
-`just install` puts `asterion`, and `ast` as a short name for it, into the folder of Cargo.
+`install.sh` puts `asterion`, and `ast` as a short name for it, into `~/.local/bin`, and says so if that folder is not in your PATH.
+
+There is no release yet, so until 0.1.0 this takes a copy of the repository, a C compiler, [Rust](https://rustup.rs), and [`just`](https://just.systems): `just install` builds everything and puts it into the folder of Cargo.
 
 ## A Page and Its Service
 ```text
@@ -69,10 +72,8 @@ This builds a page and the service behind it, and prints an address to open. The
 - **Tools**: checking, tests with coverage, running again after each change, a debugger, documentation in the terminal and as a website, formatting, and a language server for editors
 
 ## What Does Not Yet
-- The language still changes, also in ways that break programs. There is no release.
-- There is nothing to download that is already built.
+- The language still changes, also in ways that break programs.
 - There is no place where packages are published, and there are few packages.
-- A panic in the code for one request ends the whole service, so something has to start it again. When a service is asked to stop, it does not wait for requests that still run.
 - Programs run on Linux only. There are none for macOS or Windows.
 
 [The plan](design/plan.md) says what comes next.

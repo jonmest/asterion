@@ -247,7 +247,7 @@ From an operation of an effect, "go to implementation" leads to the clauses that
 
 | Editor | What to set up |
 |---|---|
-| VS Code | The extension in [`editors/vscode`](../editors/vscode) |
+| VS Code | The extension, which is the file `asterion-vscode.vsix` of a [release](https://github.com/jonmest/asterion/releases): `code --install-extension asterion-vscode.vsix` |
 | Neovim | The lines below. `grn` renames, `gra` shows the fixes, `grr` the uses, and `gri` the clauses |
 | Helix | The lines below in `languages.toml`. `space r` renames, and `space a` shows the fixes |
 | Zed | Nothing yet: Zed knows a new language only through an extension, and there is none for Asterion |

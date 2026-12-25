@@ -18,7 +18,10 @@ path = "src/main.rs"
 [dependencies]
 # Named here without `workspace = true`: `cargo machete` looks for the workspace of a manifest in
 # the folders above it, so it would read `compiler/Cargo.toml` for this one and skip it.
-asterion-abi = { path = "../crates/asterion-abi" }
+#
+# `crates/asterion-abi` is a link to the crate of the compiler. Cargo names a crate outside of the workspace by its
+# full path, and then the start programs were others in each folder that they were built in (decision 0040).
+asterion-abi = { path = "crates/asterion-abi" }
 asterion-runtime-compress = { path = "crates/asterion-runtime-compress", features = ["full"], optional = true }
 asterion-runtime-database = { path = "crates/asterion-runtime-database", optional = true }
 asterion-runtime-fibers = { path = "crates/asterion-runtime-fibers" }
@@ -71,7 +74,7 @@ license = "MIT OR Apache-2.0"
 publish = false
 
 [workspace.dependencies]
-asterion-abi = { path = "../crates/asterion-abi" }
+asterion-abi = { path = "crates/asterion-abi" }
 asterion-runtime-compress = { path = "crates/asterion-runtime-compress", default-features = false }
 asterion-runtime-database = { path = "crates/asterion-runtime-database" }
 asterion-runtime-fibers = { path = "crates/asterion-runtime-fibers" }

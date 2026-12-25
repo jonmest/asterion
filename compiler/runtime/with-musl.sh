@@ -65,7 +65,8 @@ host=$(cd "$runtime" && rustc -vV | sed -n 's/^host: //p')
 linker=$sysroot/lib/rustlib/$host/bin/gcc-ld/ld.lld
 builtins=$(echo "$sysroot/lib/rustlib/$triple/lib/"libcompiler_builtins-*.rlib)
 libraries=$musl/usr/lib/$arch-linux-musl
-compiler=$musl/cc
+compiler=$musl/bin/asterion-cc-$arch
+mkdir -p "$musl/bin"
 changes=$runtime/patches/librdkafka-2.16.0
 cat >"$compiler.$$" <<END
 #!/bin/sh
@@ -98,8 +99,12 @@ if [ "$(cat "$built/librdkafka-change" 2>/dev/null)" != "$sum" ]; then
     echo "$sum" >"$built/librdkafka-change"
 fi
 
-export CC=$compiler
-export "CC_${triple//-/_}=$compiler"
+# OpenSSL writes the name of its compiler and the time into the program. So it gets a name without a
+# folder, and always the same time. That is not 0, which OpenSSL takes for no time at all.
+export PATH=$musl/bin:$PATH
+export CC=${compiler##*/}
+export "CC_${triple//-/_}=$CC"
+export SOURCE_DATE_EPOCH=1
 # Libraries that `pkg-config` knows are those of this machine.
 export PKG_CONFIG_LIBDIR=$musl
 if [ "$arch" != "$(uname -m)" ]; then

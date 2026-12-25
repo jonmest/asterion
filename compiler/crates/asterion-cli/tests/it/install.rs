@@ -175,6 +175,86 @@ fn the_script_installs_into_the_folder_that_it_was_given() {
 
 // [ARC-30]
 #[test]
+fn the_script_takes_away_a_start_program_that_the_new_version_does_not_have() {
+    let place = Place::new("install_old_start");
+    place.shell(
+        r#"echo "$2" >"$1/../bin/asterion-start-old"; echo "$2" >"$1/../bin/other""#,
+        "0.0.1",
+    );
+    assert!(place.install(&place.path()).status.success());
+    let installed = place.installed();
+    assert_eq!(installed, ["ast", "asterion", "asterion-start", "other"]);
+}
+
+/// Makes a folder `tools` beside the release in `$1`, with what the script needs but `curl`, and a `wget`
+/// that knows only what the script asks of it.
+const WITHOUT_CURL: &str = r#"
+set -eu
+mkdir "$1/../tools"
+cd "$1/../tools"
+for tool in sh uname mkdir mktemp grep sha256sum tar gzip mv rm readlink tail; do
+    ln -s "$(command -v "$tool")" "$tool"
+done
+printf '#!/bin/sh\n[ "$1" = -O ] && exec %s "${3#file://}" "$2"\n' "$(command -v cp)" >wget
+chmod +x wget
+"#;
+
+// [ARC-30]
+#[test]
+fn the_script_takes_wget_where_there_is_no_curl_and_says_what_is_missing() {
+    let place = Place::new("install_wget");
+    place.shell(WITHOUT_CURL, "");
+    let tools = place.0.join("tools");
+    let path = tools.to_str().unwrap();
+    let output = place.install(path);
+    assert!(output.status.success(), "{output:?}");
+    assert_eq!(place.installed(), ["ast", "asterion", "asterion-start"]);
+
+    for (tool, message) in [
+        ("tar", "`tar` is needed"),
+        ("wget", "`curl` or `wget` is needed"),
+    ] {
+        fs::remove_file(tools.join(tool)).unwrap();
+        let output = place.install(path);
+        let text = String::from_utf8_lossy(&output.stderr);
+        assert_eq!(output.status.code(), Some(1));
+        assert!(text.contains(message), "{text}");
+    }
+}
+
+// [ARC-30]
+#[test]
+fn the_readme_of_the_extension_leads_to_addresses() {
+    // The tool that packs it refuses links to other files of the repository, and a release ended there.
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
+    let readme = folder::read(&root.join("editors/vscode/README.md"));
+    let readme = String::from_utf8(readme).unwrap();
+    let links: Vec<&str> = readme.split("](").skip(1).collect();
+    assert!(!links.is_empty());
+    for link in links {
+        let (address, _) = link.split_once(')').unwrap();
+        assert!(address.starts_with("https://"), "{address}");
+    }
+}
+
+// [ARC-30]
+#[test]
+fn the_extension_has_the_version_of_the_release() {
+    // VS Code keeps the old one if the number of the new one is the same.
+    let extension = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../editors/vscode");
+    let version = concat!("\"version\": \"", env!("CARGO_PKG_VERSION"), "\"");
+    for (file, count) in [("package.json", 1), ("package-lock.json", 2)] {
+        let text = String::from_utf8(folder::read(&extension.join(file))).unwrap();
+        let lines = text.lines().filter(|line| line.contains("\"version\": "));
+        assert!(
+            lines.take(count).all(|line| line.contains(version)),
+            "{file}"
+        );
+    }
+}
+
+// [ARC-30]
+#[test]
 fn packages_of_npm_run_in_no_job_that_has_the_programs() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..");
     let text = |name: &str| String::from_utf8(folder::read(&root.join(name))).unwrap();

@@ -39,4 +39,4 @@ How the compiler is built is explained in `docs/2-compiler.md`. These are the pr
   - An executable for `linux-arm64` SHALL run on kernels with pages of 4, 16, and 64 KiB.
 - **[ARC-30]** **Releases:** A release has one archive for each machine of `[ARC-18]`. The `asterion` in it SHALL compile for all of these machines without other software.
   - `asterion --version` says the version, and the commit that `asterion` was built from with its date, or that the commit is not known, because it was built outside of a repository. This holds for every way of building it. `-changed` after the commit says that files differed from it.
-  - `install.sh` SHALL install only files whose checksum is right, and change no other files. Running it again installs a newer version.
+  - `install.sh` SHALL install only files whose checksum is right, and change no other files. Running it again installs a newer version, and takes away the start programs that only the older one had. It needs `curl` or `wget`, `tar`, and `gzip`, and says which one is missing.

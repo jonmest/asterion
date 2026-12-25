@@ -9,6 +9,7 @@ use std::thread;
 use std::time::Duration;
 
 use asterion_compile::PackageTarget;
+use asterion_spec::library::names::BROWSER;
 
 use crate::build::foreign::{self, Wanted};
 use crate::disk;
@@ -29,11 +30,26 @@ pub(crate) enum Replace {
 pub(crate) fn run(path: &Path, arguments: &[String], err: &mut impl Write) -> io::Result<ExitCode> {
     let library = Session::new();
     let compiled = program::compile_to_run(path, PackageTarget::Browser, &library, err)?;
-    let Some((Some(program), places)) =
-        compiled.map(|compiled| (compiled.compilation.program, compiled.places))
+    let Some(program::Compiled {
+        compilation,
+        places,
+        ..
+    }) = compiled
     else {
         return Ok(ExitCode::FAILURE);
     };
+    let Some(program) = compilation.program else {
+        return Ok(ExitCode::FAILURE);
+    };
+    if compilation.effects.iter().any(|name| name == BROWSER.name) {
+        let path = path.display();
+        writeln!(
+            err,
+            "this program is a page, which only a browser can show: `asterion dev {path}` serves \
+             it, and `asterion test {path}` runs its tests without a browser"
+        )?;
+        return Ok(ExitCode::FAILURE);
+    }
     let program = program.for_main();
     let functions = program.foreign.iter().map(|function| Wanted {
         name: &function.name,
@@ -89,6 +105,15 @@ pub(crate) fn run_with_node(
     replace: Replace,
     err: &mut impl Write,
 ) -> io::Result<ExitCode> {
+    if let Some(found) = older_node() {
+        writeln!(
+            err,
+            "the JavaScript of a page runs here with Node {}.{} or later, and `node` is {found}: \
+             https://nodejs.org. Native programs do not need it",
+            OLDEST_NODE.0, OLDEST_NODE.1
+        )?;
+        return Ok(ExitCode::FAILURE);
+    }
     let mut command = node();
     command.envs(
         variables
@@ -123,6 +148,27 @@ fn parts(code: &str) -> impl Iterator<Item = &str> {
         rest = after;
         Some(part)
     })
+}
+
+/// The first version of Node that knows everything that is used here.
+const OLDEST_NODE: (u32, u32) = (20, 11);
+
+/// The version of `node` if it is too old. Its own message would be about an option that nobody gave it.
+fn older_node() -> Option<String> {
+    let output = Command::new("node").arg("--version").output().ok()?;
+    let text = String::from_utf8(output.stdout).ok()?;
+    let version = text.trim().trim_start_matches('v');
+    is_older(version).then(|| version.to_owned())
+}
+
+/// Whether this version of Node, such as `18.19.1`, comes before `OLDEST_NODE`. One that is written in
+/// another way is tried.
+fn is_older(version: &str) -> bool {
+    let mut numbers = version.split('.').map(str::parse);
+    let (Some(Ok(first)), Some(Ok(second))) = (numbers.next(), numbers.next()) else {
+        return false;
+    };
+    (first, second) < OLDEST_NODE
 }
 
 /// Node, without its arguments.
@@ -249,5 +295,21 @@ fn remove_temporary(file: &Path) -> io::Result<()> {
     match disk::remove(file) {
         Err(error) if error.kind() != ErrorKind::NotFound => Err(error),
         Ok(()) | Err(_) => Ok(()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::is_older;
+
+    // [PKG-03]
+    #[test]
+    fn an_old_node_is_known_by_its_version() {
+        for old in ["12.22.9", "18.19.1", "20.10.0"] {
+            assert!(is_older(old), "{old}");
+        }
+        for new in ["20.11.0", "20.19.2", "22.0.0", "26.1.0", "", "nightly"] {
+            assert!(!is_older(new), "{new}");
+        }
     }
 }

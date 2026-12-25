@@ -152,13 +152,32 @@ impl Repository {
     }
 }
 
-/// The texts of the files in a folder anywhere whose names are wanted, sorted by name.
-pub(crate) fn texts_in(folder: &Path, is_wanted: &dyn Fn(&str) -> bool) -> Result<Vec<String>> {
+/// Whether the folders in a folder count as well.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Depth {
+    /// Only the files directly in it.
+    One,
+    /// Everything below it.
+    All,
+}
+
+/// The texts of the files in a folder anywhere whose names are wanted, sorted by path.
+pub(crate) fn texts_in(
+    folder: &Path,
+    depth: Depth,
+    is_wanted: &dyn Fn(&str) -> bool,
+) -> Result<Vec<String>> {
     let mut paths = Vec::new();
-    for entry in fs::read_dir(folder)? {
-        let entry = entry?;
-        if entry.file_type()?.is_file() && is_wanted(&entry.file_name().to_string_lossy()) {
-            paths.push(entry.path());
+    let mut waiting = vec![folder.to_owned()];
+    while let Some(next) = waiting.pop() {
+        for entry in fs::read_dir(next)? {
+            let entry = entry?;
+            let kind = entry.file_type()?;
+            if kind.is_dir() && depth == Depth::All {
+                waiting.push(entry.path());
+            } else if kind.is_file() && is_wanted(&entry.file_name().to_string_lossy()) {
+                paths.push(entry.path());
+            }
         }
     }
     paths.sort();
