@@ -184,6 +184,26 @@ Later on the same day, the tool that looks for such functions went through the o
 
 `with_header` is still quadratic, on purpose: it looks at all headers for one with the same name, and gives a new array. With the few dozen headers of a request nobody can measure that.
 
+**`fold` changes its state in place.** Added on 2026-12-25. `items.fold([], fn(all, item) all.push(item))` copied the array for each element, because the variable of the loop in `fold` and the parameter `all` were two names for it. In a language of this family that is what people write first. The code of `fold` and that of the closure now come to the place of the call before the step for arrays in place, as they did later for native programs, and `all` is the variable of the loop. Nobody can tell the difference, because `fold` reads that variable only for the next round and at the end. This is done for the functions of the library that have a step `state = combine(state, item)`, which are the two `fold`, and only if
+
+- the closure is written in the call,
+- the type of the state has an array or text in it,
+- and no closure in it keeps the state for later. That one needs the state of its time.
+
+32,000 elements:
+
+| State | native before | after | in a page before | after |
+|---|---|---|---|---|
+| an array | 1,490 ms | 1.2 ms | 2,770 ms | 1.6 ms |
+| an array in a record | 1,519 ms | 2.4 ms | 2,381 ms | 1.2 ms |
+| a map | 19 ms | 4 ms | 13 ms | 7 ms |
+| a set | 17 ms | 4 ms | 13 ms | 6 ms |
+| text | 286 ms | 3 ms | 1.7 ms | 1.5 ms |
+
+A state that a loop copies is copied here as well: an array in a tuple, one that a pattern takes out of a record, and one that a function of the program changes. What a panic lists in a page now also has the calls that code came to the place of.
+
+**Recursion still copies.** `go(rest, all.push(x))` with 32,000 elements takes 1,370 ms natively and 2,420 ms in a page, and the loop 0.3 ms and 1.6 ms. With a map, it takes 22 ms and 20 ms. Both targets already go back to the start of the function for a call at its end (`[EXP-30]`), but each by itself and after the step for arrays in place. If Core did that before, with a `mut` variable for each parameter, the array would be such a variable of a loop, and this step would know it. A call that is not at the end, or through another function, would copy as before.
+
 ## What we did not choose
 - **Only at compile time:** a change happens in place only where the compiler can prove that the array is fresh and nobody has it. That needs the order of all reads and changes through loops, `break`, and handlers, and a variable that gets its array from a call, as in `let mut grid = zeros.to_array()`, could never be changed in place, because nothing says that the result is fresh. The mark gets both with less code: the compiler only finds the reads that give the array away.
 - **A mark per variable instead of per array:** a second hidden variable would have to change at every read that gives the array away. Core has no expression for "do this, then read", and a block in an argument becomes a function in JavaScript.
@@ -193,7 +213,7 @@ Later on the same day, the tool that looks for such functions went through the o
 
 ## Costs
 - **A warning says so.** Added on 2026-12-19. A change in a loop or in a clause that copies the array gets a warning from `[EXP-07]` with the reason and what to do, if the variable is declared outside of the loop or handler and the same code does not also shorten or replace the array, as a stack does. The pass for arrays in place records each change that it did not make in place, and why, and the compiler turns the record into the warning. There is none for tests, test files, other packages, or a change for which the pass has no reason. The shapes below that are not covered each have a reason: a variant, a deeper array, two positions, a position that is a `mut` variable or calculated, and a value from a call that can change the variable.
-- **The warning also sees functions.** Added on 2026-12-25. `state = with_item(state, item)`, where the program itself has `with_item`, copied the array in silence, although the same change in the loop gets a warning if it copies. The pass now knows which functions of a program change an array of a parameter, and the warning names the function. How often that happens was counted in the 41 packages of `examples/`, the 3 of `packages/`, and 609 programs of the conformance tests: in no loop, clause, `fold`, or recursion of the examples and tests, and in 6 loops of 2 packages, which are written anew. 10 functions of the examples are of this kind, but nothing repeats them there. `fold` and recursion copy as well and get no warning; the comment of `fold` says it.
+- **The warning also sees functions.** Added on 2026-12-25. `state = with_item(state, item)`, where the program itself has `with_item`, copied the array in silence, although the same change in the loop gets a warning if it copies. The pass now knows which functions of a program change an array of a parameter, and the warning names the function. How often that happens was counted in the 41 packages of `examples/`, the 3 of `packages/`, and 609 programs of the conformance tests: in no loop, clause, `fold`, or recursion of the examples and tests, and in 6 loops of 2 packages, which are written anew. 10 functions of the examples are of this kind, but nothing repeats them there. `fold` with such a function and recursion copy as well and get no warning; the comment of `fold` says it.
 - An array that is never changed in this way costs nothing: no mark, and no code.
 - A variable that is changed in place pays a look into the set for each change, and a removal from it for each read that gives the array away.
 - A loop that gives the array away in each round, as in `for i in 0..n { items = items.push(i); log(items) }`, still copies in each round. So does a change of an array in a variant, in a record in a record in an array, or in a record in an array in a record in an array. A loop or a clause that changes such an array copies it each time, and nothing says so; a warning could say it for exactly these shapes: `x = match x { V(.., a) => V(.., a.push(v)) }`, `s[i].r.a = ..` or `s[i] = { s[i] with r: { s[i].r with a: .. } }`, and `s[i].a[j].b = ..`, each in a loop or a clause, and `s[i] = { s[j] with a: s[j].a.push(v) }` with two different positions. The stack of open elements is not among them any more.

@@ -901,8 +901,10 @@ pub trait Iter {
   fn flat_map[B, E](local self, change: fn(Self.Item) -> Array[B] does E) -> Array[B] does E
 
   /// Combines all elements into one value. It begins with `start`, and adds one element at a time.
-  /// An array that `combine` adds to is copied for each element: `map` and `filter` make arrays, and a
-  /// loop with `push`.
+  /// A closure that is written in the call adds to an array without copying it, as in
+  /// `fold([], fn(all: Array[i32], item) all.push(item))`. This holds for a map, a set, text, and an
+  /// array in a field of a record as well. A closure in a variable, or the name of a function, copies the
+  /// array for each element.
   /// also: reduce, foldl, inject, aggregate
   ///
   /// ```ml
@@ -3502,6 +3504,8 @@ fn map_err[T, X, Y, E](
 fn chunks[T, E](stream: Stream[T, E], size: usize) -> Stream[Array[T], E]
 
 /// `add` of all values, one after the other: at first with `start`, and then with what it gave.
+/// A closure that is written in the call can add to an array without copying it each time, as in
+/// `Iter.fold`.
 ///
 /// Also known as `reduce`.
 fn fold[T, B, E](stream: Stream[T, E], start: B, add: fn(B, T) -> B does E) -> B does E

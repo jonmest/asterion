@@ -237,6 +237,8 @@ pub fn chunks[T, E](stream: Stream[T, E], size: usize) -> Stream[Array[T], E] {
 }
 
 /// `add` of all values, one after the other: at first with `start`, and then with what it gave.
+/// A closure that is written in the call can add to an array without copying it each time, as in
+/// `Iter.fold`.
 /// also: reduce
 pub fn fold[T, B, E](stream: Stream[T, E], start: B, add: fn(B, T) -> B does E) -> B does E {
   let mut result = start

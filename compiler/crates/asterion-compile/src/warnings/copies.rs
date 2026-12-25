@@ -1,6 +1,6 @@
 //! Changes of arrays in loops and clauses that copy the whole array (EXP-07).
 
-use asterion_core::{Around, Expr, ExprId, Function, InPlace, Reason, Refusal, Repeat};
+use asterion_core::{Around, Expr, ExprId, Function, Holds, InPlace, Reason, Refusal, Repeat};
 use asterion_diag::{Diagnostics, Location, Report};
 use asterion_resolve::PackageId;
 use asterion_span::{FileId, ItemId, NodeId, UnorderedMap};
@@ -24,12 +24,16 @@ pub(crate) fn warnings(
         let Some(around) = refusal.around.filter(|around| around.grows) else {
             continue;
         };
+        let functions = &changed.program.functions;
+        let function = functions.iter().find(|found| found.id == item);
+        // The state of a `fold` is a variable of the library, which nobody can move or give another type.
+        if function.is_some_and(|it| it.body.variables[refusal.variable].holds == Holds::State) {
+            continue;
+        }
         // Without a reason, the warning could not say what to do.
         if refusal.reason == Reason::Other || !is_program || is_test_file(item.file) {
             continue;
         }
-        let functions = &changed.program.functions;
-        let function = functions.iter().find(|found| found.id == item);
         if let (Some(function), Some(places)) = (function, places.get(&item))
             && let Some(report) = report(functions, function, places, refusal, around)
         {

@@ -5,7 +5,7 @@ use asterion_span::UnorderedMap;
 use crate::built_in::{BuiltIn, CollectionOperation};
 use crate::in_place::exits;
 use crate::in_place::library::{Copied, Library};
-use crate::in_place::refusals::Reason;
+use crate::in_place::refusals::{Holds, Reason};
 use crate::in_place::tree::{self, Reach};
 use crate::in_place::variables::Code;
 use crate::pattern::Pattern;
@@ -116,6 +116,12 @@ impl Bindings {
         let mut found = Vec::new();
         let mut left = vec![value];
         while let Some(expr) = left.pop() {
+            // The state of a `fold` in the value has changes of its own.
+            if let Expr::Assign { variable, .. } = code.body.expressions[expr]
+                && code.body.variables[variable].holds == Holds::State
+            {
+                continue;
+            }
             // The warning is about arrays. A map copies only a few of its nodes.
             let changing = code.library.changing(code.body, expr);
             let changing = changing.filter(|changing| {

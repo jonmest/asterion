@@ -88,6 +88,7 @@ effects/MODE_26_panic.ast
 effects/MODE_26_where_a_panic_is.ast
 effects/MODE_42_calls_in_tail_position.ast
 effects/MODE_42_calls_of_a_panic.ast
+effects/MODE_42_calls_of_a_panic_in_a_fold.ast
 expressions/EXP_01_expression_values.ast
 expressions/EXP_02_blocks.ast
 expressions/EXP_03_order.ast
@@ -105,6 +106,7 @@ expressions/EXP_07_changes_in_place_in_arrays_of_records.ast
 expressions/EXP_07_changes_in_place_in_records.ast
 expressions/EXP_07_changes_of_shared_variables.ast
 expressions/EXP_07_copies_beside_changes_in_place.ast
+expressions/EXP_07_states_of_a_fold.ast
 expressions/EXP_08_default_values.ast
 expressions/EXP_12_match.ast
 expressions/EXP_12_match_on_a_field.ast

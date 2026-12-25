@@ -4,6 +4,7 @@ use std::mem;
 
 use asterion_span::UnorderedMap;
 
+use crate::calls::{self, Moved};
 use crate::copies::closures::returns::Exit;
 use crate::in_place;
 use crate::pattern::Pattern;
@@ -230,6 +231,18 @@ impl<'body> Graft<'body> {
             Pattern::Wrapped(inner) => *inner = self.pattern(*inner),
         }
         self.into.patterns.alloc(copy)
+    }
+}
+
+/// Tells the copied code of a function that it is in the place of a call now.
+pub(super) fn note_places(body: &mut Body, copied: &[Copied], call: ExprId, from: &Body) {
+    for copy in copied {
+        let moved = Moved {
+            id: copy.is,
+            listed: calls::listed(&body.expressions[copy.is]),
+            is_later: copy.is_later,
+        };
+        body.places.put(moved, call, (&from.places, copy.was));
     }
 }
 

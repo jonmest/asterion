@@ -637,18 +637,47 @@ fn parts_of(#0 url: String) {
 fn unsigned() Array[String].of("accept-encoding", "authorization", "connection", "expect", "transfer-encoding", "user-agent", "x-amzn-trace-id")
 fn signed_headers(#0 request: Request) {
   let #1 start: Map[String, String] = new[String, String]()
-  let #8 headers: Map[String, String] = impl Iter for Array[T].fold[Header, Map[String, String], ()](#0.headers, #1, fn(#2 headers: Map[String, String], #3 header: Header) {
-    let #4 name: String = to_lower(#3.name)
-    match contains[String] by {impl Eq for String}(unsigned, #4) {
-      true => return #2
-      false => ()
+  let #8 headers: Map[String, String] = {
+    let #9 self: Array[Header] = #0.headers
+    {
+      let mut #10 headers: Map[String, String] = #1
+      {
+        let #11 items: Array[Header] = #9
+        let mut #12 state: usize = impl Iter for Array[T].start[Header](#11)
+        loop0 match impl Iter for Array[T].next[Header](#11, #12) {
+          Some{_0: (#13 item: Header, #14 next: usize)} => {
+            #12 = #14
+            {
+              {
+                let #3 header: Header = #13
+                loop1 {
+                  {
+                    let #4 name: String = to_lower(#3.name)
+                    match contains[String] by {impl Eq for String}(unsigned, #4) {
+                      true => break loop1
+                      false => ()
+                    }
+                    let #6 value: String = join(impl Iter for Array[T].filter[String, ()](split(#3.value, " "), fn(#5 word: String) not(is_empty(#5))), " ")
+                    let #15 key: String = #4
+                    let #16 value: String = match get[String, String] by {impl Ord for String}(#10, #4) {
+                      Some{_0: #7 before: String} => join(#7, ",", #6)
+                      None{} => #6
+                    }
+                    let #17 place: usize = map_find(#10, #15, compare[String] by {impl Ord for String})
+                    #10 = map_put_owned(#10, #17, #15, #16)
+                  }
+                  break loop1
+                }
+              }
+              ()
+            }
+          }
+          _ => break loop0
+        }
+      }
+      array_share(#10)
     }
-    let #6 value: String = join(impl Iter for Array[T].filter[String, ()](split(#3.value, " "), fn(#5 word: String) not(is_empty(#5))), " ")
-    insert[String, String] by {impl Ord for String}(#2, #4, match get[String, String] by {impl Ord for String}(#2, #4) {
-      Some{_0: #7 before: String} => join(#7, ",", #6)
-      None{} => #6
-    })
-  })
+  }
   match contains[String, String] by {impl Ord for String}(#8, "host") {
     true => #8
     false => insert[String, String] by {impl Ord for String}(#8, "host", parts_of(#0.url).host)
@@ -1046,10 +1075,36 @@ fn all_profiles() does (Env, Files, Fail[FileError]) {
         #6 = #7
         {
           let #10 before: Map[String, String] = unwrap_or[Map[String, String]](get[String, Map[String, String]] by {impl Ord for String}(#4, #8), new[String, String]())
-          let #13 key: String = #8
-          let #14 value: Map[String, String] = impl Iter for Array[T].fold[(String, String), Map[String, String], ()](impl Iter for Map[K,V].to_array[String, String](#9), #10, fn(#11 all: Map[String, String], #12 pair: (String, String)) insert[String, String] by {impl Ord for String}(#11, #12.0, #12.1))
-          let #15 place: usize = map_find(#4, #13, compare[String] by {impl Ord for String})
-          #4 = map_put_owned(#4, #15, #13, #14)
+          let #19 key: String = #8
+          let #20 value: Map[String, String] = {
+            let #13 self: Array[(String, String)] = impl Iter for Map[K,V].to_array[String, String](#9)
+            {
+              let mut #14 all: Map[String, String] = #10
+              {
+                let #15 items: Array[(String, String)] = #13
+                let mut #16 state: usize = impl Iter for Array[T].start[(String, String)](#15)
+                loop1 match impl Iter for Array[T].next[(String, String)](#15, #16) {
+                  Some{_0: (#17 item: (String, String), #18 next: usize)} => {
+                    #16 = #18
+                    {
+                      {
+                        let #12 pair: (String, String) = #17
+                        let #22 key: String = #12.0
+                        let #23 value: String = #12.1
+                        let #24 place: usize = map_find(#14, #22, compare[String] by {impl Ord for String})
+                        #14 = map_put_owned(#14, #24, #22, #23)
+                      }
+                      ()
+                    }
+                  }
+                  _ => break loop1
+                }
+              }
+              array_share(#14)
+            }
+          }
+          let #21 place: usize = map_find(#4, #19, compare[String] by {impl Ord for String})
+          #4 = map_put_owned(#4, #21, #19, #20)
           ()
         }
       }
@@ -1307,7 +1362,30 @@ fn signature_of(#0 request: Request, #1 scope: Scope, #2 body: String) {
 }
 fn signed(#0 scope: Scope, #1 text: String) {
   let #2 start: Array[u8] = to_bytes(join("AWS4", secret_text(#0.credentials)))
-  let #5 key: Array[u8] = impl Iter for Array[T].fold[String, Array[u8], ()](split(place_of(#0), "/"), #2, fn(#3 key: Array[u8], #4 step: String) hmac(Hash.Sha256 { }, #3, to_bytes(#4)))
+  let #5 key: Array[u8] = {
+    let #6 self: Array[String] = split(place_of(#0), "/")
+    {
+      let mut #7 key: Array[u8] = #2
+      {
+        let #8 items: Array[String] = #6
+        let mut #9 state: usize = impl Iter for Array[T].start[String](#8)
+        loop0 match impl Iter for Array[T].next[String](#8, #9) {
+          Some{_0: (#10 item: String, #11 next: usize)} => {
+            #9 = #11
+            {
+              {
+                let #4 step: String = #10
+                #7 = hmac(Hash.Sha256 { }, #7, to_bytes(#4))
+              }
+              ()
+            }
+          }
+          _ => break loop0
+        }
+      }
+      #7
+    }
+  }
   encode(hmac(Hash.Sha256 { }, #5, to_bytes(#1)))
 }
 fn found(#0 profile: Option[String]) does (Env, Files, Fail[AwsError]) {
@@ -3839,7 +3917,29 @@ fn call_for_work(#0 bucket: Bucket, #1 request: Request, #2 expected: Array[u16]
 })
 fn request_for(#0 bucket: Bucket, #1 method: Method, #2 key: ObjectKey, #3 query: Array[(String, String)], #4 headers: Array[(String, String)]) {
   let #5 request: Request = new(#1, url_of(#0, #0.address, path_of(#2), #3))
-  impl Iter for Array[T].fold[(String, String), Request, ()](#4, #5, fn(#6 request: Request, #7 header: (String, String)) with_header(#6, #7.0, #7.1))
+  {
+    {
+      let mut #8 request: Request = #5
+      {
+        let #9 items: Array[(String, String)] = #4
+        let mut #10 state: usize = impl Iter for Array[T].start[(String, String)](#9)
+        loop0 match impl Iter for Array[T].next[(String, String)](#9, #10) {
+          Some{_0: (#11 item: (String, String), #12 next: usize)} => {
+            #10 = #12
+            {
+              {
+                let #7 header: (String, String) = #11
+                #8 = with_header(#8, #7.0, #7.1)
+              }
+              ()
+            }
+          }
+          _ => break loop0
+        }
+      }
+      #8
+    }
+  }
 }
 fn request_for_list(#0 bucket: Bucket, #1 query: Array[(String, String)]) new(Method.Get { }, url_of(#0, #0.address, "", #1))
 fn path_of(#0 key: ObjectKey) join(impl Iter for Array[T].map[String, String, ()](split(text(#0), "/"), fn(#1 step: String) encode(#1)), "/")
@@ -12733,24 +12833,71 @@ fn reason(#0 command: RedisCommand, #1 code: String, #2 message: String) {
     true => 0usize
     false => 1usize
   }
-  impl Iter for Array[T].fold[Array[u8], String, ()](skip[Array[u8]](#0.parts, #6), unwrap_or[String](#4, #2), fn(#7 message: String, #8 part: Array[u8]) {
-    let #10 start: Option[String] = impl Iter for Array[T].find_map[usize, String, ()](Array[usize].of(1000usize, 999usize, 998usize, 997usize), fn(#9 most: usize) from_bytes(take[u8](#8, #9)))
-    match #10 {
-      Some{_0: #11 value: String} if match not(is_empty(#11)) {
-        true => not(contains[String] by {impl Eq for String}(#5, #11))
-        false => false
-      } => without(#7, #11)
-      _ => #7
+  {
+    let #12 self: Array[Array[u8]] = skip[Array[u8]](#0.parts, #6)
+    let #13 start: String = unwrap_or[String](#4, #2)
+    {
+      let mut #14 message: String = #13
+      {
+        let #15 items: Array[Array[u8]] = #12
+        let mut #16 state: usize = impl Iter for Array[T].start[Array[u8]](#15)
+        loop0 match impl Iter for Array[T].next[Array[u8]](#15, #16) {
+          Some{_0: (#17 item: Array[u8], #18 next: usize)} => {
+            #16 = #18
+            {
+              {
+                let #8 part: Array[u8] = #17
+                #14 = {
+                  let #10 start: Option[String] = impl Iter for Array[T].find_map[usize, String, ()](Array[usize].of(1000usize, 999usize, 998usize, 997usize), fn(#9 most: usize) from_bytes(take[u8](#8, #9)))
+                  match #10 {
+                    Some{_0: #11 value: String} if match not(is_empty(#11)) {
+                      true => not(contains[String] by {impl Eq for String}(#5, #11))
+                      false => false
+                    } => without(#14, #11)
+                    _ => #14
+                  }
+                }
+              }
+              ()
+            }
+          }
+          _ => break loop0
+        }
+      }
+      #14
     }
-  })
-}
-fn without(#0 message: String, #1 value: String) impl Iter for Array[T].fold[String, String, ()](Array[String].of("'", "\"", "`"), #0, fn(#2 message: String, #3 quote: String) {
-  let #4 short: String = replace(#2, join(#3, #1, #3), join(#3, "..", #3))
-  match split_once(#4, join(#3, take(#1, 100usize))) {
-    Some{_0: (#5 before: String, _)} if usize.greater(byte_len(#1), 100usize) => join(#5, #3, "..", #3)
-    _ => #4
   }
-})
+}
+fn without(#0 message: String, #1 value: String) {
+  let #6 self: Array[String] = Array[String].of("'", "\"", "`")
+  {
+    let mut #7 message: String = #0
+    {
+      let #8 items: Array[String] = #6
+      let mut #9 state: usize = impl Iter for Array[T].start[String](#8)
+      loop0 match impl Iter for Array[T].next[String](#8, #9) {
+        Some{_0: (#10 item: String, #11 next: usize)} => {
+          #9 = #11
+          {
+            {
+              let #3 quote: String = #10
+              #7 = {
+                let #4 short: String = replace(#7, join(#3, #1, #3), join(#3, "..", #3))
+                match split_once(#4, join(#3, take(#1, 100usize))) {
+                  Some{_0: (#5 before: String, _)} if usize.greater(byte_len(#1), 100usize) => join(#5, #3, "..", #3)
+                  _ => #4
+                }
+              }
+            }
+            ()
+          }
+        }
+        _ => break loop0
+      }
+    }
+    #7
+  }
+}
 fn impl Eq for Topic.eq(#0 self: Topic, #1 other: Topic) match #0 {
   Named{_0: #2 left_0: String} => match #1 {
     Named{_0: #3 right_0: String} => String.equal(#2, #3)
@@ -13328,7 +13475,33 @@ fn hashes(#0 call: Call) does (Fail[Reply], Store) Option[Reply].Some { _0: matc
       false => ()
     }
     let #3 fields: Map[Array[u8], Array[u8]] = fields_of(#1)
-    let #6 all: Map[Array[u8], Array[u8]] = impl Iter for Array[T].fold[Array[Array[u8]], Map[Array[u8], Array[u8]], ()](chunks[Array[u8]](#2, 2usize), #3, fn(#4 all: Map[Array[u8], Array[u8]], #5 pair: Array[Array[u8]]) insert[Array[u8], Array[u8]] by {impl Ord for Array[T][u8] by {impl Ord for u8}}(#4, array_element(#5, 0usize), array_element(#5, 1usize)))
+    let #6 all: Map[Array[u8], Array[u8]] = {
+      let #41 self: Array[Array[Array[u8]]] = chunks[Array[u8]](#2, 2usize)
+      {
+        let mut #42 all: Map[Array[u8], Array[u8]] = #3
+        {
+          let #43 items: Array[Array[Array[u8]]] = #41
+          let mut #44 state: usize = impl Iter for Array[T].start[Array[Array[u8]]](#43)
+          loop1 match impl Iter for Array[T].next[Array[Array[u8]]](#43, #44) {
+            Some{_0: (#45 item: Array[Array[u8]], #46 next: usize)} => {
+              #44 = #46
+              {
+                {
+                  let #5 pair: Array[Array[u8]] = #45
+                  let #49 key: Array[u8] = array_element(#5, 0usize)
+                  let #50 value: Array[u8] = array_element(#5, 1usize)
+                  let #51 place: usize = map_find(#42, #49, compare[Array[u8]] by {impl Ord for Array[T][u8] by {impl Ord for u8}})
+                  #42 = map_put_owned(#42, #51, #49, #50)
+                }
+                ()
+              }
+            }
+            _ => break loop1
+          }
+        }
+        array_share(#42)
+      }
+    }
     change(#1, Content.Fields { _0: #6 })
     counted(usize.subtract(len[Array[u8], Array[u8]](#6), len[Array[u8], Array[u8]](#3)))
   }
@@ -13362,7 +13535,32 @@ fn hashes(#0 call: Call) does (Fail[Reply], Store) Option[Reply].Some { _0: matc
   }
   ("hdel", [#30 key: Array[u8], _, ..]) => {
     let #31 fields: Map[Array[u8], Array[u8]] = fields_of(#30)
-    let #34 rest: Map[Array[u8], Array[u8]] = impl Iter for Array[T].fold[Array[u8], Map[Array[u8], Array[u8]], ()](skip[Array[u8]](#0.given, 1usize), #31, fn(#32 rest: Map[Array[u8], Array[u8]], #33 field: Array[u8]) remove[Array[u8], Array[u8]] by {impl Ord for Array[T][u8] by {impl Ord for u8}}(#32, #33))
+    let #34 rest: Map[Array[u8], Array[u8]] = {
+      let #35 self: Array[Array[u8]] = skip[Array[u8]](#0.given, 1usize)
+      {
+        let mut #36 rest: Map[Array[u8], Array[u8]] = #31
+        {
+          let #37 items: Array[Array[u8]] = #35
+          let mut #38 state: usize = impl Iter for Array[T].start[Array[u8]](#37)
+          loop0 match impl Iter for Array[T].next[Array[u8]](#37, #38) {
+            Some{_0: (#39 item: Array[u8], #40 next: usize)} => {
+              #38 = #40
+              {
+                {
+                  let #33 field: Array[u8] = #39
+                  let #47 key: Array[u8] = #33
+                  let #48 place: usize = map_find(#36, #47, compare[Array[u8]] by {impl Ord for Array[T][u8] by {impl Ord for u8}})
+                  #36 = map_without_owned(#36, #48)
+                }
+                ()
+              }
+            }
+            _ => break loop0
+          }
+        }
+        array_share(#36)
+      }
+    }
     change(#30, Content.Fields { _0: #34 })
     counted(usize.subtract(len[Array[u8], Array[u8]](#31), len[Array[u8], Array[u8]](#34)))
   }
@@ -13667,7 +13865,32 @@ fn kept[T](#0 line: Items[T], #1 from: usize, #2 to: usize) {
     false => ()
   }
   let #6 gone: Array[usize] = concat[usize](impl Iter for Range[usize].to_array(range[usize] by {impl Step for usize}(0usize, #1)), impl Iter for Range[usize].to_array(range[usize] by {impl Step for usize}(#2, #3)))
-  let #9 items: Map[i64, T] = impl Iter for Array[T].fold[usize, Map[i64, T], ()](#6, #0.items, fn(#7 items: Map[i64, T], #8 at: usize) remove[T](#7, #5(#8)))
+  let #9 items: Map[i64, T] = {
+    let #10 start: Map[i64, T] = #0.items
+    {
+      let mut #11 items: Map[i64, T] = #10
+      {
+        let #12 items: Array[usize] = #6
+        let mut #13 state: usize = impl Iter for Array[T].start[usize](#12)
+        loop0 match impl Iter for Array[T].next[usize](#12, #13) {
+          Some{_0: (#14 item: usize, #15 next: usize)} => {
+            #13 = #15
+            {
+              {
+                let #8 at: usize = #14
+                let #16 key: i64 = #5(#8)
+                let #17 place: usize = map_find(#11, #16, impl Ord for i64.compare)
+                #11 = map_without_owned(#11, #17)
+              }
+              ()
+            }
+          }
+          _ => break loop0
+        }
+      }
+      array_share(#11)
+    }
+  }
   Items[T] { first: #5(#1), items: #9 }
 }
 fn count[T](#0 line: Items[T], #1 fits: fn(T) -> Bool) {
@@ -14073,7 +14296,30 @@ fn run(#0 script: String, #1 keys: Array[Array[u8]], #2 given: Array[Array[u8]])
     let #37 used_at: f64 = convert_i64_to_f64(whole(#35))
     let #38 found: Ranked = scores(#32)
     let #41 gone: usize = count(#38, fn(#39 score: f64, #40 value: Array[u8]) f64.less_or_equal(#39, #37))
-    let #44 left: Ranked = impl Iter for Array[T].fold[(Array[u8], f64), Ranked, ()](slice(#38, 0usize, #41), #38, fn(#42 left: Ranked, #43 pair: (Array[u8], f64)) without(#42, #43.0))
+    let #44 left: Ranked = {
+      let #53 self: Array[(Array[u8], f64)] = slice(#38, 0usize, #41)
+      {
+        let mut #54 left: Ranked = #38
+        {
+          let #55 items: Array[(Array[u8], f64)] = #53
+          let mut #56 state: usize = impl Iter for Array[T].start[(Array[u8], f64)](#55)
+          loop0 match impl Iter for Array[T].next[(Array[u8], f64)](#55, #56) {
+            Some{_0: (#57 item: (Array[u8], f64), #58 next: usize)} => {
+              #56 = #58
+              {
+                {
+                  let #43 pair: (Array[u8], f64) = #57
+                  #54 = without(#54, #43.0)
+                }
+                ()
+              }
+            }
+            _ => break loop0
+          }
+        }
+        #54
+      }
+    }
     let #45 all: Ranked = with_score(#44, #33, convert_i64_to_f64(#36))
     let #48 last: f64 = impl Iter for Array[T].fold[(Array[u8], f64), f64, ()](slice(#45, usize.subtract(len(#45), 1usize), len(#45)), 0.0f64, fn(#46 last: f64, #47 pair: (Array[u8], f64)) impl Ord for f64.max(#46, #47.1))
     change(#32, Content.Scores { _0: #45 })
@@ -14249,12 +14495,38 @@ fn in_memory[T, E](#0 body: fn() -> T does (E, Redis)) does (E, Clock, Async) {
       }
       subscribe(#19 topics: Array[Topic]) => {
         #3 = usize.add(#3, 1usize)
-        let #22 topics: Array[Topic] = impl Iter for Array[T].fold[Topic, Array[Topic], ()](#19, Array[Topic].of(), fn(#20 all: Array[Topic], #21 topic: Topic) match contains[Topic] by {impl Eq for Topic}(#20, #21) {
-          true => #20
-          false => push[Topic](#20, #21)
-        })
-        let #31 item: Ear = Ear { number: #3, topics: #22, waiting: Array[TopicEvent].of() }
-        #2 = array_push_owned(#2, #31)
+        let #22 topics: Array[Topic] = {
+          let #31 start: Array[Topic] = Array[Topic].of()
+          {
+            let mut #32 all: Array[Topic] = #31
+            {
+              let #33 items: Array[Topic] = #19
+              let mut #34 state: usize = impl Iter for Array[T].start[Topic](#33)
+              loop2 match impl Iter for Array[T].next[Topic](#33, #34) {
+                Some{_0: (#35 item: Topic, #36 next: usize)} => {
+                  #34 = #36
+                  {
+                    {
+                      let #21 topic: Topic = #35
+                      match contains[Topic] by {impl Eq for Topic}(#32, #21) {
+                        true => ()
+                        false => {
+                          let #38 item: Topic = #21
+                          #32 = array_push_owned(#32, #38)
+                        }
+                      }
+                    }
+                    ()
+                  }
+                }
+                _ => break loop2
+              }
+            }
+            array_share(#32)
+          }
+        }
+        let #37 item: Ear = Ear { number: #3, topics: #22, waiting: Array[TopicEvent].of() }
+        #2 = array_push_owned(#2, #37)
         resume(Result[Subscription, RedisError].Ok { _0: subscription(Source.InMemory { _0: #3 }) })
       }
       next_messages(#23 subscription: Subscription) => {
@@ -14435,7 +14707,29 @@ fn answer(#0 call: Call) does (Fail[Reply], Store) Option[Reply].Some { _0: matc
     }
     let #4 added: Array[(Array[u8], f64)] = impl Iter for Array[T].map[Array[Array[u8]], (Array[u8], f64), Fail[Reply]](chunks[Array[u8]](#2, 2usize), fn(#3 pair: Array[Array[u8]]) does Fail[Reply] (array_element(#3, 1usize), score(array_element(#3, 0usize))))
     let #5 found: Ranked = scores(#1)
-    let #8 all: Ranked = impl Iter for Array[T].fold[(Array[u8], f64), Ranked, ()](#4, #5, fn(#6 all: Ranked, #7 pair: (Array[u8], f64)) with_score(#6, #7.0, #7.1))
+    let #8 all: Ranked = {
+      {
+        let mut #63 all: Ranked = #5
+        {
+          let #64 items: Array[(Array[u8], f64)] = #4
+          let mut #65 state: usize = impl Iter for Array[T].start[(Array[u8], f64)](#64)
+          loop2 match impl Iter for Array[T].next[(Array[u8], f64)](#64, #65) {
+            Some{_0: (#66 item: (Array[u8], f64), #67 next: usize)} => {
+              #65 = #67
+              {
+                {
+                  let #7 pair: (Array[u8], f64) = #66
+                  #63 = with_score(#63, #7.0, #7.1)
+                }
+                ()
+              }
+            }
+            _ => break loop2
+          }
+        }
+        #63
+      }
+    }
     change(#1, Content.Scores { _0: #8 })
     counted(usize.subtract(len(#8), len(#5)))
   }
@@ -14472,7 +14766,30 @@ fn answer(#0 call: Call) does (Fail[Reply], Store) Option[Reply].Some { _0: matc
   }
   ("zrem", [#31 key: Array[u8], _, ..]) => {
     let #32 found: Ranked = scores(#31)
-    let #35 rest: Ranked = impl Iter for Array[T].fold[Array[u8], Ranked, ()](skip[Array[u8]](#0.given, 1usize), #32, fn(#33 rest: Ranked, #34 value: Array[u8]) without(#33, #34))
+    let #35 rest: Ranked = {
+      let #57 self: Array[Array[u8]] = skip[Array[u8]](#0.given, 1usize)
+      {
+        let mut #58 rest: Ranked = #32
+        {
+          let #59 items: Array[Array[u8]] = #57
+          let mut #60 state: usize = impl Iter for Array[T].start[Array[u8]](#59)
+          loop1 match impl Iter for Array[T].next[Array[u8]](#59, #60) {
+            Some{_0: (#61 item: Array[u8], #62 next: usize)} => {
+              #60 = #62
+              {
+                {
+                  let #34 value: Array[u8] = #61
+                  #58 = without(#58, #34)
+                }
+                ()
+              }
+            }
+            _ => break loop1
+          }
+        }
+        #58
+      }
+    }
     change(#31, Content.Scores { _0: #35 })
     counted(usize.subtract(len(#32), len(#35)))
   }
@@ -14480,7 +14797,29 @@ fn answer(#0 call: Call) does (Fail[Reply], Store) Option[Reply].Some { _0: matc
     let #39 found: Ranked = scores(#36)
     let (#40 start: usize, #41 end: usize) = between(#39, #37, #38)
     let #42 gone: Array[(Array[u8], f64)] = slice(#39, #40, #41)
-    change(#36, Content.Scores { _0: impl Iter for Array[T].fold[(Array[u8], f64), Ranked, ()](#42, #39, fn(#43 rest: Ranked, #44 pair: (Array[u8], f64)) without(#43, #44.0)) })
+    change(#36, Content.Scores { _0: {
+      {
+        let mut #52 rest: Ranked = #39
+        {
+          let #53 items: Array[(Array[u8], f64)] = #42
+          let mut #54 state: usize = impl Iter for Array[T].start[(Array[u8], f64)](#53)
+          loop0 match impl Iter for Array[T].next[(Array[u8], f64)](#53, #54) {
+            Some{_0: (#55 item: (Array[u8], f64), #56 next: usize)} => {
+              #54 = #56
+              {
+                {
+                  let #44 pair: (Array[u8], f64) = #55
+                  #52 = without(#52, #44.0)
+                }
+                ()
+              }
+            }
+            _ => break loop0
+          }
+        }
+        #52
+      }
+    } })
     counted(len[(Array[u8], f64)](#42))
   }
   (("zrange" | "zrevrange"), [#45 key: Array[u8], #46 from: Array[u8], #47 to: Array[u8], ..]) => {
@@ -14920,7 +15259,34 @@ fn pending(#0 call: Call, #1 key: Array[u8], #2 name: Array[u8], #3 options: Arr
   match #3 {
     [] => match (min(#6), max(#6)) {
       (Some{_0: #7 first: Id}, Some{_0: #8 last: Id}) => {
-        let #11 by_member: Map[Array[u8], i64] = impl Iter for Array[T].fold[Pending, Map[Array[u8], i64], ()](#4.pending, new[Array[u8], i64](), fn(#9 all: Map[Array[u8], i64], #10 one: Pending) insert[Array[u8], i64] by {impl Ord for Array[T][u8] by {impl Ord for u8}}(#9, #10.member, i64.add(unwrap_or[i64](get[Array[u8], i64] by {impl Ord for Array[T][u8] by {impl Ord for u8}}(#9, #10.member), 0i64), 1i64)))
+        let #11 by_member: Map[Array[u8], i64] = {
+          let #27 self: Array[Pending] = #4.pending
+          let #28 start: Map[Array[u8], i64] = new[Array[u8], i64]()
+          {
+            let mut #29 all: Map[Array[u8], i64] = #28
+            {
+              let #30 items: Array[Pending] = #27
+              let mut #31 state: usize = impl Iter for Array[T].start[Pending](#30)
+              loop0 match impl Iter for Array[T].next[Pending](#30, #31) {
+                Some{_0: (#32 item: Pending, #33 next: usize)} => {
+                  #31 = #33
+                  {
+                    {
+                      let #10 one: Pending = #32
+                      let #34 key: Array[u8] = #10.member
+                      let #35 value: i64 = i64.add(unwrap_or[i64](get[Array[u8], i64] by {impl Ord for Array[T][u8] by {impl Ord for u8}}(#29, #10.member), 0i64), 1i64)
+                      let #36 place: usize = map_find(#29, #34, compare[Array[u8]] by {impl Ord for Array[T][u8] by {impl Ord for u8}})
+                      #29 = map_put_owned(#29, #36, #34, #35)
+                    }
+                    ()
+                  }
+                }
+                _ => break loop0
+              }
+            }
+            array_share(#29)
+          }
+        }
         let #13 members: Array[Reply] = impl Iter for Array[T].map[(Array[u8], i64), Reply, ()](impl Iter for Map[K,V].to_array[Array[u8], i64](#11), fn(#12 pair: (Array[u8], i64)) Reply.Several { _0: Array[Reply].of(Reply.Data { _0: #12.0 }, shown(join(i64.text(#12.1)))) })
         Reply.Several { _0: Array[Reply].of(counted(len[Id](#6)), shown(text_of(#7)), shown(text_of(#8)), Reply.Several { _0: #13 }) }
       }
@@ -22466,7 +22832,30 @@ fn place(#0 text: Source, #1 at: usize) does Fail[Wrong] {
 fn named(#0 name: Array[String], #1 name_at: usize, #2 value: Place) {
   let #3 last: usize = usize.subtract(len[String](#0), 1usize)
   let #4 innermost: Inside = Inside { name: array_element(#0, #3), name_at: #1, value: #2 }
-  impl Iter for Array[T].fold[String, Inside, ()](reverse[String](take[String](#0, #3)), #4, fn(#5 inner: Inside, #6 part: String) Inside { name: #6, name_at: #1, value: Place { at: #1, inside: Array[Inside].of(#5) } })
+  {
+    let #7 self: Array[String] = reverse[String](take[String](#0, #3))
+    {
+      let mut #8 inner: Inside = #4
+      {
+        let #9 items: Array[String] = #7
+        let mut #10 state: usize = impl Iter for Array[T].start[String](#9)
+        loop0 match impl Iter for Array[T].next[String](#9, #10) {
+          Some{_0: (#11 item: String, #12 next: usize)} => {
+            #10 = #12
+            {
+              {
+                let #6 part: String = #11
+                #8 = Inside { name: #6, name_at: #1, value: Place { at: #1, inside: Array[Inside].of(#8) } }
+              }
+              ()
+            }
+          }
+          _ => break loop0
+        }
+      }
+      #8
+    }
+  }
 }
 fn impl Eq for EncodeError.eq(#0 self: EncodeError, #1 other: EncodeError) match impl Eq for Array[T].eq[String] by {impl Eq for String}(#0.path, #1.path) {
   true => String.equal(#0.problem, #1.problem)
@@ -26226,7 +26615,30 @@ fn impl Eq for Client.eq(#0 self: Client, #1 other: Client) match String.equal(#
   false => false
 }
 fn impl Debug for Client.debug(#0 self: Client) join("Client { address: ", impl Debug for String.debug(without_password(#0.address)), ", headers: ", impl Debug for Array[T].debug[Header] by {impl Debug for Header}(#0.headers), " }")
-fn new(#0 address: String, #1 headers: Array[Header], #2 within: Duration, #3 most_bytes: usize, #4 follows_redirects: Bool, #5 certificate: Option[Tls], #6 roots: Option[String], #7 proxy: Option[String]) Client { address: unwrap_or[String](strip_suffix(#0, "/"), #0), headers: impl Iter for Array[T].fold[Header, Array[Header], ()](#1, Array[Header].of(), fn(#8 all: Array[Header], #9 header: Header) replaced(#8, #9.name, #9.value)), ways: Ways { within: #2, most_bytes: #3, follows_redirects: #4, certificate: #5, roots: #6, proxy: #7 } }
+fn new(#0 address: String, #1 headers: Array[Header], #2 within: Duration, #3 most_bytes: usize, #4 follows_redirects: Bool, #5 certificate: Option[Tls], #6 roots: Option[String], #7 proxy: Option[String]) Client { address: unwrap_or[String](strip_suffix(#0, "/"), #0), headers: {
+  let #10 start: Array[Header] = Array[Header].of()
+  {
+    let mut #11 all: Array[Header] = #10
+    {
+      let #12 items: Array[Header] = #1
+      let mut #13 state: usize = impl Iter for Array[T].start[Header](#12)
+      loop0 match impl Iter for Array[T].next[Header](#12, #13) {
+        Some{_0: (#14 item: Header, #15 next: usize)} => {
+          #13 = #15
+          {
+            {
+              let #9 header: Header = #14
+              #11 = replaced(#11, #9.name, #9.value)
+            }
+            ()
+          }
+        }
+        _ => break loop0
+      }
+    }
+    #11
+  }
+}, ways: Ways { within: #2, most_bytes: #3, follows_redirects: #4, certificate: #5, roots: #6, proxy: #7 } }
 fn with_header(#0 client: Client, #1 name: String, #2 value: String) Client { headers: replaced(#0.headers, #1, #2), address: #0.address, ways: #0.ways }
 fn with_bearer(#0 client: Client, #1 token: String) with_header(#0, "authorization", join("Bearer ", #1))
 fn with_basic(#0 client: Client, #1 name: String, #2 password: String) {
@@ -30963,22 +31375,46 @@ fn run[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E](#
       }
       let #12 wait: Duration = match #9 {
         Finished{} => {
-          let #16 count: usize = usize.subtract(len[Array[Received]](#4), 1usize)
-          #4 = array_take_owned(#4, #16)
+          let #23 count: usize = usize.subtract(len[Array[Received]](#4), 1usize)
+          #4 = array_take_owned(#4, #23)
           continue loop0
         }
         Wrong{_0: _} => {
           let #10 half: usize = usize.divide(len[Received](#5), 2usize)
-          let #17 count: usize = usize.subtract(len[Array[Received]](#4), 1usize)
-          let #18 added: Array[Array[Received]] = Array[Array[Received]].of(skip[Received](#5, #10), take[Received](#5, #10))
-          #4 = array_take_owned(#4, #17)
-          #4 = array_concat_owned(#4, #18)
+          let #24 count: usize = usize.subtract(len[Array[Received]](#4), 1usize)
+          let #25 added: Array[Array[Received]] = Array[Array[Received]].of(skip[Received](#5, #10), take[Received](#5, #10))
+          #4 = array_take_owned(#4, #24)
+          #4 = array_concat_owned(#4, #25)
           continue loop0
         }
         Again{_0: #11 wait: Duration} => #11
         Gone{} => duration(Array[String].of("0s"), Array[Never].of())
       }
-      let #15 rest: Array[Received] = impl Iter for Array[T].fold[Array[Received], Array[Received], ()](#4, Array[Received].of(), fn(#13 all: Array[Received], #14 part: Array[Received]) concat[Received](#14, #13))
+      let #15 rest: Array[Received] = {
+        let #16 self: Array[Array[Received]] = array_share(#4)
+        let #17 start: Array[Received] = Array[Received].of()
+        {
+          let mut #18 all: Array[Received] = #17
+          {
+            let #19 items: Array[Array[Received]] = #16
+            let mut #20 state: usize = impl Iter for Array[T].start[Array[Received]](#19)
+            loop1 match impl Iter for Array[T].next[Array[Received]](#19, #20) {
+              Some{_0: (#21 item: Array[Received], #22 next: usize)} => {
+                #20 = #22
+                {
+                  {
+                    let #14 part: Array[Received] = #21
+                    #18 = concat[Received](#14, #18)
+                  }
+                  ()
+                }
+              }
+              _ => break loop1
+            }
+          }
+          #18
+        }
+      }
       return perform Kafka.again(#0.member, #15, #12)
     }
     _ => break loop0
@@ -32322,17 +32758,40 @@ fn add(#0 state: State, #1 messages: Array[Message], #2 time: Time) {
           let #14 line: Map[usize, Received] = get_or[(String, i32), Map[usize, Received]] by {impl Ord for (A,B)[String, i32] by {impl Ord for String, impl Ord for i32}}(#3, (#8, #13), new[usize, Received]())
           let #15 place: KafkaPlace = KafkaPlace { topic: #8, partition: #13, offset: convert_usize_to_i64(len[usize, Received](#14)) }
           let #16 received: Received = Received { place: #15, time: #2, key: #9, value: #10, headers: #11 }
-          let #20 key: (String, i32) = (#8, #13)
-          let #21 value: Map[usize, Received] = insert[Received](#14, len[usize, Received](#14), #16)
-          let #22 place: usize = map_find(#3, #20, compare[(String, i32)] by {impl Ord for (A,B)[String, i32] by {impl Ord for String, impl Ord for i32}})
-          #3 = map_put_owned(#3, #22, #20, #21)
+          let #26 key: (String, i32) = (#8, #13)
+          let #27 value: Map[usize, Received] = insert[Received](#14, len[usize, Received](#14), #16)
+          let #28 place: usize = map_find(#3, #26, compare[(String, i32)] by {impl Ord for (A,B)[String, i32] by {impl Ord for String, impl Ord for i32}})
+          #3 = map_put_owned(#3, #28, #26, #27)
           ()
         }
       }
       _ => break loop0
     }
   }
-  let #19 sent: List[Message] = impl Iter for Array[T].fold[Message, List[Message], ()](#1, #0.sent, fn(#17 sent: List[Message], #18 message: Message) List[Message].of(#18).before(#17))
+  let #19 sent: List[Message] = {
+    let #20 start: List[Message] = #0.sent
+    {
+      let mut #21 sent: List[Message] = #20
+      {
+        let #22 items: Array[Message] = #1
+        let mut #23 state: usize = impl Iter for Array[T].start[Message](#22)
+        loop1 match impl Iter for Array[T].next[Message](#22, #23) {
+          Some{_0: (#24 item: Message, #25 next: usize)} => {
+            #23 = #25
+            {
+              {
+                let #18 message: Message = #24
+                #21 = List[Message].of(#18).before(#21)
+              }
+              ()
+            }
+          }
+          _ => break loop1
+        }
+      }
+      #21
+    }
+  }
   State { kept: array_share(#3), without_key: #4, sent: #19, lines: #0.lines, members: #0.members, readers: #0.readers, notices: #0.notices, is_taken: #0.is_taken, last: #0.last, version: #0.version, is_twice: #0.is_twice }
 }
 fn begin(#0 state: State, #1 topic: String, #2 start: KafkaStart) impl Iter for Array[T].map[i32, usize, ()](numbers, fn(#3 number: i32) {
@@ -34215,7 +34674,30 @@ fn decode_query(#0 text: String) impl Iter for Array[T].map[String, (String, Str
 fn pairs[T: Encode](#0 value: T) write[T] by {#0}(#0)
 fn leads_up(#0 path: String) {
   let #1 path: String = replace(array_element(split(array_element(split(#0, "?"), 0usize), "#"), 0usize), "\\", "/")
-  let #4 path: String = impl Iter for Array[T].fold[String, String, ()](Array[String].of("\n", "\r", "\t"), #1, fn(#2 path: String, #3 end: String) replace(#2, #3, ""))
+  let #4 path: String = {
+    let #7 self: Array[String] = Array[String].of("\n", "\r", "\t")
+    {
+      let mut #8 path: String = #1
+      {
+        let #9 items: Array[String] = #7
+        let mut #10 state: usize = impl Iter for Array[T].start[String](#9)
+        loop0 match impl Iter for Array[T].next[String](#9, #10) {
+          Some{_0: (#11 item: String, #12 next: usize)} => {
+            #10 = #12
+            {
+              {
+                let #3 end: String = #11
+                #8 = replace(#8, #3, "")
+              }
+              ()
+            }
+          }
+          _ => break loop0
+        }
+      }
+      #8
+    }
+  }
   impl Iter for Array[T].any[String, ()](split(#4, "/"), fn(#5 step: String) {
     let #6 step: String = decode(#5)
     match String.equal(#6, ".") {
@@ -35448,17 +35930,53 @@ fn candidates(#0 program: Program, #1 top: Level, #2 words: Array[String], #3 sh
     Some{_0: #19 offers: Array[(String, String)]} => join(impl Iter for Array[T].map[(String, String), String, ()](impl Iter for Array[T].filter[(String, String), ()](#19, fn(#20 offer: (String, String)) starts_with(#20.0, #13)), fn(#21 offer: (String, String)) line(join(#11, #21.0), first_paragraph(#21.1), #3)), "\n")
   }
 }
-fn joined(#0 words: Array[String]) impl Iter for Array[T].fold[String, Array[String], ()](#0, Array[String].of(), fn(#1 all: Array[String], #2 word: String) match last[String](#1) {
-  Some{_0: #3 before: String} if match String.equal(#2, "=") {
-    true => starts_with(#3, "--")
-    false => false
-  } => push[String](take[String](#1, usize.subtract(len[String](#1), 1usize)), join(#3, "="))
-  Some{_0: #4 before: String} if match starts_with(#4, "--") {
-    true => ends_with(#4, "=")
-    false => false
-  } => push[String](take[String](#1, usize.subtract(len[String](#1), 1usize)), join(#4, #2))
-  _ => push[String](#1, #2)
-})
+fn joined(#0 words: Array[String]) {
+  let #5 start: Array[String] = Array[String].of()
+  {
+    let mut #6 all: Array[String] = #5
+    {
+      let #7 items: Array[String] = #0
+      let mut #8 state: usize = impl Iter for Array[T].start[String](#7)
+      loop0 match impl Iter for Array[T].next[String](#7, #8) {
+        Some{_0: (#9 item: String, #10 next: usize)} => {
+          #8 = #10
+          {
+            {
+              let #2 word: String = #9
+              match last[String](#6) {
+                Some{_0: #3 before: String} if match String.equal(#2, "=") {
+                  true => starts_with(#3, "--")
+                  false => false
+                } => {
+                  let #11 count: usize = usize.subtract(len[String](#6), 1usize)
+                  let #14 added: String = join(#3, "=")
+                  #6 = array_take_owned(#6, #11)
+                  #6 = array_push_owned(#6, #14)
+                }
+                Some{_0: #4 before: String} if match starts_with(#4, "--") {
+                  true => ends_with(#4, "=")
+                  false => false
+                } => {
+                  let #12 count: usize = usize.subtract(len[String](#6), 1usize)
+                  let #15 added: String = join(#4, #2)
+                  #6 = array_take_owned(#6, #12)
+                  #6 = array_push_owned(#6, #15)
+                }
+                _ => {
+                  let #13 item: String = #2
+                  #6 = array_push_owned(#6, #13)
+                }
+              }
+            }
+            ()
+          }
+        }
+        _ => break loop0
+      }
+    }
+    array_share(#6)
+  }
+}
 fn line(#0 word: String, #1 about: String, #2 shell: String) match #2 {
   _ if is_empty(#1) => #0
   "zsh" => join(replace(#0, ":", "\\:"), ":", #1)
@@ -37642,7 +38160,30 @@ fn find(#0 disk: Disk, #1 path: String, #2 last: Last) does Fail[FileProblem] {
             false => ()
           }
           let #12 names: Array[String] = impl Iter for Array[T].filter[String, ()](parts(#10), fn(#11 name: String) String.not_equal(#11, "/"))
-          #3 = impl Iter for Array[T].fold[String, List[String], ()](reverse[String](#12), #7, fn(#13 all: List[String], #14 name: String) List[String].of(#14).before(#13))
+          #3 = {
+            let #15 self: Array[String] = reverse[String](#12)
+            {
+              let mut #16 all: List[String] = #7
+              {
+                let #17 items: Array[String] = #15
+                let mut #18 state: usize = impl Iter for Array[T].start[String](#17)
+                loop1 match impl Iter for Array[T].next[String](#17, #18) {
+                  Some{_0: (#19 item: String, #20 next: usize)} => {
+                    #18 = #20
+                    {
+                      {
+                        let #14 name: String = #19
+                        #16 = List[String].of(#14).before(#16)
+                      }
+                      ()
+                    }
+                  }
+                  _ => break loop1
+                }
+              }
+              #16
+            }
+          }
           ()
         }
         Some{_0: Inside{}} => #4 = #8
@@ -38249,7 +38790,31 @@ fn next(#0 disk: Disk, #1 walk: Walk) {
     }
     None{} => Array[(usize, FileEntry)].of()
   }
-  match impl Iter for Array[T].fold[(usize, FileEntry), List[(usize, FileEntry)], ()](reverse[(usize, FileEntry)](#7), #1.waiting, fn(#8 all: List[(usize, FileEntry)], #9 found: (usize, FileEntry)) List[(usize, FileEntry)].of(#9).before(#8)) {
+  match {
+    let #15 self: Array[(usize, FileEntry)] = reverse[(usize, FileEntry)](#7)
+    let #16 start: List[(usize, FileEntry)] = #1.waiting
+    {
+      let mut #17 all: List[(usize, FileEntry)] = #16
+      {
+        let #18 items: Array[(usize, FileEntry)] = #15
+        let mut #19 state: usize = impl Iter for Array[T].start[(usize, FileEntry)](#18)
+        loop0 match impl Iter for Array[T].next[(usize, FileEntry)](#18, #19) {
+          Some{_0: (#20 item: (usize, FileEntry), #21 next: usize)} => {
+            #19 = #21
+            {
+              {
+                let #9 found: (usize, FileEntry) = #20
+                #17 = List[(usize, FileEntry)].of(#9).before(#17)
+              }
+              ()
+            }
+          }
+          _ => break loop0
+        }
+      }
+      #17
+    }
+  } {
     Empty{} => (Walk { waiting: List[(usize, FileEntry)].of(), entering: Option[(usize, String)].None { }, leave_out: #1.leave_out, depth: #1.depth }, Option[Result[FileEntry, FileError]].None { })
     Link{_0: (#10 deep: usize, #11 entry: FileEntry), _1: #12 waiting: List[(usize, FileEntry)]} => {
       let #13 is_entered: Bool = match impl Eq for FileKind.eq(#11.kind, FileKind.Folder { }) {
@@ -38341,7 +38906,30 @@ fn copy_folder(#0 disk: Disk, #1 from: String, #2 to: String, #3 how: Copying) d
     Ok{_0: #10 value: Disk} => #10
     Err{_0: #11 error: FileError} => perform Fail[FileError].raise(fn(#12 error: FileError) FileError { tried: #4, path: #12.path, problem: #12.problem }(#11))
   }
-  let #16 copied: Disk = impl Iter for Array[T].fold[FileEntry, Disk, Fail[FileError]](wanted(entries(#0, "copy", #1), #7.leave_out), #13, fn(#14 disk: Disk, #15 entry: FileEntry) does Fail[FileError] copy_entry(#14, #15, join(#2, name(#15.path)), #7))
+  let #16 copied: Disk = {
+    let #17 self: Array[FileEntry] = wanted(entries(#0, "copy", #1), #7.leave_out)
+    {
+      let mut #18 disk: Disk = #13
+      {
+        let #19 items: Array[FileEntry] = #17
+        let mut #20 state: usize = impl Iter for Array[T].start[FileEntry](#19)
+        loop0 match impl Iter for Array[T].next[FileEntry](#19, #20) {
+          Some{_0: (#21 item: FileEntry, #22 next: usize)} => {
+            #20 = #22
+            {
+              {
+                let #15 entry: FileEntry = #21
+                #18 = copy_entry(#18, #15, join(#2, name(#15.path)), #7)
+              }
+              ()
+            }
+          }
+          _ => break loop0
+        }
+      }
+      #18
+    }
+  }
   match #8 {
     true => with_facts_of(#16, #1, #2)
     false => #16
@@ -39986,20 +40574,43 @@ fn value_of(#0 text: String, #1 shape: Shape) match #1 {
   }))
 }
 fn with_records(#0 value: Value, #1 shape: Shape, #2 depth: usize) match (#0, #1) {
-  (Object{_0: _}, Fields{_0: #3 fields: fn() -> Array[(String, Shape)]}) if usize.less(#2, deepest()) => impl Iter for Array[T].fold[(String, Shape), Value, ()](#3(), #0, fn(#4 value: Value, #5 field: (String, Shape)) {
-    let (#6 name: String, #7 shape: Shape) = #5
-    match (field(#4, #6), #7) {
-      ((None{}, Fields{_0: _}) | (Some{_0: _}, Fields{_0: _}) | (Some{_0: _}, Nullable{_0: _})) => {
-        let #9 inside: Shape = match #7 {
-          Nullable{_0: #8 inside: fn() -> Shape} => #8()
-          _ => #7
+  (Object{_0: _}, Fields{_0: #3 fields: fn() -> Array[(String, Shape)]}) if usize.less(#2, deepest()) => {
+    let #11 self: Array[(String, Shape)] = #3()
+    {
+      let mut #12 value: Value = #0
+      {
+        let #13 items: Array[(String, Shape)] = #11
+        let mut #14 state: usize = impl Iter for Array[T].start[(String, Shape)](#13)
+        loop0 match impl Iter for Array[T].next[(String, Shape)](#13, #14) {
+          Some{_0: (#15 item: (String, Shape), #16 next: usize)} => {
+            #14 = #16
+            {
+              {
+                let #5 field: (String, Shape) = #15
+                #12 = {
+                  let (#6 name: String, #7 shape: Shape) = #5
+                  match (field(#12, #6), #7) {
+                    ((None{}, Fields{_0: _}) | (Some{_0: _}, Fields{_0: _}) | (Some{_0: _}, Nullable{_0: _})) => {
+                      let #9 inside: Shape = match #7 {
+                        Nullable{_0: #8 inside: fn() -> Shape} => #8()
+                        _ => #7
+                      }
+                      let #10 found: Value = unwrap_or[Value](field(#12, #6), Value.Object { _0: Array[(String, Value)].of() })
+                      merged(#12, Value.Object { _0: Array[(String, Value)].of((#6, with_records(#10, #9, usize.add(#2, 1usize)))) })
+                    }
+                    _ => #12
+                  }
+                }
+              }
+              ()
+            }
+          }
+          _ => break loop0
         }
-        let #10 found: Value = unwrap_or[Value](field(#4, #6), Value.Object { _0: Array[(String, Value)].of() })
-        merged(#4, Value.Object { _0: Array[(String, Value)].of((#6, with_records(#10, #9, usize.add(#2, 1usize)))) })
       }
-      _ => #4
+      #12
     }
-  })
+  }
   _ => #0
 }
 fn merged(#0 old: Value, #1 new: Value) match (#0, #1) {
@@ -40068,10 +40679,32 @@ fn origins_of(#0 value: Value, #1 old: Option[Value], #2 source: String, #3 at: 
       Some{_0: Object{_0: #8 fields: Array[(String, Value)]}} => from_array[String, Value] by {impl Ord for String}(#8)
       _ => new[String, Value]()
     }
-    impl Iter for Array[T].fold[(String, Value), Map[Array[String], String], ()](#5, #7, fn(#10 origins: Map[Array[String], String], #11 field: (String, Value)) {
-      let (#12 name: String, #13 value: Value) = #11
-      origins_of(#13, get[String, Value] by {impl Ord for String}(#9, #12), #2, push[String](#3, #12), #10)
-    })
+    {
+      {
+        let mut #14 origins: Map[Array[String], String] = #7
+        {
+          let #15 items: Array[(String, Value)] = #5
+          let mut #16 state: usize = impl Iter for Array[T].start[(String, Value)](#15)
+          loop0 match impl Iter for Array[T].next[(String, Value)](#15, #16) {
+            Some{_0: (#17 item: (String, Value), #18 next: usize)} => {
+              #16 = #18
+              {
+                {
+                  let #11 field: (String, Value) = #17
+                  #14 = {
+                    let (#12 name: String, #13 value: Value) = #11
+                    origins_of(#13, get[String, Value] by {impl Ord for String}(#9, #12), #2, push[String](#3, #12), #14)
+                  }
+                }
+                ()
+              }
+            }
+            _ => break loop0
+          }
+        }
+        #14
+      }
+    }
   }
   _ => insert[Array[String], String] by {impl Ord for Array[T][String] by {impl Ord for String}}(#4, #3, #2)
 }
@@ -40117,7 +40750,31 @@ fn impl Display for SettingsError.display(#0 self: SettingsError) join(impl Iter
 fn impl CanRetry for SettingsError.is_temporary(#0 self: SettingsError) true
 fn new[T: Decode]() Settings[T] { value: Value.Object { _0: Array[(String, Value)].of() }, shape: shape[T] by {#0.Shaped}(), origins: new[Array[String], String](), lines: new[(String, Array[String]), String](), problems: Array[SettingsProblem].of(), unread: Array[Array[String]].of(), is_incomplete: false, prefix: Option[String].None { }, has_arguments: false, record: Option[T].None { } }
 fn default[T, V: Encode](#0 settings: Settings[T], #1 name: String, #2 value: V) {
-  let #5 layer: Value = impl Iter for Array[T].fold[String, Value, ()](reverse[String](split(#1, ".")), encode[V] by {#0}(#2), fn(#3 inside: Value, #4 field: String) Value.Object { _0: Array[(String, Value)].of((#4, #3)) })
+  let #5 layer: Value = {
+    let #6 self: Array[String] = reverse[String](split(#1, "."))
+    let #7 start: Value = encode[V] by {#0}(#2)
+    {
+      let mut #8 inside: Value = #7
+      {
+        let #9 items: Array[String] = #6
+        let mut #10 state: usize = impl Iter for Array[T].start[String](#9)
+        loop0 match impl Iter for Array[T].next[String](#9, #10) {
+          Some{_0: (#11 item: String, #12 next: usize)} => {
+            #10 = #12
+            {
+              {
+                let #4 field: String = #11
+                #8 = Value.Object { _0: Array[(String, Value)].of((#4, #8)) }
+              }
+              ()
+            }
+          }
+          _ => break loop0
+        }
+      }
+      #8
+    }
+  }
   with_layer[T](#0, "defaults", Result[Value, DecodeError].Ok { _0: #5 })
 }
 fn file[T: Decode](#0 settings: Settings[T], #1 path: String, #2 optional: Bool) does Files match try #3 handler: Fail[FileError] read_text(#1) with #3 {
@@ -40306,14 +40963,60 @@ fn with_layer[T](#0 settings: Settings[T], #1 source: String, #2 read: Result[Va
     Settings[T] { value: merged(#0.value, #3), origins: origins_of(#3, Option[Value].Some { _0: #0.value }, #1, Array[String].of(), #0.origins), problems: concat[SettingsProblem](#0.problems, #5), shape: #0.shape, lines: #0.lines, unread: #0.unread, is_incomplete: #0.is_incomplete, prefix: #0.prefix, has_arguments: #0.has_arguments, record: #0.record }
   }
   Ok{_0: _} => without_source[T](#0, #1, "", "the settings have to have names, as in `port = 80`")
-  Err{_0: #6 error: DecodeError} => impl Iter for Array[T].fold[Mistake, Settings[T], ()](#6.mistakes, #0, fn(#7 settings: Settings[T], #8 mistake: Mistake) without_source[T](#7, #1, unwrap_or[String](line_of(#8), ""), #8.problem))
+  Err{_0: #6 error: DecodeError} => {
+    let #9 self: Array[Mistake] = #6.mistakes
+    {
+      let mut #10 settings: Settings[T] = #0
+      {
+        let #11 items: Array[Mistake] = #9
+        let mut #12 state: usize = impl Iter for Array[T].start[Mistake](#11)
+        loop0 match impl Iter for Array[T].next[Mistake](#11, #12) {
+          Some{_0: (#13 item: Mistake, #14 next: usize)} => {
+            #12 = #14
+            {
+              {
+                let #8 mistake: Mistake = #13
+                #10 = without_source[T](#10, #1, unwrap_or[String](line_of(#8), ""), #8.problem)
+              }
+              ()
+            }
+          }
+          _ => break loop0
+        }
+      }
+      #10
+    }
+  }
 }
 fn given[T](#0 settings: Settings[T], #1 setting: Setting, #2 text: String, #3 source: String) match value_of(#2, #1.shape) {
   Ok{_0: #4 value: Value} => with_value[T](#0, #1, #4, #3)
   Err{_0: #5 problem: String} => Settings[T] { problems: push[SettingsProblem](#0.problems, SettingsProblem { source: #3, place: "", problem: #5 }), unread: push[Array[String]](#0.unread, #1.at), value: #0.value, shape: #0.shape, origins: #0.origins, lines: #0.lines, is_incomplete: #0.is_incomplete, prefix: #0.prefix, has_arguments: #0.has_arguments, record: #0.record }
 }
 fn with_value[T](#0 settings: Settings[T], #1 setting: Setting, #2 value: Value, #3 source: String) {
-  let #6 layer: Value = impl Iter for Array[T].fold[String, Value, ()](reverse[String](#1.at), #2, fn(#4 inside: Value, #5 name: String) Value.Object { _0: Array[(String, Value)].of((#5, #4)) })
+  let #6 layer: Value = {
+    let #7 self: Array[String] = reverse[String](#1.at)
+    {
+      let mut #8 inside: Value = #2
+      {
+        let #9 items: Array[String] = #7
+        let mut #10 state: usize = impl Iter for Array[T].start[String](#9)
+        loop0 match impl Iter for Array[T].next[String](#9, #10) {
+          Some{_0: (#11 item: String, #12 next: usize)} => {
+            #10 = #12
+            {
+              {
+                let #5 name: String = #11
+                #8 = Value.Object { _0: Array[(String, Value)].of((#5, #8)) }
+              }
+              ()
+            }
+          }
+          _ => break loop0
+        }
+      }
+      #8
+    }
+  }
   Settings[T] { value: merged(#0.value, #6), origins: origins_of(#6, Option[Value].Some { _0: #0.value }, #3, Array[String].of(), #0.origins), shape: #0.shape, lines: #0.lines, problems: #0.problems, unread: #0.unread, is_incomplete: #0.is_incomplete, prefix: #0.prefix, has_arguments: #0.has_arguments, record: #0.record }
 }
 fn told[T](#0 settings: Settings[T], #1 whole: Value, #2 mistake: Mistake) {
@@ -40359,10 +41062,38 @@ fn told[T](#0 settings: Settings[T], #1 whole: Value, #2 mistake: Mistake) {
 }
 fn with_lines[T](#0 settings: Settings[T], #1 source: String, #2 error: Option[DecodeError]) {
   let #4 mistakes: Array[Mistake] = unwrap_or[Array[Mistake]](map[DecodeError, Array[Mistake], ()](#2, fn(#3 error: DecodeError) #3.mistakes), Array[Mistake].of())
-  let #8 lines: Map[(String, Array[String]), String] = impl Iter for Array[T].fold[Mistake, Map[(String, Array[String]), String], ()](#4, #0.lines, fn(#5 lines: Map[(String, Array[String]), String], #6 mistake: Mistake) match line_of(#6) {
-    Some{_0: #7 line: String} => insert[(String, Array[String]), String] by {impl Ord for (A,B)[String, Array[String]] by {impl Ord for String, impl Ord for Array[T][String] by {impl Ord for String}}}(#5, (#1, #6.path), #7)
-    None{} => #5
-  })
+  let #8 lines: Map[(String, Array[String]), String] = {
+    let #9 start: Map[(String, Array[String]), String] = #0.lines
+    {
+      let mut #10 lines: Map[(String, Array[String]), String] = #9
+      {
+        let #11 items: Array[Mistake] = #4
+        let mut #12 state: usize = impl Iter for Array[T].start[Mistake](#11)
+        loop0 match impl Iter for Array[T].next[Mistake](#11, #12) {
+          Some{_0: (#13 item: Mistake, #14 next: usize)} => {
+            #12 = #14
+            {
+              {
+                let #6 mistake: Mistake = #13
+                match line_of(#6) {
+                  Some{_0: #7 line: String} => {
+                    let #15 key: (String, Array[String]) = (#1, #6.path)
+                    let #16 value: String = #7
+                    let #17 place: usize = map_find(#10, #15, compare[(String, Array[String])] by {impl Ord for (A,B)[String, Array[String]] by {impl Ord for String, impl Ord for Array[T][String] by {impl Ord for String}}})
+                    #10 = map_put_owned(#10, #17, #15, #16)
+                  }
+                  None{} => ()
+                }
+              }
+              ()
+            }
+          }
+          _ => break loop0
+        }
+      }
+      array_share(#10)
+    }
+  }
   Settings[T] { lines: #8, value: #0.value, shape: #0.shape, origins: #0.origins, problems: #0.problems, unread: #0.unread, is_incomplete: #0.is_incomplete, prefix: #0.prefix, has_arguments: #0.has_arguments, record: #0.record }
 }
 fn line_of(#0 mistake: Mistake) match (#0.line, #0.column) {
@@ -40800,10 +41531,34 @@ fn name_of(#0 bytes: Array[u8]) {
 fn digits() "0123456789abcdef"
 fn bytes_of(#0 name: String) {
   let #1 parts: Array[String] = split(#0, "\0")
-  impl Iter for Array[T].fold[String, Array[u8], ()](skip[String](#1, 1usize), to_bytes(array_element(#1, 0usize)), fn(#2 all: Array[u8], #3 part: String) {
-    let #7 byte: usize = impl Iter for Array[T].fold[Char, usize, ()](chars(take(#3, 2usize)), 0usize, fn(#4 sum: usize, #5 digit: Char) usize.add(usize.multiply(#4, 16usize), unwrap_or[usize](position[Char, ()](chars(digits), fn(#6 other: Char) Char.equal(#6, #5)), 0usize)))
-    array_concat(#2, array_concat(Array[u8].of(impl Numeric for usize.to_u8(usize.remainder(#7, 256usize))), to_bytes(skip(#3, 2usize))))
-  })
+  {
+    let #8 self: Array[String] = skip[String](#1, 1usize)
+    let #9 start: Array[u8] = to_bytes(array_element(#1, 0usize))
+    {
+      let mut #10 all: Array[u8] = #9
+      {
+        let #11 items: Array[String] = #8
+        let mut #12 state: usize = impl Iter for Array[T].start[String](#11)
+        loop0 match impl Iter for Array[T].next[String](#11, #12) {
+          Some{_0: (#13 item: String, #14 next: usize)} => {
+            #12 = #14
+            {
+              {
+                let #3 part: String = #13
+                {
+                  let #7 byte: usize = impl Iter for Array[T].fold[Char, usize, ()](chars(take(#3, 2usize)), 0usize, fn(#4 sum: usize, #5 digit: Char) usize.add(usize.multiply(#4, 16usize), unwrap_or[usize](position[Char, ()](chars(digits), fn(#6 other: Char) Char.equal(#6, #5)), 0usize)))
+                  #10 = array_concat_owned(#10, array_concat(Array[u8].of(impl Numeric for usize.to_u8(usize.remainder(#7, 256usize))), to_bytes(skip(#3, 2usize))))
+                }
+              }
+              ()
+            }
+          }
+          _ => break loop0
+        }
+      }
+      array_share(#10)
+    }
+  }
 }
 fn most_of_records() 1048576u64
 fn read[E](#0 bytes: Stream[Array[u8], E]) {
@@ -40909,7 +41664,33 @@ fn whole_file[E](#0 blocks: Blocks[E]) does (E, Fail[TarError]) {
   array_share(#1)
 }
 fn until_zero(#0 bytes: Array[u8]) take_while[u8, ()](#0, fn(#1 byte: u8) u8.not_equal(#1, 0u8))
-fn with_records(#0 said: Map[String, Array[u8]], #1 bytes: Array[u8]) does Fail[TarError] impl Iter for Array[T].fold[(String, Array[u8]), Map[String, Array[u8]], ()](impl Iter for Array[T].filter[(String, Array[u8]), ()](read_records(#1), fn(#2 record: (String, Array[u8])) contains[String] by {impl Eq for String}(concat[String](Array[String].of("path", "linkpath", "size", "mtime"), holes), #2.0)), #0, fn(#3 said: Map[String, Array[u8]], #4 record: (String, Array[u8])) insert[String, Array[u8]] by {impl Ord for String}(#3, #4.0, #4.1))
+fn with_records(#0 said: Map[String, Array[u8]], #1 bytes: Array[u8]) does Fail[TarError] {
+  let #5 self: Array[(String, Array[u8])] = impl Iter for Array[T].filter[(String, Array[u8]), ()](read_records(#1), fn(#2 record: (String, Array[u8])) contains[String] by {impl Eq for String}(concat[String](Array[String].of("path", "linkpath", "size", "mtime"), holes), #2.0))
+  {
+    let mut #6 said: Map[String, Array[u8]] = #0
+    {
+      let #7 items: Array[(String, Array[u8])] = #5
+      let mut #8 state: usize = impl Iter for Array[T].start[(String, Array[u8])](#7)
+      loop0 match impl Iter for Array[T].next[(String, Array[u8])](#7, #8) {
+        Some{_0: (#9 item: (String, Array[u8]), #10 next: usize)} => {
+          #8 = #10
+          {
+            {
+              let #4 record: (String, Array[u8]) = #9
+              let #11 key: String = #4.0
+              let #12 value: Array[u8] = #4.1
+              let #13 place: usize = map_find(#6, #11, compare[String] by {impl Ord for String})
+              #6 = map_put_owned(#6, #13, #11, #12)
+            }
+            ()
+          }
+        }
+        _ => break loop0
+      }
+    }
+    array_share(#6)
+  }
+}
 fn holes() Array[String].of("GNU.sparse.major", "GNU.sparse.map", "GNU.sparse.size", "GNU.sparse.numblocks")
 fn entry_of(#0 head: Head, #1 kind: TarKind, #2 found: fn(String) -> Option[Array[u8]]) does Fail[TarError] {
   let #3 written: Array[u8] = unwrap_or[Array[u8]](#2("path"), #0.name)
@@ -42456,7 +43237,31 @@ fn add[E](#0 archive: ZipWriter[E], #1 name: String, #2 bytes: Array[u8], #3 cha
 }
 fn add_stream[E](#0 archive: ZipWriter[E], #1 name: String, #2 bytes: Stream[Array[u8], E], #3 changed: Option[Time], #4 is_executable: Bool) does (E, Fail[ZipError]) alone[Turn, Unit, (E, Fail[ZipError])](#0.turn, fn() does (E, Fail[ZipError]) {
   let #5 packing: Packing = begin_stream[E](#0, #1, #3, #4)
-  let #8 packing: Packing = fold[Array[u8], Packing, E](#2, #5, fn(#6 packing: Packing, #7 part: Array[u8]) does E pack_part[E](#0, #6, #7))
+  let #8 packing: Packing = {
+    {
+      let mut #9 packing: Packing = #5
+      {
+        let #10 source: Stream[Array[u8], E] = #2
+        defer (which a handler can stop) end[Array[u8], E](#10)
+        loop0 match read[Array[u8], E](#10) {
+          Some{_0: #11 value: Array[u8]} => {
+            {
+              let #7 part: Array[u8] = #11
+              #9 = pack_part[E](#0, #9, #7)
+            }
+            ()
+          }
+          _ => break loop0
+        }
+        {
+          defer (which can fail) end[Array[u8], E](#10)
+          ()
+        }
+        ()
+      }
+      #9
+    }
+  }
   end_stream[E](#0, #8)
 })
 fn add_file[E](#0 archive: ZipWriter[E], #1 name: String, #2 path: String) does (Files, Fail[FileError], E, Fail[ZipError]) {
@@ -47533,7 +48338,39 @@ fn start(#0 plan: Plan, #1 request: Request, #2 to: String) does (OAuth, Fail[OA
     false => #14
   }
   let #16 answer: Response = with_header(redirect(with_query(#6, #15), 303u16), "cache-control", "no-store")
-  impl Iter for Array[T].fold[Cookie, Response, ()](with_one(#10, #1, #8), #16, fn(#17 answer: Response, #18 cookie: Cookie) with_cookie(#17, #18))
+  {
+    let #19 self: Array[Cookie] = with_one(#10, #1, #8)
+    {
+      let mut #20 answer: Response = #16
+      {
+        let #21 items: Array[Cookie] = #19
+        let mut #22 state: usize = impl Iter for Array[T].start[Cookie](#21)
+        loop0 match impl Iter for Array[T].next[Cookie](#21, #22) {
+          Some{_0: (#23 item: Cookie, #24 next: usize)} => {
+            #22 = #24
+            {
+              {
+                let #18 cookie: Cookie = #23
+                let #25 cookie: Cookie = #18
+                let #26 name: String = "set-cookie"
+                let #27 value: String = text_of(#25)
+                let #28 name: String = #26
+                let #29 value: String = #27
+                let #30 item: Header = checked(#28, #29)
+                #20 = Response { headers: array_push_owned(#20.headers, #30), status: #20.status, body: #20.body, url: #20.url, cause: #20.cause }
+              }
+              ()
+            }
+          }
+          _ => break loop0
+        }
+      }
+      {
+        array_share(#20.headers)
+        #20
+      }
+    }
+  }
 }
 fn pushed(#0 plan: Plan, #1 addresses: Addresses, #2 asked: Array[(String, String)]) does (Fail[OAuthError], OAuth) {
   let #3 address: String = offered(#1.push, "sending it the start of a sign-in")
@@ -49436,7 +50273,30 @@ fn after_answer(#0 load: LoadState, #1 wanted: Question, #2 got: Result[Got, Cal
     _ => return #7
   }
 }
-fn after_all(#0 value: Value, #1 changes: Array[Value], #2 apply: fn(Value, Value) -> Option[Value]) impl Iter for Array[T].fold[Value, Option[Value], ()](#1, Option[Value].Some { _0: #0 }, fn(#3 value: Option[Value], #4 change: Value) and_then[Value, Value, ()](#3, fn(#5 value: Value) #2(#5, #4)))
+fn after_all(#0 value: Value, #1 changes: Array[Value], #2 apply: fn(Value, Value) -> Option[Value]) {
+  let #6 start: Option[Value] = Option[Value].Some { _0: #0 }
+  {
+    let mut #7 value: Option[Value] = #6
+    {
+      let #8 items: Array[Value] = #1
+      let mut #9 state: usize = impl Iter for Array[T].start[Value](#8)
+      loop0 match impl Iter for Array[T].next[Value](#8, #9) {
+        Some{_0: (#10 item: Value, #11 next: usize)} => {
+          #9 = #11
+          {
+            {
+              let #4 change: Value = #10
+              #7 = and_then[Value, Value, ()](#7, fn(#5 value: Value) #2(#5, #4))
+            }
+            ()
+          }
+        }
+        _ => break loop0
+      }
+    }
+    #7
+  }
+}
 fn after_change(#0 load: LoadState, #1 apply: fn(Value, Value) -> Option[Value], #2 heard: Heard[Versioned[Value]]) {
   let #3 anew: LoadState = LoadState { versions: live[Value](), round: i32.add(#0.round, 1i32), asked: #0.asked, value: #0.value, value_of: #0.value_of, problem: #0.problem }
   match #2 {
@@ -50462,10 +51322,32 @@ fn nearest(#0 all: Array[Spot], #1 from: Option[Spot], #2 label: String) {
   let #4 named: Array[Spot] = called(#0, #3, #2)
   match first[Spot](#4) {
     Some{_0: #5 first: Spot} => match #1 {
-      Some{_0: #6 from: Spot} => impl Iter for Array[T].fold[Spot, Spot, ()](#4, #5, fn(#7 best: Spot, #8 spot: Spot) match usize.greater(shared(#6, #8), shared(#6, #7)) {
-        true => #8
-        false => #7
-      })
+      Some{_0: #6 from: Spot} => {
+        {
+          let mut #11 best: Spot = #5
+          {
+            let #12 items: Array[Spot] = #4
+            let mut #13 state: usize = impl Iter for Array[T].start[Spot](#12)
+            loop0 match impl Iter for Array[T].next[Spot](#12, #13) {
+              Some{_0: (#14 item: Spot, #15 next: usize)} => {
+                #13 = #15
+                {
+                  {
+                    let #8 spot: Spot = #14
+                    #11 = match usize.greater(shared(#6, #8), shared(#6, #11)) {
+                      true => #8
+                      false => #11
+                    }
+                  }
+                  ()
+                }
+              }
+              _ => break loop0
+            }
+          }
+          #11
+        }
+      }
       _ => return #5
     }
     _ => {
@@ -50595,7 +51477,29 @@ fn first_page[E](#0 app: Array[PageRoute], #1 request: Request, #2 index: String
 }
 fn sent_by(#0 page: Request, #1 call: Request) {
   let #3 who: Array[Header] = impl Iter for Array[T].filter[Header, ()](#0.headers, fn(#2 header: Header) contains[String] by {impl Eq for String}(Array[String].of("cookie", "authorization"), to_lower(#2.name)))
-  impl Iter for Array[T].fold[Header, Request, ()](#3, #1, fn(#4 call: Request, #5 header: Header) with_header(#4, #5.name, #5.value))
+  {
+    {
+      let mut #6 call: Request = #1
+      {
+        let #7 items: Array[Header] = #3
+        let mut #8 state: usize = impl Iter for Array[T].start[Header](#7)
+        loop0 match impl Iter for Array[T].next[Header](#7, #8) {
+          Some{_0: (#9 item: Header, #10 next: usize)} => {
+            #8 = #10
+            {
+              {
+                let #5 header: Header = #9
+                #6 = with_header(#6, #5.name, #5.value)
+              }
+              ()
+            }
+          }
+          _ => break loop0
+        }
+      }
+      #6
+    }
+  }
 }
 fn filled(#0 index: String, #1 now: Session, #2 script: String) match split_once(#0, "id=\"app\"") {
   Some{_0: (#3 before: String, #4 rest: String)} => match split_once(#4, ">") {
@@ -50975,7 +51879,31 @@ fn went_to(#0 page: Visit, #1 at: usize) does Http {
 }
 fn wait(#0 page: Visit, #1 time: Duration) does Http {
   let #2 after: Pretended = waited(#0.page, #1)
-  let #6 now: Session = impl Iter for Array[T].fold[String, Session, ()](paused(#2.now), #2.now, fn(#3 now: Session, #4 stream: String) heard(listening_again(#3, #4), #4, fn(#5 value: LoadState) Heard[Versioned[Value]].Opened { }))
+  let #6 now: Session = {
+    let #7 self: Array[String] = paused(#2.now)
+    let #8 start: Session = #2.now
+    {
+      let mut #9 now: Session = #8
+      {
+        let #10 items: Array[String] = #7
+        let mut #11 state: usize = impl Iter for Array[T].start[String](#10)
+        loop0 match impl Iter for Array[T].next[String](#10, #11) {
+          Some{_0: (#12 item: String, #13 next: usize)} => {
+            #11 = #13
+            {
+              {
+                let #4 stream: String = #12
+                #9 = heard(listening_again(#9, #4), #4, fn(#5 value: LoadState) Heard[Versioned[Value]].Opened { })
+              }
+              ()
+            }
+          }
+          _ => break loop0
+        }
+      }
+      #9
+    }
+  }
   settled(with_session(Visit { page: #2, focus: #0.focus, history: #0.history, at: #0.at, appeared: #0.appeared, copied: #0.copied, downloads: #0.downloads, left_for: #0.left_for }, #6))
 }
 fn hears[C: Encode](#0 page: Visit, #1 changes: Changes[C], #2 change: C) does Http {

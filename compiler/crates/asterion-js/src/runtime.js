@@ -308,14 +308,18 @@ const $ = (() => {
       return number % 2 === 1 ? -(number - 1) / 2 : number / 2;
     };
     let [line, column, place] = [calls.firstLine, 0, 0];
+    let own;
     while (at < calls.marks.length) {
       const lines = next();
       line += lines;
-      column = (lines === 0 ? column : 0) + next();
+      const columns = next();
+      column = (lines === 0 ? column : 0) + columns;
       const name = 2 * next();
       place += next();
       const file = calls.files[calls.functions[name + 1]];
-      places.set(`${line}:${column}`, { at: `  ${file}:${place}`, name: calls.functions[name] });
+      // One in the same place as the one before it is the call that the code of that one is in.
+      if (lines !== 0 || columns !== 0) places.set(`${line}:${column}`, (own = []));
+      own.push({ at: `  ${file}:${place}`, name: calls.functions[name] });
     }
     return places;
   };
@@ -410,8 +414,7 @@ const $ = (() => {
   // The places in the code of the program of the calls that had not ended when an error was made.
   const placesOf = (error) => {
     const places = callPlaces();
-    const known = (error.calls ?? callsOf(error)).map((call) => places.get(call));
-    return known.filter((place) => place !== undefined);
+    return (error.calls ?? callsOf(error)).flatMap((call) => places.get(call) ?? []);
   };
   const callLine = ({ at, name }) => `${at} in ${name}`;
 

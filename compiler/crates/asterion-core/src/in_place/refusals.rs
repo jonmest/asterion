@@ -23,6 +23,9 @@ pub enum Holds {
     /// that runs where it is written uses it. So a target that counts references can read the place
     /// each time and keep no second reference. For other targets it is a variable like any other.
     Place,
+    /// Its value, which is the state of a loop of the library that a closure makes a new one of in each
+    /// round, as in `fold`. For all targets it is a variable like any other.
+    State,
 }
 
 /// A change of an array that copies it.

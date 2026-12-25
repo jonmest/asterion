@@ -10,7 +10,7 @@
 use std::cell::RefCell;
 use std::hash::Hash;
 
-use asterion_core::Place;
+use asterion_core::{Listed, Place};
 use asterion_span::UnorderedMap;
 
 use crate::values;
@@ -52,7 +52,7 @@ impl Marks {
             let (number, after) = part.split_once(END).unwrap_or(("", part));
             let place = number.parse().ok();
             if let Some(place) = place.and_then(|number: usize| places.get(number)) {
-                table.add(output.line, output.column_of_call(), place);
+                table.add_all(output.line, output.column_of_call(), place);
             }
             output.add(after);
         }
@@ -132,11 +132,24 @@ struct Table {
     /// Four numbers for each call, in the order of the code: how many lines it is after the call
     /// before it, its column, or how many columns it is after that call if it is in the same line,
     /// the number of its function, and how many lines its place is after that of the call before it.
+    /// If the first two are 0, it is the call that the code of the one before it is in the place of.
     calls: String,
     last: (usize, usize, u32),
 }
 
 impl Table {
+    /// Adds a call, and then each one that its code is in the place of, which a panic lists as well.
+    fn add_all(&mut self, line: usize, column: usize, place: &Place) {
+        self.add(line, column, place);
+        let mut place = place;
+        while let Some(call) = &place.inside {
+            place = &call.place;
+            if call.listed == Listed::Yes {
+                self.add(line, column, place);
+            }
+        }
+    }
+
     fn add(&mut self, line: usize, column: usize, place: &Place) {
         let file = self.files.number(place.file.clone());
         let function = self.functions.number((place.function.clone(), file));

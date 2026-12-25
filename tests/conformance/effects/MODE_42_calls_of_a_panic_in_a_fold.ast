@@ -1,0 +1,74 @@
+// A panic lists the same calls if the code of `fold`, and that of the closure in it, is in the place of the
+// call: the function without a name, and the function that calls `fold`.
+
+import std/core/stream with Stream
+
+type State = { items: Array[i32], count: i32 }
+
+fn checked(items: Array[i32], item: i32) -> Array[i32] {
+  if item == 0 { panic("zero") }
+  items.push(item)
+}
+
+fn counted(items: Array[i32]) -> State {
+  items.fold(
+    State { items: [], count: 0 },
+    fn(state, item) {
+      if item > 9 { return { state with items: checked(state.items, 0) } }
+      { state with
+        items: state.items.push(item),
+        count: state.count + 10 / item,
+      }
+    },
+  )
+}
+
+// panics: zero
+// |   effects/MODE_42_calls_of_a_panic_in_a_fold.ast:9 in MODE_42_calls_of_a_panic_in_a_fold.checked
+// |   effects/MODE_42_calls_of_a_panic_in_a_fold.ast:31 in a function in test "a function that the closure calls"
+// |   effects/MODE_42_calls_of_a_panic_in_a_fold.ast:31 in test "a function that the closure calls"
+test "a function that the closure calls" {
+  let all = [1, 0].fold([], fn(all: Array[i32], item) checked(all, item))
+  assert(all == [1])
+}
+
+// panics: division by zero
+// |   effects/MODE_42_calls_of_a_panic_in_a_fold.ast:20 in a function in MODE_42_calls_of_a_panic_in_a_fold.counted
+// |   effects/MODE_42_calls_of_a_panic_in_a_fold.ast:13 in MODE_42_calls_of_a_panic_in_a_fold.counted
+// |   effects/MODE_42_calls_of_a_panic_in_a_fold.ast:40 in test "the closure itself, for a record"
+test "the closure itself, for a record" {
+  assert(counted([5, 0]).count == 2)
+}
+
+// panics: zero
+// |   effects/MODE_42_calls_of_a_panic_in_a_fold.ast:9 in MODE_42_calls_of_a_panic_in_a_fold.checked
+// |   effects/MODE_42_calls_of_a_panic_in_a_fold.ast:17 in a function in MODE_42_calls_of_a_panic_in_a_fold.counted
+// |   effects/MODE_42_calls_of_a_panic_in_a_fold.ast:13 in MODE_42_calls_of_a_panic_in_a_fold.counted
+// |   effects/MODE_42_calls_of_a_panic_in_a_fold.ast:49 in test "a `return` in the closure"
+test "a `return` in the closure" {
+  assert(counted([5, 10]).count == 2)
+}
+
+// panics: there is no element at position 1 in an array with 1 element
+// |   effects/MODE_42_calls_of_a_panic_in_a_fold.ast:59 in a function in test "one `fold` in the other"
+// |   effects/MODE_42_calls_of_a_panic_in_a_fold.ast:57 in a function in test "one `fold` in the other"
+// |   effects/MODE_42_calls_of_a_panic_in_a_fold.ast:57 in test "one `fold` in the other"
+test "one `fold` in the other" {
+  let all = [1, 2].fold([1], fn(all, item) {
+    (0..3).fold(all, fn(inner, place) {
+      let next = inner[place + item]
+      inner.push(next)
+    })
+  })
+  assert(all == [1])
+}
+
+// panics: zero
+// |   effects/MODE_42_calls_of_a_panic_in_a_fold.ast:9 in MODE_42_calls_of_a_panic_in_a_fold.checked
+// |   effects/MODE_42_calls_of_a_panic_in_a_fold.ast:72 in a function in test "a stream"
+// |   effects/MODE_42_calls_of_a_panic_in_a_fold.ast:72 in test "a stream"
+test "a stream" {
+  let numbers = Stream.from_items([1, 0])
+  let all = numbers.fold([], fn(all: Array[i32], item) checked(all, item))
+  assert(all == [1])
+}

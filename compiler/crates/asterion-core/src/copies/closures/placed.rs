@@ -6,10 +6,11 @@ use asterion_span::{ItemId, UnorderedMap};
 
 use crate::calls::{self, Moved};
 use crate::copies::body;
-use crate::copies::closures::callee::{self, Callee};
+use crate::copies::closures::callee::{self, Callee, State};
 use crate::copies::closures::found;
 use crate::copies::closures::graft::{self, Argument, Graft, Known};
 use crate::copies::closures::returns::{self, Exit};
+use crate::copies::closures::states;
 use crate::copies::within::{Implementations, Outside, Within};
 use crate::in_place;
 use crate::pattern::Pattern;
@@ -35,6 +36,26 @@ impl Program {
     #[must_use]
     pub fn with_closures_in_place(mut self) -> Self {
         let callees = callee::all(&self);
+        self.put(&callees, Wanted::All);
+        // What is in the place of all of its calls is not needed any more.
+        match (&self.main, &self.tests[..]) {
+            (None, []) => self,
+            (Some(_), []) => self.for_main(),
+            (_, _) => self.for_tests(),
+        }
+    }
+
+    /// The program with `fold`, and functions like it, at the calls that write the function for a state that can
+    /// have arrays: `items.fold([], fn(all, item) all.push(item))` becomes the loop with `all = all.push(item)`
+    /// that a person would write, so that the array changes in place (EXP-07).
+    #[must_use]
+    pub fn with_states_in_place(mut self) -> Self {
+        let callees = callee::with_state(&self);
+        self.put(&callees, Wanted::States);
+        self
+    }
+
+    fn put(&mut self, callees: &UnorderedMap<ItemId, Callee>, wanted: Wanted) {
         let mut functions = mem::take(&mut self.functions);
         let mut tests = mem::take(&mut self.tests);
         let mut implementations = Implementations::default();
@@ -42,9 +63,10 @@ impl Program {
             implementations.insert(implementation.id, implementation);
         }
         let whole = Whole {
-            program: &self,
-            callees: &callees,
+            program: self,
+            callees,
             implementations: &implementations,
+            wanted,
         };
         for function in &mut functions {
             let around = Around {
@@ -65,13 +87,16 @@ impl Program {
         drop(implementations);
         self.functions = functions;
         self.tests = tests;
-        // What is in the place of all of its calls is not needed any more.
-        match (&self.main, &self.tests[..]) {
-            (None, []) => self,
-            (Some(_), []) => self.for_main(),
-            (_, _) => self.for_tests(),
-        }
     }
+}
+
+/// Which calls get the code of what they call.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Wanted {
+    /// All that can.
+    All,
+    /// Those whose function has a state that can have arrays, if the call has the closure for it.
+    States,
 }
 
 /// What the bodies need to know of the program.
@@ -79,6 +104,7 @@ struct Whole<'program> {
     program: &'program Program,
     callees: &'program UnorderedMap<ItemId, Callee>,
     implementations: &'program Implementations<'program>,
+    wanted: Wanted,
 }
 
 /// The function whose body gets the code of others.
@@ -93,6 +119,12 @@ impl Whole<'_> {
     /// Looks at the calls in a body, the outer ones first, so that a call in a closure is looked at
     /// where the closure is in the end.
     fn body(&self, body: &mut Body, around: Around<'_>) {
+        let calls = |expression: &Expr| matches!(expression, Expr::Call { used, .. } if self.callees.get(&used.function).is_some());
+        if self.wanted == Wanted::States
+            && !(body.expressions.iter()).any(|(_, expression)| calls(expression))
+        {
+            return;
+        }
         let most = body.expressions.len().saturating_add(MOST);
         let mut left = vec![Left {
             id: body.value,
@@ -137,7 +169,10 @@ impl Whole<'_> {
         {
             return None;
         }
-        let functions = functions_of(callee, body, &arguments, place.closures)?;
+        let mut functions = functions_of(callee, body, &arguments, place.closures)?;
+        if self.wanted == Wanted::States {
+            states::find(self.program, callee, body, &mut functions)?;
+        }
         let Typed {
             from,
             types,
@@ -159,20 +194,19 @@ impl Whole<'_> {
         });
         let mut value = graft.expr(from.value);
         let (copied, known) = (graft.copied, graft.known);
-        for copy in &copied {
-            let moved = Moved {
-                id: copy.is,
-                listed: calls::listed(&body.expressions[copy.is]),
-                is_later: copy.is_later,
-            };
-            body.places.put(moved, id, (&from.places, copy.was));
-        }
+        graft::note_places(body, &copied, id, &from);
         if let Some((exit, blank)) = exit {
             let code = exit.around(body, blank, value);
             value = body.expressions.alloc(code);
         }
         for known in known {
-            self.apply(body, known, &types, &functions);
+            let is_it = |function: &&Given| function.expression == known.function;
+            let given = functions.iter().flatten().find(is_it);
+            if let Some(state) = given.and_then(|function| function.state) {
+                states::put(body, known, &copied, state);
+            } else {
+                self.apply(body, known, &types, &functions);
+            }
         }
         Some(Expr::Block {
             steps: steps.into(),
@@ -204,9 +238,10 @@ impl Whole<'_> {
         })
     }
 
-    /// Whether the `return`s of a closure can go away.
+    /// Whether the `return`s of a closure can go away. One with a new state gives it to the variable that has
+    /// the state.
     fn check_returns(&self, body: &Body, function: Option<&Given>, ty: &Ty) -> Option<()> {
-        let Some(function) = function else {
+        let Some(function) = function.filter(|function| function.state.is_none()) else {
             return Some(());
         };
         let (Expr::Closure { value, .. }, Ty::Function { result, .. }) =
@@ -334,7 +369,7 @@ fn bind(graft: &mut Graft<'_>, arguments: &[ExprId], functions: &[Option<Given>]
 
 /// Tells the code of a closure where it is now: what caught the failures of the call, and which calls
 /// are around it.
-fn move_in(body: &mut Body, value: ExprId, call: (ExprId, &[VariableId])) {
+pub(super) fn move_in(body: &mut Body, value: ExprId, call: (ExprId, &[VariableId])) {
     let (apply, handlers) = call;
     for id in found::code_here(body, value) {
         let mut expression = body.expressions[id].clone();
@@ -373,11 +408,13 @@ fn without_returns(body: &mut Body, value: ExprId, first: Option<(Ty, Expr)>) ->
 }
 
 /// A function that a call gives to another one.
-struct Given {
+pub(super) struct Given {
     /// The closure, or the function as a value.
-    expression: ExprId,
+    pub(super) expression: ExprId,
     /// Whether the closure itself goes to its place, because it is called in only one.
-    is_moved: bool,
+    pub(super) is_moved: bool,
+    /// What the callee does with the values that it gives, if they are a state that can have arrays.
+    pub(super) state: Option<State>,
 }
 
 /// The functions among the arguments of a call that the callee calls. `None` if it has none, so that
@@ -407,6 +444,7 @@ fn functions_of(
             Some(Given {
                 expression,
                 is_moved,
+                state: None,
             })
         })
         .collect();

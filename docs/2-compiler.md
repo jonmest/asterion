@@ -127,6 +127,8 @@ A function with a bound for numbers, such as `fn mean[N: Numeric](numbers: Array
 
 In a native program, a function that calls a function which it gets comes to the place of the call (`asterion-core/src/copies/closures.rs`, `[TYP-84]`). `items.fold(0, fn(sum, item) sum + item)` is then a loop that adds. This happens in Core, where the closure still is code at the call and not an object. Calls that a panic lists stay the same, because each place in the code says which calls it stood in (`Place::inside`). A function that has a `handle` or a `defer` stays a call, and so does one with a type parameter for effects that stands for an effect which the function names itself: only the call says who catches a failure then.
 
+For all targets, `fold` with a closure at the call comes there earlier, before the step that changes arrays in place, if its state can have an array or text in it (`copies/closures/states.rs`). The parameter of the closure is then the variable of the loop itself, and `all.push(item)` is a change of it. A state of another kind, such as a number, stays a call in a page, which keeps the page small.
+
 Before a target gets the program, everything that it never uses is removed (`asterion-core/src/used.rs`). Otherwise, every program would contain the whole prelude. Changes of arrays that only one variable can reach, directly, in a field of its record, or in a field of a record in its array, are marked, so that a target can make them in place (`asterion-core/src/in_place.rs`, [decision 0022](../design/decisions/0022-arrays-changed-in-place.md)).
 
 This crate also runs all the steps before it. Code that cannot become Core yet is reported in `code/scans/unsupported.rs`.

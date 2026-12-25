@@ -230,6 +230,41 @@ fn cases() -> Array[(String, fn(usize) -> usize)] {
         spans.len()
       },
     ),
+    (
+      "fold",
+      fn(n) (0..n).fold([], fn(all: Array[usize], number) all.push(number)).len(),
+    ),
+    (
+      "fold_of_array",
+      fn(n) {
+        numbers(n).fold([], fn(all: Array[String], name) {
+          if name.byte_len() == 1 { return all }
+          all.push(name)
+        }).len()
+      },
+    ),
+    (
+      "fold_record",
+      fn(n) {
+        let start = Input { tag: [], files: [] }
+        numbers(n).fold(start, fn(all, name) { all with tag: all.tag.push(name) }).tag.len()
+      },
+    ),
+    (
+      "fold_map",
+      fn(n) (0..n).fold(Map.new(), fn(all: Map[usize, usize], number) all.insert(number, n)).len(),
+    ),
+    (
+      "fold_text",
+      fn(n) (0..n).fold("", fn(all, number) "${all}${number}").byte_len(),
+    ),
+    (
+      "fold_stream",
+      fn(n) {
+        let all = Stream.from_items(0..n)
+        all.fold([], fn(all: Array[usize], number) all.push(number)).len()
+      },
+    ),
   ]
 }
 
