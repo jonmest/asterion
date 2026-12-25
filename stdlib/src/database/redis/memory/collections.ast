@@ -1,6 +1,6 @@
 /// Commands for lists, sets, and hashes.
 
-import std/database/redis/memory/line as items with Items
+import std/database/redis/memory/line as items
 import std/database/redis/memory/store with
   Call, Store, change, counted, line, ok, optional, part, refuse, several, unknown, whole,
   wrong_count, wrong_type, yes

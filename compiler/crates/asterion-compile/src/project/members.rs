@@ -433,17 +433,6 @@ fn is_beside(signature: &Signature, of: ItemId) -> bool {
     let SignatureKind::Function(function) = &signature.kind else {
         return false;
     };
-    let Some(first) = function.parameters.first() else {
-        return false;
-    };
-    let mut ty = first.ty;
-    while let TypeRef::WithModes(_, inner) = signature.types[ty].content {
-        ty = inner;
-    }
-    let TypeRef::Param(parameter) = signature.types[ty].content else {
-        return false;
-    };
-    let generic = signature.generics.get(parameter.position());
-    let mut bounds = generic.iter().flat_map(|generic| &generic.bounds);
-    bounds.any(|bound| bound.of == Ok(of))
+    let first = function.parameters.first();
+    first.is_some_and(|first| signature.bounds_of(first.ty).any(|bound| bound == of))
 }

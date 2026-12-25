@@ -60,7 +60,7 @@
   Another package writes `import calendar with Day`, and then `Day.parse(text)` and `day.next()`. So two types of one index can both have a function `parse`, and nobody has to know which file has it.
   - For `import calendar/day with Day`, the message SHALL show `import calendar with Day`. A name in the import that the index does not pass on is left out there, and the message says how it is called.
   - If code calls such a function as one of the index, as in `calendar.next(day)`, the message SHALL say that it is called on a value or on the type.
-  - A declaration of a part that is `pub`, but that no other package can reach, because it is no function of a type or effect of this part that the index passes on, SHALL have a warning.
+  - A declaration of a part that is `pub`, but that no other package can reach, because it is no function of a type or effect of this part that the index passes on, and does not stand beside a trait of it that the index passes on (`[TYP-83]`), SHALL have a warning.
   - A module in the folder of an index that is no part of it, as `net/route` next to `net/lib`, is imported by its own path.
   - The documentation (`[CMD-06]`) shows these functions on the page of the index, with their type.
 

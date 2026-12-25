@@ -38,7 +38,8 @@ fn a_file_of_the_standard_library_is_checked_as_a_part_of_it() {
     assert_eq!(one.errors, "no problems in 1 file\n");
     let all = commands::asterion(&["check"], &library());
     assert_eq!(all.code, Some(0), "{}", all.errors);
-    assert!(!all.errors.contains("error"), "{}", all.errors);
+    // Not one warning either: what the compiler says about the library, it says to others as well.
+    assert!(all.errors.starts_with("no problems in "), "{}", all.errors);
 }
 
 // [CMD-01], [PKG-24]

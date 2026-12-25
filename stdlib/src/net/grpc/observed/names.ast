@@ -1,6 +1,6 @@
 /// What the log, the numbers, and the spans say in the same way about calls.
 
-import std/net/grpc/status with Code, Status
+import std/net/grpc/status with Status
 import std/observe/log with Field
 
 /// The ends of the ranges for the time of a call, in seconds, as OpenTelemetry says.

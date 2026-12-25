@@ -75,6 +75,36 @@ pub fn go() -> i32 { 1 }
     );
 }
 
+// [MOD-40], [TYP-83]
+#[test]
+fn a_function_beside_a_trait_that_the_index_passes_on_can_be_reached() {
+    let text = "\
+//! package: shapes
+//! file: lib
+pub import shape with Shape
+//! file: shape
+pub(pkg) trait Shape {
+  fn area(local self) -> i32
+  fn sized(area: i32) -> Self
+}
+pub trait Hidden { fn hide(local self) -> i32 }
+pub fn doubled[S: Shape](shape: local S) -> i32 { shape.area() * 2 }
+pub fn unit[S: Shape]() -> S { S.sized(1) }
+pub fn count[S: Shape](more: i32, shape: S) -> i32 { shape.area() + more }
+pub fn hidden[H: Hidden](value: H) -> i32 { value.hide() }
+";
+    let compilation = compile(text);
+    let found = compilation.diagnostics.iter();
+    let found: Vec<_> = found.map(|found| found.report().message()).collect();
+    assert_eq!(
+        found,
+        [
+            "`Hidden` is `pub`, but no other package can use it",
+            "`count` is `pub`, but no other package can use it",
+        ]
+    );
+}
+
 // [MOD-33], [MOD-34], [EXP-39], [EXP-40], [PKG-06]
 #[test]
 fn another_package_uses_what_an_index_passes_on() {
