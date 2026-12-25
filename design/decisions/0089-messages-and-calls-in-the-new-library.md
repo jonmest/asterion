@@ -29,7 +29,7 @@
 - **A server refuses a call that is too many with `REFUSED_STREAM`** and not with a status. HTTP/2 says that nothing of such a call was done, so every client can make it again.
 
 ### APIs that are effects
-- **`std/net/remote` has 9 names, and `std/net/remote/calling` the others.** It had 48 in one module. Most programs need `Api`, `Feed`, `CallProblem`, `Caller`, and what `deriving (Remote)` writes. The rest is for the written code, for pages that keep their requests as values, and for tests.
+- **`std/net/remote` has 8 names, and `std/net/remote/calling` the others.** It had 48 in one module. Most programs need `Api`, `Feed`, `CallProblem`, `Caller`, and what `deriving (Remote)` writes. The rest is for the written code, for pages that keep their requests as values, and for tests.
 - **`Notes.route(serving)` in place of `Notes.receive(request, serving)`.** A server is a list of routes, and `receive` had other effects as soon as an operation gave a feed. `calling.answer` is there for code that has one request.
 - **`Notes.answered(serving)` is new,** so that the test of a page needs one line for its service.
 - **`Caller.request()` in place of `Caller.header(name)`,** which gives everything that `Request` has, such as `cookie`, once.
