@@ -23,7 +23,8 @@ pub type Draft = { title: String, text: String } deriving (Eq, Debug, Codec)
 /// The one file that keeps the notes and the next id.
 pub type StoredFile = { next_id: i32, notes: Array[Note] } deriving (Eq, Debug, Codec)
 
-/// The notes of the service.
+/// The notes of the service. A change that cannot be saved, such as on a full disk, fails, and then
+/// nothing changed.
 pub effect Store {
   /// Every note, in the order it was made.
   fn all() -> Array[Note]
@@ -32,16 +33,16 @@ pub effect Store {
   fn find(id: i32) -> Option[Note]
 
   /// Makes a note with the next id and the time from `Clock`.
-  fn create(title: String, text: String) -> Note
+  fn create(title: String, text: String) -> Note does Fail[FileError]
 
   /// Makes several notes with one change of the store.
-  fn create_many(items: Array[Draft]) -> Array[Note]
+  fn create_many(items: Array[Draft]) -> Array[Note] does Fail[FileError]
 
   /// Changes the title and text of `id`, keeping its time.
-  fn update(id: i32, title: String, text: String) -> Option[Note]
+  fn update(id: i32, title: String, text: String) -> Option[Note] does Fail[FileError]
 
   /// Removes `id`, and gives it back if it was there.
-  fn remove(id: i32) -> Option[Note]
+  fn remove(id: i32) -> Option[Note] does Fail[FileError]
 }
 
 fn make_note(id: i32, title: String, text: String, now: i64) -> Note {
@@ -72,7 +73,7 @@ pub fn memory_notes[T, E](
       let note = make_note(next_id, title, text, Clock.now().to_unix_millis())
       next_id += 1
       notes = notes.push(note)
-      resume(note)
+      resume(Ok(note))
     }
 
     Store.create_many(items) => {
@@ -83,26 +84,26 @@ pub fn memory_notes[T, E](
         notes = notes.push(note)
         created = created.push(note)
       }
-      resume(created)
+      resume(Ok(created))
     }
 
     Store.update(id, title, text) => {
       match notes.find(fn(note) note.id == id) {
-        None => resume(None)
+        None => resume(Ok(None))
         Some(old) => {
           let changed = { old with title: title, text: text }
           notes = notes.map(fn(note) if note.id == id { changed } else { note })
-          resume(Some(changed))
+          resume(Ok(Some(changed)))
         }
       }
     }
 
     Store.remove(id) => {
       match notes.find(fn(note) note.id == id) {
-        None => resume(None)
+        None => resume(Ok(None))
         Some(old) => {
           notes = notes.filter(fn(note) note.id != id)
-          resume(Some(old))
+          resume(Ok(Some(old)))
         }
       }
     }
@@ -140,6 +141,10 @@ fn save_file(folder: String, stored: StoredFile) -> Unit does Files, Fail[FileEr
 /// A change waits under a lock while another one is writing, so two requests at the same time do
 /// not lose a note. The file itself is replaced as a whole.
 ///
+/// A change that cannot be saved is given back to the code that asked for it, with
+/// `resume(outcome)`. With a `?` here, the failure would go to where this handler stands, around the
+/// server, and end the service for everybody.
+///
 /// When a program has `Files` and `Async`, file operations wait, so two requests can interleave.
 pub fn file_notes[T, E](
   folder: String,
@@ -167,15 +172,12 @@ pub fn file_notes[T, E](
         note
       }
 
-      match outcome {
-        Ok(note) => resume(note)
-        Err(error) => Fail.raise(error)
-      }
+      resume(outcome)
     }
 
     Store.create_many(items) => {
       if items.is_empty() {
-        resume([])
+        resume(Ok([]))
       } else {
         let outcome: Result[Array[Note], FileError] = saving.run {
           let mut created: Array[Note] = []
@@ -195,10 +197,7 @@ pub fn file_notes[T, E](
           created
         }
 
-        match outcome {
-          Ok(created) => resume(created)
-          Err(error) => Fail.raise(error)
-        }
+        resume(outcome)
       }
     }
 
@@ -218,10 +217,7 @@ pub fn file_notes[T, E](
         }
       }
 
-      match outcome {
-        Ok(found) => resume(found)
-        Err(error) => Fail.raise(error)
-      }
+      resume(outcome)
     }
 
     Store.remove(id) => {
@@ -237,10 +233,7 @@ pub fn file_notes[T, E](
         }
       }
 
-      match outcome {
-        Ok(removed) => resume(removed)
-        Err(error) => Fail.raise(error)
-      }
+      resume(outcome)
     }
   }
 }

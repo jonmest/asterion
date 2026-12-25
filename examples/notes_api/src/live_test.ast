@@ -24,6 +24,11 @@ fn live_service[T](
   routes.publishing(changes) { body(changes) }
 }
 
+/// Runs `body` with `Notes` done by the code of the service. Notes in memory are always saved.
+fn with_notes[T, E](body: fn() -> T does (Notes, E)) -> T does Store, Requests, Changes, E {
+  routes.serving(body).expect("notes in memory")
+}
+
 /// The input of a page with fields that fit.
 fn input(title: String, text: String) -> NoteInput {
   NoteInput {
@@ -46,7 +51,7 @@ fn all(changes: Channel[Versioned[Change]]) -> Array[Versioned[Change]] does Asy
 test "every change of the notes is published, with the stats after it" {
   let published = live_service(fn(_) {
     let mine = Changes.subscribe()
-    routes.serving {
+    with_notes {
       let _ = Notes.add(input("Tea", "green"))
       let _ = Notes.change(1, input("Tea", "black"))
       let _ = Notes.change(9, input("Refused", "so not published"))
@@ -89,7 +94,7 @@ fn titles(page: Visit) -> Array[String] {
 
 test "a note added on one page appears on another that listens, and goes when it is deleted" {
   live_service(fn(_) {
-    with Notes.answered(routes.serving)
+    with Notes.answered(with_notes)
     let published = Changes.subscribe()
     let next = fn() published.receive().expect("a change").value
     let seen = visit.open(app.app())

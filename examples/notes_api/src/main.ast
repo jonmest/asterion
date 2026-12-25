@@ -20,7 +20,7 @@ import std/net/http with Http, HttpError, HttpServer, HttpStream, Request, Respo
 import std/net/remote with Versioned
 import std/net/remote/calling
 import std/system/env with Env
-import std/system/files with Files
+import std/system/files with FileError, Files
 import std/time with Clock
 import std/web/page/server
 
@@ -53,7 +53,7 @@ fn address() -> String does Env {
 /// HTTP.
 pub(pkg) fn all_routes(
   folder: Option[String],
-) -> Array[Route[(Requests, Store, Changes, Http, HttpStream, Async, Files)]] {
+) -> Array[Route[(Requests, Store, Changes, Http, HttpStream, Async, Files, Fail[FileError])]] {
   let api = ["/api/*path", "/import"].flat_map(fn(path) {
     [Route.get(path, routes.route), Route.post(path, routes.route)]
   })
@@ -62,7 +62,7 @@ pub(pkg) fn all_routes(
     Some(folder) => {
       server.pages(app.app(), folder, fn(call) {
         let _ = Requests.next()
-        calling.answer(notes_shared.api(), call, fn(call) routes.serving { Notes.serve(call) })
+        calling.answer(notes_shared.api(), call, fn(call) routes.serving { Notes.serve(call) }?)?
       })
     }
     None => []

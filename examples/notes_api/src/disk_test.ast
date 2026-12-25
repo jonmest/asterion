@@ -1,0 +1,58 @@
+/// The disk is full for a moment, in the middle of the service's work.
+
+import std/async with Publisher
+import std/net/remote with Versioned
+import std/system/files
+import std/time with Time
+
+import notes_shared with Change, NoteInput, Notes
+import routes with Changes
+import storage with Draft, Store
+
+/// The input of a page with fields that fit.
+fn input(title: String, text: String) -> NoteInput {
+  NoteInput {
+    title: notes_shared.title(title).expect("a title"),
+    text: notes_shared.note_text(text).expect("a text"),
+  }
+}
+
+test "a disk that is full for a moment fails the change that it meets, and nothing else" {
+  with async.simulate(start: Time.from_unix_millis(1000))
+  let mut is_full = false
+
+  with files.in_memory
+  with files.checked(fn(use) if use.writes && is_full { Err(NoSpace) } else { Ok(()) })
+
+  let ended = storage.file_notes("notes") {
+    with routes.counting_requests
+    with scope = async.scope
+
+    let changes: Publisher[Versioned[Change]] = scope.publisher()
+    with routes.publishing(changes)
+
+    routes.serving { assert(Notes.add(input("Tea", "")).is_ok()) }.expect("the first change")
+
+    is_full = true
+
+    let refused = [
+      routes.serving { let _ = Notes.add(input("Cake", "")) },
+      routes.serving { let _ = Notes.change(1, input("Coffee", "")) },
+      routes.serving { let _ = Notes.remove(1) },
+      Store.create_many([Draft { title: "Bread", text: "" }]).map(fn(_) ()),
+    ]
+
+    for outcome in refused {
+      assert(outcome.map_err(fn(error) error.problem) == Err(NoSpace))
+    }
+
+    is_full = false
+    routes.serving { assert(Notes.add(input("Milk", "")).is_ok()) }.expect("the last change")
+
+    // Nobody hears of a change that was not saved.
+    assert(Changes.version() == 2)
+    Store.all().map(fn(note) (note.id, note.title))
+  }
+
+  assert(ended == Ok([(1, "Tea"), (2, "Milk")]))
+}

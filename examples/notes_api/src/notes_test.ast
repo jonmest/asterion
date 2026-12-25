@@ -58,11 +58,21 @@ fn service_alone[T](body: fn() -> T does (Store, Requests, Changes, Http, HttpSt
   service_among([], body)
 }
 
+/// The answer to `request`. Notes in memory are always saved.
+fn answered(request: Request) -> Response does Store, Requests, Changes, Http, HttpStream, Async {
+  routes.route(request).expect("notes in memory")
+}
+
+/// Runs `body` with `Notes` done by the code of the service.
+fn with_notes[T, E](body: fn() -> T does (Notes, E)) -> T does Store, Requests, Changes, E {
+  routes.serving(body).expect("notes in memory")
+}
+
 /// Sends a call to the service as the page would, without a network.
 fn send(
   call: NotesCall,
 ) -> Answer does Store, Requests, Changes, Http, HttpStream, Async, Fail[CallProblem] {
-  let response = routes.route(calling.request(api(), "", call))
+  let response = answered(calling.request(api(), "", call))
   calling.read(api(), Ok(response))?
 }
 
@@ -104,7 +114,7 @@ test "notes are added, listed, found, changed, counted, and removed through the 
 
 test "the same code runs with the real handler directly, without calls" {
   let titles = service_alone {
-    routes.serving {
+    with_notes {
       let _ = Notes.add(input("Tea", ""))
       Notes.list("").value.map(fn(note) note.title)
     }
@@ -114,7 +124,7 @@ test "the same code runs with the real handler directly, without calls" {
 
 test "the page's components run against the real service in one process" {
   let page = service_alone {
-    http.answered(routes.route) {
+    http.answered(answered) {
       let added = visit.open(app.app())
         .type_into("Title", "Cake")
         .type_into("Text", "lemon")
@@ -144,9 +154,16 @@ test "the first page of each address has the notes in it, whatever is written in
   let (all, one, none, script) = service_alone {
     let _ = Store.create("</script><script>alert(1)</script>", "<!-- a comment")
     with files.in_memory([("web/index.html", index), ("web/dist/main.js", "run()")])
+
     let ask = fn(path: String) {
-      http.answer(main.all_routes(Some("web")), Request.new(Get, path)).expect("an answer")
+      let answer = attempt {
+        let found: Result[Response, HttpError] =
+          http.answer(main.all_routes(Some("web")), Request.new(Get, path))?
+        found.expect("an answer")
+      }
+      answer.expect("notes in memory")
     }
+
     (ask("/"), ask("/notes/1"), ask("/notes/9"), ask("/dist/main.js"))
   }
 
@@ -163,7 +180,7 @@ test "the first page of each address has the notes in it, whatever is written in
 }
 
 fn status_of(request: Request) -> u16 does Store, Requests, Changes, Http, HttpStream, Async {
-  routes.route(request).status
+  answered(request).status
 }
 
 test "a request that is not a call is refused before the code of the service runs" {
@@ -186,7 +203,7 @@ test "a request that is not a call is refused before the code of the service run
 test "the service refuses a title or a text that does not fit, with the place of each" {
   service_alone {
     let add = fn(body: String) -> Response does Store, Requests, Changes, Http, HttpStream, Async {
-      routes.route(
+      answered(
         Request.new(Post, "/api/notes/add").with_body(body.to_bytes(), "text/plain; charset=utf-8"),
       )
     }
@@ -285,40 +302,40 @@ test "import uses the Http effect and a bad source gives 502" {
   ]
 
   service_among(table) {
-    let imported = routes.route(Request.new(Get, "/import?url=http%3A%2F%2Fother.test%2Fnotes"))
+    let imported = answered(Request.new(Get, "/import?url=http%3A%2F%2Fother.test%2Fnotes"))
     assert(imported.status == 200)
 
     let result = decode_import(imported)
     assert(result.imported == 2)
     assert(result.notes.map(fn(view) view.title) == ["Remote one", "Remote two"])
     assert(result.notes.map(fn(view) view.id) == [1, 2])
-    assert(routes.serving { titles() } == ["Remote two", "Remote one"])
+    assert(with_notes { titles() } == ["Remote two", "Remote one"])
 
-    check_error(routes.route(Request.new(Get, "/import")), 400)
-    check_error(routes.route(Request.new(Post, "/import")), 405)
+    check_error(answered(Request.new(Get, "/import")), 400)
+    check_error(answered(Request.new(Post, "/import")), 405)
 
     check_error(
-      routes.route(Request.new(Get, "/import?url=http%3A%2F%2Funknown.test%2Fnotes")),
+      answered(Request.new(Get, "/import?url=http%3A%2F%2Funknown.test%2Fnotes")),
       502,
     )
 
     check_error(
-      routes.route(Request.new(Get, "/import?url=http%3A%2F%2Fdown.test%2Fnotes")),
+      answered(Request.new(Get, "/import?url=http%3A%2F%2Fdown.test%2Fnotes")),
       502,
     )
 
     check_error(
-      routes.route(Request.new(Get, "/import?url=http%3A%2F%2Fbroken.test%2Fnotes")),
+      answered(Request.new(Get, "/import?url=http%3A%2F%2Fbroken.test%2Fnotes")),
       502,
     )
 
     check_error(
-      routes.route(Request.new(Get, "/import?url=http%3A%2F%2Fslow.test%2Fnotes")),
+      answered(Request.new(Get, "/import?url=http%3A%2F%2Fslow.test%2Fnotes")),
       502,
     )
 
-    check_error(routes.route(Request.new(Get, "/elsewhere")), 404)
-    assert(routes.serving { titles() }.len() == 2)
+    check_error(answered(Request.new(Get, "/elsewhere")), 404)
+    assert(with_notes { titles() }.len() == 2)
   }
 }
 
@@ -328,7 +345,7 @@ test "two calls and two imports at the same time do not lose a note" {
 
   let notes = service_among(table) {
     let add = fn(title: String) -> Response does Store, Requests, Changes, Http, HttpStream, Async {
-      routes.route(calling.request(api(), "", NotesCall.Add { input: input(title, "") }))
+      answered(calling.request(api(), "", NotesCall.Add { input: input(title, "") }))
     }
 
     let (first, second) = async.scope(fn(scope) {
@@ -340,10 +357,10 @@ test "two calls and two imports at the same time do not lose a note" {
 
     let (third, fourth) = async.scope(fn(scope) {
       let a = scope.spawn {
-        routes.route(Request.new(Get, "/import?url=http%3A%2F%2Fslow.test%2Fnotes"))
+        answered(Request.new(Get, "/import?url=http%3A%2F%2Fslow.test%2Fnotes"))
       }
       let b = scope.spawn {
-        routes.route(Request.new(Get, "/import?url=http%3A%2F%2Fslow.test%2Fnotes"))
+        answered(Request.new(Get, "/import?url=http%3A%2F%2Fslow.test%2Fnotes"))
       }
       (a.wait(), b.wait())
     })
@@ -376,8 +393,8 @@ test "cancelling a save frees the lock for the next one" {
     let second = async.timeout(Duration.millis(200)) { Store.create("Second", "two") }
     match second {
       None => panic("the second note waited for the lock forever")
-      Some(note) => {
-        assert(note.title == "Second")
+      Some(saved) => {
+        assert(saved.map(fn(note) note.title) == Ok("Second"))
         assert(Store.all().len() == 1)
       }
     }

@@ -1406,15 +1406,19 @@ let publish = fn(change: Change) {
 handle body() {
 
   Store.remove(id) => {
-    let note = Store.remove(id)
-    if note.is_some() { publish(Gone { id, stats: current_stats() }) }
-    resume(note)
+    let removed = Store.remove(id)
+    if let Ok(Some(_)) = removed {
+      publish(Gone { id, stats: current_stats() })
+    }
+    resume(removed)
   }
 
   Changes.subscribe() => resume(changes.subscribe(waiting_changes()))
   Changes.version() => resume(version)
 }
 ```
+
+A change that cannot be saved, as on a full disk, is an `Err` in `removed`. `resume` gives it to the call that wanted the change, which gets status 500, and nobody hears of a change that did not happen. A `?` here would give it to where this handler stands, around the server, and end the service for everybody.
 
 The handler of `Notes` answers `Notes.changes()` with `resume(Feed.new(Changes.subscribe().stream()))`. A program that is no page goes through the changes with `for change in Notes.changes().values()? { ... }`.
 
@@ -1435,7 +1439,7 @@ A page that loads its data with its script shows nothing until the script has ru
 ```ml
 server.pages(app.app(), folder, fn(call) {
   let _ = Requests.next()
-  calling.answer(notes_shared.api(), call, fn(call) routes.serving { Notes.serve(call) })
+  calling.answer(notes_shared.api(), call, fn(call) routes.serving { Notes.serve(call) }?)?
 })
 ```
 

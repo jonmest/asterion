@@ -5,6 +5,7 @@ import std/async with Async, Channel, Publisher
 import std/net/http with Http, HttpStream, Method, Request, Response
 import std/net/remote with Feed, Versioned
 import std/net/remote/calling
+import std/system/files with FileError
 
 import forms
 import importer
@@ -65,27 +66,29 @@ pub fn publishing[T, E](
     Store.find(id) => resume(Store.find(id))
 
     Store.create(title, text) => {
-      let note = Store.create(title, text)
-      put(note)
-      resume(note)
+      let made = Store.create(title, text)
+      if let Ok(note) = made { put(note) }
+      resume(made)
     }
 
     Store.create_many(items) => {
-      let notes = Store.create_many(items)
-      for note in notes { put(note) }
-      resume(notes)
+      let made = Store.create_many(items)
+      for note in made.unwrap_or([]) { put(note) }
+      resume(made)
     }
 
     Store.update(id, title, text) => {
-      let note = Store.update(id, title, text)
-      if let Some(changed) = note { put(changed) }
-      resume(note)
+      let changed = Store.update(id, title, text)
+      if let Ok(Some(note)) = changed { put(note) }
+      resume(changed)
     }
 
     Store.remove(id) => {
-      let note = Store.remove(id)
-      if note.is_some() { publish(Gone { id, stats: current_stats() }) }
-      resume(note)
+      let removed = Store.remove(id)
+      if let Ok(Some(_)) = removed {
+        publish(Gone { id, stats: current_stats() })
+      }
+      resume(removed)
     }
 
     Changes.subscribe() => resume(changes.subscribe(waiting_changes()))
@@ -122,8 +125,11 @@ fn listed(query: String) -> Array[NoteView] does Store {
   hits.map(fn(note) forms.view(note))
 }
 
-/// Runs `body` with `Notes` done by the stored notes.
-pub fn serving[T, E](body: fn() -> T does (Notes, E)) -> T does Store, Requests, Changes, E {
+/// Runs `body` with `Notes` done by the stored notes. This stands around one call, so a change that
+/// cannot be saved ends that call alone.
+pub fn serving[T, E](
+  body: fn() -> T does (Notes, E),
+) -> T does Store, Requests, Changes, Fail[FileError], E {
   handle body() {
     // The version is read first, so a list is never older than its version. A change that the list
     // has already comes again on the stream, which a page can apply twice.
@@ -133,13 +139,16 @@ pub fn serving[T, E](body: fn() -> T does (Notes, E)) -> T does Store, Requests,
     }
 
     // `title` and `note_text` of `notes_shared` checked the input when the call was read.
-    Notes.add(input) => resume(Ok(forms.view(Store.create("${input.title}", "${input.text}"))))
-
-    Notes.change(id, input) => {
-      resume(found(id, Store.update(id, "${input.title}", "${input.text}")))
+    Notes.add(input) => {
+      let note = Store.create("${input.title}", "${input.text}")?
+      resume(Ok(forms.view(note)))
     }
 
-    Notes.remove(id) => resume(found(id, Store.remove(id)))
+    Notes.change(id, input) => {
+      resume(found(id, Store.update(id, "${input.title}", "${input.text}")?))
+    }
+
+    Notes.remove(id) => resume(found(id, Store.remove(id)?))
 
     Notes.stats() => {
       let version = Changes.version()
@@ -152,13 +161,16 @@ pub fn serving[T, E](body: fn() -> T does (Notes, E)) -> T does Store, Requests,
 
 /// Answers one request, counting it as a request served. A call of `Notes` is done by `serving`,
 /// and the changes are sent as they come; for any other path it gives `None`, and the
-/// service answers the request itself.
-pub fn route(request: Request) -> Response does Store, Requests, Changes, Http, HttpStream, Async {
+/// service answers the request itself. A change that cannot be saved fails, for which the server
+/// answers with status 500 and goes on.
+pub fn route(
+  request: Request,
+) -> Response does Store, Requests, Changes, Http, HttpStream, Async, Fail[FileError] {
   let _ = Requests.next()
-  match calling.answer_in_parts(api(), request, fn(call) serving { Notes.serve(call) }) {
+  match calling.answer_in_parts(api(), request, fn(call) serving { Notes.serve(call) }?)? {
     Some(response) => response
     None => match request.path() {
-      "/import" => importer.answer(request)
+      "/import" => importer.answer(request)?
       _ => importer.error_response(404, "not found")
     }
   }

@@ -9,6 +9,7 @@ import std/async with Async
 import std/encoding with DecodeError
 import std/encoding/json
 import std/net/http with Http, Request, Response
+import std/system/files with FileError
 import std/time with Duration
 
 import forms
@@ -53,7 +54,7 @@ fn import_from(url: String) -> Result[Array[NoteInput], String] does Http, Async
 }
 
 /// Answers a request for `/import`.
-pub fn answer(request: Request) -> Response does Store, Http, Async {
+pub fn answer(request: Request) -> Response does Store, Http, Async, Fail[FileError] {
   if request.method != Get {
     return error_response(405, "method not allowed").with_header("allow", "GET")
   }
@@ -65,7 +66,7 @@ pub fn answer(request: Request) -> Response does Store, Http, Async {
       Err(message) => error_response(502, message)
       Ok(items) => {
         let drafts = items.map(fn(item) Draft { title: "${item.title}", text: "${item.text}" })
-        let views = Store.create_many(drafts).map(fn(note) forms.view(note))
+        let views = Store.create_many(drafts)?.map(fn(note) forms.view(note))
         json_response(
           200,
           json.encode(forms.ImportResult { imported: views.len(), notes: views }),
