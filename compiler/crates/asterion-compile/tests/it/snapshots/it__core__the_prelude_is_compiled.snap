@@ -39047,15 +39047,6 @@ fn put_file(#0 disk: Disk, #1 place: String, #2 number: usize, #3 access: Access
   }
   change(put(#0, #1, #2), #2, fn(#8 node: Node) Node { permissions: #7, body: #8.body, user: #8.user, group: #8.group, changed: #8.changed, read: #8.read, created: #8.created, version: #8.version })
 }
-fn without_umask(#0 permissions: u32) {
-  let #1 group: u32 = u32.remainder(u32.divide(#0, 8u32), 8u32)
-  let #2 others: u32 = u32.remainder(#0, 8u32)
-  let #4 without_write: fn(u32) -> u32 = fn(#3 part: u32) match u32.equal(u32.remainder(u32.divide(#3, 2u32), 2u32), 1u32) {
-    true => u32.subtract(#3, 2u32)
-    false => #3
-  }
-  u32.add(u32.add(u32.multiply(u32.divide(#0, 64u32), 64u32), u32.multiply(#4(#1), 8u32)), #4(#2))
-}
 fn bytes(#0 disk: Disk, #1 number: usize) match node(#0, #1).body {
   Bytes{_0: #2 bytes: Content} => #2
   (Inside{} | Leads{_0: _}) => empty()
@@ -39245,10 +39236,6 @@ fn set_permissions(#0 disk: Disk, #1 path: String, #2 permissions: u32) does Fai
   }
   let (_, #4 number: usize) = known(#0, #3, #1, Last.Through { })
   change(#0, #4, fn(#5 node: Node) Node { permissions: #2, body: #5.body, user: #5.user, group: #5.group, changed: #5.changed, read: #5.read, created: #5.created, version: #5.version })
-}
-fn octal(#0 number: u32) match u32.less(#0, 8u32) {
-  true => join(u32.text(#0))
-  false => join(octal(u32.divide(#0, 8u32)), u32.text(u32.remainder(#0, 8u32)))
 }
 fn set_owner(#0 disk: Disk, #1 path: String, #2 user: u32, #3 group: u32) does Fail[FileError] {
   let (_, #4 number: usize) = known(#0, "change the owner of", #1, Last.Through { })
@@ -39528,6 +39515,19 @@ fn space(#0 memory: Memory, #1 path: String) does Fail[FileError] {
     Err{_0: #4 error: FileError} => perform Fail[FileError].raise(fn(#5 error: FileError) FileError { tried: "look at the disk of", path: #5.path, problem: #5.problem }(#4))
   }
   DiskSpace { free: 536870912u64, whole: 1073741824u64 }
+}
+fn without_umask(#0 permissions: u32) {
+  let #1 group: u32 = u32.remainder(u32.divide(#0, 8u32), 8u32)
+  let #2 others: u32 = u32.remainder(#0, 8u32)
+  let #4 without_write: fn(u32) -> u32 = fn(#3 part: u32) match u32.equal(u32.remainder(u32.divide(#3, 2u32), 2u32), 1u32) {
+    true => u32.subtract(#3, 2u32)
+    false => #3
+  }
+  u32.add(u32.add(u32.multiply(u32.divide(#0, 64u32), 64u32), u32.multiply(#4(#1), 8u32)), #4(#2))
+}
+fn octal(#0 number: u32) match u32.less(#0, 8u32) {
+  true => join(u32.text(#0))
+  false => join(octal(u32.divide(#0, 8u32)), u32.text(u32.remainder(#0, 8u32)))
 }
 fn nothing() Placed { numbers: new[String, usize](), inside: new[String, Set[String]](), links: new[usize, usize]() }
 fn at(#0 placed: Placed, #1 place: String) get[String, usize] by {impl Ord for String}(#0.numbers, #1)

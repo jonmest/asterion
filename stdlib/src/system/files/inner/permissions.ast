@@ -1,0 +1,18 @@
+/// Who may do what with a file, as a number with three digits from 0 to 7, for files in memory.
+
+/// The permissions without writing for others than the user.
+pub(pkg) fn without_umask(permissions: u32) -> u32 {
+  let group = permissions / 8 % 8
+  let others = permissions % 8
+  let without_write = fn(part: u32) if part / 2 % 2 == 1 { part - 2 } else { part }
+  permissions / 64 * 64 + without_write(group) * 8 + without_write(others)
+}
+
+/// The number with digits from 0 to 7, as people write permissions.
+pub(pkg) fn octal(number: u32) -> String {
+  if number < 8 {
+    "${number}"
+  } else {
+    "${octal(number / 8)}${number % 8}"
+  }
+}

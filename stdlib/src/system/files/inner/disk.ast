@@ -3,6 +3,7 @@
 
 import std/core/list with List
 import std/system/files/inner/content with Content
+import std/system/files/inner/permissions with octal, without_umask
 import std/system/files/inner/placed with Placed
 import std/system/files/kinds with FileEntry, FileError, FileInfo, FileKind, FileProblem
 import std/system/paths
@@ -249,14 +250,6 @@ pub(pkg) fn put_file(disk: Disk, place: String, number: usize, access: Access) -
   put(disk, place, number).change(number, fn(node) { node with permissions })
 }
 
-/// The permissions without writing for others than the user.
-fn without_umask(permissions: u32) -> u32 {
-  let group = permissions / 8 % 8
-  let others = permissions % 8
-  let without_write = fn(part: u32) if part / 2 % 2 == 1 { part - 2 } else { part }
-  permissions / 64 * 64 + without_write(group) * 8 + without_write(others)
-}
-
 /// The bytes of a file.
 pub(pkg) fn bytes(disk: local Disk, number: usize) -> Content {
   match node(disk, number).body {
@@ -466,14 +459,6 @@ pub(pkg) fn set_permissions(
   }
   let (_, number) = known(disk, tried, path, Through)?
   change(disk, number, fn(node) { node with permissions })
-}
-
-fn octal(number: u32) -> String {
-  if number < 8 {
-    "${number}"
-  } else {
-    "${octal(number / 8)}${number % 8}"
-  }
 }
 
 /// Gives a file or folder to a user and a group.

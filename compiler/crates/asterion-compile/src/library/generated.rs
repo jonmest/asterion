@@ -376,6 +376,7 @@ pub(super) const FILES: &[(&str, &str)] = &[
     ("std/system/files/inner/content", include_str!("../../../../../stdlib/src/system/files/inner/content.ast")),
     ("std/system/files/inner/disk", include_str!("../../../../../stdlib/src/system/files/inner/disk.ast")),
     ("std/system/files/inner/memory", include_str!("../../../../../stdlib/src/system/files/inner/memory.ast")),
+    ("std/system/files/inner/permissions", include_str!("../../../../../stdlib/src/system/files/inner/permissions.ast")),
     ("std/system/files/inner/placed", include_str!("../../../../../stdlib/src/system/files/inner/placed.ast")),
     ("std/system/files/inner/trees", include_str!("../../../../../stdlib/src/system/files/inner/trees.ast")),
     ("std/system/files/kinds", include_str!("../../../../../stdlib/src/system/files/kinds.ast")),
