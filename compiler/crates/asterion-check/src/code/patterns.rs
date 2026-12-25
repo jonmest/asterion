@@ -1,13 +1,15 @@
 //! The types of patterns and their variables (section 4 of the expressions chapter).
 
 use asterion_diag::Report;
-use asterion_resolve::{Constructor, FieldPattern, LocalId, Pattern, PatternId, Primitive, Rest};
+use asterion_resolve::{
+    Constructor, FieldPattern, LocalId, Pattern, PatternId, Primitive, Rest, TypeDefinition,
+};
 use asterion_span::{NodeId, Symbol};
 use asterion_spec::SpecRule;
 
 use crate::checker::Checker;
 use crate::code::calls;
-use crate::code::constructors::Content;
+use crate::code::constructors::{Content, Instance};
 use crate::code::literals::generic::Written;
 use crate::code::records::Record;
 use crate::types::ty::{Ty, TyId};
@@ -79,6 +81,44 @@ impl Checker<'_, '_> {
             let message = format!("this fits only `{found}`, but the value is `{ty}`");
             self.fail(SpecRule::EXP_13, node, message);
         }
+    }
+
+    /// The same for a pattern with a name. A type that is known here comes before a variant of the value
+    /// with the same name, so the message says how the variant is written.
+    fn fit_called(&mut self, instance: &Instance, ty: TyId, node: NodeId) -> bool {
+        if self.unifier.is(ty, Primitive::Never) {
+            self.never_used(instance.ty);
+            return true;
+        }
+        if self.unifier.unify(ty, instance.ty).is_ok() {
+            return true;
+        }
+        let owner = self.owner_of_variant(ty, instance.name);
+        let (ty, found) = self.writer().both(ty, instance.ty);
+        let message = format!("this fits only `{found}`, but the value is `{ty}`");
+        let report = Report::new(SpecRule::EXP_13, self.place(node), message);
+        self.report(match owner {
+            Some(owner) => {
+                let name = self.text(instance.name);
+                let owner = self.text(owner);
+                report.note(format!("the variant with this name is `{owner}.{name}`"))
+            }
+            None => report,
+        });
+        false
+    }
+
+    /// The name of the type `ty` if it has a variant called `name`.
+    fn owner_of_variant(&self, ty: TyId, name: Symbol) -> Option<Symbol> {
+        let &Ty::Named(item, _) = self.unifier.get(ty) else {
+            return None;
+        };
+        let definition = self.context.declared(item)?.definition;
+        let TypeDefinition::Sum(variants) = definition else {
+            return None;
+        };
+        let has_it = variants.iter().any(|variant| variant.name == name);
+        has_it.then_some(item.name)
     }
 
     /// Gives the unknown parts of the type of a pattern the type `Never`.
@@ -170,7 +210,9 @@ impl Checker<'_, '_> {
             self.error = Some(error);
             return self.give_up_on(parts.iter().copied());
         }
-        self.fit(instance.ty, ty, node);
+        if !self.fit_called(&instance, ty, node) {
+            return self.give_up_on(parts.iter().copied());
+        }
         self.found.expected.insert(id, instance.creator);
         let name = self.text(instance.name);
         let types = match instance.content {
@@ -265,7 +307,9 @@ impl Checker<'_, '_> {
             self.error = Some(error);
             return None;
         }
-        self.fit(instance.ty, ty, node);
+        if !self.fit_called(&instance, ty, node) {
+            return None;
+        }
         self.found.expected.insert(id, instance.creator);
         if let Some(record) = Record::from_content(instance.name, instance.content) {
             return Some(record);
