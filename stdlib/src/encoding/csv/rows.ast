@@ -159,21 +159,30 @@ pub(pkg) fn parse_stream[E](
   pieces(
     bytes,
     most_bytes,
-    before(header),
-    fn(window, at, header, is_last) {
-      match next_row(window, at, header, is_last, marks)? {
-        Found { value, end, state } => {
-          let line = window.base.line + window.text.breaks(0, value.at)
+    Counted { header: before(header), line: 1, counted: 0 },
+    fn(window, at, before, is_last) {
+      // The lines are counted on from row to row. Counting from the start of the window for each one takes
+      // a time that grows with the square of its size.
+      let line = fn(at: usize) before.line + window.text.breaks(before.counted, at)
+      match next_row(window, at, before.header, is_last, marks)? {
+        Found { value, end, state: header } => {
+          let line = line(value.at)
           Found {
             value: CsvRow { line, names: value.names, values: value.texts },
             end,
-            state,
+            state: Counted { header, line, counted: value.at },
           }
         }
-        More { at, state, open } => More { at, state, open }
+        // The next window begins at this place.
+        More { at, state: header, open } => {
+          More { at, state: Counted { header, line: line(at), counted: 0 }, open }
+        }
         Over => Over
       }
     },
     fn(text, open) goes_on(text, 0, open, marks),
   )
 }
+
+/// What `parse_stream` remembers: the header, and the line of the text at the position `counted` of the window.
+type Counted = { header: Header, line: usize, counted: usize }
