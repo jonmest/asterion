@@ -51,6 +51,25 @@ fn since_boot() -> Duration {
     Duration::new(seconds, nanos)
 }
 
+/// A moment by the clock that goes on while the machine sleeps, for how long something lay unused that the
+/// other side can have given up meanwhile, such as a connection. `Instant` stands still then.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Moment(Duration);
+
+impl Moment {
+    /// The moment of the call.
+    #[must_use]
+    pub fn now() -> Moment {
+        Moment(since_boot())
+    }
+
+    /// The time since this moment.
+    #[must_use]
+    pub fn elapsed(self) -> Duration {
+        since_boot().saturating_sub(self.0)
+    }
+}
+
 /// The microseconds from the start of 1970 to a moment, rounded down, which are negative before it.
 pub(crate) fn micros(time: SystemTime) -> i64 {
     match time.duration_since(UNIX_EPOCH) {

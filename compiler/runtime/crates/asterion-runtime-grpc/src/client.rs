@@ -6,6 +6,7 @@ use std::task::{Context, Poll, Waker};
 use std::time::Duration;
 
 use asterion_runtime_http::shared::Address;
+use asterion_runtime_io::machine::clock::Moment;
 use asterion_runtime_io::places::Seat;
 use asterion_runtime_io::{race, reactor};
 use bytes::Bytes;
@@ -56,6 +57,8 @@ pub(crate) struct Asked {
 struct Connection {
     sender: SendRequest<Bytes>,
     open: Arc<Seat>,
+    /// When a call got it last.
+    used: Moment,
 }
 
 /// The connections to one server. Who needs a new one makes it while the others wait.
@@ -153,13 +156,15 @@ fn request(asked: &Asked, deadline: Option<Instant>) -> Result<Request<()>, Stat
 /// be, the call waits in `h2` until another one of its connection ends.
 async fn connection(kept: &Kept, address: &Address) -> Result<Connection, Status> {
     let mut connections = kept.lock().await;
-    connections.retain_mut(|connection| !connection.is_closed());
+    connections.retain_mut(|connection| !connection.is_closed() && !connection.is_forgotten());
+    let is_full = connections.len() >= CONNECTIONS;
     let most_room = connections
-        .iter()
+        .iter_mut()
         .max_by_key(|connection| connection.room());
     if let Some(found) = most_room
-        && (found.room() > 0 || connections.len() >= CONNECTIONS)
+        && (found.room() > 0 || is_full)
     {
+        found.used = Moment::now();
         return Ok(found.clone());
     }
     let made = connect(address).await?;
@@ -172,6 +177,11 @@ impl Connection {
     fn room(&self) -> usize {
         let most = self.sender.current_max_send_streams();
         most.saturating_sub(self.open.count())
+    }
+
+    /// Whether it had no call for so long that it should have been closed: a machine that sleeps does not do that.
+    fn is_forgotten(&self) -> bool {
+        self.open.count() == 0 && self.used.elapsed() > alive::UNUSED_TIME
     }
 
     fn is_closed(&mut self) -> bool {
@@ -210,5 +220,6 @@ async fn connect(address: &Address) -> Result<Connection, Status> {
         };
         drop(race::unless(connection, over).await);
     }));
-    Ok(Connection { sender, open })
+    let used = Moment::now();
+    Ok(Connection { sender, open, used })
 }

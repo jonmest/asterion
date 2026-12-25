@@ -9,10 +9,11 @@ use std::time::Duration;
 use asterion_runtime_database::{
     Added, Answer, Isolation, Line, Problem, Statement as Asked, Wait,
 };
+use asterion_runtime_io::machine::clock::Moment;
 use asterion_runtime_io::{race, reactor};
 use tokio::sync::OwnedSemaphorePermit;
 use tokio::task::JoinHandle;
-use tokio::time::{self, Instant};
+use tokio::time;
 
 use super::places::{Doing, Pool};
 use crate::connection::{
@@ -444,7 +445,7 @@ impl Drop for Taken {
         self.pool.ends(&self.doing);
         let connection = self.connection().take();
         if let Some(mut connection) = connection {
-            connection.last = Instant::now();
+            connection.last = Moment::now();
             self.pool.give_back(connection, self.place.take());
         }
     }

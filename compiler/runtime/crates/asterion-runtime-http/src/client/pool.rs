@@ -11,8 +11,9 @@ use std::collections::BTreeMap;
 use std::mem;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
+use asterion_runtime_io::machine::clock::Moment;
 use asterion_runtime_io::reactor;
 use tokio::time;
 
@@ -63,7 +64,7 @@ impl Origin {
 /// A connection that waits for a request, and since when.
 struct Idle {
     connection: Connection,
-    since: Instant,
+    since: Moment,
 }
 
 /// The kept connections, by origin; the last one is the one used most lately.
@@ -100,7 +101,7 @@ fn take(origin: &Origin, oldest: Duration) -> Option<Connection> {
         }
         match last.connection.shared() {
             Some(shared) => {
-                let since = Instant::now();
+                let since = Moment::now();
                 let connection = last.connection;
                 idle.push(Idle { connection, since });
                 found = Some(shared);
@@ -139,7 +140,7 @@ pub(super) fn put(origin: Origin, connection: Connection) {
     if (shared && has_shared) || idle.len() >= IDLE_PER_ORIGIN {
         return;
     }
-    let since = Instant::now();
+    let since = Moment::now();
     idle.push(Idle { connection, since });
     drop(kept);
     if !SWEEPING.swap(true, Ordering::AcqRel) {

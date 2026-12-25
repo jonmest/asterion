@@ -34,6 +34,9 @@ const SILENT: Duration = Duration::from_secs(60);
 /// After how many looks without a call a connection is closed: five minutes.
 const UNUSED: u32 = 5;
 
+/// How long that is at most, with one look more.
+pub(crate) const UNUSED_TIME: Duration = Duration::from_secs(360);
+
 /// Has the system find out by itself whether the other side is there.
 pub(crate) fn watch(stream: &impl AsFd) -> io::Result<()> {
     let socket = SockRef::from(stream);

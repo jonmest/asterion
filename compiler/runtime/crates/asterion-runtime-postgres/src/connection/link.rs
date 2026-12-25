@@ -11,11 +11,12 @@ use std::task::{Context, Poll, Waker};
 use std::time::Duration;
 
 use asterion_runtime_database::{MOST_BYTES, Value};
+use asterion_runtime_io::machine::clock::Moment;
 use bytes::{Buf, BytesMut};
 use postgres_protocol::message::frontend;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite, ReadBuf};
 use tokio::sync::Notify;
-use tokio::time::{self, Instant};
+use tokio::time;
 
 use super::cursor::Cursor;
 use crate::address::Place;
@@ -122,9 +123,9 @@ pub(crate) struct Connection {
     /// The server begins transactions that only read, if it said so.
     pub(crate) only_reads: Option<bool>,
     pub(crate) after: After,
-    pub(crate) opened: Instant,
+    pub(crate) opened: Moment,
     /// When it was used last.
-    pub(crate) last: Instant,
+    pub(crate) last: Moment,
     pub(crate) notified: Heard,
     /// Told when an answer is too large, so that the server can be told to stop.
     pub(crate) too_large: Arc<Notify>,
@@ -136,7 +137,7 @@ pub(crate) struct Connection {
 
 impl Connection {
     pub(crate) fn new(stream: Stream, way: Way) -> Connection {
-        let now = Instant::now();
+        let now = Moment::now();
         Connection {
             stream,
             input: BytesMut::new(),

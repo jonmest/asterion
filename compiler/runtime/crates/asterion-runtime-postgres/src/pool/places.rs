@@ -10,6 +10,7 @@ use asterion_runtime_database::{
     Added, Answer, Database, Isolation, Migration, Problem, Rows, Session, Statement, Transaction,
     Usage, Wait, Waiters, Waiting,
 };
+use asterion_runtime_io::machine::clock::Moment;
 use asterion_runtime_io::reactor;
 use tokio::sync::{Notify, OwnedSemaphorePermit, Semaphore, oneshot};
 use tokio::time::{self, Instant};
@@ -45,9 +46,9 @@ pub(crate) struct Pool {
     users: Mutex<BTreeMap<u64, Arc<Doing>>>,
     last_user: AtomicU64,
     /// Connections from before this time are not used again.
-    renewed: Mutex<Instant>,
+    renewed: Mutex<Moment>,
     /// A connection broke at this time, so those that were used last before it can be broken too.
-    doubted: Mutex<Instant>,
+    doubted: Mutex<Moment>,
 }
 
 /// What a user of a connection does, for those who wait for one.
@@ -85,8 +86,8 @@ impl Pool {
             waiting: Waiters::default(),
             users: Mutex::new(BTreeMap::new()),
             last_user: AtomicU64::new(0),
-            renewed: Mutex::new(Instant::now()),
-            doubted: Mutex::new(Instant::now()),
+            renewed: Mutex::new(Moment::now()),
+            doubted: Mutex::new(Moment::now()),
         });
         drop(pool.take().await?);
         drop(reactor::tokio().spawn(care::look_after(Arc::downgrade(&pool))));
@@ -313,13 +314,13 @@ impl Pool {
 
     /// Notes that a connection does not work any more, though nobody closed it.
     pub(super) fn doubt(&self) {
-        *self.doubted.lock().unwrap_or_else(PoisonError::into_inner) = Instant::now();
+        *self.doubted.lock().unwrap_or_else(PoisonError::into_inner) = Moment::now();
     }
 
     /// Closes all connections, those in use when they come back: the server only reads now, and a
     /// new connection finds the one that took its place.
     pub(crate) fn renew(&self) {
-        *self.renewed.lock().unwrap_or_else(PoisonError::into_inner) = Instant::now();
+        *self.renewed.lock().unwrap_or_else(PoisonError::into_inner) = Moment::now();
         let idle: Vec<Connection> = self.idle().drain(..).collect();
         for connection in idle {
             connection.close();
