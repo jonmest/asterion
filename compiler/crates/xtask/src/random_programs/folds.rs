@@ -1,7 +1,8 @@
 //! `fold` with closures that give an array back, which changes in place unless somebody else has it (EXP-07).
 //!
 //! The closures keep the state, look at an older one, return early, fail, and fold in the fold, so that the
-//! compiler has to find out each time who has the array.
+//! compiler has to find out each time who has the array. Functions that end by calling themselves do the same
+//! (EXP-30).
 
 use std::fmt::Write as _;
 
@@ -35,7 +36,7 @@ pub(crate) fn fold(rng: &mut Random, source: &str, tag: usize) -> String {
         _ => format!("{start}.push({})", rng.range(-3, 3)),
     };
     let is_record = rng.below(3) == 0;
-    let scope = Scope {
+    let mut scope = Scope {
         arrays: vec![if is_record { "all.items" } else { "all" }.to_owned()],
         item: "item".to_owned(),
     };
@@ -48,7 +49,8 @@ pub(crate) fn fold(rng: &mut Random, source: &str, tag: usize) -> String {
         writeln!(body, "    if item == {limit} {{ Fail.raise(\"{word}\") }}").ok();
     }
     let kind = if is_record { Kind::Record } else { Kind::Array };
-    body.push_str(&statements(rng, scope, &kept, kind));
+    body.push_str(&statements(rng, &mut scope, Some(&kept), kind));
+    writeln!(body, "    {}", last(rng, &scope, kind)).ok();
     let (ty, given) = match kind {
         Kind::Record => ("Folded", format!("Folded {{ items: {given}, count: 0 }}")),
         Kind::Array => ("Array[i32]", given),
@@ -66,6 +68,78 @@ pub(crate) fn fold(rng: &mut Random, source: &str, tag: usize) -> String {
          Console.print_line(\"{result}=${{{result}.debug()}} ${{{start}.debug()}} ${{{kept}.debug()}}\")\n",
         rng.range(-6, 6),
         rng.range(-6, 6),
+    )
+}
+
+/// A function that ends by calling itself with arrays, and the code of `main` that calls it.
+pub(crate) fn rounds(rng: &mut Random, tag: usize) -> (String, String) {
+    let kind = if rng.below(3) == 0 {
+        Kind::Record
+    } else {
+        Kind::Array
+    };
+    let (ty, all, seen) = match kind {
+        Kind::Record => ("Folded", "all.items", "all.count"),
+        Kind::Array => ("Array[i32]", "all", "all.len()"),
+    };
+    let mut scope = Scope {
+        arrays: vec![all.to_owned(), "other".to_owned()],
+        item: "item".to_owned(),
+    };
+    // The arguments are calculated in the order of the parameters.
+    let order = rng.below(4);
+    let in_order = |[item, all, other, kept]: [&str; 4]| match order {
+        0 => [item, all, other, kept].join(", "),
+        1 => [all, item, kept, other].join(", "),
+        2 => [other, kept, all, item].join(", "),
+        _ => [kept, other, item, all].join(", "),
+    };
+    let name = format!("round{tag}");
+    let parameters = in_order([
+        "item: i32",
+        &format!("all: {ty}"),
+        "other: Array[i32]",
+        "kept: Array[Array[i32]]",
+    ]);
+    let again = |rng: &mut Random, scope: &Scope| {
+        let all = last(rng, scope, kind);
+        let other = array(rng, scope, 1);
+        let kept = if rng.below(2) == 0 {
+            format!("kept.push({})", array(rng, scope, 0))
+        } else {
+            "kept".to_owned()
+        };
+        format!("{name}({})", in_order(["item - 1", &all, &other, &kept]))
+    };
+    let mut body = format!(
+        "    let _ = ({seen}, other.len())\n    \
+         if item == 0 {{\n      Console.print_line(kept.debug())\n      return all\n    }}\n"
+    );
+    body.push_str(&statements(rng, &mut scope, None, kind));
+    if rng.below(2) == 0 {
+        let (condition, again) = (condition(rng, &scope), again(rng, &scope));
+        writeln!(body, "    if {condition} {{ return {again} }}").ok();
+    }
+    writeln!(body, "    {}", again(rng, &scope)).ok();
+    let function = format!("fn {name}({parameters}) -> {ty} does Console {{\n{body}}}\n\n");
+
+    let left = rng.range(0, 6).to_string();
+    let start = format!("r{tag}_start");
+    let given = match kind {
+        Kind::Record => format!("Folded {{ items: {start}, count: 0 }}"),
+        Kind::Array => start.clone(),
+    };
+    let call = format!("{name}({})", in_order([&left, &given, &start, "[]"]));
+    (function, printed(rng, tag, &call))
+}
+
+/// The code of `main` that calls such a function, and shows that the array it began with is as it was.
+fn printed(rng: &mut Random, tag: usize, call: &str) -> String {
+    let (first, second) = (rng.range(-6, 6), rng.range(-6, 6));
+    format!(
+        "  let r{tag}_start: Array[i32] = [{first}, {second}]\n  \
+         let r{tag} = {call}\n  \
+         Console.print_line(\"r{tag}=${{r{tag}.debug()}} ${{r{tag}_start.debug()}}\")\n"
     )
 }
 
@@ -87,40 +161,51 @@ impl Kind {
     }
 }
 
-fn statements(rng: &mut Random, mut scope: Scope, kept: &str, kind: Kind) -> String {
+/// Steps that keep arrays, look at them, and return early. Without the name of a variable that keeps them, a
+/// closure does.
+fn statements(rng: &mut Random, scope: &mut Scope, kept: Option<&str>, kind: Kind) -> String {
     let mut text = String::new();
     for number in 0..rng.below(4) {
         match rng.below(4) {
             0 => {
-                let older = array(rng, &scope, 0);
-                writeln!(text, "    {kept} = {kept}.push({older})").ok();
+                let older = array(rng, scope, 0);
+                if let Some(kept) = kept {
+                    writeln!(text, "    {kept} = {kept}.push({older})").ok();
+                } else {
+                    let see = format!("    let c{number} = fn() {older}.debug()");
+                    let print = format!("    Console.print_line(c{number}())");
+                    writeln!(text, "{see}\n{print}").ok();
+                }
             }
             1 => {
-                let made = array(rng, &scope, 1);
+                let made = array(rng, scope, 1);
                 let name = format!("a{number}");
                 writeln!(text, "    let {name} = {made}\n    let _ = {name}").ok();
                 scope.arrays.push(name);
             }
             2 => {
-                let condition = condition(rng, &scope);
+                let condition = condition(rng, scope);
                 let made = if rng.below(3) == 0 {
                     "all".to_owned()
                 } else {
-                    let made = array(rng, &scope, 1);
+                    let made = array(rng, scope, 1);
                     kind.state(rng, &made)
                 };
                 writeln!(text, "    if {condition} {{ return {made} }}").ok();
             }
             _ => {
-                let seen = array(rng, &scope, 0);
+                let seen = array(rng, scope, 0);
                 writeln!(text, "    Console.print_line(\"${{{seen}.debug()}}\")").ok();
             }
         }
     }
-    let made = array(rng, &scope, 2);
-    let last = kind.state(rng, &made);
-    writeln!(text, "    {last}").ok();
     text
+}
+
+/// The state after a round.
+fn last(rng: &mut Random, scope: &Scope, kind: Kind) -> String {
+    let made = array(rng, scope, 2);
+    kind.state(rng, &made)
 }
 
 /// An array made from one in the scope.

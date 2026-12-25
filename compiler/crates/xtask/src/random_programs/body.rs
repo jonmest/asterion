@@ -23,16 +23,18 @@ struct Main<'program> {
     callables: Vec<Sig>,
     env: Env,
     text: String,
+    /// Functions that only `main` calls.
+    declared: String,
     count: usize,
 }
 
-/// The statements of `main`.
+/// The functions that only `main` calls, and the statements of `main`.
 pub(crate) fn body(
     rng: &mut Random,
     features: Features,
     decls: &Decls,
     functions: &[FunctionDecl],
-) -> String {
+) -> (String, String) {
     let callables = functions
         .iter()
         .filter_map(FunctionDecl::plain_sig)
@@ -45,6 +47,7 @@ pub(crate) fn body(
         callables,
         env: Env::new(),
         text: String::new(),
+        declared: String::new(),
         count: 0,
     };
     main.scalars();
@@ -61,7 +64,7 @@ pub(crate) fn body(
     if features.options_and_fail() {
         main.options_and_results();
     }
-    main.text
+    (main.declared, main.text)
 }
 
 impl Main<'_> {
@@ -264,6 +267,12 @@ impl Main<'_> {
         for source in [&array_var, &list_var, &array_var] {
             let text = folds::fold(self.rng, source, self.count);
             self.count += 1;
+            self.text.push_str(&text);
+        }
+        for _ in 0..2 {
+            let (function, text) = folds::rounds(self.rng, self.count);
+            self.count += 1;
+            self.declared.push_str(&function);
             self.text.push_str(&text);
         }
     }

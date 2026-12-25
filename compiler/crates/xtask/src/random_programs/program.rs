@@ -21,7 +21,8 @@ pub(crate) fn generate(seed: u64) -> String {
     text.push_str(&functions::render_all(
         &functions, &mut rng, features, &decls,
     ));
-    let main_body = body::body(&mut rng, features, &decls, &functions);
+    let (declared, main_body) = body::body(&mut rng, features, &decls, &functions);
+    text.push_str(&declared);
     writeln!(text, "fn main() -> Unit does Console {{\n{main_body}}}").ok();
     let mut head = String::new();
     if text.contains("List[") {
