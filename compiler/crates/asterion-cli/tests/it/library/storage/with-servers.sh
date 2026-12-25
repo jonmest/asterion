@@ -54,8 +54,9 @@ check() {
 }
 
 key=asterion secret=asterion-secret
+# A server that has just begun answers 503 for a moment, after which `curl` asks again.
 make_bucket() {
-    curl --silent --show-error --fail --output /dev/null --aws-sigv4 aws:amz:us-east-1:s3 --user "$key:$secret" \
+    curl --silent --show-error --fail --retry 20 --retry-delay 1 --output /dev/null --aws-sigv4 aws:amz:us-east-1:s3 --user "$key:$secret" \
         --request PUT "http://127.0.0.1:$1/photos"
 }
 
