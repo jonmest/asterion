@@ -110,7 +110,14 @@ fn kept_in_memory[T, E](
     Files.copy_file(from, to, keep_dates) => resume(done(state.copy_file(from, to, keep_dates)))
 
     Files.copy_tree(from, to, links, leave_out) => {
-      resume(on_disk(fn(disk) trees.copy(disk, from, to, links, leave_out)?))
+      let mut so_far: Option[disk.Disk] = None
+      let copied = on_disk(fn(disk) {
+        trees.copy(disk, from, to, links, leave_out, fn(disk) so_far = Some(disk))?
+      })
+      if let (Err(_), Some(disk)) = (copied, so_far) {
+        let _ = on_disk(fn(_) disk)
+      }
+      resume(copied)
     }
 
     Files.remove(path) => resume(on_disk(fn(disk) disk.remove(path)?))

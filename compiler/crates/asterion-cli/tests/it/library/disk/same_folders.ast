@@ -144,6 +144,14 @@ fn copies() -> Unit does Console, Files, Fail[FileError] {
   Files.create_link("c/from/in/round", to: "..")?
   tell(Files.copy_folder("c/from", "c/circle", links: Followed))
 
+  // What was copied before a failure stays.
+  Files.create_folder("c/half/in")?
+  Files.write_text("c/half/a", "a")?
+  Files.write_text("c/half/in/b", "b")?
+  Files.create_link("c/half/in/lost", to: "nowhere")?
+  tell(Files.copy_folder("c/half", "c/new/half", links: Followed))
+  tree("c/new/half")?
+
   Files.copy("c/from/run.sh", "c/one")?
   Files.copy("c/from/in/key", "c/key")?
   Files.copy("c/from/run.sh", "c/key", keep_dates: true)?

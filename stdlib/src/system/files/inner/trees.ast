@@ -129,15 +129,18 @@ type Copying = {
   above: Array[String],
 }
 
-/// Copies a folder with everything in it. Folders that are there already get what is missing.
+/// Copies a folder with everything in it. Folders that are there already get what is missing. `so_far` gets the disk
+/// after each step, because what was copied before a failure stays.
 pub(pkg) fn copy(
   disk: Disk,
   from: String,
   to: String,
   links: LinkRule,
   leave_out: Array[String],
+  so_far: fn(Disk) -> Unit,
 ) -> Disk does Fail[FileError] {
   let tried = "copy `${from}` to"
+
   // This fails first if there is no such folder.
   let _ = disk.entries("copy", from)?
   if paths.is_inside(nearest(disk, to), disk.real_path(from)?) {
@@ -145,7 +148,13 @@ pub(pkg) fn copy(
     Fail.raise(FileError { path: to, tried, problem })
   }
 
-  copy_folder(disk, from, to, Copying { from, links, leave_out, above: [] })?
+  copy_folder(
+    disk,
+    from,
+    to,
+    Copying { from, links, leave_out, above: [] },
+    so_far,
+  )?
 }
 
 /// The real path of what is at `path`, or of the nearest folder above it that is there already.
@@ -157,7 +166,13 @@ fn nearest(disk: local Disk, path: String) -> String {
   }
 }
 
-fn copy_folder(disk: Disk, from: String, to: String, how: Copying) -> Disk does Fail[FileError] {
+fn copy_folder(
+  disk: Disk,
+  from: String,
+  to: String,
+  how: Copying,
+  so_far: fn(Disk) -> Unit,
+) -> Disk does Fail[FileError] {
   let tried = "copy `${how.from}` to"
   let real = disk.real_path(from)?
 
@@ -169,15 +184,26 @@ fn copy_folder(disk: Disk, from: String, to: String, how: Copying) -> Disk does 
   let how = { how with above: how.above.push(real) }
   let is_new = disk.is_free(to)
   let made = disk.create_folder(to).map_err(fn(error) { error with tried })?
+  // Nobody else looks into a new one before it is whole.
+  let made = if is_new { made.set_permissions(to, 0o700)? } else { made }
+  so_far(made)
 
   let copied = wanted(disk.entries("copy", from)?, how.leave_out).fold(made, fn(disk, entry) {
-    copy_entry(disk, entry, paths.join(to, paths.name(entry.path)), how)?
+    let copied = copy_entry(disk, entry, paths.join(to, paths.name(entry.path)), how, so_far)?
+    so_far(copied)
+    copied
   })?
 
   if is_new { with_facts_of(copied, from, to)? } else { copied }
 }
 
-fn copy_entry(disk: Disk, entry: FileEntry, to: String, how: Copying) -> Disk does Fail[FileError] {
+fn copy_entry(
+  disk: Disk,
+  entry: FileEntry,
+  to: String,
+  how: Copying,
+  so_far: fn(Disk) -> Unit,
+) -> Disk does Fail[FileError] {
   let kind = if entry.kind == Link && how.links == Followed {
     let found = disk.info(entry.path, Through)
     found.map_err(fn(error) { error with tried: "copy" })?.kind
@@ -191,7 +217,7 @@ fn copy_entry(disk: Disk, entry: FileEntry, to: String, how: Copying) -> Disk do
         let tried = "copy `${how.from}` to"
         Fail.raise(FileError { path: to, tried, problem: NotFolder })
       }
-      copy_folder(disk, entry.path, to, how)?
+      copy_folder(disk, entry.path, to, how, so_far)?
     }
 
     PlainFile => {

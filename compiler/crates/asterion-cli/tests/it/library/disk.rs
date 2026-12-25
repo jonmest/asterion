@@ -293,7 +293,7 @@ fn text_without_a_line_end_reaches_the_standard_error_of_javascript() {
 fn files_in_memory_do_what_files_on_a_disk_do() {
     for (name, main, lines) in [
         ("same_files", include_str!("disk/same.ast"), 88),
-        ("same_folders", include_str!("disk/same_folders.ast"), 211),
+        ("same_folders", include_str!("disk/same_folders.ast"), 215),
     ] {
         let folder = commands::package(name, main);
         let executable = commands::built(&folder, name);
