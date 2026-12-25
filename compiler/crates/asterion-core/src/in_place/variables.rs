@@ -7,7 +7,7 @@ use crate::copies::Inside;
 use crate::in_place::Holds;
 use crate::in_place::elements::{self, Release};
 use crate::in_place::exits::Reorder;
-use crate::in_place::inlined::Changers;
+use crate::in_place::inlined::changers::Changers;
 use crate::in_place::library::Library;
 use crate::in_place::records::{self, Sharing};
 use crate::in_place::refusals::{self, Refusal};

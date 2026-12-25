@@ -1,0 +1,107 @@
+// A function of the library that gives a record with a changed array, as `add_header` does, changes the array
+// in place where only one variable has it. Nobody else sees that.
+
+import std/net/http with Cookie, Response
+import std/testing with assert_panics
+
+fn values(response: Response) -> Array[String] {
+  response.headers.map(fn(header) "${header.name}=${header.value}")
+}
+
+/// A response without headers.
+fn plain() -> Response { { http.text("a") with headers: [] } }
+
+test "what was kept of a response stays" {
+  let mut response = plain()
+  let mut kept: Array[Response] = []
+
+  for number in 0..5 {
+    response = response.add_header("h", "${number}")
+    if number == 1 || number == 3 { kept = kept.push(response) }
+  }
+
+  let other = response
+  response = response.add_header("last", "x")
+  assert(kept.map(fn(one) one.headers.len()) == [2, 4] && other.headers.len() == 5)
+  assert(values(response) == ["h=0", "h=1", "h=2", "h=3", "h=4", "last=x"])
+}
+
+test "arguments that read or change the variable" {
+  let mut response = plain().add_header("a", "1")
+  response = response.add_header("count", "${response.headers.len()}")
+  response = response.add_header("again", "${response.headers.len()}")
+  assert(values(response) == ["a=1", "count=1", "again=2"])
+
+  let before = response
+  response = response.add_header("b", {
+    response = plain()
+    "2"
+  })
+  assert(values(response) == values(before).push("b=2"))
+}
+
+test "one function of the library that calls another one" {
+  let mut response = plain()
+  for number in 0..3 {
+    response = response.with_cookie(Cookie.new("c${number}", "v"))
+  }
+  let kept = response
+  response = response.without_cookie("c1")
+  assert(kept.headers.len() == 3 && response.headers.len() == 4)
+}
+
+test "a failure leaves the variable as it was" {
+  let mut response = plain().add_header("a", "1")
+  response = response.add_header("b", "2")
+  let change = fn() { response = response.add_header("no name", "3") }
+  assert(assert_panics { change() }.contains("no header can have the name"))
+
+  let ended: Result[Unit, String] = attempt {
+    response = response.add_header("c", Fail.raise("no value"))
+  }
+  assert(ended == Err("no value") && values(response) == ["a=1", "b=2"])
+}
+
+type State = { response: Response, count: i32 }
+
+test "a response in a record, and in a variable that a closure changes" {
+  let mut state = State { response: plain(), count: 0 }
+  let mut kept = state
+
+  for number in 0..4 {
+    state.response = state.response.add_header("h", "${number}")
+    state = { state with
+      response: state.response.add_header("i", "${number}"),
+      count: number,
+    }
+    if number == 1 { kept = state }
+  }
+
+  assert(kept.response.headers.len() == 4 && kept.count == 1)
+  assert(state.response.headers.len() == 8 && state.count == 3)
+
+  let mut response = plain()
+  let add = fn(value: String) {
+    let before = response
+    response = response.add_header("h", value)
+    before.headers.len()
+  }
+
+  assert([add("1"), add("2"), add("3")] == [0, 1, 2] && response.headers.len() == 3)
+}
+
+effect Note {
+  fn note(text: String) -> usize
+}
+
+test "a response that a clause of a handler changes" {
+  let mut response = plain()
+  let seen = handle [Note.note("a"), Note.note("b"), Note.note("c")] {
+    Note.note(text) => {
+      let before = response
+      response = response.add_header("h", text)
+      resume(before.headers.len())
+    }
+  }
+  assert(seen == [0, 1, 2] && values(response) == ["h=a", "h=b", "h=c"])
+}
