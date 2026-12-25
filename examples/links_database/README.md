@@ -11,7 +11,7 @@ Start a DynamoDB for tests first, for example one that Docker removes again when
 
 Then keep a link and follow it:
 
-    curl -s http://127.0.0.1:8085/links -d '{"code":"tea","url":"https://example.com/tea","owner":"ada","days":7}'
+    curl -s -H 'content-type: application/json' http://127.0.0.1:8085/links -d '{"code":"tea","url":"https://example.com/tea","owner":"ada","days":7}'
     curl -si http://127.0.0.1:8085/tea
     curl -s 'http://127.0.0.1:8085/links?owner=ada'
 
