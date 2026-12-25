@@ -39099,33 +39099,34 @@ fn create_folder(#0 disk: Disk, #1 path: String) does Fail[FileError] {
   }
   let #2 tried: String = "create the folder"
   let mut #3 disk: Disk = #0
-  let #4 names: Array[String] = parts(#1)
+  let mut #4 part: String = ""
+  let #5 names: Array[String] = parts(#1)
   {
-    let #5 items: Range[usize] = range_with_end[usize] by {impl Step for usize}(1usize, len[String](#4))
-    let mut #6 state: Option[usize] = impl Iter for Range[T].start[usize] by {impl Step for usize}(#5)
-    loop0 match impl Iter for Range[T].next[usize] by {impl Step for usize}(#5, #6) {
-      Some{_0: (#8 count: usize, #7 next: Option[usize])} => {
-        #6 = #7
+    let #6 items: Array[(usize, String)] = enumerate[String](#5)
+    let mut #7 state: usize = impl Iter for Array[T].start[(usize, String)](#6)
+    loop0 match impl Iter for Array[T].next[(usize, String)](#6, #7) {
+      Some{_0: ((#9 at: usize, #10 name: String), #8 next: usize)} => {
+        #7 = #8
         {
-          let #9 above: Array[String] = take[String](#4, #8)
-          let #10 part: String = match is_absolute(#1) {
-            true => join("/", join(skip[String](#9, 1usize), "/"))
-            false => join(#9, "/")
+          let #11 is_last: Bool = usize.equal(usize.add(#9, 1usize), len[String](#5))
+          #4 = match usize.equal(#9, 0usize) {
+            true => #10
+            false => join(#4, #10)
           }
-          match try #11 handler: Fail[FileProblem] find(#3, #10, Last.Through { }) with #11 {
-            Ok{_0: #12 place: String} if is_folder(#3, #12) => ()
-            Ok{_0: #13 place: String} if has(#3.places, #13) => refuse(#2, #1, match usize.equal(#8, len[String](#4)) {
+          match try #12 handler: Fail[FileProblem] find(#3, #4, Last.Through { }) with #12 {
+            Ok{_0: #13 place: String} if is_folder(#3, #13) => ()
+            Ok{_0: #14 place: String} if has(#3.places, #14) => refuse(#2, #1, match #11 {
               true => FileProblem.Exists { }
               false => FileProblem.NoFolder { }
             })
-            Err{_0: #14 problem: FileProblem} if match not(impl Eq for FileProblem.eq(#14, FileProblem.NotFound { })) {
-              true => usize.less(#8, len[String](#4))
+            Err{_0: #15 problem: FileProblem} if match not(impl Eq for FileProblem.eq(#15, FileProblem.NotFound { })) {
+              true => not(#11)
               false => false
-            } => refuse(#2, #1, #14)
-            _ if is_some[usize](at(#3.places, unwrap_or[String, FileProblem](try #15 handler: Fail[FileProblem] find(#3, #10, Last.Itself { }) with #15, ""))) => refuse(#2, #1, FileProblem.Exists { })
-            Ok{_0: #16 place: String} => #3 = with_folders(#3, #16)
+            } => refuse(#2, #1, #15)
+            _ if is_some[usize](at(#3.places, unwrap_or[String, FileProblem](try #16 handler: Fail[FileProblem] find(#3, #4, Last.Itself { }) with #16, ""))) => refuse(#2, #1, FileProblem.Exists { })
+            Ok{_0: #17 place: String} => #3 = with_folders(#3, #17)
             Err{_0: NotFound{}} => refuse(#2, #1, FileProblem.NoFolder { })
-            Err{_0: #17 problem: FileProblem} => refuse(#2, #1, #17)
+            Err{_0: #18 problem: FileProblem} => refuse(#2, #1, #18)
           }
         }
       }

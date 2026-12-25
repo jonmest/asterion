@@ -332,26 +332,27 @@ pub(pkg) fn create_folder(disk: Disk, path: String) -> Disk does Fail[FileError]
 
   let tried = "create the folder"
   let mut disk = disk
+  let mut part = ""
   let names = paths.parts(path)
 
-  for count in 1..=names.len() {
-    let above = names.take(count)
-    let part = if paths.is_absolute(path) {
-      "/${above.skip(1).join("/")}"
-    } else {
-      above.join("/")
-    }
+  for (at, name) in names.enumerate() {
+    let is_last = at + 1 == names.len()
+    part = if at == 0 { name } else { paths.join(part, name) }
 
     match find(disk, part, Through) {
       Ok(place) if is_folder(disk, place) => {}
+
       Ok(place) if disk.places.has(place) => {
-        refuse(tried, path, if count == names.len() { Exists } else { NoFolder })
+        refuse(tried, path, if is_last { Exists } else { NoFolder })
       }
-      Err(problem) if problem != NotFound && count < names.len() => refuse(tried, path, problem)
+
+      Err(problem) if problem != NotFound && !is_last => refuse(tried, path, problem)
+
       // A link that leads to nothing stays, and takes the name.
       _ if disk.places.at(find(disk, part, Itself).unwrap_or("")).is_some() => {
         refuse(tried, path, Exists)
       }
+
       Ok(place) => disk = with_folders(disk, place)
       Err(NotFound) => refuse(tried, path, NoFolder)
       Err(problem) => refuse(tried, path, problem)
