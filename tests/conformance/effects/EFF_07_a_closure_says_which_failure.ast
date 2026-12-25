@@ -7,12 +7,16 @@ type NoDigit = { text: String } deriving (Eq, Debug)
 type TooLarge = { number: i32 } deriving (Eq, Debug)
 
 fn numbers(texts: Array[String]) -> Stream[i32, (Fail[NoDigit], Fail[TooLarge])] {
-  Stream.unfold(texts, fn(left) {
-    let Some(text) = left.first() else { return None }
-    let number = i32.parse(text).ok_or(NoDigit { text })?
-    if number > 100 { Fail.raise(TooLarge { number }) }
-    Some((number, left.skip(1)))
-  }, fn(_) ())
+  Stream.unfold(
+    texts,
+    fn(left) {
+      let Some(text) = left.first() else { return None }
+      let number = i32.parse(text).ok_or(NoDigit { text })?
+      if number > 100 { Fail.raise(TooLarge { number }) }
+      Some((number, left.skip(1)))
+    },
+    fn(_) (),
+  )
 }
 
 /// The same with one kind of failure.
