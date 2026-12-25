@@ -113,7 +113,7 @@ fn a_migration_that_fails_leaves_nothing_and_keeps_those_before_it() {
 // [PRG-127], [PRG-222]
 #[test]
 fn what_a_migration_sets_for_its_connection_is_gone_after_it() {
-    with_schema("settings", |schema| {
+    with_schema("migration_settings", |schema| {
         // As the files of `pg_dump` begin.
         let mut all = vec![migration(
             "1",

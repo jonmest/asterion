@@ -1,8 +1,9 @@
 //! A schema of its own for each test.
 
+use std::collections::BTreeSet;
 use std::env;
 use std::future::Future;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use asterion_runtime_database::{Answer, Database, Problem, Statement, Value, Waiting};
@@ -45,11 +46,17 @@ pub(super) fn open(address: &str, connections: u64, limit: u64) -> Arc<Pool> {
     actor::pool(actor::settings(target, connections, 5000, limit)).unwrap()
 }
 
+/// The names of the schemas that tests had.
+static USED: Mutex<BTreeSet<&str>> = Mutex::new(BTreeSet::new());
+
 /// Runs `test` with an empty schema, if there is a server.
 pub(super) fn with_schema(name: &'static str, test: impl FnOnce(&Schema)) {
     let Some(address) = address() else {
         return;
     };
+    // Two tests with one name would take the tables from each other now and then.
+    let is_new = USED.lock().unwrap().insert(name);
+    assert!(is_new, "two tests have the schema `{name}`");
     let words = format!("options=-csearch_path%3Dasterion_{name}");
     let address = with(&address, &words);
     let schema = Schema {
