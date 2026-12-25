@@ -1,16 +1,18 @@
 /// What a server in memory has, and what its commands share.
 
+import std/database/redis/memory/line with Items
 import std/database/redis/memory/log with Log
+import std/database/redis/memory/ranked with Ranked
 import std/database/redis/reply with Reply
 import std/time with Time
 
 /// What is under a key.
 pub(pkg) type Content =
   | Text(Array[u8])
-  | Line(Array[Array[u8]])
+  | Line(Items[Array[u8]])
   | Different(Set[Array[u8]])
   | Fields(Map[Array[u8], Array[u8]])
-  | Scores(Map[Array[u8], f64])
+  | Scores(Ranked)
   | Stream(Log)
 
 /// What is under a key, and until when.
@@ -123,13 +125,13 @@ pub(pkg) fn change(key: Array[u8], content: Content) -> Unit does Store {
   }
 }
 
-/// The part from one position to another, which is included. They count from the end if they are
-/// negative.
-pub(pkg) fn part[T](items: Array[T], from: i64, to: i64) -> Array[T] {
-  let count = items.len().to_i64()
+/// What a command means that wants the items from one position to another, which is included: the first of
+/// them, and the one after the last. They count from the end if they are negative.
+pub(pkg) fn part(count: usize, from: i64, to: i64) -> (usize, usize) {
+  let count = count.to_i64()
   let place = fn(position: i64) if position < 0 { position + count } else { position }
   let start = place(from).max(0)
   let end = place(to).min(count - 1) + 1
-  if start >= end { return [] }
-  items.slice(start.try_to_usize().unwrap_or(0), end.try_to_usize().unwrap_or(0))
+  if start >= end { return (0, 0) }
+  (start.try_to_usize().unwrap_or(0), end.try_to_usize().unwrap_or(0))
 }

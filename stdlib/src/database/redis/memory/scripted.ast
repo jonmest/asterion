@@ -69,9 +69,11 @@ fn run(
     ([set], [id, ends, used]) if script == scripts.noting => {
       let ends_at = whole(ends)?
       let used_at = whole(used)?.to_f64()
-      let left = scores(set)?.filter(fn((_, score)) score > used_at)
-      let all = left.insert(id, ends_at.to_f64())
-      let last = all.values().fold(0.0, fn(last, score) last.max(score))
+      let found = scores(set)?
+      let gone = found.count(fn(score, _) score <= used_at)
+      let left = found.slice(0, gone).fold(found, fn(left, pair) left.without(pair.0))
+      let all = left.with_score(id, ends_at.to_f64())
+      let last = all.slice(all.len() - 1, all.len()).fold(0.0, fn(last, pair) last.max(pair.1))
       store.change(set, Scores(all))
       set_end(set, last.try_to_i64().unwrap_or(ends_at))
       Count(1)

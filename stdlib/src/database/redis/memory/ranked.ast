@@ -1,0 +1,191 @@
+/// The values of a sorted set in the order of their scores. It knows the place of each value without going
+/// through those before it, as a server does.
+
+/// Values with their scores.
+pub(pkg) opaque type Ranked = { scores: Map[Array[u8], f64], tree: Tree }
+
+/// The lowest score is on the left, and of those with the same score the value that comes first by its bytes.
+/// The two sides of a node have about the same size, so no way through the tree is long.
+type Tree =
+  | Leaf
+  | Node { size: usize, left: Tree, score: f64, value: Array[u8], right: Tree }
+
+/// No values.
+pub(pkg) fn empty() -> Ranked {
+  Ranked { scores: Map.new(), tree: Leaf }
+}
+
+pub(pkg) fn len(ranked: local Ranked) -> usize { ranked.scores.len() }
+
+pub(pkg) fn is_empty(ranked: local Ranked) -> Bool {
+  ranked.scores.is_empty()
+}
+
+pub(pkg) fn score(ranked: local Ranked, value: local Array[u8]) -> Option[f64] {
+  ranked.scores.get(value)
+}
+
+/// Gives a value a score.
+pub(pkg) fn with_score(ranked: Ranked, value: Array[u8], score: f64) -> Ranked {
+  let { scores, tree } = without(ranked, value)
+  Ranked {
+    scores: scores.insert(value, score),
+    tree: added(tree, score, value),
+  }
+}
+
+pub(pkg) fn without(ranked: Ranked, value: Array[u8]) -> Ranked {
+  match ranked.scores.get(value) {
+    Some(score) => Ranked {
+      scores: ranked.scores.remove(value),
+      tree: removed(ranked.tree, score, value),
+    }
+    None => ranked
+  }
+}
+
+/// How many values come before a value.
+pub(pkg) fn place(ranked: local Ranked, value: Array[u8]) -> Option[usize] {
+  let Some(score) = ranked.scores.get(value) else { return None }
+  Some(count(ranked, fn(other, item) other.compare(score).then(item.compare(value)) == Less))
+}
+
+/// How many values fit, of which the first ones do, and none after the first that does not.
+pub(pkg) fn count(ranked: local Ranked, fits: fn(f64, Array[u8]) -> Bool) -> usize {
+  let mut found: usize = 0
+  let mut tree = ranked.tree
+
+  while let Node { left, score, value, right, .. } = tree {
+    if fits(score, value) {
+      found += size(left) + 1
+      tree = right
+    } else {
+      tree = left
+    }
+  }
+
+  found
+}
+
+/// The values from one place to before another one, with their scores.
+pub(pkg) fn slice(ranked: local Ranked, from: usize, to: usize) -> Array[(Array[u8], f64)] {
+  part(ranked.tree, from, to, [])
+}
+
+/// `found` with the values of a tree from one place to before another one.
+fn part(
+  tree: Tree,
+  from: usize,
+  to: usize,
+  found: Array[(Array[u8], f64)],
+) -> Array[(Array[u8], f64)] {
+  let Node { left, score, value, right, .. } = tree else { return found }
+  let middle = size(left)
+
+  let mut found = if from < middle {
+    part(left, from, to.min(middle), found)
+  } else {
+    found
+  }
+
+  if from <= middle && middle < to {
+    found = found.push((value, score))
+  }
+
+  if to > middle + 1 {
+    found = part(right, from.max(middle + 1) - middle - 1, to - middle - 1, found)
+  }
+
+  found
+}
+
+fn size(tree: local Tree) -> usize {
+  match tree {
+    Leaf => 0
+    Node { size, .. } => size
+  }
+}
+
+fn node(left: Tree, score: f64, value: Array[u8], right: Tree) -> Tree {
+  Node { size: size(left) + size(right) + 1, left, score, value, right }
+}
+
+/// A node whose sides had about the same size before one of them changed by one value.
+fn balanced(left: Tree, score: f64, value: Array[u8], right: Tree) -> Tree {
+  if size(left) + size(right) < 2 {
+    return node(left, score, value, right)
+  }
+
+  if size(right) > 3 * size(left) {
+    let Node { left: inner, score: other, value: item, right: outer, .. } = right else {
+      return node(left, score, value, right)
+    }
+
+    if size(inner) < 2 * size(outer) {
+      return node(node(left, score, value, inner), other, item, outer)
+    }
+
+    let Node { left: near, score: middle, value: between, right: far, .. } = inner else {
+      return node(left, score, value, right)
+    }
+
+    return node(
+      node(left, score, value, near),
+      middle,
+      between,
+      node(far, other, item, outer),
+    )
+  }
+
+  if size(left) > 3 * size(right) {
+    let Node { left: outer, score: other, value: item, right: inner, .. } = left else {
+      return node(left, score, value, right)
+    }
+
+    if size(inner) < 2 * size(outer) {
+      return node(outer, other, item, node(inner, score, value, right))
+    }
+
+    let Node { left: far, score: middle, value: between, right: near, .. } = inner else {
+      return node(left, score, value, right)
+    }
+
+    return node(
+      node(outer, other, item, far),
+      middle,
+      between,
+      node(near, score, value, right),
+    )
+  }
+
+  node(left, score, value, right)
+}
+
+fn added(tree: Tree, score: f64, value: Array[u8]) -> Tree {
+  let Node { left, score: other, value: item, right, .. } = tree else {
+    return node(Leaf, score, value, Leaf)
+  }
+  if score.compare(other).then(value.compare(item)) == Less {
+    balanced(added(left, score, value), other, item, right)
+  } else {
+    balanced(left, other, item, added(right, score, value))
+  }
+}
+
+fn removed(tree: Tree, score: f64, value: Array[u8]) -> Tree {
+  let Node { left, score: other, value: item, right, .. } = tree else { return Leaf }
+  match score.compare(other).then(value.compare(item)) {
+    Less => balanced(removed(left, score, value), other, item, right)
+    Greater => balanced(left, other, item, removed(right, score, value))
+    Equal => match lowest(right) {
+      Some((next, following)) => balanced(left, next, following, removed(right, next, following))
+      None => left
+    }
+  }
+}
+
+/// The value with the lowest score.
+fn lowest(tree: Tree) -> Option[(f64, Array[u8])] {
+  let Node { left, score, value, .. } = tree else { return None }
+  lowest(left).or(Some((score, value)))
+}

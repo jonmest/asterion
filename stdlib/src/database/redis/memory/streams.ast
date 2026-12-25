@@ -1,8 +1,9 @@
 /// Commands for streams.
 
+import std/database/redis/memory/line
 import std/database/redis/memory/log with
-  Group, Id, Log, LogEntry, Pending, entry_of, lowest, new_log, next_id, read_id, shown_entry,
-  text_of
+  Group, Id, Log, LogEntry, Pending, after, entry_of, lowest, new_log, next_id, read_id,
+  shown_entry, text_of
 import std/database/redis/memory/store with
   Call, Store, as_text, count_of, counted, ok, refuse, shown, syntax_error, unknown, words,
   wrong_count, wrong_type
@@ -22,9 +23,11 @@ pub(pkg) fn answer(call: Call) -> Option[Reply] does Store, Fail[Reply] {
     ("xdel", [key, _, ..]) => {
       let Some(log) = log_of(key)? else { return Some(Count(0)) }
       let gone = words(call).skip(1).map(fn(word) read_id(word)?)?
-      let entries = log.entries.filter(fn(entry) !gone.contains(entry.id))
-      let count = log.entries.len() - entries.len()
-      if count > 0 { put(key, { log with entries }) }
+      let left = log.entries.slice(0, log.entries.len()).filter(fn(entry) !gone.contains(entry.id))
+      let count = log.entries.len() - left.len()
+      if count > 0 {
+        put(key, { log with entries: line.empty().followed(left) })
+      }
       counted(count)
     }
 
@@ -120,8 +123,9 @@ fn add(call: Call, key: Array[u8]) -> Reply does Store, Fail[Reply] {
     }
   }
 
-  let entries = log.entries.push(LogEntry { id, fields })
-  let entries = entries.skip(entries.len().saturating_sub(most.unwrap_or(entries.len())))
+  let entries = log.entries.followed([LogEntry { id, fields }])
+  let count = entries.len()
+  let entries = entries.kept(count.saturating_sub(most.unwrap_or(count)), count)
   put(key, { log with entries, last: id })
   shown(text_of(id))
 }
@@ -134,38 +138,44 @@ fn range(
   let (from, to) = (as_text(ends.0), as_text(ends.1))
   let entries = log_of(key)?.unwrap_or(new_log()).entries
 
-  let entries = match from {
-    "-" => entries
+  let start = match from {
+    "-" => 0
     _ if from.starts_with("(") => {
       let id = read_id(from.skip(1))?
-      entries.filter(fn(entry) entry.id > id)
+      entries.count(fn(entry) entry.id <= id)
     }
     _ => {
       let id = read_id(from)?
-      entries.filter(fn(entry) entry.id >= id)
+      entries.count(fn(entry) entry.id < id)
     }
   }
 
-  let entries = match to {
-    "+" => entries
+  let end = match to {
+    "+" => entries.len()
     _ if to.starts_with("(") => {
       let id = read_id(to.skip(1), number: 9223372036854775807)?
-      entries.filter(fn(entry) entry.id < id)
+      entries.count(fn(entry) entry.id < id)
     }
     _ => {
       let id = read_id(to, number: 9223372036854775807)?
-      entries.filter(fn(entry) entry.id <= id)
+      entries.count(fn(entry) entry.id <= id)
     }
   }
 
-  let entries = if call.name == "xrevrange" { entries.reverse() } else { entries }
+  let count = end.saturating_sub(start)
   let most = match words(call).skip(3) {
-    [] => entries.len()
-    [word, _] if word.to_lower() == "count" => count_of(call.given[4])?
+    [] => count
+    [word, _] if word.to_lower() == "count" => count_of(call.given[4])?.min(count)
     _ => syntax_error()
   }
 
-  Several(entries.take(most).map(shown_entry))
+  let found = if call.name == "xrevrange" {
+    entries.slice(start + count - most, start + count).reverse()
+  } else {
+    entries.slice(start, start + most)
+  }
+
+  Several(found.map(shown_entry))
 }
 
 fn groups(call: Call, key: Array[u8], group: Array[u8]) -> Reply does Store, Fail[Reply] {
@@ -247,8 +257,7 @@ fn read(call: Call) -> Reply does Store, Fail[Reply] {
   let { most, key, from } = question(call, 0)?
   let log = log_of(key)?.unwrap_or(new_log())
   if from == "$" { unknown(call) }
-  let after = read_id(from)?
-  let entries = log.entries.filter(fn(entry) entry.id > after).take(most)
+  let entries = after(log, read_id(from)?, most)
   if entries.is_empty() { Nothing } else { found_in(key, entries) }
 }
 
@@ -272,7 +281,7 @@ fn read_group(call: Call) -> Reply does Store, Fail[Reply] {
     return Several([Reply.Several([Reply.Data(key), Reply.Several(shown)])])
   }
 
-  let entries = log.entries.filter(fn(entry) entry.id > group.last).take(most)
+  let entries = after(log, group.last, most)
   let taken = entries.map(fn(entry) Pending { id: entry.id, member, since: now, tries: 1 })
   let last = entries.last().map(fn(entry) entry.id).unwrap_or(group.last)
   put_group(key, name, { group with last, pending: group.pending.concat(taken) })?

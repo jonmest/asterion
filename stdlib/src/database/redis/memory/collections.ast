@@ -1,5 +1,6 @@
 /// Commands for lists, sets, and hashes.
 
+import std/database/redis/memory/line as items with Items
 import std/database/redis/memory/store with
   Call, Store, change, counted, ok, optional, part, refuse, several, unknown, whole, wrong_count,
   wrong_type, yes
@@ -47,9 +48,9 @@ fn names() -> Array[String] {
   ]
 }
 
-fn line(key: Array[u8]) -> Array[Array[u8]] does Store, Fail[Reply] {
+fn line(key: Array[u8]) -> Items[Array[u8]] does Store, Fail[Reply] {
   match Store.find(key) {
-    None => []
+    None => items.empty()
     Some({ content: Line(items), .. }) => items
     Some(_) => wrong_type()
   }
@@ -58,13 +59,13 @@ fn line(key: Array[u8]) -> Array[Array[u8]] does Store, Fail[Reply] {
 fn lists(call: Call) -> Option[Reply] does Store, Fail[Reply] {
   Some(match (call.name, call.given) {
     ("rpush", [key, _, ..]) => {
-      let items = line(key)?.concat(call.given.skip(1))
+      let items = line(key)?.followed(call.given.skip(1))
       change(key, Line(items))
       counted(items.len())
     }
 
     ("lpush", [key, _, ..]) => {
-      let items = call.given.skip(1).reverse().concat(line(key)?)
+      let items = line(key)?.preceded(call.given.skip(1))
       change(key, Line(items))
       counted(items.len())
     }
@@ -72,12 +73,13 @@ fn lists(call: Call) -> Option[Reply] does Store, Fail[Reply] {
     ("lpop", [key]) => optional(first_of(key)?)
 
     ("rpop", [key]) => {
-      let items = line(key)?
-      if let Some(last) = items.last() {
-        change(key, Line(items.take(items.len() - 1)))
-        return Some(Data(last))
+      match line(key)?.without_last() {
+        Some((last, rest)) => {
+          change(key, Line(rest))
+          Data(last)
+        }
+        None => Nothing
       }
-      Nothing
     }
 
     ("lpop" | "rpop", [_, _]) => unknown(call)
@@ -95,12 +97,16 @@ fn lists(call: Call) -> Option[Reply] does Store, Fail[Reply] {
 
     ("lrange", [key, from, to]) => {
       let (from, to) = (whole(from)?, whole(to)?)
-      several(part(line(key)?, from, to))
+      let items = line(key)?
+      let (start, end) = part(items.len(), from, to)
+      several(items.slice(start, end))
     }
 
     ("ltrim", [key, from, to]) => {
       let (from, to) = (whole(from)?, whole(to)?)
-      change(key, Line(part(line(key)?, from, to)))
+      let items = line(key)?
+      let (start, end) = part(items.len(), from, to)
+      change(key, Line(items.kept(start, end)))
       ok()
     }
 
@@ -110,10 +116,9 @@ fn lists(call: Call) -> Option[Reply] does Store, Fail[Reply] {
 }
 
 fn first_of(key: Array[u8]) -> Option[Array[u8]] does Store, Fail[Reply] {
-  let items = line(key)?
-  let first = items.first()
-  if first.is_some() { change(key, Line(items.skip(1))) }
-  first
+  let Some((first, rest)) = line(key)?.without_first() else { return None }
+  change(key, Line(rest))
+  Some(first)
 }
 
 fn different(key: Array[u8]) -> Set[Array[u8]] does Store, Fail[Reply] {

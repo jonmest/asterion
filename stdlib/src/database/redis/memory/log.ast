@@ -1,5 +1,6 @@
 /// A stream of the server in memory, and its groups.
 
+import std/database/redis/memory/line with Items
 import std/database/redis/reply with Reply
 import std/time with Time
 
@@ -21,7 +22,7 @@ pub(pkg) type Group = {
 } deriving (Eq, Debug)
 
 pub(pkg) type Log = {
-  entries: Array[LogEntry],
+  entries: Items[LogEntry],
   last: Id,
   groups: Map[Array[u8], Group],
 } deriving (Eq, Debug)
@@ -29,7 +30,7 @@ pub(pkg) type Log = {
 pub(pkg) let lowest: Id = Id { millis: 0, number: 0 }
 
 pub(pkg) fn new_log() -> Log {
-  Log { entries: [], last: lowest, groups: Map.new() }
+  Log { entries: line.empty(), last: lowest, groups: Map.new() }
 }
 
 /// The name of the next entry at a time.
@@ -65,5 +66,12 @@ pub(pkg) fn shown_entry(entry: LogEntry) -> Reply {
 }
 
 pub(pkg) fn entry_of(log: local Log, id: Id) -> Option[LogEntry] {
-  log.entries.find(fn(entry) entry.id == id)
+  let place = log.entries.count(fn(entry) entry.id < id)
+  log.entries.slice(place, place + 1).find(fn(entry) entry.id == id)
+}
+
+/// The first entries after one, at most `most`.
+pub(pkg) fn after(log: local Log, id: Id, most: usize) -> Array[LogEntry] {
+  let start = log.entries.count(fn(entry) entry.id <= id)
+  log.entries.slice(start, start + most.min(log.entries.len() - start))
 }
