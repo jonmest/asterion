@@ -72,7 +72,9 @@ let Some(user) = find(id) else { Fail.raise(NoUser) }
   in_memory([("a.txt", "old")]) { main() }
   in_memory([("a.txt", "old")], failing: ["b.txt"]) { main() }
   in_memory([("a.txt", "old")], main)
+  in_memory([("a.txt", "old")], body: main)
   ```
+  - A parameter that gets its argument by name does not wait for one without a name, as `body` in the last of these calls.
   - No other parameter with a default value can be given without its name, so a reader never counts them. In `value.name(arguments)` (`[EXP-39]`), the value is the first argument, so none of the others is.
   - If a parameter without a default value misses its argument because of this, as in `in_memory([("a.txt", "old")])` alone, the message SHALL say which one.
 - **[EXP-09]** Shorthand punning is permitted when the variable name matches the parameter label (`transfer(from:, to:, amount:)`).
