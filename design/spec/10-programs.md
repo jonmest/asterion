@@ -1212,7 +1212,7 @@ Each effect is in the module of the standard library with its name, such as `std
   | A variant is added or removed, and the type of the side that reads and does not know it has one for everything else (`[TYP-80]`) | works | works |
   | A field or a variant gets another name | as one removed and one added | as one removed and one added |
   | A type of the package gets another name | works | works |
-  | A type that the caller sends gets wider: `T` to `Option[T]`, a whole number to one with more values whose JSON is a number too, as `u8` to `i32`, or a sum type whose variants all hold nothing to `String` | works | `Refused` |
+  | A type that the caller sends gets wider: `T` to `Option[T]`, unless the JSON of `T` can be `null` itself, a whole number to one with more values whose JSON is a number too, as `u8` to `i32`, or a sum type whose variants all hold nothing to `String` | works | `Refused` |
   | A type that the service answers gets wider | `Unreadable` | works |
   | A sum type gets its first variant that holds something, or loses its last one, so that the JSON of the others changes (`[TYP-26]`) | only as the variant added or removed | only as the variant added or removed |
   | A type gets narrower | the mirror of wider | the mirror of wider |
