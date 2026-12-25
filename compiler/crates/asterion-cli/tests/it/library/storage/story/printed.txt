@@ -35,10 +35,12 @@ over two parts: Some("89abcdef0123456789ab")
 stopped: Err(Invalid("no more"))
 nothing is left: Ok(None)
 small: Ok("tea")
+by eight tasks: Ok(41943040)
 parts: true false
 not there yet: Ok(None)
 a part that is gone: invalid
 own: Ok(5242883)
+finished again: Ok(())
 parts with a condition: Err(Changed("story/own"))
 no parts: Err(Invalid("the parts of `story/own` have to be in the order of their numbers, and at least one"))
 the wrong order: Err(Invalid("the parts of `story/own` have to be in the order of their numbers, and at least one"))

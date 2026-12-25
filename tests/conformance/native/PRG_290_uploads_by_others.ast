@@ -42,7 +42,15 @@ test "several programs write the parts of one object, in any order" {
 
     let found = Storage.get("a")?
     assert(found.bytes.len() == 5242883 && found.bytes.skip(5242879) == "aend".to_bytes())
-    assert(upload.finish(known).is_err() && upload.uploaded_parts().is_err())
+
+    // Who got no answer asks again, as long as the object is this one.
+    assert(upload.uploaded_parts().is_err())
+    upload.finish(known)?
+    upload.finish(known, only: IfAbsent)?
+    Storage.put("a", [], About.new("text/plain"))?
+    assert(upload.finish(known).is_err())
+    assert(upload.finish(known, only: IfAbsent) == Err(Changed("a")))
+    assert(Storage.get("a")?.bytes == [])
   }?
 }
 

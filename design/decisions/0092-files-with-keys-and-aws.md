@@ -21,6 +21,10 @@ The library had `std/objects`, `std/aws`, and `std/dynamo`, 4,323 lines. Program
 - **Parts go out four at a time**, of 8 MiB. More at once are faster only for who has a very fast line, and all of them are in memory.
 - **Sums that the servers know.** An object that is written at once has `x-amz-checksum-sha256`, and one in parts a CRC-32 of the whole, which can be put together from those of its parts. The servers compare them, and give them back to who reads. Before, the digest was in the metadata, where only our client looked.
 - **The look before a write with a condition stays.** Garage 2.1 ignores conditions and says nothing. So the version in an answer is compared here as well, and a write with a condition needs keys that may read.
+- **A copy without something new leaves the metadata to the server.** Sending back what we read lost what `About` does not have, such as the language, and wrote the metadata of other programs in our form.
+- **A list that is not whole is a failure.** Some servers say that there is more and not where. Stopping there quietly would let a mirror remove what it did not see.
+- **After lost answers to a write with a condition, the failure is `Other`.** `CanRetry` says that nobody tries it again: the second try would find the object of the first one, and say that somebody else wrote it. `finish` can be called again, because the id of the upload has the mark of the object.
+- **Beginning an upload can be cancelled.** Waiting for its id would keep every time limit from working when the server is silent. What can stay behind is the name of an upload without parts, which costs nothing.
 - **Some keys of others cannot be read.** AWS takes `/a` and `a//b`, and other servers refuse them or read them as another key. A list shows an object with such a key, and every other function refuses it.
 - **The folder is for development.** An object is a plain file at its key, so an editor can open it. What a file cannot say about itself is in `.objects`. The alternative, a file with a digest for a name, needs no `%` in names, and nobody finds anything in it.
 - **The memory and the folder refuse what a server refuses**, such as a part that is too small, and in the same words. The same programs, made at random, run against all three and have to print the same.
@@ -34,7 +38,7 @@ The library had `std/objects`, `std/aws`, and `std/dynamo`, 4,323 lines. Program
 - A `Set` in a package that reads and writes attributes is found by walking through value and shape together, which costs a second pass over each item. The network costs a thousand times more.
 
 ## What was tried
-MinIO, Garage 2.1, the Versity gateway, and RustFS do the same with every program (`just check-storage`), except that Garage ignores conditions. SeaweedFS does not compare the versions of parts and shows folders that are empty, and is not in the checks. DynamoDB is tried with the server that AWS gives for tests (`just check-dynamodb`). AWS itself was not tried: signatures are compared with the published examples and the tests of the clients of AWS.
+MinIO, Garage 2.1, the Versity gateway, and RustFS do the same with every program (`just check-storage`), except that Garage ignores conditions. MinIO answers a page of one entry with the object whose key is the beginning, if there is one, and says that it is the last page. SeaweedFS does not compare the versions of parts and shows folders that are empty, and is not in the checks. DynamoDB is tried with the server that AWS gives for tests (`just check-dynamodb`). AWS itself was not tried: signatures are compared with the published examples and the tests of the clients of AWS.
 
 ## What we did not choose
 - **`std/cloud/storage` without S3 in a name.** `connect_s3` says the protocol, because the storage of Google and that of Microsoft have others.

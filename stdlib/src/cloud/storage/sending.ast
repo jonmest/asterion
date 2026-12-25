@@ -1,0 +1,171 @@
+/// Sending an object in parts, several of them at the same time.
+
+import std/async with Async, Channel, Lock, Task
+import std/cloud/storage/about with CheckedAbout
+import std/cloud/storage/effect with CheckedUpload, Storage
+import std/cloud/storage/error with StorageError
+import std/cloud/storage/key with ObjectKey
+import std/cloud/storage/kinds with PutCondition, UploadedPart
+import std/core/cell with Cell
+import std/core/list with List
+import std/encoding/compress with crc32
+
+/// The least that a part has, except the last one: what most servers take is 5 MiB.
+let least_part: usize = 8388608
+
+/// From this size on, a part is sent alone.
+let alone: usize = 67108864
+
+/// How many parts an object can have, and how many have the same size here, so that it can grow to 5 TiB.
+let same_size: usize = 1000
+
+/// An object that is being written.
+pub(pkg) opaque type Sending = {
+  key: ObjectKey,
+  about: CheckedAbout,
+  /// How many bytes its first parts have.
+  start: usize,
+  parts: Cell[Parts],
+  /// One part after the other is taken, also if several tasks write.
+  taking: Lock,
+}
+
+type Parts = {
+  /// What no part has yet, the last piece first, and how many bytes that is.
+  waiting: List[Array[u8]],
+  size: usize,
+  /// How many parts were taken, and the sum of all of them.
+  count: usize,
+  crc32: u32,
+  upload: Option[CheckedUpload],
+  /// Those that went out alone.
+  sent: List[UploadedPart],
+}
+
+/// A part on its way to one of the tasks that send them.
+pub(pkg) type SentPart = { upload: CheckedUpload, number: usize, bytes: Array[u8] }
+
+/// `size` is what somebody knows about how large the object will be, or 0.
+pub(pkg) fn begin(key: ObjectKey, about: CheckedAbout, size: u64) -> Sending does Async {
+  let parts = Parts { waiting: [], size: 0, count: 0, crc32: 0, upload: None, sent: [] }
+  Sending {
+    key,
+    about,
+    // With what somebody knows, 9000 parts are enough. The rest is for those who were a little wrong.
+    start: (size / 9000).try_to_usize().unwrap_or(0).max(least_part),
+    parts: Cell { value: parts },
+    taking: Lock.new(),
+  }
+}
+
+/// The upload, if there is one already.
+pub(pkg) fn upload(sending: Sending) -> Option[CheckedUpload] {
+  sending.parts.now().upload
+}
+
+/// Adds bytes, and gives a part to `line` if there are enough for one.
+pub(pkg) fn add(
+  sending: Sending,
+  line: Channel[SentPart],
+  bytes: Array[u8],
+) -> Unit does Storage, Async, Fail[StorageError] {
+  sending.parts.change(fn(parts) {
+    let after = { parts with
+      waiting: [bytes, ..parts.waiting],
+      size: parts.size + bytes.len(),
+    }
+    (after, ())
+  })
+
+  if is_enough(sending) {
+    with sending.taking.run
+    // Another task can have taken it meanwhile.
+    if is_enough(sending) { take_part(sending, line)? }
+  }
+}
+
+fn is_enough(sending: Sending) -> Bool {
+  let { size, count, .. } = sending.parts.now()
+  size >= part_size(sending.start, count)
+}
+
+/// How many bytes the part after `count` others has: twice as many after each thousand, if nobody said how large the
+/// object is. If somebody did and was wrong, the last thousand grow, so that half as much again fits.
+fn part_size(start: usize, count: usize) -> usize {
+  if start > least_part {
+    return start * 2usize.pow((count.saturating_sub(9000) / 200).to_u32())
+  }
+  start * 2usize.pow((count / same_size).to_u32())
+}
+
+/// Makes a part of what is waiting, and gives it to `line`, or sends it alone if it is large.
+fn take_part(
+  sending: Sending,
+  line: Channel[SentPart],
+) -> Unit does Storage, Async, Fail[StorageError] {
+  let upload = match sending.upload() {
+    Some(upload) => upload
+    None => {
+      let { id, .. } = Storage.begin_upload(sending.key, sending.about, true)?
+      let upload = CheckedUpload { key: sending.key, id }
+      sending.parts.change(fn(parts) ({ parts with upload: Some(upload) }, ()))
+      upload
+    }
+  }
+
+  let (number, bytes) = sending.parts.change(fn(parts) {
+    let bytes = whole(parts)
+    let number = parts.count + 1
+    let crc32 = crc32(bytes, before: parts.crc32)
+    (
+      { parts with waiting: [], size: 0, count: number, crc32 },
+      (number, bytes),
+    )
+  })
+
+  if bytes.len() >= alone {
+    let part = Storage.put_part(upload, number, bytes)?
+    sending.parts.change(fn(parts) ({ parts with sent: [part, ..parts.sent] }, ()))
+  } else {
+    let _ = line.send(SentPart { upload, number, bytes })
+  }
+}
+
+fn whole(parts: Parts) -> Array[u8] {
+  parts.waiting.reverse().to_array().flatten()
+}
+
+/// Sends parts until `line` is closed. Each of the tasks that send runs it.
+pub(pkg) fn send_each(
+  line: Channel[SentPart],
+) -> Array[UploadedPart] does Storage, Async, Fail[StorageError] {
+  let mut sent: Array[UploadedPart] = []
+  for { upload, number, bytes } in line {
+    sent = sent.push(Storage.put_part(upload, number, bytes)?)
+  }
+  sent
+}
+
+/// Sends the rest, and makes the object. What fits into one part is written at once.
+pub(pkg) fn finish(
+  sending: Sending,
+  line: Channel[SentPart],
+  senders: Array[Task[Array[UploadedPart]]],
+  only: PutCondition,
+) -> Unit does Storage, Async, Fail[StorageError] {
+  if sending.upload().is_some() && sending.parts.now().size > 0 {
+    take_part(sending, line)?
+  }
+
+  line.close()
+
+  let parts = sending.parts.now()
+  match parts.upload {
+    None => Storage.put_object(sending.key, whole(parts), sending.about, only)?
+    Some(upload) => {
+      let sent = senders.flat_map(fn(sender) sender.wait()).concat(parts.sent.to_array())
+      let sent = sent.sort_by(fn(part) part.number)
+      Storage.finish_upload(upload, sent, only, Some(parts.crc32))?
+    }
+  }
+}

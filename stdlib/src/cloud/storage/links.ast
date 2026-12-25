@@ -4,7 +4,7 @@ import std/cloud/storage/about with About, checked_about
 import std/cloud/storage/effect with LinkPurpose, Storage
 import std/cloud/storage/error with StorageError
 import std/cloud/storage/key with checked_key
-import std/cloud/storage/kinds with PutCondition, UploadLink
+import std/cloud/storage/kinds with PutCondition, UploadLink, can_be_version
 import std/time with Duration
 
 /// A URL with which anybody can read the object for as long as it `lives`: from a second to seven days, and with
@@ -30,6 +30,12 @@ pub(pkg) fn upload_link(
   only: PutCondition = Always,
   size: Option[u64] = None,
 ) -> UploadLink does Storage, Fail[StorageError] {
+  if let IfVersion(version) = only {
+    if !can_be_version(version) {
+      Fail.raise(Invalid("${version.take(80).debug()} is not the version of an object"))
+    }
+  }
+
   link(
     ToWrite { key: checked_key(key)?, about: checked_about(about)?, only, size },
     lives,

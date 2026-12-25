@@ -5,12 +5,11 @@ import std/cloud/storage/about with About, checked_about
 import std/cloud/storage/effect with CheckedUpload, Storage
 import std/cloud/storage/error with StorageError
 import std/cloud/storage/key with checked_key
-import std/cloud/storage/kinds with PutCondition, UploadedPart
-import std/core/cell with Cell
-import std/core/list with List
+import std/cloud/storage/kinds with PutCondition
+import std/cloud/storage/sending with SentPart, send_each
 import std/core/stream with Writer
-import std/encoding/compress with crc32
 import std/system/files with FileError, Files
+import std/time with duration
 
 /// Writes an object, in place of the one that is there. It is there as a whole or not at all. With `only`, it
 /// fails with `Changed` if the condition does not hold: `IfAbsent` for a name that nobody has yet, and
@@ -22,33 +21,26 @@ pub(pkg) fn put(
   about: About,
   only: PutCondition = Always,
 ) -> Unit does Storage, Fail[StorageError] {
-  Storage.put_object(checked_key(key)?, bytes, checked_about(about)?, only)?
+  let written = Storage.put_object(checked_key(key)?, bytes, checked_about(about)?, only)
+  written.map_err(fn(error) unclear(key, only, error))?
 }
 
-/// The least that a part has, except the last one: what most servers take is 5 MiB.
-let least_part: usize = 8388608
-
-/// From this size on, a part is sent alone.
-let alone: usize = 67108864
-
-/// How many parts an object can have, and how many have the same size here, so that it can grow to 5 TiB.
-let same_size: usize = 1000
-
-/// The parts of an object that is being written.
-type Parts = {
-  waiting: List[Array[u8]],
-  size: usize,
-  /// How many were sent.
-  count: usize,
-  crc32: u32,
-  upload: Option[CheckedUpload],
-  /// Those that `body` sent itself.
-  sent: List[UploadedPart],
+/// The failure of a write. If it had a condition and may have been done, another try would say that somebody else
+/// wrote the object, so `CanRetry` has to know.
+fn unclear(key: String, only: PutCondition, error: StorageError) -> StorageError {
+  match error {
+    _ if only == Always => error
+    ConnectionLost(_) | TimedOut(_) | Rejected {
+      code: "InternalError" | "500" | "502" | "504",
+      ..
+    } => Other("nobody knows whether `${key}` was written, because ${error}")
+    _ => error
+  }
 }
 
 /// Writes an object whose bytes `body` writes one after the other, so that it can be larger than the memory. It is
-/// there when `body` has ended. If that fails or is cancelled, nothing of it is left, and what was there
-/// before stays.
+/// there when `body` has ended. If that fails or is cancelled, nothing of it is left but at most the name of an
+/// upload without parts, and what was there before stays. Several tasks can write, in any order.
 ///
 /// ```ml
 /// import std/async with Async
@@ -82,86 +74,20 @@ pub(pkg) fn write[T, E](
     panic("`storage.write` needs at least one part at once")
   }
 
-  let key = checked_key(key)?
-  let about = checked_about(about)?
-
-  // With what somebody knows, 9000 parts are enough. The rest is for those who were a little wrong.
-  let start = (size.unwrap_or(0) / 9000).try_to_usize().unwrap_or(0).max(least_part)
-  let parts =
-    Cell { value: Parts { waiting: [], size: 0, count: 0, crc32: 0, upload: None, sent: [] } }
+  let object = sending.begin(checked_key(key)?, checked_about(about)?, size.unwrap_or(0))
   let mut is_done = false
 
   // After all tasks have ended, so that no part comes later.
-  defer if !is_done { give_up(parts.now().upload) }
+  defer if !is_done {
+    if let Some(upload) = object.upload() { give_up(upload) }
+  }
 
   let result = async.scope(fn(tasks) {
-    let line: Channel[(CheckedUpload, usize, Array[u8])] = tasks.channel(1)
-    let senders = (0..at_once).to_array().map(
-      fn(_) tasks.spawn {
-        let mut sent: Array[UploadedPart] = []
-        for (upload, number, bytes) in line {
-          sent = sent.push(Storage.put_part(upload, number, bytes)?)
-        }
-        sent
-      },
-    )
-
-    let send = fn() {
-      let { upload, .. } = parts.now()
-      let upload = match upload {
-        Some(upload) => upload
-        None => {
-          let { id, .. } = Storage.begin_upload(key, about, true)?
-          let upload = CheckedUpload { key, id }
-          parts.change(fn(parts) ({ parts with upload: Some(upload) }, ()))
-          upload
-        }
-      }
-
-      let (number, bytes) = parts.change(fn(parts) {
-        let bytes = parts.waiting.reverse().to_array().flatten()
-        let count = parts.count + 1
-        let crc32 = crc32(bytes, before: parts.crc32)
-        ({ parts with waiting: [], size: 0, count, crc32 }, (count, bytes))
-      })
-
-      if bytes.len() >= alone {
-        let part = Storage.put_part(upload, number, bytes)?
-        parts.change(fn(parts) ({ parts with sent: [part, ..parts.sent] }, ()))
-      } else {
-        let _ = line.send((upload, number, bytes))
-      }
-    }
-
-    let result = body(Writer.new(fn(bytes) {
-      let now = parts.change(fn(parts) {
-        let after = { parts with
-          waiting: [bytes, ..parts.waiting],
-          size: parts.size + bytes.len(),
-        }
-        (after, after)
-      })
-      if now.size >= part_size(start, now.count) { send()? }
-    }))?
-
-    let { upload, size, .. } = parts.now()
-    match upload {
-      // What fits into one part is written at once.
-      None => {
-        line.close()
-        Storage.put_object(key, parts.now().waiting.reverse().to_array().flatten(), about, only)?
-      }
-
-      Some(upload) => {
-        if size > 0 { send()? }
-        line.close()
-        let { sent, crc32, .. } = parts.now()
-        let all = senders.flat_map(fn(sender) sender.wait()).concat(sent.to_array())
-        let all = all.sort_by(fn(part) part.number)
-        Storage.finish_upload(upload, all, only, Some(crc32))?
-      }
-    }
-
+    let line: Channel[SentPart] = tasks.channel(1)
+    let senders = (0..at_once).to_array().map(fn(_) tasks.spawn { send_each(line)? })
+    let result = body(Writer.new(fn(bytes) object.add(line, bytes)?))?
+    let written: Result[Unit, StorageError] = object.finish(line, senders, only)
+    written.map_err(fn(error) unclear(key, only, error))?
     result
   })?
 
@@ -169,18 +95,10 @@ pub(pkg) fn write[T, E](
   result
 }
 
-/// How many bytes the part after `count` others has: twice as many after each thousand, if nobody said how large the
-/// object is. If somebody did and was wrong, the last thousand grow, so that half as much again fits.
-fn part_size(start: usize, count: usize) -> usize {
-  if start > least_part {
-    return start * 2usize.pow((count.saturating_sub(9000) / 200).to_u32())
-  }
-  start * 2usize.pow((count / same_size).to_u32())
-}
-
-/// Removes what there is of an object in parts, also in a task that is cancelled.
-fn give_up(upload: Option[CheckedUpload]) -> Unit does Storage {
-  if let Some(upload) = upload { let _ = Storage.cancel_upload(upload) }
+/// Removes what there is of an object in parts, also in a task that is cancelled, which does not wait long for a
+/// storage that says nothing.
+pub(pkg) fn give_up(upload: CheckedUpload) -> Unit does Storage, Async {
+  let _ = async.timeout(duration"10s") { Storage.cancel_upload(upload) }
 }
 
 /// Writes the file at `path` as an object, in the same way as `write`.

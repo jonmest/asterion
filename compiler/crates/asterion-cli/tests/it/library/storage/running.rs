@@ -180,8 +180,9 @@ fn a_program_goes_on_when_a_server_breaks_off_and_says_what_it_knows_when_it_can
         );
 
         // Reading goes on where it was, and what no other try can repair is asked once.
-        let counts = ["cut", "over", "moved", "busy"].map(|key| server.asked(key).len());
-        assert_eq!(counts, [6, 1, 1, 3]);
+        // Those that look at it ask nothing twice.
+        let counts = ["cut", "over", "moved", "busy", "slow"].map(|key| server.asked(key).len());
+        assert_eq!(counts, [6, 1, 1, 3, 10]);
         let last = server.asked("refused").pop();
         assert_eq!(last.as_deref(), Some("DELETE refused?uploadId=u%201"));
 

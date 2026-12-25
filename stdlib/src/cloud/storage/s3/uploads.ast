@@ -114,12 +114,17 @@ pub(pkg) fn list(
     let response = call(bucket, request_for(bucket, Get, upload.key, query:), expected: [404])?
     if response.status == 404 { Fail.raise(gone(upload, response)) }
 
-    let answer = xml.read(text_of(response))
-      .ok_or(Other("the storage did not say which parts there are"))?
-    found = found.concat(answer.all("Part").filter_map(part_of))
+    // An object of only some of its parts would look whole.
+    let unclear = StorageError.Other("the storage did not say which parts there are")
+    let answer = xml.read(text_of(response)).ok_or(unclear)?
+    found = found.concat(answer.all("Part").map(fn(part) part_of(part).ok_or(unclear)?)?)
 
-    let marker = answer.text("NextPartNumberMarker").filter(fn(marker) marker != after)
-    next = if answer.text("IsTruncated") == Some("true") { marker } else { None }
+    next = if answer.text("IsTruncated") == Some("true") {
+      let marker = answer.text("NextPartNumberMarker")
+      Some(marker.filter(fn(marker) !marker.is_empty() && marker != after).ok_or(unclear)?)
+    } else {
+      None
+    }
   }
 
   found.sort_by(fn(part) part.number)
@@ -145,9 +150,13 @@ pub(pkg) fn finish(
   only: PutCondition,
   crc32: Option[u32],
 ) -> Unit does Asking, Fail[StorageError] {
-  check(bucket, upload.key, only)?
-
   let { write, id, .. } = ids_of(upload)
+  match check(bucket, upload.key, only) {
+    // Who got no answer asks again, and then the object can be there already.
+    Err(Changed(_)) => return check_written(bucket, upload.key, write)?
+    checked => checked?
+  }
+
   let list = parts.map(fn(part) {
     let version = xml.escaped("\"${part.version}\"")
     let sum = match part.crc32 {
@@ -174,7 +183,10 @@ pub(pkg) fn finish(
 
   let refusal = refusal(response).error
   match refusal {
-    Rejected { code: "InvalidPart" | "InvalidPartOrder" | "EntityTooSmall", message } => Fail.raise(
+    Rejected {
+      code: "InvalidPart" | "InvalidPartOrder" | "EntityTooSmall" | "MalformedXML",
+      message,
+    } => Fail.raise(
       Invalid("the object `${upload.key.text()}` cannot be made of these parts: ${message}"),
     )
     Rejected { code: "NoSuchBucket", .. } => Fail.raise(refusal)

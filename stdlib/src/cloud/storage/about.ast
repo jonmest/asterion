@@ -50,13 +50,13 @@ pub(pkg) fn attachment(name: String) -> String {
 /// What is said about an object after it was checked: every storage can keep it.
 pub(pkg) opaque type CheckedAbout = About deriving (Eq, Debug, Encode, Decode(checked_about))
 
-/// CheckedAbout in their usual form.
-pub(pkg) fn about(facts: CheckedAbout) -> About {
-  let CheckedAbout(about) = facts
+/// The same in the form that everybody reads.
+pub(pkg) fn about(checked: CheckedAbout) -> About {
+  let CheckedAbout(about) = checked
   about
 }
 
-/// CheckedAbout that a storage kept, which were checked when they came.
+/// What a storage kept, which was checked when it came.
 pub(pkg) fn kept(about: About) -> CheckedAbout { CheckedAbout(about) }
 
 /// The name of the metadata with which a server marks a write of ours.

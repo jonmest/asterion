@@ -17,7 +17,13 @@ import std/net/http with Header
 import std/net/urls
 import std/time with Duration, Time
 
-type Stored = { info: ObjectInfo, sum: Sum, bytes: Array[u8] }
+type Stored = {
+  info: ObjectInfo,
+  sum: Sum,
+  bytes: Array[u8],
+  /// The upload that made it, if it was written in parts.
+  upload: Option[String],
+}
 
 /// An object in parts that is not finished.
 type Begun = {
@@ -51,7 +57,7 @@ pub(pkg) fn in_memory[T, E](body: fn() -> T does (Storage, E)) -> T does E {
     Storage.put_object(key, bytes, about, only) => resume(memory.change(fn(memory) {
       match refused(memory, key, only) {
         Some(error) => (memory, Err(error))
-        None => (with_object(memory, key, bytes, about, true), Ok(()))
+        None => (with_object(memory, key, bytes, about, None), Ok(()))
       }
     }))
 
@@ -82,8 +88,7 @@ pub(pkg) fn in_memory[T, E](body: fn() -> T does (Storage, E)) -> T does E {
         Err(error) => (memory, Err(error))
         Ok(stored) => {
           let about = about.unwrap_or(kept(stored.info.about))
-          let is_whole = stored.info.sha256.is_some()
-          (with_object(memory, to, stored.bytes, about, is_whole), Ok(()))
+          (with_object(memory, to, stored.bytes, about, None), Ok(()))
         }
       }
     }))
@@ -142,7 +147,7 @@ fn with_object(
   key: ObjectKey,
   bytes: Array[u8],
   about: CheckedAbout,
-  is_whole: Bool,
+  upload: Option[String],
 ) -> Memory {
   let sha256 = hex.encode(digest(Sha256, bytes))
   let info = ObjectInfo {
@@ -151,11 +156,16 @@ fn with_object(
     changed: Time.from_unix_seconds(1767225600 + memory.count),
     version: sha256.take(32),
     about: about.about(),
-    sha256: if is_whole { Some(sha256) } else { None },
+    sha256: if upload.is_none() { Some(sha256) } else { None },
   }
 
-  let sum = if is_whole { Sum.OfSha256(sha256) } else { OfCrc32(crc32(bytes)) }
-  let stored = memory.stored.insert(key.text(), Stored { info, sum, bytes })
+  let sum = if upload.is_none() {
+    Sum.OfSha256(sha256)
+  } else {
+    OfCrc32(crc32(bytes))
+  }
+
+  let stored = memory.stored.insert(key.text(), Stored { info, sum, bytes, upload })
   { memory with stored, count: memory.count + 1 }
 }
 
@@ -174,7 +184,7 @@ fn opened(
   key: ObjectKey,
   range: ObjectRange,
 ) -> OpenObject does Fail[StorageError] {
-  let { info, sum, bytes } = found(memory, key)?
+  let { info, sum, bytes, .. } = found(memory, key)?
   if range.version.is_some() && range.version != Some(info.version) {
     Fail.raise(Changed(info.key))
   }
@@ -194,15 +204,23 @@ fn finished(
   parts: Array[UploadedPart],
   only: PutCondition,
 ) -> Memory does Fail[StorageError] {
-  let begun = upload_of(memory, upload)?
-  let known = begun.parts.map_values(fn(part) part.0)
-  checked_parts(upload.key, parts, fn(number) known.get(number))?
+  // Who got no answer asks again.
+  let stored = memory.stored.get(upload.key.text())
+  if stored.and_then(fn(stored) stored.upload) == Some(upload.id) {
+    return memory
+  }
+
   if let Some(error) = refused(memory, upload.key, only) {
     Fail.raise(error)
   }
+
+  let begun = upload_of(memory, upload)?
+  let known = begun.parts.map_values(fn(part) part.0)
+  checked_parts(upload.key, parts, fn(number) known.get(number))?
+
   let bytes =
     parts.flat_map(fn(part) begun.parts.get(part.number).map(fn(part) part.1).unwrap_or([]))
-  let memory = with_object(memory, upload.key, bytes, begun.about, false)
+  let memory = with_object(memory, upload.key, bytes, begun.about, Some(upload.id))
   { memory with begun: memory.begun.remove(upload.id) }
 }
 

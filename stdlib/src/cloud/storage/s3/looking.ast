@@ -85,7 +85,8 @@ pub(pkg) fn check_written(
   let mark = match head_of(bucket, key) {
     Ok(response) => mark_of(response)
     Err(NotFound(_)) => None
-    Err(error) => Fail.raise(error)
+    Err(error) =>
+      Fail.raise(Other("nobody knows whether `${key.text()}` was written, because ${error}"))
   }
   if mark != Some(write) { Fail.raise(Changed(key.text())) }
 }

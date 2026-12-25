@@ -17,10 +17,12 @@ fn read_told(text: String) -> Told does Fail[StorageError] {
   match (text.take(1), text.skip(1)) {
     ("k", key) => Key(key)
     ("f", folder) => Folder(folder)
-    _ => Fail.raise(
-      Invalid("a page begins after the `next` of another one, and not after ${text.take(80).debug()}"),
-    )
+    _ => Fail.raise(no_page_after(text))
   }
+}
+
+pub(pkg) fn no_page_after(text: String) -> StorageError {
+  Invalid("a page begins after the `next` of another one, and not after ${text.take(80).debug()}")
 }
 
 fn text_of(told: Told) -> String {

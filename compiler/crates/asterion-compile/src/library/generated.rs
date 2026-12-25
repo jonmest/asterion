@@ -60,6 +60,7 @@ pub(super) const FILES: &[(&str, &str)] = &[
     ("std/cloud/storage/s3/reading", include_str!("../../../../../stdlib/src/cloud/storage/s3/reading.ast")),
     ("std/cloud/storage/s3/uploads", include_str!("../../../../../stdlib/src/cloud/storage/s3/uploads.ast")),
     ("std/cloud/storage/s3/writing", include_str!("../../../../../stdlib/src/cloud/storage/s3/writing.ast")),
+    ("std/cloud/storage/sending", include_str!("../../../../../stdlib/src/cloud/storage/sending.ast")),
     ("std/cloud/storage/source", include_str!("../../../../../stdlib/src/cloud/storage/source.ast")),
     ("std/cloud/storage/sums", include_str!("../../../../../stdlib/src/cloud/storage/sums.ast")),
     ("std/cloud/storage/uploads", include_str!("../../../../../stdlib/src/cloud/storage/uploads.ast")),

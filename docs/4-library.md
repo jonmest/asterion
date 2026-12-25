@@ -2275,8 +2275,8 @@ fn put_file(
 fn remove(key: String) -> Unit does Storage, Fail[StorageError]
 
 /// Writes an object whose bytes `body` writes one after the other, so that it can be larger than the memory. It is
-/// there when `body` has ended. If that fails or is cancelled, nothing of it is left, and what was there
-/// before stays.
+/// there when `body` has ended. If that fails or is cancelled, nothing of it is left but at most the name of an
+/// upload without parts, and what was there before stays. Several tasks can write, in any order.
 ///
 /// ```ml
 /// import std/async with Async

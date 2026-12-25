@@ -3,7 +3,7 @@
 import std/cloud/storage/effect with ObjectRange
 import std/cloud/storage/error with StorageError
 import std/cloud/storage/key with ObjectKey, text
-import std/cloud/storage/kinds with PutCondition
+import std/cloud/storage/kinds with PutCondition, can_be_version
 import std/cloud/storage/s3/asking with
   Refused, begun, failure, most_bytes, patiently, refusal, refused, signed
 import std/cloud/storage/s3/bucket with Asking, Bucket, request_for
@@ -29,8 +29,12 @@ pub(pkg) fn open(
   key: ObjectKey,
   range: ObjectRange,
 ) -> OpenObject does Asking, Fail[StorageError] {
-  // No object is that large, and the last position still has to be a number.
-  let is_nothing = range.count == Some(0) || range.from > 4611686018427387904
+  // No object is that large, and the last position still has to be a number. A text that is no version is none
+  // of this object.
+  let is_nothing = range.count == Some(0) ||
+    range.from > 4611686018427387904 ||
+    !can_be_version(range.version.unwrap_or(""))
+
   let answer = if is_nothing {
     None
   } else {
@@ -56,12 +60,12 @@ pub(pkg) fn open(
   }
 }
 
-/// Asks for the bytes, and gives `None` if there are none at that place.
-fn begin(
+/// Sends the request for the bytes.
+fn sent(
   bucket: Bucket,
   key: ObjectKey,
   range: ObjectRange,
-) -> Option[(Answer, Extent)] does Asking, Fail[Refused] {
+) -> Answer does Asking, Fail[HttpError], Fail[Refused] {
   let last = match range.count {
     Some(count) => "${range.from + count.min(4611686018427387904) - 1}"
     None => ""
@@ -73,40 +77,40 @@ fn begin(
     [("range", "bytes=${range.from}-${last}")]
   }
 
-  // A server that gives no versions cannot compare them.
-  let version = range.version.filter(fn(version) !version.is_empty())
-  let condition = condition_of(version.map(PutCondition.IfVersion).unwrap_or(PutCondition.Always))
+  let condition =
+    condition_of(range.version.map(PutCondition.IfVersion).unwrap_or(PutCondition.Always))
   let headers = [("x-amz-checksum-mode", "ENABLED")].concat(part).concat(condition)
 
-  let answer: Result[Answer, HttpError] = signed(
-    bucket,
-    request_for(bucket, Get, key, headers:),
-    fn(request) {
-      let incoming = begun(bucket, request)?
-      let status = incoming.status()
+  signed(bucket, request_for(bucket, Get, key, headers:), fn(request) {
+    let incoming = begun(bucket, request)?
+    let status = incoming.status()
 
-      let head = Response {
-        status,
-        headers: incoming.headers(),
-        body: [],
-        url: request.url,
-        cause: None,
-      }
+    if status < 300 {
+      let headers = incoming.headers()
+      let head = Response { status, headers, body: [], url: request.url, cause: None }
+      Answer { head, body: body_of(incoming) }
+    } else {
+      defer Http.drop_answer(incoming)
+      let head = accepted(request, whole(request, incoming, most_bytes)?)?
+      Answer { head, body: Stream.from_items([]) }
+    }
+  })?
+}
 
-      if status < 300 {
-        Answer { head, body: body_of(incoming) }
-      } else {
-        defer Http.drop_answer(incoming)
-        let head = accepted(request, whole(request, incoming, most_bytes)?)?
-        Answer { head, body: Stream.from_items([]) }
-      }
-    },
-  )?
+/// Asks for the bytes, and gives `None` if there are none at that place.
+fn begin(
+  bucket: Bucket,
+  key: ObjectKey,
+  range: ObjectRange,
+) -> Option[(Answer, Extent)] does Asking, Fail[Refused] {
+  // A server that gives no versions cannot compare them.
+  let version = range.version.filter(fn(version) !version.is_empty())
+  let answer: Result[Answer, HttpError] = sent(bucket, key, { range with version })?
 
   match answer {
     Ok(answer) if answer.head.status >= 300 => Fail.raise(refusal(answer.head))
 
-    Ok(answer) => match extent_of(answer.head, range.from) {
+    Ok(answer) => match extent_of(answer.head, range) {
       // Some servers do not know the condition, and say nothing about it.
       Some(_) if version.is_some() && version != version_in(answer.head) => {
         let _ = answer.body.close()
@@ -139,13 +143,11 @@ fn version_in(head: Response) -> Option[String] {
   head.header("etag").map(version_of)
 }
 
-/// Which part of the object an answer has, if it is the one from `from` on.
-fn extent_of(head: Response, from: u64) -> Option[Extent] {
-  match head.header("content-range") {
-    None => {
-      let size = head.header("content-length").and_then(fn(size) u64.parse(size).ok())
-      size.filter(fn(_) from == 0).map(fn(size) Extent { at: 0, end: size, size })
-    }
+/// Which part of the object an answer has, if it is what `range` asks for and nothing more.
+fn extent_of(head: Response, range: ObjectRange) -> Option[Extent] {
+  let length = head.header("content-length").and_then(fn(length) u64.parse(length).ok())
+  let extent = match head.header("content-range") {
+    None => length.map(fn(size) Extent { at: 0, end: size, size })
 
     // Such as `bytes 0-1/3`.
     Some(range) => {
@@ -157,12 +159,17 @@ fn extent_of(head: Response, from: u64) -> Option[Extent] {
 
       let (first, last) = place.split_once("-").unwrap_or(("", ""))
       match (u64.parse(first), u64.parse(last), u64.parse(size)) {
-        (Ok(at), Ok(last), Ok(size)) if at == from && last >= at && last < size =>
+        (Ok(at), Ok(last), Ok(size)) if last >= at && last < size =>
           Some(Extent { at, end: last + 1, size })
         _ => None
       }
     }
   }
+
+  extent.filter(fn({ at, end, .. }) {
+    let given = end - at
+    at == range.from && given <= range.count.unwrap_or(given) && given == length.unwrap_or(given)
+  })
 }
 
 /// The next bytes of an object that is read. If the connection is lost, another one goes on at the same place, as

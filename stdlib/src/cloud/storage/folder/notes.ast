@@ -13,14 +13,20 @@ import std/time with Time
 pub(pkg) type Note = {
   about: CheckedAbout,
   sha256: String,
-  /// Whether the object was written at once, so that every storage knows its digest.
-  is_whole: Bool,
+  /// The upload that made it, if it was written in parts. Then a server does not know its digest.
+  upload: Option[String],
   size: u64,
   changed: Time,
 } deriving (Codec)
 
-/// An object that is there: the path of its file, what is known about it, and its sum if nobody else changed it.
-pub(pkg) type Found = { path: String, info: ObjectInfo, sum: Option[Sum] }
+/// An object that is there: the path of its file and what is known about it, and if nobody else changed it, its sum and
+/// the upload that made it.
+pub(pkg) type Found = {
+  path: String,
+  info: ObjectInfo,
+  sum: Option[Sum],
+  upload: Option[String],
+}
 
 pub(pkg) fn look(
   folder: String,
@@ -44,11 +50,11 @@ pub(pkg) fn look(
 
   match note {
     Some(note) if note.size == file.size && note.changed == file.changed => {
-      let sha256 = if note.is_whole { Some(note.sha256) } else { None }
+      let sha256 = if note.upload.is_none() { Some(note.sha256) } else { None }
       let info = { info with version: note.sha256.take(32), sha256 }
-      Found { path, info, sum: Some(OfSha256(note.sha256)) }
+      Found { path, info, sum: Some(OfSha256(note.sha256)), upload: note.upload }
     }
-    _ => Found { path, info, sum: None }
+    _ => Found { path, info, sum: None, upload: None }
   }
 }
 
@@ -59,9 +65,9 @@ pub(pkg) fn write(
   path: String,
   about: CheckedAbout,
   sha256: String,
-  is_whole: Bool,
+  upload: Option[String],
 ) -> Unit does Files, Fail[FileError] {
   let { size, changed, .. } = Files.info(path)?
-  let note = Note { about, sha256, is_whole, size, changed }
+  let note = Note { about, sha256, upload, size, changed }
   Files.write_text(note_of(folder, key), json.encode(note))?
 }

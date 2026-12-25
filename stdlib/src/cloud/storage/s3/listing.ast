@@ -4,6 +4,7 @@ import std/cloud/inner/xml with Element
 import std/cloud/storage/effect with ObjectSearch
 import std/cloud/storage/error with StorageError
 import std/cloud/storage/kinds with ObjectItem, ObjectPage
+import std/cloud/storage/pages with no_page_after
 import std/cloud/storage/s3/asking with call, text_of
 import std/cloud/storage/s3/bucket with Asking, Bucket, request_for_list
 import std/cloud/storage/s3/headers with version_of
@@ -24,7 +25,16 @@ pub(pkg) fn list(
   .concat(if search.by_folder { [("delimiter", "/")] } else { [] })
   .concat(search.after.map(fn(after) [("continuation-token", after)]).unwrap_or([]))
 
-  let answer = xml.read(text_of(call(bucket, request_for_list(bucket, query))?))
+  if search.after == Some("") { Fail.raise(no_page_after("")) }
+
+  let response = match (call(bucket, request_for_list(bucket, query)), search.after) {
+    (Ok(response), _) => response
+    // The text can come from the address of a page.
+    (Err(Rejected { code: "InvalidArgument", .. }), Some(after)) => Fail.raise(no_page_after(after))
+    (Err(error), _) => Fail.raise(error)
+  }
+
+  let answer = xml.read(text_of(response))
     .filter(fn(answer) answer.name == "ListBucketResult")
     .ok_or(Other("the storage did not answer with a list"))?
 
@@ -33,7 +43,15 @@ pub(pkg) fn list(
     if is_encoded { urls.decode(text.replace("+", "%20")) } else { text }
   }
 
-  let next = answer.text("NextContinuationToken").filter(fn(next) !next.is_empty())
+  let next = answer
+    .text("NextContinuationToken")
+    .filter(fn(next) !next.is_empty() && Some(next) != search.after)
+
+  // Whoever removes what is not in a list has to know that it is not whole.
+  if answer.text("IsTruncated") == Some("true") && next.is_none() {
+    Fail.raise(Other("the storage did not say where its list goes on"))
+  }
+
   ObjectPage {
     items: answer
       .all("Contents")
@@ -44,7 +62,7 @@ pub(pkg) fn list(
       .filter_map(fn(entry) entry.text("Prefix"))
       .map(key_of)
       .filter(is_wanted),
-    next: next.filter(fn(next) Some(next) != search.after),
+    next: if answer.text("IsTruncated") == Some("false") { None } else { next },
   }
 }
 

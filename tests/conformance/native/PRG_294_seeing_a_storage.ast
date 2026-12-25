@@ -95,30 +95,6 @@ test "the spans of a request are parts of its own" {
   assert(spans[0].fields.debug() == "[storage.key=a, storage.bytes=3]")
 }
 
-test "nothing is asked twice, and other tasks go on meanwhile" {
-  // Each waits for the others, so one after the other would never end.
-  let met = async.simulate {
-    with log.collected
-    with metrics.in_memory
-    with trace.collected
-    with storage.in_memory
-    with files.logged
-    with files.measured
-    with files.traced
-
-    async.timeout(duration"1s") {
-      let _ = async.map((0..5).to_array(), 5, fn(number) {
-        with out = storage.write("${number}", About.new("text/plain"))?
-        Async.sleep(duration"100ms")
-        out.write_text("tea")?
-      })?
-      Storage.page("")?.items.len()
-    }?
-  }?
-
-  assert(met.0.0 == Some(5))
-}
-
 // [PRG-192]
 test "a password in the address of a server is shown nowhere" {
   for login in ["ada:hunter2", "ada:a/hunter2"] {

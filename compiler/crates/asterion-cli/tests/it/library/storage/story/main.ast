@@ -134,6 +134,11 @@ fn parts() -> Unit does Storage, Async, Console, Fail[StorageError] {
     out.write_text("a")?
   }
   show("small", fn() Storage.get("story/small")?.read_text()?)
+  {
+    with out = storage.write("story/tasks", About.new("text/large"))?
+    let _ = async.map((0..40).to_array(), 8, fn(_) out.write(piece)?)?
+  }
+  show("by eight tasks", fn() Storage.info("story/tasks")?.size)
 }
 
 fn own_parts() -> Unit does Storage, Console, Fail[StorageError] {
@@ -150,6 +155,7 @@ fn own_parts() -> Unit does Storage, Console, Fail[StorageError] {
   print_line("a part that is gone: ${match gone { Err(Invalid(_)) => "invalid", _ => "?" }}")
   upload.finish([one, two], only: IfAbsent)?
   show("own", fn() Storage.info("story/own")?.size)
+  show("finished again", fn() upload.finish([one, two], only: IfAbsent)?)
 
   let upload = Storage.start_upload("story/own", About.new("text/plain"))?
   let part = upload.put_part(1, "tea".to_bytes())?

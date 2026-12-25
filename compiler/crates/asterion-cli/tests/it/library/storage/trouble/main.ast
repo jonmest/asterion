@@ -72,6 +72,7 @@ fn listing() -> Unit does Storage, Console {
   for prefix in ["deep", "cut", "page", "large"] {
     show("a list that is ${prefix}", fn() Storage.page(prefix)?)
   }
+  show("a list with marks and prefixes", fn() Storage.page("")?.items.map(fn(item) item.key))
   show("a list without an end", fn() {
     let mut keys: Array[String] = []
     for item in Storage.list("")? { keys = keys.push(item.key) }

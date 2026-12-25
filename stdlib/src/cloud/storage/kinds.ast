@@ -56,6 +56,14 @@ pub(pkg) type PutCondition =
   | IfVersion(String)
   deriving (Eq, Debug, Codec)
 
+/// Whether a storage can have given this version. One from outside with a line end would end the program, because
+/// a server gets it in a header.
+pub(pkg) fn can_be_version(version: String) -> Bool {
+  version.chars().all(fn(character) {
+    character.code() > 32 && character.code() < 127 && character != '"'
+  })
+}
+
 /// Whether an object can be written if the one that is there has this version, or none is there.
 pub(pkg) fn holds(only: PutCondition, version: Option[String]) -> Bool {
   match only {

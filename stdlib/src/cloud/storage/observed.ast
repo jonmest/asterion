@@ -152,7 +152,9 @@ fn kind_of(error: StorageError) -> String {
     NotConnected(_) => "NotConnected"
     ConnectionLost(_) => "ConnectionLost"
     TimedOut(_) => "TimedOut"
-    Rejected { code, .. } => code
+
+    // Not what a server says, because each other text would be a number of its own.
+    Rejected { .. } => "Rejected"
     NotFound(_) => "NotFound"
     Changed(_) => "Changed"
     NotAllowed(_) => "NotAllowed"

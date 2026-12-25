@@ -72,7 +72,9 @@ test "a link writes and reads an object until its time is over" {
     assert(given.header("x-content-type-options") == Some("nosniff"))
     assert(given.header("content-security-policy") == Some("script-src 'none'"))
 
+    // A server compares the method as well.
     assert(follow({ down with method: Put }, "x").status == 403)
+    assert(follow({ down with method: Head }, "").status == 403)
     assert(follow(to_read(Storage.download_link("b", duration"1m")?), "").status == 404)
     Async.sleep(duration"1s")
     assert(follow(up, "tea").status == 403)

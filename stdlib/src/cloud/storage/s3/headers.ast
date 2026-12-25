@@ -8,9 +8,9 @@ import std/net/http with Response
 import std/net/urls
 import std/time with Time
 
-/// The headers of a request that writes an object with these facts.
-pub(pkg) fn headers_of(facts: CheckedAbout) -> Array[(String, String)] {
-  let about = facts.about()
+/// The headers of a request that writes an object about which this is said.
+pub(pkg) fn headers_of(checked: CheckedAbout) -> Array[(String, String)] {
+  let about = checked.about()
   let usual = [
     ("content-type", Some(about.content_type)),
     ("cache-control", about.cache),

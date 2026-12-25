@@ -1,18 +1,21 @@
 /// Writing, copying, and removing objects on the server.
 
+import std/async
 import std/cloud/storage/about with CheckedAbout, kept
 import std/cloud/storage/effect with CheckedUpload
 import std/cloud/storage/error with StorageError
-import std/cloud/storage/key with ObjectKey, text
+import std/cloud/storage/key with ObjectKey, checked_key, text
 import std/cloud/storage/kinds with ObjectInfo, PutCondition, UploadedPart
-import std/cloud/storage/s3/asking with call, call_for_work, refusal
+import std/cloud/storage/s3/asking with call, call_for_work, refusal, said_by
 import std/cloud/storage/s3/bucket with Asking, Bucket, path_of, request_for
 import std/cloud/storage/s3/headers with condition_of, headers_of, marked
 import std/cloud/storage/s3/looking with check, check_written, info, missing
 import std/cloud/storage/s3/uploads with begin, cancel, finish, part_query, part_written
 import std/crypto with digest
 import std/encoding/base64
+import std/net/http with Request, Response
 import std/system/uuid
+import std/time with duration
 
 pub(pkg) fn put(
   bucket: Bucket,
@@ -66,29 +69,49 @@ pub(pkg) fn copy(
   about: Option[CheckedAbout],
 ) -> Unit does Asking, Fail[StorageError] {
   let found = info(bucket, from)?
+  if from == to && about.is_none() { return }
+
   let source = [
     ("x-amz-copy-source", "/${bucket.name}/${path_of(from)}"),
     ("x-amz-copy-source-if-match", "\"${found.version}\""),
   ]
 
-  let about = about.unwrap_or(kept(found.about))
   if found.size > most_of_copy {
-    return copy_parts(bucket, found, to, about, source)?
+    return copy_parts(bucket, found, to, about.unwrap_or(kept(found.about)), source)?
   }
 
-  let headers = headers_of(about).concat(source).concat([
-    ("x-amz-metadata-directive", "REPLACE"),
-    ("x-amz-checksum-algorithm", "SHA256"),
-  ])
+  // Without something new, the server keeps also what other programs said and this one does not know, such as the
+  // language.
+  let said = match about {
+    Some(about) => headers_of(about).push(("x-amz-metadata-directive", "REPLACE"))
+    None => []
+  }
+
+  let headers = said.concat(source).push(("x-amz-checksum-algorithm", "SHA256"))
 
   let request = request_for(bucket, Put, to, headers:)
-  let response = call_for_work(bucket, request, [404, 412])?
+  let _ = copied(bucket, request, from)?
+}
 
-  if response.status == 404 {
-    Fail.raise(missing(bucket, from, response))
+/// Sends a request that copies `from`, or a part of it, if it is still the same.
+fn copied(
+  bucket: Bucket,
+  request: Request,
+  from: ObjectKey,
+) -> Response does Asking, Fail[StorageError] {
+  let response = match call_for_work(bucket, request, [404, 412]) {
+    Ok(response) => response
+    // Copying had begun.
+    Err(Rejected { code: "PreconditionFailed", .. }) => Fail.raise(Changed(from.text()))
+    Err(error) => Fail.raise(error)
   }
 
-  if response.status == 412 { Fail.raise(Changed(from.text())) }
+  match response.status {
+    404 if said_by(response).map(fn(said) said.0) != Some("NoSuchUpload") =>
+      Fail.raise(missing(bucket, from, response))
+    412 => Fail.raise(Changed(from.text()))
+    _ => response
+  }
 }
 
 fn copy_parts(
@@ -101,7 +124,10 @@ fn copy_parts(
   let { id, .. } = begin(bucket, to, about, false)?
   let upload = CheckedUpload { key: to, id }
   let mut is_done = false
-  defer if !is_done { let _ = cancel(bucket, upload) }
+
+  defer if !is_done {
+    let _ = async.timeout(duration"10s") { cancel(bucket, upload) }
+  }
 
   let mut parts: Array[UploadedPart] = []
   let mut from: u64 = 0
@@ -111,8 +137,7 @@ fn copy_parts(
     let number = parts.len() + 1
     let headers = source.push(("x-amz-copy-source-range", "bytes=${from}-${end - 1}"))
     let request = request_for(bucket, Put, to, query: part_query(upload, number), headers:)
-    let response = call_for_work(bucket, request, [404, 412])?
-    if response.status == 412 { Fail.raise(Changed(found.key)) }
+    let response = copied(bucket, request, checked_key(found.key)?)?
     parts = parts.push(part_written(upload, number, end - from, response)?)
     from = end
   }

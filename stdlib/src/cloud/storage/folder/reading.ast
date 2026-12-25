@@ -21,7 +21,7 @@ pub(pkg) fn open(
   range: ObjectRange,
 ) -> OpenObject does Disk {
   with folder.changing.run
-  let { path, info, sum } = notes.look(folder.path, key)?
+  let { path, info, sum, .. } = notes.look(folder.path, key)?
 
   if range.version.is_some() && range.version != Some(info.version) {
     Fail.raise(StorageError.Changed(info.key))

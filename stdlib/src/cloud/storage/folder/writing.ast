@@ -44,7 +44,7 @@ fn replace(
   key: ObjectKey,
   about: CheckedAbout,
   only: PutCondition,
-  is_whole: Bool,
+  upload: Option[String],
   write: fn(String) -> String does Disk,
 ) -> Unit does Disk {
   Files.create_folder(waiting(folder.path))?
@@ -62,7 +62,7 @@ fn replace(
   Files.move(new, path)?
   is_done = true
   remove_older(folder.path, key, path)?
-  notes.write(folder.path, key, path, about, sha256, is_whole)?
+  notes.write(folder.path, key, path, about, sha256, upload)?
 }
 
 /// Fails if the condition for writing an object does not hold.
@@ -102,7 +102,7 @@ pub(pkg) fn put(
     key,
     about,
     only,
-    true,
+    None,
     fn(new) make(new, fn(file) {
       file.write(bytes)?
       hex.encode(digest(Sha256, bytes))
@@ -130,7 +130,7 @@ pub(pkg) fn copy(
     to,
     about,
     Always,
-    info.sha256.is_some(),
+    None,
     fn(new) make(new, fn(file) {
       let mut sum = digests.start(Sha256)
       let mut part = old.read(1048576)?
@@ -231,16 +231,27 @@ pub(pkg) fn finish(
   parts: Array[UploadedPart],
   only: PutCondition,
 ) -> Unit does Disk {
+  // Who got no answer asks again.
+  let there: Result[notes.Found, StorageError] = {
+    with folder.changing.run
+    notes.look(folder.path, upload.key)?
+  }
+
+  if there.ok().and_then(fn(there) there.upload) == Some(upload.id) {
+    return
+  }
+
+  check(folder, upload.key, only)?
+
   let begun = begun(folder, upload)?
   checked_parts(upload.key, parts, fn(number) known_part(folder, upload, number))?
-  check(folder, upload.key, only)?
 
   replace(
     folder,
     upload.key,
     begun.about,
     only,
-    false,
+    Some(upload.id),
     fn(new) make(new, fn(file) {
       let mut sum = digests.start(Sha256)
       for part in parts {

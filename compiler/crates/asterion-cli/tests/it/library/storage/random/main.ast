@@ -129,9 +129,7 @@ fn program() -> Unit does Chance, Storage, Async, Console, Fail[StorageError] {
       8 => say("info ${short}", fn() Storage.find(key)?, fn(found) found.map(shown).unwrap_or("-"))
       9 => {
         let (to, about) = (other, if Chance.below(2) == 0 { None } else { Some(about()) })
-        if to != key || about.is_some() {
-          say("copy ${short} ${to.skip(7).take(12)}", fn() Storage.copy(key, to, about:)?, fn(_) "done")
-        }
+        say("copy ${short} ${to.skip(7).take(12)}", fn() Storage.copy(key, to, about:)?, fn(_) "done")
       }
       10 => say("remove ${short}", fn() Storage.remove(key)?, fn(_) "done")
       11 | 12 => pages()?
@@ -158,6 +156,7 @@ fn program() -> Unit does Chance, Storage, Async, Console, Fail[StorageError] {
           let last = parts.values().skip(parts.len().saturating_sub(1))
           let only = one([PutCondition.Always, PutCondition.IfAbsent])
           say("finish", fn() upload.finish(last, only:)?, fn(_) "done")
+          say("finish again", fn() upload.finish(last, only:)?, fn(_) "done")
           say("again", fn() Storage.find(upload.key)?, fn(found) found.map(shown).unwrap_or("-"))
           let _ = upload.cancel()
           open = None

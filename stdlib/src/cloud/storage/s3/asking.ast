@@ -24,12 +24,24 @@ impl CanRetry for Refused {
 }
 
 /// Runs `body`, and again if its failure is one that passes. All requests of this protocol can be sent twice:
-/// they say what there should be, and not what to add.
+/// they say what there should be, and not what to add. If nobody could be reached the last time, and the answer to
+/// an earlier try was lost, the failure is that one, because the work may have been done.
 pub(pkg) fn patiently[T, E](
   body: fn() -> T does (Asking, Fail[Refused], E),
 ) -> T does Asking, Fail[StorageError], E {
-  let ended: Result[T, Refused] = async.retry(tries: 5, first: duration"200ms") { body()? }
-  ended.map_err(fn(refused) refused.error)?
+  let mut lost: Option[StorageError] = None
+  let ended: Result[T, Refused] = async.retry(tries: 5, first: duration"200ms") {
+    let answer: Result[T, Refused] = body()
+    if let Err({ error: ConnectionLost(_) | TimedOut(_), .. }) = answer {
+      lost = answer.err().map(fn(refused) refused.error)
+    }
+    answer?
+  }
+
+  ended.map_err(fn(refused) match refused.error {
+    NotConnected(_) => lost.unwrap_or(refused.error)
+    error => error
+  })?
 }
 
 /// The most bytes of an answer that is no object.

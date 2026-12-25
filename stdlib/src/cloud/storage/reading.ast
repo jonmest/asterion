@@ -113,60 +113,63 @@ pub(pkg) fn get_file(
     panic("`storage.get_file` needs at least one part at once")
   }
 
-  let checked = checked_key(key)?
-  let open = Storage.open_object(checked, all_of(None))?
-  let info = open.info()
-
-  if info.size <= part_bytes * 2 || at_once == 1 {
-    defer Storage.close_object(open)
-
-    let sum = Summing.new(open.sum())
-    return Files.write(path, fn(file) {
-      let mut part = Storage.next_bytes(open)?
-      while !part.is_empty() {
-        sum.add(part)
-        file.write(part)?
-        part = Storage.next_bytes(open)?
-      }
-      if !sum.fits() { Fail.raise(StorageError.Damaged(key)) }
-    })?
-  }
-
-  Storage.close_object(open)
-
+  let open = Storage.open_object(checked_key(key)?, all_of(None))?
   let sum = Summing.new(open.sum())
 
+  // A small one comes with this request. For a large one, it only tells how large that is.
+  let is_small = open.info().size <= part_bytes * 2 || at_once == 1
+  if !is_small { Storage.close_object(open) }
+  defer if is_small { Storage.close_object(open) }
+
   Files.write(path, fn(file) {
-    with tasks = async.scope
-    let read = fn(from: u64) {
-      let range = ObjectRange { from, count: Some(part_bytes), version: Some(info.version) }
-      let open = Storage.open_object(checked, range)?
-      defer Storage.close_object(open)
-      pieces_of(open)?
+    let add = fn(bytes: Array[u8]) {
+      sum.add(bytes)
+      file.write(bytes)?
     }
 
-    // The parts are written in their order, so that the sum can be made on the way.
-    let mut next: u64 = 0
-    let mut waiting: Array[async.Task[Array[Array[u8]]]] = []
-
-    while next < info.size || !waiting.is_empty() {
-      while next < info.size && waiting.len() < at_once {
-        let from = next
-        waiting = waiting.push(tasks.spawn { read(from)? })
-        next += part_bytes
+    if is_small {
+      let mut part = Storage.next_bytes(open)?
+      while !part.is_empty() {
+        add(part)?
+        part = Storage.next_bytes(open)?
       }
-
-      let pieces = waiting[0].wait()
-      waiting = waiting.skip(1)
-
-      for piece in pieces {
-        sum.add(piece)
-        file.write(piece)?
-      }
+    } else {
+      each_part(open.info(), at_once, add)?
     }
 
     if !sum.fits() { Fail.raise(StorageError.Damaged(key)) }
   })?
+}
+
+/// Gets an object in parts, `at_once` of them at the same time, and gives them to `add` in their order, so that a sum
+/// can be made on the way.
+fn each_part[E](
+  info: ObjectInfo,
+  at_once: usize,
+  add: fn(Array[u8]) -> Unit does E,
+) -> Unit does Storage, Async, Fail[StorageError], E {
+  with tasks = async.scope
+  let read = fn(from: u64) {
+    let range = ObjectRange { from, count: Some(part_bytes), version: Some(info.version) }
+    let open = Storage.open_object(checked_key(info.key)?, range)?
+    defer Storage.close_object(open)
+    pieces_of(open)?
+  }
+
+  let mut next: u64 = 0
+  let mut waiting: Array[async.Task[Array[Array[u8]]]] = []
+
+  while next < info.size || !waiting.is_empty() {
+    while next < info.size && waiting.len() < at_once {
+      let from = next
+      waiting = waiting.push(tasks.spawn { read(from)? })
+      next += part_bytes
+    }
+
+    let pieces = waiting[0].wait()
+    waiting = waiting.skip(1)
+    for piece in pieces { add(piece) }
+  }
 }
 
 /// What is known about an object, without its bytes.

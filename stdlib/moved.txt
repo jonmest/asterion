@@ -1012,7 +1012,7 @@ std/objects/memory.page_of -> -   # inside
 std/objects/requests.* -> -   # inside
 std/objects/server.given_keys !> std/cloud/aws.new   # `Credentials.new(id, secret)`, and `with aws.keys(..)`
 std/objects/server.options -> -   # parameters
-std/objects/server.options_from_env -> -   # the names were its own; read them with `std/settings`
+std/objects/server.options_from_env -> -   # the names were its own; read them with `std/system/settings`
 std/objects/server.keep !> std/cloud/storage.connect_s3   # parameters, inside of `aws.keys` or `aws.connect`
 std/aws.Keys -> std/cloud/aws.Credentials
 std/aws.keys !> std/cloud/aws.new   # `Credentials.new(id, secret, session: ..)`

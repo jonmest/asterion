@@ -1,7 +1,7 @@
 //! What a client of S3 sends, and when it sends it again. The tests play the server. What happens to a connection that
 //! breaks in the middle is tested with a real one, in `asterion-cli/tests/it/library/storage`.
 
-import std/async with Async
+import std/async with Async, CanRetry
 import std/cloud/aws with Credentials
 import std/cloud/storage with
   About, ObjectItem, ObjectPage, PartUpload, Storage, StorageError, UploadedPart
@@ -194,6 +194,47 @@ test "a write with a condition whose answer was lost is not somebody else's" {
   assert(answer == Err(Changed("a")) && lines == ["HEAD /photos/a"])
 }
 
+test "nobody knows whether a write with a condition was done whose answers were all lost" {
+  let missing = [Says(404, [], ""), failure(404, "NoSuchKey")]
+  let once = fn(replies: Array[Reply]) {
+    let (answer, _) = against(missing.concat(replies)) {
+      Storage.put("a", [], About.new("text/plain"), only: IfAbsent)?
+    }
+    answer.err().expect("it fails")
+  }
+
+  // Another try would find its own object, and say that it is somebody else's.
+  let lost = Breaks(ConnectionLost("gone"))
+  for replies in [
+    Array.repeat(lost, 5),
+    [lost].concat(Array.repeat(Breaks(NotConnected("away")), 4)),
+    Array.repeat(failure(500, "InternalError"), 5),
+    [lost, failure(412, "PreconditionFailed")].concat(Array.repeat(lost, 5)),
+  ] {
+    let error = once(replies)
+    assert("${error}".starts_with("nobody knows whether `a` was written, because "))
+    assert(!error.can_retry())
+  }
+
+  assert(once(Array.repeat(Breaks(NotConnected("away")), 5)) == NotConnected("away"))
+  assert(once(Array.repeat(failure(503, "SlowDown"), 5)).can_retry())
+}
+
+test "a version that no storage gives does not go into a header" {
+  let odd = "v\r\nx-amz-acl: public-read"
+  let is_there = Says(200, [("etag", "\"v\""), ("content-length", "3")], "")
+
+  let (answer, asked) = against([is_there]) { Storage.get_range("a", 0, 1, version: Some(odd))? }
+  assert(answer == Err(Changed("a")) && lines(asked) == ["HEAD /photos/a"])
+
+  let (answer, asked) = against([]) {
+    Storage.upload_link("a", duration"1m", About.new("text/plain"), only: IfVersion(odd))?
+  }
+  assert(
+    answer == Err(Invalid("${odd.debug()} is not the version of an object")) && asked.is_empty(),
+  )
+}
+
 let upload: PartUpload = PartUpload { key: "a", id: "" }
 
 test "an object in parts whose last answer was lost" {
@@ -220,6 +261,89 @@ test "an object in parts whose last answer was lost" {
     finish(gone.push(Says(200, [], ""))).0
       == Err(Invalid("the object `a` is not being written in parts any more")),
   )
+}
+
+test "who got no answer finishes an object in parts again" {
+  let part = UploadedPart { number: 1, version: "v", size: 1, crc32: None }
+  let finish = fn(there: (String, String)) {
+    let head = Says(200, [("etag", "\"w\""), there], "")
+    against([head, head]) {
+      { upload with id: "${mark.1}.n.u" }.finish([part], only: IfAbsent)?
+    }
+  }
+  let (answer, asked) = finish(mark)
+  assert(answer == Ok(()) && lines(asked) == ["HEAD /photos/a", "HEAD /photos/a"])
+  assert(finish((mark.0, "another one")).0 == Err(Changed("a")))
+}
+
+test "a list of parts that is not whole" {
+  let part = "<Part><PartNumber>1</PartNumber><ETag>v</ETag><Size>1</Size></Part>"
+  let list = fn(text: String) {
+    against([Says(200, [], "<A>${part}${text}</A>")]) { upload.uploaded_parts()?.len() }.0
+  }
+  assert(list("<IsTruncated>false</IsTruncated>") == Ok(1))
+  let unclear = Err(StorageError.Other("the storage did not say which parts there are"))
+  assert(list("<IsTruncated>true</IsTruncated>") == unclear)
+  assert(list("<Part><PartNumber>2</PartNumber></Part>") == unclear)
+}
+
+test "a copy" {
+  let head = [
+    ("etag", "\"v\""),
+    ("content-length", "3"),
+    ("x-amz-meta-by", "100%"),
+  ]
+
+  let copy = fn(to: String, about: Option[About]) {
+    let (answer, asked) = against([Says(200, head, ""), Says(200, [], "<CopyObjectResult/>")]) {
+      Storage.copy("a b", to, about:)?
+    }
+    assert(answer == Ok(()))
+    asked
+  }
+
+  // The server keeps what it knows, also what this program does not read, such as the language.
+  let asked = copy("c", None)
+  assert(lines(asked) == ["HEAD /photos/a%20b", "PUT /photos/c"])
+  assert(asked[1].header("x-amz-copy-source") == Some("/photos/a%20b"))
+  assert(asked[1].header("x-amz-copy-source-if-match") == Some("\"v\""))
+  assert(asked[1].header("x-amz-metadata-directive") == None)
+  assert(asked[1].header("x-amz-meta-by") == None && asked[1].header("content-type") == None)
+
+  let asked = copy("c", Some(About.new("image/png")))
+  assert(asked[1].header("x-amz-metadata-directive") == Some("REPLACE"))
+  assert(asked[1].header("content-type") == Some("image/png"))
+
+  // A server refuses a copy to the same key that changes nothing.
+  assert(lines(copy("a b", None)) == ["HEAD /photos/a%20b"])
+}
+
+test "a copy of more than 5 GiB goes in parts" {
+  let head = Says(200, [("etag", "\"v\""), ("content-length", "5905580032")], "")
+  let begun = Says(200, [], "<A><UploadId>u</UploadId></A>")
+  let part = Says(200, [], "<CopyPartResult><ETag>\"w\"</ETag></CopyPartResult>")
+
+  let copy = fn(replies: Array[Reply]) {
+    against([head, begun].concat(replies)) { Storage.copy("a", "b")? }
+  }
+
+  let (answer, asked) = copy(Array.repeat(part, 6).push(Says(200, [], "<A/>")))
+  assert(answer == Ok(()))
+
+  let ranges = asked.filter_map(fn(request) request.header("x-amz-copy-source-range"))
+  assert(ranges.len() == 6)
+  assert(ranges[0] == "bytes=0-1073741823" && ranges[5] == "bytes=5368709120-5905580031")
+  assert(lines(asked)[8] == "POST /photos/b?uploadId=u")
+
+  // Somebody else writes the object meanwhile, which the server says with a status or in its text.
+  for changed in [
+    failure(412, "PreconditionFailed"),
+    failure(200, "PreconditionFailed"),
+  ] {
+    let (answer, asked) = copy([part, changed, Says(204, [], "")])
+    assert(answer == Err(Changed("a")))
+    assert(lines(asked)[4] == "DELETE /photos/b?uploadId=u" && asked.len() == 5)
+  }
 }
 
 test "an object in parts that is stopped leaves nothing behind" {
@@ -307,7 +431,17 @@ test "bytes that were changed on the way" {
 
   // A server that does not know parts gives other bytes than those that were asked for.
   let whole = Says(200, [("content-length", "3")], "tea")
-  assert(against([whole]) { Storage.get_range("a", 1, 9)?.bytes }.0.is_err())
+  let from = fn(at: u64, count: usize, reply: Reply) {
+    against([reply]) { Storage.get_range("a", at, count)?.bytes }.0
+  }
+
+  assert(from(1, 9, whole).is_err())
+  assert(from(0, 2, whole).is_err())
+  assert(from(0, 3, whole) == Ok("tea".to_bytes()))
+
+  // Neither may it give more than it says.
+  let more = [("content-range", "bytes 0-1/3"), ("content-length", "3")]
+  assert(from(0, 2, Says(206, more, "tea")).is_err())
 }
 
 test "a list" {
@@ -333,6 +467,40 @@ test "a list" {
   assert(lines(asked) == [
     "GET /photos/?list-type=2&encoding-type=url&max-keys=2&prefix=&delimiter=%2F&continuation-token=a%2F%3D",
   ])
+}
+
+test "a list that is not whole" {
+  let list = fn(text: String) {
+    against([Says(200, [], "<ListBucketResult>${text}</ListBucketResult>")]) {
+      Storage.page("", after: Some("t"))?.next
+    }.0
+  }
+
+  let next = fn(token: String) "<NextContinuationToken>${token}</NextContinuationToken>"
+  assert(list(next("u")) == Ok(Some("u")))
+  assert(list("<IsTruncated>false</IsTruncated>${next("u")}") == Ok(None))
+
+  // Who removes what is not in a list has to know it.
+  let unclear = Err(StorageError.Other("the storage did not say where its list goes on"))
+  assert(list("<IsTruncated>true</IsTruncated>") == unclear)
+  assert(list("<IsTruncated>true</IsTruncated>${next("t")}") == unclear)
+}
+
+test "a page after something that no page gave" {
+  let page = fn(after: String) {
+    against([failure(400, "InvalidArgument")]) { Storage.page("", after: Some(after))?.next }
+  }
+
+  for after in ["", "x"] {
+    let (answer, asked) = page(after)
+    assert(
+      answer
+        == Err(
+          Invalid("a page begins after the `next` of another one, and not after ${after.debug()}"),
+        ),
+    )
+    assert(asked.len() == after.byte_len())
+  }
 }
 
 test "links go to the address that others use, and nothing is sent for them" {
