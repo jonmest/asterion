@@ -101,3 +101,14 @@ fn a_long_table_in_the_program_takes_time_for_each_row_once() {
     };
     assert_grows_with_the_text("run", "long_table", table, 500);
 }
+
+// [ARC-20]
+#[test]
+fn a_record_can_have_more_than_a_thousand_fields() {
+    let mut text = "type Row = {".to_owned();
+    for number in 0..1_500 {
+        write!(text, " field_{number}: i32,").unwrap();
+    }
+    text.push_str(" } deriving (Codec)\n\nfn main() {\n  print_line(1)\n}\n");
+    time_of("check", "many_fields", &text);
+}
