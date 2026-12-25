@@ -1,7 +1,7 @@
 //! `asterion doc`, and the examples in comments.
 
 use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::process::{Command, Stdio};
 
 use crate::commands::{self, Outcome};
 use crate::files::folder;
@@ -254,4 +254,16 @@ fn an_unknown_rule_is_no_name_either() {
             .unwrap()
             .contains("nothing is called `MODE-999`")
     );
+}
+
+// [CMD-06], [PRG-05]
+#[test]
+fn who_reads_only_the_first_lines_gets_no_message() {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_asterion"));
+    let command = command.arg("doc").stdout(Stdio::piped());
+    let mut child = command.stderr(Stdio::piped()).spawn().unwrap();
+    drop(child.stdout.take());
+    let ended = child.wait_with_output().unwrap();
+    assert_eq!(String::from_utf8_lossy(&ended.stderr), "");
+    assert_eq!(ended.status.code(), Some(141));
 }

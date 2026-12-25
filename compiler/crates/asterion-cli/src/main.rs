@@ -41,6 +41,10 @@ use crate::tools::{check, completions, doc, fmt};
 
 fn main() -> ExitCode {
     run().unwrap_or_else(|error| {
+        if text::nobody_reads(&error) {
+            // As a shell shows a program that `SIGPIPE` ended, which is how other commands end here.
+            return ExitCode::from(141);
+        }
         // There is no other place to say it if this fails too.
         writeln!(text::errors(), "error: {error}").ok();
         ExitCode::FAILURE
