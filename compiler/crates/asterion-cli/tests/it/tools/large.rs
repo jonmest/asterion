@@ -9,16 +9,17 @@ use crate::files::folder;
 /// How much larger the second program is.
 const TIMES: usize = 6;
 
-/// The time that the processor works to check a program, the shortest of a few. Other programs on the
-/// machine do not count.
-fn time_of(name: &str, text: &str) -> Duration {
+/// The time that the processor works to run a command for a program, the shortest of a few. Other
+/// programs on the machine do not count.
+fn time_of(command: &str, name: &str, text: &str) -> Duration {
     let file = folder::empty(name).join("main.ast");
     folder::write(&file, text);
     let times = (0..3).map(|_| {
-        let timed = "TIMEFORMAT=%3U; time \"$0\" check \"$1\"";
+        let timed = "TIMEFORMAT=%3U; time \"$0\" \"$2\" \"$1\"";
         let output = Command::new("bash")
             .args(["-c", timed, env!("CARGO_BIN_EXE_asterion")])
             .arg(&file)
+            .arg(command)
             .env("LC_ALL", "C")
             .output()
             .unwrap();
@@ -31,9 +32,14 @@ fn time_of(name: &str, text: &str) -> Duration {
 }
 
 /// Looking at each declaration from every other one takes `TIMES * TIMES` as long.
-fn assert_grows_with_the_text(name: &str, program_of: fn(usize) -> String, count: usize) {
-    let small = time_of(name, &program_of(count));
-    let large = time_of(name, &program_of(count * TIMES));
+fn assert_grows_with_the_text(
+    command: &str,
+    name: &str,
+    program_of: fn(usize) -> String,
+    count: usize,
+) {
+    let small = time_of(command, name, &program_of(count));
+    let large = time_of(command, name, &program_of(count * TIMES));
     let most = small * u32::try_from(TIMES * 5 / 3).unwrap_or(u32::MAX);
     assert!(
         large < most,
@@ -56,7 +62,7 @@ fn a_file_with_many_tests_takes_time_for_each_of_them_once() {
         }
         text
     };
-    assert_grows_with_the_text("many_tests", tests, 300);
+    assert_grows_with_the_text("check", "many_tests", tests, 300);
 }
 
 // [ARC-20]
@@ -74,5 +80,24 @@ fn many_types_that_implement_one_trait_are_not_compared_with_each_other() {
         }
         text
     };
-    assert_grows_with_the_text("many_types", types, 300);
+    assert_grows_with_the_text("check", "many_types", types, 300);
+}
+
+// [ARC-20]
+#[test]
+fn a_long_table_in_the_program_takes_time_for_each_row_once() {
+    let table = |count: usize| {
+        let mut text = "type Row = { id: i32, name: String }\n\nfn main() {\n".to_owned();
+        text.push_str("  let names = [\n");
+        for number in 0..count {
+            writeln!(text, "    \"name {number}\",").unwrap();
+        }
+        text.push_str("  ]\n  let written = [\n");
+        for number in 0..count {
+            writeln!(text, "    Row {{ id: {number}, name: \"row {number}\" }},").unwrap();
+        }
+        text.push_str("  ]\n  assert(names.len() == written.len())\n}\n");
+        text
+    };
+    assert_grows_with_the_text("run", "long_table", table, 500);
 }
