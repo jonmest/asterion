@@ -74,7 +74,7 @@ impl Checker<'_, '_> {
     }
 
     /// Reports a use of `assert_panics`, `forall`, or `in_test` outside of a test and of a test file
-    /// (MOD-30, MOD-25, PRG-224), and of `random.seeded`, because its values are no secrets (PRG-160).
+    /// (MOD-30, MOD-25, PRG-224, PRG-258), and of `random.seeded`, because its values are no secrets (PRG-160).
     /// The library has functions for tests that use the last one.
     pub(crate) fn check_test_only_functions(&mut self) {
         if self.is_in_test() {
@@ -96,6 +96,10 @@ impl Checker<'_, '_> {
                 let made = "it makes a database for a test and removes it again; a program has \
                             `postgres.connect`";
                 (SpecRule::PRG_224, made)
+            } else if self.context.is(used.item, names::REDIS_IN_TEST) {
+                let emptied =
+                    "it empties a database of the server for a test; a program has `redis.connect`";
+                (SpecRule::PRG_258, emptied)
             } else if self.context.is(used.item, names::RANDOM_SEEDED) && !is_library {
                 let guessed = "whoever knows the seed knows every value, so a key or a password \
                                made with it is no secret; a simulation can handle `Random` itself, and a \

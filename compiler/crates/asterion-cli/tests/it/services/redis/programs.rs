@@ -59,6 +59,47 @@ fn everything_works_with_a_server_in_memory() {
     assert_eq!(printed("checks", &["memory"]), include_str!("checks.txt"));
 }
 
+// [PRG-258]
+#[test]
+fn each_test_has_a_database_of_its_own_if_there_is_a_server() {
+    let Some(server) = real_server(0) else { return };
+    let (is_right, said) = tested(Some(&server));
+    assert!(is_right && said.contains("5 of 5 tests passed"), "{said}");
+}
+
+// [PRG-258]
+#[test]
+fn a_test_that_has_no_redis_says_how_to_start_one() {
+    let (is_right, said) = tested(None);
+    assert!(!is_right && said.contains("0 of 5 tests passed"), "{said}");
+    for line in [
+        "docker run --rm --detach --publish 127.0.0.1:6380:6379 redis:8-alpine redis-server",
+        "export TEST_REDIS_URL='redis://127.0.0.1:6380'",
+    ] {
+        assert!(said.contains(line), "{said}");
+    }
+}
+
+/// Runs the tests in `own` with this address in `TEST_REDIS_URL`: whether they passed, and what was said.
+fn tested(url: Option<&str>) -> (bool, String) {
+    let tests = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/it/services/redis/own/names_test.ast"
+    );
+    let mut command = Command::new(env!("CARGO_BIN_EXE_asterion"));
+    command.args(["test", tests]).env_remove("ASTERION_RUNTIME");
+    match url {
+        Some(url) => command.env("TEST_REDIS_URL", url),
+        None => command.env_remove("TEST_REDIS_URL"),
+    };
+    let output = command.output().unwrap();
+    let said = [output.stdout, output.stderr].concat();
+    (
+        output.status.success(),
+        String::from_utf8_lossy(&said).into_owned(),
+    )
+}
+
 // [PRG-250]
 #[test]
 fn a_real_redis_does_the_same_as_the_one_in_memory() {
