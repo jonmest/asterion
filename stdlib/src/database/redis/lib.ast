@@ -25,6 +25,8 @@ pub import std/database/redis/client/connect with connect
 
 pub import std/database/redis/memory/server with in_memory
 
+pub import std/database/redis/client/in_test with in_test
+
 pub import std/database/redis/error with RedisError
 
 /// Values under a key

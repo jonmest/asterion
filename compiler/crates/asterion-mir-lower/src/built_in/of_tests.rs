@@ -3,15 +3,24 @@
 use asterion_abi::{Kind, RuntimeFunction};
 use asterion_core::{Effects, ExprId, Ty};
 use asterion_mir::{Class, Static, StaticField, Value};
-use asterion_spec::library::names;
+use asterion_spec::library::{Known, names};
 
 use crate::code::function::{Lowering, Valued};
 use crate::problem::{Lowered, Problem};
 use crate::types;
 
+/// What a test of the library can get from the system.
+const GIVEN: [Known; 5] = [
+    names::ASYNC,
+    names::CLOCK,
+    names::ENV,
+    names::POSTGRES,
+    names::TCP,
+];
+
 impl Lowering<'_, '_> {
-    /// `with_system(body)`: runs the closure with the handlers of the system for `Async`, `Clock`, and
-    /// `Postgres`, as `main` has them, besides those of the call.
+    /// `with_system(body)`: runs the closure with handlers of the system, as `main` has them, besides those of the
+    /// call: for each of these effects that the module of the library names there.
     pub(super) fn with_system(
         &mut self,
         arguments: &[ExprId],
@@ -32,12 +41,14 @@ impl Lowering<'_, '_> {
             ));
         };
         let mut fields = Vec::new();
-        for known in [names::ASYNC, names::CLOCK, names::POSTGRES] {
-            let all = types::effects_of(row)?;
+        // Those of the code around the call are not in it, because they are a parameter of the function.
+        let all = types::effects_of(row)?;
+        for known in GIVEN {
             let of_name =
                 |effect: &&Ty| matches!(effect, Ty::Effect { name, .. } if name == known.name);
-            let effect = all.iter().find(of_name);
-            let effect = effect.ok_or(Problem::Broken("a body without an effect of the system"))?;
+            let Some(effect) = all.iter().find(of_name) else {
+                continue;
+            };
             fields.push(StaticField::Static(self.context.effect_key(effect)?));
             let handler = self.context.handler_of_system(effect)?;
             fields.push(StaticField::Static(handler));

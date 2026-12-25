@@ -222,6 +222,7 @@ pub mod names {
         RANDOM_SEEDED = RANDOM "seeded";
         REDIS = REDIS "Redis";
         REDIS_IN_MEMORY = REDIS "in_memory";
+        REDIS_IN_TEST = REDIS "in_test";
         REGEX_TAG = REGEX "regex";
         REMOTE_API = REMOTE "Api";
         RESULT_OK_OR = RESULT "ok_or";

@@ -70,3 +70,29 @@ test "a failure says whether another try helps" {
   assert(!asked_to_wait(NotFound).can_retry())
   assert(!Status.new(NotFound, "").is_temporary())
 }
+
+type Trouble = { goes_away: Bool, did_nothing: Bool, pause: Option[Duration] }
+
+impl Display for Trouble {
+  fn display(self) -> String { "the secret reason" }
+}
+
+impl CanRetry for Trouble {
+  fn can_retry(self) -> Bool { self.did_nothing }
+  fn is_temporary(self) -> Bool { self.goes_away }
+  fn retry_after(self) -> Option[Duration] { self.pause }
+}
+
+test "a failure of what a service needs is a status that says whether it goes away, and not why" {
+  let pause = Some(Duration.millis(3500))
+  let away = Status.from_failure(Trouble { goes_away: true, did_nothing: true, pause })
+  assert(away.code == Unavailable && away.can_retry() && away.retry_after() == pause)
+  assert(!"${away}".contains("secret") && away.cause == Some("the secret reason"))
+
+  // Nobody knows whether it was done, so nobody is asked to do it again.
+  let unclear = Status.from_failure(Trouble { goes_away: true, did_nothing: false, pause })
+  assert(unclear.code == Unavailable && !unclear.can_retry() && unclear.is_temporary())
+
+  let wrong = Status.from_failure(Trouble { goes_away: false, did_nothing: false, pause: None })
+  assert(wrong.code == Internal && !"${wrong}".contains("secret"))
+}

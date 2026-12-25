@@ -5574,6 +5574,29 @@ fn connect[T, E](
 ///
 /// Also known as `fake`, `mock`, `fakeredis`.
 fn in_memory[T, E](body: fn() -> T does (Redis, E)) -> T does Async, Clock, E
+
+/// Runs `body` with a database of its own on a real server, which is empty at the beginning and emptied afterwards. Only a
+/// test can call it. It is for what `redis.in_memory` cannot do, such as `Redis.script`. `body` also has the real
+/// `Async` and `Clock`, so values end by the clock of the server.
+///
+/// The variable `TEST_REDIS_URL` has the address of the server. Without it the test fails, and says how to start one.
+/// A server has 16 databases, unless it is told otherwise. The first one is left alone, and each of the others is for one
+/// test at a time; a test waits for up to a minute for one. Topics are those of the whole server, so a test
+/// that listens needs a name for them that no other one uses.
+///
+/// ```ml
+/// import std/database/redis with Redis
+///
+/// test "a name is taken once" {
+///   with redis.in_test
+///   let script = "return redis.call('set', KEYS[1], ARGV[1], 'nx') and 1 or 0"
+///   let first: i64 = Redis.script(script, ["name:tea"], ["Ada"])?
+///   let second: i64 = Redis.script(script, ["name:tea"], ["Grace"])?
+///   assert(first == 1 && second == 0)
+/// }
+/// ```
+/// also: testcontainers, real server
+fn in_test[T, E](body: fn() -> T does (Redis, Async, Clock, E)) -> T does E
 ```
 
 ### Values under a key
@@ -8018,6 +8041,10 @@ pub type Status = {
   /// Whether making the call again does no more than making it once, because no server began it: there
   /// was no connection, or the server refused the call before that.
   repeatable: Bool,
+
+  /// What went wrong behind it, as `from_failure` keeps it, for the people who run the service. It never leaves the
+  /// program: `observed.logged` writes it, and whoever called does not get it.
+  cause: Option[String],
 } deriving (Eq, Debug)
 // Traits: Eq, Display, Debug, CanRetry
 ```
@@ -8171,6 +8198,22 @@ fn new(code: Code, message: String) -> Status
 ### Functions of `Status`
 
 ```ml
+/// The status for a failure of what a service needs, such as a database: `Unavailable` if the same can work later, which
+/// `is_temporary` says, and otherwise `Internal`. Its message says nothing about why, but its `cause` does. So
+/// it is what a failure of a route is in a web service:
+///
+/// ```ml
+/// import std/database with Database, sql
+/// import std/net/grpc with Status
+///
+/// fn count() -> i64 does Database, Fail[Status] {
+///   Database.query_one(sql"select count(*) from parcels").map_err(Status.from_failure)?
+/// }
+/// ```
+///
+/// Also known as `wrap`, `convert`, `internal`.
+fn from_failure[X: Display + CanRetry](failure: X) -> Status
+
 /// The status with one more detail for programs: a message of your own, or one of those that all
 /// languages have, such as `BadRequest`, which are in the package `grpc_extras`.
 fn with_detail[T: ProtoMessage](status: Status, detail: T) -> Status
@@ -8255,7 +8298,8 @@ Works only in native programs.
 
 ```ml
 /// Answers a call with `body`, and writes one entry `call` about it with the fields `method`, `status`, such as
-/// `NOT_FOUND`, and `millis`, the time that `body` took. A call that failed has the text in the field `failure`. The
+/// `NOT_FOUND`, and `millis`, the time that `body` took. A call that failed has the text in the field `failure`,
+/// or the cause that `Status.from_failure` kept. The
 /// level is `Error` if the service did not do its work, as with `Internal` or `Unavailable`, and `Info` otherwise,
 /// also for a method that the service does not have.
 ///
@@ -10952,6 +10996,11 @@ fn live[C]() -> Live[C]
 /// What the page does with a value that was loaded at `version`: show it with the changes that
 /// came after it, or keep what it shows.
 fn loaded[C](live: Live[C], version: u64) -> (Live[C], Load[C])
+
+/// Whether a change before the last one did not come, though what the page shows needs it. Then it starts again with
+/// `live()`, gives it the change that came, and loads the value once more. A service can lose one when its copies tell
+/// each other what they change, as with `Redis.publish`.
+fn misses[C](live: Live[C]) -> Bool
 
 /// The version of what the page shows, if it shows something.
 fn shown[C](live: Live[C]) -> Option[u64]

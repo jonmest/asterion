@@ -90,7 +90,7 @@ fn run(
 
     _ => refuse(
       "ERR",
-      "the server in memory cannot run a script in Lua; ask a real one",
+      "the server in memory cannot run a script in Lua; a test asks a real one with `redis.in_test`",
     )
   }
 }

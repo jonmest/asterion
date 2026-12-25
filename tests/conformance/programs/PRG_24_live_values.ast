@@ -54,6 +54,18 @@ test "starting again forgets the versions, as after a service that started again
   assert(load == Fresh([]) && calling.is_current(again, 0))
 }
 
+test "a change that did not come is noticed at the next one" {
+  let (shown, _) = calling.loaded(calling.live(), 4)
+  assert(!calling.misses(shown))
+  let (gap, applied) = heard(shown, [at(6, "six")])
+  assert(calling.misses(gap) && applied.is_empty())
+
+  // The page starts again with the change that came.
+  let (again, _) = heard(calling.live(), [at(6, "six"), at(7, "seven")])
+  assert(!calling.misses(again))
+  assert(calling.loaded(again, 5).1 == Fresh(["six", "seven"]))
+}
+
 test "a load that misses changes that the stream did not give is stale" {
   // The page loaded at 2 before its stream opened at 5, so the changes 3 to 5 never came.
   let nothing: Live[String] = calling.live()

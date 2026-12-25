@@ -221,6 +221,7 @@ impl Opening<'_> {
             }
         }
         if fits(&mut connection, wanted).await? {
+            connection.be_watched().await?;
             return Ok(connection);
         }
         connection.close();

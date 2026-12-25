@@ -451,7 +451,7 @@ fn total() -> i64 does Database, Fail[DatabaseError] {
 
 **Changing.** `Database.execute` runs a statement, and `execute_count` also says how many rows it changed. `Database.insert_all("sales", sales)` adds any number of records with `deriving (ToRow)`, all or none.
 - `database.transaction` keeps all changes at its end, or takes them back if the block fails or is stopped. A broken rule of a table is `Violated`, with the name of the constraint. A value that the database cannot keep, such as a text that is too long, is `BadInput`. It often comes from whoever asked, so a service answers both with 409 or 400, and not with 503 as when the database is away.
-- A failure says whether something was kept: nothing after `NotConnected`, `Conflict`, and `TimedOut`, and after `ConnectionLost` nobody knows. After `NotConnected` and `Conflict`, `async.retry { database.transaction { ... }? }?` does the whole transaction again. A program that tries again after `ConnectionLost` needs a key that makes the second time harmless, as `on conflict do nothing` does.
+- A failure says whether something was kept: nothing after `NotConnected`, `Conflict`, and `TimedOut`, and after `ConnectionLost` nobody knows. After `NotConnected` and `Conflict`, `async.retry { database.transaction { ... }? }?` does the whole transaction again. If a machine loses its network in the middle of a transaction, the server takes it back after about a minute, and its locks are free. A program that tries again after `ConnectionLost` needs a key that makes the second time harmless, as `on conflict do nothing` does.
 - `Database.migrate` applies each migration once, and `Migration.from_files` makes them of `.sql` files such as `0007-shops-by-name.sql`. The program from before can still be running, or be started again, so a migration only adds. What nobody uses any more goes in a later one.
 
 For **PostgreSQL**, `main` is different: `with postgres.connect(Env.variable("DATABASE_URL")?)?` of `std/database/postgres`, with an address such as `postgres://user:password@host:5432/name`. It uses TLS unless the address ends with `?sslmode=disable`, which is for a server on the same machine. The addresses that hosts such as Neon, Supabase, RDS, and Render show can be used as they are; for a server whose certificate the system does not know, `sslrootcert=<file>` in the address names the file with its authority. `connections: 20` in the call allows more than ten.
@@ -495,7 +495,7 @@ fn main() {
 }
 ```
 
-`expires` says when a value is gone by itself. `cmd` writes every command that has no function. With `redis://`, the connection is not encrypted; use `rediss://` between machines. In a test, `with redis.in_memory` needs no server.
+`expires` says when a value is gone by itself. `cmd` writes every command that has no function. With `redis://`, the connection is not encrypted; use `rediss://` between machines. In a test, `with redis.in_memory` needs no server. It runs no scripts of your own; for them, `with redis.in_test` gives the test a database of a real server, which the variable `TEST_REDIS_URL` names, and without it the test says how to start one.
 
 **A cache:** `Redis.cached("book:${id}", After(Duration.minutes(10))) { load(id)? }` gives the value of a key, or makes it once and keeps it. If Redis is away, or if the value cannot be read because a new version of the program has another type, the value is made. `with redis.logged` after `redis.connect` writes down when that happens, and which commands were slow or failed.
 
@@ -992,7 +992,7 @@ pub fn carrying[T, E](body: fn() -> T does (Parcels, E)) -> T does Book, Clock, 
 ```
 
 - `Parcel.empty()` is a message without anything in it. Filling it with `with` keeps working when the file gets another field. A message in a field is an `Option`, a `oneof` an `Option` of a sum type, and an `enum` has the variant `Other(number)`.
-- A failure is a `Status` with a code such as `NotFound`. A call fails with `DeadlineExceeded` after 30 seconds, or after the time `within` of its `Target.new(url, within: ..)`.
+- A failure is a `Status` with a code such as `NotFound`. `.map_err(Status.from_failure)?` makes one of a failure of a database or of another service: `Unavailable` if it goes away again, and otherwise `Internal`. Whoever called does not see why, and `observed.logged` writes it. A call fails with `DeadlineExceeded` after 30 seconds, or after the time `within` of its `Target.new(url, within: ..)`.
 - An operation that gives a stream has no failure of its own: the `?` of the `for` passes on what goes wrong. `grpc.messages` is for a stream that needs more than a call has, here the `Clock`.
 - `services |> Service.around(fn(next) { .. })` puts code around the answer to each call, and `std/net/grpc/observed` has what belongs there: `with observed.traced`, `with observed.logged`, and `with observed.measured` before `next()`, as for the requests of a web server. For the calls that a program makes, `with observed.calls_logged` in `main` writes a warning for each that failed or was slow, with the address of the service.
 - `health.with_health(services)` adds the service with which Kubernetes and others ask whether the server works. [`packages/grpc_extras`](../packages/grpc_extras) has the details of failures that all languages know, and tells tools such as `grpcurl` what a server has.
@@ -1076,6 +1076,37 @@ fn ticks(_request: Request) -> Response does Async, HttpStream {
   }, fn(_) ()))
 }
 ```
+
+**Nobody misses anything** if each event has a place, and whoever listens says which one they have last. A connection breaks now and then, a copy of the service is replaced, and a browser then comes again by itself, with the `id` of its last event in the header `last-event-id`. A stream of Redis gives each entry such a place, and `streams.follow` gives what is there after it, and then what comes:
+
+```ml
+import std/async with Async
+import std/database/redis with Redis, RedisError
+import std/database/redis/streams
+import std/net/http with HttpStream, Refusal, Request, Response
+import std/net/http/events with Event
+
+fn room(request: Request) -> Response
+  does (Redis, HttpStream, Async, Fail[Refusal], Fail[RedisError])
+{
+  let name: String = request.param("room")?
+  let messages = streams.follow("room:${name}", after: request.header("last-event-id"))
+  let heard = messages.map(fn(entry) {
+    let text: String = streams.decode(entry)?
+    { Event.text(text) with id: Some(entry.id) }
+  })
+  events.answer(heard)?
+}
+```
+
+Each listener has a connection to Redis then. For many thousands of them, one task of each copy listens, with `Redis.listen` or `Postgres.listen`, and tells the others through a `Publisher`. What is heard this way is only a sign to look, and never the message itself:
+- Subscribe first, and then read what is stored after the last place. The other way round, what comes in between is lost.
+- Read again from the last place at each sign, and also when `Redis.listen` says `Listening`, when `Postgres.listen` says `None`, and when the channel of the `Publisher` ends, which it does for a listener that is too slow. Each of them means that signs can be missing.
+- A connection can go dead without a word. `Redis.listen` notices it after up to 40 seconds and says `Listening` then, so nothing is lost, but it is late. `streams.follow` needs about 10 seconds. If that is too long, look every few seconds as well, also without a sign.
+- The places have to appear in their order. The numbers of a column `serial` or `generated always as identity` do not: a transaction that began earlier can end later, so 8 is there before 7, and whoever has 8 never asks for 7. A number that is taken with `update rooms set last = last + 1 where name = ${name} returning last` in the same transaction is right, because the row is locked until its end.
+- Whoever listens comes again after every end of the connection, also one that looks right.
+
+A page that uses `live` of `std/web/page` does its part by itself. It loads again when its stream opens, and when the versions say that a change did not come.
 
 On a **web socket**, both sides send messages whenever they want. `socket.accept` answers a route with one, and `socket.connect` is the client. Pages of other sites are refused:
 
