@@ -5,7 +5,7 @@
 //! or may not stand for `Async`, and a function that waits also changes variables before and after.
 //!
 //! A `handle` gets a turn when a clause uses a variable from outside that can change, directly or
-//! through a function value, which may share one, the `handle` does not handle `Async` itself, and
+//! through a function value or a value whose type is not known here, which may share one, the `handle` does not handle `Async` itself, and
 //! the code that it handles can run tasks: a call in it has `Async` or a row variable, which can
 //! stand for `Async`. Other code runs its clauses one at a time anyway.
 //! The runtime library decides at each take whether tasks run at the same time: in a simulation and
@@ -42,7 +42,7 @@ impl Lowering<'_, '_> {
             let free = self.free_variables(&clause.parameters, clause.value)?;
             needs |= free.iter().any(|variable| {
                 let ty = &self.body.variables[*variable].ty;
-                self.is_cell(*variable) || matches!(ty, Ty::Function { .. })
+                self.is_cell(*variable) || ty.can_be_function()
             });
         }
         if !needs {

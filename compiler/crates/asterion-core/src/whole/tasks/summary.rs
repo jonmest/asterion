@@ -1,6 +1,6 @@
 //! What a function does with effects and tasks, for whoever calls it.
 
-use asterion_span::{ItemId, UnorderedMap};
+use asterion_span::{ItemId, UnorderedMap, UnorderedSet};
 
 use crate::traits::Used;
 use crate::tree::{Function, Program};
@@ -63,6 +63,8 @@ pub(super) struct Known<'program> {
     functions: UnorderedMap<ItemId, &'program Function>,
     /// The functions of implementations, by the function of the trait.
     members: UnorderedMap<ItemId, Vec<ItemId>>,
+    /// The functions of traits that are implemented for functions, which call a value that is not known.
+    for_functions: UnorderedSet<ItemId>,
     pub(super) summaries: UnorderedMap<ItemId, Summary>,
     async_effect: Option<ItemId>,
 }
@@ -74,14 +76,20 @@ impl<'program> Known<'program> {
             functions.insert(function.id, function);
         }
         let mut members: UnorderedMap<ItemId, Vec<ItemId>> = UnorderedMap::default();
-        let all = program.implementations.iter();
-        let all = all.flat_map(|implementation| &implementation.functions);
-        for member in all {
-            members.or_default(member.wanted).push(member.used.function);
+        let mut for_functions = UnorderedSet::default();
+        for implementation in &program.implementations {
+            let is_for_functions = matches!(implementation.target, Ty::Function { .. });
+            for member in &implementation.functions {
+                members.or_default(member.wanted).push(member.used.function);
+                if is_for_functions {
+                    for_functions.insert(member.wanted);
+                }
+            }
         }
         Self {
             functions,
             members,
+            for_functions,
             summaries: UnorderedMap::default(),
             async_effect,
         }
@@ -94,6 +102,11 @@ impl<'program> Known<'program> {
     /// The functions of implementations for a function of a trait.
     pub(super) fn members(&self, item: ItemId) -> &[ItemId] {
         self.members.get(&item).map_or(&[], Vec::as_slice)
+    }
+
+    /// Whether a call may call a function that somebody passed as a value of an unknown type.
+    pub(super) fn calls_unknown(&self, used: &Used) -> bool {
+        used.member.is_some() && self.for_functions.contains(&used.function)
     }
 
     pub(super) fn is_async(&self, ty: &Ty) -> bool {

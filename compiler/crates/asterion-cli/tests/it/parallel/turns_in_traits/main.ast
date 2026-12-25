@@ -1,0 +1,32 @@
+import std/async with Async
+
+/// A value that a clause calls, whose type the handler does not know. It can be a function that shares a variable.
+trait Note { fn note(local self, n: i32) -> Unit }
+
+impl Note for fn(i32) -> Unit {
+  fn note(local self, n: i32) -> Unit { self(n) }
+}
+
+effect Counter { fn add(n: i32) -> Unit }
+
+fn noted[N: Note, T, E](note: local N, body: fn() -> T does (Counter, E)) -> T does E {
+  handle body() {
+    Counter.add(n) => {
+      note.note(n)
+      resume(())
+    }
+  }
+}
+
+fn main() -> Unit does Console, Async {
+  let mut seen: Array[i32] = []
+
+  noted(fn(n: i32) { seen = seen.push(n) }) {
+    with scope = async.scope
+    for task in 0..4 {
+      scope.spawn { for n in 0..5000 { Counter.add(task + n) } }
+    }
+  }
+
+  print_line("${seen.len()} ${seen.sum()}")
+}

@@ -5,6 +5,7 @@ mod find;
 mod later;
 mod names;
 mod shared;
+mod sites;
 mod summary;
 mod walk;
 
