@@ -134,6 +134,19 @@ where
     }
 }
 
+/// Runs `code`, which changes something outside of the program, as [`wait_blocking`] does. A task that is cancelled
+/// meanwhile stops after it. `code` hears of that, so that it can end where it can be left.
+pub fn change_blocking<T, W>(work: Work, code: W) -> Waited<T>
+where
+    T: Send + 'static,
+    W: FnOnce(&tasks::Asked) -> T + Send + 'static,
+{
+    match tasks::to_the_end(|asked| wait_blocking(work, move || code(&asked))) {
+        Ok((_, Some(stop))) | Err(stop) => Waited::Stopped(stop),
+        Ok((waited, None)) => waited,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::{Waited, Work, wait, wait_blocking, wait_there};

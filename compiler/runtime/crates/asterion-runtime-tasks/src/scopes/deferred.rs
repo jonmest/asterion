@@ -1,10 +1,13 @@
 //! The functions that compiled code calls around deferred code with effects, which a cancelled task
 //! still runs to its end.
 
+use std::sync::Arc;
+
 use asterion_runtime_fibers::fibers::Results;
 use asterion_runtime_objects::objects;
 use asterion_runtime_objects::pair::Pair;
 
+use crate::cells::Cell;
 use crate::{natives, running, stopping};
 
 /// Deferred code with effects starts to run: the task that runs it is not cancelled
@@ -43,6 +46,45 @@ pub extern "C" fn ast_stop_replaced(value: u64, signal: u64) {
     if natives::stop_results(stop) == Results::Objects {
         objects::release(value);
     }
+}
+
+/// Whether a task was asked to stop while it waits for work that it does not leave.
+#[derive(Clone)]
+pub struct Asked(Option<Arc<Cell>>);
+
+impl Asked {
+    /// Whether the work may end early, because its task stops after it in any case.
+    #[must_use]
+    pub fn is_now(&self) -> bool {
+        self.0.as_ref().is_some_and(|cell| cell.is_asked())
+    }
+}
+
+/// Runs work that changes something outside of the program, such as a file, and that nobody can take back: a task
+/// that is cancelled meanwhile stops after it, and not while it goes on, or it could change what the program
+/// wrote later (EFF-36). Gives back what the work gave and the stop signal of the task, or only that if the task
+/// was cancelled before.
+///
+/// # Errors
+/// The stop signal of the task.
+pub fn to_the_end<T>(work: impl FnOnce(Asked) -> T) -> Result<(T, Option<Pair>), Pair> {
+    let Some(running) = running::innermost(&|_| true) else {
+        return match stopping::stop_main_here() {
+            Some(stop) => Err(stop),
+            None => Ok((work(Asked(None)), None)),
+        };
+    };
+    // Deferred code runs to its end, also if the task was asked to stop before.
+    if running.cell.hot().defers > 0 {
+        return Ok((work(Asked(None)), None));
+    }
+    if let Some(stop) = running.cell.stop_if_cancelled() {
+        return Err(stop);
+    }
+    defers(1);
+    let value = work(Asked(Some(Arc::clone(&running.cell))));
+    defers(-1);
+    Ok((value, running.cell.stop_after_defers()))
 }
 
 /// How much deferred code the innermost task runs now, if a task runs.

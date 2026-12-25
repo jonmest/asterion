@@ -8,6 +8,7 @@ use std::os::unix::fs::{MetadataExt, OpenOptionsExt, fchown};
 use std::path::{Path, PathBuf};
 
 use super::permissions::{self, Access, NEW_FILE, PERMISSIONS, PRIVATE};
+use super::problems;
 use crate::machine::random;
 
 /// How many links after each other are followed, as the system does it.
@@ -62,6 +63,7 @@ impl Replacing {
         if moment == Moment::Lasting {
             save_content(file)?;
         }
+        problems::go_on()?;
         fs::rename(&self.new, &self.path)?;
         self.is_kept = true;
         Ok(())
