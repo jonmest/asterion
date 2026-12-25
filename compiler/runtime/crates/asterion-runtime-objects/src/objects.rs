@@ -10,7 +10,6 @@
 //! again: compiled code sees the negative count, as if tasks shared the object, and calls this
 //! library, which finds the mark of a freed object and stops the program.
 
-use std::collections::VecDeque;
 use std::sync::atomic::{self, AtomicU64, Ordering};
 use std::sync::{Mutex, PoisonError};
 use std::{hint, thread};
@@ -19,6 +18,7 @@ use asterion_abi::{COUNT, FIELDS, Kind, LENGTH, MASK, MASKED, SHAPE, STATIC, Sha
 
 use crate::checks::{self, Checking};
 use crate::left::Left;
+use crate::reuse::Freed;
 use crate::{memory, reuse, samples, upward};
 
 pub use crate::checks::{alive, bytes_made, sample};
@@ -36,11 +36,8 @@ const FREED_MARK: u64 = u64::from_le_bytes(*b"ASTFREED");
 /// this library for any change of the count.
 const POISON: u8 = 0xdb;
 
-/// How many freed objects are kept before their memory is reused.
-const KEPT: usize = 1 << 18;
-
-/// The freed objects that are kept, the oldest first.
-static FREED: Mutex<VecDeque<u64>> = Mutex::new(VecDeque::new());
+/// The freed objects that are kept.
+static FREED: Mutex<Freed> = Mutex::new(Freed::new());
 
 /// Reserves memory for an object of `bytes` bytes, or gives `None` when there is none.
 #[must_use]
@@ -449,10 +446,8 @@ fn free(object: u64) {
     memory::write(object, -16, FREED_MARK);
     memory::fill(object, usize::try_from(size).unwrap_or(0), POISON);
     let mut freed = FREED.lock().unwrap_or_else(PoisonError::into_inner);
-    freed.push_back(object - MARKS);
-    if freed.len() > KEPT
-        && let Some(oldest) = freed.pop_front()
-    {
+    freed.keep(object - MARKS, size);
+    while let Some(oldest) = freed.next_to_reuse() {
         reuse::free(memory::pointer(oldest));
     }
 }

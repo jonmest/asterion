@@ -102,7 +102,7 @@ pub fn stop_server(server: u64) -> Pair {
 pub fn open(outgoing: u64) -> Pair {
     let outgoing = shapes::outgoing(outgoing);
     let invalid = |text: String| at_once(failed(&Status::new(status::INVALID_ARGUMENT, text)));
-    let address = match Address::read(&outgoing.url, outgoing.keys) {
+    let address = match Address::read(&outgoing.url, outgoing.keys, outgoing.roots) {
         Ok(address) => address,
         Err(problem) => return invalid(problem.to_string()),
     };

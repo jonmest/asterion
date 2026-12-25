@@ -54,6 +54,8 @@ pub(pkg) type Outgoing = {
   /// How many milliseconds the call may take. The `async.timeout` around a call holds as well.
   limit: Option[i64],
   most_bytes: usize,
+  /// A PEM file with the roots that the certificate of the server has to lead to.
+  roots: Option[String],
 }
 
 /// For a handler of `Grpc`: a call that came to a server.

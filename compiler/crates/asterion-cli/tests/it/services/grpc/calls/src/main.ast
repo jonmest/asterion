@@ -413,6 +413,25 @@ fn main() -> Unit does Grpc, Async, Clock, Console, Env, Fail[Status] {
       }
     }
 
+    // A server whose certificate comes from an authority that the system does not know.
+    Some("roots") => {
+      let folder = Env.arguments().get(2).unwrap_or("")
+      let file = fn(name: String) "${folder}/${name}"
+      let tls = Tls { certificate: file("localhost.pem"), key: file("key.pem") }
+      let url = url.replace("http://", "https://")
+      let target = fn(roots: Option[String]) Target.new(url, within: Duration.seconds(5), roots:)
+
+      served(address, Some(tls), Optional(file("clients.pem")), fn() {
+        wait_until_there(target(Some(file("root.pem"))))
+
+        for roots in [Some("root.pem"), Some("clients.pem"), Some("none.pem"), None] {
+          with letters.post_at(target(roots.map(file)))
+          let ends = Post.echo(letter("who")).map(fn(answer) answer.text)
+          print_line(ends.unwrap_or_else(fn(status) "${status}"))
+        }
+      })?
+    }
+
     Some(folder) => {
       let file = fn(name: String) "${folder}/${name}"
       let tls = Tls { certificate: file("localhost.pem"), key: file("key.pem") }

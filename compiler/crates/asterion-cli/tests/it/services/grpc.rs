@@ -313,6 +313,26 @@ fn calls_with_tls_have_the_names_of_certificates() {
 
 // [PRG-75]
 #[test]
+fn a_target_can_name_the_roots_that_its_server_has_to_lead_to() {
+    let certificates =
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/it/files/conformance/certificates");
+    let certificates = certificates.to_str().unwrap();
+    let ran = Command::new(built("grpc_roots"))
+        .env_remove("SSL_CERT_FILE")
+        .args([&free_address(), "roots", certificates])
+        .output()
+        .unwrap();
+    let (output, errors) = proto::texts(&ran);
+    let refused = "there is no safe connection to it: \
+                   unable to verify the first certificate (UNAVAILABLE)";
+    let missing =
+        format!("the certificate `{certificates}/none.pem` cannot be read (INVALID_ARGUMENT)");
+    let lines: Vec<&str> = output.lines().collect();
+    assert_eq!(lines, ["nobody", refused, &missing, refused], "{errors}");
+}
+
+// [PRG-75]
+#[test]
 fn the_example_has_what_its_proto_file_says() {
     let examples = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../examples");
     let (output, _) = proto::asterion(&["proto", "--check"], &examples.join("parcels"));
