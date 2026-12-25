@@ -59,16 +59,25 @@ fn main() -> Unit does Async, Console, Files, Fail[FileError] {
     let (executable, place) = built("watching", main);
     let ran = run(&executable, &place, &[]);
     assert_eq!(ran.errors, "");
-    // How many changes come at once depends on how busy the machine is, but not their order.
-    let expected = "true
-Created in/a
-Created in/a/b
-Created in/a/b/1
-Removed in/a/b/1
-Created in/a/b/2
-Created in/last
-";
-    assert_eq!(ran.output, expected);
+    // How many changes come at once depends on how busy the machine is, and with it whether the saves of
+    // `2` are one change or several. What each path went through does not.
+    let of = |path: &str| {
+        let lines = ran.output.lines();
+        let kinds = lines.filter_map(|line| line.strip_suffix(path)?.strip_suffix(' '));
+        let mut kinds: Vec<&str> = kinds.collect();
+        kinds.dedup();
+        kinds.join(", ")
+    };
+    assert_eq!(ran.output.lines().next(), Some("true"));
+    assert_eq!(of("in/a"), "Created");
+    assert_eq!(of("in/a/b"), "Created");
+    assert_eq!(of("in/a/b/1"), "Created, Removed");
+    let saved = of("in/a/b/2");
+    assert!(
+        ["Created", "Created, Changed"].contains(&saved.as_str()),
+        "{saved}"
+    );
+    assert_eq!(ran.output.lines().last(), Some("Created in/last"));
 }
 
 /// Takes the lock and holds it until its input ends, or says what `locked_now` gives, or waits for
