@@ -5,16 +5,15 @@ use asterion_span::{UnorderedMap, UnorderedSet};
 use crate::in_place;
 use crate::pattern::Pattern;
 use crate::tree::{Body, Expr, ExprId, PatternId, VariableId};
-use crate::ty::Ty;
 
 /// Where a function that somebody passes comes from.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Name {
     /// A variable that can change, which the function shares (MODE-20).
     Variable(VariableId),
-    /// A parameter of function type of the code, at this position. Its caller knows what it shares.
+    /// A parameter that can be a function of the code, at this position. Its caller knows what it shares.
     Parameter(usize),
-    /// A parameter of function type of a closure or a clause around the code, which may share anything
+    /// A parameter that can be a function of a closure or a clause around the code, which may share anything
     /// that is around that one.
     Given(VariableId),
 }
@@ -22,7 +21,7 @@ pub(super) enum Name {
 /// The code of a function, with where its variables come from.
 pub(super) struct Names<'program> {
     pub(super) body: &'program Body,
-    /// The code whose value a variable of function type has.
+    /// The code whose value a variable that can be a function has.
     values: UnorderedMap<VariableId, ExprId>,
     /// For each parameter of a closure or a clause, the code of the closure or clause.
     owners: UnorderedMap<VariableId, ExprId>,
@@ -82,7 +81,7 @@ impl<'program> Names<'program> {
     }
 
     pub(super) fn is_function(&self, variable: VariableId) -> bool {
-        matches!(self.body.variables[variable].ty, Ty::Function { .. })
+        self.body.variables[variable].ty.can_be_function()
     }
 
     /// What the code of these expressions uses, each once and in the order of the code. A closure in it

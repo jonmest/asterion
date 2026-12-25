@@ -58,7 +58,15 @@ fn shared(program: &Program, lowered: &LoweredAll, problem: &SharedArguments) ->
             format!("{function} gets here")
         });
     let function = function.unwrap_or_else(|| "what is called".to_owned());
-    let (message, label) = if problem.in_clause == problem.at {
+    let (message, label) = if problem.under == problem.at {
+        (
+            format!(
+                "{function} calls the function that it gets for a task while another call of it runs, \
+                 so it cannot be used as a value: nobody would see that the function shares a variable"
+            ),
+            "",
+        )
+    } else if problem.in_clause == problem.at {
         (
             format!(
                 "this code and a clause of the `handle` around it can share {variable}; the code can \
@@ -88,6 +96,9 @@ fn shared(program: &Program, lowered: &LoweredAll, problem: &SharedArguments) ->
         && let Some(place) = place(problem.in_clause)
     {
         report = report.label(place, label);
+    }
+    if problem.under == problem.at {
+        return Some(report.note("write a closure that calls it with the function that is meant"));
     }
     Some(report.note(
         "use the variable in one of them only, and look at it after the call, when the tasks have \

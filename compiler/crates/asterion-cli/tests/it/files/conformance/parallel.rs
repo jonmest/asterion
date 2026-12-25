@@ -92,6 +92,12 @@ fn the_turn_of_a_clause_holds_in_functions_and_ends_while_they_wait() {
 
 // [EFF-33]
 #[test]
+fn a_clause_that_calls_a_function_behind_a_trait_has_a_turn() {
+    same_in_every_run("turns_in_traits");
+}
+
+// [EFF-33]
+#[test]
 fn clauses_that_wait_at_the_same_time_take_as_long_as_one() {
     same_in_runs("turns_while_waiting", 1);
 }

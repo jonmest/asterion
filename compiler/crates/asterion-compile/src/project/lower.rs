@@ -89,8 +89,9 @@ impl Project<'_> {
         // What a task of the program uses can be known only with the functions that it calls.
         let tests = own.tests.iter().map(|test| &test.body);
         let mut bodies = own.functions.iter().map(|one| &one.body).chain(tests);
-        let has_tasks_to_follow = bodies
-            .any(|body| body.has_later_handler() || body.passes_shared_variables(async_effect));
+        let mut functions = own.functions.iter();
+        let has_tasks_to_follow = bodies.any(Body::has_later_handler)
+            || functions.any(|one| one.body.passes_shared_variables(async_effect));
         if !self.wanted.is_only_read() || has_foreign || has_tasks_to_follow {
             return None;
         }
