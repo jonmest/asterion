@@ -9,6 +9,7 @@
 
 use asterion_abi::{HANDLERS, RuntimeFunction};
 use asterion_core::{Clause, ExprId, Handler, Return, Ty, VariableId};
+use asterion_span::ItemId;
 
 use crate::code::function::{Lowering, Valued};
 use crate::effects::Exit;
@@ -31,7 +32,8 @@ pub(crate) struct Resumed {
 struct Captured<'code> {
     leaving: &'code [LeaveTarget],
     scope: &'code TypeScope,
-    evidence: usize,
+    /// The trait of each evidence object that the function has.
+    needs: &'code [ItemId],
     free: &'code [VariableId],
     /// The fiber of the clause around the `handle`, whose `resume` the code can call.
     resumed: Option<&'code Resumed>,
@@ -55,12 +57,12 @@ impl Lowering<'_, '_> {
             }
         }
         let free = self.free_of_code(handlers, value, on_return)?;
-        let scope = self.scope.clone();
+        let (scope, needs) = (self.scope.clone(), self.needs.clone());
         let resumed = self.resumed.clone();
         let captured = Captured {
             leaving: &targets,
             scope: &scope,
-            evidence: self.evidence.len(),
+            needs: &needs,
             free: &free,
             resumed: resumed.as_ref(),
         };
@@ -204,10 +206,11 @@ impl Lowering<'_, '_> {
             });
         }
         self.scope = self.read_scope(captured.scope, itself, &mut field)?;
-        for _ in 0..captured.evidence {
+        for _ in captured.needs {
             let evidence = next(self, "evidence", Class::Object, &mut field)?;
             self.evidence.push(evidence);
         }
+        self.needs = captured.needs.to_vec();
         for variable in captured.free {
             let declared = &self.body.variables[*variable];
             let class = self.free_class(*variable)?;
