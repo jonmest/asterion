@@ -778,7 +778,7 @@ fn main() {
 }
 ```
 
-In a terminal, that is `2026-12-22T08:57:16.004000Z INFO order placed shop=Lund item=tea count=2`. Anywhere else, it is a line of JSON. The levels are `log.debug`, `log.info`, `log.warning`, and `log.error`, and `log.to_standard_error(least: Debug)` writes all of them. What changes from entry to entry belongs into a field and not into the message, so that entries can be found. A field takes any value with `Debug`, also a whole record: `Field.new("order", order)` is an object in the JSON. A `Secret` in it is written as `***`.
+In a terminal, that is `2026-12-22T08:57:16.004000Z INFO order placed shop=Lund item=tea count=2`. Anywhere else, it is a line of JSON. The levels are `log.debug`, `log.info`, `log.warning`, and `log.error`, and `log.to_standard_error(least: Debug)` writes all of them. What changes from entry to entry belongs into a field and not into the message, so that entries can be found, and so that the same mistake is seen as the same. A field takes any value with `Debug`, also a whole record: `Field.new("order", order)` is an object in the JSON. A `Secret` in it is written as `***`.
 
 A warning or an error that comes more than a hundred times in a second is left out from then on, and one line says how often it came. If nobody reads the log, lines are lost and the service goes on.
 

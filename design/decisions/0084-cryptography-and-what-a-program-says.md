@@ -15,12 +15,13 @@
 - **A file that is no key says what to do.** A plain “this is no key” for a file with a password sends people to a search engine. The message has the command of OpenSSL, and never anything of the file.
 - **One sign for what is hidden:** `Key(***)`, as `Secret` and the headers of HTTP have it, so that whoever looks through a log for hidden things looks for one text.
 - **RSA keys that can be calculated are refused** (ROCA, CVE-2017-15361). It is one loop over 17 primes, the public suite has the case, and nobody would look for it.
+- **A private RSA key signs once when it is read**, which takes about a millisecond. The format has eight numbers that belong together, and a file with a damaged one was taken as a key and ended the program at its first signature.
 
 ## Tokens
 - **One type of key**, `TokenKey`, which knows its algorithm, its issuer, and its name. There were two, and five functions to change them. `sign` writes the issuer, so what is made with three words passes the check.
 - **Nothing but the end can be left out of the check.** `Rules` had a field for each check, and a program that turned one off to get on looked right for ever. The audience is a parameter without a default value.
 - **A minute of tolerance is the default**, because clocks differ and everybody sets it in the first week.
-- **A key that says what it is for is believed**: `use`, `key_ops`, and `alg` with its curve. These were the five cases of the public suite that failed, together with the RSA key above.
+- **A key that says what it is for is believed**: `use`, `key_ops`, and `alg` with its curve. These were the five cases of the public suite that failed, together with the RSA key above. An `issuer` in a key is believed only if it is the one whose set it is: before, a set could have a key for the tokens of somebody else.
 
 ## Logs
 - **`std/observe/log` needs no HTTP.** What goes around a request is in `std/net/http/observed`. The compiler reads 49 files with 10,190 lines for a program with one line of log, and read 71 with 16,290 before; the prelude alone is 16 with 4,916. Of JSON, it takes only the part that writes.

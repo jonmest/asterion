@@ -26,9 +26,8 @@ pub(pkg) type Claims = {
   /// Its own name (`jti`).
   id: Option[String],
 
-  /// Everything else, in its order. A number is an `f64`, so a token with one from 2^53 on, which
-  /// could stand for another one, is `Unreadable`: long numbers are text. `sign` leaves out what has
-  /// a field of its own above, and a name that was there before.
+  /// Everything else, in its order, and a number with all of its digits. `sign` leaves out what has a
+  /// field of its own above, and a name that was there before.
   more: Array[(String, Value)],
 } deriving (Eq, Debug)
 
@@ -125,12 +124,6 @@ fn read_all(object: Value) -> Claims does Fail[Unit] {
   let more = match object {
     Object(fields) => fields.filter(fn(field) !registered.contains(field.0))
     _ => []
-  }
-
-  for (_, value) in more {
-    if let Number(number) = value {
-      if number.to_f64().abs() >= 9007199254740992.0 { Fail.raise(()) }
-    }
   }
 
   Claims {

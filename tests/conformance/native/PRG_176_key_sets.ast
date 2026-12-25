@@ -175,6 +175,12 @@ test "a key that is written and read checks what its other half signs, for its o
   }
 }
 
+test "a key that names another issuer than its set is left out" {
+  for (more, count) in [("bank.test", 0), ("a.test", 1), ("{tenantid}.test", 1)] {
+    assert(with_fields(",\"issuer\":\"https://${more}\"").len() == count)
+  }
+}
+
 test "a secret that both sides have is not published" {
   let key = TokenKey.shared("a secret with thirty-two letters".to_bytes(), "https://a.test")?
   assert(json.encode(TokenKey.to_json([key])) == "{\"keys\":[]}")

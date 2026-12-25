@@ -3,9 +3,10 @@
 use asterion_runtime_values::text;
 use ring::agreement::{self, EphemeralPrivateKey};
 use ring::rsa;
-use ring::signature::{Ed25519KeyPair, KeyPair as _};
+use ring::signature::{Ed25519KeyPair, KeyPair as _, RSA_PKCS1_SHA256};
 
 use super::secrets::{option, secret};
+use super::signatures::sign_rsa;
 
 /// The public key of a private key of this kind, or `None` if it is not one.
 #[must_use]
@@ -15,8 +16,10 @@ pub fn public_key(kind: u64, private: u64) -> u64 {
         b"ed25519" => Ed25519KeyPair::from_seed_unchecked(&private)
             .ok()
             .map(|key| key.public_key().as_ref().to_vec()),
+        // A damaged number shows only here: `ring` compares what the key made with its public half.
         b"rsa" => rsa::KeyPair::from_der(&private)
             .ok()
+            .filter(|key| sign_rsa(&RSA_PKCS1_SHA256, key, b"").is_some())
             .map(|key| key.public().as_ref().to_vec()),
         name => curve(name)
             .and_then(|curve| given(curve, &private))

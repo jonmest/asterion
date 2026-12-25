@@ -132,6 +132,19 @@ test "what is not a key is none" {
   assert(PrivateKey.from_der(der.set(last, der[last].wrapping_add(1))).is_err())
 }
 
+test "a damaged RSA key is none, and not one that fails when it signs" {
+  with random.seeded(7)
+  let der = PrivateKey.from_pem(rsa())?.to_der()
+  let mut damaged = 0
+  for at in (30..der.len()).step_by(41) {
+    match PrivateKey.from_der(der.set(at, der[at].wrapping_add(1))) {
+      Ok(key) => assert(key.public_key().verify([1], key.sign([1])))
+      Err(_) => { damaged += 1 }
+    }
+  }
+  assert(damaged > 20)
+}
+
 /// Why a file has no such key.
 fn why[T](read: Result[T, KeyError]) -> String {
   match read {

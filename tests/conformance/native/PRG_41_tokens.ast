@@ -333,6 +333,13 @@ test "a claim that is there twice is written once" {
   assert(made.map(fn(claims) claims.expires) == Ok(Some(second(2000))))
 }
 
+test "a long number keeps its digits, so it stands for no other one" {
+  let long = Value.Number(Number.new(9007199254740993))
+  let more = [("user", long), ("users", Value.List([long]))]
+  let made = checked(signed({ ada() with more }, secret()), secret(), 1500)
+  assert(made.map(fn(claims) claims.more) == Ok(more))
+}
+
 test "claims that do not have their form" {
   for claims in [
     "[]",
@@ -342,7 +349,6 @@ test "claims that do not have their form" {
     "{\"exp\":1e300}",
     "{\"exp\":null}",
     "{\"exp\":2000,\"aud\":7}",
-    "{\"exp\":2000,\"user\":9007199254740993}",
     "{\"exp\":2000,\"iss\":[\"board\"]}",
   ] {
     let text = forged("{\"alg\":\"HS256\"}", claims, words.to_bytes())

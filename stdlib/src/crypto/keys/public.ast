@@ -153,7 +153,7 @@ let telling: Array[usize] = [
 
 /// Whether an RSA key was made by the library of a chip that took too few numbers for it (ROCA,
 /// CVE-2017-15361). For each of the primes, its modulus leaves a remainder that is a power of 65537.
-/// One of many thousand million other keys does so by chance.
+/// One of about 240 million other keys does so by chance.
 fn is_weak(bytes: local Array[u8]) -> Bool {
   let Some((modulus, _)) = numbers(bytes) else { return false }
   telling.all(fn(prime) {

@@ -52,7 +52,7 @@ pub(pkg) fn length(hash: Hash) -> usize {
 
 /// The digest of `bytes`: a few bytes that are others as soon as one bit is another. It is fast, so
 /// it is not for passwords, which `std/crypto/passwords` is for.
-/// also: sha256, sha512, sha1, checksum
+/// also: hash, sha256, sha512, sha1, checksum
 pub(pkg) fn digest(hash: Hash, bytes: local Array[u8]) -> Array[u8] {
   crypto_digest(name(hash), bytes)
 }

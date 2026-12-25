@@ -48,12 +48,13 @@ pub fn shared(
   id: Option[String] = None,
   hash: Hash = Sha256,
 ) -> TokenKey does Fail[KeyError] {
+  if hash == Sha1 { panic("tokens are not signed with SHA-1") }
+
   let least = digest.length(hash)
   if secret.len() < least {
     Fail.raise(TooShort { bytes: secret.len(), least })
   }
 
-  if hash == Sha1 { panic("tokens are not signed with SHA-1") }
   TokenKey {
     name: "HS${least * 8}",
     content: Shared(hash, sealing.hidden(secret)),
@@ -113,20 +114,24 @@ fn name_of(kind: KeyKind, scheme: Scheme) -> Option[String] {
 /// The keys that an issuer publishes to check its tokens with (JSON Web Key Set, RFC 7517).
 ///
 /// What is no such key is left out: keys that are not for signatures or not for the algorithm that
-/// they name, those of a kind that this module does not know, and all after the first hundred. So the
-/// result can be empty. A key that says itself which issuer it is for, as those of Microsoft do, checks
-/// only the tokens of that one.
+/// they name, those that name another issuer, as some of Microsoft do, those of a kind that this module
+/// does not know, and all after the first hundred. So the result can be empty.
 /// also: jwks, key_set
 pub fn from_json(set: Value, issuer: String) -> Array[TokenKey] {
   from_set(set, Some(issuer))
 }
 
-/// The same, also for keys that check the tokens of any issuer, which `std/web/oauth` compares itself.
+/// The same, also for the keys of any issuer, which `std/web/oauth` compares itself. Of these, a key that
+/// names its issuer checks only the tokens of that one.
 pub(pkg) fn from_set(set: Value, issuer: Option[String]) -> Array[TokenKey] {
-  key_set.read(set).map(fn(found) {
+  key_set.read(set).filter_map(fn(found) {
+    // Who publishes a set must not speak for another issuer.
+    if issuer.is_some() && found.issuer.is_some() && found.issuer != issuer {
+      return None
+    }
     let (name, scheme) = algorithm(found.key.kind(), found.scheme)
     let content = Checking(scheme, found.key)
-    TokenKey { name, content, issuer: found.issuer.or(issuer), id: found.id }
+    Some(TokenKey { name, content, issuer: found.issuer.or(issuer), id: found.id })
   })
 }
 
