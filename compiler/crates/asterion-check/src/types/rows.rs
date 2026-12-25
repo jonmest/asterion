@@ -50,6 +50,8 @@ pub(crate) enum Waiting {
     ForMore,
     /// An effect could be equal to several others.
     ForTypes,
+    /// Two effects could be the same one, once their numbers have a type.
+    ForNumbers,
 }
 
 /// The result of an [`Inclusion`].
@@ -229,6 +231,17 @@ impl Unifier {
         None
     }
 
+    /// Whether a number in these types has no type yet, as in `Fail.raise(6)`.
+    fn has_open_numbers(&self, types: &[TyId]) -> bool {
+        let mut variables = types.iter().flat_map(|ty| self.variables_in(*ty));
+        variables.any(|variable| {
+            matches!(
+                self.kind(variable),
+                Some(VariableKind::Integer | VariableKind::Float)
+            )
+        })
+    }
+
     /// Whether nothing tells the effects of `others` apart that `effect` could be: they are failures
     /// whose types are type parameters that are all used in the same way (EFF-51).
     fn are_alike(&mut self, effect: TyId, others: &[TyId]) -> bool {
@@ -347,16 +360,20 @@ impl Unifier {
                 }
                 (Found::Possible(first, Number::One), Some(_)) if inclusion.when == When::Last => {
                     let others = self.without(&from.known, except);
-                    if let Some(second) = self.rival(effect, first, &others, &target.known) {
-                        let unclear = Unclear {
-                            first: effect,
-                            second,
-                            target: first,
-                        };
-                        included.unclear = Some(unclear);
-                        return Ok(included);
+                    match self.rival(effect, first, &others, &target.known) {
+                        None => self.unify(effect, first)?,
+                        Some(second) if self.has_open_numbers(&[effect, second]) => {
+                            included.waiting = Waiting::ForNumbers;
+                        }
+                        Some(second) => {
+                            included.unclear = Some(Unclear {
+                                first: effect,
+                                second,
+                                target: first,
+                            });
+                            return Ok(included);
+                        }
                     }
-                    self.unify(effect, first)?;
                 }
                 (Found::Possible(first, Number::Several), _)
                     if inclusion.when == When::Last && self.are_alike(effect, &target.known) =>

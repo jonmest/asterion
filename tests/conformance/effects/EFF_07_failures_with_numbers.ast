@@ -1,0 +1,57 @@
+// A failure with a number, whose type is only known at the end, is the same effect as a failure with
+// that type from a call beside it, wherever the two stand.
+
+fn either(n: i32) -> i32 does Fail[String], Fail[i32] {
+  if n == 1 { Fail.raise("one") }
+  if n == 2 { Fail.raise(20) }
+  n * 100
+}
+
+fn call_last(n: i32) -> i32 does Fail[i32] {
+  let result: Result[i32, String] = attempt {
+    if n == 3 { Fail.raise("three") }
+    if n == 4 { Fail.raise(4) }
+    if n == 5 { Fail.raise(5) }
+    either(n)?
+  }?
+  result.unwrap_or(-1)
+}
+
+fn call_first(n: i32) -> i32 does Fail[i32] {
+  let result: Result[i32, String] = attempt {
+    let found = either(n)?
+    if n == 4 { Fail.raise(4) }
+    if n == 5 { Fail.raise(5) }
+    found
+  }?
+  result.unwrap_or(-1)
+}
+
+fn call_between(n: i32) -> i32 does Fail[i32] {
+  let result: Result[i32, String] = attempt {
+    if n == 4 { Fail.raise(4) }
+    let found = either(n)?
+    if n == 5 { Fail.raise(5) }
+    found
+  }?
+  result.unwrap_or(-1)
+}
+
+fn two_kinds(n: i32) -> i32 does Fail[f64] {
+  let result: Result[i32, String] = attempt {
+    if n == 1 { Fail.raise(0.5) }
+    if n == 2 { Fail.raise(1.5) }
+    if n == 3 { Fail.raise("three") }
+    n
+  }?
+  result.unwrap_or(-1)
+}
+
+test "they are one effect" {
+  for run in [call_first, call_between, call_last] {
+    assert(run(0) == Ok(0) && run(1) == Ok(-1) && run(2) == Err(20))
+    assert(run(4) == Err(4) && run(5) == Err(5))
+  }
+  assert(call_last(3) == Ok(-1))
+  assert(two_kinds(1) == Err(0.5) && two_kinds(2) == Err(1.5) && two_kinds(3) == Ok(-1))
+}
