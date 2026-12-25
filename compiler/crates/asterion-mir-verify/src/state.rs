@@ -1,7 +1,7 @@
 //! What the check knows about each local at a statement, on all ways that reach it.
 
 use crate::mistake::{Owned, Place, Since};
-use asterion_mir::LocalId;
+use asterion_mir::{LocalId, Shared};
 
 /// What a local holds.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -69,7 +69,9 @@ impl Slot {
 }
 
 /// What each local holds at a statement, by its position. `None` where no way reaches it.
-pub(crate) type Flow = Option<Vec<Slot>>;
+/// The ways after a branch share what neither of them changed, so that a branch costs little in a function
+/// with thousands of locals.
+pub(crate) type Flow = Option<Shared<Slot>>;
 
 /// Two ways that meet disagree about what a local owns.
 pub(crate) struct Disagreement {
@@ -88,26 +90,23 @@ pub(crate) fn meet(one: Flow, other: Flow, disagreements: &mut Vec<Disagreement>
         (None, flow) | (flow, None) => return flow,
         (Some(one), Some(other)) => (one, other),
     };
-    let mut met = Vec::with_capacity(one.len());
-    for (local, (left, right)) in one.iter().zip(other.iter()).enumerate() {
+    let mut met = one.clone();
+    for local in one.differences(&other) {
+        let (Some(left), Some(right)) = (one.get(local), other.get(local)) else {
+            continue;
+        };
         if left.held.owned() != right.held.owned() {
             disagreements.push(Disagreement {
                 local,
                 one: left.owned(),
                 other: right.owned(),
             });
-            met.push(*left);
-        } else if left.held == right.held && left.base == right.base {
-            let mut met_slot = *left;
-            met_slot.in_place |= right.in_place;
-            met.push(met_slot);
-        } else {
-            met.push(Slot {
-                held: Held::Mixed,
-                since: left.since,
-                base: None,
-                in_place: left.in_place || right.in_place,
-            });
+        } else if let Some(slot) = met.get_mut(local) {
+            slot.in_place |= right.in_place;
+            if left.held != right.held || left.base != right.base {
+                slot.held = Held::Mixed;
+                slot.base = None;
+            }
         }
     }
     Some(met)
@@ -117,8 +116,14 @@ pub(crate) fn meet(one: Flow, other: Flow, disagreements: &mut Vec<Disagreement>
 pub(crate) fn same_holdings(one: &Flow, other: &Flow) -> bool {
     match (one, other) {
         (None, None) => true,
-        (Some(one), Some(other)) => one.iter().zip(other.iter()).all(|(left, right)| {
-            left.held == right.held && left.base == right.base && left.in_place == right.in_place
+        (Some(one), Some(other)) => one.differences(other).into_iter().all(|local| {
+            let same = |left: &Slot, right: &Slot| {
+                left.held == right.held
+                    && left.base == right.base
+                    && left.in_place == right.in_place
+            };
+            let both = one.get(local).zip(other.get(local));
+            both.is_some_and(|(left, right)| same(left, right))
         }),
         (None, Some(_)) | (Some(_), None) => false,
     }

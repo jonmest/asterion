@@ -10,7 +10,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::mem;
 
-use crate::flow;
+use crate::flow::Ways;
 use asterion_mir::Value;
 use asterion_mir::blocks;
 use asterion_mir::ownership;
@@ -40,10 +40,11 @@ struct Uses {
 
 fn remove_in_function(function: &mut Function) {
     let copies = scan(function);
+    let ways = Ways::of(function);
     let safe: BTreeMap<LocalId, LocalId> = copies
         .iter()
         .filter_map(|(local, uses)| {
-            can_remove(function, *local, uses).map(|source| (*local, source))
+            can_remove(function, &ways, *local, uses).map(|source| (*local, source))
         })
         .collect();
     let removable: BTreeSet<LocalId> = safe
@@ -64,7 +65,12 @@ fn remove_in_function(function: &mut Function) {
 }
 
 /// The local that a copy can be replaced by, if any.
-fn can_remove(function: &Function, local: LocalId, uses: &Uses) -> Option<LocalId> {
+fn can_remove(
+    function: &Function,
+    ways: &Ways<'_>,
+    local: LocalId,
+    uses: &Uses,
+) -> Option<LocalId> {
     let source = uses.source?;
     let (Some(let_at), Some(dup_at)) = (uses.let_at, uses.dup_at) else {
         return None;
@@ -80,7 +86,7 @@ fn can_remove(function: &Function, local: LocalId, uses: &Uses) -> Option<LocalI
     if !class.is_counted() {
         return None;
     }
-    if flow::changes_before_read(&function.body, &function.parameters, local, source) {
+    if ways.changes_before_read(local, source) {
         return None;
     }
     Some(source)

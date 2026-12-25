@@ -8,7 +8,7 @@
 //! references each local owns; what else they disagree on becomes `Mixed`, which may not be used.
 //! A loop is walked again until what holds at its start no longer changes.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::mem;
 
 use crate::check::{Reporter, Stage};
@@ -21,7 +21,7 @@ use crate::state::{self, Disagreement, Flow, Held, Slot};
 use asterion_mir::Value;
 use asterion_mir::blocks;
 use asterion_mir::ownership;
-use asterion_mir::{Block, Class, LabelId, LocalId, Statement};
+use asterion_mir::{Block, Class, LabelId, LocalId, Shared, Statement};
 
 /// How often a loop is walked at most until what holds at its start settles.
 const ROUNDS: usize = 4;
@@ -36,7 +36,8 @@ pub(crate) fn check(reporter: &mut Reporter<'_>, stage: Stage) {
         base: None,
         in_place: false,
     };
-    let mut slots = vec![nothing; code.locals.len()];
+    let mut slots = Shared::default();
+    slots.grow(code.locals.len(), &nothing);
     for parameter in &code.parameters {
         let slot = owners::position(*parameter).and_then(|position| slots.get_mut(position));
         if let Some(slot) = slot {
@@ -55,6 +56,8 @@ pub(crate) fn check(reporter: &mut Reporter<'_>, stage: Stage) {
         cells: info.cells,
         pending: BTreeMap::new(),
         active: Vec::new(),
+        read_from: BTreeMap::new(),
+        without_owned: Shared::default(),
     };
     walker.block(&code.body);
     if walker.flow.is_some() {
@@ -95,6 +98,10 @@ pub(crate) struct Walker<'reporter, 'program> {
     pending: BTreeMap<LocalId, Since>,
     /// The reuse checks whose true branch is being walked, innermost last.
     pub(crate) active: Vec<ActiveGuard>,
+    /// The locals that were read from a field or an element of each local, or copied from it.
+    pub(super) read_from: BTreeMap<LocalId, BTreeSet<LocalId>>,
+    /// What held at the last end of the function where no local owned a reference.
+    pub(super) without_owned: Shared<Slot>,
 }
 
 /// A reuse check whose true branch is being walked.
@@ -264,7 +271,7 @@ impl Walker<'_, '_> {
         fields: &[LocalId],
         place: Place,
     ) {
-        let since = self.slot(object).map_or(Since(None), |slot| slot.since);
+        let since = self.known(object).map_or(Since(None), |slot| slot.since);
         self.pending.insert(condition, since);
         if self.reporter.class(object) != Some(Class::Object) {
             self.reporter
@@ -275,7 +282,7 @@ impl Walker<'_, '_> {
                 .about(Some(object), Some(place), What::ReusableParameter);
         }
         if self.stage == Stage::Counted {
-            let held = self.slot(object).map(|slot| slot.held);
+            let held = self.known(object).map(|slot| slot.held);
             if let Some(held) = held
                 && !matches!(held, Held::Owned(_))
             {
@@ -314,7 +321,7 @@ impl Walker<'_, '_> {
             }
             return;
         }
-        let held = self.slot(object).map(|slot| (slot.held, slot.since));
+        let held = self.known(object).map(|slot| (slot.held, slot.since));
         let value_class = self.reporter.class(value);
         let mut same_object = false;
         for active in self.active.iter().rev() {

@@ -8,7 +8,7 @@ use asterion_mir::{Comparison, LocalId};
 
 use super::interval::{Interval, canonical, interpret, range_of};
 use super::relations::Relations;
-use super::shared::Shared;
+use asterion_mir::Shared;
 
 /// Which value a local holds now. A copy shares the key of the local it copied, and a `Set` gives
 /// its local the key of the source, so old facts stay attached to the values that still hold them.

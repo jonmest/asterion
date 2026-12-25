@@ -6,7 +6,6 @@ mod key;
 mod numbers;
 mod relations;
 mod safety;
-mod shared;
 mod walk;
 
 pub(crate) use self::family::{Family, family, fills_word, wide_unsigned_product};

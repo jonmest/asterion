@@ -4,6 +4,8 @@
 #[cfg(test)]
 mod counts;
 #[cfg(test)]
+mod long;
+#[cfg(test)]
 mod mir;
 #[cfg(test)]
 mod panics;
