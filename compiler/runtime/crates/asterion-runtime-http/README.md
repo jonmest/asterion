@@ -49,7 +49,8 @@ files), `rustls` with `ring`, `tokio`, and `tokio-rustls`. With the feature
     decodes `gzip`, `deflate`, `br`, and `zstd`, also when they are stacked, as the parts of a
     body arrive (`decoding.rs`).
   - Connections are kept for each scheme, host, and port, for at most 50 seconds, or for as long as the server
-    said (`pool.rs`): at most 32, and those of HTTP/2 are shared by requests. `connections/together.rs` counts the
+    said (`pool.rs`): at most 32, and those of HTTP/2 are shared by requests, which wait for one that is just made
+    (`connections/making.rs`). `connections/together.rs` counts the
     requests on one: it takes as many as the server allows, and none any more when nothing comes on it. A request that a kept
     connection did not send, or a `GET`, `HEAD`, `OPTIONS`, `PUT`, or `DELETE` with a whole body
     whose kept connection was closed by the server, goes once more on a new connection. The

@@ -102,8 +102,14 @@ impl Shared {
         }
     }
 
-    pub(super) fn has_room(&self) -> bool {
-        self.together.has_room((self.most)())
+    /// How many requests the server allows at once.
+    pub(super) fn most(&self) -> usize {
+        (self.most)()
+    }
+
+    /// Whether `other` is a handle of the same connection.
+    pub(super) fn is_same(&self, other: &Shared) -> bool {
+        Arc::ptr_eq(&self.together, &other.together)
     }
 
     /// The next part of an answer did not come in time.

@@ -69,13 +69,6 @@ impl Together {
         self.state().open > 0
     }
 
-    /// Whether one more request can have a place.
-    #[must_use]
-    pub fn has_room(&self, most: usize) -> bool {
-        let state = self.state();
-        !state.is_silent && state.open < most
-    }
-
     /// Whether nothing came for so long that the connection counts as dead.
     #[must_use]
     pub fn is_silent(&self) -> bool {
@@ -219,9 +212,9 @@ mod tests {
         assert!(together.place(2).is_none());
         second.is_answered();
         // Its answer is still read.
-        assert!(!together.has_room(2));
+        assert!(together.place(2).is_none());
         drop(second);
-        assert!(together.has_room(2));
+        assert!(together.place(2).is_some());
         assert!(first.is_some());
         assert!(!together.is_silent());
     }

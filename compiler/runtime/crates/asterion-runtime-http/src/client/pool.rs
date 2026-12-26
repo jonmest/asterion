@@ -1,7 +1,6 @@
-//! The connections that the client keeps between requests, for each scheme, host, and port: idle
-//! connections of HTTP/1.1, and connections of HTTP/2 that requests share: another one only if the first ones are full. A connection is kept
-//! idle for at most `IDLE_TIME`, and at most `IDLE_PER_ORIGIN` of HTTP/1.1 for each origin. A
-//! program cannot tell, except that it is faster.
+//! The connections that the client keeps between requests, for each scheme, host, and port: idle connections of
+//! HTTP/1.1, and connections of HTTP/2 that requests share. A connection is kept idle for at most `IDLE_TIME`, and at
+//! most `IDLE_PER_ORIGIN` of HTTP/1.1 for each origin. A program cannot tell, except that it is faster.
 //!
 //! A connection of HTTP/1.1 comes back when the program read the answer to its end. The thread that runs the connection
 //! may need another moment, for which the next request waits, so that a program that asks one thing after the other
@@ -76,6 +75,15 @@ impl Idle {
     }
 }
 
+impl Idle {
+    fn fits(&self, wanted: Wanted) -> bool {
+        let is_new = wanted
+            .since
+            .is_none_or(|since| self.connection.made >= since);
+        is_new && self.is_fresh(wanted.oldest)
+    }
+}
+
 /// How long before the time that a server says it closes a connection the client uses it no more. A request is on its
 /// way for a moment, and so is the news that the connection ended.
 const EARLIER: Duration = Duration::from_secs(1);
@@ -90,15 +98,24 @@ pub(super) fn lasts(headers: &HeaderMap) -> Option<Duration> {
     Some(Duration::from_secs(seconds).saturating_sub(EARLIER))
 }
 
+/// Which kept connection a request can take.
+#[derive(Debug, Clone, Copy)]
+pub(super) struct Wanted {
+    /// How long it was idle at most.
+    pub(super) oldest: Duration,
+    /// When it was made at the earliest, after another one broke: those from before can be broken too.
+    pub(super) since: Option<Moment>,
+}
+
 /// The kept connections, by origin; the last one is the one used most lately.
 static KEPT: Mutex<BTreeMap<Origin, Vec<Idle>>> = Mutex::new(BTreeMap::new());
 
 /// Whether the task that closes old idle connections runs.
 static SWEEPING: AtomicBool = AtomicBool::new(false);
 
-/// A kept connection to `origin` that can take a request now and was idle for at most `oldest`, if there is one.
-pub(super) async fn take_ready(origin: &Origin, oldest: Duration) -> Option<Connection> {
-    while let Some(mut connection) = take(origin, oldest) {
+/// A kept connection to `origin` that can take a request now, if there is one.
+pub(super) async fn take_ready(origin: &Origin, wanted: Wanted) -> Option<Connection> {
+    while let Some(mut connection) = take(origin, wanted) {
         // Its answer is here whole, so this waits for a thread of this program and not for the server.
         if time::timeout(COMING_BACK, connection.ready()).await == Ok(true) {
             return Some(connection);
@@ -107,15 +124,14 @@ pub(super) async fn take_ready(origin: &Origin, oldest: Duration) -> Option<Conn
     None
 }
 
-/// A kept connection to `origin` that was idle for at most `oldest`, if there is one. A connection of HTTP/2 stays kept
-/// for other requests.
-fn take(origin: &Origin, oldest: Duration) -> Option<Connection> {
+/// A kept connection to `origin`, if there is one. A connection of HTTP/2 stays kept for other requests.
+fn take(origin: &Origin, wanted: Wanted) -> Option<Connection> {
     let mut kept = KEPT.lock().unwrap_or_else(PoisonError::into_inner);
     let idle = kept.get_mut(origin)?;
     idle.retain(|idle| !idle.connection.is_over());
     let mut found = None;
     for place in (0..idle.len()).rev() {
-        let Some(one) = idle.get(place).filter(|one| one.is_fresh(oldest)) else {
+        let Some(one) = idle.get(place).filter(|one| one.fits(wanted)) else {
             continue;
         };
         if !one.connection.is_shared() {
@@ -146,16 +162,26 @@ pub(super) fn keep(origin: Origin, connection: Connection) -> Leaving {
     Leaving::of(origin, connection)
 }
 
-/// Puts a connection among the kept ones, unless there are enough.
+/// Puts a connection among the kept ones, unless there are enough. One that requests share stays there while they use it,
+/// so it comes only once, and takes no place from the others.
 pub(super) fn put(origin: Origin, connection: Connection) {
     let mut kept = KEPT.lock().unwrap_or_else(PoisonError::into_inner);
     let idle = kept.entry(origin).or_default();
-    if idle.len() >= IDLE_PER_ORIGIN {
-        idle.retain(|idle| !idle.connection.is_over());
-    }
-    let has_room = || idle.iter().any(|idle| idle.connection.has_room());
     let is_over = connection.lasts == Some(Duration::ZERO);
-    if is_over || idle.len() >= IDLE_PER_ORIGIN || connection.is_shared() && has_room() {
+    let has_place = if connection.is_shared() {
+        !idle.iter().any(|idle| idle.connection.is_same(&connection))
+    } else {
+        let alone = |idle: &Vec<Idle>| {
+            idle.iter()
+                .filter(|one| !one.connection.is_shared())
+                .count()
+        };
+        if alone(idle) >= IDLE_PER_ORIGIN {
+            idle.retain(|idle| !idle.connection.is_over());
+        }
+        alone(idle) < IDLE_PER_ORIGIN
+    };
+    if is_over || !has_place {
         return;
     }
     let since = Moment::now();

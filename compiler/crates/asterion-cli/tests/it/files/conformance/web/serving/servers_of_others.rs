@@ -91,6 +91,88 @@ fn answers_that_are_open_and_a_dead_connection_hold_up_no_other_request_over_htt
     );
 }
 
+/// A server of Node that speaks HTTP/2 and allows a hundred requests on a connection, and a way to it whose first
+/// connection leads nowhere. Prints both ports.
+const COUNTS: &str = r#"
+const fs = require("node:fs");
+const http2 = require("node:http2");
+const net = require("node:net");
+const read = (name) => fs.readFileSync(`${process.argv[1]}/${name}`);
+const server = http2.createSecureServer({ key: read("key.pem"), cert: read("localhost.pem"), settings: { maxConcurrentStreams: 100 } });
+let connections = 0;
+server.on("session", (session) => { connections += 1; session.on("error", () => {}); });
+server.on("stream", (stream, headers) => {
+  stream.on("error", () => {});
+  stream.respond({ ":status": 200 });
+  if (headers[":path"] === "/open") return stream.write("open");
+  setTimeout(() => stream.end(String(connections)), 5);
+});
+let taken = 0;
+const way = net.createServer((from) => {
+  from.on("error", () => {});
+  taken += 1;
+  if (taken === 1) return;
+  const to = net.connect(server.address().port, "127.0.0.1");
+  to.on("error", () => {});
+  from.pipe(to).pipe(from);
+});
+server.listen(0, "127.0.0.1", () => way.listen(0, "127.0.0.1", () => console.log(server.address().port, way.address().port)));
+"#;
+
+/// Asks many things at once and one after the other, and says how many connections there were at most.
+const MANY: &str = r#"import std/async with Async, Channel
+import std/net/http with Client, Http, HttpError, Request
+import std/time with Clock, Duration
+
+fn at_once(client: Client, count: usize) -> usize does Http, Async, Fail[HttpError] {
+  let said = async.map((0..count).to_array(), at_once: count, change: fn(_) client.get("/")?.read_text()?)?
+  said.map(fn(text) usize.parse(text).unwrap_or(1000)).max().unwrap_or(0)
+}
+
+fn main() {
+  let client = Client.new("https://localhost:PORT", within: Duration.seconds(8))
+  print_line("${at_once(client, 250)? <= 5}")
+  let before = at_once(client, 1)?
+
+  // As many as one connection takes stay open, and then come some small ones.
+  async.scope(fn(scope) {
+    let opened: Channel[Bool] = scope.channel(100)
+    let tasks = (0..100).to_array().map(fn(_) scope.spawn {
+      let answer = client.open(Request.new(Get, "/open"))
+      let _ = opened.send(answer.is_ok())
+      Async.sleep(Duration.minutes(1))
+      if let Ok(answer) = answer { let _ = answer.body.close() }
+    })
+    for _ in 0..100 { let _ = opened.receive() }
+    let mut after = 0
+    for _ in 0..20 { after = at_once(client, 1)? }
+    print_line("${after - before <= 1}")
+    for task in tasks { task.cancel() }
+  })?
+
+  let start = Clock.elapsed()
+  let _ = at_once(Client.new("https://localhost:WAY", within: Duration.seconds(8)), 20)?
+  print_line("${Clock.elapsed() - start < Duration.seconds(4)}")
+}
+"#;
+
+// [PRG-186]
+#[test]
+fn many_requests_over_http2_share_few_connections_and_do_not_wait_for_one_that_leads_nowhere() {
+    let servers = Servers::of(COUNTS);
+    let [port, way] = servers.ports.as_slice() else {
+        panic!("the servers gave no ports: {:?}", servers.ports);
+    };
+    let source = MANY.replace("PORT", port).replace("WAY", way);
+    let output = tls::run_natively("many_client", &source);
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        "true\ntrue\ntrue\n",
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
 /// Asks for each path, and says how it ended.
 const ASKS: &str = r#"import std/net/http with Http
 

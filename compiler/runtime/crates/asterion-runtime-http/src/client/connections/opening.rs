@@ -8,6 +8,7 @@ use std::future::{self, Ready};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::Duration;
 
+use asterion_runtime_io::machine::clock::Moment;
 use asterion_runtime_io::names::{self, Unknown};
 use asterion_runtime_io::reactor;
 use hyper::body::Incoming;
@@ -42,6 +43,7 @@ pub(in crate::client) type Refusal = Arc<OnceLock<HttpProblem>>;
 pub(in crate::client) struct Connection {
     sender: Sender,
     refusal: Refusal,
+    pub(in crate::client) made: Moment,
     /// How long it may lie unused, if the server said so.
     pub(in crate::client) lasts: Option<Duration>,
 }
@@ -122,6 +124,7 @@ impl Connection {
         Connection {
             sender,
             refusal,
+            made: Moment::now(),
             lasts: None,
         }
     }
@@ -188,6 +191,7 @@ impl Connection {
             Sender::Http2(shared) => Some(Connection {
                 sender: Sender::Http2(shared.for_one_more()?),
                 refusal: Arc::clone(&self.refusal),
+                made: self.made,
                 lasts: None,
             }),
         }
@@ -201,17 +205,27 @@ impl Connection {
             Sender::Http2(shared) => Some(Connection {
                 sender: Sender::Http2(shared.for_others()),
                 refusal: Arc::clone(&self.refusal),
+                made: self.made,
                 lasts: None,
             }),
         }
     }
 
-    /// Whether requests share the connection, and one more can go on it now.
-    pub(in crate::client) fn has_room(&self) -> bool {
+    /// How many requests it carries at once.
+    #[cfg(feature = "tls")]
+    pub(super) fn carries(&self) -> usize {
         match &self.sender {
-            Sender::Http1(..) => false,
+            Sender::Http1(..) => 1,
+            Sender::Http2(shared) => shared.most(),
+        }
+    }
+
+    /// Whether `other` is a handle of the same connection, which requests share.
+    pub(in crate::client) fn is_same(&self, other: &Connection) -> bool {
+        match (&self.sender, &other.sender) {
             #[cfg(feature = "tls")]
-            Sender::Http2(shared) => shared.has_room(),
+            (Sender::Http2(one), Sender::Http2(other)) => one.is_same(other),
+            _ => false,
         }
     }
 
