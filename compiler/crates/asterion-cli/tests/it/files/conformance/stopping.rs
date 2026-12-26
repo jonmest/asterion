@@ -253,10 +253,11 @@ fn requests_whose_clients_went_away_leave_nothing_behind() {
     // The memory grows until as many requests were open at the same time as ever will be, which takes
     // longer on a busy machine. Each round of 3000 requests kept about 800 kB when the requests stayed
     // in the table of those that wait for an answer: 3200 kB in any four rounds, however many came
-    // before.
+    // before. So more rounds let a busy machine come to rest, and hide nothing: 900,000 requests ended
+    // at 9.6 MB, with 9.2 after the first third.
     let mut sizes = Vec::new();
     let mut grown = u64::MAX;
-    while grown >= 1000 && sizes.len() < 10 {
+    while grown >= 1000 && sizes.len() < 20 {
         requests_that_go_away(&address, 3000);
         sizes.push(resident(server.id()));
         if let [.., _, first, _, _, _, last] = sizes[..] {
