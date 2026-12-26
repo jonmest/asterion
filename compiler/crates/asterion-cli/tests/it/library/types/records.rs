@@ -1,8 +1,9 @@
 //! The records of the library that the runtime makes itself. It writes their fields one after the other, so a field
 //! that is new in the library has to be new in the runtime too: a program would read what lies behind the record.
 
-use std::fs;
 use std::path::Path;
+
+use crate::files::folder;
 
 /// A record or a variant with names, the file that declares it, its fields, and what makes it in `compiler/runtime`.
 struct Made {
@@ -303,7 +304,8 @@ fn a_record_that_the_runtime_makes_has_the_fields_of_the_library() {
         maker,
     } in RECORDS
     {
-        let text = fs::read_to_string(library.join(file).with_extension("ast")).unwrap_or_default();
+        let bytes = folder::read(&library.join(file).with_extension("ast"));
+        let text = String::from_utf8(bytes).unwrap();
         let found = declared(&text, name).unwrap_or_default();
         if found != fields {
             wrong.push(format!(

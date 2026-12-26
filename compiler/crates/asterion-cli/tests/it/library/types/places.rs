@@ -146,8 +146,9 @@ fn a_type_that_is_read_or_written_in_one_place_is_so_in_all() {
 // [TYP-26]
 #[test]
 fn each_type_that_json_has_is_written_and_read_back_by_a_test() {
-    let test =
-        include_str!("../../../../../../tests/conformance/types/TYP_26_written_and_read_back.ast");
+    let test = include_str!(
+        "../../../../../../../tests/conformance/types/TYP_26_written_and_read_back.ast"
+    );
     let words: BTreeSet<&str> = test
         .split(|letter: char| !letter.is_alphanumeric())
         .collect();
