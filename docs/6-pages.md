@@ -1121,7 +1121,7 @@ Works only in native programs.
 /// person may see. A call that gets `None` is left for the script. If it fails, this page does, as a route that fails.
 ///
 /// The status is 404 for an address that a page says `not_found` for, and for one that no page has,
-/// if the app has a page `*` for those.
+/// if the app has a page `*` for those. Panics for an empty `folder`: `.` is the current one.
 fn pages[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E](
   app: Array[PageRoute],
   folder: String,

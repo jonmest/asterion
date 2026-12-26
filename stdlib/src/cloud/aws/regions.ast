@@ -24,26 +24,37 @@ pub(pkg) fn region() -> String does Env, Files, Fail[AwsError] {
   }
 }
 
-/// The address of a service in a region: `https://dynamodb.eu-north-1.amazonaws.com`. A region from outside that
-/// is none fails, so that no text leads the request to another server.
+/// The address of a service in a region: `https://dynamodb.eu-north-1.amazonaws.com`. A region or a service from
+/// outside that is none fails, so that no text leads the request to another server.
 /// also: endpoint
 pub(pkg) fn address(service: String, region: String) -> String does Fail[AwsError] {
   let region = checked(region)?
+
+  // Some have a point, as `runtime.sagemaker`.
+  if service.is_empty() || !service.split(".").all(fn(name) is_name(name)) {
+    Fail.raise(NotSet("${service.debug()} is not a service of AWS"))
+  }
+
   let domain = if region.starts_with("cn-") {
     "amazonaws.com.cn"
   } else {
     "amazonaws.com"
   }
+
   "https://${service}.${region}.${domain}"
 }
 
 /// The region, if it has only small letters, digits, and `-`.
 pub(pkg) fn checked(region: String) -> String does Fail[AwsError] {
-  let is_right = fn(character: Char) {
-    character.is_digit() || character >= 'a' && character <= 'z' || character == '-'
-  }
-  if region.is_empty() || !region.chars().all(is_right) {
+  if !is_name(region) {
     Fail.raise(NotSet("${region.debug()} is not a region of AWS"))
   }
   region
+}
+
+fn is_name(text: String) -> Bool {
+  let is_right = fn(character: Char) {
+    character.is_digit() || character >= 'a' && character <= 'z' || character == '-'
+  }
+  !text.is_empty() && text.chars().all(is_right)
 }

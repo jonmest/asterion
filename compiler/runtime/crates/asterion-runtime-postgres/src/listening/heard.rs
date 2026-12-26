@@ -37,6 +37,9 @@ const OPEN: Duration = Duration::from_secs(10);
 /// program is told to look for itself: a server keeps what nobody reads, for all its programs.
 const MOST: usize = 1000;
 
+/// How many bytes of a name Postgres keeps.
+const LONGEST_NAME: usize = 63;
+
 /// What other programs send to a channel.
 pub(crate) struct Listening {
     shared: Arc<Shared>,
@@ -81,6 +84,7 @@ impl Listening {
         channel: &str,
         wait: Duration,
     ) -> Result<Listening, Problem> {
+        check_name(channel)?;
         let target = Target::read(address)?;
         let until = Instant::now() + wait;
         let connection = connected(&target, channel, until).await?;
@@ -152,6 +156,17 @@ async fn hear(mut connection: Connection, shared: &Shared) {
     }
 }
 
+/// Refuses a name that Postgres would cut, so that the program would listen to another channel than the one it means.
+fn check_name(channel: &str) -> Result<(), Problem> {
+    let bytes = channel.len();
+    if (1..=LONGEST_NAME).contains(&bytes) {
+        return Ok(());
+    }
+    Err(Problem::BadValue(format!(
+        "the name of a channel has 1 to {LONGEST_NAME} bytes, and `{channel}` has {bytes}"
+    )))
+}
+
 /// A connection that listens to a channel.
 async fn connected(target: &Target, channel: &str, until: Instant) -> Result<Connection, Problem> {
     let late = || Problem::NotConnected("the server did not answer in time".to_owned());
@@ -201,4 +216,20 @@ fn problem(trouble: Trouble, text: &str) -> Problem {
         values: &[],
     };
     case.problem(Some(trouble))
+}
+
+#[cfg(test)]
+mod tests {
+    use asterion_runtime_database::Problem;
+
+    use super::check_name;
+
+    // [PRG-224]
+    #[test]
+    fn a_channel_whose_name_the_server_would_cut_is_refused() {
+        assert!(check_name(&"x".repeat(63)).is_ok());
+        for name in [String::new(), "x".repeat(64), "é".repeat(32)] {
+            assert!(matches!(check_name(&name), Err(Problem::BadValue(_))));
+        }
+    }
 }
