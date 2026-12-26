@@ -57,7 +57,7 @@ pub fn with_form[T: Encode](request: Request, value: T) -> Request {
 }
 
 /// The request with these bytes as its body. `content_type` says what they are, such as `image/png` or
-/// `text/plain; charset=utf-8`.
+/// `text/plain; charset=utf-8`. Panics if it cannot be the value of a header.
 pub fn with_body(request: Request, body: Array[u8], content_type: String) -> Request {
   { request with body }.with_header("content-type", content_type)
 }
@@ -78,7 +78,7 @@ pub fn with_header(request: Request, name: String, value: String) -> Request {
   { request with headers: replaced(request.headers, name, value) }
 }
 
-/// The request with one more header, also if it has one with this name already.
+/// The request with one more header, also if it has one with this name already. Panics as `with_header` does.
 pub fn add_header(request: Request, name: String, value: String) -> Request {
   { request with headers: added(request.headers, name, value) }
 }
@@ -99,7 +99,8 @@ pub fn path(request: local Request) -> String {
 
 /// The part `:name` of the path of the route, as the type that is asked for: `let id: i64 =
 /// request.param("id")?`. Every type with `Decode` that is a text or a number in JSON fits, also an own one
-/// with a check. A part that does not fit gives 404, because there is nothing at such an address.
+/// with a check. A part that does not fit gives 404, because there is nothing at such an address. Panics if the route has
+/// no part with this name.
 /// also: path_value, part
 pub fn param[T: Decode](request: Request, name: String) -> T does Fail[Refusal] {
   let Some((_, text)) = request.params.find(fn(param) param.0 == name) else {

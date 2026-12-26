@@ -128,6 +128,8 @@ test "two routes for the same requests, and paths that are none, are mistakes of
   assert(assert_panics { Route.get("a", said("")) }.contains("has to start with `/`"))
   assert(assert_panics { Route.get("/*a/b", said("")) }.contains("has to be the last step"))
   assert(assert_panics { Route.get("/:a/:a", said("")) }.contains("needs a name of its own"))
+  assert(assert_panics { Route.get("/a?b=:b", said("")) }.contains("ends before a `?`"))
+  assert(assert_panics { Route.get("/a#b", said("")) }.contains("ends before a `?`"))
 }
 
 test "a body that is too large does not reach the function" {

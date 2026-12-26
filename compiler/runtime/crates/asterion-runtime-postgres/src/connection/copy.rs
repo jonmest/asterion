@@ -11,7 +11,7 @@ use super::ask::{self, Ask, Command};
 use super::link::{Connection, Work};
 use super::memory::{Known, Memory, Route};
 use crate::problems::{self, Place, Stage, Trouble};
-use crate::sql::Manners;
+use crate::sql::{self, Manners};
 use crate::value::Type;
 use crate::value::encode;
 use crate::wire::{Incoming, MOST_VALUES, ServerError, Unwritable};
@@ -90,6 +90,7 @@ impl<'work> Copy<'work> {
 
     /// The same, as the server says it now.
     async fn asked(&self, connection: &mut Connection) -> Result<Arc<Known>, Trouble> {
+        sql::check_names(&self.insert).map_err(Trouble::Unsent)?;
         let table = Value::Text(quoted(&self.added.table));
         let mut is_slow = Ask {
             text: IS_SLOW,

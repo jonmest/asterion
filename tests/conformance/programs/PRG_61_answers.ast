@@ -47,3 +47,25 @@ test "answers have the kind of their content" {
   assert(http.bytes([1], "image/png").header("content-type") == Some("image/png"))
   assert(http.empty().headers == [])
 }
+
+// [PRG-18]
+test "a cookie that browsers would throw away, or keep for another path, is a panic" {
+  for path in ["", "shop", " /"] {
+    assert(assert_panics { Cookie.new("a", "1", path:) }.contains("has to begin with `/`"))
+  }
+
+  let plain = assert_panics { Cookie.new("__Host-a", "1", https_only: false) }
+  assert(plain.contains("only if it is `https_only`"))
+
+  let secure = assert_panics { Cookie.new("__secure-a", "1", https_only: false) }
+  assert(secure.contains("only if it is `https_only`"))
+
+  let deep = assert_panics { Cookie.new("__Host-a", "1", path: "/shop") }
+  assert(deep.contains("only with the path `/`"))
+
+  let wide = assert_panics { Cookie.new("__Host-a", "1", domain: Some("example.com")) }
+  assert(wide.contains("without a domain"))
+
+  let _ = Cookie.new("__Host-a", "1")
+  let _ = Cookie.new("__Secure-a", "1", path: "/shop", domain: Some("example.com"))
+}

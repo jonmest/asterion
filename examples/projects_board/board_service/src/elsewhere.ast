@@ -22,9 +22,13 @@ pub effect Elsewhere {
 /// Signing in at one provider, whose name people see.
 pub type Entrance = { name: String, plan: SignIn }
 
+/// A variable of the environment. An empty one is none.
+pub fn set(name: String) -> Option[String] does Env {
+  Env.variable(name).ok().filter(fn(value) !value.is_empty())
+}
+
 /// The provider that the environment names, if it names one.
-pub fn entrance(key: Key) -> Option[Entrance] does Env {
-  let set = fn(name: String) Env.variable(name).ok()
+pub fn entrance(key: Key) -> Option[Entrance] does Env, Fail[String] {
   match (set("BOARD_PROVIDER"), set("BOARD_PROVIDER_ID"), set("BOARD_URL")) {
     (Some(issuer), Some(id), Some(url)) => {
       let secret = set("BOARD_PROVIDER_SECRET").map(fn(secret) Secret.new(secret))
@@ -32,7 +36,8 @@ pub fn entrance(key: Key) -> Option[Entrance] does Env {
       let name = set("BOARD_PROVIDER_NAME").unwrap_or("another account")
       Some(Entrance { name, plan: SignIn.new(app, "${url}/sign-in/back", key) })
     }
-    _ => None
+    (None, None, _) => None
+    _ => Fail.raise("`BOARD_PROVIDER`, `BOARD_PROVIDER_ID`, and `BOARD_URL` belong together, and one of them is not set")
   }
 }
 

@@ -18,7 +18,7 @@ const MOST_VALUES: usize = 32_766;
 const FIRST: usize = 100;
 const PART: usize = 1024 * 1024;
 
-/// Refuses a statement that would end the transaction around it, or that has too many values.
+/// Refuses a statement that would end the transaction around it, that would be cut, or that has too many values.
 pub(crate) fn check(text: &str, statement: &Statement) -> Result<(), Problem> {
     let first = tables::first_word(text);
     if tables::ENDS.contains(&first.as_str()) {
@@ -26,6 +26,12 @@ pub(crate) fn check(text: &str, statement: &Statement) -> Result<(), Problem> {
             "`{first}` is not sent as a statement: `database.transaction` begins a transaction, \
              keeps it, and takes it back"
         )));
+    }
+    if text.contains('\0') {
+        return Err(Problem::BadValue(
+            "the statement has a character with the number 0, which SQLite takes for its end"
+                .to_owned(),
+        ));
     }
     let count = statement.values.len();
     if count > MOST_VALUES {

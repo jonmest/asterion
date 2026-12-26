@@ -142,7 +142,8 @@ impl Settings {
     pub(crate) fn new(servers: &str, login: Login, limit: Duration) -> Result<Settings, Problem> {
         let plain = servers.strip_prefix(NOT_ENCRYPTED);
         let list = plain.unwrap_or(servers);
-        if list.trim().is_empty() || list.contains("://") {
+        let is_empty = list.split(',').all(|server| server.trim().is_empty());
+        if is_empty || list.contains("://") {
             let message = "the servers cannot be read; they look like `host:9092,other:9092`, \
                            with `plaintext://` in front if the connections are not encrypted";
             return Err(Problem::NotConnected(message.to_owned()));
@@ -423,7 +424,14 @@ mod tests {
     // [PRG-31]
     #[test]
     fn servers_that_cannot_be_read_are_a_failure() {
-        for servers in ["", " ", "plaintext://", "http://a:9092"] {
+        for servers in [
+            "",
+            " ",
+            ",",
+            "plaintext:// , ",
+            "plaintext://",
+            "http://a:9092",
+        ] {
             assert!(
                 matches!(settings(servers), Err(Problem::NotConnected(_))),
                 "{servers}"

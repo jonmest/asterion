@@ -1,6 +1,8 @@
 /// The type `Provider` of `std/web/oauth`. Its functions are called with the type before the dot, as
 /// `Provider.google()`.
 
+import std/net/urls with is_start
+
 /// A service that has the accounts of people or of programs and gives tokens for them. What each does in its own
 /// way is inside.
 /// also: IdentityProvider, Issuer, AuthorizationServer
@@ -106,10 +108,19 @@ pub(pkg) fn content(provider: Provider) -> Facts {
 
 /// A provider that follows OpenID Connect, by its issuer: the address below which it has
 /// `.well-known/openid-configuration`, written as the provider itself writes it. For an API that only checks
-/// tokens, a provider of OAuth 2 that tells its addresses is enough (RFC 8414).
+/// tokens, a provider of OAuth 2 that tells its addresses is enough (RFC 8414). Panics for what is no address, such as
+/// an empty variable of the environment, so that a service does not start and then refuse everybody who signs in.
 /// also: oidc, discover
 pub fn openid(issuer: String) -> Provider {
-  Provider(facts_of(issuer))
+  Provider(facts_of(checked(issuer)))
+}
+
+fn checked(address: String) -> String {
+  // One with a name and a password in front has a reason of its own, which the request for it gives.
+  if !is_start(address) && !address.contains("@") {
+    panic("${address.debug()} is not the address of a provider, such as `https://id.example.com`")
+  }
+  address
 }
 
 fn facts_of(issuer: String) -> Facts {
@@ -185,9 +196,9 @@ pub fn apple() -> Provider {
 }
 
 /// The accounts of `realm` on a server with Keycloak, such as `https://id.example.com`. Its tokens for an API name
-/// the API in `aud` only if the client has a mapper for its audience.
+/// the API in `aud` only if the client has a mapper for its audience. Panics for an address that is none.
 pub fn keycloak(address: String, realm: String) -> Provider {
-  let address = address.strip_suffix("/").unwrap_or(address)
+  let address = checked(address.strip_suffix("/").unwrap_or(address))
   Provider({ facts_of("${address}/realms/${realm}") with
     person: InToken,
     renewing: Renewing { scopes: ["offline_access"], more: [] },

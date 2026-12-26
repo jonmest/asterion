@@ -218,3 +218,47 @@ fn the_log_says_when_a_server_listens_and_when_it_stops() {
         String::from_utf8_lossy(&output.stderr)
     );
 }
+
+/// Settings that mean "without" to somebody who is not asked: no time for a request, and certificates of clients for
+/// servers that nobody shows one to.
+const NOTHING: &str = r#"import std/async with Async
+import std/net/grpc with Status
+import std/net/http with Client, HttpError, HttpServer, Route
+import std/time with Duration
+
+fn main() {
+  let slow = fn(_) {
+    Async.sleep(Duration.seconds(3))
+    http.empty()
+  }
+  with url = http.served(fn() HttpServer.serve("127.0.0.1:0", [Route.get("/", slow)])?)?
+  for within in [Duration.zero(), Duration.micros(1)] {
+    print_line(Client.new(url, within:).get("/").err().map(fn(error) error.problem).debug())
+  }
+
+  let secret: Result[Unit, HttpError] =
+    HttpServer.serve("127.0.0.1:0", [], clients: Required("roots.pem"))
+  print_line(secret.err().map(fn(error) error.problem).debug())
+  let calls: Result[Unit, Status] = grpc.serve("127.0.0.1:0", [], clients: Optional("roots.pem"))
+  print_line(calls.err().map(fn(status) (status.code, status.message)).debug())
+}
+"#;
+
+// [PRG-186], [PRG-182], [PRG-75]
+#[test]
+fn a_setting_that_is_nothing_does_not_mean_without() {
+    let folder = folder::empty("http_nothing");
+    folder::write(&folder.join("src/main.ast"), NOTHING);
+    let output = Command::new(env!("CARGO_BIN_EXE_asterion"))
+        .args(["run", "--target", "native", folder.to_str().unwrap()])
+        .env_remove("ASTERION_RUNTIME")
+        .output()
+        .unwrap();
+    let said = String::from_utf8_lossy(&output.stderr);
+    assert!(output.status.success(), "{said}");
+    let reason = "`clients` asks for certificates, and without `tls` nobody can show one";
+    let expected = format!(
+        "Some(TimedOut)\nSome(TimedOut)\nSome(Other(\"{reason}\"))\nSome((InvalidArgument, \"{reason}\"))\n"
+    );
+    assert_eq!(String::from_utf8_lossy(&output.stdout), expected);
+}

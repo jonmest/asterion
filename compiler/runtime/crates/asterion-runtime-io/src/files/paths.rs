@@ -149,12 +149,13 @@ pub fn create_temporary_folder() -> Pair {
 #[must_use]
 pub fn remove(path: u64) -> Pair {
     let work = |place: &Place| {
-        let found = fs::symlink_metadata(&place.path).map_err(|error| place.failed(&error))?;
-        let removed = if found.is_dir() {
-            fs::remove_dir(&place.path)
-        } else {
-            fs::remove_file(&place.path)
-        };
+        let removed = itself(&place.path).and_then(|path| {
+            if fs::symlink_metadata(&path)?.is_dir() {
+                fs::remove_dir(&path)
+            } else {
+                fs::remove_file(&path)
+            }
+        });
         removed.map_err(|error| place.failed(&error))
     };
     change_path("remove", path, work)
@@ -170,7 +171,7 @@ pub fn remove_all(path: u64) -> Pair {
             let message = "that would remove everything".to_owned();
             return Err(place.problem(FileProblem::Other(message)));
         }
-        match moving::remove(&place.path) {
+        match itself(&place.path).and_then(|path| moving::remove(&path)) {
             Err(error) if problems::of(&error) != FileProblem::NotFound => {
                 Err(place.failed(&error))
             }
@@ -178,6 +179,20 @@ pub fn remove_all(path: u64) -> Pair {
         }
     };
     change_path("remove", path, work)
+}
+
+/// The path under which something can be removed. `link/` is the folder that a link leads to, so its files would go
+/// and the link would stay, and nothing can be removed as `.` or `..`.
+fn itself(path: &Path) -> io::Result<PathBuf> {
+    // This fails for `file/`.
+    fs::symlink_metadata(path)?;
+    // This leaves a `/` and a `/.` at the end out.
+    let short: PathBuf = path.components().collect();
+    if short.file_name().is_some() {
+        Ok(short)
+    } else {
+        fs::canonicalize(path)
+    }
 }
 
 /// Whether a path is the root, and not a link to it.

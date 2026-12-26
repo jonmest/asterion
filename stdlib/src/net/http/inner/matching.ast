@@ -20,6 +20,10 @@ pub(pkg) fn steps_of(path: String) -> Steps {
     return panic("the path `${path}` of a route has to start with `/`")
   }
 
+  if rest.contains("?") || rest.contains("#") {
+    panic("the path `${path}` of a route ends before a `?` or a `#`: `request.query` reads what comes after it")
+  }
+
   let words = rest.split("/")
   let mut names: Array[String] = []
   let mut steps: Array[Step] = []

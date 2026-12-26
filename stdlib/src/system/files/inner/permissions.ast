@@ -1,5 +1,14 @@
 /// Who may do what with a file, as a number with three digits from 0 to 7, for files in memory.
 
+/// Who may use a file that is put at a path.
+pub(pkg) type Access =
+  /// As before if there is a file, and otherwise everybody may read it.
+  | Usual
+  /// Only its user.
+  | Private
+  /// As before if there is a file, and otherwise as a file with these permissions.
+  | Like(u32)
+
 /// The permissions without writing for others than the user.
 pub(pkg) fn without_umask(permissions: u32) -> u32 {
   let group = permissions / 8 % 8

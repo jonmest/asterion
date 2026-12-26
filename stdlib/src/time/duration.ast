@@ -44,20 +44,20 @@ pub(pkg) fn duration(text: Array[String], _values: Array[Never]) -> Duration {
 /// outside.
 pub fn micros(count: i64) -> Duration { of_unit(count, 1) }
 
-/// This many milliseconds.
+/// This many milliseconds. Panics as `micros` does.
 pub fn millis(count: i64) -> Duration { of_unit(count, 1000) }
 
-/// This many seconds.
+/// This many seconds. Panics as `micros` does.
 pub fn seconds(count: i64) -> Duration { of_unit(count, 1000000) }
 
-/// This many minutes.
+/// This many minutes. Panics as `micros` does.
 pub fn minutes(count: i64) -> Duration { of_unit(count, 60000000) }
 
-/// This many hours of 60 minutes.
+/// This many hours of 60 minutes. Panics as `micros` does.
 pub fn hours(count: i64) -> Duration { of_unit(count, 3600000000) }
 
 /// This many days of 24 hours. The day after some date is `date.plus_days(1)`, because a day can have
-/// 23 or 25 hours where the clocks change.
+/// 23 or 25 hours where the clocks change. Panics as `micros` does.
 pub fn days(count: i64) -> Duration { of_unit(count, 86400000000) }
 
 fn of_unit(count: i64, micros: i64) -> Duration {

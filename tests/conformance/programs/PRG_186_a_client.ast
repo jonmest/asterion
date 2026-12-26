@@ -1,6 +1,7 @@
 //! A client for one service: its address, its headers, and its limits, against a service that a function plays.
 
 import std/net/http with Client, Header, Http, HttpError, HttpProblem, Request, Response, Route
+import std/testing with assert_panics
 
 type Book = { id: i64, title: String } deriving (Eq, Debug, Codec)
 
@@ -167,4 +168,9 @@ test "an address that is none makes each request fail" {
 
 test "the secrets of a client are not in its text" {
   assert(!shop().debug().contains("abc"))
+}
+
+test "a name that a server would read as another name and a password is a panic" {
+  let message = assert_panics { Client.new("https://shop.example").with_basic("ada:x", "secret") }
+  assert(message.contains("a name with a `:`") && !message.contains("secret"))
 }

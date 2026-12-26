@@ -36,7 +36,9 @@ impl Debug for Cookie {
 /// A cookie for every path of this host until the browser is closed, that only `https` carries, that
 /// scripts cannot read, and that pages of other sites cannot send with a form. `domain` also gives it to
 /// the subdomains of that host, and `lives` is how long the browser keeps it. The value can have every
-/// character. Panics if the name, the path, or the domain has one that it cannot have.
+/// character. Panics if the name, the path, or the domain has one that it cannot have, and for what browsers leave out
+/// or throw away without a word: a path that does not begin with `/`, and a name with `__Host-` or `__Secure-` in front
+/// for a cookie that such a name does not allow.
 pub fn new(
   name: String,
   value: String,
@@ -55,6 +57,21 @@ pub fn new(
     fn(text: String) text.to_bytes().any(fn(byte) byte == 59 || byte < 32 || byte > 126)
   if is_wrong(path) || domain.map(is_wrong).unwrap_or(false) {
     panic("the path or the domain of the cookie `${name}` has a character that it cannot have")
+  }
+
+  if !path.starts_with("/") {
+    panic("the path of the cookie `${name}` has to begin with `/`: browsers take another one for that of the page")
+  }
+
+  let start = name.to_lower()
+  let is_of_host = start.starts_with("__host-")
+
+  if (is_of_host || start.starts_with("__secure-")) && !https_only && same_site != Anywhere {
+    panic("browsers keep a cookie with the name `${name}` only if it is `https_only`")
+  }
+
+  if is_of_host && (path != "/" || domain.is_some()) {
+    panic("browsers keep a cookie with the name `${name}` only with the path `/` and without a domain")
   }
 
   Cookie {

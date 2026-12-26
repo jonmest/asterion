@@ -71,7 +71,9 @@ fn of_variables() -> Option[Source] does Env, Files, Fail[AwsError] {
     }
     (Some(_), None) =>
       Fail.raise(NotSet("`AWS_ACCESS_KEY_ID` is set without `AWS_SECRET_ACCESS_KEY`"))
-    (None, _) => {}
+    (None, Some(_)) =>
+      Fail.raise(NotSet("`AWS_SECRET_ACCESS_KEY` is set without `AWS_ACCESS_KEY_ID`"))
+    (None, None) => {}
   }
 
   let Some(token_file) = variable("AWS_WEB_IDENTITY_TOKEN_FILE") else { return None }

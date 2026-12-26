@@ -45,8 +45,8 @@ pub(pkg) opaque type HttpCall = {
   headers: Array[Header],
   body: Array[u8],
 
-  /// How many milliseconds the answer may take, and 0 for as long as it likes. For an answer that is
-  /// read whole it is until its end, and otherwise until its start and between two parts of it.
+  /// How many milliseconds the answer may take, or 0 without a limit, which only `without_end` gives. For an
+  /// answer that is read whole it is until its end, and otherwise until its start and between two parts of it.
   within: u64,
   is_whole: Bool,
 
@@ -127,6 +127,11 @@ pub(pkg) fn with_whole_body(call: HttpCall, body: Array[u8]) -> HttpCall {
 
 pub(pkg) fn url_of(call: HttpCall) -> String { call.url }
 
+/// The call for an answer that goes on for as long as somebody reads it.
+pub(pkg) fn without_end(call: HttpCall) -> HttpCall {
+  { call with within: 0 }
+}
+
 /// The call, for which an answer that points elsewhere is the answer.
 pub(pkg) fn without_redirects(call: HttpCall) -> HttpCall {
   { call with follows_redirects: false }
@@ -142,7 +147,8 @@ pub(pkg) fn prepared_call(request: Request, ways: Ways, is_whole: Bool) -> HttpC
     url: request.url,
     headers: request.headers,
     body: request.body,
-    within: ways.within.to_millis().try_to_u64().unwrap_or(0),
+    // To the client, 0 is a time without an end.
+    within: ways.within.to_millis().max(1).try_to_u64().unwrap_or(1),
     is_whole,
     follows_redirects: ways.follows_redirects,
     certificate: ways.certificate,

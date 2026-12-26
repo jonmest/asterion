@@ -4,6 +4,7 @@ import std/async with Async, CanRetry
 import std/core/cell with Cell
 import std/net/kafka/error with KafkaError
 import std/net/kafka/message with KafkaHeader, Message
+import std/net/kafka/names with check_topic, is_group
 import std/net/kafka/operations with Kafka, KafkaMember, KafkaMembership, KafkaNotice, KafkaStart
 import std/net/kafka/received with KafkaPlace, Received
 import std/observe/log with LogLevel
@@ -75,8 +76,8 @@ pub(pkg) fn begin(
   retry_for: Duration,
   set_aside: Option[String],
 ) -> Work does Kafka, Fail[KafkaError] {
-  if group.is_empty() {
-    panic("the group of `kafka.consume` needs a name")
+  if !is_group(group) {
+    panic("the group of `kafka.consume` needs a name with letters, and without control characters")
   }
 
   if topics.is_empty() {
@@ -93,7 +94,11 @@ pub(pkg) fn begin(
     }
   }
 
-  let member = Kafka.join(KafkaMembership { group, topics, start, within, set_aside })?
+  for topic in topics { check_topic(topic)? }
+  if let Some(topic) = set_aside { check_topic(topic)? }
+
+  let member =
+    Kafka.join(KafkaMembership { group, topics: topics.distinct(), start, within, set_aside })?
   Work {
     member,
     group,

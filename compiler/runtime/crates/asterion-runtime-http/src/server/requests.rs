@@ -221,8 +221,14 @@ fn failed() -> u64 {
         name: "content-type".to_owned(),
         value: shapes::PROBLEM.to_owned(),
     }]);
-    let made = [FAILED, headers, bytes::array(NO_ANSWER), text::new("")];
-    values::fields(0, &made, 0b1110)
+    let made = [
+        FAILED,
+        headers,
+        bytes::array(NO_ANSWER),
+        text::new(""),
+        text::none(),
+    ];
+    values::fields(0, &made, 0b1_1110)
 }
 
 /// `http_asked()`: the request of the task, or of a task that waits for the scope that it is in.
@@ -255,6 +261,7 @@ mod tests_of_requests {
     #[test]
     fn a_failed_request_is_answered_with_500() {
         let response = failed();
+        assert_eq!(objects::field_count(response), 5);
         assert_eq!(objects::field(response, 0), 500);
         assert_eq!(objects::field_count(objects::field(response, 1)), 1);
         objects::release(response);

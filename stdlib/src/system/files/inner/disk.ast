@@ -2,8 +2,10 @@
 /// functions fail where a disk does, with the same words.
 
 import std/core/list with List
+import std/system/files/inner/asked with
+  asks_for_folder, check_names, check_target, current, from_root, itself
 import std/system/files/inner/content with Content
-import std/system/files/inner/permissions with octal, without_umask
+import std/system/files/inner/permissions with Access, octal, without_umask
 import std/system/files/inner/placed with Placed
 import std/system/files/kinds with FileEntry, FileError, FileInfo, FileKind, FileProblem
 import std/system/paths
@@ -39,18 +41,6 @@ pub(pkg) opaque type Disk = {
 /// Whether the last name of a path leads on, if it is a link.
 pub(pkg) type Last = Through | Itself deriving (Eq)
 
-/// Who may use a file that is put at a path.
-pub(pkg) type Access =
-  /// As before if there is a file, and otherwise everybody may read it.
-  | Usual
-  /// Only its user.
-  | Private
-  /// As before if there is a file, and otherwise as a file with these permissions.
-  | Like(u32)
-
-/// The folder that the program was started in.
-pub(pkg) let current: String = "/work"
-
 /// The folder of the user.
 pub(pkg) let home: String = "/home/user"
 
@@ -69,11 +59,6 @@ pub(pkg) fn with_files(files: Array[(String, String)]) -> Disk {
   }
 
   disk
-}
-
-/// A path from the root on, as text.
-fn from_root(path: String) -> String {
-  if paths.is_absolute(path) { path } else { paths.join(current, path) }
 }
 
 fn refuse(tried: String, path: String, problem: FileProblem) -> Never does Fail[FileError] {
@@ -150,10 +135,12 @@ fn is_folder(disk: local Disk, place: local String) -> Bool {
 /// yet.
 pub(pkg) fn find(disk: local Disk, path: String, last: Last) -> String does Fail[FileProblem] {
   if path.is_empty() { Fail.raise(NotFound) }
+  check_names(path)?
 
   let mut left = List.from_array(paths.parts(from_root(path)).skip(1))
   let mut at = "/"
   let mut links = 0
+  let is_of_folder = asks_for_folder(path)
 
   while let [name, ..rest] = left {
     let place = paths.join(at, name)
@@ -162,7 +149,7 @@ pub(pkg) fn find(disk: local Disk, path: String, last: Last) -> String does Fail
     match node_at(disk, place).map(fn(node) node.body) {
       _ if name == ".." => at = paths.parent(at).unwrap_or("/")
 
-      Some(Leads(to)) if !rest.is_empty() || last == Through => {
+      Some(Leads(to)) if !rest.is_empty() || last == Through || is_of_folder => {
         links += 1
         if links > 40 { Fail.raise(Other("its links lead in a circle")) }
         if paths.is_absolute(to) { at = "/" }
@@ -171,6 +158,8 @@ pub(pkg) fn find(disk: local Disk, path: String, last: Last) -> String does Fail
       }
 
       Some(Inside) => at = place
+
+      Some(Bytes(_)) if is_of_folder => Fail.raise(NotFound)
 
       Some(Bytes(_)) | Some(Leads(_)) | None => {
         if !rest.is_empty() { Fail.raise(NotFound) }
@@ -357,7 +346,7 @@ pub(pkg) fn create_folder(disk: Disk, path: String) -> Disk does Fail[FileError]
 
 /// Makes a link that leads to `to`, whether something is there or not.
 pub(pkg) fn create_link(disk: Disk, path: String, to: String) -> Disk does Fail[FileError] {
-  if to.is_empty() { refuse("create a link to", to, NotFound) }
+  check_target(to)?
   let place = place_for_link(disk, path)?
   let (next, number) = with_node(disk, Leads(to), 0o777)
   put(next, place, number)
@@ -374,10 +363,18 @@ pub(pkg) fn create_hard_link(disk: Disk, path: String, to: String) -> Disk does 
 }
 
 fn place_for_link(disk: local Disk, path: String) -> String does Fail[FileError] {
-  let place = new_place(disk, "create the link", path, Itself)?
+  let taken = path.ends_with("/") && !is_free(disk, itself(path))
+  let place = if taken {
+    "/"
+  } else {
+    new_place(disk, "create the link", path, Itself)?
+  }
+
   if disk.places.has(place) {
     refuse("create the link", path, Exists)
   }
+
+  if asks_for_folder(path) { refuse("create the link", path, NoFolder) }
   place
 }
 
@@ -400,6 +397,10 @@ pub(pkg) fn move(disk: Disk, from: String, to: String) -> Disk does Fail[FileErr
   let tried = "move `${from}` to"
   let new = new_place(disk, tried, to, Itself)?
   if disk.places.at(new) == Some(number) { return disk }
+
+  if asks_for_folder(to) && !disk.places.has(new) && !is_folder(disk, old) {
+    refuse(tried, to, NoFolder)
+  }
 
   if paths.is_inside(new, old) {
     refuse(tried, to, Other("it would be inside of itself"))
@@ -428,7 +429,8 @@ pub(pkg) fn move(disk: Disk, from: String, to: String) -> Disk does Fail[FileErr
 
 /// Removes a file, a link, or a folder that is empty.
 pub(pkg) fn remove(disk: Disk, path: String) -> Disk does Fail[FileError] {
-  let (place, _) = known(disk, "remove", path, Itself)?
+  let _ = known(disk, "remove", path, Itself)?
+  let (place, _) = known(disk, "remove", itself(path), Itself)?
   if !disk.places.inside(place).is_empty() {
     refuse("remove", path, NotEmpty)
   }
@@ -437,14 +439,16 @@ pub(pkg) fn remove(disk: Disk, path: String) -> Disk does Fail[FileError] {
 
 /// Removes what is at a path and below it, if there is something.
 pub(pkg) fn remove_all(disk: Disk, path: String) -> Disk does Fail[FileError] {
-  match find(disk, path, Itself) {
-    Ok("/") => refuse("remove", path, Other("that would remove everything"))
-    Ok(place) => {
+  let found =
+    known(disk, "remove", path, Itself).and_then(fn(_) known(disk, "remove", itself(path), Itself))
+  match found {
+    Ok(("/", _)) => refuse("remove", path, Other("that would remove everything"))
+    Ok((place, _)) => {
       let places = disk.places.below(place).fold(disk.places, placed.without)
       later({ disk with places })
     }
-    Err(NotFound) => disk
-    Err(problem) => refuse("remove", path, problem)
+    Err(FileError { problem: NotFound, .. }) => disk
+    Err(error) => Fail.raise(error)
   }
 }
 

@@ -1932,7 +1932,7 @@ fn sign_stream(
 
 ```ml
 /// The key that AWS or another server gave a program: what they call the access key ID, the secret access
-/// key, and for a temporary one the session token.
+/// key, and for a temporary one the session token. An empty token, as from a variable that is set to nothing, is none.
 fn new(id: String, secret: String, session: Option[String] = None) -> Credentials
 
 /// The name of the key, which stands in every signature.
@@ -7922,7 +7922,7 @@ pub effect GrpcCaller {
 /// `most` connections and as many calls are open at once, and `most_calls` of them on one connection:
 /// more than 100 are needed behind a proxy that sends the calls of all clients over a few. A message
 /// with more than `most_bytes` is refused before it is read. `tls` is for `https`, and `clients` says
-/// whether clients have to present a certificate. When the program is asked to stop, no call begins any
+/// whether clients have to present a certificate, which needs `tls`. When the program is asked to stop, no call begins any
 /// more, and those that run have up to `ends_within` to end.
 fn serve[E](
   address: String,
@@ -8771,7 +8771,8 @@ pub effect HttpStream {
 ```
 
 ```ml
-/// An answer with these bytes. `content_type` says what they are, such as `image/png`.
+/// An answer with these bytes. `content_type` says what they are, such as `image/png`. Panics if it cannot be the value
+/// of a header.
 ///
 /// Also known as `blob`, `file`.
 fn bytes(content: Array[u8], content_type: String, status: u16 = 200) -> Response
@@ -9046,7 +9047,7 @@ fn with_json[T: Encode](request: Request, value: T) -> Request
 fn with_form[T: Encode](request: Request, value: T) -> Request
 
 /// The request with these bytes as its body. `content_type` says what they are, such as `image/png` or
-/// `text/plain; charset=utf-8`.
+/// `text/plain; charset=utf-8`. Panics if it cannot be the value of a header.
 fn with_body(request: Request, body: Array[u8], content_type: String) -> Request
 
 /// The value of the first header with `name`, without regard to case.
@@ -9059,7 +9060,7 @@ fn header_values(request: local Request, name: String) -> Array[String]
 /// such as a line end.
 fn with_header(request: Request, name: String, value: String) -> Request
 
-/// The request with one more header, also if it has one with this name already.
+/// The request with one more header, also if it has one with this name already. Panics as `with_header` does.
 fn add_header(request: Request, name: String, value: String) -> Request
 
 /// The path, before the `?`, with its `%` codes as they came.
@@ -9069,7 +9070,8 @@ fn path(request: local Request) -> String
 
 /// The part `:name` of the path of the route, as the type that is asked for: `let id: i64 =
 /// request.param("id")?`. Every type with `Decode` that is a text or a number in JSON fits, also an own one
-/// with a check. A part that does not fit gives 404, because there is nothing at such an address.
+/// with a check. A part that does not fit gives 404, because there is nothing at such an address. Panics if the route has
+/// no part with this name.
 ///
 /// Also known as `path_value`, `part`.
 fn param[T: Decode](request: Request, name: String) -> T does Fail[Refusal]
@@ -9136,7 +9138,8 @@ fn header_values(response: local Response, name: String) -> Array[String]
 /// such as a line end.
 fn with_header(response: Response, name: String, value: String) -> Response
 
-/// The answer with one more header, also if it has one with this name already, as for `set-cookie`.
+/// The answer with one more header, also if it has one with this name already, as for `set-cookie`. Panics as
+/// `with_header` does.
 fn add_header(response: Response, name: String, value: String) -> Response
 
 /// The answer with the reason why there is no better one, for the people who run the service: the log of
@@ -9149,7 +9152,7 @@ fn with_cause(response: Response, cause: String) -> Response
 fn with_cookie(response: Response, cookie: Cookie) -> Response
 
 /// The answer that lets the browser forget a cookie of this host with the path `/`, which `Cookie.new` gives it. One with
-/// another path or a domain needs the same in a cookie that `lives` for no time.
+/// another path or a domain needs the same in a cookie that `lives` for no time. Panics if no cookie can have the name.
 ///
 /// Also known as `delete_cookie`, `clear_cookie`.
 fn without_cookie(response: Response, name: String) -> Response
@@ -9179,7 +9182,9 @@ fn status(error: HttpError) -> Option[u16]
 /// A cookie for every path of this host until the browser is closed, that only `https` carries, that
 /// scripts cannot read, and that pages of other sites cannot send with a form. `domain` also gives it to
 /// the subdomains of that host, and `lives` is how long the browser keeps it. The value can have every
-/// character. Panics if the name, the path, or the domain has one that it cannot have.
+/// character. Panics if the name, the path, or the domain has one that it cannot have, and for what browsers leave out
+/// or throw away without a word: a path that does not begin with `/`, and a name with `__Host-` or `__Secure-` in front
+/// for a cookie that such a name does not allow.
 fn new(
   name: String,
   value: String,
@@ -9198,7 +9203,7 @@ fn new(
 /// The refusal with a header, in place of one with the same name. Panics on what no header can have.
 fn with_header(refusal: Refusal, name: String, value: String) -> Refusal
 
-/// The refusal with one more header.
+/// The refusal with one more header. Panics as `with_header` does.
 fn add_header(refusal: Refusal, name: String, value: String) -> Refusal
 
 /// The refusal with what went wrong behind it, such as the failure of a database, for the people who run the
@@ -9318,7 +9323,8 @@ fn list[E](routes: Array[Route[E]]) -> Array[String]
 /// A path that no route has gets 404, and a method that the path does not have 405 with the header `allow`.
 /// `Head` is answered by the route for `Get`, and `Options` with `allow`.
 ///
-/// - `tls` is for `https`, with HTTP/2, and `clients` says whether clients have to present a certificate.
+/// - `tls` is for `https`, with HTTP/2, and `clients` says whether clients have to present a certificate, which needs
+///   `tls`.
 /// - `most` is how many connections are open at once. More wait until one closes.
 /// - `idle` is how long a connection stays open without a request. A load balancer keeps its own for less.
 /// - When the system asks the program to stop, no more connections are taken, and the requests that run have
@@ -9362,8 +9368,8 @@ fn send(request: Request) -> Response does Http, Fail[HttpError]
 ```ml
 /// A client for the service at `address`, such as `https://shop.example.com/api`, without a query: paths come after it.
 ///
-/// - `within` is how long a request may take until its answer is whole, and `most_bytes` how large the
-///   answer may be.
+/// - `within` is how long a request may take until its answer is whole, at least a millisecond, and
+///   `most_bytes` how large the answer may be.
 /// - `certificate` is for a service that asks its clients for one, and `roots` a PEM file with the roots
 ///   that the certificate of the service has to lead to, in place of those of the system.
 /// - `proxy` is the address of a proxy, such as `http://proxy.example.com:3128`, also with a name and a
@@ -9380,13 +9386,16 @@ fn new(
   proxy: Option[String] = None,
 ) -> Client
 
-/// The client with a header for each request, in place of one with this name.
+/// The client with a header for each request, in place of one with this name. Panics on what no header can have, such as
+/// a line end.
 fn with_header(client: Client, name: String, value: String) -> Client
 
-/// The client with a token for each request, in the header `authorization`.
+/// The client with a token for each request, in the header `authorization`. Panics as `with_header` does, so a token from
+/// a file is trimmed first.
 fn with_bearer(client: Client, token: String) -> Client
 
-/// The client with a name and a password for each request, in the header `authorization`.
+/// The client with a name and a password for each request, in the header `authorization`. Panics for a name with a `:`,
+/// because a server would take what comes after it for the password.
 fn with_basic(client: Client, name: String, password: String) -> Client
 
 /// What is at `path`, which begins with `/`: `api.get("/books/${urls.encode(id)}")?`. A path with a step `.` or
@@ -10160,7 +10169,8 @@ pub type KafkaHeader = { name: String, value: Array[u8] } deriving (Eq, Debug)
 ```
 
 ```ml
-/// Sends a message, and waits until every replica that is in step keeps it.
+/// Sends a message, and waits until every replica that is in step keeps it. A name that no topic can have is `Rejected`,
+/// and no server hears of it.
 ///
 /// Also known as `produce`, `publish`.
 fn send(message: Message) -> Unit does Kafka, Fail[KafkaError]
@@ -12219,7 +12229,7 @@ fn write_bytes(
   private: Bool = false,
 ) -> Unit does Files, Fail[FileError]
 
-/// The bytes of a file in parts of at most `size` bytes, for a file of any size.
+/// The bytes of a file in parts of at most `size` bytes, for a file of any size. Panics if `size` is 0.
 ///
 /// Also known as `chunks`, `read_chunks`.
 fn parts[E](
@@ -12575,7 +12585,7 @@ pub effect Files {
   /// also: delete, unlink, rmdir
   fn remove(path: String) -> Unit does Fail[FileError]
 
-  /// Removes a file, or a folder with everything in it. A link is removed, and what it points to
+  /// Removes a file, or a folder with everything in it. A link is removed, also as `link/`, and what it points to
   /// stays. Does nothing if there is nothing at the path. Fails for `/`.
   /// also: remove_dir_all, delete_all, rmtree
   fn remove_all(path: String) -> Unit does Fail[FileError]
@@ -14411,20 +14421,20 @@ fn years_since(later: local Date, earlier: local Date) -> i32
 /// outside.
 fn micros(count: i64) -> Duration
 
-/// This many milliseconds.
+/// This many milliseconds. Panics as `micros` does.
 fn millis(count: i64) -> Duration
 
-/// This many seconds.
+/// This many seconds. Panics as `micros` does.
 fn seconds(count: i64) -> Duration
 
-/// This many minutes.
+/// This many minutes. Panics as `micros` does.
 fn minutes(count: i64) -> Duration
 
-/// This many hours of 60 minutes.
+/// This many hours of 60 minutes. Panics as `micros` does.
 fn hours(count: i64) -> Duration
 
 /// This many days of 24 hours. The day after some date is `date.plus_days(1)`, because a day can have
-/// 23 or 25 hours where the clocks change.
+/// 23 or 25 hours where the clocks change. Panics as `micros` does.
 fn days(count: i64) -> Duration
 
 /// The length of time in microseconds.
@@ -15066,7 +15076,8 @@ Works only in native programs.
 ```ml
 /// A provider that follows OpenID Connect, by its issuer: the address below which it has
 /// `.well-known/openid-configuration`, written as the provider itself writes it. For an API that only checks
-/// tokens, a provider of OAuth 2 that tells its addresses is enough (RFC 8414).
+/// tokens, a provider of OAuth 2 that tells its addresses is enough (RFC 8414). Panics for what is no address, such as
+/// an empty variable of the environment, so that a service does not start and then refuse everybody who signs in.
 ///
 /// Also known as `oidc`, `discover`.
 fn openid(issuer: String) -> Provider
@@ -15094,7 +15105,7 @@ fn github() -> Provider
 fn apple() -> Provider
 
 /// The accounts of `realm` on a server with Keycloak, such as `https://id.example.com`. Its tokens for an API name
-/// the API in `aud` only if the client has a mapper for its audience.
+/// the API in `aud` only if the client has a mapper for its audience. Panics for an address that is none.
 fn keycloak(address: String, realm: String) -> Provider
 
 /// The accounts of a tenant of Auth0, by its domain, such as `shop.eu.auth0.com`. Its tokens are for an API only if

@@ -7,13 +7,12 @@ import std/net/http with Http, HttpError, Request, Response
 import std/net/http/events
 import std/net/http/headers with kind_of
 import std/net/http/inner/event_reading with reader
-import std/net/http/sending with Ways, body_of, prepared_call, usual_ways, whole
+import std/net/http/sending with body_of, prepared_call, usual_ways, whole, without_end
 import std/net/remote/answer with Answer
 import std/net/remote/api with Api, CallProblem, Problem
 import std/net/remote/asking with lost, opens_stream, read, request
 import std/net/remote/caller with Call, Sent
 import std/net/remote/feed as feeds with Feed
-import std/time with Duration
 
 /// What a page heard on a stream that it opened, as `follow` reads it and `listen` turns it into a
 /// message.
@@ -185,8 +184,8 @@ fn heard[T](api: Api, decode: fn(Value) -> Result[T, String], event: Event) -> H
 /// answer, then the data of each event, then `End` or `Broken`. An answer that does not open a
 /// stream is given whole, and nothing comes after it.
 pub(pkg) fn follow[E](request: Request, each: fn(Event) -> Unit does E) -> Unit does Http, E {
-  let ways: Ways = { usual_ways() with within: Duration.millis(0) }
-  let incoming = match Http.ask(prepared_call(request, ways, false)) {
+  let ways = usual_ways()
+  let incoming = match Http.ask(without_end(prepared_call(request, ways, false))) {
     Ok(incoming) => incoming
     Err(error) => return each(Broken(error))
   }

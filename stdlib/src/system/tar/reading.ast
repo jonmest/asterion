@@ -3,9 +3,10 @@
 import std/core/stream with Stream
 import std/system/files with FileError, Files
 import std/system/paths
+import std/system/paths/inner/bytes with name_of
 import std/system/tar/entry with TarEntry, TarError, TarKind
 import std/system/tar/inner/blocks with Blocks
-import std/system/tar/inner/head with Head, block, name_of, read_head, read_records
+import std/system/tar/inner/head with Head, block, read_head, read_records
 import std/system/zip/inner/unpacking with
   is_inside, make_links, make_room, place_for, stays_inside, write_file
 import std/time with Time

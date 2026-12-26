@@ -88,6 +88,19 @@ test "a URL that somebody without keys can use" {
   )
 
   assert(with_token.contains("&X-Amz-Security-Token=a%20token%2F%2B&X-Amz-Signature="))
+
+  // A variable that is set to nothing.
+  let empty = Credentials.new("id", "secret", session: Some(""))
+  let without = aws.sign_url(
+    request(Get, "test.txt"),
+    empty,
+    "s3",
+    "us-east-1",
+    midnight(),
+    minute,
+  )
+
+  assert(!without.contains("X-Amz-Security-Token"))
 }
 
 /// Where the bytes of a body go in a test.

@@ -9,6 +9,7 @@ import std/cloud/storage/s3/bucket with Asking, Bucket
 import std/net/http with Http, HttpError, Request, Response
 import std/net/http/open with HttpOpen
 import std/net/http/sending with accepted, only_here, prepared_call, whole
+import std/net/urls with is_start, without_password
 import std/time with Duration, duration
 
 /// A failure, and how long the server asks to be left alone.
@@ -90,14 +91,25 @@ pub(pkg) fn signed[T, E](
   answer.map_err(fn(error) refused(NotAllowed("${error}")))?
 }
 
-/// Fails if the name of the bucket is none: without a name, the address of an object would be that of another bucket.
+/// Fails if the name of the bucket is none, or its server has no address: without a name, the address of an object would
+/// be that of another bucket, and without a server a link would lead to an address of whoever shows it.
 pub(pkg) fn check_bucket(bucket: Bucket) -> Unit does Fail[StorageError] {
   let is_right = fn(character: Char) {
     character.is_ascii_letter() || character.is_digit() || "-._:".contains("${character}")
   }
+
   let { name, .. } = bucket
   if name.is_empty() || name.starts_with(".") || !name.chars().all(is_right) {
     Fail.raise(Invalid("${name.take(80).debug()} is not the name of a bucket"))
+  }
+
+  for address in [bucket.address, bucket.link_address] {
+    if !is_start(address) {
+      let shown = without_password(address).debug()
+      Fail.raise(
+        Invalid("${shown} is not the address of a storage, such as `https://storage.example.com`"),
+      )
+    }
   }
 }
 

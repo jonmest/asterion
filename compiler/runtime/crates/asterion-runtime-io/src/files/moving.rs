@@ -64,12 +64,17 @@ fn refused(error: &io::Error, way: &Way) -> Failed {
     let is_there = |place: &Place| fs::symlink_metadata(&place.path).is_ok();
     match error.raw_os_error() {
         Some(libc::EISDIR) => to.problem(FileProblem::IsFolder),
-        // The system says so of a file in the folder whose place it should take.
-        Some(libc::ENOTEMPTY) if !old.is_dir() => to.problem(FileProblem::IsFolder),
+        // The system says so of a file in the folder whose place it should take, and of a folder that is written as
+        // `folder/` or `folder/.`.
+        Some(libc::ENOTEMPTY | libc::ENOTDIR | libc::EBUSY)
+            if !old.is_dir() && to.path.is_dir() =>
+        {
+            to.problem(FileProblem::IsFolder)
+        }
         // A folder that is not empty, or a file where `from` is a folder.
         Some(libc::ENOTEMPTY | libc::EEXIST) => to.problem(FileProblem::Exists),
         Some(libc::ENOTDIR) if is_there(to) => to.problem(FileProblem::Exists),
-        Some(libc::ENOENT | libc::ENOTDIR | libc::ELOOP) => to.not_made(error),
+        Some(libc::ENOENT | libc::ENOTDIR | libc::ELOOP | libc::ENAMETOOLONG) => to.not_made(error),
         Some(libc::EINVAL) => {
             let message = "it would be inside of itself".to_owned();
             to.problem(FileProblem::Other(message))

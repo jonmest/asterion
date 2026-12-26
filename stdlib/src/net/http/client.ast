@@ -28,8 +28,8 @@ impl Debug for Client {
 
 /// A client for the service at `address`, such as `https://shop.example.com/api`, without a query: paths come after it.
 ///
-/// - `within` is how long a request may take until its answer is whole, and `most_bytes` how large the
-///   answer may be.
+/// - `within` is how long a request may take until its answer is whole, at least a millisecond, and
+///   `most_bytes` how large the answer may be.
 /// - `certificate` is for a service that asks its clients for one, and `roots` a PEM file with the roots
 ///   that the certificate of the service has to lead to, in place of those of the system.
 /// - `proxy` is the address of a proxy, such as `http://proxy.example.com:3128`, also with a name and a
@@ -52,18 +52,24 @@ pub fn new(
   }
 }
 
-/// The client with a header for each request, in place of one with this name.
+/// The client with a header for each request, in place of one with this name. Panics on what no header can have, such as
+/// a line end.
 pub fn with_header(client: Client, name: String, value: String) -> Client {
   { client with headers: replaced(client.headers, name, value) }
 }
 
-/// The client with a token for each request, in the header `authorization`.
+/// The client with a token for each request, in the header `authorization`. Panics as `with_header` does, so a token from
+/// a file is trimmed first.
 pub fn with_bearer(client: Client, token: String) -> Client {
   client.with_header("authorization", "Bearer ${token}")
 }
 
-/// The client with a name and a password for each request, in the header `authorization`.
+/// The client with a name and a password for each request, in the header `authorization`. Panics for a name with a `:`,
+/// because a server would take what comes after it for the password.
 pub fn with_basic(client: Client, name: String, password: String) -> Client {
+  if name.contains(":") {
+    panic("a name with a `:` cannot be sent, because the password begins after the first one")
+  }
   let both = base64.encode("${name}:${password}".to_bytes())
   client.with_header("authorization", "Basic ${both}")
 }
