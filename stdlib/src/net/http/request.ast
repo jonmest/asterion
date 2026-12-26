@@ -14,19 +14,35 @@ import std/net/urls with decode_query, encode_query
 /// A request to a server. `Request.new(Put, "/books/7").with_json(book)` makes one.
 pub(pkg) type Request = {
   method: Method,
+
   /// The whole URL, or for a request that came to a server, the path with the query.
   url: String,
   headers: Array[Header],
   body: Array[u8],
+
   /// The parts of the path that the route of a server names, with their texts: `param` reads one.
   params: Array[(String, String)],
+
+  /// The path of the route that answers it, as it was written, such as `/orders/:id`. So all requests of one kind can be
+  /// counted together. `None` if no route fits, and for a request that a program made.
+  /// also: pattern, matched_path
+  route: Option[String],
+
   /// What the server knows of the request that came. `None` for one that a program made.
   arrival: Option[Arrival],
 } deriving (Eq, Debug)
 
 /// A request without headers and a body.
 pub fn new(method: Method, url: String) -> Request {
-  Request { method, url, headers: [], body: [], params: [], arrival: None }
+  Request {
+    method,
+    url,
+    headers: [],
+    body: [],
+    params: [],
+    route: None,
+    arrival: None,
+  }
 }
 
 /// The request with `value` as its body in JSON.

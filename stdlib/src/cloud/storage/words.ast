@@ -1,0 +1,105 @@
+/// The values of metadata as headers have them. A header is ASCII, so a text with other letters goes there in encoded
+/// words (RFC 2047), as AWS gives it back and as other tools write and read it.
+///
+/// Some servers read these words and keep what they say, so what a header cannot carry in ASCII either, such as a
+/// space at the end, goes there in the form of RFC 8187, `UTF-8''a%20`, which servers leave alone.
+
+import std/cloud/storage/key with is_control
+import std/encoding/base64
+import std/encoding/hex
+import std/net/urls
+
+/// What stands before a whole value in `%` codes.
+let whole: String = "UTF-8''"
+
+/// How many bytes of a text one word has at most. A word has up to 75 characters.
+let most_in_word: usize = 45
+
+/// A value of the metadata as a header has it.
+pub(pkg) fn encoded(value: String) -> String {
+  let characters = value.chars()
+
+  // Spaces at an end, or several of them, would be lost on the way.
+  let is_lost = value.trim() != value ||
+    value.contains("  ") ||
+    characters.any(is_control) ||
+    decoded(value) != value
+
+  if is_lost { return "${whole}${urls.encode(value)}" }
+  if characters.all(fn(character) character.code() < 128) {
+    return value
+  }
+
+  let mut words: Array[String] = []
+  let mut word = ""
+
+  for character in characters {
+    let longer = "${word}${character}"
+    if longer.byte_len() > most_in_word {
+      words = words.push(word_of(word))
+      word = "${character}"
+    } else {
+      word = longer
+    }
+  }
+
+  words.push(word_of(word)).join(" ")
+}
+
+fn word_of(text: String) -> String {
+  "=?UTF-8?B?${base64.encode(text.to_bytes())}?="
+}
+
+/// The text of a value that came in a header. What is no encoded word in UTF-8 stays as it is, so a value that somebody
+/// else wrote with `%` codes keeps them.
+pub(pkg) fn decoded(value: String) -> String {
+  if let Some(codes) = value.strip_prefix(whole) {
+    return urls.decode(codes)
+  }
+
+  if !value.contains("=?") { return value }
+
+  let mut text: Array[String] = []
+  let mut was_word = false
+
+  for (place, piece) in value.split(" ").enumerate() {
+    let found = text_of(piece)
+    // The space between two words is not a part of the text.
+    if place > 0 && !(was_word && found.is_some()) {
+      text = text.push(" ")
+    }
+    text = text.push(found.unwrap_or(piece))
+    was_word = found.is_some()
+  }
+
+  text.join("")
+}
+
+/// The text of an encoded word, or `None` if it is none or has another alphabet.
+fn text_of(piece: String) -> Option[String] {
+  let inside = piece.strip_prefix("=?").and_then(fn(rest) rest.strip_suffix("?="))
+  let [alphabet, form, content] = inside.map(fn(inside) inside.split("?")).unwrap_or([]) else {
+    return None
+  }
+
+  let bytes = match (alphabet.to_lower(), form.to_lower()) {
+    ("utf-8" | "us-ascii", "b") => base64.decode(content)
+    ("utf-8" | "us-ascii", "q") => quoted(content)
+    _ => None
+  }
+  bytes.and_then(String.from_bytes)
+}
+
+/// The bytes of the form `Q`: `_` is a space, and `=C3` a byte.
+fn quoted(content: String) -> Option[Array[u8]] {
+  let pieces = content.replace("_", " ").split("=")
+  let mut bytes = pieces[0].to_bytes()
+
+  for piece in pieces.skip(1) {
+    let Some(byte) = hex.decode(piece.take(2)) else { return None }
+    if byte.is_empty() { return None }
+    bytes = bytes.concat(byte).concat(piece.skip(2).to_bytes())
+  }
+
+  Some(bytes)
+}

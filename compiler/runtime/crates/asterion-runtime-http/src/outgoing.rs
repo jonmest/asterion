@@ -2,13 +2,16 @@
 
 use std::error::Error;
 use std::fmt;
+use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::task::{Context, Poll};
+use std::task::{Context, Poll, ready};
+use std::time::Duration;
 
 use hyper::body::{Body, Bytes, Frame, SizeHint};
 use tokio::sync::mpsc;
+use tokio::time::{self, Sleep};
 
 use crate::server::ending::gone::Watch;
 
@@ -21,9 +24,16 @@ pub(super) enum Outgoing {
     Parts {
         parts: mpsc::Receiver<Bytes>,
         broken: Arc<AtomicBool>,
+        /// Ends when what was written before it broke has gone out.
+        breaks: Option<Pin<Box<Sleep>>>,
         watch: Option<Watch>,
     },
 }
+
+/// How long a body that was broken off waits until the connection ends. hyper drops what it did not send yet, also the
+/// status and the headers. A proxy that gets nothing at all takes the connection for one that was closed before the
+/// request came, and lets its client send the request again.
+const GOES_OUT: Duration = Duration::from_millis(10);
 
 impl Outgoing {
     /// A body of these bytes.
@@ -65,10 +75,13 @@ impl Body for Outgoing {
             Outgoing::Parts {
                 parts,
                 broken,
+                breaks,
                 watch,
             } => match parts.poll_recv(context) {
                 Poll::Ready(Some(bytes)) => Poll::Ready(Some(Ok(Frame::data(bytes)))),
                 Poll::Ready(None) if broken.load(Ordering::Relaxed) => {
+                    let breaks = breaks.get_or_insert_with(|| Box::pin(time::sleep(GOES_OUT)));
+                    ready!(breaks.as_mut().poll(context));
                     // The program broke it off, and not the client.
                     if let Some(watch) = watch {
                         watch.sent();

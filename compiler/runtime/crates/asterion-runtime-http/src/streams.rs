@@ -22,6 +22,7 @@ use crate::problems::{About, HttpProblem};
 use crate::server::answers;
 use crate::server::arrived::SILENCE;
 use crate::server::ending::gone::Gone;
+use crate::server::limits::unread::Unread;
 
 /// Where the bytes of a body come from.
 enum Body {
@@ -61,9 +62,17 @@ const BYTES_IN_A_SECOND: usize = 240;
 enum Of {
     /// Of a request of a server, so it ends with its request function. A body, but not a connection,
     /// knows whether its client went away.
-    Request(Option<Arc<Gone>>),
+    Request(Option<OfRequest>),
     /// Of an answer to the client.
     Client(OfClient),
+}
+
+/// What the server knows of the body of a request.
+pub(super) struct OfRequest {
+    /// Whether its client went away.
+    pub(super) gone: Arc<Gone>,
+    /// Whether the body was read to its end.
+    pub(super) unread: Unread,
 }
 
 /// What the client knows of the body of an answer.
@@ -106,12 +115,12 @@ impl Drop for Open {
 static OPEN: Mutex<BTreeMap<u64, Arc<Open>>> = Mutex::new(BTreeMap::new());
 
 /// Keeps the body of the request `number` of a server in parts as an open stream.
-pub(super) fn keep_request(number: u64, url: &str, body: Incoming, gone: Arc<Gone>) {
+pub(super) fn keep_request(number: u64, url: &str, body: Incoming, of: OfRequest) {
     insert(
         number,
         About::server(url),
         Body::Request(body),
-        Of::Request(Some(gone)),
+        Of::Request(Some(of)),
     );
 }
 
@@ -180,11 +189,14 @@ pub fn read(stream: u64, count: u64) -> Pair {
         let mut reading = found.reading.lock().await;
         match &found.of {
             Of::Request(None) => next(&mut reading, count).await,
-            Of::Request(Some(gone)) => {
+            Of::Request(Some(OfRequest { gone, unread })) => {
                 let begun = Instant::now();
                 let patience = reading.patience();
                 let read = time::timeout(patience, next(&mut reading, count)).await;
                 reading.waited += begun.elapsed();
+                if reading.ended {
+                    unread.is_read();
+                }
                 read.unwrap_or_else(|_| {
                     answers::cut_off(number);
                     gone.left();

@@ -90,7 +90,7 @@ test "where a request goes, and its headers" {
   let request = asked[0]
   assert(request.body == "tea".to_bytes())
   assert(request.header("content-type") == Some("text/plain"))
-  assert(request.header("x-amz-meta-by") == Some("Zo%C3%AB"))
+  assert(request.header("x-amz-meta-by") == Some("=?UTF-8?B?Wm/Dqw==?="))
 
   // The server checks both, and gives the first one to everybody who reads the object.
   assert(
@@ -293,6 +293,55 @@ test "a list of parts that is not whole" {
   let unclear = Err(StorageError.Other("the storage did not say which parts there are"))
   assert(list("<IsTruncated>true</IsTruncated>") == unclear)
   assert(list("<Part><PartNumber>2</PartNumber></Part>") == unclear)
+}
+
+/// The metadata `by` of an object about which a server says `value`.
+fn told(value: String) -> Option[String] {
+  let head = [("etag", "\"v\""), ("content-length", "3"), ("x-amz-meta-by", value)]
+  let (info, _) = against([Says(200, head, "")]) { Storage.info("a")? }
+  info.ok().map(fn(info) info.about.metadata[0].1)
+}
+
+test "a value of metadata that another program wrote comes as it wrote it" {
+  for value in [
+    "a%20b",
+    "100%",
+    "a=?b",
+    "=?x?=",
+    "=?UTF-8?B?*?=",
+    "=?KOI8-R?B?wQ==?=",
+  ] {
+    assert(told(value) == Some(value))
+  }
+
+  // What AWS and other tools make of letters beyond ASCII.
+  assert(told("=?UTF-8?B?w6Q=?= =?utf-8?q?=C3=B6_x?= b") == Some("äö x b"))
+}
+
+test "a value of metadata comes back as it was, whatever is in it" {
+  let long = Array.repeat("ä☃", 60).join(" ")
+  let odd = [
+    " a",
+    "a  b",
+    "",
+    "tab\t",
+    "=?UTF-8?B?w6Q=?=",
+    "UTF-8''a",
+    " ä",
+    "a%20b",
+    "x".repeat(1000),
+  ]
+
+  for value in odd.push(long) {
+    let about = About.new("text/plain", metadata: [("by", value)])
+    let (written, asked) = against([Says(200, [], "")]) { Storage.put("a", [], about)? }
+    assert(written.is_ok())
+    let kept = asked[0].header("x-amz-meta-by").unwrap_or("?")
+    // A server may take spaces away, and a word has at most 75 characters.
+    assert(kept.trim() == kept && !kept.contains("  "))
+    assert(kept.split(" ").all(fn(word) !word.starts_with("=?") || word.byte_len() <= 75))
+    assert(kept.chars().all(fn(character) character.code() < 128) && told(kept) == Some(value))
+  }
 }
 
 test "a copy" {

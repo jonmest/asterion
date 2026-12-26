@@ -23,6 +23,8 @@ pub(pkg) opaque type Route[E] = {
   method: Option[Method],
   /// `None` for what no other route answers.
   steps: Option[Steps],
+  /// The path as it was written, for `request.route`.
+  path: Option[String],
   most_bytes: Option[usize],
   is_streamed: Bool,
   answer: fn(Request) -> Response does (Fail[HttpError], E),
@@ -106,6 +108,7 @@ fn made[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E](
   Route {
     method,
     steps,
+    path: steps.map(fn(steps) steps.text_of(true)),
     most_bytes: Some(usual_body),
     is_streamed: false,
     answer: answering(answer),
@@ -128,7 +131,10 @@ pub fn streamed[E](route: Route[E]) -> Route[E] {
 /// also: prefix, mount, nest
 pub fn group[E](path: String, routes: Array[Route[E]]) -> Array[Route[E]] {
   let before = steps_of(path)
-  routes.map(fn(route) { route with steps: route.steps.map(fn(after) before.then(after)) })
+  routes.map(fn(route) {
+    let steps = route.steps.map(fn(after) before.then(after))
+    { route with steps, path: steps.map(fn(steps) steps.text_of(true)) }
+  })
 }
 
 /// Puts `wrap` around the function of each route. It gets the request, and `next`, which answers it, so it can
@@ -149,9 +155,9 @@ pub fn around[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetr
   ),
 ) -> Array[Route[F]] {
   routes.map(fn(route) {
-    let Route { method, steps, most_bytes, is_streamed, answer } = route
+    let Route { method, steps, path, most_bytes, is_streamed, answer } = route
     let wrapped = answering(fn(request) wrap(request, fn() answer(request)?)?)
-    Route { method, steps, most_bytes, is_streamed, answer: wrapped }
+    Route { method, steps, path, most_bytes, is_streamed, answer: wrapped }
   })
 }
 
@@ -177,6 +183,7 @@ pub(pkg) fn for_the_rest[E]() -> Route[E] {
   Route {
     method: None,
     steps: None,
+    path: None,
     most_bytes: None,
     is_streamed: true,
     answer,
@@ -229,7 +236,7 @@ pub fn list[E](routes: Array[Route[E]]) -> Array[String] {
     }
 
     seen = seen.insert(shape)
-    Some("${method} ${steps.text_of(true)}")
+    Some("${method} ${route.path.unwrap_or("")}")
   })
 }
 
@@ -268,7 +275,7 @@ pub(pkg) fn chosen[E](routes: Array[Route[E]], request: Request) -> Chosen[E] {
   }
 
   if let Some((route, _, params)) = best {
-    return Chosen { route, request: { request with params } }
+    return Chosen { route, request: { request with params, route: route.path } }
   }
 
   let params = if allowed.is_empty() { [] } else { [("allow", allow_text(allowed))] }

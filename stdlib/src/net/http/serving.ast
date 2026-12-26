@@ -79,7 +79,7 @@ pub fn serve[E](
   tls: Option[Tls] = None,
   clients: ClientCertificates = NotAsked,
   most: usize = 10000,
-  idle: Duration = duration"75s",
+  idle: Duration = duration"620s",
   ends_within: Duration = duration"10s",
   proxies: Array[String] = [],
 ) -> Unit does HttpServer, Async, Fail[HttpError], E {
