@@ -15,6 +15,7 @@ use asterion_runtime_io::places::{Place, Places, Seat};
 use asterion_runtime_io::race::{self, Stopper};
 use asterion_runtime_io::reactor::{self, Waited, Work};
 use asterion_runtime_io::results;
+use asterion_runtime_io::told;
 use asterion_runtime_objects::objects;
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_panics::failure;
@@ -136,6 +137,7 @@ fn listening(listener: TcpListener, address: &str, setup: Setup) -> u64 {
     let taking = race::unless(taking.run(listener), stopped);
     let taking = reactor::tokio().spawn(taking);
     *server.taking.lock().unwrap_or_else(PoisonError::into_inner) = Some(taking);
+    told::ready();
     let number = handles::number(Handle::Server);
     let mut open = OPEN.lock().unwrap_or_else(PoisonError::into_inner);
     open.insert(number, server);

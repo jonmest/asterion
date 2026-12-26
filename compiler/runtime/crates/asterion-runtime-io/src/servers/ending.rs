@@ -9,6 +9,7 @@ use std::time::{Duration, Instant};
 use tokio::net::{TcpListener, TcpStream};
 use tokio::time;
 
+use super::told;
 use crate::race::Stopper;
 use crate::reactor;
 
@@ -80,6 +81,7 @@ impl End {
 /// Has the servers take their last connections, and then tells the connections of all of them. Called on a thread that
 /// runs no tasks.
 pub fn ask(ends: &[&End]) {
+    told::stopping();
     for end in ends {
         end.leaves.stop();
     }

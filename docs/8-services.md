@@ -371,6 +371,7 @@ What the request changed before that stays, unless it was in a transaction: a li
 
 ```ini
 [Service]
+Type=notify
 ExecStart=/srv/shop/shop
 Restart=always
 User=shop
@@ -388,7 +389,7 @@ MemoryDenyWriteExecute=yes
 WantedBy=multi-user.target
 ```
 
-`sudo systemctl enable --now shop` starts it, and `journalctl -u shop` shows what it wrote. The lines from `NoNewPrivileges` on are walls around the program, for a day on which somebody finds a hole in it: it can write only into its folder. A program needs none of what they forbid, unless it starts others that do. Put keys and passwords into `/etc/shop.env`, which only root can read, with lines such as `SHOP_KEY=...`. [Settings](1-language.md#settings) reads all of them into a record.
+`sudo systemctl enable --now shop` starts it, and `journalctl -u shop` shows what it wrote. With `Type=notify`, systemd starts what needs the service only when its first server listens, which the program says itself. The lines from `NoNewPrivileges` on are walls around the program, for a day on which somebody finds a hole in it: it can write only into its folder. A program needs none of what they forbid, unless it starts others that do. Put keys and passwords into `/etc/shop.env`, which only root can read, with lines such as `SHOP_KEY=...`. [Settings](1-language.md#settings) reads all of them into a record.
 
 `kill -QUIT` with the number of the process, or Ctrl-\\ in its terminal, writes what each task waits for, and the service goes on.
 
