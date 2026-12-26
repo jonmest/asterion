@@ -18,7 +18,14 @@ remove() {
 trap remove EXIT
 
 free_port() { python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])'; }
-ready() { until (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; do sleep 0.1; done; }
+ready() {
+    for _ in {1..300}; do
+        if (exec 3<>"/dev/tcp/127.0.0.1/$1") 2>/dev/null; then return; fi
+        sleep 0.1
+    done
+    echo "nobody listens at the port $1" >&2
+    exit 1
+}
 
 cp -r asterion.toml src "$work/"
 "$asterion" build "$work" >/dev/null
