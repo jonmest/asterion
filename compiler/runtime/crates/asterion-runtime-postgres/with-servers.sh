@@ -10,7 +10,7 @@ name=asterion-pg-check-$$
 pgbouncer=edoburu/pgbouncer@sha256:60da975e9d47dd4785df5f855ee803dd54a185cc9509a6c81497b18756cabc08
 
 remove() {
-    docker ps --all --quiet --filter "name=^$name-" | xargs --no-run-if-empty docker rm --force >/dev/null
+    docker ps --all --quiet --filter "name=^$name-" | xargs --no-run-if-empty docker rm --force --volumes >/dev/null
     docker network rm "$name" >/dev/null 2>&1 || true
 }
 trap remove EXIT

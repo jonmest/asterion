@@ -10,7 +10,7 @@ work=$(mktemp -d)
 chmod 755 "$work"
 service=
 remove() {
-    docker ps --all --quiet --filter "name=^$name-" | xargs --no-run-if-empty docker rm --force >/dev/null
+    docker ps --all --quiet --filter "name=^$name-" | xargs --no-run-if-empty docker rm --force --volumes >/dev/null
     if [ -n "$service" ]; then kill "$service" 2>/dev/null || true; fi
     rm -r "$work"
 }
@@ -51,7 +51,7 @@ proxy() {
     ready "$own"
     check "$proxy" "http://127.0.0.1:$own"
     if grep --quiet SECURE "$file"; then check "$proxy with TLS and HTTP/2" "https://localhost:$secure"; fi
-    docker rm --force "$name-$proxy" >/dev/null
+    docker rm --force --volumes "$name-$proxy" >/dev/null
 }
 
 check "directly" "http://127.0.0.1:$port"

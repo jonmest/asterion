@@ -9,7 +9,7 @@ name=asterion-storage-check-$$
 place=$(mktemp --directory)
 
 remove() {
-    docker ps --all --quiet --filter "name=^$name-" | xargs --no-run-if-empty docker rm --force >/dev/null
+    docker ps --all --quiet --filter "name=^$name-" | xargs --no-run-if-empty docker rm --force --volumes >/dev/null
     rm -r "$place"
 }
 trap remove EXIT
