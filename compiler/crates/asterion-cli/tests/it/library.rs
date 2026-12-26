@@ -8,6 +8,7 @@ mod examples;
 mod files_and_others;
 mod http;
 mod operations;
+mod records;
 mod regex;
 mod storage;
 mod suites;

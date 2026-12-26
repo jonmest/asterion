@@ -444,6 +444,43 @@ fn a_connection_without_a_call_ends_for_one_that_waits() {
     assert_eq!(said.matches(": 1 connection is open").count(), 1, "{said}");
 }
 
+/// Failures of the system itself, with every field of their `Status`.
+const REFUSED: &str = r#"
+import std/net/grpc with Status, Target
+import std/net/grpc/health
+
+fn main() {
+  let refused: Result[Unit, Status] = grpc.serve("8080", [])
+  print_line(refused.debug())
+  let nobody: Result[Bool, Status] = health.is_serving(Target.new("http://127.0.0.1:1"))
+  print_line(nobody.debug())
+  assert(nobody != refused.map(fn(_) true))
+}
+"#;
+
+// [PRG-75]
+#[test]
+fn a_failure_of_the_system_has_every_field_of_a_status() {
+    let file = folder::empty("grpc_refused").join("refused.ast");
+    proto::put(&file, REFUSED);
+    let (output, _) = proto::asterion(&["run"], &file);
+    let all = |code: &str, message: &str, repeatable: bool| {
+        format!(
+            "Err(Status {{ code: {code}, message: \"{message}\", details: [], trailers: [], \
+             repeatable: {repeatable}, cause: None }})\n"
+        )
+    };
+    let refused = all(
+        "InvalidArgument",
+        "`8080` is not an address such as `127.0.0.1:50051`",
+        false,
+    );
+    assert_eq!(
+        output,
+        [refused, all("Unavailable", "nobody listens there", true)].concat()
+    );
+}
+
 /// A service and its caller, both watched.
 const OBSERVED: &str = include_str!("grpc/observed.ast");
 

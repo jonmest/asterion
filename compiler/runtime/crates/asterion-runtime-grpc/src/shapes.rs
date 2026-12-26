@@ -158,8 +158,9 @@ pub(crate) fn failure(status: &Status) -> u64 {
         values::object_array(&[]),
         shared::headers(&status.trailers),
         u64::from(status.repeatable),
+        text::none(),
     ];
-    values::fields(0, &made, 0b0_1111)
+    values::fields(0, &made, 0b10_1111)
 }
 
 #[cfg(test)]
@@ -199,6 +200,7 @@ mod tests {
         assert_eq!(values::tag(objects::field(failed, 0)), 4);
         assert_eq!(text::string(objects::field(failed, 1)), "gone");
         assert_eq!(objects::field(failed, 4), 0);
+        assert_eq!(values::tag(objects::field(failed, 5)), 1);
         objects::release(failed);
     }
 }
