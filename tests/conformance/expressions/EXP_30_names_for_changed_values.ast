@@ -73,6 +73,25 @@ test "the variable gets the new value on some ways only" {
   assert(left == [7, 0, 2, 3])
 }
 
+test "the condition of an arm gives the variable the new value" {
+  let mut all: Array[i32] = []
+  let mut lengths: Array[usize] = []
+
+  for step in 0..4 {
+    let more = all.push(step)
+    match step {
+      0 => ()
+      other if {
+        all = more
+        other == 2
+      } => { lengths = lengths.push(more.len()) }
+      _ => { lengths = lengths.push(all.len() * 10) }
+    }
+  }
+
+  assert(all == [1, 2, 3] && lengths == [10, 2, 30])
+}
+
 test "the new value is read after the variable got another one" {
   let mut all = [1]
   let mut kept: Array[Array[i32]] = []
@@ -88,10 +107,24 @@ test "the new value is read after the variable got another one" {
 test "a loop inside gives the variable a value again and again" {
   let mut all = [1]
   let more = all.push(2)
+
   for step in 0..2 {
     all = more.push(step)
   }
+
   assert(all == [1, 2, 1] && more == [1, 2])
+
+  // Here nobody reads the old variable before it gets another value.
+  let mut other = [1]
+  let longer = other.push(2)
+
+  for step in 0..2 {
+    other = longer.push(step)
+  }
+
+  let seen = longer
+  other = []
+  assert(seen == [1, 2] && other == [])
 }
 
 test "a closure has the old variable" {
