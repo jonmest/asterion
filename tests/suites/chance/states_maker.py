@@ -40,7 +40,7 @@ class Maker:
         self.tuples = pick([0.3, 0.3, 0.9])
         self.disturbs = pick([0.1, 0.2, 0.5])  # changes that are disturbed
         self.changes = pick([0.75, 0.75, 0.97])  # new values that are made from the old ones
-        self.named_often = pick([1, 1, 5])
+        self.named_often, self.loops_often, self.deferred_often = pick([1, 1, 5]), pick([1, 1, 6]), pick([1, 1, 8])
         self.caught_often, self.handled_often, self.applied_often = pick([1, 1, 6]), pick([1, 1, 6]), pick([1, 1, 4])
         # Most programs are about one or two types, so that their variables meet.
         self.types = [self.type() for _ in range(self.random.randint(1, 3))]
@@ -270,7 +270,7 @@ class Maker:
         kinds = {self.new: 16, self.assigned: 40, self.placed: 24, self.apart: 6, self.other_name: 8,
                  self.named: 7 * self.named_often}
         if depth > 0 and self.left > 0:
-            kinds.update({self.loop: 16, self.condition_first: 6, self.deferred: 4, self.closure: 7 * self.applied_often})
+            kinds.update({self.loop: 16 * self.loops_often, self.condition_first: 6, self.deferred: 4 * self.deferred_often, self.closure: 7 * self.applied_often})
         if not changing:
             return self.new(scope, None, depth)
         kind = self.random.choices(list(kinds), list(kinds.values()))[0]
@@ -294,11 +294,22 @@ class Maker:
         steps = [("let", is_mut, name, ty, self.changed(scope, ("path", old, []), ty, 2) if self.often(0.85) else ("path", old, []))]
         inside.names.append((name, ty, is_mut))
         if self.often(0.4):
-            steps += self.steps(inside, self.random.randint(1, 2), min(depth, 1) - 1)
-        back = lambda: ("put", old, [], ("path", name, []) if self.often(0.6) else self.changed(inside, ("path", name, []), ty, 2), False, False)
+            steps += self.steps(inside, self.random.randint(1, 2), self.random.randint(0, 1))
+
+        def back(scope=inside):
+            new = ("path", name, [])
+            return ("put", old, [], new if self.often(0.6) else self.changed(scope, new, ty, 2), False, False)
+
         kind = self.random.random()
-        if kind < 0.6:
+        if kind < 0.5:
             steps.append(back())
+        elif kind < 0.6:
+            # The code of an `attempt` can fail before the old variable gets the value, or after that.
+            scope = inside.inner(in_loop=False, can_leave=False, can_fail=True)
+            may_fail = ("let", False, self.name("v"), INT, ("risky", self.value(scope, INT, 1)))
+            caught = back(scope)
+            both = [may_fail, caught] if self.often(0.7) else [caught, may_fail]
+            steps.append(("let", False, self.name("v"), INT, ("attempt", ("block", both, ("value", 1, "1")), ("value", 2, "2"))))
         elif kind < 0.8:
             other = back() if self.often(0.7) else self.assigned(inside, one, 0)
             steps.append(("if", self.condition(inside), ("block", [back()], None), ("block", [other], None)))
@@ -468,5 +479,5 @@ class Maker:
             name = self.name("v")
             steps.append(("let", True, name, ty, ("call", number, [("value", 3, "3"), *self.arguments(scope, number)])))
             scope.names.append((name, ty, True))
-        steps += self.steps(scope, self.random.randint(2, 5), 2)
+        steps += self.steps(scope, self.random.randint(2, 5), self.random.choice([2, 2, 3]))
         return self.functions, [step for step in steps if step[0] != "defer"]
