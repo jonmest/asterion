@@ -188,6 +188,32 @@ fn a_program_that_ends_is_started_again_by_the_next_change() {
     }
 }
 
+// [CMD-08], [CMD-02]
+#[test]
+fn a_file_that_is_empty_until_the_rest_of_it_comes_is_no_program_yet() {
+    let main = |word: &str| format!("fn main() {{ print_line(\"{word}\") }}\n");
+    let folder = watch::package("dev_empty", &[("main.ast", &main("first"))]);
+    let file = folder.join("src/main.ast");
+    let watch = dev(&folder, &[]);
+    watch.until(WAITS);
+    folder::write(&file, "");
+    sleep(Duration::from_millis(300));
+    folder::write(&file, &main("second"));
+    let lines = watch.until("second");
+    assert!(
+        !lines.iter().any(|line| line.contains("needs")),
+        "{lines:#?}"
+    );
+    // One that stays empty is told, after a moment.
+    watch.until(WAITS);
+    folder::write(&file, "");
+    let lines = watch.until(WAITS);
+    assert!(
+        lines.iter().any(|line| line.contains("needs")),
+        "{lines:#?}"
+    );
+}
+
 // [CMD-08], [PKG-03]
 #[test]
 fn a_program_that_becomes_a_page_needs_another_asterion_dev() {
