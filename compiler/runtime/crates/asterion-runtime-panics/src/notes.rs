@@ -37,7 +37,7 @@ pub(crate) fn is_json() -> bool {
 }
 
 /// Notes the style of what the program writes to the standard error.
-pub(crate) fn follow(text: &[u8]) {
+pub fn follow(text: &[u8]) {
     if text.starts_with(ENTRY) {
         IS_JSON.store(true, Ordering::Relaxed);
     }

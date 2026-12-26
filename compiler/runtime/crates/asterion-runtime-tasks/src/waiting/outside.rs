@@ -38,7 +38,7 @@ pub enum Work {
     Change,
     /// The standard input.
     Input,
-    /// Room in the standard output.
+    /// Room in the standard output or the standard error.
     Output,
     /// A connection of `std/net/tcp`.
     Connection,
@@ -72,7 +72,7 @@ impl Work {
             Work::Change => "for a change of a file",
             Work::Program => "for another program",
             Work::Input => "for the standard input",
-            Work::Output => "for the reader of the standard output",
+            Work::Output => "for the reader of what it writes",
             Work::Connection => "for a network connection",
             Work::Request => "for a request",
             Work::Answer => "for the answer to a request",

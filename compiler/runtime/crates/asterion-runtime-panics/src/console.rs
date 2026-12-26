@@ -193,11 +193,12 @@ pub fn print_error(text: &[u8]) {
     }
 }
 
-/// Writes text of the program to the standard error, as `print_error`. What the runtime library says has the
-/// style of the log of the program from then on.
-pub fn print_error_of_program(text: &[u8]) {
-    notes::follow(text);
-    print_error(text);
+/// Writes text as `print_error` does if that does not wait for a reader, and gives nothing otherwise.
+pub fn print_error_now(text: &[u8]) -> Option<()> {
+    let is_now = !*CAN_WAIT.get_or_init(|| can_wait(io::stderr().as_fd()))
+        || LOST.load(Ordering::Relaxed) > 0
+        || text.len() <= libc::PIPE_BUF && has_room(libc::STDERR_FILENO, None);
+    is_now.then(|| print_error(text))
 }
 
 /// How many texts were lost since the reader of the standard error stopped reading.

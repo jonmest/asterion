@@ -1,8 +1,10 @@
 //! Files that other programs and other tasks use at the same time: watches, locks, and pipes.
 
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
+use std::thread;
+use std::time::Duration;
 
 use crate::commands::{self, Outcome};
 use crate::files::folder;
@@ -285,5 +287,54 @@ fn tasks_that_print_for_a_reader_that_stopped_hold_up_no_others() {
         next[number] += 1;
     }
     assert_eq!(next, [100; 40]);
+    assert!(child.wait().unwrap().success());
+}
+
+/// Forty tasks write more to the standard error than its reader takes, and another one waits twenty times.
+const MANY_ERRORS: &str = "import std/async with Async
+import std/time with Duration
+
+fn main() {
+  async.scope(fn(scope) {
+    for number in 0..40 {
+      scope.spawn { for _ in 0..30 { Console.print_error(\"${number} ${\"x\".repeat(1000)}\") } }
+    }
+    for _ in 0..20 { Async.sleep(Duration.millis(10)) }
+    print_line(\"waited\")
+  })
+}
+";
+
+// [PRG-11], [PRG-172]
+#[test]
+fn a_slow_reader_of_the_errors_is_no_clock_for_other_tasks() {
+    let (executable, place) = built("many_errors", MANY_ERRORS);
+    let mut child = Command::new(executable)
+        .current_dir(place)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut errors = child.stderr.take().unwrap();
+    let mut output = BufReader::new(child.stdout.take().unwrap()).lines();
+    let (parts, written) = thread::scope(|scope| {
+        let waited = scope.spawn(move || output.next().unwrap().unwrap());
+        let mut all = Vec::new();
+        let mut parts = None;
+        let mut part = [0; 4096];
+        while let Ok(count @ 1..) = errors.read(&mut part) {
+            all.extend_from_slice(&part[..count]);
+            if waited.is_finished() {
+                parts.get_or_insert(all.len() / 4096);
+            } else {
+                thread::sleep(Duration::from_millis(100));
+            }
+        }
+        assert_eq!(waited.join().unwrap(), "waited");
+        (parts.unwrap(), String::from_utf8(all).unwrap())
+    });
+    // The wait takes a fifth of a second. If each of its steps waited for the reader, it would take two.
+    assert!(parts < 12, "{parts}");
+    assert_eq!(written.lines().count(), 1200);
     assert!(child.wait().unwrap().success());
 }
