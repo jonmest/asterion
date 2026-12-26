@@ -162,5 +162,8 @@ fn main() -> Unit
 
   show(sqlite.connect("${folder}/letter.txt", count))
   show(sqlite.connect("${folder}/nowhere/a.db", count))
+  // SQLite takes these for databases that are gone at the end, and gives each connection its own.
+  show(sqlite.connect("", count))
+  show(sqlite.connect(":memory:", count))
   sqlite.connect("${folder}/notes.db", after_a_migration)?
 }

@@ -1,8 +1,9 @@
 // The method, the operation name, the version, and the path of a call are checked before the code
 // of the service runs: [PRG-21].
 
+import std/async
 import std/net/http with Request, Response
-import std/net/remote with Api
+import std/net/remote with Api, CallProblem
 import std/net/remote/calling
 
 effect Shop {
@@ -31,6 +32,32 @@ fn call(request: Request) -> (Response, Array[String]) {
 
 fn text(response: Response) -> String {
   String.from_bytes(response.body).unwrap_or("<not UTF-8>")
+}
+
+test "a slash at the end of the path of the API or of the address of the service changes nothing" {
+  let mut asked: Array[String] = []
+  for (path, address) in [
+    ("/api/borders", "http://shop.test"),
+    ("/api/borders/", "http://shop.test"),
+    ("/api/borders", "http://shop.test/"),
+    ("/api/borders/", "http://shop.test/"),
+  ] {
+    let api = Api { path, version: "1" }
+    let done: Result[Unit, CallProblem] = async.simulate {
+      with http.answered(fn(request) {
+        asked = asked.push(request.url)
+        handle calling.answer(api, request, Shop.serve).unwrap_or(http.empty(status: 404)) {
+          Shop.small(_) => resume(())
+        }
+      })
+      with Shop.through(fn(call) calling.send(api, address, call)?)?
+      Shop.small(1)
+    }
+
+    assert(done == Ok(()))
+  }
+
+  assert(asked == Array.repeat("http://shop.test/api/borders/small", 4))
 }
 
 test "a method other than POST is answered 405 and reaches no handler" {

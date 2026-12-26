@@ -84,6 +84,29 @@ test "a group has a path in front, and all answers what is left" {
   assert(ask(Get, "/orders/7")? == "not ours" && ask(Patch, "/api/v1/orders/7")? == "not ours")
 }
 
+test "a slash at the end of the path of a group is the one that its routes begin with" {
+  let list = fn(path: String) Route.list(Route.group(path, [
+    Route.get("/", said("root")),
+    Route.get("/a/:id", said("a")),
+  ]))
+  assert(list("/") == ["GET /", "GET /a/:id"])
+  assert(list("/api") == ["GET /api", "GET /api/a/:id"])
+  assert(list("/api/") == ["GET /api/", "GET /api/a/:id"])
+
+  let deep = Route.group("/api/", Route.group("/v1/", [Route.get("/a/:id", said("found"))]))
+  assert(http.answer(deep, Request.new(Get, "/api/v1/a/7"))?.status == 200)
+}
+
+test "a group whose path and route are none together is a mistake of the program" {
+  let grouped = fn(path: String) assert_panics {
+    let _ = Route.group(path, [Route.get("/a/:id", said(""))])
+  }
+  assert(
+    grouped("/:id").contains("in the path `/:id/a/:id` of a route, `:id` needs a name of its own"),
+  )
+  assert(grouped("/*all").contains("`*all` has to be the last step"))
+}
+
 test "the list of routes says what a server answers" {
   assert(Route.list(orders().push(Route.all(said("")))) == [
     "GET /orders/:id",

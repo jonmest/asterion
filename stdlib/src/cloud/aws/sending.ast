@@ -41,13 +41,7 @@ pub(pkg) fn signed_by_keys[T, E](
     let credentials = AwsKeys.current()?
     let time = Clock.now()
 
-    let signed = sign(
-      request,
-      credentials,
-      service,
-      region,
-      time.plus(AwsKeys.clock_ahead()),
-    )
+    let signed = sign(request, credentials, service, region, AwsKeys.clock_there(time))
 
     let answer: Result[T, HttpError] = send(signed)
 
@@ -82,11 +76,12 @@ fn is_over(refusal: Response) -> Bool {
 fn has_other_clock(refusal: Response, time: Time) -> Bool does AwsKeys {
   let there = refusal.header("date").and_then(fn(date) Time.parse_http_date(date).ok())
   let Some(there) = there else { return false }
-  let ahead = there.since(time)
-  let wrong = (ahead - AwsKeys.clock_ahead()).to_seconds()
-  if ![400, 401, 403].contains(refusal.status) || wrong.abs() < 240 {
+  // `since` is zero for an earlier moment, so one of the two is the difference, whichever clock is ahead.
+  let signed = AwsKeys.clock_there(time)
+  let wrong = there.since(signed).max(signed.since(there))
+  if ![400, 401, 403].contains(refusal.status) || wrong < duration"4m" {
     return false
   }
-  AwsKeys.note_clock_ahead(ahead)
+  AwsKeys.note_clock(time, there)
   true
 }

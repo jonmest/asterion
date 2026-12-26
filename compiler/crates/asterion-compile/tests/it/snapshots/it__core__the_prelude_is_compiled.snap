@@ -834,7 +834,7 @@ fn connect[T, E](#0 profile: Option[String], #1 body: fn() -> T does (E, AwsKeys
   let #2 source: Source = found(#0)
   scope[T, (Files, Fail[AwsError], Http, Clock, E)](fn(#3 tasks: Scope[(Files, Fail[AwsError], Http, Clock, E)]) does (Files, Fail[AwsError], Http, Clock, E, Async) {
     let #4 bell: Channel[Unit] = channel[Unit, (Files, Fail[AwsError], Http, Clock, E)](#3, 1usize)
-    let #5 keeper: Keeper = Keeper { source: #2, held: Cell[Held] { value: Held { loaded: Option[Loaded].None { }, refused: Option[Credentials].None { }, rest: impl Zero for Duration.zero(), failures: 0usize, why: AwsError.NoKeys { _0: "nobody asked" } } }, ahead: same_clock(), asking: new(1usize), bell: #4 }
+    let #5 keeper: Keeper = Keeper { source: #2, held: Cell[Held] { value: Held { loaded: Option[Loaded].None { }, refused: Option[Credentials].None { }, rest: impl Zero for Duration.zero(), failures: 0usize, why: AwsError.NoKeys { _0: "nobody asked" } } }, clock: same_clock(), asking: new(1usize), bell: #4 }
     asked(#5)
     let #6 renewing: Task[Unit] = spawn[Unit, (Files, Fail[AwsError], Http, Clock, E)](#3, fn() does (Files, Fail[AwsError], Http, Clock, E, Async) renew(#5))
     defer cancel[Unit](#6)
@@ -842,9 +842,9 @@ fn connect[T, E](#0 profile: Option[String], #1 body: fn() -> T does (E, AwsKeys
       #8 handler: AwsKeys
         current() => resume(try #7 handler: Fail[AwsError] current(#5) with #7)
         refused(#9 credentials: Credentials) => resume(refused(#5, #9))
-        clock_ahead() => resume(now[Ahead](#5.ahead).by)
-        note_clock_ahead(#10 by: Duration) => {
-          swap[Ahead](#5.ahead, Ahead { by: #10 })
+        clock_there(#10 here: Time) => resume(there(now[ClockThere](#5.clock), #10))
+        note_clock(#11 here: Time, #12 there: Time) => {
+          swap[ClockThere](#5.clock, difference(#11, #12))
           resume(())
         }
     }
@@ -854,7 +854,7 @@ fn early() minutes(5i64)
 fn late() seconds(10i64)
 fn pause() seconds(30i64)
 fn lasting(#0 keeper: Keeper, #1 length: Duration) does Clock {
-  let #2 now: Time = plus(perform Clock.now(), now[Ahead](#0.ahead).by)
+  let #2 now: Time = there(now[ClockThere](#0.clock), perform Clock.now())
   filter[Loaded, ()](now[Held](#0.held).loaded, fn(#3 loaded: Loaded) lasts(#3, plus(#2, #1)))
 }
 fn lasts(#0 loaded: Loaded, #1 time: Time) unwrap_or[Bool](map[Time, Bool, ()](#0.until, fn(#2 end: Time) i64.less(#1, #2)), true)
@@ -896,7 +896,7 @@ fn over(#0 keeper: Keeper) does Clock {
 }
 fn asked(#0 keeper: Keeper) does (Http, Files, Clock, Async, Fail[AwsError]) {
   let #2 answer: Result[Loaded, AwsError] = try #1 handler: Fail[AwsError] load(#0.source) with #1
-  let #3 soon: Time = plus(plus(perform Clock.now(), now[Ahead](#0.ahead).by), late)
+  let #3 soon: Time = plus(there(now[ClockThere](#0.clock), perform Clock.now()), late)
   let #4 after_pause: Duration = impl Add for Duration.add(perform Clock.elapsed(), pause)
   change[Held, Unit](#0.held, fn(#5 held: Held) match #2 {
     Ok{_0: #6 loaded: Loaded} => {
@@ -1000,16 +1000,24 @@ fn impl CanRetry for AwsError.can_retry(#0 self: AwsError) match #0 {
   NotSet{_0: _} => false
 }
 fn impl CanRetry for AwsError.is_temporary(#0 self: AwsError) true
-fn same_clock() Cell[Ahead] { value: Ahead { by: impl Zero for Duration.zero() } }
+fn same_clock() Cell[ClockThere] { value: ClockThere.Ahead { _0: impl Zero for Duration.zero() } }
+fn difference(#0 here: Time, #1 there: Time) match i64.greater_or_equal(#1, #0) {
+  true => ClockThere.Ahead { _0: since(#1, #0) }
+  false => ClockThere.Behind { _0: since(#0, #1) }
+}
+fn there(#0 clock: ClockThere, #1 here: Time) match #0 {
+  Ahead{_0: #2 by: Duration} => plus(#1, #2)
+  Behind{_0: #3 by: Duration} => minus(#1, #3)
+}
 fn keys[T, E](#0 credentials: Credentials, #1 body: fn() -> T does (E, AwsKeys)) does E {
-  let #2 ahead: Cell[Ahead] = same_clock()
+  let #2 clock: Cell[ClockThere] = same_clock()
   handle #1() with #3 {
     #3 handler: AwsKeys
       current() => resume(Result[Credentials, AwsError].Ok { _0: #0 })
       refused(#4 value: Credentials) => resume(false)
-      clock_ahead() => resume(now[Ahead](#2).by)
-      note_clock_ahead(#5 by: Duration) => {
-        swap[Ahead](#2, Ahead { by: #5 })
+      clock_there(#5 here: Time) => resume(there(now[ClockThere](#2), #5))
+      note_clock(#6 here: Time, #7 there: Time) => {
+        swap[ClockThere](#2, difference(#6, #7))
         resume(())
       }
   }
@@ -1310,7 +1318,7 @@ fn signed_by_keys[T, E](#0 request: Request, #1 service: String, #2 region: Stri
         Err{_0: #6 error: AwsError} => perform Fail[AwsError].raise(#6)
       }
       let #8 time: Time = perform Clock.now()
-      let #9 signed: Request = sign(#0, #7, #1, #2, plus(#8, perform AwsKeys.clock_ahead()))
+      let #9 signed: Request = sign(#0, #7, #1, #2, perform AwsKeys.clock_there(#8))
       let #11 answer: Result[T, HttpError] = try #10 handler: Fail[HttpError] #3(#9) with #10
       match #11 {
         Ok{_0: #12 answer: T} => return #12
@@ -1353,16 +1361,16 @@ fn has_other_clock(#0 refusal: Response, #1 time: Time) does AwsKeys {
   let #4 there: Option[Time] = and_then[String, Time, ()](header(#0, "date"), fn(#2 date: String) ok[Time, TimeError](try #3 handler: Fail[TimeError] parse_http_date(#2) with #3))
   match #4 {
     Some{_0: #5 there: Time} => {
-      let #6 ahead: Duration = since(#5, #1)
-      let #7 wrong: i64 = to_seconds(impl Sub for Duration.sub(#6, perform AwsKeys.clock_ahead()))
+      let #6 signed: Time = perform AwsKeys.clock_there(#1)
+      let #7 wrong: Duration = impl Ord for Duration.max(since(#5, #6), since(#6, #5))
       match match not(contains(Array[u16].of(400u16, 401u16, 403u16), #0.status)) {
         true => true
-        false => i64.less(impl Integer for i64.abs(#7), 240i64)
+        false => i64.less(#7, duration(Array[String].of("4m"), Array[Never].of()))
       } {
         true => return false
         false => ()
       }
-      perform AwsKeys.note_clock_ahead(#6)
+      perform AwsKeys.note_clock(#1, #5)
       true
     }
     _ => return false
@@ -4137,7 +4145,7 @@ fn link(#0 bucket: Bucket, #1 purpose: LinkPurpose, #2 lives: Duration) does (Fa
     Ok{_0: #20 credentials: Credentials} => #20
     Err{_0: #21 error: AwsError} => perform Fail[StorageError].raise(StorageError.NotAllowed { _0: join(impl Display for AwsError.display(#21)) })
   }
-  let #23 time: Time = plus(perform Clock.now(), perform AwsKeys.clock_ahead())
+  let #23 time: Time = perform AwsKeys.clock_there(perform Clock.now())
   let #24 url: String = sign_url(#19, #22, "s3", #3.region, #23, #2)
   UploadLink { method: #16.method, url: #24, headers: #16.headers }
 }
@@ -28923,11 +28931,16 @@ fn steps_of(#0 path: String) match strip_prefix(#0, "/") {
   _ => return panic(join("the path `", #0, "` of a route has to start with `/`"))
 }
 fn then(#0 before: Steps, #1 after: Steps) {
-  let (wrapped(#2 before: Array[Step]), wrapped(#3 after: Array[Step])) = (#0, #1)
-  Steps(match impl Eq for Array[T].eq[Step] by {impl Eq for Step}(#3, Array[Step].of(Step.Word { _0: "" })) {
-    true => #2
-    false => concat[Step](#2, #3)
-  })
+  let (wrapped(#2 group: Array[Step]), wrapped(#3 steps: Array[Step])) = (#0, #1)
+  match impl Eq for Array[T].eq[Step] by {impl Eq for Step}(#3, Array[Step].of(Step.Word { _0: "" })) {
+    true => return #0
+    false => ()
+  }
+  let #4 above: Array[Step] = match impl Eq for Option[T].eq[Step] by {impl Eq for Step}(last[Step](#2), Option[Step].Some { _0: Step.Word { _0: "" } }) {
+    true => take[Step](#2, usize.subtract(len[Step](#2), 1usize))
+    false => #2
+  }
+  steps_of(text_of(Steps(concat[Step](#4, #3)), true))
 }
 fn text_of(#0 steps: Steps, #1 with_names: Bool) {
   let wrapped(#2 steps: Array[Step]) = #0
@@ -34735,7 +34748,7 @@ fn finished(#0 api: Api, #1 request: Request, #2 response: Response) {
   }
 }
 fn request_id(#0 request: Request) request_id(#0.headers)
-fn operation_of(#0 api: Api, #1 request: Request) match strip_prefix(path(#1), join(#0.path, "/")) {
+fn operation_of(#0 api: Api, #1 request: Request) match strip_prefix(path(#1), start_of(#0)) {
   Some{_0: #2 operation: String} if match not(is_empty(#2)) {
     true => not(contains(#2, "/"))
     false => false
@@ -34752,6 +34765,7 @@ fn impl Eq for Api.eq(#0 self: Api, #1 other: Api) match String.equal(#0.path, #
 }
 fn impl Debug for Api.debug(#0 self: Api) join("Api { path: ", impl Debug for String.debug(#0.path), ", version: ", impl Debug for String.debug(#0.version), " }")
 fn impl Debug for Api.debug_parts(#0 self: Api) DebugParts.Object { _0: Array[(String, DebugParts)].of(("path", impl Debug for String.debug_parts(#0.path)), ("version", impl Debug for String.debug_parts(#0.version))) }
+fn start_of(#0 api: Api) join(unwrap_or[String](strip_suffix(#0.path, "/"), #0.path), "/")
 fn impl Eq for CallProblem.eq(#0 self: CallProblem, #1 other: CallProblem) match #0 {
   Unreachable{address: #2 left_address: String, reason: #3 left_reason: String, repeatable: #4 left_repeatable: Bool} => match #1 {
     Unreachable{address: #5 right_address: String, reason: #6 right_reason: String, repeatable: #7 right_repeatable: Bool} => match String.equal(#2, #5) {
@@ -34900,7 +34914,7 @@ fn impl Decode for Versioned[T].decode[T: Decode](#0 value: Value) does Fail[Dec
 fn longest_url() 8000usize
 fn request[C: Encode + Call](#0 api: Api, #1 address: String, #2 call: C) {
   let (#3 operation: String, #4 arguments: Array[(String, Value)]) = parts(encode[C] by {#0}(#2))
-  let #5 url: String = join(#1, #0.path, "/", #3)
+  let #5 url: String = join(unwrap_or[String](strip_suffix(#1, "/"), #1), start_of(#0), #3)
   let #7 read: String = match is_empty[(String, Value)](#4) {
     true => #5
     false => join(#5, "?", encode_query(impl Iter for Array[T].map[(String, Value), (String, String), ()](#4, fn(#6 argument: (String, Value)) (#6.0, encode[Value] by {impl Encode for Value}(#6.1, 0usize)))))
@@ -35367,7 +35381,7 @@ fn follow[E](#0 request: Request, #1 each: fn(Event) -> Unit does E) does (Http,
   }
 }
 fn route[C: Decode + Call, X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E](#0 api: Api, #1 serve: fn(C) -> Answer does (Fail[Refusal], Fail[X], Fail[Y], Fail[Z], Http, HttpStream, Async, E, Caller), #2 origins: Array[String], #3 most_bytes: usize) {
-  let #6 route: Route[(Http, HttpStream, Async, E)] = at[X, Y, Z, (Http, HttpStream, Async, E)] by {#2, #3, #4, #5, #6, #7}(join(#0.path, "/*operation"), fn(#4 request: Request) does (Fail[Refusal], Fail[X], Fail[Y], Fail[Z], Http, HttpStream, Async, E) {
+  let #6 route: Route[(Http, HttpStream, Async, E)] = at[X, Y, Z, (Http, HttpStream, Async, E)] by {#2, #3, #4, #5, #6, #7}(join(start_of(#0), "*operation"), fn(#4 request: Request) does (Fail[Refusal], Fail[X], Fail[Y], Fail[Z], Http, HttpStream, Async, E) {
     let #5 response: Option[Response] = answer_in_parts[C, (Fail[Refusal], Fail[X], Fail[Y], Fail[Z], Http, HttpStream, Async, E)] by {#0, #1}(#0, #4, #1, #2, #3)
     unwrap_or[Response](#5, finished(#0, #4, problem(404u16, "there is no such call")))
   })
@@ -43911,7 +43925,18 @@ fn fill[E](#0 archive: TarWriter[E], #1 size: u64) does E write_bytes[E](#0, zer
 fn most_zeros() impl Iter for Array[T].map[i32, u8, ()](impl Iter for Range[i32].to_array(range[i32] by {impl Step for i32}(0i32, 1024i32)), fn(#0 value: i32) 0u8)
 fn zeros(#0 count: usize) take[u8](most_zeros, #0)
 fn check_name(#0 name: String, #1 kind: TarKind) does Fail[TarError] {
-  match not(is_inside(replace(#0, "\0", "x"))) {
+  let #2 bytes: Array[u8] = bytes_of(#0)
+  let #3 is_itself: Bool = match not(contains(#0, "\0")) {
+    true => true
+    false => match String.equal(name_of(#2), #0) {
+      true => not(contains(#2, 0u8))
+      false => false
+    }
+  }
+  match match not(#3) {
+    true => true
+    false => not(is_inside(replace(#0, "\0", "x")))
+  } {
     true => perform Fail[TarError].raise(TarError.BadName { _0: #0 })
     false => ()
   }
@@ -54771,9 +54796,9 @@ fn contains(#0 items: Array[u16], #1 item: u16) {
   }
   false
 }
-fn impl Integer for i64.abs(#0 self: i64) match i64.less(#0, 0i64) {
-  true => i64.subtract(0i64, #0)
-  false => #0
+fn impl Ord for Duration.max(#0 self: Duration, #1 other: Duration) match i64.greater(#0, #1) {
+  true => #0
+  false => #1
 }
 fn impl Iter for Array[T].find[T, E](#0 self: Array[T], #1 condition: fn(T) -> Bool does E) does E {
   {
@@ -55699,10 +55724,6 @@ fn impl Integer for u16.parse(#0 text: String) does Fail[NumberError] {
   }
   read_u16(#0)
 }
-fn impl Ord for Duration.max(#0 self: Duration, #1 other: Duration) match i64.greater(#0, #1) {
-  true => #0
-  false => #1
-}
 fn impl Ord for i64.max(#0 self: i64, #1 other: i64) match i64.greater(#0, #1) {
   true => #0
   false => #1
@@ -56078,6 +56099,10 @@ fn impl Eq for Array[T].eq(#0 self: Array[u64], #1 other: Array[u64]) {
 fn impl Numeric for u64.try_to_u32(#0 self: u64) match u64.less_or_equal(#0, 4294967295u64) {
   true => Option[u32].Some { _0: narrow_u64_to_u32(#0) }
   false => Option[u32].None { }
+}
+fn impl Integer for i64.abs(#0 self: i64) match i64.less(#0, 0i64) {
+  true => i64.subtract(0i64, #0)
+  false => #0
 }
 fn impl Numeric for u64.to_u8(#0 self: u64) impl Numeric for u64._to_u8_at("", #0)
 fn impl Numeric for u8.to_u64(#0 self: u8) convert_u8_to_u64(#0)

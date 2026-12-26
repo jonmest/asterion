@@ -3,7 +3,7 @@
 import std/cloud/aws/credentials with Credentials
 import std/cloud/aws/error with AwsError
 import std/core/cell with Cell
-import std/time with Duration
+import std/time with Duration, Time
 
 /// The keys with which requests to AWS are signed. `aws.connect` finds them where the tools of AWS do, and
 /// `aws.keys` has one that is given. `aws.send` asks for them.
@@ -15,19 +15,39 @@ pub(pkg) effect AwsKeys {
   /// Says that AWS refused these because their time was over. Gives whether there can be others.
   fn refused(credentials: Credentials) -> Bool
 
-  /// How far the clock of AWS is ahead of the one of this machine, as the last answer said that found the
-  /// difference too large.
-  fn clock_ahead() -> Duration
+  /// What the clock of AWS shows when the one of this machine shows `here`: the same, unless an answer said that
+  /// they differ by too much.
+  fn clock_there(here: Time) -> Time
 
-  /// Says how far it is.
-  fn note_clock_ahead(by: Duration) -> Unit
+  /// Says what the clock of AWS showed when the one of this machine showed `here`.
+  fn note_clock(here: Time, there: Time) -> Unit
 }
 
-/// How far another clock is ahead, for everybody who has it.
-pub(pkg) type Ahead = { by: Duration }
+/// How the clock of AWS differs from the one of this machine, for everybody who has it. A length of time is never
+/// negative, so each direction has its variant.
+pub(pkg) type ClockThere =
+  | Ahead(Duration)
+  | Behind(Duration)
 
-pub(pkg) fn same_clock() -> Cell[Ahead] {
-  Cell { value: Ahead { by: Duration.zero() } }
+pub(pkg) fn same_clock() -> Cell[ClockThere] {
+  Cell { value: ClockThere.Ahead(Duration.zero()) }
+}
+
+/// The difference between two clocks that show `here` and `there` at the same moment.
+pub(pkg) fn difference(here: Time, there: Time) -> ClockThere {
+  if there >= here {
+    Ahead(there.since(here))
+  } else {
+    Behind(here.since(there))
+  }
+}
+
+/// What the other clock shows when this one shows `here`.
+pub(pkg) fn there(clock: ClockThere, here: Time) -> Time {
+  match clock {
+    Ahead(by) => here.plus(by)
+    Behind(by) => here.minus(by)
+  }
 }
 
 /// Runs `body` with one key, for a server of your own that speaks S3, or for a test:
@@ -41,13 +61,13 @@ pub(pkg) fn same_clock() -> Cell[Ahead] {
 /// }
 /// ```
 pub(pkg) fn keys[T, E](credentials: Credentials, body: fn() -> T does (AwsKeys, E)) -> T does E {
-  let ahead = same_clock()
+  let clock = same_clock()
   handle body() {
     AwsKeys.current() => resume(Ok(credentials))
     AwsKeys.refused(_) => resume(false)
-    AwsKeys.clock_ahead() => resume(ahead.now().by)
-    AwsKeys.note_clock_ahead(by) => {
-      let _ = ahead.swap(Ahead { by })
+    AwsKeys.clock_there(here) => resume(there(clock.now(), here))
+    AwsKeys.note_clock(here, there) => {
+      let _ = clock.swap(difference(here, there))
       resume(())
     }
   }

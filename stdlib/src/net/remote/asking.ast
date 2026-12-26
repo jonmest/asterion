@@ -11,7 +11,7 @@ import std/net/http/inner/event_reading with Reader, reader
 import std/net/http/response with reason
 import std/net/http/sending with Ways, body_of, prepared_call, usual_ways, whole
 import std/net/remote/answer with Answer
-import std/net/remote/api with Api, CallProblem, answered
+import std/net/remote/api with Api, CallProblem, answered, start_of
 import std/net/remote/caller with Call
 import std/net/remote/feed as feeds
 import std/net/remote/inner/names with parts
@@ -27,7 +27,9 @@ let longest_url: usize = 8000
 /// reads. `address` is empty for a page that calls the service it came from.
 pub(pkg) fn request[C: Encode + Call](api: Api, address: String, call: C) -> Request {
   let (operation, arguments) = parts(call.encode())
-  let url = "${address}${api.path}/${operation}"
+
+  // The address of a service often comes from outside with a `/` at its end.
+  let url = "${address.strip_suffix("/").unwrap_or(address)}${start_of(api)}${operation}"
 
   let read = if arguments.is_empty() {
     url

@@ -52,7 +52,7 @@ pub(pkg) fn link(
     Err(error) => Fail.raise(NotAllowed("${error}"))
   }
 
-  let time = Clock.now().plus(AwsKeys.clock_ahead())
+  let time = AwsKeys.clock_there(Clock.now())
   let url = sign_url(sized, credentials, "s3", bucket.region, time, lives)
   UploadLink { method: request.method, url, headers: request.headers }
 }
