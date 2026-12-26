@@ -90,6 +90,25 @@ test "the condition of an arm gives the variable the new value" {
   }
 
   assert(all == [1, 2, 3] && lengths == [10, 2, 30])
+
+  // The arm reads the new value after its condition changed the variable once more.
+  let mut other: Array[i32] = []
+  let mut seen: Array[Array[i32]] = []
+
+  for step in 0..3 {
+    let more = other.push(step)
+    match step {
+      1 if {
+        other = more
+        other = other.push(100)
+        true
+      } => { seen = seen.push(more) }
+      _ => ()
+    }
+    other = more
+  }
+
+  assert(other == [0, 1, 2] && seen == [[0, 1]])
 }
 
 test "the new value is read after the variable got another one" {
