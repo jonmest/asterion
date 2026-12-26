@@ -5,3 +5,4 @@ pub(crate) mod busy;
 #[cfg(feature = "tls")]
 pub(crate) mod idle;
 pub(crate) mod patience;
+pub(crate) mod unread;

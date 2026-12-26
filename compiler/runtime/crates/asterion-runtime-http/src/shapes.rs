@@ -443,12 +443,14 @@ mod tests {
     };
     use crate::io::upgraded::Running;
     use crate::server::arrived::Peer;
+    use crate::server::limits::unread::Unread;
 
     fn arrived(number: u64, url: &str, headers: u64) -> u64 {
         let peer = Peer {
             from: Arc::from("127.0.0.1:4"),
             client: None,
             running: Running::default(),
+            unread: Unread::default(),
         };
         let came = Came {
             method: 4,

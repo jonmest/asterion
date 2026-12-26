@@ -15,6 +15,7 @@ use tokio::sync::{mpsc, oneshot};
 
 use super::ending::gone::{Gone, Watch};
 use super::lengths;
+use super::limits::unread::Unread;
 use super::servers::MOST_OF_HEAD;
 use crate::io::upgraded::Running;
 use crate::outgoing::{Broken, Outgoing};
@@ -37,6 +38,8 @@ pub(crate) struct Peer {
     pub(crate) client: Option<String>,
     /// What runs on the connection after an answer 101.
     pub(crate) running: Running,
+    /// Whether the body of its last request was read.
+    pub(crate) unread: Unread,
 }
 
 /// A request that arrived, with the way to answer it.
@@ -208,6 +211,7 @@ pub(crate) async fn arrived(
     peer: Arc<Peer>,
     arrival: Arc<Arrival>,
 ) -> Result<Response<Outgoing>, Broken> {
+    peer.unread.came(request.body());
     if let Some(refusal) = wrong(&request) {
         return Ok(refused(&refusal));
     }

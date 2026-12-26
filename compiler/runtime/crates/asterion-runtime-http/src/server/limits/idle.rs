@@ -16,6 +16,7 @@ use super::super::arrived::{self, Arrival, Peer};
 use super::super::servers::{self, Around};
 use super::busy;
 use super::patience::Patient;
+use super::unread::Unread;
 use crate::executor::Reactor;
 use crate::io::Io;
 use crate::timer;
@@ -60,7 +61,7 @@ pub(crate) async fn serve_http2<S>(
         .timer(timer::Tokio)
         .max_concurrent_streams(MOST_REQUESTS)
         .max_header_list_size(servers::MOST_OF_HEAD_HTTP2)
-        .serve_connection(Io(Patient::new(stream, None)), service);
+        .serve_connection(Io(Patient::new(stream, None, Unread::default())), service);
     let mut connection = pin!(connection);
     let asked = finishing.asked_on(Instant::now(), || seat.is_unused());
     let over = race::either(unused(&seat, idle), race::either(asked, seat.leaves()));
