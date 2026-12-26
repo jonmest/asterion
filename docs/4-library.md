@@ -3673,7 +3673,7 @@ fn to_bytes[E](
 
 /// The lines of a text in UTF-8 that comes in parts, without their ends, which are `\n` or `\r\n`.
 /// Bytes that are no UTF-8 become `U+FFFD`. A line of more than `most_bytes` comes in several pieces,
-/// so that a text without line ends does not fill the memory.
+/// so that a text without line ends does not fill the memory. Panics if `most_bytes` is 0.
 ///
 /// Also known as `read_lines`, `split_lines`.
 fn lines[E](bytes: Stream[Array[u8], E], most_bytes: usize = 1048576) -> Stream[String, E]

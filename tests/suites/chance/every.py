@@ -476,7 +476,8 @@ def main():
     for page in ("4-library.md", "6-pages.md"):
         for one in functions(os.path.join(both.ROOT, "docs", page)):
             label = label_of(one)
-            if only and only not in label:
+            # The zones of a page are those of its browser.
+            if only and only not in label or label == "std/time Zone.all":
                 continue
             try:
                 for handlers, call, result in calls_of(maker, one, most):
@@ -556,7 +557,8 @@ def run(asterion, folder, maker, made, targets):
     ends = [both.results(asterion, target, path, first) for target in targets]
     bad, told = 0, set()
     for at, (label, comment, call, _, _) in enumerate(made):
-        found = [end.get(at, "nothing") for end in ends]
+        # A slow test says how long it took.
+        found = [re.sub(r" \([\d.]+s\)", "", end.get(at, "nothing")) for end in ends]
         if len(set(found)) > 1 and not is_near(label, found):
             bad += 1
             if ("different", label) not in told:
