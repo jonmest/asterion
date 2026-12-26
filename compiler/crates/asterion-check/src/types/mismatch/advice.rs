@@ -1,11 +1,12 @@
 //! What was probably meant by code whose type is not the one that is needed.
 
 use asterion_diag::Report;
-use asterion_resolve::{Constructor, Expr, Literal, Primitive};
+use asterion_resolve::{Constructor, Expr, ItemKind, Literal, Primitive};
 use asterion_span::NodeId;
 use asterion_spec::library::names;
 
 use crate::checker::Checker;
+use crate::types::mismatch::{Because, Want};
 use crate::types::ty::{Ty, TyId};
 use crate::types::unify::VariableKind;
 
@@ -79,7 +80,12 @@ impl Checker<'_, '_> {
     }
 
     /// What was probably meant by the code at `node`.
-    pub(super) fn advice(&mut self, want: TyId, found: TyId, node: NodeId) -> Option<String> {
+    pub(super) fn advice(&mut self, want: Want, found: TyId, node: NodeId) -> Option<String> {
+        let advice = self.advice_for_types(want.ty, found, node);
+        advice.or_else(|| self.advice_for_whole_value(found, want))
+    }
+
+    fn advice_for_types(&mut self, want: TyId, found: TyId, node: NodeId) -> Option<String> {
         if let Some(advice) = self.advice_for_made_result(want, node) {
             return Some(advice.to_owned());
         }
@@ -112,16 +118,8 @@ impl Checker<'_, '_> {
         }
         let same =
             |left: TyId, right: TyId| self.unifier.resolve(left) == self.unifier.resolve(right);
-        if let (Ty::Function(function), Ty::Function(wanted)) =
-            (self.unifier.get(found), self.unifier.get(want))
-            && function.local.len() == wanted.local.len()
-            && function.parameters.len() == wanted.parameters.len()
-            && let mut modes = function.local.iter().zip(&wanted.local)
-            && modes.any(|(own, wanted)| !own && *wanted)
-        {
-            let advice = "a function that may keep an argument does not fit where that argument \
-                          is `local`";
-            return Some(advice.to_owned());
+        if let Some(advice) = self.advice_for_kept(want, found) {
+            return Some(advice);
         }
         if let Ty::Function(function) = self.unifier.get(found)
             && same(function.result, want)
@@ -138,6 +136,58 @@ impl Checker<'_, '_> {
         }
         let advice = self.wrap_advice(want, found);
         advice.or_else(|| self.advice_for_more_effects(want, found, node))
+    }
+
+    /// How a function promises not to keep an argument, if that is all that is missing.
+    fn advice_for_kept(&self, want: TyId, found: TyId) -> Option<String> {
+        let (Ty::Function(function), Ty::Function(wanted)) =
+            (self.unifier.get(found), self.unifier.get(want))
+        else {
+            return None;
+        };
+        if function.local.len() != wanted.local.len()
+            || function.parameters.len() != wanted.parameters.len()
+        {
+            return None;
+        }
+        let mut modes = function.local.iter().zip(&wanted.local);
+        let place = modes.position(|(own, wanted)| !own && *wanted)?;
+        let is_code = matches!(
+            self.unifier.get(*wanted.parameters.get(place)?),
+            Ty::Function(_)
+        );
+        let how = if is_code {
+            "write the type of its parameter without `kept`, as in `fn(body: fn() -> i32) ...`"
+        } else {
+            "write `local` before the type of its parameter"
+        };
+        Some(format!(
+            "a function that may keep an argument does not fit where that argument is `local`: {how}"
+        ))
+    }
+
+    /// The function beside the called one that takes bytes or a text whole, where this one takes code that writes them:
+    /// `write_bytes` beside `write`.
+    fn advice_for_whole_value(&self, found: TyId, want: Want) -> Option<String> {
+        let (Ty::Function(_), Because::Argument { callee, .. }) =
+            (self.unifier.get(want.ty), want.because)
+        else {
+            return None;
+        };
+        let kind = if self.unifier.is(found, Primitive::String) {
+            "text"
+        } else if let Ty::Array(element) = *self.unifier.get(found)
+            && self.unifier.is(element, Primitive::U8)
+        {
+            "bytes"
+        } else {
+            return None;
+        };
+        let (callee, program) = (callee?, self.context.program());
+        let name = format!("{}_{kind}", self.text(callee.name));
+        let beside = (program.trees)(callee.file).named(program.symbols.intern(&name))?;
+        matches!(beside.kind, ItemKind::Function)
+            .then(|| format!("`{name}` takes the {kind} as they are"))
     }
 
     /// How something that is no array becomes one: a range and the other collections, and the bytes of a text.

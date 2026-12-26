@@ -1118,14 +1118,21 @@ Works only in native programs.
 /// `answer` answers the calls that the page needs to begin, in this process: for an API, it is
 /// `fn(request) calling.answer(api(), request, fn(call) serving { Notes.serve(call) })` with
 /// `std/net/remote/calling`. Each has the cookies of whoever asked for the page, so it shows what that
-/// person may see. A call that gets `None` is left for the script.
+/// person may see. A call that gets `None` is left for the script. If it fails, this page does, as a route that fails.
 ///
 /// The status is 404 for an address that a page says `not_found` for, and for one that no page has,
 /// if the app has a page `*` for those.
-fn pages[E](
+fn pages[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E](
   app: Array[PageRoute],
   folder: String,
-  answer: kept fn(Request) -> Option[Response] does (Files, HttpStream, E),
+  answer: kept fn(Request) -> Option[Response] does (
+    Files,
+    HttpStream,
+    Fail[X],
+    Fail[Y],
+    Fail[Z],
+    E,
+  ),
 ) -> Array[Route[(Files, HttpStream, E)]]
 ```
 
@@ -1200,17 +1207,19 @@ fn back(page: Visit) -> Visit does Http
 /// The page after the button of the browser that goes forward again.
 fn forward(page: Visit) -> Visit does Http
 
-/// The page after `time` went by, with what `start` and `on_appear` began, and with the streams
-/// heard again that broke.
+/// The page after `time` went by, with what `start` and `on_appear` began, and broken streams heard again.
 fn wait(page: Visit, time: Duration) -> Visit does Http
 
-/// The page after it heard `change` on the stream `changes`, as the next change after what it shows.
-/// A visit opens no stream itself, not even one of a service that `http.answered` runs: a test can go on from one page
-/// in two ways, and a stream cannot.
-fn hears[C: Encode](page: Visit, changes: Changes[C], change: C) -> Visit does Http
+/// The page after it heard `change` on `changes`: the next one after what it shows, or with `skipped` others before it that
+/// did not come. A visit opens no stream itself: a test can go on from one page in two ways, and a stream cannot.
+fn hears[C: Encode](
+  page: Visit,
+  changes: Changes[C],
+  change: C,
+  skipped: u64 = 0,
+) -> Visit does Http
 
-/// The page after the stream `changes` ended, or broke for the reason `problem`. It is heard again
-/// after a `wait`.
+/// The page after the stream `changes` ended, or broke because of `problem`. After a `wait` it is heard again.
 fn hears_end[C: Encode](
   page: Visit,
   changes: Changes[C],

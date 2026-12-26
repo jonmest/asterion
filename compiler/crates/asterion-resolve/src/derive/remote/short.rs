@@ -107,17 +107,24 @@ impl Writer {
     fn route(&mut self) {
         let effect = self.effect.clone();
         let rest = parameter(&effect, "E", "Rest");
+        let failures = ["X", "Y", "Z"].map(|name| parameter(&effect, name, "Failure"));
+        let bounds = failures.map(|name| format!("{name}: Display + async.CanRetry"));
+        let fails = failures.map(|name| format!("Fail[{name}]"));
         // The code may use what the route has in any case, so that a list of routes whose type is
         // written takes it as well.
-        let code = self.code(&format!("http.Http, http.HttpStream, async.Async, {rest}"));
+        let code = self.code(&format!(
+            "http.Http, http.HttpStream, async.Async, Fail[http.Refusal], {}, {rest}",
+            fails.join(", ")
+        ));
         self.push(&format!(
             "/// The route of a server that answers the calls of `{effect}` with `code`, the handler of \
              the service, as `remote.route` does, written by `deriving (Remote)`.\n{}fn \
-             route[{rest}](\n  code: kept {code},\n  origins: Array[String] = [],\n  most_bytes: \
+             route[{}, {rest}](\n  code: kept {code},\n  origins: Array[String] = [],\n  most_bytes: \
              usize = 1048576,\n) -> http.Route[(http.Http, http.HttpStream, async.Async, {rest})] \
-             {{\n  remote.route(\n    api(),\n    fn(call) code(fn() {effect}.serve(call)),\n    \
+             {{\n  remote.route(\n    api(),\n    fn(call) code(fn() {effect}.serve(call))?,\n    \
              origins: origins,\n    most_bytes: most_bytes,\n  )\n}}\n\n",
-            self.visibility
+            self.visibility,
+            bounds.join(", ")
         ));
     }
 

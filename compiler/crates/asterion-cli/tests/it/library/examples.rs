@@ -72,7 +72,9 @@ fn examples_pass(part: usize) {
     let mut count_with_server = 0;
     let all = all_examples();
     for (name, comment) in all.iter().skip(part).step_by(PARTS) {
-        let needs_server = comment.contains("postgres.in_test(");
+        let needs_server = ["postgres.in_test(", "redis.in_test"]
+            .iter()
+            .any(|call| comment.contains(call));
         let place = if needs_server { &with_server } else { &folder };
         folder::write(&place.join("src").join(name), comment);
         count += usize::from(!needs_server);

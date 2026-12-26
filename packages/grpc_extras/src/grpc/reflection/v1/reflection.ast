@@ -1,6 +1,6 @@
 /// Made by `asterion proto` from `grpc/reflection/v1/reflection.proto`. Change that file, and not this one.
 
-import std/async with Async
+import std/async with Async, CanRetry
 import std/encoding
 import std/encoding/proto
 import std/encoding/proto/coding
@@ -110,11 +110,20 @@ pub(pkg) fn server_reflection_at[T, E](
 }
 
 /// The service `ServerReflection` for `grpc.serve`. `code` is the handler of `ServerReflection` that answers, and
-/// is around each call.
-pub(pkg) fn server_reflection_service[E](
+/// is around each call. If it fails, only its call does.
+pub(pkg) fn server_reflection_service[
+  X: Display + CanRetry,
+  Y: Display + CanRetry,
+  Z: Display + CanRetry,
+  E,
+](
   code: kept fn(fn() -> stubs.Answered does (ServerReflection, Async)) -> stubs.Answered does (
     grpc.GrpcCaller,
     Async,
+    Fail[grpc.Status],
+    Fail[X],
+    Fail[Y],
+    Fail[Z],
     E,
   ),
 ) -> grpc.Service[E] {
@@ -127,7 +136,7 @@ pub(pkg) fn server_reflection_service[E](
           call.answer_many_with_many(fn(requests) ServerReflection.server_reflection_info(requests))
         _ => call.answer_unknown()
       }
-    }),
+    })?,
   )
 }
 

@@ -135,6 +135,21 @@ pub(pkg) fn next_row(
   }
 }
 
+/// The header of a text that has nothing after it, which no row has shown.
+pub(pkg) fn header_alone(
+  window: Window,
+  at: usize,
+  header: Header,
+  marks: Marks,
+) -> Header does Fail[DecodeError] {
+  let start = row_start(window.text, at)
+  if !is_awaited(header) || window.text.unit(start) == end {
+    return header
+  }
+  let { texts, .. } = reading(window, fn(text) row(text, start, marks)?)?
+  Known(names_of(texts), window.position(start))
+}
+
 /// A number of fields, for a message.
 pub(pkg) fn fields(count: usize) -> String {
   if count == 1 { "1 field" } else { "${count} fields" }

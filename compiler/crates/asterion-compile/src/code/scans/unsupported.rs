@@ -48,7 +48,11 @@ pub(crate) fn check(code: &Code<'_, '_>) -> Diagnostics {
     // A type like this usually appears in many places, so only the first one is reported.
     let mut uses = uses.iter();
     if let Some(place) = uses.find(|place| is_unknown(&code.checked.types, place.ty)) {
-        report(OTHERS, place.node);
+        // Every mistake of the program itself was reported before this.
+        let report = OTHERS.report(Location::node(code.item, place.node));
+        diagnostics.error(report.note(
+            "this is a mistake of the compiler or of its library, and not of this code: please report it",
+        ));
     }
     diagnostics
 }

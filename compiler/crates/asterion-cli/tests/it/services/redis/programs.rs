@@ -39,7 +39,8 @@ fn printed(program: &str, arguments: &[&str]) -> String {
 }
 
 /// The address of a database of a real server, if there is one. Each test has a database of its own,
-/// because they run at the same time and empty it. `just test` prints whether there is a server.
+/// because they run at the same time and empty it. `redis.in_test` takes the first ones that are free, from 1 on, so
+/// the other tests have the last ones. `just test` prints whether there is a server.
 fn real_server(database: usize) -> Option<String> {
     let url = env::var_os("ASTERION_TEST_REDIS").map(|url| url.into_string().unwrap());
     let line = if url.is_some() {
@@ -59,10 +60,51 @@ fn everything_works_with_a_server_in_memory() {
     assert_eq!(printed("checks", &["memory"]), include_str!("checks.txt"));
 }
 
+// [PRG-258]
+#[test]
+fn each_test_has_a_database_of_its_own_if_there_is_a_server() {
+    let Some(server) = real_server(0) else { return };
+    let (is_right, said) = tested(Some(&server));
+    assert!(is_right && said.contains("5 of 5 tests passed"), "{said}");
+}
+
+// [PRG-258]
+#[test]
+fn a_test_that_has_no_redis_says_how_to_start_one() {
+    let (is_right, said) = tested(None);
+    assert!(!is_right && said.contains("0 of 5 tests passed"), "{said}");
+    for line in [
+        "docker run --rm --detach --publish 127.0.0.1:6380:6379 redis:8-alpine redis-server",
+        "export TEST_REDIS_URL='redis://127.0.0.1:6380'",
+    ] {
+        assert!(said.contains(line), "{said}");
+    }
+}
+
+/// Runs the tests in `own` with this address in `TEST_REDIS_URL`: whether they passed, and what was said.
+fn tested(url: Option<&str>) -> (bool, String) {
+    let tests = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/it/services/redis/own/names_test.ast"
+    );
+    let mut command = Command::new(env!("CARGO_BIN_EXE_asterion"));
+    command.args(["test", tests]).env_remove("ASTERION_RUNTIME");
+    match url {
+        Some(url) => command.env("TEST_REDIS_URL", url),
+        None => command.env_remove("TEST_REDIS_URL"),
+    };
+    let output = command.output().unwrap();
+    let said = [output.stdout, output.stderr].concat();
+    (
+        output.status.success(),
+        String::from_utf8_lossy(&said).into_owned(),
+    )
+}
+
 // [PRG-250]
 #[test]
 fn a_real_redis_does_the_same_as_the_one_in_memory() {
-    if let Some(server) = real_server(1) {
+    if let Some(server) = real_server(13) {
         assert_eq!(printed("checks", &[&server]), include_str!("checks.txt"));
     }
 }
@@ -79,7 +121,7 @@ fn ten_programs_work_with_a_server_in_memory() {
 // [PRG-250]
 #[test]
 fn ten_programs_work_with_a_real_redis() {
-    if let Some(server) = real_server(2) {
+    if let Some(server) = real_server(14) {
         assert_eq!(
             printed("programs", &[&server]),
             include_str!("programs.txt")
@@ -90,7 +132,7 @@ fn ten_programs_work_with_a_real_redis() {
 // [PRG-258]
 #[test]
 fn random_commands_do_the_same_in_a_real_redis_and_in_memory() {
-    if let Some(server) = real_server(3) {
+    if let Some(server) = real_server(15) {
         assert_eq!(
             printed("random.ast", &[&server, "1", "200"]),
             "200 programs, 0 differ\n"

@@ -379,7 +379,8 @@ pub fn map_err[T, X, Y, E](
   Stream { ask: fn() ask().map_err(change)?, end: fn() end().map_err(change)? }
 }
 
-/// Arrays of `size` values each, and what is left in the last one. Panics if `size` is zero.
+/// Arrays of `size` values each, and what is left in the last one. Panics if `size` is zero. If the stream fails, the values
+/// that it gave for an array that is not full yet are lost.
 /// also: batch, window, buffer
 pub fn chunks[T, E](stream: Stream[T, E], size: usize) -> Stream[Array[T], E] {
   if size == 0 { panic("a part of a stream has at least one value") }

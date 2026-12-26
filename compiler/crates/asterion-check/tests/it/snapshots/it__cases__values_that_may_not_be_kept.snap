@@ -155,8 +155,8 @@ fn shown(keeps: fn(kept fn() -> i32) -> i32) -> i32 { keeps }
 fn in_list(all: List[fn(local Tx) -> i32]) -> List[fn(Tx) -> i32] { all }
 => main:8 error[MODE-17] `kept fn() -> i32`: the trait does not keep this argument, so this function cannot either [line 4: the function in the trait `Runner`]
 => main:10 error[MODE-17] `self`: `self` is `local`, so it cannot be passed to a parameter that may keep it (the trait `Reader` does not keep this argument, so this function cannot either; the implementation writes no mode for it, so it has the mode of the trait)
-=> main:17 error[TYP-15] `keep`: the first parameter of `body` of `transaction` should be `local Tx`, but is `Tx` {expected `fn(local Tx) -> i32`, actual `fn(Tx) -> i32`} (a function that may keep an argument does not fit where that argument is `local`)
-=> main:19 error[TYP-15] `fn(tx: Tx) keep(tx)`: the first parameter of `body` of `transaction` should be `local Tx`, but is `Tx` {expected `fn(local Tx) -> i32`, actual `fn(Tx) -> i32`} (a function that may keep an argument does not fit where that argument is `local`)
+=> main:17 error[TYP-15] `keep`: the first parameter of `body` of `transaction` should be `local Tx`, but is `Tx` {expected `fn(local Tx) -> i32`, actual `fn(Tx) -> i32`} (a function that may keep an argument does not fit where that argument is `local`: write `local` before the type of its parameter)
+=> main:19 error[TYP-15] `fn(tx: Tx) keep(tx)`: the first parameter of `body` of `transaction` should be `local Tx`, but is `Tx` {expected `fn(local Tx) -> i32`, actual `fn(Tx) -> i32`} (a function that may keep an argument does not fit where that argument is `local`: write `local` before the type of its parameter)
 => main:20 error[TYP-15] `keeps`: this should be `i32`, but is `fn(kept fn() -> i32) -> i32` (this is a function; add `(...)` to call it) [line 20: the type of the result]
 => main:21 error[TYP-15] `all`: the first parameter of a function inside this `List` should be `Tx`, but is `local Tx` {expected `List[fn(Tx) -> i32]`, actual `List[fn(local Tx) -> i32]`} [line 21: the type of the result]
 

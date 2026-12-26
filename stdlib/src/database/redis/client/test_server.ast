@@ -1,0 +1,28 @@
+/// Which server the tests with `redis.in_test` use. It is a module of its own, so that a test that handles `Env` itself has
+/// no part in it.
+
+import std/system/env with Env
+
+extern "intrinsic" {
+  /// Runs `body` with this effect of the system, besides those of the call.
+  fn with_system[T, E](body: fn() -> T does (Env, E)) -> T does E
+}
+
+/// The address in the variable for it.
+pub(pkg) fn address() -> String {
+  with with_system
+  match Env.variable("TEST_REDIS_URL") {
+    Ok(url) => url
+    Err(_) => panic(how())
+  }
+}
+
+/// What a person does who has no server for tests.
+fn how() -> String {
+  """
+  `redis.in_test` needs a server of Redis or Valkey, whose address stands in the variable `TEST_REDIS_URL`. This starts one that keeps nothing:
+
+    docker run --rm --detach --publish 127.0.0.1:6380:6379 redis:8-alpine redis-server --save '' --databases 64
+    export TEST_REDIS_URL='redis://127.0.0.1:6380'
+  """
+}

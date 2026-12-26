@@ -1,6 +1,6 @@
 /// The services of a server, and a call for one of them.
 
-import std/async with Async
+import std/async with Async, CanRetry
 import std/encoding/proto/coding with File
 import std/net/grpc/caller with GrpcCaller
 import std/net/grpc/inner/link as open with Link
@@ -52,6 +52,11 @@ pub(pkg) fn failure(answered: local Answered) -> Option[Status] {
   answered.status
 }
 
+/// The end of a call whose cause is in the log, so that the server does not write it once more.
+pub(pkg) fn told(answered: Answered) -> Answered {
+  { answered with status: answered.status.map(fn(status) { status with cause: None }) }
+}
+
 /// A service for `serve`. The function of each service that `asterion proto` makes gives one.
 pub(pkg) opaque type Service[E] = {
   name: String,
@@ -59,13 +64,40 @@ pub(pkg) opaque type Service[E] = {
   answer: fn(Call) -> Answered does (GrpcCaller, Async, E),
 }
 
-/// Makes a service from its whole name, its file, and the function that answers a call.
-pub(pkg) fn service[E](
+/// Makes a service from its whole name, its file, and the function that answers a call. If `answer` fails, only this call
+/// does: with the `Status` that it fails with, or with `Status.from_failure` of another failure.
+pub(pkg) fn service[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E](
   name: String,
   file: File,
-  answer: kept fn(Call) -> Answered does (GrpcCaller, Async, E),
+  answer: kept fn(Call) -> Answered does (
+    GrpcCaller,
+    Async,
+    Fail[Status],
+    Fail[X],
+    Fail[Y],
+    Fail[Z],
+    E,
+  ),
 ) -> Service[E] {
-  Service { name, file, answer }
+  Service { name, file, answer: fn(call) ended(call, fn() answer(call)?) }
+}
+
+/// Runs the code around a call, and ends the call if the code fails.
+fn ended[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E](
+  call: Call,
+  body: fn() -> Answered does (Async, Fail[Status], Fail[X], Fail[Y], Fail[Z], E),
+) -> Answered does Async, E {
+  let failed = fn(status: Status) {
+    open.end(call.link, Some(status))
+    answered(Some(status))
+  }
+
+  handle body()? {
+    Fail[Status].raise(status) => failed(status)
+    Fail[X].raise(failure) => failed(Status.from_failure(failure))
+    Fail[Y].raise(failure) => failed(Status.from_failure(failure))
+    Fail[Z].raise(failure) => failed(Status.from_failure(failure))
+  }
 }
 
 /// The same service under another whole name, for clients that know it by an older one.
@@ -92,17 +124,25 @@ pub fn renamed[E](service: Service[E], name: String) -> Service[E] {
 /// }
 /// ```
 /// also: interceptor, middleware
-pub fn around[E, F](
+pub fn around[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E, F](
   services: Array[Service[E]],
   wrap: kept fn(fn() -> Answered does (GrpcCaller, Async, E)) -> Answered does (
     GrpcCaller,
     Async,
+    Fail[Status],
+    Fail[X],
+    Fail[Y],
+    Fail[Z],
     F,
   ),
 ) -> Array[Service[F]] {
   services.map(fn(service) {
     let Service { name, file, answer } = service
-    Service { name, file, answer: fn(call: Call) wrap(fn() answer(call)) }
+    Service {
+      name,
+      file,
+      answer: fn(call: Call) ended(call, fn() wrap(fn() answer(call))?),
+    }
   })
 }
 

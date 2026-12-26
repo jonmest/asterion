@@ -392,3 +392,14 @@ fn a_range_and_a_text_say_how_they_become_an_array() {
         ),
     ]);
 }
+
+// [MOD-32], [TYP-15]
+#[test]
+fn bytes_where_code_that_writes_is_needed_name_the_function_beside_it() {
+    compare(&[(
+        "import std/system/files with FileError, Files\n\n\
+         fn save() -> Unit does Files, Fail[FileError] { Files.write(\"a\", \"tea\")? }",
+        "`body` of `write` should be `fn(File) -> Unit does Files`, but is `String`: `write_text` takes the \
+         text as they are",
+    )]);
+}

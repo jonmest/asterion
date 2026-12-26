@@ -127,6 +127,12 @@ impl Client<'_> {
                     self.send(b'Z', &[self.status])?;
                 }
                 _ if self.has_failed => {}
+                // Each connection begins with it, and no test is about it: that the server notices when the
+                // program is gone.
+                b'Q' if String::from_utf8_lossy(&content).contains("tcp_keepalives_idle") => {
+                    self.send(b'C', b"DONE\0")?;
+                    self.send(b'Z', &[self.status])?;
+                }
                 b'Q' => {
                     let text = until_zero(&content).0;
                     match text.as_str() {

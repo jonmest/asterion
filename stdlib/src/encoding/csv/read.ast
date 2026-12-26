@@ -2,7 +2,7 @@
 
 import std/core/stream with Stream
 import std/encoding/csv/columns with Column, check_header, columns_of
-import std/encoding/csv/rows with Header, Placed, before, fields, next_row
+import std/encoding/csv/rows with Header, Placed, before, fields, header_alone, next_row
 import std/encoding/csv/scan with Marks, Open, field_start, goes_on, marks
 import std/encoding/error with
   DecodeError, Mistake, at_position, inside_of, most_mistakes, together, wrong
@@ -175,7 +175,13 @@ fn next_record[T: Decode](
       More { at, state: { state with header: header }, open }
     }
 
-    Over => Over
+    Over => {
+      // A header with a wrong name is a mistake, also when no row is there to miss a value.
+      if state.is_first {
+        check_header(shape, header_alone(window, at, state.header, marks)?, is_strict)?
+      }
+      Over
+    }
 
     Found { value: Err(error), end, state: header } => {
       if !skips { Fail.raise(error) }

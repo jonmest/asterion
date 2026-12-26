@@ -30,11 +30,43 @@ pub(pkg) fn connect[T, E](
   most_bytes: usize = 67108864,
   body: fn() -> T does (Redis, E),
 ) -> T does Tcp, Async, Clock, Fail[RedisError], E {
+  let settings = PoolSettings { connections, wait, within, most_bytes }
+  serving(url, settings, fn(error) Fail.raise(error), body)?
+}
+
+/// What `connect` can be told.
+pub(pkg) type PoolSettings = {
+  connections: usize,
+  wait: Duration,
+  within: Duration,
+  most_bytes: usize,
+}
+
+/// What it does if nothing is said.
+pub(pkg) let usual: PoolSettings = PoolSettings {
+  connections: 10,
+  wait: duration"5s",
+  within: duration"5s",
+  most_bytes: 67108864,
+}
+
+/// `connect`, which gives a server that cannot be reached to `refused`. So a failure of `body` is never taken for one of the
+/// connection.
+pub(pkg) fn serving[T, E](
+  url: String,
+  settings: PoolSettings,
+  refused: fn(RedisError) -> Never does E,
+  body: fn() -> T does (Redis, E),
+) -> T does Tcp, Async, Clock, E {
+  let { connections, wait, within, most_bytes } = settings
   if connections == 0 {
     panic("`redis.connect` needs at least one connection")
   }
 
-  let target = read_address(url)?
+  let target = match read_address(url) {
+    Ok(target) => target
+    Err(error) => refused(error)
+  }
 
   with scope = async.scope
   let turns: Channel[Unit] = scope.channel(connections)
@@ -52,7 +84,11 @@ pub(pkg) fn connect[T, E](
   }
 
   // A wrong address or password shows at once.
-  give(pool, new_link(pool, Clock.elapsed())?)
+  match new_link(pool, Clock.elapsed()) {
+    Ok(link) => give(pool, link)
+    Err(error) => refused(error)
+  }
+
   defer close_idle(pool)
 
   let watcher = scope.spawn { watch(pool) }

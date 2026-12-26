@@ -146,11 +146,13 @@ impl Writer<'_> {
         writeln!(
             self.out,
             "\n/// The service `{effect}` for `grpc.serve`. `code` is the handler of `{effect}` \
-             that answers, and\n/// is around each call.\npub fn {name}_service[E](\n  code: kept \
+             that answers, and\n/// is around each call. If it fails, only its call does.\npub fn {name}_service[\n  X: \
+             Display + CanRetry,\n  Y: Display + CanRetry,\n  Z: Display + CanRetry,\n  E,\n](\n  code: kept \
              fn(fn() -> stubs.Answered does ({effect}, Async)) -> stubs.Answered does (\n    \
-             grpc.GrpcCaller,\n    Async,\n    E,\n  ),\n) -> grpc.Service[E] {{\n  \
+             grpc.GrpcCaller,\n    Async,\n    Fail[grpc.Status],\n    Fail[X],\n    Fail[Y],\n    \
+             Fail[Z],\n    E,\n  ),\n) -> grpc.Service[E] {{\n  \
              stubs.service(\"{whole}\", {}, fn(call) code(fn() {{\n    match call.method() \
-             {{\n{arms}      _ => call.answer_unknown()\n    }}\n  }}))\n}}",
+             {{\n{arms}      _ => call.answer_unknown()\n    }}\n  }})?)\n}}",
             module::description_of(&file.path),
         )
         .ok();

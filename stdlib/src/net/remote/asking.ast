@@ -45,10 +45,11 @@ pub(pkg) fn request[C: Encode + Call](api: Api, address: String, call: C) -> Req
   request.with_header("api-version", api.version)
 }
 
-/// The text of the field `problem` of a refusal, or one that names the status.
+/// The text of the field `problem` of a refusal, or the `detail` that a route of another kind gives, or one that names
+/// the status.
 fn problem_text(parsed: Result[Value, String], status: u16) -> String {
   match parsed {
-    Ok(json) => match json.field("problem") {
+    Ok(json) => match json.field("problem").or(json.field("detail")) {
       Some(Text(text)) => text
       _ => answered(status)
     }

@@ -199,7 +199,7 @@ fn answering[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry
 
 /// A failure of the function of a route, whose text the log gets and nobody else. It is no answer yet, so that
 /// what stands around the routes takes back what it began, such as a transaction.
-fn failed[X: Display + CanRetry](failure: X) -> Never does Fail[HttpError] {
+pub(pkg) fn failed[X: Display + CanRetry](failure: X) -> Never does Fail[HttpError] {
   let reason = "${failure}"
   let problem = if failure.is_temporary() {
     HttpProblem.Away { reason, retry_after: failure.retry_after() }

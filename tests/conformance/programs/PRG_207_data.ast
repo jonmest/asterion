@@ -138,6 +138,16 @@ test "changes are put into the list, and one that only the service knows loads i
   }
 }
 
+test "a page that a change did not reach loads again, and once is enough" {
+  served {
+    let page = visit.open(app(list))
+    let gap = page.hears(news(), Put(Note { id: 3, title: "Milk" }), skipped: 1)
+    // The service still says version 4 here, so the page has what it says and goes on from there.
+    assert(!gap.shows("Tea 1;") && gap.text().ends_with("Tea 3;\nCake 3;"))
+    assert(gap.hears(news(), Gone(1)).text().ends_with("Cake 3;"))
+  }
+}
+
 test "the page says that it does not hear the changes, and loads again when it does" {
   served {
     let page = visit.open(app(list))

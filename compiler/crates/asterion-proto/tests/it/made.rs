@@ -130,7 +130,10 @@ fn services_become_effects() {
     ];
     assert!(has(&code, &effect), "{code}");
     assert!(code.contains("pub fn tea_service_at[T, E]("));
-    assert!(code.contains("pub fn tea_service[E]("));
+    // The handler can fail in ways of its own, and then only its call does.
+    assert!(code.contains("pub fn tea_service["));
+    assert!(code.contains("Fail[grpc.Status]") && code.contains("Fail[Z]"));
+    assert!(code.contains("})?,") || code.contains("})?)"));
     assert!(code.contains("stubs.ask(target, \"/a.TeaService/MakeTea\", request)"));
     assert!(code.contains(
         "\"Pour\" => call.answer_many_with_many(fn(requests) TeaService.pour(requests))"

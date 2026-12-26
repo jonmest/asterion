@@ -95,6 +95,33 @@ fn a_connection_that_ends_at_any_byte_never_gives_a_wrong_answer() {
     });
 }
 
+// [PRG-127]
+#[test]
+fn a_server_notices_by_itself_when_the_program_is_gone() {
+    with_schema("watched", |schema| {
+        let pool = open(&schema.address, 1, 5000);
+        let watched = "select current_setting('tcp_keepalives_idle')::int8 * 1000000 \
+                       + current_setting('tcp_keepalives_interval')::int8 * 100000 \
+                       + current_setting('tcp_keepalives_count')::int8 * 10000 \
+                       + current_setting('tcp_user_timeout')::int8 / 1000";
+        let expected = 15 * 1_000_000 + 5 * 100_000 + 3 * 10_000 + 60;
+        assert_eq!(number(&pool, watched), expected);
+        // Also after everything was taken off the connection.
+        assert_eq!(
+            number(&pool, "select length(set_config('a.b', 'c', false))"),
+            1
+        );
+        assert_eq!(number(&pool, watched), expected);
+        // What somebody set stays.
+        let own = with(&schema.address, "options=-c%20tcp_keepalives_idle=7");
+        let own = open(&own, 1, 5000);
+        assert_eq!(
+            number(&own, "select current_setting('tcp_keepalives_idle')::int8"),
+            7
+        );
+    });
+}
+
 // [PRG-126], [PRG-127]
 #[test]
 fn a_connection_that_the_server_ends_says_why_and_the_next_one_works() {

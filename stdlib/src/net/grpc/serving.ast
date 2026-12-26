@@ -4,10 +4,14 @@ import std/async with Async
 import std/net/grpc/caller with GrpcCaller
 import std/net/grpc/inner/link as open
 import std/net/grpc/network with Arrived, Grpc, Settings
-import std/net/grpc/service with Service, new_call
+import std/net/grpc/service with Answered, Service, new_call
 import std/net/grpc/status with Status
 import std/net/http with ClientCertificates, Tls
 import std/time with Duration, duration
+
+extern "intrinsic" {
+  fn http_write_failure(text: local String) -> Unit does ()
+}
 
 /// Takes the calls at `address`, such as `0.0.0.0:50051`, and answers each with one of the services in
 /// a task of its own. When the client leaves or the time that it gave is up, the task is cancelled. A
@@ -59,9 +63,11 @@ fn take[E](arrived: Arrived, most_bytes: usize, services: Array[Service[E]]) -> 
   let call = new_call(link, method, arrived.is_small, most_bytes)
   let is_whole = open.answer_alone(link, arrived.method, fn() {
     let is_in_time = with_caller(arrived, fn() match arrived.limit {
-      Some(limit) => async.timeout(Duration.millis(limit), fn() service.answer(call)).is_some()
+      Some(limit) => async.timeout(Duration.millis(limit), fn() {
+        write_cause(arrived.method, service.answer(call))
+      }).is_some()
       None => {
-        let _ = service.answer(call)
+        write_cause(arrived.method, service.answer(call))
         true
       }
     })
@@ -84,6 +90,13 @@ fn take[E](arrived: Arrived, most_bytes: usize, services: Array[Service[E]]) -> 
       "the service failed"
     })),
   )
+}
+
+/// Writes why a call failed to the standard error, as a web server does, unless a log has it.
+fn write_cause(method: String, answered: Answered) -> Unit {
+  if let Some(Status { cause: Some(cause), .. }) = answered.failure() {
+    http_write_failure("${method.strip_prefix("/").unwrap_or(method)}: ${cause}")
+  }
 }
 
 fn with_caller[T, E](arrived: Arrived, body: fn() -> T does (GrpcCaller, E)) -> T does Async, E {
