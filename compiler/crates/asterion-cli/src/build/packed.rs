@@ -37,6 +37,7 @@ pub(crate) fn compile(
         Code::Plain => asterion_compile::compile_with,
         Code::Unused => asterion_compile::check_with,
         Code::Covered => asterion_compile::compile_with_coverage,
+        Code::Named => asterion_compile::compile_for_debugger,
     };
     let compilation = compile(request.library, packages, &packed);
     let hashes = hashes.into_inner();

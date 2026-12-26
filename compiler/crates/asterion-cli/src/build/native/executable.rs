@@ -173,7 +173,8 @@ pub(crate) fn for_debugger(
     err: &mut impl Write,
 ) -> io::Result<Option<Vec<u8>>> {
     let wanted = test.map_or(Wanted::Run, |text| Wanted::Test(Chosen::only(text)));
-    let Some(mut prepared) = prepare(path, &Session::new(), wanted, err)? else {
+    let library = Session::new();
+    let Some(mut prepared) = prepare_as(path, &library, wanted, Code::Named, err)? else {
         return Ok(None);
     };
     if let Some(text) = test.filter(|_| !prepared.has_tests) {
@@ -221,17 +222,26 @@ fn prepare(
     wanted: Wanted<'_>,
     err: &mut impl Write,
 ) -> io::Result<Option<Prepared>> {
+    let has_coverage = matches!(wanted, Wanted::Test(chosen) if chosen.has_coverage);
+    let code = if has_coverage {
+        Code::Covered
+    } else {
+        Code::Plain
+    };
+    prepare_as(path, library, wanted, code, err)
+}
+
+fn prepare_as(
+    path: &Path,
+    library: &Session,
+    wanted: Wanted<'_>,
+    code: Code,
+    err: &mut impl Write,
+) -> io::Result<Option<Prepared>> {
     let compiled = match wanted {
         Wanted::Build => program::compile(path, Some(PackageTarget::Native), library, err)?,
-        Wanted::Run => program::compile_to_run(path, PackageTarget::Native, library, err)?,
-        Wanted::Test(chosen) => {
-            let code = if chosen.has_coverage {
-                Code::Covered
-            } else {
-                Code::Plain
-            };
-            program::compile_tests(path, PackageTarget::Native, code, library, err)?
-        }
+        Wanted::Run => program::compile_to_run(path, PackageTarget::Native, code, library, err)?,
+        Wanted::Test(_) => program::compile_tests(path, PackageTarget::Native, code, library, err)?,
     };
     let Some(mut compiled) = compiled else {
         return Ok(None);

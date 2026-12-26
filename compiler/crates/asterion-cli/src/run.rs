@@ -13,7 +13,7 @@ use asterion_spec::library::names::BROWSER;
 
 use crate::build::foreign::{self, Wanted};
 use crate::disk;
-use crate::program::{self, Session};
+use crate::program::{self, Code, Session};
 use crate::test::Variable;
 use crate::text;
 
@@ -29,7 +29,8 @@ pub(crate) enum Replace {
 /// Runs the program at `path` with `arguments` (PRG-12), and ends with its exit code (PRG-05).
 pub(crate) fn run(path: &Path, arguments: &[String], err: &mut impl Write) -> io::Result<ExitCode> {
     let library = Session::new();
-    let compiled = program::compile_to_run(path, PackageTarget::Browser, &library, err)?;
+    let compiled =
+        program::compile_to_run(path, PackageTarget::Browser, Code::Plain, &library, err)?;
     let Some(program::Compiled {
         compilation,
         places,

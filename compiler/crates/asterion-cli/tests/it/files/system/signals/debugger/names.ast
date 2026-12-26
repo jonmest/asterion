@@ -1,0 +1,9 @@
+fn collected(left: i32, all: Array[i32]) -> Array[i32] {
+  if left == 0 { return all }
+  let more = all.push(left)
+  let length = more.len()
+  if length > 100 { return more }
+  collected(left - 1, more)
+}
+
+fn main() { print_line("${collected(3, []).len()}") }
