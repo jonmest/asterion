@@ -2,7 +2,7 @@
 
 use std::io::{BufRead, BufReader, Read};
 use std::os::unix::process::ExitStatusExt;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStderr, ChildStdout, Command, Stdio};
 
 use crate::files::conformance::same;
@@ -110,8 +110,27 @@ impl Run {
 /// Builds `source`, starts it, and waits for its first line. A client trusts the root of the tests.
 pub(in crate::files::conformance::web) fn serving(name: &str, source: &str) -> Serving {
     let place = built(name, source);
+    let program = Command::new(place.join("dist").join(name));
+    started(program, &place)
+}
+
+/// The same for a program that may have only `files` files and connections open.
+pub(in crate::files::conformance::web) fn serving_with_files(
+    name: &str,
+    source: &str,
+    files: u32,
+) -> Serving {
+    let place = built(name, source);
+    let mut program = Command::new("sh");
+    program
+        .args(["-c", &format!("ulimit -n {files}; exec \"$0\"")])
+        .arg(place.join("dist").join(name));
+    started(program, &place)
+}
+
+fn started(mut program: Command, place: &Path) -> Serving {
     let root = tls::certificates().join("root.pem");
-    let mut process = Command::new(place.join("dist").join(name))
+    let mut process = program
         .current_dir(place.join("work"))
         .env("SSL_CERT_FILE", root)
         .stdout(Stdio::piped())
