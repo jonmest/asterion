@@ -8,8 +8,8 @@ import std/encoding/inner/document with Window, without_mark
 
 /// What a reader finds in a window.
 pub(pkg) type Step[S, P, T] =
-  /// A value, the position after it, and what the reader remembers.
-  | Found { value: T, end: usize, state: S }
+  /// A value, where it begins and the position after it, and what the reader remembers.
+  | Found { value: T, begin: usize, end: usize, state: S }
 
   /// No whole value from `at` on. `open` is what is known of one that begins there and may go on after
   /// the window, or `None` if nothing begins.
@@ -63,7 +63,11 @@ pub(pkg) fn pieces[S, P, T, E](
       while true {
         let { window, at, state, is_last, .. } = reading
         match step(window, at, state, is_last)? {
-          Found { value, end, state } => {
+          Found { value, begin, end, state } => {
+            // Whether one is too large does not depend on how the bytes come.
+            if is_longer(window.text, begin, end, most_bytes) {
+              Fail.raise(too_large(window.position(begin), most_bytes))
+            }
             return Some((
               value,
               { reading with window: window.moved_to(end), at: end, state: state },
@@ -86,6 +90,15 @@ pub(pkg) fn pieces[S, P, T, E](
   )
 }
 
+fn too_large(at: Position, most_bytes: usize) -> DecodeError {
+  at_position(at, "a value has more than ${most_bytes} bytes")
+}
+
+/// Whether the text between two positions has more bytes. A unit has at most three.
+fn is_longer(text: local Source, from: usize, to: usize, most_bytes: usize) -> Bool {
+  to - from > most_bytes / 3 && text.part(from, to).byte_len() > most_bytes
+}
+
 /// The rest of the window with what comes after it, up to the part that ends an open value, or that
 /// has any text if none is open.
 fn longer[S, P, E](
@@ -106,7 +119,7 @@ fn longer[S, P, E](
 
   while is_open && !is_last {
     if length > most_bytes {
-      Fail.raise(at_position(base, "a value has more than ${most_bytes} bytes"))
+      Fail.raise(too_large(base, most_bytes))
     }
 
     match next() {

@@ -66,7 +66,7 @@ fn next_right_row(
   marks: Marks,
 ) -> Step[Header, Open, Placed] does Fail[DecodeError] {
   match next_row(window, at, header, is_last, marks, false)? {
-    Found { value, end, state } => Found { value: value?, end, state }
+    Found { value, begin, end, state } => Found { value: value?, begin, end, state }
     More { at, state, open } => More { at, state, open }
     Over => Over
   }
@@ -107,7 +107,7 @@ pub(pkg) fn next_row(
       return if end == text.units() && !is_last {
         More { at: start, state: header, open: Some(Broken) }
       } else {
-        Found { value: Err(error), end, state: header }
+        Found { value: Err(error), begin: start, end, state: header }
       }
     }
   }
@@ -128,9 +128,15 @@ pub(pkg) fn next_row(
         let place = reading(window, fn(text) field_start(text, start, marks, extra)?)?
         let problem = "the row has ${fields(texts.len())}, and the header has ${names.all.len()}"
         let error = at_position(window.position(place), problem)
-        return Found { value: Err(error), end, state: header }
+        return Found { value: Err(error), begin: start, end, state: header }
       }
-      Found { value: Ok(Placed { names, texts, at: start }), end, state: header }
+
+      Found {
+        value: Ok(Placed { names, texts, at: start }),
+        begin: start,
+        end,
+        state: header,
+      }
     }
   }
 }
@@ -180,7 +186,7 @@ pub(pkg) fn parse(
   let mut line: usize = 1
   let mut counted: usize = 0
 
-  while let Found { value, end, state } = next_right_row(window, at, names, true, marks)? {
+  while let Found { value, end, state, .. } = next_right_row(window, at, names, true, marks)? {
     line += window.text.breaks(counted, value.at)
     counted = value.at
     rows = rows.push(CsvRow { line, names: value.names, values: value.texts })
@@ -216,14 +222,16 @@ pub(pkg) fn parse_stream[E](
     before(header),
     fn(window, at, header, is_last) {
       match next_right_row(window, at, header, is_last, marks)? {
-        Found { value, end, state } => {
+        Found { value, begin, end, state } => {
           let line = window.base.line + window.text.breaks(window.from, value.at)
           Found {
             value: CsvRow { line, names: value.names, values: value.texts },
+            begin,
             end,
             state,
           }
         }
+
         More { at, state, open } => More { at, state, open }
         Over => Over
       }

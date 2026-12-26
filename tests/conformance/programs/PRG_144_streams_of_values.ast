@@ -167,3 +167,23 @@ test "bytes that are no UTF-8 say so, also at the very end, and a character that
   assert(read([49, 32, 228, 10, 50, 51, 52, 53, 54]).starts_with("the bytes are no text in UTF-8"))
   assert(read([49, 32, 226, 130]) == "the text ends inside of a character")
 }
+
+test "whether a value is too large does not depend on how its bytes come" {
+  let row = "a,\"ä\",12345678\n"
+  let rows = "x,y,z\n${row}"
+
+  for size in 1..40 {
+    for (most, count) in [(row.byte_len(), 1), (row.byte_len() - 1, 0)] {
+      assert(read(csv.parse_stream(parts(rows, size), most_bytes: most)).0 == count)
+      let values: Stream[Array[String], Fail[DecodeError]] =
+        csv.decode_stream(parts(row, size), header: false, most_bytes: most)
+      assert(read(values).0 == count)
+    }
+
+    for (most, count) in [(10, 2), (9, 1), (3, 0)] {
+      let values: Stream[Value, Fail[DecodeError]] =
+        json.decode_stream(parts("  \"ab\" \n   [12345678]  ", size), most_bytes: most)
+      assert(read(values).0 == count)
+    }
+  }
+}

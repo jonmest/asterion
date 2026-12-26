@@ -36,7 +36,7 @@ pub(pkg) fn decode[T: Decode](
   let mut at: usize = 0
   let mut row: usize = 0
 
-  while let Found { value, end, state: next } = next_record(window, at, state, true, how)? {
+  while let Found { value, end, state: next, .. } = next_record(window, at, state, true, how)? {
     match value {
       Ok(record) => found = found.push(record)
       Err(error) => {
@@ -92,7 +92,7 @@ pub(pkg) fn decode_stream[T: Decode, E](
     start(header),
     fn(window, at, state, is_last) {
       match next_record(window, at, state, is_last, how)? {
-        Found { value, end, state } => Found { value: value?, end, state }
+        Found { value, begin, end, state } => Found { value: value?, begin, end, state }
         More { at, state, open } => More { at, state, open }
         Over => Over
       }
@@ -183,12 +183,17 @@ fn next_record[T: Decode](
       Over
     }
 
-    Found { value: Err(error), end, state: header } => {
+    Found { value: Err(error), begin, end, state: header } => {
       if !skips { Fail.raise(error) }
-      Found { value: Err(error), end, state: { state with header: header } }
+      Found {
+        value: Err(error),
+        begin,
+        end,
+        state: { state with header: header },
+      }
     }
 
-    Found { value: Ok(row), end, state: header } => {
+    Found { value: Ok(row), begin, end, state: header } => {
       if state.is_first { check_header(shape, header, is_strict)? }
 
       let columns = state.columns.unwrap_or_else(fn() columns_of(shape, row))
@@ -200,6 +205,7 @@ fn next_record[T: Decode](
 
       Found {
         value: record(window, row, shape, columns, marks),
+        begin,
         end,
         state: State { header, is_first: false, columns: columns_after },
       }
