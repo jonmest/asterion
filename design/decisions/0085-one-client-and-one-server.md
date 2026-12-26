@@ -32,7 +32,7 @@ Each thing that somebody outside sends has a limit of size and of time (`[PRG-18
 
 **The client looks at the reason why HTTP/2 ended a request**, for which it uses `h2`, the crate below `hyper` that the server of gRPC uses as well (decision 0054). A server that takes no more requests on a connection says which ones it did not begin. nginx does so after a thousand requests, and everyone who is replaced. Before, one in seven requests failed beside an nginx that did it after seven.
 
-`just check-proxies` puts nginx, HAProxy, Caddy, Traefik, and Envoy between a service and its client, because only the program of somebody else shows such mistakes: with ours at both ends, a client that still sent a body got its 413, and behind nginx it got a 502.
+`just check-proxies` puts nginx, HAProxy, Caddy, Traefik, and Envoy between a service and its client, because only the program of somebody else shows such mistakes: with ours at both ends, a client that still sent a body got its 413, and behind nginx it got a 502. `just check-clients` asks a service with curl and the clients of Node, Go, and Java for the same reason: a body after the status 204 went unseen until curl refused it. It also puts a proxy between our client and our service that cuts connections by chance, and compares what both believe was done.
 
 An `Array[u8]` takes eight bytes for each byte on the native target (decision 0044), and up to twice as much while it grows. So an answer of 16 MB costs a client 260 MB for a moment. The limits count the bytes that came. What is large belongs into `streamed`, `static.files`, `client.open`, or `upload.save`, which hold 64 KiB at once.
 

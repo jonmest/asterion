@@ -1,0 +1,136 @@
+plain: 200 5 bytes
+empty: 200 0 bytes
+s201: 201 5 bytes
+s204: 204 0 bytes
+s204_length: 204 0 bytes
+s204_body: 204 0 bytes
+s204_chunked: 204 0 bytes
+s205: 205 0 bytes
+s205_open: 205 0 bytes
+s206: 206 5 bytes
+s304: 304 0 bytes
+s304_length: 304 0 bytes
+s304_chunked: 304 0 bytes
+s100_first: 200 5 bytes
+s100_together: 200 5 bytes
+s103_twice: 200 5 bytes
+s102_many: 200 5 bytes
+s101: 101 0 bytes
+s299: 299 5 bytes
+s404: 404 5 bytes
+s600: 600 5 bytes
+s999: 999 5 bytes
+s099: Other("no answer came (invalid HTTP status-code parsed)")
+s20: Other("no answer came (invalid HTTP status-code parsed)")
+no_reason: 200 5 bytes
+no_reason_no_space: 200 5 bytes
+reason_utf8: 200 5 bytes
+old_close: 200 5 bytes
+old_kept: 200 5 bytes
+old_length: 200 5 bytes
+version_2: Other("no answer came (invalid HTTP version parsed)")
+version_12: Other("no answer came (invalid HTTP version parsed)")
+lower: Other("no answer came (invalid HTTP version parsed)")
+icy: Other("no answer came (invalid HTTP version parsed)")
+line_first: 200 5 bytes
+no_http: Other("no answer came (invalid HTTP version parsed)")
+ssh: Other("no answer came (invalid HTTP version parsed)")
+lf_only: 200 5 bytes
+folded: Other("no answer came (invalid HTTP header parsed)")
+space_before_colon: Other("no answer came (invalid HTTP header parsed)")
+no_colon: Other("no answer came (invalid HTTP header parsed)")
+no_name: Other("no answer came (invalid HTTP header parsed)")
+nul: Other("no answer came (invalid HTTP header parsed)")
+cr_inside: Other("no answer came (invalid HTTP header parsed)")
+latin1: 200 5 bytes, x-a: �
+utf8: 200 5 bytes, x-a: ä
+tabs: 200 5 bytes, x-a: one
+empty_value: 200 5 bytes, x-a: 
+twice: 200 5 bytes, x-a: 1, 2
+many_99: 200 5 bytes
+many_101: 200 5 bytes
+many_150: 200 5 bytes
+many_900: 200 5 bytes
+large_15k: 200 5 bytes, x-a: aaaaaaaaaaaa
+large_20k: Other("no answer came (message head is too large)")
+large_70k: Other("no answer came (message head is too large)")
+slow_head: 200 5 bytes
+length_twice_same: 200 5 bytes
+length_list_same: 200 5 bytes
+length_twice_other: Other("no answer came (invalid content-length parsed)")
+length_negative: Other("no answer came (invalid content-length parsed)")
+length_plus: Other("no answer came (invalid content-length parsed)")
+length_hex: Other("no answer came (invalid content-length parsed)")
+length_empty: Other("no answer came (invalid content-length parsed)")
+length_huge: Other("no answer came (invalid content-length parsed)")
+length_short: ConnectionLost("the other side closed it")
+length_short_reset: ConnectionLost("the other side closed it")
+length_long: 200 5 bytes
+length_and_answer: 200 5 bytes
+length_and_chunks: 200 5 bytes
+until_close: 200 14 bytes
+until_reset: ConnectionLost("the other side closed it")
+close_says: 200 5 bytes
+close_says_only: 200 5 bytes
+close_silently: 200 5 bytes
+chunks: 200 11 bytes
+chunks_bytes: 200 11 bytes
+chunk_extension: 200 5 bytes
+chunk_zeros: 200 5 bytes
+chunk_upper: 200 10 bytes
+chunk_space: 200 5 bytes
+chunk_0x: Other("the answer breaks the rules of HTTP (Invalid chunk size line: Invalid Size)")
+chunk_lf: Other("the answer breaks the rules of HTTP (Invalid chunk size line: Invalid Size)")
+chunk_huge: Other("the answer breaks the rules of HTTP (invalid chunk size: overflow)")
+chunk_too_long: Other("the answer breaks the rules of HTTP (Invalid chunk body CR)")
+chunk_cut: ConnectionLost("the other side closed it")
+chunk_none: ConnectionLost("the other side closed it")
+chunk_none_later: ConnectionLost("the other side closed it")
+chunk_none_reset: ConnectionLost("the other side closed it")
+chunk_none_reset_now: ConnectionLost("the other side closed it")
+length_none: ConnectionLost("the other side closed it")
+length_none_reset: ConnectionLost("the other side closed it")
+open_none_reset: ConnectionLost("the other side closed it")
+chunk_no_end: ConnectionLost("the other side closed it")
+chunk_half_end: ConnectionLost("the other side closed it")
+trailers: 200 5 bytes
+trailers_bad: Other("the answer breaks the rules of HTTP (invalid header name)")
+encoding_gzip: 200 44 bytes
+encoding_identity: 200 5 bytes
+encoding_twice: 200 5 bytes
+encoding_upper: 200 5 bytes
+gzip: 200 2100 bytes
+gzip_upper: 200 2100 bytes
+gzip_x: 200 2100 bytes
+gzip_bad_sum: Other("no answer came (corrupt gzip stream does not have a matching checksum)")
+gzip_cut: Other("no answer came (incomplete deflate stream)")
+gzip_two: 200 4200 bytes
+gzip_rest: Other("no answer came (unexpected end of file)")
+gzip_zeros: 200 2100 bytes
+gzip_nothing: 200 0 bytes
+gzip_not: Other("no answer came (invalid gzip header)")
+gzip_204: 204 0 bytes
+gzip_304: 304 0 bytes
+gzip_chunks: 200 2100 bytes
+deflate: 200 2100 bytes
+deflate_raw: 200 2100 bytes
+br: 200 2100 bytes
+br_cut: Other("no answer came (Invalid Data)")
+zstd: 200 2100 bytes
+zstd_cut: Other("no answer came (unexpected end of file)")
+zstd_two: 200 4200 bytes
+gzip_br: 200 2100 bytes
+gzip_br_lines: 200 2100 bytes
+packed_identity: 200 2100 bytes
+packed_unknown: 200 2100 bytes
+packed_empty: 200 2100 bytes
+packed_aws: 200 2100 bytes
+close_at_once: ConnectionLost("the other side closed it")
+reset_at_once: ConnectionLost("the other side closed it")
+half_head: ConnectionLost("the other side closed it")
+half_head_reset: ConnectionLost("the other side closed it")
+stalls: TimedOut
+s408: 408 5 bytes
+s401: 401 5 bytes
+s503_later: 503 5 bytes
+cookies: 200 5 bytes
