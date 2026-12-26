@@ -54,9 +54,10 @@ const cases = {
   heads_120: [get("/hello", heads(120))],
   heads_300: [get("/hello", heads(300))],
   head_20k: [get("/hello", `x-a: ${"a".repeat(20000)}\r\n`)],
-  head_100k: [get("/hello", `x-a: ${"a".repeat(100000)}\r\n`)],
+  // Larger than what the server reads at once, so that it never has all of it.
+  head_1m: [get("/hello", `x-a: ${"a".repeat(1000000)}\r\n`)],
   url_10k: [get(`/hello?${"a".repeat(10000)}`)],
-  url_100k: [get(`/hello?${"a".repeat(100000)}`)],
+  url_1m: [get(`/hello?${"a".repeat(1000000)}`)],
   // paths
   path_fragment: [get("/hello#a")],
   path_wrong_code: [get("/hello%zz")],

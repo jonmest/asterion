@@ -44,9 +44,9 @@ heads_90: 200(5) open
 heads_120: 431x closed
 heads_300: 431x closed
 head_20k: 200(5) open
-head_100k: 431 open
+head_1m: 431x closed
 url_10k: 200(5) open
-url_100k: 414x closed
+url_1m: 431x closed
 path_fragment: 200(5) open
 path_wrong_code: 404 open
 path_two_slashes: 404 open
