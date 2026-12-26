@@ -856,7 +856,7 @@ Each effect is in the module of the standard library with its name, such as `std
   | A body that the program did not read when its answer is sent | 30 seconds, and 5 without a byte | With HTTP/1.1, the server ends only its own side of the connection, and drops what still comes, so that the answer reaches a client that is still sending (RFC 9112, 9.6) |
   | The head of a request | 64 KiB, 100 headers | 431. A URL that is too long gets 414 if the whole head is there when the server looks at it, and else 431 as well |
   | A head that comes slowly | 10 seconds from its first byte | The connection is closed |
-  | A body | 2 MiB (`Route.at_most`) | 413 (`[PRG-61]`) |
+  | A body | 2 MiB (`Route.at_most`) | 413 (`[PRG-61]`). Until it is here whole, it takes no more memory than its bytes, and eight times that as an `Array[u8]` for its route |
   | A body that comes slowly | 10 seconds without a byte, or fewer than 240 bytes in a second after the first 10 | The client counts as one that went away. Time in which the program does not read does not count |
   | An answer that nobody takes | 60 seconds without a byte | The connection is closed. If other requests on a connection of HTTP/2 go on, only the request ends, as for a client that went away |
   | Requests at once on a connection of HTTP/2 | 100 | More wait |

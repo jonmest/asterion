@@ -7,6 +7,7 @@ use std::thread;
 use std::time::Duration;
 
 use super::programs::{by_node, serving};
+use crate::files::conformance::stopping;
 use crate::files::conformance::web::limits;
 
 /// A server over TLS with a route that waits before it reads anything, and answers whose status has no body.
@@ -233,3 +234,44 @@ fn a_web_socket_hears_that_its_client_left_while_a_message_was_written() {
     thread::sleep(Duration::from_secs(2));
     assert_eq!(server.printed().last().unwrap(), "the client left: true");
 }
+
+// [PRG-183]
+#[test]
+fn a_body_that_is_not_here_whole_takes_no_more_memory_than_its_bytes() {
+    const LENGTH: usize = 2_000_000;
+    const CLIENTS: usize = 40;
+    let server = serving("together_bodies", LATE_BODIES);
+    let head = format!("POST /count HTTP/1.1\r\nhost: a\r\ncontent-length: {LENGTH}\r\n\r\n");
+    let part = vec![b'a'; LENGTH - 10];
+    let mut clients: Vec<_> = (0..CLIENTS)
+        .map(|_| {
+            let mut connection = limits::connect(&server.port);
+            connection.write_all(head.as_bytes()).unwrap();
+            connection.write_all(&part).unwrap();
+            connection
+        })
+        .collect();
+    // What is still on its way to the program needs a moment.
+    thread::sleep(Duration::from_millis(700));
+    let memory = stopping::resident(server.id());
+    // In the program, each byte takes eight.
+    assert!(memory < 240_000, "{memory} kB");
+    let last = clients.last_mut().unwrap();
+    last.write_all(&[b'a'; 10]).unwrap();
+    last.shutdown(Shutdown::Write).unwrap();
+    let mut answer = String::new();
+    last.read_to_string(&mut answer).unwrap();
+    assert!(answer.ends_with("2000000 bytes"), "{answer}");
+}
+
+/// A server that gets each body whole.
+const LATE_BODIES: &str = r#"import std/net/http with HttpServer, Route
+import std/net/tcp
+
+fn main() {
+  let address = tcp.served(fn(_) (), fn(address) address)?
+  print_line(address)
+  let count = Route.post("/count", fn(request) http.text("${request.body.len()} bytes"))
+  HttpServer.serve(address, [count])?
+}
+"#;

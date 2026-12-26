@@ -8883,12 +8883,17 @@ pub type ClientCertificates =
 pub effect HttpServer {
   /// Starts to take requests at `address`. Port 0 lets the system choose.
   fn listen_at(address: String, settings: HttpSettings) -> HttpOpen does Fail[HttpError]
+
   /// Waits for the next request, which comes as soon as its head has. Its `body` is empty.
   fn next_request(server: local HttpOpen) -> Request does Fail[HttpError]
-  /// The next bytes of the body of a request, at most `count`, and none at its end.
+
+  /// The next bytes of the body of a request, at most `count`, and none at its end. With a `count` of more than 65536,
+  /// it waits until so many came or the body has ended.
   fn read_request(arrival: local Arrival, count: usize) -> Array[u8] does Fail[HttpError]
+
   /// Sends the answer to a request. Each request is answered once.
   fn send_answer(arrival: local Arrival, response: Response) -> Unit does Fail[HttpError]
+
   /// Ends the use of a server. Requests that are not answered yet get no answer.
   fn stop_server(server: HttpOpen) -> Unit
 }
