@@ -396,8 +396,17 @@ fn the_package_grpc_extras_passes_its_tests() {
 const FULL: &str = r#"import std/async with Async
 import std/net/grpc with Target
 import std/net/grpc/health
-import std/net/tcp
+import std/net/tcp with Tcp, TcpError
 import std/time with Duration
+
+/// Waits until a server listens at `address`.
+fn until_it_listens(address: String) -> Unit does Tcp, Async {
+  while true {
+    let tried: Result[Unit, TcpError] = attempt { tcp.open(address)?.close() }
+    if tried.is_ok() { return }
+    Async.sleep(Duration.millis(10))
+  }
+}
 
 fn main() {
   let address = tcp.served(fn(_) (), fn(address) address)?
@@ -406,7 +415,7 @@ fn main() {
     let server = scope.spawn(fn() {
       grpc.serve(address, health.with_health([]), most: 1)?
     })
-    Async.sleep(Duration.millis(300))
+    until_it_listens(address)
     for name in ["127.0.0.1", "localhost"] {
       let target = Target.new("http://${name}:${port}", within: Duration.seconds(4))
       print_line(health.is_serving(target).debug())

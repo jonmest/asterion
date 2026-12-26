@@ -6,7 +6,7 @@
 
 use std::iter;
 
-use asterion_span::{ItemId, UnorderedMap};
+use asterion_span::{ItemId, UnorderedMap, UnorderedSet};
 
 use crate::in_place::refusals::{reasons, recursive};
 use crate::in_place::tree::Reach;
@@ -101,11 +101,26 @@ pub enum Reason {
     Other,
 }
 
+/// A variable, and the code that changes it again and again. A long loop has thousands of its changes, and what is
+/// known about the two is the same for each.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+struct Changing {
+    variable: VariableId,
+    by: ExprId,
+}
+
+/// Whether a loop or handler makes the array of a variable shorter.
+type Shortened = UnorderedMap<Changing, bool>;
+
 /// The changes of arrays in a body that copy them, and what repeats each.
 pub(in crate::in_place) fn of(code: &Code<'_>, plan: &Plan, function: ItemId) -> Vec<Refusal> {
     let mut found = Vec::new();
-    let planned: Vec<ExprId> = plan.changes.iter().map(|change| change.call).collect();
+    let mut planned = UnorderedSet::default();
+    for change in &plan.changes {
+        planned.insert(change.call);
+    }
     let bindings = reasons::Bindings::of(code);
+    let mut shortened = Shortened::default();
     let mut kept = Vec::new();
     for assign in code.tree.all() {
         let Expr::Assign { variable, value } = code.body.expressions[*assign] else {
@@ -129,19 +144,30 @@ pub(in crate::in_place) fn of(code: &Code<'_>, plan: &Plan, function: ItemId) ->
             assign: *assign,
             variable,
             reason: reason.unwrap_or(Reason::Other),
-            around: around(code, &bindings, *assign, variable),
+            around: around(code, &bindings, &mut shortened, *assign),
         });
     }
     let refused: Vec<ExprId> = found.iter().map(|refusal| refusal.assign).collect();
+    // What each variable gives away is the same for all of its changes in a loop.
+    let mut given = UnorderedMap::default();
     for (assign, variable) in kept {
-        let around = around(code, &bindings, assign, variable);
-        let given = around.and_then(|around| given_away(code, plan, variable, around, &refused));
-        found.extend(given.map(|read| Refusal {
+        let Some(around) = around(code, &bindings, &mut shortened, assign) else {
+            continue;
+        };
+        let key = Changing {
+            variable,
+            by: around.expr,
+        };
+        if given.get(&key).is_none() {
+            given.insert(key, given_away(code, plan, variable, around, &refused));
+        }
+        let read = given.get(&key).copied().flatten();
+        found.extend(read.map(|read| Refusal {
             function,
             assign,
             variable,
             reason: Reason::GivenAway(read),
-            around,
+            around: Some(around),
         }));
     }
     // One reason is enough for a function that also has a loop with such a call.
@@ -176,9 +202,12 @@ impl Body {
 fn around(
     code: &Code<'_>,
     bindings: &reasons::Bindings,
+    shortened: &mut Shortened,
     assign: ExprId,
-    variable: VariableId,
 ) -> Option<Around> {
+    let Expr::Assign { variable, .. } = code.body.expressions[assign] else {
+        return None;
+    };
     let block = code.declared_in(variable);
     let mut repeats = Vec::new();
     let mut expr = assign;
@@ -191,11 +220,23 @@ fn around(
         if let Some((repeated, scope, repeat)) = repeat {
             let outside = |outer: ExprId| outer != scope && code.is_inside(scope, outer);
             let is_outside = block.is_none_or(outside);
+            let mut shortens = || {
+                let key = Changing {
+                    variable,
+                    by: scope,
+                };
+                if let Some(known) = shortened.get(&key) {
+                    return *known;
+                }
+                let shortens = reasons::shortens(code, bindings, variable, scope);
+                shortened.insert(key, shortens);
+                shortens
+            };
             repeats.push(Around {
                 expr: repeated,
                 scope,
                 repeat,
-                grows: is_outside && !reasons::shortens(code, bindings, variable, scope),
+                grows: is_outside && !shortens(),
             });
         }
         expr = parent;

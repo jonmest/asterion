@@ -21,13 +21,21 @@ use crate::project::{Prepared, Project, Resolved};
 use crate::start;
 use crate::warnings::{copies, tasks};
 
-/// The steps that look at all of the Core of a program.
-pub(crate) fn with_steps_for_all(program: Program) -> InPlace {
-    program
+/// The steps that look at all of the Core of a program. For a debugger, a changed value that got a name for a
+/// moment keeps it, because a person looks for that name.
+pub(crate) fn with_steps_for_all(program: Program, wanted: Wanted) -> InPlace {
+    let joined = |program: Program| {
+        if wanted == Wanted::Debugger {
+            program
+        } else {
+            program.with_names_joined()
+        }
+    };
+    let rounds = program
         .with_functions_for_types()
         .with_states_in_place()
-        .with_rounds()
-        .with_parts()
+        .with_rounds();
+    joined(joined(rounds).with_parts())
         .with_loops_over_leaves()
         .with_ordered_values()
         .arrays_changed_in_place()
@@ -66,7 +74,7 @@ impl Project<'_> {
         };
         found.push(tasks::errors(&program, &lowered, async_effect));
         // The steps below take longer than all others together if they look at the whole library.
-        let changed = with_steps_for_all(program);
+        let changed = with_steps_for_all(program, self.wanted);
         found.push(copies::warnings(
             self,
             &changed,

@@ -7,7 +7,7 @@ import std/net/grpc with Service, Status, Target
 import std/net/grpc/health
 import std/net/grpc/observed
 import std/net/grpc/stubs
-import std/net/tcp
+import std/net/tcp with Tcp, TcpError
 import std/observe/log with Field, LogEntry
 import std/observe/metrics with Metrics
 import std/observe/trace with Span
@@ -41,6 +41,15 @@ fn calls(target: Target) -> Unit does grpc.Grpc, Async {
   let _ = health.is_serving(Target.new("http://127.0.0.1:1"))
 }
 
+/// Waits until a server listens at `address`.
+fn until_it_listens(address: String) -> Unit does Tcp, Async {
+  while true {
+    let tried: Result[Unit, TcpError] = attempt { tcp.open(address)?.close() }
+    if tried.is_ok() { return }
+    Async.sleep(Duration.millis(10))
+  }
+}
+
 fn main() {
   let address = tcp.served(fn(_) (), fn(address) address)?
   let port = address.split(":").last().unwrap_or("")
@@ -57,7 +66,7 @@ fn main() {
 
       async.scope(fn(scope) {
         let server = scope.spawn(fn() grpc.serve(address, services)?)
-        Async.sleep(Duration.millis(300))
+        until_it_listens(address)
         with observed.calls_logged
         with observed.calls_measured
         with trace.span("work")

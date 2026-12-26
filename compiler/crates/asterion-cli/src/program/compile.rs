@@ -141,6 +141,8 @@ pub(crate) enum Code {
     Unused,
     /// It notes where it was (CMD-03).
     Covered,
+    /// Every variable keeps its name and its value, for a debugger (PRG-76).
+    Named,
 }
 
 /// How a package is compiled.

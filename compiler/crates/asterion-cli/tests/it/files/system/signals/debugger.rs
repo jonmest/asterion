@@ -150,6 +150,34 @@ fn gdb_stops_at_lines_steps_and_shows_calls_and_values() {
 
 // [PRG-76]
 #[test]
+fn gdb_shows_a_changed_value_by_its_own_name_and_the_old_one_as_it_was() {
+    if !has("gdb") {
+        return;
+    }
+    let path = only("debugger_names", &["gdb"]);
+    let program = shop().join("names.ast");
+    let commands = [
+        "break names.ast:5",
+        "run",
+        "continue",
+        "print more",
+        "print all",
+        "info locals",
+    ];
+    let printed = debug(&path, &[program.to_str().unwrap()], &commands);
+    assert_in_order(
+        &printed,
+        &[
+            "collected (left=2, all=[3]) at ",
+            "$1 = [3, 2]\n",
+            "$2 = [3]\n",
+            "length = 2\nmore = [3, 2]\n",
+        ],
+    );
+}
+
+// [PRG-76]
+#[test]
 fn gdb_goes_into_functions_that_libraries_call() {
     if !has("gdb") {
         return;

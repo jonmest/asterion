@@ -350,6 +350,11 @@ states seed="1" count="20000" target="browser":
     cargo build --quiet --locked --package asterion-cli
     python3 ../tests/suites/chance/states.py $PWD/target/debug/asterion target/tmp/states-{{target}} {{seed}} {{count}} {{target}}
 
+# Builds functions of a tenth of `lines` and of `lines`, which may take a time that grows with them and not with their square.
+long lines="100000":
+    cargo build --quiet --locked --package asterion-cli
+    python3 ../tests/suites/chance/long.py $PWD/target/debug/asterion target/tmp/long {{lines}}
+
 # Runs the programs of tests/native.txt for the other machine and compares them with JavaScript.
 # `emulator` is a program that runs them here, such as `qemu-aarch64-static`. Needs `just runtime-for`.
 # On a machine of that kind it is left out, and `just runtime` is enough.

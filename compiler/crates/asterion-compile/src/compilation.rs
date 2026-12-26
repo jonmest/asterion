@@ -206,6 +206,17 @@ pub fn compile_with_coverage(
     run(library, packages, packed, Wanted::Coverage)
 }
 
+/// Compiles a program as [`compile_with`] does, in which every variable keeps its name and its value, for a
+/// debugger (PRG-76).
+#[must_use]
+pub fn compile_for_debugger(
+    library: &Library,
+    packages: Vec<Package>,
+    packed: &ReadPacked<'_>,
+) -> Compilation {
+    run(library, packages, packed, Wanted::Debugger)
+}
+
 /// A program that comes without files cannot have packed ones.
 pub(crate) fn no_files(_package: usize, _path: &str) -> Result<Vec<u8>, PackedError> {
     Err(PackedError::NoFiles)
@@ -237,6 +248,8 @@ pub(crate) enum Wanted {
     Problems,
     /// The same, with code that notes where the program was.
     Coverage,
+    /// The same, with every variable that the code has a name for.
+    Debugger,
     /// Its problems, and its [`Index`].
     Index,
 }

@@ -224,8 +224,9 @@ impl<'program> Missing<'program> {
         let hints = modules.into_iter().flat_map(|(path, file)| {
             let others = self.program.known_as(file, &name, self.from).into_iter();
             let others = others.filter(|other| other.owner.is_none());
-            let hints = others.map(|other| {
-                let other = self.program.text(other.name);
+            let others = others.map(|other| self.program.text(other.name));
+            // The other name of a function can be the same but for its first letter.
+            let hints = others.filter(|other| starts_upper(other)).map(|other| {
                 let line = self.line(&path, &other);
                 Hint {
                     message: format!("`{name}` is called `{other}` in `{path}`: write `{line}`"),
@@ -268,8 +269,7 @@ impl<'program> Missing<'program> {
     }
 
     pub(super) fn is_upper(&self) -> bool {
-        let text = self.program.text(self.name);
-        text.starts_with(|first: char| first.is_ascii_uppercase())
+        starts_upper(&self.program.text(self.name))
     }
 
     fn found(&self) -> Vec<Found> {
@@ -449,4 +449,9 @@ impl<'program> Missing<'program> {
         }
         import.written(path, symbols)
     }
+}
+
+/// Whether a name begins as those of types, effects, and traits do.
+fn starts_upper(name: &str) -> bool {
+    name.starts_with(|first: char| first.is_ascii_uppercase())
 }

@@ -185,3 +185,68 @@ fn the_array_is_kept_until_the_element_has_its_own_reference() {
     let drop = text.find("drop l1").unwrap();
     assert!(element < dup && dup < drop, "{text}");
 }
+
+// [ARC-14], [EXP-07]
+#[test]
+fn a_value_is_let_go_of_before_branches_that_all_go_on_elsewhere() {
+    // The array that a change made is in the variable of the loop as well. If it kept a reference until the
+    // branches go on with the next round, the change in one of them would copy it.
+    let main = mir::function(
+        "main",
+        1,
+        "flag all* first* made* again*",
+        vec![
+            mir::declare(1),
+            mir::define(2, mir::static_text()),
+            mir::set(1, 2),
+            mir::repeat(
+                0,
+                vec![
+                    mir::define(3, mir::join(1, 1)),
+                    mir::set(1, 3),
+                    mir::when(
+                        0,
+                        vec![mir::again(0)],
+                        vec![
+                            mir::define(4, mir::join(1, 1)),
+                            mir::set(1, 4),
+                            mir::again(0),
+                        ],
+                    ),
+                    mir::ret(1),
+                ],
+            ),
+        ],
+    );
+    let function = mir::released(mir::program(vec![main]), 0);
+    assert_eq!(
+        function.to_string(),
+        "\
+main(l0)
+  locals: l0 flag (number), l1 all (object), l2 first (object), l3 made (object), l4 again (object)
+ 0  declare l1
+ 1  l2 = static s0
+ 2  dup l2
+ 3  set l1 = l2
+ 4  loop '0 {
+ 5    l3 = runtime ast_text_join(l1, l1)
+ 6    dup l3
+ 7    drop l1
+ 8    set l1 = l3
+ 9    drop l3
+10    if l0 {
+11      continue '0
+      } else {
+12      l4 = runtime ast_text_join(l1, l1)
+13      dup l4
+14      drop l1
+15      set l1 = l4
+16      drop l4
+17      continue '0
+      }
+18    dup l1
+19    return l1
+    }
+"
+    );
+}

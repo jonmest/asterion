@@ -6,6 +6,7 @@ use asterion_resolve::{Item, ItemKind, SignatureKind};
 use asterion_span::ItemId;
 
 use crate::code::scans::known;
+use crate::compilation::Wanted;
 use crate::project::library::{Prepared, Written};
 use crate::project::lower;
 
@@ -56,7 +57,7 @@ impl Prepared {
             let known = self.ask(|asked| known::find(implementations, &asked.context(&first)));
             program.known = known;
         }
-        lower::with_steps_for_all(program)
+        lower::with_steps_for_all(program, Wanted::Program)
     }
 
     fn described(&self) -> &Described {

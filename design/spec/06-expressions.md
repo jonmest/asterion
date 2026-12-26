@@ -195,7 +195,7 @@ let Some(user) = find(id) else { Fail.raise(NoUser) }
   ```
 
 ## 9. Tail-Call Optimization
-- **[EXP-30]** **Self-Tail-Calls:** Direct self-recursive calls in tail position SHALL execute in constant stack space. If they pass the types that the function got, the parameters are the variables of a loop, so `collect(rest, all.push(item))` changes the array in place where that loop does (`[EXP-07]`), except in a parameter that a closure keeps.
+- **[EXP-30]** **Self-Tail-Calls:** Direct self-recursive calls in tail position SHALL execute in constant stack space. If they pass the types that the function got, the parameters are the variables of a loop, so `collect(rest, all.push(item))` changes the array in place where that loop does (`[EXP-07]`), except in a parameter that a closure keeps. That is also so if the new value has a name before the call, as in `let more = all.push(item)` and then `collect(rest, more)`, and nobody needs the old one after that.
 - **[EXP-48]** Running out of stack or memory is a `panic`, never undefined behavior.
 
 ## 10. Cleanup with `defer`

@@ -74,7 +74,7 @@ fn block(body: &Body, id: ExprId) -> Option<(&[Step], ExprId)> {
 
 /// The fields of the record that `R { count: 1 }` or `{ state with count: 1 }` makes. The second is a block
 /// that keeps the old record in a variable first.
-pub(super) fn new_record(body: &Body, id: ExprId) -> Option<&[Field]> {
+pub(crate) fn new_record(body: &Body, id: ExprId) -> Option<&[Field]> {
     let mut record = id;
     if let Expr::Block { steps, value } = &body.expressions[id]
         && let [kept] = steps.as_ref()

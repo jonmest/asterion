@@ -1,0 +1,172 @@
+// A changed value has a name of its own, or a pattern took parts out of the old one, and then the
+// variable changes: everybody keeps what they had (EXP-07). The elements are arrays themselves, so that a
+// reference too few shows.
+
+type Pair = { left: Array[Array[i32]], right: i32 } deriving (Eq, Debug)
+
+effect Two {
+  fn both(rows: Array[Array[i32]], number: i32) -> Array[Array[i32]]
+}
+
+fn two(rows: Array[Array[i32]], number: i32) -> Array[Array[i32]] {
+  if number < 0 { [] } else { rows }
+}
+
+fn grid(count: i32) -> Array[Array[i32]] {
+  (0..count).to_array().map(fn(one) [one])
+}
+
+test "an argument reads the new name before a later one changes the old variable" {
+  let mut all = grid(1)
+  let mut seen: Array[Array[Array[i32]]] = []
+
+  for step in 0..4 {
+    let more = all.push([step, 10])
+    seen = seen.push(two(more, {
+      all = more.push([99])
+      2
+    }))
+  }
+
+  assert(seen[0] == [[0], [0, 10]])
+  assert(seen[1] == [[0], [0, 10], [99], [1, 10]])
+  assert(seen[3].len() == 8 && all.len() == 9 && all[8] == [99] && seen[3][7] == [3, 10])
+}
+
+test "the same in a record, a tuple, an array, and an operation" {
+  let mut all = grid(1)
+  let mut records: Array[Pair] = []
+  let mut tuples: Array[(Array[Array[i32]], i32)] = []
+  let mut arrays: Array[Array[Array[Array[i32]]]] = []
+  let mut asked: Array[Array[Array[i32]]] = []
+
+  handle {
+    for step in 0..3 {
+      let one = all.push([step])
+      records = records.push(Pair {
+        left: one,
+        right: {
+          all = one.push([50])
+          all[0] = [7]
+          3
+        },
+      })
+
+      let two = all.push([step, 1])
+      tuples = tuples.push((
+        two,
+        {
+          all = two.push([60])
+          all[0] = all[0].push(8)
+          4
+        },
+      ))
+
+      let three = all.push([step, 2])
+      arrays = arrays.push([
+        three,
+        {
+          all = three.push([70])
+          all[1] = []
+          [[1]]
+        },
+      ])
+
+      let four = all.push([step, 3])
+      asked = asked.push(Two.both(four, {
+        all = four.push([80])
+        all[0] = [9]
+        5
+      }))
+
+      all = all.take(2)
+    }
+  } {
+    Two.both(rows, _) => resume(rows)
+  }
+
+  assert(records[0].left == [[0], [0]] && tuples[0].0 == [[7], [0], [50], [0, 1]])
+  assert(arrays[0][0] == [[7, 8], [0], [50], [0, 1], [60], [0, 2]] && arrays[0][1] == [[1]])
+  assert(asked[0] == [[7, 8], [], [50], [0, 1], [60], [0, 2], [70], [0, 3]])
+  assert(records[1].left == [[9], [], [1]] && records[2].left == [[9], [], [2]])
+  assert(asked[2][0] == [7, 8] && all == [[9], []])
+}
+
+test "a pattern took the old value apart before the change" {
+  let mut all = grid(4)
+  let mut firsts: Array[Array[i32]] = []
+  let mut rests: Array[Array[Array[i32]]] = []
+
+  for step in 0..3 {
+    let [first, ..] = all else { return }
+    let rest = all.skip(1)
+    let more = all.push([step, 100])
+    all = more
+    all[0] = all[0].push(step)
+    all[1] = [step]
+    firsts = firsts.push(first)
+    rests = rests.push(rest)
+  }
+
+  assert(firsts == [[0], [0, 0], [0, 0, 1]])
+  assert(rests[0] == [[1], [2], [3]] && rests[1] == [[0], [2], [3], [0, 100]])
+  assert(rests[2] == [[1], [2], [3], [0, 100], [1, 100]] && all.len() == 7)
+}
+
+test "a match took it apart, and the change is in the arm" {
+  let mut all = grid(3)
+  let mut kept: Array[Array[Array[i32]]] = []
+
+  for step in 0..4 {
+    match all {
+      [] => ()
+
+      [first, ..] if step % 2 == 0 => {
+        let rest = all.skip(1)
+        let more = all.push(first)
+        all = more
+        all[0] = first.push(step)
+        kept = kept.push(rest).push([first])
+      }
+
+      [first, second, ..] => {
+        all = rest_of(all)
+        all[0] = second.push(77)
+        kept = kept.push([first, second])
+      }
+
+      _ => ()
+    }
+  }
+
+  assert(kept[0] == [[1], [2]] && kept[1] == [[0]] && kept[2] == [[0, 0], [1]])
+  assert(kept[3] == [[2], [0]] && kept[4] == [[1, 77]] && kept[5] == [[1, 77, 2], [2]])
+  assert(all == [[2, 77], [0], [1, 77]])
+}
+
+fn rest_of(rows: Array[Array[i32]]) -> Array[Array[i32]] {
+  rows.skip(1)
+}
+
+fn go(left: i32, all: Array[Array[i32]], seen: Array[i32]) -> (Array[Array[i32]], Array[i32]) {
+  if left == 0 { return (all, seen) }
+  let more = all.push([left])
+  match all {
+    [] => go(left - 1, more, seen)
+    [first, ..] => go(left - 1, more, seen.concat(first))
+  }
+}
+
+fn change(left: i32, all: Array[Array[i32]], other: Array[Array[i32]]) -> Array[Array[i32]] {
+  if left == 0 { return all.concat(other) }
+  let [first, ..] = all else { return other }
+  let rest = all.skip(1)
+  let more = rest.push(first.push(left))
+  change(left - 1, more, other.push(first))
+}
+
+test "functions that call themselves with parts of the old value" {
+  assert(go(3, [], []) == ([[3], [2], [1]], [3, 3]))
+  let start = grid(2)
+  assert(change(3, start, []) == [[1, 2], [0, 3, 1], [0], [1], [0, 3]] && start == [[0], [1]])
+}

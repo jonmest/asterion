@@ -1,5 +1,7 @@
 //! Why a change of an array is not made in place (EXP-07).
 
+use std::rc::Rc;
+
 use asterion_span::UnorderedMap;
 
 use crate::built_in::{BuiltIn, CollectionOperation};
@@ -54,7 +56,14 @@ pub(in crate::in_place) struct Found {
 }
 
 /// The variables that get their values from other variables, in a body.
-pub(in crate::in_place) struct Bindings(Vec<Binding>);
+pub(in crate::in_place) struct Bindings {
+    all: Vec<Binding>,
+    /// Those of each variable that the body gives a value: a long function can do that thousands of times.
+    derived: UnorderedMap<VariableId, Rc<Derived>>,
+}
+
+/// The variables that get their values from one, and how.
+type Derived = UnorderedMap<VariableId, Option<Via>>;
 
 impl Bindings {
     pub(super) fn of(code: &Code<'_>) -> Self {
@@ -77,17 +86,30 @@ impl Bindings {
                 }
             }
         }
-        Self(found)
+        let mut bindings = Self {
+            all: found,
+            derived: UnorderedMap::default(),
+        };
+        for (variable, _) in body.variables.iter() {
+            if code.changes.get(&variable).is_some() {
+                let derived = bindings.derived(code, variable);
+                bindings.derived.insert(variable, derived);
+            }
+        }
+        bindings
     }
 
     /// The variable and the variables that get a part of it.
-    fn derived(&self, code: &Code<'_>, start: VariableId) -> UnorderedMap<VariableId, Option<Via>> {
-        let mut derived = UnorderedMap::default();
+    fn derived(&self, code: &Code<'_>, start: VariableId) -> Rc<Derived> {
+        if let Some(known) = self.derived.get(&start) {
+            return Rc::clone(known);
+        }
+        let mut derived = Derived::default();
         derived.insert(start, None);
         let mut has_grown = true;
         while has_grown {
             has_grown = false;
-            for binding in &self.0 {
+            for binding in &self.all {
                 let from = root_of(code, binding.source)
                     .and_then(|root| derived.get(&root.variable).copied());
                 let Some(from) = from else {
@@ -102,7 +124,7 @@ impl Bindings {
                 has_grown = true;
             }
         }
-        derived
+        Rc::new(derived)
     }
 
     /// The changes of arrays that come from a variable, in code that gives the variable a value.
@@ -372,7 +394,7 @@ fn resolved<'body>(code: &'body Code<'_>, bindings: &Bindings, at: ExprId) -> &'
     let body = code.body;
     if let Expr::Variable(variable) = body.expressions[at] {
         let kept = bindings
-            .0
+            .all
             .iter()
             .find(|binding| binding.variable == variable);
         if let Some(binding) = kept.filter(|binding| binding.via == Via::Copy) {

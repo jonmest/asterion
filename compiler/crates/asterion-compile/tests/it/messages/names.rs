@@ -174,6 +174,22 @@ fn an_earlier_name_and_a_type_called_like_a_trait_lead_to_the_right_one() {
     ]);
 }
 
+// [MOD-24], [MOD-32]
+#[test]
+fn a_function_with_the_other_name_of_a_missing_type_is_not_what_is_missing() {
+    // `random.text` is also known as `token`.
+    compare(&[
+        (
+            "import std/system/random with Random\ntype Tokens = { id: i32 }\nfn f(_token: Token) -> Unit {}",
+            "there is no type called `Token` here: did you mean `Tokens`?",
+        ),
+        (
+            "import std/system/random with Random\nfn f(_token: Token) -> Unit {}",
+            "there is no type called `Token` here: ",
+        ),
+    ]);
+}
+
 // [MOD-08]
 #[test]
 fn a_module_that_is_not_there_is_not_all_that_is_said_about_a_known_name() {

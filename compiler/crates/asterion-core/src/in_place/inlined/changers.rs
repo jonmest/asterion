@@ -179,6 +179,8 @@ impl Changers {
         }
         let code = Code::new(body, library);
         let mut found = Vec::new();
+        // A long function can change one variable thousands of times.
+        let mut regions = UnorderedMap::default();
         for assign in code.tree.all() {
             let Expr::Assign { variable, value } = &body.expressions[*assign] else {
                 continue;
@@ -186,9 +188,11 @@ impl Changers {
             let Some(call) = self.call_in(body, library, *variable, *value) else {
                 continue;
             };
-            let is_alone = code
-                .region(*variable)
-                .is_some_and(|region| !region.may_change(*value, None));
+            if regions.get(variable).is_none() {
+                regions.insert(*variable, code.region(*variable));
+            }
+            let region = regions.get(variable).and_then(Option::as_ref);
+            let is_alone = region.is_some_and(|region| !region.may_change(*value, None));
             // An expression at two places would get steps for only one of them.
             let is_repeated = code.tree.is_repeated(*assign) || code.tree.is_repeated(call);
             if is_alone && !is_repeated {

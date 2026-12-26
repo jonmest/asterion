@@ -6231,9 +6231,9 @@ fn product(#0 one: Array[usize], #1 other: Array[usize]) {
                 {
                   let #14 sum: usize = usize.add(usize.add(array_element(#2, #9), usize.multiply(#13, #7)), #8)
                   {
-                    let #16 old: Array[usize] = #2
+                    ()
                     let #15 position: usize = #9
-                    #2 = array_with_owned(#16, #15, usize.remainder(#14, base))
+                    #2 = array_with_owned(#2, #15, usize.remainder(#14, base))
                   }
                   #8 = usize.divide(#14, base)
                   #9 = usize.add(#9, 1usize)
@@ -6317,9 +6317,9 @@ fn divided(#0 parts: Array[usize], #1 by: usize) {
       #4 = usize.subtract(#4, 1usize)
       let #5 left: usize = usize.add(usize.multiply(#3, base), array_element(#0, #4))
       {
-        let #7 old: Array[usize] = #2
+        ()
         let #6 position: usize = #4
-        #2 = array_with_owned(#7, #6, usize.divide(#5, #1))
+        #2 = array_with_owned(#2, #6, usize.divide(#5, #1))
       }
       #3 = usize.remainder(#5, #1)
       ()
@@ -6361,9 +6361,9 @@ fn quotient(#0 large: Array[usize], #1 small: Array[usize]) {
         false => #9
       }
       {
-        let #12 old: Array[usize] = #6
+        ()
         let #11 position: usize = #7
-        #6 = array_with_owned(#12, #11, match #10 {
+        #6 = array_with_owned(#6, #11, match #10 {
           true => usize.subtract(#8, 1usize)
           false => #8
         })
@@ -6415,9 +6415,9 @@ fn without_multiple(#0 rest: Array[usize], #1 divisor: Array[usize], #2 start: u
             false => 0usize
           }
           {
-            let #15 old: Array[usize] = #4
+            ()
             let #14 position: usize = usize.add(#2, #10)
-            #4 = array_with_owned(#15, #14, usize.subtract(usize.add(#12, usize.multiply(#6, base)), #13))
+            #4 = array_with_owned(#4, #14, usize.subtract(usize.add(#12, usize.multiply(#6, base)), #13))
           }
           ()
         }
@@ -6439,9 +6439,9 @@ fn with_one_more(#0 rest: Array[usize], #1 divisor: Array[usize], #2 start: usiz
         {
           let #9 sum: usize = usize.add(usize.add(array_element(#3, usize.add(#2, #8)), part(#1, #8)), #4)
           {
-            let #11 old: Array[usize] = #3
+            ()
             let #10 position: usize = usize.add(#2, #8)
-            #3 = array_with_owned(#11, #10, usize.remainder(#9, base))
+            #3 = array_with_owned(#3, #10, usize.remainder(#9, base))
           }
           #4 = usize.divide(#9, base)
           ()
@@ -7299,9 +7299,9 @@ fn from_array[K: Ord, V](#0 pairs: Array[(K, V)]) {
           } {
             true => {
               {
-                let #12 old: Array[V] = #5
+                ()
                 let #11 position: usize = usize.subtract(#10, 1usize)
-                #5 = array_with_owned(#12, #11, array_element(#0, #9).1)
+                #5 = array_with_owned(#5, #11, array_element(#0, #9).1)
               }
               ()
             }
@@ -13487,11 +13487,11 @@ fn without(#0 message: String, #1 value: String) {
           {
             {
               let #3 quote: String = #10
-              #7 = {
-                let #4 short: String = replace(#7, join(#3, #1, #3), join(#3, "..", #3))
-                match split_once(#4, join(#3, take(#1, 100usize))) {
-                  Some{_0: (#5 before: String, _)} if usize.greater(byte_len(#1), 100usize) => join(#5, #3, "..", #3)
-                  _ => #4
+              {
+                #7 = replace(#7, join(#3, #1, #3), join(#3, "..", #3))
+                match split_once(#7, join(#3, take(#1, 100usize))) {
+                  Some{_0: (#5 before: String, _)} if usize.greater(byte_len(#1), 100usize) => #7 = join(#5, #3, "..", #3)
+                  _ => ()
                 }
               }
             }
@@ -19503,8 +19503,8 @@ fn pieces[S, P, T, E](#0 bytes: Stream[Array[u8], E], #1 most_bytes: usize, #2 s
           Over{} => return Option[(T, Reading[S])].None { }
           More{} if #12 => return Option[(T, Reading[S])].None { }
           More{at: #17 at: usize, state: #18 state: S, open: #19 open: Option[P]} => {
-            let #20 from: Reading[S] = Reading[S] { at: #17, state: #18, window: #8.window, cut: #8.cut, is_first: #8.is_first, is_last: #8.is_last }
-            #8 = longer[S, P, E](#20, #19, #1, #4, fn() does E next[Array[u8], E](#0))
+            #8 = Reading[S] { at: #17, state: #18, window: #8.window, cut: #8.cut, is_first: #8.is_first, is_last: #8.is_last }
+            #8 = longer[S, P, E](#8, #19, #1, #4, fn() does E next[Array[u8], E](#0))
             ()
           }
         }
@@ -24072,7 +24072,7 @@ fn after_properties(#0 document: Document, mut #1 gap: Gap, mut #2 around: Aroun
   let #12 given: Given = read_properties(#0, #5.at)
   match usize.greater(#12.end, #5.at) {
     true => {
-      let #13 all: Properties = joined(#3, #12.properties, #5.at)
+      #3 = joined(#3, #12.properties, #5.at)
       match match is_break(unit(#4, #12.end)) {
         true => true
         false => u32.equal(unit(#4, #12.end), 35u32)
@@ -24086,13 +24086,13 @@ fn after_properties(#0 document: Document, mut #1 gap: Gap, mut #2 around: Aroun
           return {
             #1 = #15
             #2 = Around { on_line: true, least: #2.least, least_of_list: #2.least_of_list, depth: #2.depth }
-            #3 = #13
+            ()
             continue loop0
           }
         }
         false => ()
       }
-      return scalar(#0, at(#5, #12.end), #2, #13)
+      return scalar(#0, at(#5, #12.end), #2, #3)
     }
     false => ()
   }
@@ -32659,7 +32659,7 @@ fn run[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E](#
         Again{_0: #11 wait: Duration} => #11
         Gone{} => duration(Array[String].of("0s"), Array[Never].of())
       }
-      let #15 rest: Array[Received] = {
+      {
         let #16 self: Array[Array[Received]] = array_share(#4)
         let #17 start: Array[Received] = Array[Received].of()
         {
@@ -32681,10 +32681,10 @@ fn run[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E](#
               _ => break loop1
             }
           }
-          #18
+          ()
         }
       }
-      return perform Kafka.again(#0.member, #15, #12)
+      return perform Kafka.again(#0.member, #18, #12)
     }
     _ => break loop0
   }
@@ -40343,10 +40343,10 @@ fn copy_folder(#0 disk: Disk, #1 from: String, #2 to: String, #3 how: Copying, #
             {
               {
                 let #17 entry: FileEntry = #24
-                #21 = {
-                  let #18 copied: Disk = copy_entry(#21, #17, join(#2, name(#17.path)), #8, #4)
-                  #4(#18)
-                  #18
+                {
+                  #21 = copy_entry(#21, #17, join(#2, name(#17.path)), #8, #4)
+                  #4(#21)
+                  ()
                 }
               }
               ()
@@ -53601,8 +53601,8 @@ fn settled(#0 visit: Visit) does Http {
         true => panic(join("the page wants more than ", usize.text(most_loads()), " loads in a row"))
         false => ()
       }
-      let #5 after: Pretended = ran(#2, of_load(#4))
-      #2 = Pretended { now: drawn(#5.now), time: #5.time, seed: #5.seed, beside: #5.beside, files: #5.files }
+      #2 = ran(#2, of_load(#4))
+      #2 = Pretended { now: drawn(#2.now), time: #2.time, seed: #2.seed, beside: #2.beside, files: #2.files }
       ()
     }
     _ => break loop0
@@ -56311,9 +56311,9 @@ fn from_array[V](#0 pairs: Array[(usize, V)]) {
           } {
             true => {
               {
-                let #12 old: Array[V] = #5
+                ()
                 let #11 position: usize = usize.subtract(#10, 1usize)
-                #5 = array_with_owned(#12, #11, array_element(#0, #9).1)
+                #5 = array_with_owned(#5, #11, array_element(#0, #9).1)
               }
               ()
             }

@@ -371,6 +371,58 @@ fn assert_each_changes(types: &str, functions: &[(String, String, &str)], around
     }
 }
 
+// [EXP-07], [EXP-30]
+#[test]
+fn a_changed_array_with_a_name_of_its_own_changes_in_place() {
+    let code = core(
+        "
+pub fn collected(left: i32, all: Array[i32]) -> Array[i32] {
+  if left == 0 { return all }
+  let more = all.push(left)
+  let both = more.push(left)
+  if left % 2 == 0 { collected(left - 1, both) } else { collected(left - 1, both.push(0)) }
+}
+pub fn folded(count: i32, start: Array[i32]) -> Array[i32] {
+  (0..count).fold(start, fn(all, step) {
+    let more = all.push(step)
+    more
+  })
+}
+pub fn emptied(start: Array[i32]) -> i32 {
+  let mut all = start
+  let mut sum = 0
+  while let Some(last) = all.last() {
+    let rest = all.take(all.len() - 1)
+    sum = (sum + last) % 7
+    all = rest
+  }
+  sum
+}
+",
+    );
+    let changes = |name: &str| code.matches(name).count();
+    // Each of them would copy the array in each round if it had another name.
+    assert_eq!(changes("array_push_owned("), 4, "{code}");
+    assert_eq!(changes("push[i32]("), 0, "{code}");
+    assert_eq!(changes("array_take_owned("), 1, "{code}");
+    assert_eq!(changes("take[i32]("), 0, "{code}");
+}
+
+// [EXP-07], [EXP-30]
+#[test]
+fn a_changed_array_keeps_its_name_where_the_old_one_is_needed() {
+    let code = core(
+        "
+pub fn both(left: i32, all: Array[i32], before: Array[i32]) -> Array[i32] {
+  if left == 0 { return before }
+  let more = all.push(left)
+  both(left - 1, more, all)
+}
+",
+    );
+    assert!(code.contains("more: Array[i32] = push[i32](#1"), "{code}");
+}
+
 // [EXP-07]
 #[test]
 fn arrays_that_clauses_and_closures_change_in_place() {
