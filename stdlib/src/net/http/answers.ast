@@ -30,7 +30,8 @@ pub(pkg) fn html(page: Html, status: u16 = 200) -> Response {
   of_type("${page}".to_bytes(), "text/html; charset=utf-8", status)
 }
 
-/// An answer with these bytes. `content_type` says what they are, such as `image/png`.
+/// An answer with these bytes. `content_type` says what they are, such as `image/png`. Panics if it cannot be the value
+/// of a header.
 /// also: blob, file
 pub(pkg) fn bytes(content: Array[u8], content_type: String, status: u16 = 200) -> Response {
   let _ = checked("content-type", content_type)

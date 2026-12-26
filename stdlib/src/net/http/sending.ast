@@ -45,8 +45,8 @@ pub(pkg) opaque type HttpCall = {
   headers: Array[Header],
   body: Array[u8],
 
-  /// How many milliseconds the answer may take, and 0 for as long as it likes. For an answer that is
-  /// read whole it is until its end, and otherwise until its start and between two parts of it.
+  /// How many milliseconds the answer may take, at least 1. For an answer that is read whole it is until
+  /// its end, and otherwise until its start and between two parts of it.
   within: u64,
   is_whole: Bool,
 
@@ -142,7 +142,8 @@ pub(pkg) fn prepared_call(request: Request, ways: Ways, is_whole: Bool) -> HttpC
     url: request.url,
     headers: request.headers,
     body: request.body,
-    within: ways.within.to_millis().try_to_u64().unwrap_or(0),
+    // To the client, 0 is a time without an end.
+    within: ways.within.to_millis().max(1).try_to_u64().unwrap_or(1),
     is_whole,
     follows_redirects: ways.follows_redirects,
     certificate: ways.certificate,

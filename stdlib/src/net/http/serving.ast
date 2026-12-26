@@ -49,6 +49,15 @@ pub(pkg) type ClientCertificates =
   | Required(String)
   deriving (Eq, Debug)
 
+/// What is wrong with asking for certificates without `tls`: nobody could show one, so everybody would be let in.
+pub(pkg) fn asked_in_vain(tls: Option[Tls], clients: ClientCertificates) -> Option[String] {
+  if tls.is_none() && clients != NotAsked {
+    Some("`clients` asks for certificates, and without `tls` nobody can show one")
+  } else {
+    None
+  }
+}
+
 /// For a handler of `HttpServer`: how a server listens. Lengths of time are in milliseconds.
 pub(pkg) opaque type HttpSettings = {
   most: usize,
@@ -65,7 +74,8 @@ pub(pkg) opaque type HttpSettings = {
 /// A path that no route has gets 404, and a method that the path does not have 405 with the header `allow`.
 /// `Head` is answered by the route for `Get`, and `Options` with `allow`.
 ///
-/// - `tls` is for `https`, with HTTP/2, and `clients` says whether clients have to present a certificate.
+/// - `tls` is for `https`, with HTTP/2, and `clients` says whether clients have to present a certificate, which needs
+///   `tls`.
 /// - `most` is how many connections are open at once. More wait until one closes.
 /// - `idle` is how long a connection stays open without a request. A load balancer keeps its own for less.
 /// - When the system asks the program to stop, no more connections are taken, and the requests that run have
@@ -91,11 +101,12 @@ pub fn serve[E](
     clients,
   }
 
-  let proxies = proxies_of(proxies).map_err(fn(wrong) HttpError {
-    url: address,
-    problem: Other("`${wrong}` is no address and no range of addresses of a proxy"),
-    repeatable: false,
-  })?
+  let wrong = fn(reason: String) HttpError { url: address, problem: Other(reason), repeatable: false }
+  if let Some(reason) = asked_in_vain(tls, clients) { Fail.raise(wrong(reason)) }
+
+  let proxies = proxies_of(proxies).map_err(
+    fn(text) wrong("`${text}` is no address and no range of addresses of a proxy"),
+  )?
 
   let _ = list(routes)
   let server = HttpServer.listen_at(address, settings)?
