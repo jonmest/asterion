@@ -6,7 +6,12 @@ import std/system/console
 import std/time with Clock, Duration, Time, Zone
 
 /// Lets a program wait a while.
-effect Pause { fn pause(millis: i64) -> Unit }
+effect Pause {
+  fn pause(millis: i64) -> Unit
+
+  /// Goes back, as for a task that looked at the clock before another one and has its turn after it.
+  fn back(millis: i64) -> Unit
+}
 
 /// The lines that `body` writes, without the time in front.
 fn lines(most: usize = 3, body: fn() -> Unit does (Log, Pause)) -> Array[String] {
@@ -20,6 +25,11 @@ fn lines(most: usize = 3, body: fn() -> Unit does (Log, Pause)) -> Array[String]
 
     Pause.pause(millis) => {
       elapsed = elapsed + Duration.millis(millis)
+      resume(())
+    }
+
+    Pause.back(millis) => {
+      elapsed = elapsed - Duration.millis(millis)
       resume(())
     }
   }
@@ -112,6 +122,21 @@ test "the program says how many it wants" {
       == ["ERROR the same came too often message=\"no disk\" left_out=2"],
   )
   assert(lines(most: 9) { times(9, Error) }.len() == 9)
+}
+
+test "a task that looked at the clock before another one can come after it" {
+  let written = lines {
+    times(4, Error)
+    Pause.pause(1000)
+    log.info("a new second")
+    Pause.back(1)
+    times(4, Error)
+    Pause.pause(1001)
+    log.info("another one")
+  }
+
+  assert(written.filter(fn(line) line.contains("left_out=1")).len() == 2)
+  assert(written.len() == 10)
 }
 
 test "with `ignored`, nothing is written" {

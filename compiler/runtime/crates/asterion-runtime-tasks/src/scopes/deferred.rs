@@ -87,6 +87,15 @@ pub fn to_the_end<T>(work: impl FnOnce(Asked) -> T) -> Result<(T, Option<Pair>),
     Ok((value, running.cell.stop_after_defers()))
 }
 
+/// Runs work that waits, but that says nothing of it to the program: a task that is cancelled does not stop there, as in
+/// deferred code.
+pub fn without_stop<T>(work: impl FnOnce() -> T) -> T {
+    defers(1);
+    let value = work();
+    defers(-1);
+    value
+}
+
 /// How much deferred code the innermost task runs now, if a task runs.
 #[must_use]
 pub fn defers_now() -> Option<u32> {

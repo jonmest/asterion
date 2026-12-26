@@ -36782,10 +36782,7 @@ fn counted[T, E](#0 most: usize, #1 is_readable: Bool, #2 body: fn() -> T does (
     #16 handler: Repeated
       count(#9 entry: LogEntry, #10 now: Duration) => {
         let mut #11 before: Array[LogEntry] = Array[LogEntry].of()
-        match match i64.greater_or_equal(impl Sub for Duration.sub(#10, #3), seconds(1i64)) {
-          true => true
-          false => i64.less(#10, #3)
-        } {
+        match i64.greater_or_equal(unwrap_or[Duration](try_sub(#10, #3), impl Zero for Duration.zero()), seconds(1i64)) {
           true => {
             #11 = left_out(array_share(#4))
             #3 = #10

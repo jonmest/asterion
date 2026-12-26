@@ -7,6 +7,7 @@ use std::sync::{Mutex, MutexGuard};
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_panics::failure;
 use asterion_runtime_values::{bytes, text, values};
+use tokio::sync::watch;
 
 use super::terminal;
 use crate::reactor::{self, Waited, Work};
@@ -20,6 +21,16 @@ struct Input {
     done: bool,
     /// How many parts were read so far.
     parts: u64,
+    /// Has the end of the read that a thread waits for now.
+    reading: Option<watch::Receiver<Option<Read>>>,
+}
+
+/// How a read of a part ended.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Read {
+    Whole,
+    /// It failed for this reason.
+    Failed(String),
 }
 
 /// The standard input of the program. It is locked only for a moment, never while a thread waits
@@ -28,10 +39,8 @@ static INPUT: Mutex<Input> = Mutex::new(Input {
     bytes: Vec::new(),
     done: false,
     parts: 0,
+    reading: None,
 });
-
-/// Held by the thread that waits for the next part of the input.
-static READING: Mutex<()> = Mutex::new(());
 
 /// The next line without its line end, or `None` at the end, as an `Option[String]`.
 #[must_use]
@@ -64,8 +73,8 @@ pub fn read_secret() -> Pair {
 }
 
 /// The state of standard input, even if another thread panicked while it was locked.
-fn lock<T>(state: &'static Mutex<T>) -> MutexGuard<'static, T> {
-    match state.lock() {
+fn lock() -> MutexGuard<'static, Input> {
+    match INPUT.lock() {
         Ok(guard) => guard,
         Err(poisoned) => poisoned.into_inner(),
     }
@@ -76,16 +85,16 @@ fn lock<T>(state: &'static Mutex<T>) -> MutexGuard<'static, T> {
 fn taken<T>(take: impl Fn(&mut Input) -> Option<T>) -> Waited<T> {
     loop {
         let parts = {
-            let mut input = lock(&INPUT);
+            let mut input = lock();
             if let Some(found) = take(&mut input) {
                 return Waited::Done(found);
             }
             input.parts
         };
-        match reactor::wait_blocking(Work::Input, move || read_more(parts)) {
-            Waited::Done(Ok(())) => {}
-            Waited::Done(Err(error)) => {
-                failure::panic(&format!("cannot read standard input: {error}"))
+        match reactor::wait(Work::Input, more_than(parts)) {
+            Waited::Done(Read::Whole) => {}
+            Waited::Done(Read::Failed(why)) => {
+                failure::panic(&format!("cannot read standard input: {why}"))
             }
             Waited::Stopped(stop) => return Waited::Stopped(stop),
         }
@@ -134,32 +143,59 @@ fn take_bytes(input: &mut Input, count: usize) -> Option<Vec<u8>> {
     Some(input.bytes.drain(..count).collect())
 }
 
-/// Reads one more part of the input into the state, unless another thread did so since the state had
-/// `parts` parts.
-fn read_more(parts: u64) -> io::Result<()> {
-    let _reading = lock(&READING);
-    if lock(&INPUT).parts != parts {
-        return Ok(());
-    }
+/// Waits until the input has more than this many parts. Nothing ends a read of the system before something comes, so
+/// one thread reads for all who wait, and goes on when they stop waiting. A thread for each of them would be gone for
+/// good, and files and databases need the same threads.
+async fn more_than(parts: u64) -> Read {
+    let mut reading = {
+        let mut input = lock();
+        if input.parts != parts {
+            return Read::Whole;
+        }
+        input.reading.get_or_insert_with(begin_reading).clone()
+    };
+    let ended = reading.wait_for(Option::is_some).await;
+    let ended = ended.ok().and_then(|ended| ended.clone());
+    ended.unwrap_or_else(|| Read::Failed("its thread stopped".to_owned()))
+}
+
+/// Has a thread read the next part.
+fn begin_reading() -> watch::Receiver<Option<Read>> {
+    let (sender, reading) = watch::channel(None);
+    drop(reactor::tokio().spawn_blocking(move || {
+        let read = read_part();
+        let mut input = lock();
+        input.reading = None;
+        let ended = match read {
+            Ok(part) => {
+                input.bytes.extend_from_slice(&part);
+                input.done = part.is_empty();
+                input.parts += 1;
+                Read::Whole
+            }
+            Err(error) => Read::Failed(error.to_string()),
+        };
+        drop(input);
+        sender.send_replace(Some(ended));
+    }));
+    reading
+}
+
+/// Reads what comes next, which is nothing at the end.
+fn read_part() -> io::Result<Vec<u8>> {
     let mut buffer = vec![0u8; 65536];
     loop {
         // SAFETY: `buffer` is a live mutable array, and `read` writes at most its length bytes
         // into it.
         let result = unsafe { libc::read(0, buffer.as_mut_ptr().cast(), buffer.len()) };
-        let Ok(count) = usize::try_from(result) else {
-            let error = io::Error::last_os_error();
-            if error.kind() == ErrorKind::Interrupted {
-                continue;
-            }
+        if let Ok(count) = usize::try_from(result) {
+            buffer.truncate(count);
+            return Ok(buffer);
+        }
+        let error = io::Error::last_os_error();
+        if error.kind() != ErrorKind::Interrupted {
             return Err(error);
-        };
-        let mut input = lock(&INPUT);
-        input
-            .bytes
-            .extend_from_slice(buffer.get(..count).unwrap_or_default());
-        input.done = count == 0;
-        input.parts += 1;
-        return Ok(());
+        }
     }
 }
 
@@ -183,6 +219,7 @@ mod tests {
             bytes: b"a\r\nb\nlast".to_vec(),
             done: false,
             parts: 1,
+            reading: None,
         };
         assert_eq!(take_line(&mut input), Some(Line::Text(b"a".to_vec())));
         assert_eq!(take_line(&mut input), Some(Line::Text(b"b".to_vec())));

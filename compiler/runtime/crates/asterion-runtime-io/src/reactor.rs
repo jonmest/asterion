@@ -114,8 +114,7 @@ where
 }
 
 /// Runs `code`, which does `work` and blocks its thread, on a thread of Tokio for such work, and
-/// waits for it. Outside of every task, only input is worth that: it can take for ever, and the
-/// program can be asked to stop meanwhile.
+/// waits for it. Outside of every task, it runs on the thread of `main`.
 pub fn wait_blocking<T, W>(work: Work, code: W) -> Waited<T>
 where
     T: Send + 'static,
@@ -130,7 +129,7 @@ fn wait_boxed<T: Send + 'static>(
     work: Work,
     code: Box<dyn FnOnce() -> T + Send + 'static>,
 ) -> Waited<T> {
-    if !tasks::in_task() && work != Work::Input {
+    if !tasks::in_task() {
         return match tasks::stop_main_here() {
             Some(stop) => Waited::Stopped(stop),
             None => Waited::Done(code()),
