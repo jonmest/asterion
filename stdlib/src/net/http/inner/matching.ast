@@ -53,10 +53,18 @@ pub(pkg) fn steps_of(path: String) -> Steps {
   Steps(steps)
 }
 
-/// The path of a route of a group. `/` in a group is the group itself.
+/// The path of a route of a group. `/` in a group is the group itself. A `/` at the end of the path of the
+/// group is the one that the path of the route begins with, so that no route stands behind `//`. Panics if the
+/// two together are no path of a route, as when both have a part with the same name.
 pub(pkg) fn then(before: Steps, after: Steps) -> Steps {
-  let (Steps(before), Steps(after)) = (before, after)
-  Steps(if after == [Step.Word("")] { before } else { before.concat(after) })
+  let (Steps(group), Steps(steps)) = (before, after)
+  if steps == [Step.Word("")] { return before }
+  let above = if group.last() == Some(Step.Word("")) {
+    group.take(group.len() - 1)
+  } else {
+    group
+  }
+  steps_of(Steps(above.concat(steps)).text_of(true))
 }
 
 /// The path as it was written, or without the names, for a comparison.

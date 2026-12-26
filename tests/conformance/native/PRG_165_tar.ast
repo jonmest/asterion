@@ -139,6 +139,31 @@ test "names that lead out of the folder are not written either" {
   }
 }
 
+/// A byte that is no UTF-8 is a zero character and two digits in a path. Other digits there would be another
+/// name in the file than the one that is looked at.
+test "a name with a zero character is one that a file on a disk can have" {
+  with files.in_memory
+  for name in [
+    "\u{0}2e\u{0}2e/a",
+    "\u{0}2fa",
+    "a\u{0}2fb",
+    "a\u{0}b",
+    "a\u{0}",
+    "a\u{0}zz",
+    "a\u{0}00",
+    "\u{0}c3\u{0}a9",
+  ] {
+    assert(problem([name]) == Ok("a file in a tar file cannot have the name ${name.debug()}"))
+  }
+
+  let mut names: Array[String] = []
+  for (entry, _) in tar.read(in_parts(tar.pack([("r\u{0}e9", [1])])?))? {
+    names = names.push(entry.name)
+  }
+
+  assert(names == ["r\u{0}e9"])
+}
+
 test "a folder has no bytes" {
   let expected = "`a/` cannot be used: a folder has no bytes"
   let packed = tar.pack([("a/", [1])]).map_err(fn(error) "${error}")

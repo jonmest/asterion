@@ -129,7 +129,8 @@ pub effect Sqlite {
 }
 
 /// Opens the database in the file `path`, runs `body` with it, and closes the file however `body` ends.
-/// The file is made if it is not there, but its folder is not.
+/// The file is made if it is not there, but its folder is not. An empty path fails, and so does `:memory:`, for which
+/// there is `in_memory`.
 ///
 /// One statement or transaction that changes something runs at a time, and up to `readers` that only read
 /// run beside it. Others wait up to `wait`, also for another program that has the file open, and a

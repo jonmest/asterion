@@ -27,6 +27,9 @@ fn expected(folder: &str) -> String {
         "93",
         "NotConnected(\"file is not a database\")",
         &format!("NotConnected(\"unable to open database file: {folder}/nowhere/a.db\")"),
+        "BadValue(\"the path of the database is empty, so nothing would be kept\")",
+        "BadValue(\"`:memory:` is no file: `with sqlite.in_memory` has a database that is only in \
+         memory\")",
         "1 note, true",
         "",
     ]

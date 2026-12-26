@@ -90,6 +90,9 @@ impl Pool {
 
     /// Opens the file with the connection that writes, so that a wrong path shows at once.
     pub(crate) async fn open(settings: Settings) -> Result<Arc<Pool>, Problem> {
+        if let Some(problem) = settings.path_of_no_file() {
+            return Err(problem);
+        }
         let pool = Arc::new(Pool::new(settings));
         drop(pool.take(Access::Writes, Others::Run).await?);
         Ok(pool)

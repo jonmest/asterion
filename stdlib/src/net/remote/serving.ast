@@ -10,7 +10,7 @@ import std/net/http/route as routes with at
 import std/net/http/sending with request_of
 import std/net/remote/answer with Answer
 import std/net/remote/answering with finished, longest_body, problem, respond
-import std/net/remote/api with Api, CallProblem
+import std/net/remote/api with Api, CallProblem, start_of
 import std/net/remote/caller with Call, Caller
 import std/net/remote/feed with Feed, values_here
 
@@ -46,7 +46,7 @@ pub(pkg) fn route[
   origins: Array[String] = [],
   most_bytes: usize = 1048576,
 ) -> Route[(Http, HttpStream, Async, E)] {
-  let route = at("${api.path}/*operation", fn(request) {
+  let route = at("${start_of(api)}*operation", fn(request) {
     let response = answer_in_parts(api, request, serve, origins: origins, most_bytes: most_bytes)?
     response.unwrap_or(finished(api, request, problem(404, "there is no such call")))
   })

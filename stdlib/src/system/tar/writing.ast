@@ -4,7 +4,7 @@ import std/core/stream with Stream, Writer
 import std/system/files with FileError, Files
 import std/system/paths
 import std/system/tar/entry with TarError, TarKind
-import std/system/tar/inner/head with bytes_of
+import std/system/tar/inner/head with bytes_of, name_of
 import std/system/zip/inner/state with State
 import std/system/zip/inner/unpacking with is_inside
 import std/time with Time
@@ -213,7 +213,12 @@ let most_zeros: Array[u8] = (0..1024).to_array().map(fn(_) 0)
 fn zeros(count: usize) -> Array[u8] { most_zeros.take(count) }
 
 fn check_name(name: String, kind: TarKind) -> Unit does Fail[TarError] {
-  if !is_inside(name.replace("\u{0}", "x")) {
+  // A zero character stands only for a byte that is no UTF-8. With any other digits behind it, as `2e` for `.` or
+  // `2f` for `/`, the name in the file would be another one than the name that is looked at here.
+  let bytes = bytes_of(name)
+  let is_itself = !name.contains("\u{0}") || name_of(bytes) == name && !bytes.contains(0)
+
+  if !is_itself || !is_inside(name.replace("\u{0}", "x")) {
     Fail.raise(TarError.BadName(name))
   }
 

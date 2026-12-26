@@ -1779,12 +1779,12 @@ pub effect AwsKeys {
   /// Says that AWS refused these because their time was over. Gives whether there can be others.
   fn refused(credentials: Credentials) -> Bool
 
-  /// How far the clock of AWS is ahead of the one of this machine, as the last answer said that found the
-  /// difference too large.
-  fn clock_ahead() -> Duration
+  /// What the clock of AWS shows when the one of this machine shows `here`: the same, unless an answer said that
+  /// they differ by too much.
+  fn clock_there(here: Time) -> Time
 
-  /// Says how far it is.
-  fn note_clock_ahead(by: Duration) -> Unit
+  /// Says what the clock of AWS showed when the one of this machine showed `here`.
+  fn note_clock(here: Time, there: Time) -> Unit
 }
 ```
 
@@ -6422,7 +6422,8 @@ pub effect Sqlite {
 
 ```ml
 /// Opens the database in the file `path`, runs `body` with it, and closes the file however `body` ends.
-/// The file is made if it is not there, but its folder is not.
+/// The file is made if it is not there, but its folder is not. An empty path fails, and so does `:memory:`, for which
+/// there is `in_memory`.
 ///
 /// One statement or transaction that changes something runs at a time, and up to `readers` that only read
 /// run beside it. Others wait up to `wait`, also for another program that has the file open, and a
@@ -9263,7 +9264,8 @@ fn at_most[E](route: Route[E], most_bytes: usize) -> Route[E]
 /// limits it, or `at_most` after this.
 fn streamed[E](route: Route[E]) -> Route[E]
 
-/// The routes with `path` in front of the path of each, such as `/api`.
+/// The routes with `path` in front of the path of each, such as `/api`. The route `/` is `path` itself then, and a `/`
+/// at the end of `path` changes nothing for the others.
 ///
 /// Also known as `prefix`, `mount`, `nest`.
 fn group[E](path: String, routes: Array[Route[E]]) -> Array[Route[E]]

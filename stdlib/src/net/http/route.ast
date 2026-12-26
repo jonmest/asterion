@@ -127,7 +127,8 @@ pub fn streamed[E](route: Route[E]) -> Route[E] {
   { route with is_streamed: true, most_bytes: None }
 }
 
-/// The routes with `path` in front of the path of each, such as `/api`.
+/// The routes with `path` in front of the path of each, such as `/api`. The route `/` is `path` itself then, and a `/`
+/// at the end of `path` changes nothing for the others.
 /// also: prefix, mount, nest
 pub fn group[E](path: String, routes: Array[Route[E]]) -> Array[Route[E]] {
   let before = steps_of(path)
