@@ -108,6 +108,8 @@ enum Sender {
 /// can go on another connection.
 pub(super) struct Unanswered {
     pub(super) problem: HttpProblem,
+    /// The server said that it did not begin the request, so it can be sent again whatever it asks for.
+    pub(super) is_untouched: bool,
     pub(super) unsent: Option<Request<Outgoing>>,
 }
 
@@ -123,19 +125,27 @@ impl Connection {
             Sender::Http2(sender) => match for_http2(request) {
                 Ok(request) => sender.try_send_request(request).await,
                 Err(problem) => {
-                    let unsent = None;
-                    return Err(Unanswered { problem, unsent });
+                    return Err(Unanswered {
+                        problem,
+                        is_untouched: false,
+                        unsent: None,
+                    });
                 }
             },
         };
         sent.map_err(|mut error| {
             let unsent = error.take_message().map(for_http1);
+            let error = error.into_error();
             // A connection that ended before it took the request says no more than that.
             let problem = match self.refusal.get() {
                 Some(refusal) => refusal.clone(),
-                None => problems::of_hyper(&error.into_error()),
+                None => problems::of_hyper(&error),
             };
-            Unanswered { problem, unsent }
+            Unanswered {
+                problem,
+                is_untouched: problems::is_untouched(&error),
+                unsent,
+            }
         })
     }
 

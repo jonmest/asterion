@@ -343,3 +343,58 @@ fn an_encrypted_connection_checks_the_certificate() {
     let errors = String::from_utf8_lossy(&output.stderr);
     assert_eq!(printed, "true\ntrue\ntrue\ntrue\n", "{errors}");
 }
+
+/// A server of Node that takes five requests on each connection, and says so then, as nginx does after a thousand. It
+/// never answers those that were on their way. Prints its port.
+const LEAVING: &str = r#"
+const fs = require("node:fs");
+const http2 = require("node:http2");
+const read = (name) => fs.readFileSync(`${process.argv[1]}/${name}`);
+const server = http2.createSecureServer({ key: read("key.pem"), cert: read("localhost.pem") });
+server.on("session", (session) => {
+  let count = 0;
+  session.on("error", () => {});
+  session.on("stream", (stream) => {
+    stream.on("error", () => {});
+    count += 1;
+    if (count > 5) return;
+    if (count === 5) session.goaway(http2.constants.NGHTTP2_NO_ERROR, stream.id);
+    setTimeout(() => { if (!stream.destroyed) { stream.respond({ ":status": 200 }); stream.end("done"); } }, 20);
+  });
+});
+server.listen(0, "127.0.0.1", () => console.log(server.address().port));
+"#;
+
+/// Eight tasks that each send ten requests, also some that must not be sent twice.
+const MANY: &str = r#"import std/async
+import std/net/http with Http, Request
+
+fn main() {
+  let ended = async.map((0..8).to_array(), at_once: 8, change: fn(_) {
+    (0..10).to_array().map(fn(number) {
+      let request = Request.new(if number % 2 == 0 { Get } else { Post }, "https://localhost:PORT/")
+      match Http.send(request) {
+        Ok(_) => "done"
+        Err(error) => "${error.debug()}"
+      }
+    })
+  })
+  let wrong = ended.flatten().filter(fn(text) text != "done")
+  print_line("${wrong.len()} failed ${wrong.first().debug()}")
+}
+"#;
+
+// [PRG-186]
+#[test]
+fn a_request_that_the_server_did_not_begin_goes_on_another_connection() {
+    let server = Servers::of(LEAVING);
+    let source = MANY.replace("PORT", &server.ports[0]);
+    let output = run_natively("native_tls_leaving", &source);
+    let printed = String::from_utf8_lossy(&output.stdout);
+    assert_eq!(
+        printed,
+        "0 failed None\n",
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+}

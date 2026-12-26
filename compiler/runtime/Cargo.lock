@@ -137,6 +137,7 @@ dependencies = [
  "asterion-runtime-panics",
  "asterion-runtime-tasks",
  "asterion-runtime-values",
+ "h2",
  "http-body-util",
  "hyper",
  "libc",
