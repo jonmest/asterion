@@ -68,7 +68,8 @@ pub(crate) fn load() -> Result<Image, Problem> {
     if trailer.fingerprint != hint::black_box(&MARK).fingerprint() {
         return Err(Problem::OtherRuntime);
     }
-    let base = match mapped() {
+    let by_system = mapped();
+    let base = match by_system {
         Some(base) => base,
         None => map(&file, &trailer)?,
     };
@@ -76,7 +77,11 @@ pub(crate) fn load() -> Result<Image, Problem> {
     let header = Header::read(header).ok_or(Problem::NoImage)?;
     let image = Image { base, header };
     image.link();
-    image.protect()?;
+    if by_system.is_none() {
+        image.map_code(&file, &trailer)?;
+    } else {
+        image.protect()?;
+    }
     Ok(image)
 }
 
@@ -88,6 +93,30 @@ fn mapped() -> Option<u64> {
     // Elsewhere, the list comes right after the header of the file.
     let base = segments.checked_sub(u64::try_from(HEADER_SIZE).ok()?)?;
     base.is_multiple_of(4096).then_some(base)
+}
+
+/// Maps the pages of a file from `from` on, which belong to code, in place of `length` bytes at `start`. They are never
+/// both writable and executable, also not one after the other: systemd (`MemoryDenyWriteExecute`), and other
+/// guards refuse to make code of memory that could be written.
+///
+/// # Safety
+/// `length` bytes from `start` on, which is the start of a page, have to belong to the caller, and nobody may use them
+/// meanwhile.
+unsafe fn map_as_code(
+    file: &File,
+    from: u64,
+    start: *mut libc::c_void,
+    length: usize,
+) -> Result<(), Problem> {
+    let from = libc::off_t::try_from(from).map_err(|_| Problem::NoImage)?;
+    let protection = libc::PROT_READ | libc::PROT_EXEC;
+    let flags = libc::MAP_PRIVATE | libc::MAP_FIXED;
+    // SAFETY: the caller owns the pages that this one takes the place of, and the file is open.
+    let code = unsafe { libc::mmap(start, length, protection, flags, file.as_raw_fd(), from) };
+    if code == libc::MAP_FAILED {
+        return Err(Problem::Map(io::Error::last_os_error()));
+    }
+    Ok(())
 }
 
 /// Maps the image into memory, where the program may change it.
@@ -130,13 +159,24 @@ impl Image {
         }
     }
 
-    /// Lets the processor run the code, and nobody change it.
-    fn protect(&self) -> Result<(), Problem> {
+    /// Where the code is, and how long. The data starts at the page after it.
+    fn code(&self) -> Result<(*mut libc::c_void, usize), Problem> {
         let start = memory::pointer::<libc::c_void>(self.base + self.header.code);
-        // The data starts at the page after the code.
         let length = self.header.data.checked_sub(self.header.code);
         let length = length.and_then(|length| usize::try_from(length).ok());
-        let length = length.ok_or(Problem::NoImage)?;
+        Ok((start, length.ok_or(Problem::NoImage)?))
+    }
+
+    /// Maps the code once more, so that the processor can run it. `link` changes nothing in it.
+    fn map_code(&self, file: &File, trailer: &Trailer) -> Result<(), Problem> {
+        let (start, length) = self.code()?;
+        // SAFETY: the code has pages of its own in the mapping of the image, which nobody uses yet.
+        unsafe { map_as_code(file, trailer.image + self.header.code, start, length) }
+    }
+
+    /// Lets the processor run the code of an image that the system mapped, and nobody change it.
+    fn protect(&self) -> Result<(), Problem> {
+        let (start, length) = self.code()?;
         // SAFETY: the code starts at a page of the mapping and its pages belong to it.
         let result = unsafe { libc::mprotect(start, length, libc::PROT_READ | libc::PROT_EXEC) };
         if result != 0 {
@@ -192,4 +232,47 @@ impl Image {
 /// A place in the image as an offset for `memory`.
 fn offset(place: u64) -> i32 {
     i32::try_from(place).unwrap_or(i32::MAX)
+}
+
+#[cfg(all(test, target_arch = "x86_64"))]
+mod tests {
+    use std::env;
+    use std::fs;
+    use std::fs::File;
+    use std::mem;
+    use std::process;
+
+    use asterion_abi::Trailer;
+    use asterion_runtime_objects::memory;
+
+    use super::{map, map_as_code};
+
+    // [ARC-18]
+    #[test]
+    fn code_can_be_loaded_where_no_writable_memory_may_become_code() {
+        // One page of data, and one with `mov eax, 42` and `ret`.
+        let mut bytes = vec![0; 8192];
+        bytes[4096..4102].copy_from_slice(&[0xb8, 42, 0, 0, 0, 0xc3]);
+        let path = env::temp_dir().join(format!("asterion-load-{}", process::id()));
+        fs::write(&path, &bytes).unwrap();
+        let file = File::open(&path).unwrap();
+        fs::remove_file(&path).unwrap();
+        // SAFETY: it only takes a right away from this process. Linux before 6.3 does not know it.
+        unsafe { libc::prctl(libc::PR_SET_MDWE, 1, 0, 0, 0) };
+
+        let trailer = Trailer {
+            image: 0,
+            size: 8192,
+            fingerprint: 0,
+        };
+        let base = map(&file, &trailer).unwrap();
+        memory::write(base, 0, 7);
+        let start = memory::pointer::<libc::c_void>(base + 4096);
+        // SAFETY: the second page of the mapping above.
+        unsafe { map_as_code(&file, 4096, start, 4096) }.unwrap();
+        // SAFETY: the page has the code of a function without parameters.
+        let code: extern "C" fn() -> i32 = unsafe { mem::transmute(start) };
+        assert_eq!(code(), 42);
+        assert_eq!(memory::read(base, 0), 7);
+    }
 }

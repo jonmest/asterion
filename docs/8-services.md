@@ -377,12 +377,18 @@ User=shop
 WorkingDirectory=/srv/shop
 Environment=SHOP_ADDRESS=127.0.0.1:8080
 EnvironmentFile=/etc/shop.env
+LimitNOFILE=65536
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=/srv/shop
+PrivateTmp=yes
+MemoryDenyWriteExecute=yes
 
 [Install]
 WantedBy=multi-user.target
 ```
 
-`sudo systemctl enable --now shop` starts it, and `journalctl -u shop` shows what it wrote. Put keys and passwords into `/etc/shop.env`, which only root can read, with lines such as `SHOP_KEY=...`. [Settings](1-language.md#settings) reads all of them into a record.
+`sudo systemctl enable --now shop` starts it, and `journalctl -u shop` shows what it wrote. The lines from `NoNewPrivileges` on are walls around the program, for a day on which somebody finds a hole in it: it can write only into its folder. A program needs none of what they forbid, unless it starts others that do. Put keys and passwords into `/etc/shop.env`, which only root can read, with lines such as `SHOP_KEY=...`. [Settings](1-language.md#settings) reads all of them into a record.
 
 `kill -QUIT` with the number of the process, or Ctrl-\\ in its terminal, writes what each task waits for, and the service goes on.
 
