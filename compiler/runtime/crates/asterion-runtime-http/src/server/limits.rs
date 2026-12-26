@@ -6,3 +6,5 @@ pub(crate) mod busy;
 pub(crate) mod idle;
 pub(crate) mod patience;
 pub(crate) mod unread;
+#[cfg(feature = "tls")]
+pub(crate) mod untaken;

@@ -13,7 +13,7 @@ use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio::net::TcpStream;
 use tokio_rustls::client::TlsStream;
 
-use super::connections::Refusal;
+use super::connections::opening::Refusal;
 use crate::problems;
 
 /// A TLS connection of the client that keeps the refusal of the server, if one comes.
@@ -138,7 +138,8 @@ mod tests {
     use tokio_rustls::client::TlsStream;
 
     use super::Listening;
-    use crate::client::{connections, tls};
+    use crate::client::connections::opening;
+    use crate::client::tls;
     use crate::outgoing::Outgoing;
     use crate::problems::HttpProblem;
 
@@ -217,7 +218,7 @@ mod tests {
         for protocol in ["h2", "http/1.1"] {
             let problem = reactor::tokio().block_on(async {
                 let stream = refused(protocol, Duration::from_secs(1)).await?;
-                let mut connection = connections::over_tls(stream).await.ok()?;
+                let mut connection = opening::over_tls(stream).await.ok()?;
                 time::sleep(MOMENT).await;
                 let request = Request::builder().uri("/").header(HOST, "localhost");
                 let request = request.body(Outgoing::Whole(None)).ok()?;

@@ -158,9 +158,9 @@ pub(super) fn certificates() -> PathBuf {
 }
 
 /// The servers of Node, which end when the test ends, and their ports.
-struct Servers {
+pub(super) struct Servers {
     node: Child,
-    ports: Vec<String>,
+    pub(super) ports: Vec<String>,
 }
 
 impl Servers {
@@ -169,7 +169,7 @@ impl Servers {
     }
 
     /// The servers of a script that prints their ports.
-    fn of(script: &str) -> Servers {
+    pub(super) fn of(script: &str) -> Servers {
         let mut node = Command::new("node")
             .arg("-e")
             .arg(script)

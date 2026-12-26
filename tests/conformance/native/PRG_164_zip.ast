@@ -398,3 +398,41 @@ test "two tasks do not mix the bytes of their files" {
 
   assert(message.contains("two tasks use one archive at the same time"))
 }
+
+/// `top`, a link to `sub/link`, which is one to `sub/a.txt`, whose bytes come between the two.
+fn linked() -> Array[u8] {
+  bytes([
+    "504b03041400000000008318225cffe6e8e8080000000800000003000000746f707375622f6c696e6b504b03",
+    "041400000000008318225cb2d7868e0300000003000000090000007375622f612e747874746561504b030414",
+    "00000000008318225cbaf7ebc10500000005000000080000007375622f6c696e6b612e747874504b01021403",
+    "1400000000008318225cffe6e8e80800000008000000030000000000000000000000ffa100000000746f7050",
+    "4b010214031400000000008318225cb2d7868e0300000003000000090000000000000000000000a481290000",
+    "007375622f612e747874504b010214031400000000008318225cbaf7ebc10500000005000000080000000000",
+    "000000000000ffa1530000007375622f6c696e6b504b050600000000030003009e0000007e0000000000",
+  ])
+}
+
+/// `sub/out`, a link to `../../etc/passwd`.
+fn leading_out() -> Array[u8] {
+  bytes([
+    "504b03041400000000008318225c036b40df1000000010000000070000007375622f6f75742e2e2f2e2e2f65",
+    "74632f706173737764504b010214031400000000008318225c036b40df100000001000000007000000000000",
+    "0000000000ffa1000000007375622f6f7574504b0506000000000100010035000000350000000000",
+  ])
+}
+
+test "links are made if they stay inside" {
+  with files.in_memory([])
+  zip.open(linked())?.extract("linked")?
+  assert(files.read_text("linked/top")? == "tea")
+  assert(Files.read_link("linked/sub/link")? == "a.txt")
+
+  // Once more over what is there.
+  zip.open(linked())?.extract("linked")?
+  assert(files.read_text("linked/top")? == "tea")
+
+  let written: Result[Unit, ZipError] = zip.open(leading_out())?.extract("led")?
+  let reason = "it is a link out of the folder"
+  assert(written == Err(Unsupported { name: "sub/out", reason }))
+  assert(files.exists("led/sub/out")? == false)
+}

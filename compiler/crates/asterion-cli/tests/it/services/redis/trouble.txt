@@ -22,7 +22,7 @@ a script after a failover: Rejected { code: "READONLY", message: "You can't writ
 a script with a wrong type: Rejected { code: "WRONGTYPE", message: "Operation against a key holding the wrong kind of value" }, again: false
 a script with a mistake: Rejected { code: "ERR", message: "Error running script (call to f_1): @user_script:1: user_script:1: attempt to compare nil with number" }, again: false
 waiting at a failover: Rejected { code: "UNBLOCKED", message: "force unblock from blocking operation, instance state changed" }, again: true
-a secret: Rejected { code: "ERR", message: "unknown command 'nosuch'" }, again: false
+a secret: Rejected { code: "ERR", message: "unknown command 'nosuch': the server is too old for it, or it is a Sentinel, which keeps no keys" }, again: false
 after a failover: Rejected { code: "READONLY", message: "You can't write against a read only replica." }, again: true
 1 more
 three at once: true

@@ -11,7 +11,7 @@ use asterion_runtime_http::shared::Connection;
 use asterion_runtime_io::handles::{self, Handle};
 use asterion_runtime_io::places::{Busy, Place, Places, Seat};
 use asterion_runtime_io::race::{self, Stopper};
-use asterion_runtime_io::{addresses, reactor};
+use asterion_runtime_io::{addresses, reactor, told};
 use bytes::Bytes;
 use h2::server::{self, SendResponse};
 use h2::{Reason, RecvStream};
@@ -100,6 +100,7 @@ pub(crate) fn begin(listener: TcpListener, settings: Settings) -> (u64, String) 
     let taking = race::unless(taking.run(listener), server.stopped.stopped());
     let taking = reactor::tokio().spawn(taking);
     *server.taking.lock().unwrap_or_else(PoisonError::into_inner) = Some(taking);
+    told::ready();
     let number = handles::number(Handle::GrpcServer);
     let mut open = OPEN.lock().unwrap_or_else(PoisonError::into_inner);
     open.insert(number, server);

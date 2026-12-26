@@ -13770,9 +13770,11 @@ fn read_stream[E](
 
 /// Unpacks every file into `folder`, which is created if it is missing, with its date, and so that
 /// a program can be run. A file that is there already is replaced, and one of the zip file is never
-/// there by half. Fails with `TooLarge` before the files have more than `most_bytes` together. A
-/// link is a failure, because it could lead out of the folder. After a failure, the files before it
-/// are there.
+/// there by half. Fails with `TooLarge` before the files have more than `most_bytes` together. After a
+/// failure, the files before it are there.
+///
+/// Links are made at the end, so that no file is written through one of them. One that leads out of the
+/// folder is a failure.
 ///
 /// Also known as `unzip`, `extractall`, `unpack`.
 fn extract[E](

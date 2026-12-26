@@ -17,7 +17,7 @@ use hyper::upgrade;
 use hyper::{Method, Response, StatusCode};
 use tokio::sync::{mpsc, oneshot};
 
-use super::connections::{self, Connection, Leaving, Unanswered};
+use super::connections::opening::{self, Connection, Leaving, Unanswered};
 use super::decoding::{self, AnswerBody};
 use super::limit::Limit;
 use super::pool::{self, Origin};
@@ -103,7 +103,7 @@ async fn send_once(asked: &mut Asked) -> Result<Response<Incoming>, HttpProblem>
     }
     let mut tries = 0;
     loop {
-        let mut connection = connections::open(&asked.target).await?;
+        let mut connection = opening::open(&asked.target).await?;
         asked.is_sent.store(true, Ordering::SeqCst);
         let unanswered = match connection.send(request).await {
             Ok(response) => return Ok(carried(origin, connection, response)),
@@ -127,9 +127,10 @@ const TRIES: usize = 3;
 /// the body to its end. The connection is kept once it did.
 fn carried(
     origin: Origin,
-    connection: Connection,
+    mut connection: Connection,
     mut response: Response<Incoming>,
 ) -> Response<Incoming> {
+    connection.lasts = pool::lasts(response.headers());
     let leaving = pool::keep(origin, connection);
     response.extensions_mut().insert(leaving);
     response
@@ -142,7 +143,7 @@ async fn go_on(
     parts: mpsc::Receiver<Bytes>,
 ) -> Result<Response<Incoming>, HttpProblem> {
     let request = asked.request()?;
-    let mut connection = connections::open(&asked.target).await?;
+    let mut connection = opening::open(&asked.target).await?;
     let answered = connection.send(request).await;
     let mut response = answered.map_err(|unanswered| unanswered.problem)?;
     if response.status() == StatusCode::SWITCHING_PROTOCOLS {

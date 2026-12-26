@@ -116,7 +116,7 @@ pub(pkg) fn answered[T, X, E](
     match given {
       Ok(Ok({ status, headers, body, .. })) => Ok(match brought(headers) {
         Some(headers) => {
-          let has_body = request.method != Head && status != 204 && status != 304
+          let has_body = request.method != Head && ![204, 205, 304].contains(status)
           made(keep(None, if has_body { body } else { [] }), status, headers)
         }
         None => made(keep(None, []), 500, [])

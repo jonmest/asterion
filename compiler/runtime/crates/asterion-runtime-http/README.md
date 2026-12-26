@@ -31,7 +31,8 @@ files), `rustls` with `ring`, `tokio`, and `tokio-rustls`. With the feature
   - A server has as many connections open as its settings say, 10000 if they say nothing, and leaves
     the others in the system (`servers.rs`). It lets the program have as many files open as the
     system allows (`open_files.rs`). A connection of HTTP/2 is closed when no request was open for
-    5 seconds, as hyper does for HTTP/1.1, and carries at most 100 requests at once (`idle.rs`).
+    as long as the settings say, as hyper does for HTTP/1.1, and carries at most 100 requests at once
+    (`idle.rs`). It ends when all of them wait for a client that takes nothing (`untaken.rs`).
     A request whose client sends nothing of the body for 10 seconds, while the server or the
     program waits for it, is cut off (`arrived.rs`, `streams.rs`).
 - **The features `tls` and `compression`.** TLS and HTTP/2, for the client and for servers, which
@@ -47,8 +48,9 @@ files), `rustls` with `ring`, `tokio`, and `tokio-rustls`. With the feature
     does; over plain TCP it speaks HTTP/1.1. It asks for `gzip` and `deflate` encodings and
     decodes `gzip`, `deflate`, `br`, and `zstd`, also when they are stacked, as the parts of a
     body arrive (`decoding.rs`).
-  - Connections are kept for each scheme, host, and port: idle ones of HTTP/1.1 for at most 4
-    seconds and at most 32 for each, and one of HTTP/2 that requests share. A request that a kept
+  - Connections are kept for each scheme, host, and port, for at most 50 seconds, or for as long as the server
+    said (`pool.rs`): at most 32, and those of HTTP/2 are shared by requests. `connections/together.rs` counts the
+    requests on one: it takes as many as the server allows, and none any more when nothing comes on it. A request that a kept
     connection did not send, or a `GET`, `HEAD`, `OPTIONS`, `PUT`, or `DELETE` with a whole body
     whose kept connection was closed by the server, goes once more on a new connection. The
     start program closes the kept connections when `main` ends.

@@ -190,16 +190,24 @@ pub(pkg) fn reason(command: local RedisCommand, code: String, message: String) -
   let start = message.split_once(", with args beginning with").map(fn(halves) halves.0)
   let words = text(command).split(" ")
 
-  let names = if message.starts_with("unknown command") { 0 } else { 1 }
+  let is_unknown = message.starts_with("unknown command")
 
-  command.parts.skip(names).fold(start.unwrap_or(message), fn(message, part) {
-    // A character can have up to four bytes, so one of these ends between two of them.
-    let start = [1000usize, 999, 998, 997].find_map(fn(most) String.from_bytes(part.take(most)))
-    match start {
-      Some(value) if !value.is_empty() && !words.contains(value) => without(message, value)
-      _ => message
-    }
-  })
+  let said = command.parts
+    .skip(if is_unknown { 0 } else { 1 })
+    .fold(start.unwrap_or(message), fn(message, part) {
+      // A character can have up to four bytes, so one of these ends between two of them.
+      let start = [1000usize, 999, 998, 997].find_map(fn(most) String.from_bytes(part.take(most)))
+      match start {
+        Some(value) if !value.is_empty() && !words.contains(value) => without(message, value)
+        _ => message
+      }
+    })
+
+  if is_unknown {
+    "${said}: the server is too old for it, or it is a Sentinel, which keeps no keys"
+  } else {
+    said
+  }
 }
 
 /// A message without a value that stands in quotes in it. A server shortens one that is long.

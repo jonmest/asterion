@@ -1,5 +1,5 @@
 //! The connections that the client keeps between requests, for each scheme, host, and port: idle
-//! connections of HTTP/1.1, and one connection of HTTP/2 that requests share. A connection is kept
+//! connections of HTTP/1.1, and connections of HTTP/2 that requests share: another one only if the first ones are full. A connection is kept
 //! idle for at most `IDLE_TIME`, and at most `IDLE_PER_ORIGIN` of HTTP/1.1 for each origin. A
 //! program cannot tell, except that it is faster.
 //!
@@ -15,9 +15,10 @@ use std::time::Duration;
 
 use asterion_runtime_io::machine::clock::Moment;
 use asterion_runtime_io::reactor;
+use hyper::HeaderMap;
 use tokio::time;
 
-use super::connections::{Connection, Leaving};
+use super::connections::opening::{Connection, Leaving};
 use super::proxies::Proxy;
 use super::target::{Scheme, Target};
 use super::tls::Identity;
@@ -67,6 +68,28 @@ struct Idle {
     since: Moment,
 }
 
+impl Idle {
+    /// Whether it was unused for at most `oldest`, and for less than the server said that it waits.
+    fn is_fresh(&self, oldest: Duration) -> bool {
+        let lasts = self.connection.lasts;
+        self.since.elapsed() <= lasts.map_or(oldest, |lasts| lasts.min(oldest))
+    }
+}
+
+/// How long before the time that a server says it closes a connection the client uses it no more. A request is on its
+/// way for a moment, and so is the news that the connection ended.
+const EARLIER: Duration = Duration::from_secs(1);
+
+/// How long a connection may lie unused, if the server says how long it waits for the next request, as Apache and the
+/// servers of Node do: `keep-alive: timeout=5`.
+pub(super) fn lasts(headers: &HeaderMap) -> Option<Duration> {
+    let said = headers.get("keep-alive")?.to_str().ok()?;
+    let mut said = said.split(',').filter_map(|part| part.split_once('='));
+    let (_, seconds) = said.find(|(name, _)| name.trim().eq_ignore_ascii_case("timeout"))?;
+    let seconds = seconds.trim().trim_matches('"').parse().ok()?;
+    Some(Duration::from_secs(seconds).saturating_sub(EARLIER))
+}
+
 /// The kept connections, by origin; the last one is the one used most lately.
 static KEPT: Mutex<BTreeMap<Origin, Vec<Idle>>> = Mutex::new(BTreeMap::new());
 
@@ -89,26 +112,24 @@ pub(super) async fn take_ready(origin: &Origin, oldest: Duration) -> Option<Conn
 fn take(origin: &Origin, oldest: Duration) -> Option<Connection> {
     let mut kept = KEPT.lock().unwrap_or_else(PoisonError::into_inner);
     let idle = kept.get_mut(origin)?;
+    idle.retain(|idle| !idle.connection.is_over());
     let mut found = None;
-    while let Some(last) = idle.pop() {
-        if last.connection.is_closed() {
+    for place in (0..idle.len()).rev() {
+        let Some(one) = idle.get(place).filter(|one| one.is_fresh(oldest)) else {
             continue;
-        }
-        if last.since.elapsed() > oldest {
-            // The others are older.
-            idle.push(last);
+        };
+        if !one.connection.is_shared() {
+            found = Some(idle.remove(place).connection);
             break;
         }
-        match last.connection.shared() {
-            Some(shared) => {
-                let since = Moment::now();
-                let connection = last.connection;
-                idle.push(Idle { connection, since });
-                found = Some(shared);
-            }
-            None => found = Some(last.connection),
+        // One that is full stays, and the one before it is asked.
+        if let Some(another) = one.connection.for_one_more() {
+            let mut used = idle.remove(place);
+            used.since = Moment::now();
+            idle.push(used);
+            found = Some(another);
+            break;
         }
-        break;
     }
     if idle.is_empty() {
         kept.remove(origin);
@@ -119,9 +140,8 @@ fn take(origin: &Origin, oldest: Duration) -> Option<Connection> {
 /// Keeps `connection` for later requests to `origin`: one of HTTP/2 at once, and one of HTTP/1.1 once the program read
 /// the answer that it carries to its end, which it says to the value that this gives back.
 pub(super) fn keep(origin: Origin, connection: Connection) -> Leaving {
-    if connection.shared().is_some() {
-        put(origin, connection);
-        return Leaving::none();
+    if let Some(for_others) = connection.for_others() {
+        put(origin.clone(), for_others);
     }
     Leaving::of(origin, connection)
 }
@@ -130,14 +150,12 @@ pub(super) fn keep(origin: Origin, connection: Connection) -> Leaving {
 pub(super) fn put(origin: Origin, connection: Connection) {
     let mut kept = KEPT.lock().unwrap_or_else(PoisonError::into_inner);
     let idle = kept.entry(origin).or_default();
-    let shared = connection.shared().is_some();
-    let has_shared = idle
-        .iter()
-        .any(|idle| idle.connection.shared().is_some() && !idle.connection.is_closed());
     if idle.len() >= IDLE_PER_ORIGIN {
-        idle.retain(|idle| !idle.connection.is_closed());
+        idle.retain(|idle| !idle.connection.is_over());
     }
-    if (shared && has_shared) || idle.len() >= IDLE_PER_ORIGIN {
+    let has_room = || idle.iter().any(|idle| idle.connection.has_room());
+    let is_over = connection.lasts == Some(Duration::ZERO);
+    if is_over || idle.len() >= IDLE_PER_ORIGIN || connection.is_shared() && has_room() {
         return;
     }
     let since = Moment::now();
@@ -154,7 +172,7 @@ async fn sweep() {
         time::sleep(SWEEP).await;
         let mut kept = KEPT.lock().unwrap_or_else(PoisonError::into_inner);
         for idle in kept.values_mut() {
-            idle.retain(|idle| idle.since.elapsed() <= IDLE_TIME && !idle.connection.is_closed());
+            idle.retain(|idle| idle.is_fresh(IDLE_TIME) && !idle.connection.is_over());
         }
         kept.retain(|_, idle| !idle.is_empty());
         if kept.is_empty() {
@@ -168,4 +186,35 @@ async fn sweep() {
 pub fn close_all() {
     let kept = mem::take(&mut *KEPT.lock().unwrap_or_else(PoisonError::into_inner));
     drop(kept);
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use hyper::HeaderMap;
+    use hyper::header::HeaderValue;
+
+    use super::lasts;
+
+    // [PRG-186]
+    #[test]
+    fn a_server_says_how_long_it_waits_for_the_next_request() {
+        let said = |text: &'static str| {
+            let mut headers = HeaderMap::new();
+            headers.insert("keep-alive", HeaderValue::from_static(text));
+            lasts(&headers).map(|lasts| lasts.as_secs())
+        };
+        assert_eq!(lasts(&HeaderMap::new()), None);
+        assert_eq!(said("timeout=5, max=100"), Some(4));
+        assert_eq!(said("max=3,Timeout = 60"), Some(59));
+        assert_eq!(said("timeout=1"), Some(0));
+        assert_eq!(said("timeout=0"), Some(0));
+        assert_eq!(said("timeout=soon"), None);
+        assert_eq!(said("300"), None);
+        assert_eq!(
+            said("timeout=99999999999"),
+            Some(Duration::from_secs(99_999_999_998).as_secs())
+        );
+    }
 }

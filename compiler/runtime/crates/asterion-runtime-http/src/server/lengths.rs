@@ -3,14 +3,20 @@
 //! proxy, whose connections many people share, the next answer is that of somebody else.
 
 use hyper::header::{CONTENT_LENGTH, HeaderValue, TRANSFER_ENCODING};
-use hyper::{Method, Response};
+use hyper::{Method, Response, StatusCode};
 
 use crate::outgoing::Outgoing;
 
 /// Takes away what the headers of an answer to a request with the method `asked` say about its length, unless it
 /// belongs there: hyper adds what is right.
 pub(super) fn keep_right(response: &mut Response<Outgoing>, asked: &Method) {
+    // Not even for `Head`: the client of Java fails for it (RFC 9110, 8.6).
+    let has_none = matches!(
+        response.status(),
+        StatusCode::NO_CONTENT | StatusCode::RESET_CONTENT
+    );
     let is_right = match response.body() {
+        _ if has_none => false,
         // hyper keeps to this length, and ends the connection if less comes.
         Outgoing::Parts { .. } => true,
         // The length that the body would have.
@@ -62,6 +68,8 @@ mod tests {
         assert_eq!(left(&Method::GET, 200, "", &["5"]), None);
         assert_eq!(left(&Method::GET, 304, "", &["5"]), None);
         assert_eq!(left(&Method::HEAD, 200, "", &["5"]), Some("5".into()));
+        assert_eq!(left(&Method::HEAD, 304, "", &["5"]), Some("5".into()));
+        assert_eq!(left(&Method::HEAD, 204, "", &["5"]), None);
         assert_eq!(left(&Method::HEAD, 200, "", &["5", "6"]), None);
         assert_eq!(left(&Method::HEAD, 200, "", &["+5"]), None);
     }
