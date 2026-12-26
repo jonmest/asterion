@@ -216,7 +216,7 @@ fn a_client_that_goes_away_at_once_cancels_the_task_of_its_request() {
 }
 
 /// The resident memory of a process, in kB.
-fn resident(process: u32) -> u64 {
+pub(super) fn resident(process: u32) -> u64 {
     let status = fs::read_to_string(format!("/proc/{process}/status")).unwrap();
     let line = status
         .lines()

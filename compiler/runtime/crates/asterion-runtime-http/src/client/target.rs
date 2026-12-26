@@ -30,6 +30,7 @@ impl Scheme {
 }
 
 /// Where a request goes.
+#[derive(Clone)]
 pub(super) struct Target {
     pub(super) scheme: Scheme,
     /// The name or the address of the server, without brackets.

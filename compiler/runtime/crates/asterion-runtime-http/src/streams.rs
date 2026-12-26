@@ -189,20 +189,7 @@ pub fn read(stream: u64, count: u64) -> Pair {
         let mut reading = found.reading.lock().await;
         match &found.of {
             Of::Request(None) => next(&mut reading, count).await,
-            Of::Request(Some(OfRequest { gone, unread })) => {
-                let begun = Instant::now();
-                let patience = reading.patience();
-                let read = time::timeout(patience, next(&mut reading, count)).await;
-                reading.waited += begun.elapsed();
-                if reading.ended {
-                    unread.is_read();
-                }
-                read.unwrap_or_else(|_| {
-                    answers::cut_off(number);
-                    gone.left();
-                    Err(HttpProblem::client_gone())
-                })
-            }
+            Of::Request(Some(of)) => of_request(&mut reading, count, of, number).await,
             Of::Client(OfClient { leaving, limit }) => {
                 let read = limit.of(next(&mut reading, count)).await;
                 if let (Err(HttpProblem::TimedOut), Some(leaving)) = (&read, leaving) {
@@ -225,6 +212,41 @@ pub fn read(stream: u64, count: u64) -> Pair {
         Ok(bytes) => results::ok_object(bytes::array(&bytes)),
         Err(problem) => problem.failure(&about),
     })
+}
+
+/// How many bytes of the body of a request a program reads at once in parts. If it wants more, it wants the whole body.
+const PART: usize = 64 * 1024;
+
+/// The next bytes of the body of the request `number` of a server. If the program wants the whole body, this waits until
+/// it is here or has `count` bytes: in the program each byte takes eight, and a client can take long for a body.
+async fn of_request(
+    reading: &mut Reading,
+    count: usize,
+    of: &OfRequest,
+    number: u64,
+) -> Result<Bytes, HttpProblem> {
+    let mut whole = Vec::new();
+    loop {
+        let begun = Instant::now();
+        let patience = reading.patience();
+        let read = time::timeout(patience, next(reading, count - whole.len())).await;
+        reading.waited += begun.elapsed();
+        if reading.ended {
+            of.unread.is_read();
+        }
+        let part = read.unwrap_or_else(|_| {
+            answers::cut_off(number);
+            of.gone.left();
+            Err(HttpProblem::client_gone())
+        })?;
+        if count <= PART {
+            return Ok(part);
+        }
+        whole.extend_from_slice(&part);
+        if part.is_empty() || whole.len() >= count {
+            return Ok(Bytes::from(whole));
+        }
+    }
 }
 
 /// The next bytes of a body, at most `count`.

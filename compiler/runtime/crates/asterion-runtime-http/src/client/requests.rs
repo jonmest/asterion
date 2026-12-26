@@ -7,6 +7,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 
 use asterion_runtime_io::handles::{self, Handle};
+use asterion_runtime_io::machine::clock::Moment;
 use asterion_runtime_io::reactor::{self, Waited, Work};
 use asterion_runtime_io::results;
 use asterion_runtime_objects::pair::Pair;
@@ -17,10 +18,12 @@ use hyper::upgrade;
 use hyper::{Method, Response, StatusCode};
 use tokio::sync::{mpsc, oneshot};
 
-use super::connections::opening::{self, Connection, Leaving, Unanswered};
+#[cfg(feature = "tls")]
+use super::connections::making;
+use super::connections::opening::{self, Connection, Leaving};
 use super::decoding::{self, AnswerBody};
 use super::limit::Limit;
-use super::pool::{self, Origin};
+use super::pool::{self, Origin, Wanted};
 use super::proxies;
 use super::redirects::{self, Asked, Sent};
 use super::target::{Scheme, Target, target};
@@ -79,58 +82,74 @@ async fn send_once(asked: &mut Asked) -> Result<Response<Incoming>, HttpProblem>
     } else {
         pool::FRESH
     };
+    let begun = Moment::now();
+    let mut wanted = Wanted {
+        oldest,
+        since: None,
+    };
     // Whether the server may have done what a connection that broke carried to it.
     let mut was_sent = false;
-    if let Some(mut kept) = pool::take_ready(&origin, oldest).await {
-        asked.is_sent.store(true, Ordering::SeqCst);
-        match kept.send(request).await {
-            Ok(response) => return Ok(carried(origin, kept, response)),
-            Err(Unanswered {
-                unsent: Some(unsent),
-                ..
-            }) => request = unsent,
-            Err(Unanswered {
-                problem,
-                is_untouched,
-                ..
-            }) => {
-                let is_lost = matches!(problem, HttpProblem::ConnectionLost(_));
-                if !(is_untouched && asked.is_whole() || is_lost && asked.can_repeat()) {
-                    asked.is_sent.store(!is_untouched, Ordering::SeqCst);
-                    return Err(problem);
-                }
-                was_sent = !is_untouched;
-                request = asked.request()?;
-            }
-        }
-    }
     let mut tries = 0;
     loop {
-        let mut connection = match opening::open(&asked.target).await {
+        let mut connection = match connection(&origin, &asked.target, wanted).await {
             Err(HttpProblem::NotConnected(reason)) if was_sent => {
                 let reason = format!("the other side closed it, and then: {reason}");
                 return Err(HttpProblem::ConnectionLost(reason));
             }
-            opened => opened?,
+            found => found?,
         };
+        // One that is new did not close because nobody used it.
+        let was_kept = connection.made < begun;
         asked.is_sent.store(true, Ordering::SeqCst);
         let unanswered = match connection.send(request).await {
             Ok(response) => return Ok(carried(origin, connection, response)),
             Err(unanswered) => unanswered,
         };
+        // Whatever ended this connection may have ended those from before as well.
+        wanted.since = Some(Moment::now());
+        tries += 1;
+        // One that others share can end because of them, also if it is new.
+        if (was_kept || connection.is_shared() && tries < TRIES)
+            && let Some(unsent) = unanswered.unsent
+        {
+            request = unsent;
+            continue;
+        }
         let is_untouched = unanswered.is_untouched;
         asked.is_sent.store(!is_untouched, Ordering::SeqCst);
-        tries += 1;
-        if !(is_untouched && asked.is_whole()) || tries == TRIES {
+        let is_lost = matches!(unanswered.problem, HttpProblem::ConnectionLost(_));
+        // A server that is just being replaced takes a connection, and then no request on it.
+        let goes_again = if is_untouched {
+            asked.is_whole() && tries < TRIES
+        } else {
+            was_kept && is_lost && asked.can_repeat()
+        };
+        if !goes_again {
             return Err(unanswered.problem);
         }
-        // A server that is just being replaced takes a connection, and then no request on it.
+        was_sent |= !is_untouched;
         request = asked.request()?;
     }
 }
 
-/// How many new connections a request gets while the server says that it did not begin it.
+/// How many connections a request gets while the server says that it did not begin it.
 const TRIES: usize = 3;
+
+/// A kept connection for a request, or a new one.
+async fn connection(
+    origin: &Origin,
+    target: &Target,
+    wanted: Wanted,
+) -> Result<Connection, HttpProblem> {
+    #[cfg(feature = "tls")]
+    if target.scheme == Scheme::Tls {
+        return making::connection(origin, target, wanted).await;
+    }
+    match pool::take_ready(origin, wanted).await {
+        Some(kept) => Ok(kept),
+        None => opening::open(target).await,
+    }
+}
 
 /// The answer that came on `connection`, with what closes the connection if the program does not read
 /// the body to its end. The connection is kept once it did.

@@ -31260,28 +31260,14 @@ fn whole_body(#0 arrival: Arrival, #1 request: Request, #2 most: usize) does (Ht
     true => return Option[Array[u8]].Some { _0: Array[u8].of() }
     false => ()
   }
-  let mut #5 body: Array[u8] = match perform HttpServer.read_request(#0, 65536usize) {
+  let #5 body: Array[u8] = match perform HttpServer.read_request(#0, impl Ord for usize.max(impl Integer for usize.saturating_add(#2, 1usize), 65537usize)) {
     Ok{_0: #3 value: Array[u8]} => #3
     Err{_0: #4 error: HttpError} => perform Fail[HttpError].raise(#4)
   }
-  let mut #6 part: Array[u8] = array_share(#5)
-  loop0 match not(is_empty[u8](#6)) {
-    true => {
-      match usize.greater(len[u8](#5), #2) {
-        true => return Option[Array[u8]].None { }
-        false => ()
-      }
-      #6 = match perform HttpServer.read_request(#0, 65536usize) {
-        Ok{_0: #7 value: Array[u8]} => #7
-        Err{_0: #8 error: HttpError} => perform Fail[HttpError].raise(#8)
-      }
-      let #9 others: Array[u8] = #6
-      #5 = array_concat_owned(#5, #9)
-      ()
-    }
-    false => break loop0
+  match usize.greater(len[u8](#5), #2) {
+    true => Option[Array[u8]].None { }
+    false => Option[Array[u8]].Some { _0: #5 }
   }
-  Option[Array[u8]].Some { _0: array_share(#5) }
 }
 fn impl Eq for SocketMessage.eq(#0 self: SocketMessage, #1 other: SocketMessage) match #0 {
   Text{_0: #2 left_0: String} => match #1 {
