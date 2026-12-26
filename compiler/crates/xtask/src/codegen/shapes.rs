@@ -17,7 +17,8 @@ const START: &str = "\
 
 /// What the effects of the system take and give, and each type in it, with its parts in their order. The runtime counts
 /// the fields and the variants, so with a line here also the code in `compiler/runtime` changes that has them.
-pub(crate) const SHAPES: &str = r##\"";
+pub(crate) const SHAPES: &str = \"\
+";
 
 /// What an effect or a type is made of.
 struct Shape {
@@ -54,9 +55,9 @@ pub(super) fn file(repository: &Repository) -> Result<String> {
     let modules: BTreeMap<_, _> = modules.collect();
     let mut out = START.to_owned();
     for line in lines(&modules, SYSTEM_EFFECTS) {
-        writeln!(out, "{line}")?;
+        writeln!(out, "{}", line.escape_debug())?;
     }
-    out.push_str("\"##;\n");
+    out.push_str("\";\n");
     Ok(out)
 }
 
@@ -130,7 +131,8 @@ impl Module {
             let path = path.strip_prefix("std/").unwrap_or(&path);
             let names = import.names();
             let names = names.iter().flat_map(ImportList::names);
-            for name in names.filter_map(|name| name.upper()) {
+            let types = names.filter_map(|name| name.upper());
+            for name in types {
                 let name = name.text().to_owned();
                 module.imports.insert(name, path.to_owned());
             }
@@ -158,7 +160,7 @@ impl Module {
                     let names = Shape::of([functions.syntax().clone()]).names;
                     module.taken.extend(names);
                 }
-                _ => {}
+                Item::Fn(_) | Item::Trait(_) | Item::Impl(_) | Item::Const(_) | Item::Test(_) => {}
             }
         }
         module

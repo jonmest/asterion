@@ -3,7 +3,7 @@
 
 /// What the effects of the system take and give, and each type in it, with its parts in their order. The runtime counts
 /// the fields and the variants, so with a line here also the code in `compiler/runtime` changes that has them.
-pub(crate) const SHAPES: &str = r##"async/channel Channel fn ( ) -> T
+pub(crate) const SHAPES: &str = "async/channel Channel fn ( ) -> T
 async/lock Lock { }
 async/publisher Publisher fn ( ) -> T
 async/scope Scope fn ( ) -> Unit does E
@@ -143,4 +143,4 @@ time/local LocalDateTime { date : Date , time : TimeOfDay }
 time/time Time i64
 time/time_of_day TimeOfDay i64
 time/zone Zone String
-"##;
+";
