@@ -305,3 +305,27 @@ fn a_server_that_talks_while_it_gets_rows_does_not_stand_still() {
         assert_eq!(schema.number("select count(*) from sales"), 20_000);
     });
 }
+
+// [PRG-215]
+#[test]
+fn a_name_that_would_be_cut_reaches_no_other_table() {
+    with_schema("cut", |schema| {
+        let fits = "a".repeat(63);
+        schema.run(&format!("create table \"{fits}\" (id int4)"));
+        let one_row = |table: String| Added {
+            table,
+            columns: vec!["id".to_owned()],
+            rows: vec![vec![Value::Whole(1)]],
+        };
+        add(schema, one_row(fits.clone())).unwrap();
+        let long = format!("{fits}b");
+        let answers = [
+            add(schema, one_row(long.clone())),
+            ask(&schema.pool, &format!("select * from \"{long}\"")).map(drop),
+        ];
+        for answer in answers {
+            assert!(matches!(answer, Err(Problem::BadValue(_))), "{answer:?}");
+        }
+        assert_eq!(schema.number(&format!("select count(*) from \"{fits}\"")), 1);
+    });
+}

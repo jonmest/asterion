@@ -48,7 +48,7 @@ pub(pkg) fn logged[T, E](
           }
 
           let ran = millis - in_millis(waited)
-          if millis > in_millis(longest + wait) {
+          if millis > in_millis(longest.try_add(wait).unwrap_or(wait)) {
             log.warning("slow command", fields: [
               Field.new("millis", ran),
               Field.new("waited_millis", in_millis(waited)),

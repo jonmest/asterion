@@ -48,7 +48,8 @@ pub(pkg) fn in_memory[T, E](body: fn() -> T does (Redis, E)) -> T does Async, Cl
   handle body() {
     Redis.send_commands(commands, wait) => {
       let asked = asked_time(commands)
-      let mut left = asked.min(wait + within)
+      let limit = within.try_add(wait).unwrap_or(wait)
+      let mut left = asked.min(limit)
       let mut replies: Array[Reply] = [Nothing]
       let mut is_done = false
 
@@ -77,9 +78,9 @@ pub(pkg) fn in_memory[T, E](body: fn() -> T does (Redis, E)) -> T does Async, Cl
         ring(changes)
       }
 
-      let is_cut = asked > wait + within && replies == [Nothing]
+      let is_cut = asked > limit && replies == [Nothing]
       resume(if is_cut {
-        Err(cut_off(commands, wait + within))
+        Err(cut_off(commands, limit))
       } else {
         Ok(Answers { replies, waited: duration"0s" })
       })

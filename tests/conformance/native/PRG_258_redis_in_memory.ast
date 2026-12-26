@@ -128,3 +128,13 @@ test "a server in memory looks at the arguments of a command before its key, as 
 
   assert(said.map(fn(text) text.contains("WRONGTYPE")) == [false, false, false, true])
 }
+
+test "the longest time to wait is no failure" {
+  let longest = Duration.micros(9223372036854775807)
+  let found = in_memory {
+    let _ = lists.push("jobs", "a")?
+    let first: Option[String] = lists.wait_for_first("jobs", longest)?
+    first
+  }
+  assert(found == Some("a"))
+}

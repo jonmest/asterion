@@ -109,6 +109,7 @@ impl Ask<'_> {
         connection: &mut Connection,
         portal: Portal<'_>,
     ) -> Result<Reading, Trouble> {
+        sql::check_names(self.text).map_err(Trouble::Unsent)?;
         let manners = sql::manners(self.text).map_err(Trouble::Unsent)?;
         if connection.status == Status::Idle
             && let Some(problem) = manners.alone()

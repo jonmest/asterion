@@ -26,7 +26,7 @@ pub(pkg) fn send(
 
   let (link, was_used) = ready(pool, asked_at)?
   let waited = Clock.elapsed() - asked_at
-  let limit = pool.within + wait
+  let limit = pool.within.try_add(wait).unwrap_or(wait)
 
   let replies = match exchanged(pool, link, commands, limit) {
     Ok(replies) => replies

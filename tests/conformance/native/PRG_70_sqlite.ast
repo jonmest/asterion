@@ -324,3 +324,14 @@ test "migrations are applied once, and can make a table anew" {
     assert(Database.execute(sql"insert into tags values (9, 'a')").is_err())
   }
 }
+
+test "a statement that would be cut does nothing" {
+  with_notes {
+    let cut = Query.from_text("insert into notes (title) values ('a')\u{0}, ('b')")
+    match Database.execute(cut) {
+      Err(BadValue(problem)) => assert(problem.contains("the number 0"))
+      other => panic(other.debug())
+    }
+    assert(titles()?.is_empty())
+  }
+}

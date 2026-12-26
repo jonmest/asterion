@@ -2,7 +2,9 @@
 
 mod lexer;
 mod manners;
+mod names;
 mod splitter;
 
 pub(crate) use manners::{Manners, manners};
+pub(crate) use names::{check_name, check_names};
 pub(crate) use splitter::{Script, script};
