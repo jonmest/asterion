@@ -2,10 +2,10 @@
 
 use std::fs::File;
 use std::io::{self, ErrorKind, Write};
-use std::os::fd::AsFd;
+use std::os::fd::{AsFd, BorrowedFd};
 use std::os::unix::fs::FileTypeExt;
 use std::sync::OnceLock;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use crate::notes::{self, Level};
@@ -22,14 +22,90 @@ pub enum Lost {
 /// Whether the standard error says already that text for the standard output was lost.
 static SAID: AtomicBool = AtomicBool::new(false);
 
+/// How many bytes wait in the program for the end of their line, or a few more than that.
+static BEGUN: AtomicUsize = AtomicUsize::new(0);
+
+/// From how many bytes on a line is written before its end: what the standard library of Rust keeps.
+const LINE: usize = 1024;
+
 /// Writes to standard output.
 ///
 /// # Errors
 ///
 /// If the text, or some that waited, could not be written.
 pub fn print(text: &[u8]) -> Result<(), Lost> {
-    let written = io::stdout().lock().write_all(text);
+    let mut output = io::stdout().lock();
+    let (whole, begun) = lines(text);
+    let before = if whole == 0 {
+        BEGUN.load(Ordering::Relaxed)
+    } else {
+        0
+    };
+    let after = if before + begun < LINE {
+        before + begun
+    } else {
+        begun % LINE
+    };
+    BEGUN.store(after, Ordering::Relaxed);
+    let written = output.write_all(text);
     written.map_err(|error| lost(&error))
+}
+
+/// How many bytes of a text are in whole lines, and how many come after them.
+fn lines(text: &[u8]) -> (usize, usize) {
+    let whole = text.iter().rposition(|byte| *byte == b'\n');
+    let whole = whole.map_or(0, |end| end + 1);
+    (whole, text.len() - whole)
+}
+
+/// Prints a text if that does not wait for a reader, and gives nothing otherwise. Nobody else may print meanwhile.
+pub fn print_now(text: &[u8]) -> Option<Result<(), Lost>> {
+    static CAN_WAIT: OnceLock<bool> = OnceLock::new();
+    if !*CAN_WAIT.get_or_init(|| can_wait(io::stdout().as_fd())) {
+        return Some(print(text));
+    }
+    let has_room = || has_room(libc::STDOUT_FILENO, None);
+    let begun = BEGUN.load(Ordering::Relaxed);
+    let mut writes = writes(begun, text);
+    if writes == Writes::More && begun > 0 && has_room() {
+        // What waits for the end of its line goes first, and is a part of its own.
+        if let Err(lost) = flush() {
+            return Some(Err(lost));
+        }
+        writes = self::writes(0, text);
+    }
+    let is_now = match writes {
+        Writes::Nothing => true,
+        Writes::Once => has_room(),
+        Writes::More => false,
+    };
+    is_now.then(|| print(text))
+}
+
+/// What the system gets when a text is printed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Writes {
+    Nothing,
+    /// One part that has room in a pipe if any has.
+    Once,
+    More,
+}
+
+fn writes(before: usize, text: &[u8]) -> Writes {
+    let (whole, begun) = lines(text);
+    if whole == 0 && before + begun < LINE {
+        return Writes::Nothing;
+    }
+    let is_one_part = if before == 0 {
+        text.len() <= libc::PIPE_BUF && (whole == 0 || begun < LINE)
+    } else {
+        whole > 0 && before + whole < LINE && begun < LINE
+    };
+    if is_one_part {
+        Writes::Once
+    } else {
+        Writes::More
+    }
 }
 
 /// Writes everything that waits to standard output.
@@ -38,7 +114,9 @@ pub fn print(text: &[u8]) -> Result<(), Lost> {
 ///
 /// If it could not be written.
 pub fn flush() -> Result<(), Lost> {
-    let written = io::stdout().lock().flush();
+    let mut output = io::stdout().lock();
+    BEGUN.store(0, Ordering::Relaxed);
+    let written = output.flush();
     written.map_err(|error| lost(&error))
 }
 
@@ -81,7 +159,7 @@ pub fn print_error_line(text: &[u8]) {
 /// `print_error_line`.
 pub fn print_error(text: &[u8]) {
     let mut errors = io::stderr().lock();
-    if !*CAN_WAIT.get_or_init(can_wait) {
+    if !*CAN_WAIT.get_or_init(|| can_wait(io::stderr().as_fd())) {
         errors.write_all(text).ok();
         return;
     }
@@ -90,7 +168,7 @@ pub fn print_error(text: &[u8]) {
     // More than this can wait for the reader also if there is room.
     for part in text.chunks(libc::PIPE_BUF) {
         let lost = LOST.load(Ordering::Relaxed);
-        if !has_room((lost == 0).then_some(patience)) {
+        if !has_room(libc::STDERR_FILENO, (lost == 0).then_some(patience)) {
             LOST.fetch_add(1, Ordering::Relaxed);
             IS_CUT.fetch_or(is_begun, Ordering::Relaxed);
             return;
@@ -115,11 +193,12 @@ pub fn print_error(text: &[u8]) {
     }
 }
 
-/// Writes text of the program to the standard error, as `print_error`. What the runtime library says has the
-/// style of the log of the program from then on.
-pub fn print_error_of_program(text: &[u8]) {
-    notes::follow(text);
-    print_error(text);
+/// Writes text as `print_error` does if that does not wait for a reader, and gives nothing otherwise.
+pub fn print_error_now(text: &[u8]) -> Option<()> {
+    let is_now = !*CAN_WAIT.get_or_init(|| can_wait(io::stderr().as_fd()))
+        || LOST.load(Ordering::Relaxed) > 0
+        || text.len() <= libc::PIPE_BUF && has_room(libc::STDERR_FILENO, None);
+    is_now.then(|| print_error(text))
 }
 
 /// How many texts were lost since the reader of the standard error stopped reading.
@@ -128,30 +207,31 @@ static LOST: AtomicU64 = AtomicU64::new(0);
 /// Whether the first lost text has its start there, so that a new line has to begin after it.
 static IS_CUT: AtomicBool = AtomicBool::new(false);
 
-/// Whether the standard error is a pipe or a connection, whose reader can stop. Files always take
-/// more, and a terminal that a person stopped with Ctrl-S holds a program on purpose.
+/// Whether the standard error can wait for its reader.
 static CAN_WAIT: OnceLock<bool> = OnceLock::new();
 
 /// How long one text waits for a reader of the standard error. After that, texts are lost at once
 /// until it reads again: a program must not hang because nobody reads its log.
 const PATIENCE: Duration = Duration::from_secs(1);
 
-fn can_wait() -> bool {
+/// Whether an output is a pipe or a connection, whose reader can stop. Files always take more, and a terminal that a
+/// person stopped with Ctrl-S holds a program on purpose.
+fn can_wait(output: BorrowedFd<'_>) -> bool {
     let kind = || {
-        let errors = File::from(io::stderr().as_fd().try_clone_to_owned().ok()?);
-        Some(errors.metadata().ok()?.file_type())
+        let output = File::from(output.try_clone_to_owned().ok()?);
+        Some(output.metadata().ok()?.file_type())
     };
     kind().is_some_and(|kind| kind.is_fifo() || kind.is_socket())
 }
 
-/// Whether the standard error takes at least `PIPE_BUF` bytes, now or until this time.
-fn has_room(until: Option<Instant>) -> bool {
+/// Whether an output takes at least `PIPE_BUF` bytes, now or until this time.
+fn has_room(output: libc::c_int, until: Option<Instant>) -> bool {
     loop {
         let left = until.map_or(Duration::ZERO, |until| {
             until.saturating_duration_since(Instant::now())
         });
         let mut asked = libc::pollfd {
-            fd: libc::STDERR_FILENO,
+            fd: output,
             events: libc::POLLOUT,
             revents: 0,
         };
@@ -170,7 +250,26 @@ fn has_room(until: Option<Instant>) -> bool {
 mod tests {
     use std::io;
 
-    use super::reason;
+    use super::{LINE, Writes, reason, writes};
+
+    // [PRG-11]
+    #[test]
+    fn it_is_known_whether_a_text_is_written_in_one_part() {
+        let text = |length: usize, end: &str| format!("{}{end}", "x".repeat(length)).into_bytes();
+        assert_eq!(writes(0, &text(10, "")), Writes::Nothing);
+        assert_eq!(writes(LINE - 11, &text(10, "")), Writes::Nothing);
+        assert_eq!(writes(LINE - 10, &text(10, "")), Writes::More);
+        assert_eq!(writes(0, &text(4095, "\n")), Writes::Once);
+        assert_eq!(writes(0, &text(4096, "\n")), Writes::More);
+        assert_eq!(writes(5, &text(10, "\n")), Writes::Once);
+        assert_eq!(writes(5, &text(LINE, "\n")), Writes::More);
+        // What begins after the last line would be a part of its own.
+        assert_eq!(
+            writes(0, &[text(9, "\n"), text(LINE, "")].concat()),
+            Writes::More
+        );
+        assert_eq!(writes(0, &text(LINE, "")), Writes::Once);
+    }
 
     // [PRG-11]
     #[test]

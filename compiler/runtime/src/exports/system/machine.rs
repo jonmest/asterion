@@ -3,9 +3,9 @@
 
 use asterion_runtime_inspect as inspect;
 
-use asterion_runtime_io::machine::{clock, env, input, random, terminal, zones};
+use asterion_runtime_io::machine::{clock, env, input, output, random, terminal, zones};
 use asterion_runtime_objects::pair::Pair;
-use asterion_runtime_panics::console;
+use asterion_runtime_panics::{console, notes};
 use asterion_runtime_tasks as tasks;
 use asterion_runtime_tasks::Request;
 use asterion_runtime_values::{bytes, text};
@@ -28,7 +28,7 @@ pub(crate) extern "C" fn ast_print_bytes(array: u64) -> Pair {
 
 /// Writes to standard output. If it is lost, the program stops (PRG-11).
 fn print(bytes: &[u8]) -> Pair {
-    match console::print(bytes) {
+    match output::print(bytes) {
         Ok(()) => {}
         Err(console::Lost::Closed) => stopping::ask(Request::Signal(libc::SIGPIPE)),
         Err(console::Lost::Failed) => stopping::ask(Request::LostOutput),
@@ -37,12 +37,15 @@ fn print(bytes: &[u8]) -> Pair {
 }
 
 pub(crate) extern "C" fn ast_print_error_line(text: u64) -> Pair {
-    console::print_error_line(text::bytes(text));
+    output::print_error(&[text::bytes(text), b"\n"].concat());
     tasks::after_writing()
 }
 
 pub(crate) extern "C" fn ast_print_error(text: u64) -> Pair {
-    console::print_error_of_program(text::bytes(text));
+    let text = text::bytes(text);
+    // What the runtime library says has the style of the log of the program from then on.
+    notes::follow(text);
+    output::print_error(text);
     tasks::after_writing()
 }
 

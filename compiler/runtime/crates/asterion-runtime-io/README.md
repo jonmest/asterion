@@ -38,7 +38,7 @@ files, the network, other programs, the reactor that they wait on, and the effec
   (decision 0067).
 - **`machine.rs` and `machine/`.** The effects that need no reactor: the clocks and the zone of
   the machine (`clock.rs`, whose `start` runs before the program does), arguments and environment
-  variables (`env.rs`), standard input (`input.rs`), and secure random bytes (`random.rs`).
+  variables (`env.rs`), standard input (`input.rs`), what tasks write (`output.rs`), and secure random bytes (`random.rs`).
 - **`machine/crypto.rs` and `machine/crypto/`.** Cryptography (PRG-30, PRG-36 to PRG-41), with the
   functions of `ring` and `argon2`: digests, hiding bytes, signatures, agreeing on a secret, and
   keys of passwords. Copies of secrets are overwritten (`secrets.rs`).

@@ -1,8 +1,10 @@
 //! Files that other programs and other tasks use at the same time: watches, locks, and pipes.
 
-use std::io::{BufRead, BufReader, Write};
+use std::io::{BufRead, BufReader, Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
+use std::thread;
+use std::time::Duration;
 
 use crate::commands::{self, Outcome};
 use crate::files::folder;
@@ -204,4 +206,135 @@ fn main() -> Unit does Console, Files, Fail[FileError] {
     let ran = run(&executable, &place, &[]);
     assert_eq!(ran.errors, "");
     assert_eq!(ran.output, "true\n199990000\n");
+}
+
+/// Stops to wait for a line more often than there are threads for work that blocks, reads a file, and then a line.
+const GIVES_UP: &str = "import std/async with Async
+import std/system/files with Files
+import std/time with Duration
+
+fn main() {
+  for _ in 0..600 {
+    let _ = async.timeout(Duration.millis(1)) { Console.read_line() }
+  }
+  let read = async.timeout(Duration.seconds(5)) { Files.exists(\"asterion.toml\") }
+  print_line(\"${read.is_some()}\")
+  print_line(Console.read_line().unwrap_or(\"nothing\"))
+  print_line(Console.read_line().unwrap_or(\"nothing\"))
+}
+";
+
+// [PRG-11]
+#[test]
+fn a_line_that_nobody_waits_for_any_more_takes_no_thread_from_files() {
+    let (executable, place) = built("gives_up", GIVES_UP);
+    let mut child = Command::new(executable)
+        .current_dir(place)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut output = BufReader::new(child.stdout.take().unwrap()).lines();
+    assert_eq!(output.next().unwrap().unwrap(), "true");
+    // What comes later is for whoever waits then.
+    child.stdin.take().unwrap().write_all(b"one\ntwo").unwrap();
+    assert_eq!(output.next().unwrap().unwrap(), "one");
+    assert_eq!(output.next().unwrap().unwrap(), "two");
+    assert!(child.wait().unwrap().success());
+}
+
+/// Forty tasks print more than a pipe holds, and another one goes on meanwhile and says so on the standard error.
+const MANY_PRINT: &str = "import std/async with Async
+import std/system/files with Files
+import std/time with Duration
+
+fn main() {
+  async.scope(fn(scope) {
+    for number in 0..40 {
+      scope.spawn {
+        for line in 0..100 { print_line(\"${number} ${line} ${\"x\".repeat(line * 70)}\") }
+      }
+    }
+    for _ in 0..5 { Async.sleep(Duration.millis(50)) }
+    let found = Files.exists(\"none\")?
+    Console.write_error(\"${found}\\n\")
+  })?
+}
+";
+
+// [PRG-11]
+#[test]
+fn tasks_that_print_for_a_reader_that_stopped_hold_up_no_others() {
+    let (executable, place) = built("many_print", MANY_PRINT);
+    let mut child = Command::new(executable)
+        .current_dir(place)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    // Nobody reads the output before this comes.
+    let errors = BufReader::new(child.stderr.take().unwrap()).lines().next();
+    assert_eq!(errors.unwrap().unwrap(), "false");
+    let mut next = vec![0; 40];
+    for line in BufReader::new(child.stdout.take().unwrap()).lines() {
+        let line = line.unwrap();
+        let words: Vec<&str> = line.split(' ').collect();
+        let [number, count, rest] = words[..] else {
+            panic!("{line}")
+        };
+        let (number, count): (usize, usize) = (number.parse().unwrap(), count.parse().unwrap());
+        assert_eq!((next[number], count * 70), (count, rest.len()));
+        next[number] += 1;
+    }
+    assert_eq!(next, [100; 40]);
+    assert!(child.wait().unwrap().success());
+}
+
+/// Forty tasks write more to the standard error than its reader takes, and another one waits twenty times.
+const MANY_ERRORS: &str = "import std/async with Async
+import std/time with Duration
+
+fn main() {
+  async.scope(fn(scope) {
+    for number in 0..40 {
+      scope.spawn { for _ in 0..30 { Console.print_error(\"${number} ${\"x\".repeat(1000)}\") } }
+    }
+    for _ in 0..20 { Async.sleep(Duration.millis(10)) }
+    print_line(\"waited\")
+  })
+}
+";
+
+// [PRG-11], [PRG-172]
+#[test]
+fn a_slow_reader_of_the_errors_is_no_clock_for_other_tasks() {
+    let (executable, place) = built("many_errors", MANY_ERRORS);
+    let mut child = Command::new(executable)
+        .current_dir(place)
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut errors = child.stderr.take().unwrap();
+    let mut output = BufReader::new(child.stdout.take().unwrap()).lines();
+    let (parts, written) = thread::scope(|scope| {
+        let waited = scope.spawn(move || output.next().unwrap().unwrap());
+        let mut all = Vec::new();
+        let mut parts = None;
+        let mut part = [0; 4096];
+        while let Ok(count @ 1..) = errors.read(&mut part) {
+            all.extend_from_slice(&part[..count]);
+            if waited.is_finished() {
+                parts.get_or_insert(all.len() / 4096);
+            } else {
+                thread::sleep(Duration::from_millis(100));
+            }
+        }
+        assert_eq!(waited.join().unwrap(), "waited");
+        (parts.unwrap(), String::from_utf8(all).unwrap())
+    });
+    // The wait takes a fifth of a second. If each of its steps waited for the reader, it would take two.
+    assert!(parts < 12, "{parts}");
+    assert_eq!(written.lines().count(), 1200);
+    assert!(child.wait().unwrap().success());
 }

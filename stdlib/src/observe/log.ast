@@ -233,7 +233,9 @@ fn counted[T, E](
   handle body() {
     Repeated.count(entry, now) => {
       let mut before: Array[LogEntry] = []
-      if now - start >= Duration.seconds(1) || now < start {
+
+      // Another task can have looked at the clock later than this one, and had its turn before.
+      if now.try_sub(start).unwrap_or(Duration.zero()) >= Duration.seconds(1) {
         before = left_out(seen)
         start = now
         seen = Map.new()
