@@ -5,7 +5,7 @@ set -euo pipefail
 asterion=$(realpath "$1")
 cd "$(dirname "$0")"
 name=asterion-storage-check-dynamodb-$$
-trap 'docker rm --force "$name" >/dev/null 2>&1 || true' EXIT
+trap 'docker rm --force --volumes "$name" >/dev/null 2>&1 || true' EXIT
 
 docker run --detach --rm --name "$name" --publish 127.0.0.1::8000 --memory 1g \
     amazon/dynamodb-local@sha256:6ada631ec7aa5fc83446855eb17233e3dad184fec47477e8140c6c569cfe0c86 \

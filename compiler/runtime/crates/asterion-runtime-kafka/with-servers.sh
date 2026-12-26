@@ -7,7 +7,7 @@ arch=$1
 name=asterion-kafka-check-$$
 
 remove() {
-    docker ps --all --quiet --filter "name=^$name-" | xargs --no-run-if-empty docker rm --force >/dev/null
+    docker ps --all --quiet --filter "name=^$name-" | xargs --no-run-if-empty docker rm --force --volumes >/dev/null
 }
 trap remove EXIT
 
