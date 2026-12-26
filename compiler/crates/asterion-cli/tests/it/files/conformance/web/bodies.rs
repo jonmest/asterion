@@ -1,8 +1,10 @@
 //! Encoded bodies of answers (PRG-16) that a server of Node sends in odd ways: the client of each
-//! target reads the same.
+//! target reads the same. And an answer that comes before the server has the body of the request.
 
-use std::io::{BufRead, BufReader};
+use std::io::{BufRead, BufReader, Read, Write};
+use std::net::TcpListener;
 use std::process::{Child, Command, Stdio};
+use std::thread;
 
 use crate::files::conformance::same;
 
@@ -117,4 +119,39 @@ fn what_comes_after_the_end_of_an_encoded_body_is_read_as_fetch_does() {
          /br: read hello \n\
          /endless: read hello \n"
     );
+}
+
+/// Sends a body of 20 MB ten times, and prints how each one ended.
+const LARGE: &str = r#"import std/net/http with Http, Request
+
+fn main() {
+  let body = Array.repeat(65, 20000000)
+  for _ in 0..10 {
+    let request = Request.new(Post, "http://127.0.0.1:PORT/").with_body(body, "application/octet-stream")
+    match Http.send(request) {
+      Err({ problem: Status(answer), .. }) => print_line("${answer.status} ${answer.read_text().unwrap_or("?")}")
+      Err(error) => print_line(error.problem.debug())
+      Ok(answer) => print_line("${answer.status} ${answer.read_text().unwrap_or("?")}")
+    }
+  }
+}
+"#;
+
+// [PRG-186]
+#[test]
+fn an_answer_that_comes_before_the_whole_body_is_read_though_the_server_closed() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    // This ends with the program of the tests. It reads only the beginning of each request.
+    drop(thread::spawn(move || {
+        for connection in listener.incoming() {
+            let mut connection = connection.unwrap();
+            let _ = connection.read(&mut [0; 1024]).unwrap();
+            let answer = "HTTP/1.1 413 Too Large\r\ncontent-length: 9\r\n\r\ntoo large";
+            connection.write_all(answer.as_bytes()).unwrap();
+        }
+    }));
+    let source = LARGE.replace("PORT", &port.to_string());
+    let printed = same::printed_natively("bodies_early", &source);
+    assert_eq!(printed, "413 too large\n".repeat(10));
 }

@@ -33,7 +33,7 @@ use super::target::{Scheme, Target};
 use super::tls;
 #[cfg(feature = "tls")]
 use crate::executor::Reactor;
-use crate::io::Io;
+use crate::io::{Io, Lasting};
 use crate::outgoing::Outgoing;
 use crate::problems::{self, HttpProblem};
 
@@ -196,7 +196,12 @@ pub(super) async fn open(target: &Target) -> Result<Connection, HttpProblem> {
     let stream = connect(target).await?;
     match target.scheme {
         Scheme::Plain => {
-            let sender = http1_on(Io(stream)).await?;
+            let sender = if target.goes_on {
+                // This one has to say when a write fails.
+                http1_on(Io(stream)).await?
+            } else {
+                http1_on(Io(Lasting::new(stream))).await?
+            };
             let refusal = Arc::new(OnceLock::new());
             Ok(Connection { sender, refusal })
         }
@@ -210,6 +215,10 @@ async fn secure(target: &Target, stream: TcpStream) -> Result<Connection, HttpPr
     let mut config = tls::config(target.identity.as_ref())?;
     if target.goes_on {
         config = tls::only_http1(&config);
+        let secure = tls::connect(config, &target.host, stream).await?;
+        let (stream, refusal) = Listening::new(secure);
+        let sender = http1_on(Io(stream)).await?;
+        return Ok(Connection { sender, refusal });
     }
     over_tls(tls::connect(config, &target.host, stream).await?).await
 }
@@ -222,7 +231,7 @@ pub(super) async fn over_tls(secure: TlsStream<TcpStream>) -> Result<Connection,
     let sender = if http2 {
         http2_on(Io(stream)).await?
     } else {
-        http1_on(Io(stream)).await?
+        http1_on(Io(Lasting::new(stream))).await?
     };
     Ok(Connection { sender, refusal })
 }
