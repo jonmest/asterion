@@ -44280,8 +44280,7 @@ fn read_list[E](#0 size: u64, #1 read_at: fn(u64, usize) -> Array[u8] does E) do
   #26
 }
 fn counted_places(#0 list: Array[u8], #1 end: End) does Fail[ZipError] {
-  let #2 places: Array[Place] = places_in(#0)
-  let #3 found: u64 = convert_usize_to_u64(len[Place](#2))
+  let (#2 places: Array[Place], #3 found: u64) = places_in(#0)
   match match u64.not_equal(#3, #1.count) {
     true => match #1.is_large {
       true => true
@@ -44401,50 +44400,76 @@ fn refuse_overlaps(#0 places: Array[Place], #1 list: u64) does Fail[ZipError] {
   }
 }
 fn places_in(#0 list: Array[u8]) does Fail[ZipError] {
-  let mut #1 places: Array[Place] = Array[Place].of()
-  let mut #2 names: Map[String, Unit] = new[String, Unit]()
-  let mut #3 at: usize = 0usize
-  let #5 is_after: fn(usize) -> Bool = fn(#4 at: usize) contains(Array[u64].of(84233040u64, 101075792u64), number(#0, #4, 4usize))
-  loop0 match match usize.less(#3, len[u8](#0)) {
-    true => not(#5(#3))
+  let mut #1 found: u64 = 0u64
+  let mut #2 places: Array[Place] = Array[Place].of()
+  let mut #3 names: Map[String, Unit] = new[String, Unit]()
+  let mut #4 at: usize = 0usize
+  let #6 is_after: fn(usize) -> Bool = fn(#5 at: usize) contains(Array[u64].of(84233040u64, 101075792u64), number(#0, #5, 4usize))
+  loop0 match match usize.less(#4, len[u8](#0)) {
+    true => not(#6(#4))
     false => false
   } {
     true => {
-      match u64.not_equal(number(#0, #3, 4usize), 33639248u64) {
+      match u64.not_equal(number(#0, #4, 4usize), 33639248u64) {
         true => perform Fail[ZipError].raise(ZipError.NotZip { _0: "its list is broken" })
         false => ()
       }
-      let #6 name_end: usize = usize.add(usize.add(#3, 46usize), length(#0, usize.add(#3, 28usize)))
-      let #7 extra_end: usize = usize.add(#6, length(#0, usize.add(#3, 30usize)))
-      let #8 next: usize = usize.add(#7, length(#0, usize.add(#3, 32usize)))
-      match usize.greater(#8, len[u8](#0)) {
+      let #7 name_end: usize = usize.add(usize.add(#4, 46usize), length(#0, usize.add(#4, 28usize)))
+      let #8 extra_end: usize = usize.add(#7, length(#0, usize.add(#4, 30usize)))
+      let #9 next: usize = usize.add(#8, length(#0, usize.add(#4, 32usize)))
+      match usize.greater(#9, len[u8](#0)) {
         true => perform Fail[ZipError].raise(ZipError.NotZip { _0: "its list is not whole" })
         false => ()
       }
-      let #9 written: Array[u8] = slice[u8](#0, usize.add(#3, 46usize), #6)
-      let #10 extra: Array[u8] = slice[u8](#0, #6, #7)
-      let #11 name: String = name_of(#9, #10)
-      match not(is_inside(#11)) {
-        true => perform Fail[ZipError].raise(ZipError.BadName { _0: #11 })
+      let #10 written: Array[u8] = slice[u8](#0, usize.add(#4, 46usize), #7)
+      let #11 extra: Array[u8] = slice[u8](#0, #7, #8)
+      let #12 name: String = plain(name_of(#10, #11), array_element(#0, usize.add(#4, 5usize)))
+      #1 = u64.add(#1, 1u64)
+      match match is_empty(#12) {
+        true => not(is_empty[u8](#10))
+        false => false
+      } {
+        true => {
+          #4 = #9
+          continue loop0
+        }
         false => ()
       }
-      let #12 place: String = unwrap_or[String](strip_suffix(#11, "/"), #11)
-      match contains[String, Unit] by {impl Ord for String}(#2, #12) {
-        true => perform Fail[ZipError].raise(ZipError.Repeated { _0: #11 })
+      match not(is_inside(#12)) {
+        true => perform Fail[ZipError].raise(ZipError.BadName { _0: #12 })
         false => ()
       }
-      let #13 key: String = #12
-      let #14 value: Unit = ()
-      let #15 place: usize = map_find(#2, #13, compare[String] by {impl Ord for String})
-      #2 = map_put_owned(#2, #15, #13, #14)
-      let #16 item: Place = place_of(#0, #3, #9, #11, #10)
-      #1 = array_push_owned(#1, #16)
-      #3 = #8
+      let #13 place: String = unwrap_or[String](strip_suffix(#12, "/"), #12)
+      match contains[String, Unit] by {impl Ord for String}(#3, #13) {
+        true => perform Fail[ZipError].raise(ZipError.Repeated { _0: #12 })
+        false => ()
+      }
+      let #14 key: String = #13
+      let #15 value: Unit = ()
+      let #16 place: usize = map_find(#3, #14, compare[String] by {impl Ord for String})
+      #3 = map_put_owned(#3, #16, #14, #15)
+      let #17 item: Place = place_of(#0, #4, #10, #12, #11)
+      #2 = array_push_owned(#2, #17)
+      #4 = #9
       ()
     }
     false => break loop0
   }
-  array_share(#1)
+  (array_share(#2), #1)
+}
+fn plain(#0 name: String, #1 system: u8) {
+  let mut #2 name: String = match contains(Array[u8].of(0u8, 10u8, 11u8), #1) {
+    true => replace(#0, "\\", "/")
+    false => #0
+  }
+  loop0 match strip_prefix(#2, "./") {
+    Some{_0: #3 rest: String} => {
+      #2 = #3
+      ()
+    }
+    _ => break loop0
+  }
+  #2
 }
 fn place_of(#0 list: Array[u8], #1 at: usize, #2 written: Array[u8], #3 name: String, #4 extra: Array[u8]) {
   let #5 said: Said = Said { size: number(#0, usize.add(#1, 24usize), 4usize), packed_size: number(#0, usize.add(#1, 20usize), 4usize), start: number(#0, usize.add(#1, 42usize), 4usize), changed: time_of(number(#0, usize.add(#1, 14usize), 2usize), number(#0, usize.add(#1, 12usize), 2usize)) }

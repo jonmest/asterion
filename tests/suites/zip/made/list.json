@@ -92,7 +92,9 @@
  "name-root.zip": null,
  "name-drive.zip": null,
  "name-backslash.zip": null,
- "name-here.zip": null,
+ "name-here.zip": {
+  "evil": "x"
+ },
  "name-line.zip": null,
  "name-no-name.zip": null,
  "name-zero.zip": null,

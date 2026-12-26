@@ -70,8 +70,7 @@ pub(pkg) fn read_list[E](
 
 /// The files of a list, whose number has to be that of the end.
 fn counted_places(list: Array[u8], end: End) -> Array[Place] does Fail[ZipError] {
-  let places = places_in(list)?
-  let found = places.len().to_u64()
+  let (places, found) = places_in(list)?
   if found != end.count && (end.is_large || found % 65536 != end.count) {
     Fail.raise(ZipError.NotZip("its end says ${end.count} files, and its list has ${found}"))
   }
@@ -154,8 +153,9 @@ fn refuse_overlaps(places: Array[Place], list: u64) -> Unit does Fail[ZipError] 
   }
 }
 
-/// Reads all files of a list.
-fn places_in(list: local Array[u8]) -> Array[Place] does Fail[ZipError] {
+/// Reads all files of a list, and gives their number with that of the entries for the folder itself, which are no files.
+fn places_in(list: local Array[u8]) -> (Array[Place], u64) does Fail[ZipError] {
+  let mut found: u64 = 0
   let mut places: Array[Place] = []
   let mut names: Map[String, Unit] = Map.new()
   let mut at: usize = 0
@@ -177,7 +177,14 @@ fn places_in(list: local Array[u8]) -> Array[Place] does Fail[ZipError] {
 
     let written = list.slice(at + 46, name_end)
     let extra = list.slice(name_end, extra_end)
-    let name = name_of(written, extra)?
+    let name = plain(name_of(written, extra)?, list[at + 5])
+    found += 1
+
+    if name.is_empty() && !written.is_empty() {
+      at = next
+      continue
+    }
+
     if !is_inside(name) { Fail.raise(ZipError.BadName(name)) }
 
     // `a` and `a/` are one place on a disk.
@@ -188,7 +195,19 @@ fn places_in(list: local Array[u8]) -> Array[Place] does Fail[ZipError] {
     at = next
   }
 
-  places
+  (places, found)
+}
+
+/// A name as all programs understand it. `bsdtar` packs the folder `.` with names such as `./a.txt`, and old programs
+/// of Windows, such as `Compress-Archive` of its PowerShell, write `\` between folders, which no name has there.
+fn plain(name: String, system: u8) -> String {
+  let mut name = if [0, 10, 11].contains(system) {
+    name.replace("\\", "/")
+  } else {
+    name
+  }
+  while let Some(rest) = name.strip_prefix("./") { name = rest }
+  name
 }
 
 /// Reads one file of the list, whose part starts at `at`.
