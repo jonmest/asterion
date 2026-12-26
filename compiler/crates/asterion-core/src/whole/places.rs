@@ -3,7 +3,7 @@
 
 use std::mem;
 
-use asterion_span::UnorderedMap;
+use asterion_span::{UnorderedMap, UnorderedSet};
 
 use crate::in_place::{self, Reach};
 use crate::pattern::Pattern;
@@ -31,6 +31,8 @@ pub(super) struct Places {
     /// Where the step is that declares a variable.
     declared: UnorderedMap<VariableId, Place>,
     uses: UnorderedMap<VariableId, Vec<Used>>,
+    /// The variables that code has as well that runs later than where they are declared.
+    later: UnorderedSet<VariableId>,
 }
 
 impl Places {
@@ -64,6 +66,13 @@ impl Places {
                 (link.expr, inside)
             }));
         }
+        for (variable, _) in body.variables.iter() {
+            let declared = found.declared(variable).unwrap_or_default();
+            let mut uses = found.uses(variable).iter();
+            if uses.any(|used| used.place.later != declared.later) {
+                found.later.insert(variable);
+            }
+        }
         found
     }
 
@@ -83,7 +92,8 @@ impl Places {
         self.uses.get(&variable).map_or(&[], Vec::as_slice)
     }
 
-    /// Takes note that the uses of one variable are uses of another one from now on, and gives them.
+    /// Takes note that the uses of one variable are uses of another one from now on, and gives them. Both are declared in
+    /// the same place, and used only there.
     pub(super) fn move_uses(&mut self, from: VariableId, to: VariableId) -> Vec<Used> {
         let moved = mem::take(self.uses.or_default(from));
         self.uses.or_default(to).extend(&moved);
@@ -93,8 +103,6 @@ impl Places {
     /// Where a variable is declared, if no code that runs later than that has it as well.
     pub(super) fn only(&self, variable: VariableId) -> Option<Place> {
         let declared = self.declared(variable)?;
-        let mut uses = self.uses(variable).iter();
-        let is_only = uses.all(|used| used.place.later == declared.later);
-        is_only.then_some(declared)
+        (!self.later.contains(&variable)).then_some(declared)
     }
 }
