@@ -25,12 +25,23 @@ import std/time with Time
 /// A browser keeps a file and asks each time whether it is still the same, with `etag` and `last-modified`. A
 /// request for a part, as for a video or a download that goes on, gets that part. A file goes out in parts, so a large
 /// one is never all in memory.
+///
+/// Panics for an empty `folder`, as from a variable that is not set: `.` is the current one.
 /// also: serve_dir, public, file_server
 pub fn files[E](path: String, folder: String) -> Route[(Files, HttpStream, E)] {
+  check_folder(folder)
   Route.get("${path.strip_suffix("/").unwrap_or(path)}/*path", fn(request) {
     let rest: String = request.param("path")?
     file_in(folder, rest, request)?.ok_or(http.refusal(404, "there is nothing at this address"))?
   })
+}
+
+/// Panics if `folder` is empty. What a browser asks for would be a path from the root of the machine then, so everybody
+/// could read all of its files.
+pub(pkg) fn check_folder(folder: String) -> Unit {
+  if folder.is_empty() {
+    panic("the folder with the files to send is empty: write `.` for the current one")
+  }
 }
 
 /// The answer to `request` with the file of `folder` that `rest` names, or `None` if it names none.

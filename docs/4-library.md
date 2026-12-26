@@ -1832,8 +1832,8 @@ fn keys[T, E](credentials: Credentials, body: fn() -> T does (AwsKeys, E)) -> T 
 ### Services
 
 ```ml
-/// The address of a service in a region: `https://dynamodb.eu-north-1.amazonaws.com`. A region from outside that
-/// is none fails, so that no text leads the request to another server.
+/// The address of a service in a region: `https://dynamodb.eu-north-1.amazonaws.com`. A region or a service from
+/// outside that is none fails, so that no text leads the request to another server.
 ///
 /// Also known as `endpoint`.
 fn address(service: String, region: String) -> String does Fail[AwsError]
@@ -9892,6 +9892,8 @@ Works only in native programs.
 /// A browser keeps a file and asks each time whether it is still the same, with `etag` and `last-modified`. A
 /// request for a part, as for a video or a download that goes on, gets that part. A file goes out in parts, so a large
 /// one is never all in memory.
+///
+/// Panics for an empty `folder`, as from a variable that is not set: `.` is the current one.
 ///
 /// Also known as `serve_dir`, `public`, `file_server`.
 fn files[E](path: String, folder: String) -> Route[(Files, HttpStream, E)]

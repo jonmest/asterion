@@ -209,6 +209,29 @@ test "a request is signed and sent, and only to AWS" {
   }
 }
 
+test "a service that is none leads to no other server" {
+  assert(
+    aws.address("runtime.sagemaker", "eu-north-1")
+      == Ok("https://runtime.sagemaker.eu-north-1.amazonaws.com"),
+  )
+
+  for service in [
+    "",
+    "sqs@evil.example/",
+    "evil.example/",
+    "a..b",
+    ".",
+    "SQS",
+    "sqs:80",
+    "sqs#",
+  ] {
+    assert(
+      aws.address(service, "eu-north-1")
+        == Err(NotSet("${service.debug()} is not a service of AWS")),
+    )
+  }
+}
+
 test "a clock that is wrong is found out, and the request sent again with the time of AWS" {
   let late = fn(request: Request, _count: usize) {
     let date = request.header("x-amz-date")

@@ -38,7 +38,7 @@ import std/web/page/routes with PageRoute
 /// person may see. A call that gets `None` is left for the script. If it fails, this page does, as a route that fails.
 ///
 /// The status is 404 for an address that a page says `not_found` for, and for one that no page has,
-/// if the app has a page `*` for those.
+/// if the app has a page `*` for those. Panics for an empty `folder`: `.` is the current one.
 pub fn pages[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E](
   app: Array[PageRoute],
   folder: String,
@@ -51,6 +51,8 @@ pub fn pages[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry
     E,
   ),
 ) -> Array[Route[(Files, HttpStream, E)]] {
+  static.check_folder(folder)
+
   let given = fn(request: Request) -> Option[Response] does (
     Files,
     HttpStream,

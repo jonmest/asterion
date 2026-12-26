@@ -1281,13 +1281,27 @@ fn region() does (Env, Fail[AwsError], Files) match or[String](variable("AWS_REG
 }
 fn address(#0 service: String, #1 region: String) does Fail[AwsError] {
   let #2 region: String = checked(#1)
-  let #3 domain: String = match starts_with(#2, "cn-") {
+  match match is_empty(#0) {
+    true => true
+    false => not(impl Iter for Array[T].all[String, ()](split(#0, "."), fn(#3 name: String) is_name(#3)))
+  } {
+    true => perform Fail[AwsError].raise(AwsError.NotSet { _0: join(impl Debug for String.debug(#0), " is not a service of AWS") })
+    false => ()
+  }
+  let #4 domain: String = match starts_with(#2, "cn-") {
     true => "amazonaws.com.cn"
     false => "amazonaws.com"
   }
-  join("https://", #0, ".", #2, ".", #3)
+  join("https://", #0, ".", #2, ".", #4)
 }
 fn checked(#0 region: String) does Fail[AwsError] {
+  match not(is_name(#0)) {
+    true => perform Fail[AwsError].raise(AwsError.NotSet { _0: join(impl Debug for String.debug(#0), " is not a region of AWS") })
+    false => ()
+  }
+  #0
+}
+fn is_name(#0 text: String) {
   let #2 is_right: fn(Char) -> Bool = fn(#1 character: Char) match match is_digit(#1) {
     true => true
     false => match Char.greater_or_equal(#1, 'a') {
@@ -1298,14 +1312,10 @@ fn checked(#0 region: String) does Fail[AwsError] {
     true => true
     false => Char.equal(#1, '-')
   }
-  match match is_empty(#0) {
-    true => true
-    false => not(impl Iter for Array[T].all[Char, ()](chars(#0), #2))
-  } {
-    true => perform Fail[AwsError].raise(AwsError.NotSet { _0: join(impl Debug for String.debug(#0), " is not a region of AWS") })
-    false => ()
+  match not(is_empty(#0)) {
+    true => impl Iter for Array[T].all[Char, ()](chars(#0), #2)
+    false => false
   }
-  #0
 }
 fn send(#0 request: Request, #1 service: String, #2 region: String, #3 within: Duration, #4 most_bytes: usize) does (Fail[HttpError], Http, AwsKeys, Clock, Fail[AwsError]) signed_by_keys[Response, Http](#0, #1, #2, fn(#5 request: Request) does (Fail[HttpError], Http) accepted(#5, exchange(#5, only_here(#3, #4))))
 fn signed_by_keys[T, E](#0 request: Request, #1 service: String, #2 region: String, #3 send: fn(Request) -> T does (E, Fail[HttpError])) does (AwsKeys, Fail[AwsError], Clock, E, Fail[HttpError]) {
@@ -31550,13 +31560,20 @@ fn collected[E](#0 given: Array[SocketMessage], #1 body: fn(Socket) -> Unit does
   used[Unit, E](#17, #1)
   now[Messages](#8).list
 }
-fn files[E](#0 path: String, #1 folder: String) get[Unsent, Never, Never, (E, Files, HttpStream)] by {impl Display for Unsent, impl CanRetry for Unsent, impl Display for Never, impl CanRetry for Never, impl Display for Never, impl CanRetry for Never}(join(unwrap_or[String](strip_suffix(#0, "/"), #0), "/*path"), fn(#2 request: Request) does (Fail[Refusal], Fail[Unsent], Fail[Never], E, Files, HttpStream) {
-  let #3 rest: String = param[String] by {impl Decode for String}(#2, "path")
-  match ok_or[Response, Refusal](file_in(#1, #3, #2), refusal(404u16, "there is nothing at this address")) {
-    Ok{_0: #4 value: Response} => #4
-    Err{_0: #5 error: Refusal} => perform Fail[Refusal].raise(#5)
-  }
-})
+fn files[E](#0 path: String, #1 folder: String) {
+  check_folder(#1)
+  get[Unsent, Never, Never, (E, Files, HttpStream)] by {impl Display for Unsent, impl CanRetry for Unsent, impl Display for Never, impl CanRetry for Never, impl Display for Never, impl CanRetry for Never}(join(unwrap_or[String](strip_suffix(#0, "/"), #0), "/*path"), fn(#2 request: Request) does (Fail[Refusal], Fail[Unsent], Fail[Never], E, Files, HttpStream) {
+    let #3 rest: String = param[String] by {impl Decode for String}(#2, "path")
+    match ok_or[Response, Refusal](file_in(#1, #3, #2), refusal(404u16, "there is nothing at this address")) {
+      Ok{_0: #4 value: Response} => #4
+      Err{_0: #5 error: Refusal} => perform Fail[Refusal].raise(#5)
+    }
+  })
+}
+fn check_folder(#0 folder: String) match is_empty(#0) {
+  true => panic("the folder with the files to send is empty: write `.` for the current one")
+  false => ()
+}
 fn file_in(#0 folder: String, #1 rest: String, #2 request: Request) does (Files, HttpStream, Fail[Refusal], Fail[Unsent]) {
   let #3 is_plain: Bool = not(contains(to_lower(path(#2)), "%2f"))
   let #4 steps: Option[Array[String]] = match #3 {
@@ -31833,7 +31850,11 @@ fn impl Eq for FormPart.eq(#0 self: FormPart, #1 other: FormPart) match String.e
 }
 fn impl Debug for FormPart.debug(#0 self: FormPart) join("FormPart { name: ", impl Debug for String.debug(#0.name), ", file: ", impl Debug for Option[T].debug[String] by {impl Debug for String}(#0.file), ", content_type: ", impl Debug for Option[T].debug[String] by {impl Debug for String}(#0.content_type), " }")
 fn impl Debug for FormPart.debug_parts(#0 self: FormPart) DebugParts.Object { _0: Array[(String, DebugParts)].of(("name", impl Debug for String.debug_parts(#0.name)), ("file", impl Debug for Option[T].debug_parts[String] by {impl Debug for String}(#0.file)), ("content_type", impl Debug for Option[T].debug_parts[String] by {impl Debug for String}(#0.content_type))) }
-fn save[T: Decode](#0 request: Request, #1 folder: String, #2 most: usize, #3 most_text_bytes: usize, #4 most_file_bytes: usize, #5 most_bytes: usize) does (Files, HttpStream, Fail[Refusal], Random, Fail[FileError]) {
+fn save[T: Decode](#0 request: Request, #1 folder: String, #2 most: usize, #3 most_text_bytes: usize, #4 most_file_bytes: usize, #5 most_bytes: usize) does (Fail[FileError], Files, HttpStream, Fail[Refusal], Random) {
+  match is_empty(#1) {
+    true => perform Fail[FileError].raise(FileError { path: #1, tried: "open", problem: FileProblem.NotFound { } })
+    false => ()
+  }
   let mut #6 files: Array[SavedFile] = Array[SavedFile].of()
   let mut #7 texts: Array[(String, String)] = Array[(String, String)].of()
   let mut #8 is_done: Bool = false
@@ -53365,6 +53386,7 @@ fn missing(#0 app: Array[PageRoute], #1 path: String) match impl Iter for Array[
 fn has_missing(#0 app: Array[PageRoute]) impl Iter for Array[T].any[PageRoute, ()](#0, fn(#1 route: PageRoute) is_none[Steps](#1.steps))
 fn patterns(#0 app: Array[PageRoute]) impl Iter for Array[T].map[PageRoute, String, ()](impl Iter for Array[T].filter[PageRoute, ()](#0, fn(#1 route: PageRoute) is_some[Steps](#1.steps)), fn(#2 route: PageRoute) #2.path)
 fn pages[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E](#0 app: Array[PageRoute], #1 folder: String, #2 answer: fn(Request) -> Option[Response] does (E, Files, HttpStream, Fail[X], Fail[Y], Fail[Z])) {
+  check_folder(#1)
   let #10 given: fn(Request) -> Option[Response] does (E, Files, HttpStream, Fail[HttpError]) = fn(#3 request: Request) does (E, Files, HttpStream, Fail[HttpError]) handle #2(#3) with #5, #7, #9 {
     #5 handler: Fail[X]
       raise(#4 failure: X) => failed[X] by {#0, #1}(#4)

@@ -75,6 +75,11 @@ pub fn save[T: Decode](
   most_file_bytes: usize = 16777216,
   most_bytes: usize = 67108864,
 ) -> SavedForm[T] does HttpStream, Files, Random, Fail[Refusal], Fail[FileError] {
+  // Below an empty path, a file would be in the root of the machine.
+  if folder.is_empty() {
+    Fail.raise(FileError { path: folder, tried: "open", problem: NotFound })
+  }
+
   let mut files: Array[SavedFile] = []
   let mut texts: Array[(String, String)] = []
   let mut is_done = false
