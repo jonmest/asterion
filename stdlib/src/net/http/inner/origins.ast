@@ -9,9 +9,7 @@ import std/net/urls with Url
 pub(pkg) fn is_from_another_site(request: Request, origins: Array[String]) -> Bool {
   if let Some(origin) = request.header("origin") {
     let origin = origin.trim().to_lower()
-    if origins.any(fn(allowed) allowed.trim().to_lower() == origin) {
-      return false
-    }
+    if is_named(origin, origins) { return false }
     if !is_own(origin, request.header("host").unwrap_or("")) {
       return true
     }
@@ -21,6 +19,19 @@ pub(pkg) fn is_from_another_site(request: Request, origins: Array[String]) -> Bo
     Some(site) => !["same-origin", "none"].contains(site.trim().to_lower())
     None => false
   }
+}
+
+/// Whether `origins`, which the program wrote or read from its settings, has the origin that a browser sent. A browser
+/// writes one in small letters, without the usual port and without a `/` at its end, and a person often does not.
+pub(pkg) fn is_named(origin: String, origins: Array[String]) -> Bool {
+  origins.any(fn(allowed) {
+    let allowed = allowed.trim()
+    let site: Option[Url] = Url.parse(allowed).ok()
+    match site {
+      Some(site) if ["", "/"].contains(site.path_text()) => site.origin() == origin
+      _ => allowed == origin
+    }
+  })
 }
 
 /// Whether an origin is that of the server that a browser asked as `host`. The server may not know whether the

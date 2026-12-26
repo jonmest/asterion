@@ -120,6 +120,11 @@ test "somebody signs in at each provider" {
     (id, App.new(Provider.openid(id), "board")),
     // One without OpenID Connect.
     (id, app_of(answers, "s")),
+    // Its pages show the domain in this way too.
+    (
+      "https://shop.auth0.test/",
+      app_of(Provider.auth0("https://shop.auth0.test/"), "s"),
+    ),
   ]
 
   for (issuer, app) in apps {

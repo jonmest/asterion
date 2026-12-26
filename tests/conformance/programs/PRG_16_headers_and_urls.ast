@@ -119,4 +119,8 @@ test "a URL without a scheme says that it needs a page" {
   )
   let other = HttpError { url: "ftp://x", problem: BadUrl, repeatable: false }.display()
   assert(other == "`ftp://x` is not a URL that can be asked")
+
+  // A server that cannot read its address fails with the same problem.
+  let port = "${HttpError { url: "8080", problem: BadUrl, repeatable: false }}"
+  assert(port.ends_with("nor an address to listen at, such as `127.0.0.1:8080`"))
 }

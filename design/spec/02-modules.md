@@ -133,7 +133,7 @@
   - A panic ends `body` as it ends a program (`[MODE-26]`): the `defer` expressions that are pending inside `body` do not run, no `handle` or `attempt` inside `body` sees it, and nothing in `body` can catch it, except another `assert_panics`. Only the call of `assert_panics` stops it, and the code after the call goes on as in any test: values that `body` changed stay changed, and the `defer` expressions and handlers around the call work as always.
   - A panic in a task that `body` starts in a scope inside of `body` ends that scope and is then the panic of `body` (`[EFF-22]`). The same holds under `async.simulate` inside of `body`, and `assert_panics` may also be inside of `async.simulate`. A panic of a task that `body` did not start is not caught by it.
   - Only the code of a test can call `assert_panics`: the body of a `test` (`[MOD-22]`) and the code of a test file (`[MOD-03]`), which are both left out of a program. Anywhere else it is a compile-time error, so a program still cannot catch a panic.
-- **[MOD-25]** **Tests with many inputs:** `forall(property)` of `std/testing` calls a function with 100 inputs that it makes up, or with as many as `forall(inputs: 1000, property)` says. The test fails with the first input for which the function panics or fails:
+- **[MOD-25]** **Tests with many inputs:** `forall(property)` of `std/testing` calls a function with 100 inputs that it makes up, or with as many as `forall(inputs: 1000, property: ..)` says. The test fails with the first input for which the function panics or fails:
   ```ml
   import std/testing with forall
 
@@ -143,7 +143,7 @@
     })
   }
   ```
-  - Its type is `fn forall[T: Arbitrary + Debug, X: Display, E](property: fn(T) -> Unit does (Fail[X], E)) -> Unit does E`. A function with several inputs takes a tuple. For an input that the property says nothing about, the function returns.
+  - Its type is `fn forall[T: Arbitrary + Debug, X: Display, E](inputs: usize = 100, property: fn(T) -> Unit does (Fail[X], E)) -> Unit does E`. A function with several inputs takes a tuple. For an input that the property says nothing about, the function returns.
   - **The input is made smaller:** After a failure, `forall` looks for a simpler input with which the function also fails: a shorter array, a number nearer to 0, an earlier variant. The test fails with the simplest one that it found, as the `Debug` text of it, which looks like the code that creates it, with the message of its failure, and with the seed:
     ```text
     failed main: reversing changes nothing: the property does not hold for this input:

@@ -191,6 +191,63 @@ fn a_page_that_becomes_a_native_program_needs_another_asterion_dev() {
     }
 }
 
+// [PKG-22]
+#[test]
+fn a_page_whose_file_cannot_be_read_says_what_is_wrong_with_the_file() {
+    let page = helpers::page_manifest("shop", &[]);
+    let folder = helpers::folder_with(
+        "targets_dev_broken",
+        &[("shop/asterion.toml", &page), ("shop/src/main.ast", PLAIN)],
+    );
+    let shop = folder.join("shop");
+    let dev = dev::helpers::start(&shop, &[]);
+    fs::write(shop.join("asterion.toml"), format!("{page}name = \n")).unwrap();
+    assert!(dev.prints("asterion.toml:"), "{}", dev.printed());
+    assert!(
+        !dev.printed().contains("only for native programs"),
+        "{}",
+        dev.printed()
+    );
+}
+
+// [PKG-30]
+#[test]
+fn a_mistake_in_an_app_is_told_by_check_as_well() {
+    let app = "[workspace]\npackages = [\"page\", \"service\"]\n\n[app]\npage = \"page\"\n\
+               service = \"service\"\naddress = \"ADDRESS\"\nfiles = \"FILES\"\n";
+    let page = "import std/web/page with View\n\nfn main() -> Unit does View {}\n";
+    let folder = helpers::folder_with(
+        "app_check",
+        &[
+            ("asterion.toml", app),
+            ("page/asterion.toml", &helpers::manifest("page", &[])),
+            ("page/src/main.ast", page),
+            ("service/asterion.toml", &helpers::manifest("service", &[])),
+            ("service/src/main.ast", FILES),
+        ],
+    );
+    for (from, to, expected) in [
+        ("service = \"service\"\n", "", "`[app]` needs `service`"),
+        (
+            "page = \"page\"",
+            "pgae = \"page\"",
+            "`pgae` is not a key of `[app]`",
+        ),
+        (
+            "\"FILES\"",
+            "\"ADDRESS\"",
+            "`ADDRESS` is both `address` and `files`",
+        ),
+    ] {
+        fs::write(folder.join("asterion.toml"), app.replace(from, to)).unwrap();
+        for at in [folder.clone(), folder.join("page")] {
+            let checked = asterion(&["check"], &at);
+            assert!(checked.errors.contains(expected), "{}", checked.errors);
+            assert!(!checked.errors.contains("PKG-03"), "{}", checked.errors);
+        }
+    }
+}
+
 // [PKG-03], [PKG-30]
 #[test]
 fn the_page_of_an_app_is_for_the_browser_without_a_line_about_it() {

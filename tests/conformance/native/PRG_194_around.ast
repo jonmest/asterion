@@ -87,6 +87,46 @@ test "pages of the named sites may read the answers, and others not" {
   assert(every.header("access-control-allow-origin") == Some("*"))
 }
 
+test "a site can be named as people write its address" {
+  let routes = fn(origin: String) Route.around(signed_in(), fn(request, next) {
+    around.cors(
+      request,
+      [origin],
+      body: fn() around.same_site(request, origins: [origin], body: next)?,
+    )?
+  })
+
+  let post = { with_session("/me") with method: Post }.with_header("host", "api.example")
+  let from = fn(named: String, origin: String) {
+    let answer = ask(routes(named), post.with_header("origin", origin))?
+    (
+      answer.status,
+      answer.header("access-control-allow-origin").is_some(),
+    )
+  }
+
+  for named in [
+    "https://a.example",
+    "https://a.example/",
+    "https://A.example",
+    "https://a.example:443",
+    " https://a.example ",
+  ] {
+    assert(from(named, "https://a.example")? == (204, true))
+    assert(from(named, "https://a.example:8443")? == (403, false))
+    assert(from(named, "http://a.example")? == (403, false))
+  }
+
+  for named in [
+    "https://a.example/shop",
+    "a.example",
+    "",
+    "https://a.example.evil.example",
+  ] {
+    assert(from(named, "https://a.example")? == (403, false))
+  }
+}
+
 test "a page of another site changes nothing" {
   let routes = Route.around(signed_in(), fn(request, next) around.same_site(request, body: next)?)
   let post = { with_session("/me") with method: Post }

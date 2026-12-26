@@ -199,6 +199,10 @@ impl Display for HttpError {
 
       BadUrl if is_short => "${url} is not a whole URL: only a page in a browser can leave out `https://` and the server"
 
+      BadUrl if !["/", "@"].any(
+        fn(sign) self.url.contains(sign),
+      ) => "${url} is not a URL that can be asked, such as `https://example.com`, nor an address to listen at, such as `127.0.0.1:8080`"
+
       BadUrl => "${url} is not a URL that can be asked"
       TooLarge { most_bytes } => "the answer of ${url} has more than ${most_bytes} bytes"
       NotText => "the answer of ${url} is not text in UTF-8"

@@ -357,6 +357,7 @@ pub(pkg) fn create_folder(disk: Disk, path: String) -> Disk does Fail[FileError]
 
 /// Makes a link that leads to `to`, whether something is there or not.
 pub(pkg) fn create_link(disk: Disk, path: String, to: String) -> Disk does Fail[FileError] {
+  if to.is_empty() { refuse("create a link to", to, NotFound) }
   let place = place_for_link(disk, path)?
   let (next, number) = with_node(disk, Leads(to), 0o777)
   put(next, place, number)

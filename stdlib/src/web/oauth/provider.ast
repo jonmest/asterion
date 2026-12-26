@@ -197,6 +197,8 @@ pub fn keycloak(address: String, realm: String) -> Provider {
 /// The accounts of a tenant of Auth0, by its domain, such as `shop.eu.auth0.com`. Its tokens are for an API only if
 /// the sign-in asks for one, with `more: [("audience", api)]`.
 pub fn auth0(domain: String) -> Provider {
+  let domain = domain.strip_prefix("https://").unwrap_or(domain)
+  let domain = domain.strip_suffix("/").unwrap_or(domain)
   Provider({ facts_of("https://${domain}/") with
     person: InToken,
     renewing: Renewing { scopes: ["offline_access"], more: [] },

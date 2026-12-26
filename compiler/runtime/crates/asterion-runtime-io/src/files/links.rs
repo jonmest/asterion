@@ -18,6 +18,10 @@ pub fn create_link(path: u64, to: u64) -> Pair {
     let work = move || {
         let place = Place::of("create the link", &path)?;
         let target = Place::of("create a link to", &to)?;
+        // The system says the same as for a missing folder of the link.
+        if to.is_empty() {
+            return Err(target.problem(problems::FileProblem::NotFound));
+        }
         symlink(&target.path, &place.path).map_err(|error| place.not_made(&error))
     };
     problems::change(work, |()| results::ok_number(0))

@@ -31,6 +31,9 @@ fn expected(folder: &str) -> String {
         "BadValue(\"`:memory:` is no file: `with sqlite.in_memory` has a database that is only in \
          memory\")",
         "1 note, true",
+        "true",
+        "BadValue(\"no path can have a zero character\")",
+        "1 note, true",
         "",
     ]
     .join("\n")

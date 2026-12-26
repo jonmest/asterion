@@ -546,7 +546,7 @@ fn is_disjoint[T: Ord](set: local Set[T], other: local Set[T]) -> Bool
 ### More
 
 - `Map[K, V]`, an opaque type. Values by their keys, in the order of the keys. Also known as `HashMap`, `BTreeMap`, `Dict`, `Dictionary`, `TreeMap`, `Hash`, `Object`. Traits: `Eq`, `Ord`, `Iter`, `Debug`, `FromReply`, `Encode`, `Decode`, `Shaped`, `Arbitrary`.
-- `Range[T]`, an opaque type. The values from one to another, or every so many of them. `a..b` is from `a` up to, but not including, `b`, and `a..=b` is with `b`. If `last` is smaller than `first`, they go down. Also known as `Interval`. Traits: `Eq`, `Iter`, `Debug`.
+- `Range[T]`, an opaque type. The values from one to another, or every so many of them. `a..b` is from `a` up to, but not including, `b`, and `a..=b` is with `b`. Neither has a value if `b` is smaller than `a`; `(1..5).reverse()` goes down. Also known as `Interval`. Traits: `Eq`, `Iter`, `Debug`.
 - `Set[T]`, an opaque type. Values of which no two are equal, in their order. With pairs such as `(time, job)`, `first` and `remove` take the smallest one next. Also known as `HashSet`, `BTreeSet`, `TreeSet`, `SortedSet`, `Heap`, `PriorityQueue`. Traits: `Eq`, `Ord`, `Iter`, `Debug`, `Encode`, `Decode`, `Shaped`, `Arbitrary`.
 - `ExitCode`, an opaque type. The code a program ends with, from 0 to 255. `main` may return it. Traits: `Eq`, `Debug`, `ToExitCode`.
 
@@ -14075,6 +14075,9 @@ assert(date.find(log).map(fn(found) found.text()) == Some("2026-12-24"))
 assert(date.find_all(log).filter_map(fn(found) found.named("year")) == ["2026", "2027"])
 assert(date.replace(log, fn(found) found.group(2).unwrap_or("")) == "12 start, 01 stop")
 ```
+
+`${text}` stands for the characters of a text, whatever they mean in a pattern. A `*` after it repeats only the last
+of them, so all of it is repeated with `(?:${text})*`. A pattern in `${}` is repeated whole.
 
 The syntax is that of the Rust crate `regex`. A search takes a time that grows with the length of the
 text and never faster, whatever the pattern and the text are. `find_all`, `replace`, and `split` search

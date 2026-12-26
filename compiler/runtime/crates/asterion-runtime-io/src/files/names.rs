@@ -21,7 +21,8 @@ pub(crate) fn text(path: &OsStr) -> String {
 }
 
 /// The path that a text stands for, or `None` if it stands for none.
-pub(super) fn path(text: &str) -> Option<PathBuf> {
+#[must_use]
+pub fn path(text: &str) -> Option<PathBuf> {
     bytes(text).map(PathBuf::from)
 }
 

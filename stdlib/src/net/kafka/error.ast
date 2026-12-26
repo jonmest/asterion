@@ -28,6 +28,10 @@ pub(pkg) type KafkaError =
 /// How many bytes messages have together that are sent at the same time.
 let batch: usize = 16384
 
+/// How many bytes the largest message has that the client sends, and how many it counts at most for what is around one.
+let largest: usize = 100000000
+let around_message: usize = 512
+
 /// Another try helps without a connection. After `TimedOut`, a message may have been kept, and
 /// sending it again makes two of it. If those who read it expect that,
 /// `async.retry(repeatable: true)` is right.
@@ -59,7 +63,9 @@ impl Display for KafkaError {
       NoTopic(topic) => "there is no topic `${topic}`"
 
       TooLarge { topic, bytes } => {
-        let why = if bytes < batch {
+        let why = if bytes + around_message > largest {
+          "no message with more than ${largest} bytes is sent, whatever the topic takes"
+        } else if bytes < batch {
           "messages go there in batches of up to ${batch} bytes, and its setting `max.message.bytes` has to be larger"
         } else {
           "its setting `max.message.bytes` is smaller"

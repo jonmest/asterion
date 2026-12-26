@@ -135,6 +135,7 @@ fn after_a_migration() -> Unit does Database, Console, Fail[DatabaseError] {
       """,
   }
   Database.migrate([hiding])?
+
   let _ = Database.execute(sql"insert into notes (text) values ('tea')")?
   let notes: i64 = Database.query_one(sql"select count(*) from notes")?
   print_line("${notes} note, ${Database.execute(sql"insert into notes (text) values ('bad')").is_err()}")
@@ -162,8 +163,14 @@ fn main() -> Unit
 
   show(sqlite.connect("${folder}/letter.txt", count))
   show(sqlite.connect("${folder}/nowhere/a.db", count))
+
   // SQLite takes these for databases that are gone at the end, and gives each connection its own.
   show(sqlite.connect("", count))
   show(sqlite.connect(":memory:", count))
+
+  // A name that is no UTF-8, as `Files.list` gives it, and a text that is no name.
+  sqlite.connect("${folder}/r\u{0}e9.db", after_a_migration)?
+  print_line("${Files.exists("${folder}/r\u{0}e9.db")?}")
+  show(sqlite.connect("${folder}/a\u{0}b.db", count))
   sqlite.connect("${folder}/notes.db", after_a_migration)?
 }

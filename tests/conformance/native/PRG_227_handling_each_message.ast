@@ -154,6 +154,7 @@ test "what makes no sense is a panic" {
   }
 
   let each = fn(_: Received) ()
+  assert(run(fn() kafka.consume("", ["b"], each: each)?).contains("needs a name"))
   assert(run(fn() kafka.consume("a", [], each: each)?).contains("at least one topic"))
   assert(run(fn() kafka.consume("a", ["b"], at_once: 0, each: each)?).contains("at least 1"))
 

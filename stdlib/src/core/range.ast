@@ -22,7 +22,7 @@ pub(pkg) trait Step: Ord {
 }
 
 /// The values from one to another, or every so many of them. `a..b` is from `a` up to, but not
-/// including, `b`, and `a..=b` is with `b`. If `last` is smaller than `first`, they go down.
+/// including, `b`, and `a..=b` is with `b`. Neither has a value if `b` is smaller than `a`; `(1..5).reverse()` goes down.
 /// also: Interval
 pub(pkg) opaque type Range[T] = { first: T, last: T, step: u64, is_empty: Bool }
 

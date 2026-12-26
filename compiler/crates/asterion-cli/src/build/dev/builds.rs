@@ -233,7 +233,9 @@ impl Builds {
 fn built(path: &Path, library: &Session, err: &mut impl Write) -> io::Result<Outcome> {
     library.start_again();
     shown(err, |err| {
-        if let Some(problem) = targets::not_a_page(path) {
+        // What is wrong with a file that cannot be read is what the build says.
+        let problem = targets::not_a_page(path).filter(|_| targets::are_known(path));
+        if let Some(problem) = problem {
             writeln!(
                 err,
                 "{problem}\n  Or end this `asterion dev`, and start another one, which runs the program"

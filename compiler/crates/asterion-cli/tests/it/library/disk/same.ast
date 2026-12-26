@@ -43,6 +43,8 @@ fn paths() -> Unit does Console, Files, Fail[FileError] {
   Files.create_folder("m/links")?
   Files.create_link("m/links/nothing", "missing")?
   Files.create_link("m/links/itself", "itself")?
+  tell(Files.create_link("m/links/empty", ""))
+  tell(Files.create_link("m/none/empty", ""))
 
   for path in [
     "m/links/nothing",

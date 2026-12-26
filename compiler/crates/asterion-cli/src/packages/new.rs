@@ -14,7 +14,7 @@ use clap::ArgMatches;
 
 use crate::disk;
 use crate::packages::manifest::{self, FILE, ManifestError};
-use crate::packages::{version, workspace_edit};
+use crate::packages::{version, workspace, workspace_edit};
 
 /// What the new package is.
 #[derive(Clone, Copy)]
@@ -160,6 +160,8 @@ enum NewError {
     Exists(String),
     /// The current folder has an `asterion.toml`.
     Package,
+    /// The current folder has the `asterion.toml` of a workspace.
+    Workspace,
     /// The current folder has no name, as `/`, or one that is not Unicode.
     NoFolderName,
 }
@@ -192,6 +194,10 @@ impl Display for NewError {
             Self::Package => write!(
                 f,
                 "this folder has an `{FILE}` already, so it is a package already"
+            ),
+            Self::Workspace => write!(
+                f,
+                "this folder is a workspace: `asterion new <name>` makes a package in it"
             ),
             Self::NoFolderName => write!(
                 f,
@@ -238,7 +244,11 @@ pub(crate) fn new(
 fn here(kind: Kind, out: &mut impl Write, err: &mut impl Write) -> io::Result<ExitCode> {
     let folder = disk::current_folder()?;
     if disk::exists(&folder.join(FILE))? {
-        return refuse(&NewError::Package, err);
+        let error = match workspace::at(&folder) {
+            Ok(Some(_)) => NewError::Workspace,
+            Ok(None) | Err(_) => NewError::Package,
+        };
+        return refuse(&error, err);
     }
     let Some(name) = folder.file_name().and_then(|name| name.to_str()) else {
         return refuse(&NewError::NoFolderName, err);

@@ -1,6 +1,5 @@
 //! A zstd decoder whose input arrives in parts.
 
-use std::fmt::Display;
 use std::io::{self, Read};
 
 use ruzstd::decoding::FrameDecoder;
@@ -136,10 +135,7 @@ impl Zstd {
     /// Why no output came: more bytes must come first, or the stream is broken.
     fn more(&self) -> io::Result<usize> {
         if self.input.is_ended() {
-            return Err(io::Error::new(
-                io::ErrorKind::InvalidData,
-                "unexpected end of zstd stream",
-            ));
+            return Err(io::Error::from(io::ErrorKind::UnexpectedEof));
         }
         Err(would_block())
     }
@@ -161,7 +157,16 @@ impl Zstd {
                 length,
                 ..
             })) => self.state = State::LeavingOut(usize::try_from(length).unwrap_or(usize::MAX)),
-            Err(error) => return Err(invalid(&error)),
+            Err(error) => {
+                let error = invalid(&error);
+                // The end came inside of the header, unless what is there is already wrong.
+                let is_whole = matches!(error.kind(), io::ErrorKind::InvalidData);
+                return Err(if is_whole || consumed < self.input.peek().len() {
+                    error
+                } else {
+                    io::Error::from(io::ErrorKind::UnexpectedEof)
+                });
+            }
         }
         self.input.skip(consumed);
         Ok(())
@@ -232,9 +237,23 @@ fn would_block() -> io::Error {
     io::Error::from(io::ErrorKind::WouldBlock)
 }
 
-/// A broken zstd stream.
-fn invalid(error: &impl Display) -> io::Error {
-    io::Error::new(io::ErrorKind::InvalidData, error.to_string())
+/// Why a zstd stream is broken, in words that need no knowledge of the decoder. `Other` is a failure that a missing
+/// end can be the reason of.
+fn invalid(error: &FrameDecoderError) -> io::Error {
+    let invalid = |text: String| io::Error::new(io::ErrorKind::InvalidData, text);
+    if let FrameDecoderError::ReadFrameHeaderError(ReadFrameHeaderError::BadMagicNumber(_)) = error
+    {
+        return invalid("they do not begin as zstd does".to_owned());
+    }
+    if let FrameDecoderError::WindowSizeTooBig { requested, max } = error {
+        return invalid(format!(
+            "they need a window of {requested} bytes, and {max} are the most"
+        ));
+    }
+    if let FrameDecoderError::DictNotProvided { .. } = error {
+        return invalid("they were packed with a dictionary".to_owned());
+    }
+    io::Error::other("a part of them is wrong")
 }
 
 #[cfg(test)]

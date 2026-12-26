@@ -74,6 +74,28 @@ test "bytes of other programs" {
   assert(compress.unpack(Gzip, gzip.concat(gzip)) == Ok("hellohello".to_bytes()))
 }
 
+test "the reason of broken bytes says what is wrong with them" {
+  let why = fn(format: Format, bytes: Array[u8]) match compress.unpack(format, bytes) {
+    Err(Broken { reason, .. }) => reason
+    _ => "nothing"
+  }
+
+  for text in ["h", "hello", "hello, this is a text and nothing else"] {
+    assert(why(Zstd, text.to_bytes()) == "they do not begin as zstd does")
+    if text.byte_len() < 10 {
+      assert(why(Gzip, text.to_bytes()) == "they do not begin as gzip does")
+    }
+    assert(why(Brotli, text.to_bytes()) == "a part of them is wrong, or the end is missing")
+  }
+
+  for format in [Format.Gzip, Zlib, Deflate, Zstd] {
+    let small = compress.pack(format, lines(100))
+    for left in [1, 3, 5, small.len() / 2, small.len() - 1] {
+      assert(why(format, small.take(left)) == "they end too early")
+    }
+  }
+}
+
 test "broken bytes" {
   for format in formats() {
     let small = compress.pack(format, lines(100))

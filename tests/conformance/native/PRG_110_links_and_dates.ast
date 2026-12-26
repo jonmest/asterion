@@ -1,6 +1,6 @@
 // What is known about files, and links between them.
 
-import std/system/files with Files
+import std/system/files with FileError, Files
 import std/time with Time
 
 test "a link and what it leads to" {
@@ -14,6 +14,13 @@ test "a link and what it leads to" {
   Files.create_link("next", to: "releases/8")?
   Files.move("next", "current")?
   assert(Files.read_text("current/run")? == "8")
+}
+
+test "a link to nothing is refused, and says that this is the reason" {
+  let refused = Err(FileError { path: "", tried: "create a link to", problem: NotFound })
+  for path in ["way", "none/way"] {
+    assert(files.in_memory { Files.create_link(path, to: "") } == refused)
+  }
 }
 
 test "two paths of one file" {

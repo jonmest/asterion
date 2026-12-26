@@ -27547,7 +27547,7 @@ fn cors[E](#0 request: Request, #1 origins: Array[String], #2 methods: Array[Met
   match match is_empty(#9) {
     true => true
     false => match not(#8) {
-      true => not(contains[String] by {impl Eq for String}(#1, #9))
+      true => not(is_named(#9, #1))
       false => false
     }
   } {
@@ -29459,7 +29459,7 @@ fn is_from_another_site(#0 request: Request, #1 origins: Array[String]) {
   match header(#0, "origin") {
     Some{_0: #2 origin: String} => {
       let #3 origin: String = to_lower(trim(#2))
-      match impl Iter for Array[T].any[String, ()](#1, fn(#4 allowed: String) String.equal(to_lower(trim(#4)), #3)) {
+      match is_named(#3, #1) {
         true => return false
         false => ()
       }
@@ -29471,10 +29471,18 @@ fn is_from_another_site(#0 request: Request, #1 origins: Array[String]) {
     _ => ()
   }
   match header(#0, "sec-fetch-site") {
-    Some{_0: #5 site: String} => not(contains[String] by {impl Eq for String}(Array[String].of("same-origin", "none"), to_lower(trim(#5))))
+    Some{_0: #4 site: String} => not(contains[String] by {impl Eq for String}(Array[String].of("same-origin", "none"), to_lower(trim(#4))))
     None{} => false
   }
 }
+fn is_named(#0 origin: String, #1 origins: Array[String]) impl Iter for Array[T].any[String, ()](#1, fn(#2 allowed: String) {
+  let #3 allowed: String = trim(#2)
+  let #5 site: Option[Url] = ok[Url, UrlError](try #4 handler: Fail[UrlError] parse(#3) with #4)
+  match #5 {
+    Some{_0: #6 site: Url} if contains[String] by {impl Eq for String}(Array[String].of("", "/"), path_text(#6)) => String.equal(origin(#6), #0)
+    _ => String.equal(#3, #0)
+  }
+})
 fn is_own(#0 origin: String, #1 host: String) match split_once(#0, "://") {
   Some{_0: (#2 scheme: String, _)} => {
     let #4 own: Option[Url] = ok[Url, UrlError](try #3 handler: Fail[UrlError] parse(join(#2, "://", #1)) with #3)
@@ -30580,14 +30588,15 @@ fn impl Display for HttpError.display(#0 self: HttpError) {
       }
     }
     BadUrl{} if #2 => join(#1, " is not a whole URL: only a page in a browser can leave out `https://` and the server")
+    BadUrl{} if not(impl Iter for Array[T].any[String, ()](Array[String].of("/", "@"), fn(#8 sign: String) contains(#0.url, #8))) => join(#1, " is not a URL that can be asked, such as `https://example.com`, nor an address to listen at, such as `127.0.0.1:8080`")
     BadUrl{} => join(#1, " is not a URL that can be asked")
-    TooLarge{most_bytes: #8 most_bytes: usize} => join("the answer of ", #1, " has more than ", usize.text(#8), " bytes")
+    TooLarge{most_bytes: #9 most_bytes: usize} => join("the answer of ", #1, " has more than ", usize.text(#9), " bytes")
     NotText{} => join("the answer of ", #1, " is not text in UTF-8")
-    Unreadable{_0: #9 error: DecodeError} => join("the answer of ", #1, " does not fit: ", impl Display for DecodeError.display(#9))
+    Unreadable{_0: #10 error: DecodeError} => join("the answer of ", #1, " does not fit: ", impl Display for DecodeError.display(#10))
     NotAllowed{} => join(#1, " cannot be used here")
     InUse{} => join(#1, " is already in use")
-    Other{_0: #10 reason: String} => join(#1, ": ", #10)
-    (Failed{_0: #11 reason: String} | Away{reason: #11 reason: String}) => #11
+    Other{_0: #11 reason: String} => join(#1, ": ", #11)
+    (Failed{_0: #12 reason: String} | Away{reason: #12 reason: String}) => #12
   }
 }
 fn reason(#0 error: HttpError) match #0.problem {
@@ -32875,6 +32884,8 @@ fn impl Debug for KafkaError.debug_parts(#0 self: KafkaError) match #0 {
   Rejected{code: #8 part_code: String, message: #9 part_message: String} => DebugParts.Object { _0: Array[(String, DebugParts)].of(("type", DebugParts.Text { _0: "Rejected" }), ("code", impl Debug for String.debug_parts(#8)), ("message", impl Debug for String.debug_parts(#9))) }
 }
 fn batch() 16384usize
+fn largest() 100000000usize
+fn around_message() 512usize
 fn impl CanRetry for KafkaError.can_retry(#0 self: KafkaError) match #0 {
   NotConnected{_0: _} => true
   (TimedOut{_0: _} | NoTopic{_0: _} | TooLarge{} | Damaged{} | Rejected{}) => false
@@ -32889,9 +32900,12 @@ fn impl Display for KafkaError.display(#0 self: KafkaError) match #0 {
   TimedOut{_0: #2 message: String} => join("the time to wait for Kafka ran out: ", #2)
   NoTopic{_0: #3 topic: String} => join("there is no topic `", #3, "`")
   TooLarge{topic: #4 topic: String, bytes: #5 bytes: usize} => {
-    let #6 why: String = match usize.less(#5, batch) {
-      true => join("messages go there in batches of up to ", usize.text(batch), " bytes, and its setting `max.message.bytes` has to be larger")
-      false => "its setting `max.message.bytes` is smaller"
+    let #6 why: String = match usize.greater(usize.add(#5, around_message), largest) {
+      true => join("no message with more than ", usize.text(largest), " bytes is sent, whatever the topic takes")
+      false => match usize.less(#5, batch) {
+        true => join("messages go there in batches of up to ", usize.text(batch), " bytes, and its setting `max.message.bytes` has to be larger")
+        false => "its setting `max.message.bytes` is smaller"
+      }
     }
     join("a message of ", usize.text(#5), " bytes is too large for the topic `", #4, "`: ", #6)
   }
@@ -32907,6 +32921,10 @@ fn most_in_header() 1000usize
 fn most_in_notice() 300usize
 fn added() Array[String].of("failed-topic", "failed-partition", "failed-offset", "failed-time", "failed-tries", "failed-problem")
 fn begin(#0 group: String, #1 topics: Array[String], #2 start: KafkaStart, #3 within: Duration, #4 retry_for: Duration, #5 set_aside: Option[String]) does (Kafka, Fail[KafkaError]) {
+  match is_empty(#0) {
+    true => panic("the group of `kafka.consume` needs a name")
+    false => ()
+  }
   match is_empty[String](#1) {
     true => panic(join("the group `", #0, "` needs at least one topic"))
     false => ()
@@ -39774,6 +39792,10 @@ fn create_folder(#0 disk: Disk, #1 path: String) does Fail[FileError] {
   #3
 }
 fn create_link(#0 disk: Disk, #1 path: String, #2 to: String) does Fail[FileError] {
+  match is_empty(#2) {
+    true => refuse("create a link to", #2, FileProblem.NotFound { })
+    false => ()
+  }
   let #3 place: String = place_for_link(#0, #1)
   let (#4 next: Disk, #5 number: usize) = with_node(#0, Body.Leads { _0: #2 }, 511u32)
   put(#4, #3, #5)
@@ -49860,10 +49882,14 @@ fn keycloak(#0 address: String, #1 realm: String) {
     Facts { person: PersonSource.InToken { }, renewing: Renewing { scopes: Array[String].of("offline_access"), more: Array[(String, String)].of() }, issuer: #3.issuer, addresses: #3.addresses, scopes: #3.scopes, secret_in_form: #3.secret_in_form, posts_back: #3.posts_back }
   })
 }
-fn auth0(#0 domain: String) Provider({
-  let #1 record: Facts = facts_of(join("https://", #0, "/"))
-  Facts { person: PersonSource.InToken { }, renewing: Renewing { scopes: Array[String].of("offline_access"), more: Array[(String, String)].of() }, secret_in_form: true, issuer: #1.issuer, addresses: #1.addresses, scopes: #1.scopes, posts_back: #1.posts_back }
-})
+fn auth0(#0 domain: String) {
+  let #1 domain: String = unwrap_or[String](strip_prefix(#0, "https://"), #0)
+  let #2 domain: String = unwrap_or[String](strip_suffix(#1, "/"), #1)
+  Provider({
+    let #3 record: Facts = facts_of(join("https://", #2, "/"))
+    Facts { person: PersonSource.InToken { }, renewing: Renewing { scopes: Array[String].of("offline_access"), more: Array[(String, String)].of() }, secret_in_form: true, issuer: #3.issuer, addresses: #3.addresses, scopes: #3.scopes, posts_back: #3.posts_back }
+  })
+}
 fn new(#0 name: String, #1 start: String, #2 tokens: String, #3 keys: Option[String], #4 user: Option[String], #5 scopes: Array[String], #6 secret_in_form: Bool) {
   let #8 addresses: Addresses = {
     let #7 record: Addresses = nowhere(#0)
@@ -57410,6 +57436,8 @@ let first_real_second
 let most_read
 let most_collected
 let batch
+let largest
+let around_message
 let shortest
 let longest
 let quiet

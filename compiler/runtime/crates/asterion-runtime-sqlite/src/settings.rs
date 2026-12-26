@@ -4,6 +4,7 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use asterion_runtime_database::Problem;
+use asterion_runtime_io::files;
 
 use crate::problems::LONGEST;
 
@@ -24,7 +25,8 @@ impl Settings {
     /// The settings of `Sqlite.open`.
     pub(crate) fn new(path: String, readers: u64, wait: Duration, limit: Duration) -> Settings {
         Settings {
-            path: Some(PathBuf::from(path)),
+            // One that no file can have is refused before it is opened.
+            path: Some(files::path_of_text(&path).unwrap_or_else(|| PathBuf::from(path))),
             readers: usize::try_from(readers).unwrap_or(usize::MAX).clamp(1, 100),
             wait: wait.min(LONGEST),
             limit,
@@ -40,6 +42,7 @@ impl Settings {
             ":memory:" => {
                 "`:memory:` is no file: `with sqlite.in_memory` has a database that is only in memory"
             }
+            _ if path.contains('\0') => "no path can have a zero character",
             _ => return None,
         };
         Some(Problem::BadValue(message.to_owned()))
