@@ -3,7 +3,7 @@
 
 use asterion_runtime_inspect as inspect;
 
-use asterion_runtime_io::machine::{clock, env, input, random, terminal, zones};
+use asterion_runtime_io::machine::{clock, env, input, output, random, terminal, zones};
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_panics::console;
 use asterion_runtime_tasks as tasks;
@@ -28,7 +28,7 @@ pub(crate) extern "C" fn ast_print_bytes(array: u64) -> Pair {
 
 /// Writes to standard output. If it is lost, the program stops (PRG-11).
 fn print(bytes: &[u8]) -> Pair {
-    match console::print(bytes) {
+    match output::print(bytes) {
         Ok(()) => {}
         Err(console::Lost::Closed) => stopping::ask(Request::Signal(libc::SIGPIPE)),
         Err(console::Lost::Failed) => stopping::ask(Request::LostOutput),

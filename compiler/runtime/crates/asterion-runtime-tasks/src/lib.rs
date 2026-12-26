@@ -46,7 +46,7 @@ pub use running::{in_task, running_task};
 pub use scheduler::tokio;
 pub use scopes::{
     Asked, Limit, ast_defer_enter, ast_defer_leave, ast_stop_replaced, defers_now, end_limit,
-    limit_of, restore_defers, time_left, to_the_end,
+    limit_of, restore_defers, time_left, to_the_end, without_stop,
 };
 pub use seen::{Does, Seen, all as all_tasks, all_in_test, count as count_tasks};
 pub use stopping::{
