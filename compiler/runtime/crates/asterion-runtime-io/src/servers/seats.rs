@@ -131,7 +131,7 @@ impl Seat {
         }
     }
 
-    /// That of a connection that has no place at a server, such as one of a client.
+    /// That of a connection that has no place at a server.
     #[must_use]
     pub fn alone() -> Arc<Seat> {
         Arc::new(Seat::new(0, Weak::new()))

@@ -3,6 +3,7 @@
 
 mod dynamo;
 mod grpc;
+mod grpc_sharing;
 mod kafka;
 mod postgres;
 mod proto;

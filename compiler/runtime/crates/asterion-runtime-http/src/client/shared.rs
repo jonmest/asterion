@@ -1,6 +1,6 @@
 //! What gRPC has in common with web servers and the client: addresses, connections with TLS or
-//! without it, and headers. So keys, root certificates, and names of clients work the same for
-//! both.
+//! without it, what the calls on a connection have together, and headers. So keys, root certificates, and names of
+//! clients work the same for both.
 
 use std::fmt::{self, Display, Formatter};
 use std::io;
@@ -14,6 +14,7 @@ use tokio::net::TcpStream;
 use tokio_rustls::{client, server};
 
 use super::connections::opening;
+pub use super::connections::together::{Heard, Ride, Together};
 use super::proxies;
 use super::target::{self, Scheme, Target};
 use super::tls::{self, Identity};
