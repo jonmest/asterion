@@ -5,8 +5,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 
 use asterion_spec::library::{Known, SYSTEM_EFFECTS, names};
+use asterion_syntax::SyntaxNode;
 use asterion_syntax::ast::{AstNode, ImportList, Item, SourceFile, TypeDecl, TypeName};
-use asterion_syntax::{SyntaxNode, descendant_tokens, parse};
 
 use crate::Result;
 use crate::files::Repository;
@@ -122,7 +122,7 @@ fn found<'all>(
 impl Module {
     fn of(text: &str) -> Module {
         let mut module = Module::default();
-        let Some(source) = SourceFile::cast(parse(text).syntax()) else {
+        let Some(source) = SourceFile::cast(asterion_syntax::parse(text).syntax()) else {
             return module;
         };
         for import in source.imports() {
@@ -179,7 +179,8 @@ impl Shape {
     fn of(parts: impl IntoIterator<Item = SyntaxNode>) -> Shape {
         let (mut words, mut names) = (Vec::new(), BTreeSet::new());
         for part in parts {
-            let tokens = descendant_tokens(&part).filter(|token| !token.kind().is_trivia());
+            let tokens =
+                asterion_syntax::descendant_tokens(&part).filter(|token| !token.kind().is_trivia());
             words.extend(tokens.map(|token| token.text().to_owned()));
             let types = part.descendants().filter_map(TypeName::cast);
             let found = types.filter_map(|ty| ty.name());
