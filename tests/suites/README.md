@@ -67,6 +67,7 @@ To take a new version, copy the same files, write `SHA256SUMS` again with the ne
 | Program | What it compares |
 |---|---|
 | `both.py` | Every function of the library that needs nothing outside, called with values by chance: the native target with Node. It reads the functions from `docs/4-library.md`, so a new one takes part by itself |
+| `every.py` | The same functions, and those with an effect that a test can handle, with the values at the edges of each type: an empty text, a zero character, `NaN`, the largest number. A panic needs a word in the comment of the function |
 | `states.py` | Programs that change arrays, records, maps, and texts, with a reader of them in Python whose values never change. This is the one that sees a mistake in what both targets share. `just states 7 100000` runs many more, of which each night has its part |
 | `model.py` | Dates, weeks, patterns, local times around the changes of clocks, paths, ranges, and streams with Python |
 | `written.py` | YAML, TOML, CSV, and JSON that the library writes with what Ruby and Python read |

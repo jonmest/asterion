@@ -340,6 +340,7 @@ chance seed="1":
     rm -rf target/tmp/chance
     mkdir -p target/tmp/chance
     python3 ../tests/suites/chance/both.py target/debug/asterion target/tmp/chance {{seed}} 10
+    python3 ../tests/suites/chance/every.py target/debug/asterion target/tmp/chance/every {{seed}} 24
     python3 ../tests/suites/chance/states.py $PWD/target/debug/asterion target/tmp/chance/states {{seed}} 1200
     python3 ../tests/suites/chance/model.py target/debug/asterion target/tmp/chance {{seed}} 20
     python3 ../tests/suites/chance/written.py $PWD/target/debug/asterion target/tmp/chance {{seed}} 2000

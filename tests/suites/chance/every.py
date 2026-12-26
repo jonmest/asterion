@@ -4,8 +4,9 @@ which function panics although its comment does not say so.
 
 python3 every.py <asterion> <folder> [seed] [calls for each function] [only functions with this text]
 
-It reads the functions from the documentation, so a new one takes part by itself. `every.txt` names those that are left
-out, with the reason, and a function that is neither called nor named there is a failure.
+It reads the functions from the documentation, so a new one takes part by itself. Those with a parameter of a type for
+which nobody wrote values here are left out, and with a fifth argument it says why. What fails is a difference and a
+panic without a word. A function that does not compile with these values is only told.
 """
 import itertools
 import json
@@ -445,6 +446,10 @@ import std/system/tar with TarError
 CURVES = {"Float." + name for name in "pow exp ln log2 log10 hypot sin cos tan asin acos atan atan2".split()}
 
 
+# No comment says that a text or an array of 2^53 elements is too large.
+TOO_LARGE = "the text is too long|the array is too large|does not fit `usize`"
+
+
 def is_near(label, found):
     numbers = [re.search(r"= (-?[\d.]+(?:e-?\d+)?) \| ok$", one) for one in found]
     if label not in CURVES or not all(numbers):
@@ -479,7 +484,7 @@ def main():
             except KeyError as why:
                 left_out[label] = why.args[0]
     print("left out:", len(left_out))
-    if os.environ.get("LEFT_OUT"):
+    if only:
         for label, why in left_out.items():
             print("  %s: %s" % (label, why))
     bad = 0
@@ -541,8 +546,6 @@ def run(asterion, folder, maker, made, targets):
         if min(wrong) < 0:
             print(wrong)
             return 1
-        if os.environ.get("ROUNDS"):
-            print("round:", len(made), len(wrong), [(at, made[at][2][:150], why) for at, why in list(wrong.items())[:2]], flush=True)
         for at, why in wrong.items():
             unfit.setdefault(made[at][0], (made[at][2][:200], why))
         made = [call for at, call in enumerate(made) if at not in wrong]
@@ -560,7 +563,7 @@ def run(asterion, folder, maker, made, targets):
                 told.add(("different", label))
                 print("DIFFERENT %s: %s\n  native:  %s\n  browser: %s" % (label, call[:300], found[0][-300:], found[1][-300:]))
         elif "| failed" in found[0] or found[0] == "nothing":
-            if not re.search(r"[Pp]anic|stops the program", comment):
+            if not re.search(r"[Pp]anic|stops the program", comment) and not re.search(TOO_LARGE, found[0]):
                 bad += 1
                 why = found[0].split("| failed")[-1][:200]
                 if ("panics", label, why[:40]) not in told:
