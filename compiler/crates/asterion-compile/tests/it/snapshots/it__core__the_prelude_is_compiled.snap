@@ -2034,7 +2034,7 @@ fn checked_about(#0 about: About) does Fail[StorageError] {
           let #21 item: String = #17
           let #22 place: usize = map_find(#13, #21, compare[String] by {impl Ord for String})
           #13 = map_put_owned(#13, #22, #21, ())
-          #12 = usize.add(#12, usize.add(byte_len(#17), byte_len(plain(#18))))
+          #12 = usize.add(#12, usize.add(byte_len(#17), byte_len(encoded(#18))))
           ()
         }
       }
@@ -2046,38 +2046,6 @@ fn checked_about(#0 about: About) does Fail[StorageError] {
     false => ()
   }
   CheckedAbout(About { metadata: sort[(String, String)] by {impl Ord for (A,B)[String, String] by {impl Ord for String, impl Ord for String}}(#0.metadata, false), content_type: #0.content_type, cache: #0.cache, disposition: #0.disposition, encoding: #0.encoding })
-}
-fn plain(#0 value: String) {
-  let #1 characters: Array[Char] = chars(#0)
-  let #2 last: usize = len[Char](#1)
-  let #8 written: Array[String] = impl Iter for Array[T].map[(usize, Char), String, ()](enumerate[Char](#1), fn(#3 entry: (usize, Char)) {
-    let (#4 place: usize, #5 character: Char) = #3
-    let #6 code: u32 = code(#5)
-    let #7 is_lost: Bool = match Char.equal(#5, ' ') {
-      true => match match usize.equal(#4, 0usize) {
-        true => true
-        false => usize.equal(usize.add(#4, 1usize), #2)
-      } {
-        true => true
-        false => Char.equal(array_element(#1, usize.subtract(#4, 1usize)), ' ')
-      }
-      false => false
-    }
-    match match match match u32.less(#6, 32u32) {
-      true => true
-      false => u32.greater(#6, 126u32)
-    } {
-      true => true
-      false => Char.equal(#5, '%')
-    } {
-      true => true
-      false => #7
-    } {
-      true => encode(join(Char.text(#5)))
-      false => join(Char.text(#5))
-    }
-  })
-  join(#8, "")
 }
 fn impl Eq for ObjectRange.eq(#0 self: ObjectRange, #1 other: ObjectRange) match u64.equal(#0.from, #1.from) {
   true => match impl Eq for Option[T].eq(#0.count, #1.count) {
@@ -4107,7 +4075,7 @@ fn connect_s3[T, E](#0 address: String, #1 bucket: String, #2 region: String, #3
 fn headers_of(#0 checked: CheckedAbout) {
   let #1 about: About = about(#0)
   let #4 usual: Array[(String, String)] = impl Iter for Array[T].filter_map[(String, Option[String]), (String, String), ()](Array[(String, Option[String])].of(("content-type", Option[String].Some { _0: #1.content_type }), ("cache-control", #1.cache), ("content-disposition", #1.disposition), ("content-encoding", #1.encoding)), fn(#2 header: (String, Option[String])) map[String, (String, String), ()](#2.1, fn(#3 value: String) (#2.0, #3)))
-  concat[(String, String)](#4, impl Iter for Array[T].map[(String, String), (String, String), ()](#1.metadata, fn(#5 pair: (String, String)) (join("x-amz-meta-", #5.0), plain(#5.1))))
+  concat[(String, String)](#4, impl Iter for Array[T].map[(String, String), (String, String), ()](#1.metadata, fn(#5 pair: (String, String)) (join("x-amz-meta-", #5.0), encoded(#5.1))))
 }
 fn marked(#0 write: String) (join("x-amz-meta-", mark), #0)
 fn mark_of(#0 response: Response) header(#0, join("x-amz-meta-", mark))
@@ -4120,7 +4088,7 @@ fn version_of(#0 etag: String) replace(unwrap_or[String](strip_prefix(#0, "W/"),
 fn info_of(#0 key: String, #1 response: Response, #2 size: u64) {
   let #7 own: Array[(String, String)] = impl Iter for Array[T].filter_map[Header, (String, String), ()](#1.headers, fn(#3 header: Header) {
     let #4 name: Option[String] = strip_prefix(to_lower(#3.name), "x-amz-meta-")
-    map[String, (String, String), ()](filter[String, ()](#4, fn(#5 name: String) String.not_equal(#5, mark)), fn(#6 name: String) (#6, decode(#3.value)))
+    map[String, (String, String), ()](filter[String, ()](#4, fn(#5 name: String) String.not_equal(#5, mark)), fn(#6 name: String) (#6, decoded(#3.value)))
   })
   ObjectInfo { key: #0, size: #2, changed: unwrap_or[Time, TimeError](try #8 handler: Fail[TimeError] parse_http_date(unwrap_or[String](header(#1, "last-modified"), "")) with #8, from_unix_seconds(0i64)), version: version_of(unwrap_or[String](header(#1, "etag"), "")), about: About { content_type: unwrap_or[String](header(#1, "content-type"), "application/octet-stream"), metadata: sort[(String, String)] by {impl Ord for (A,B)[String, String] by {impl Ord for String, impl Ord for String}}(#7, false), cache: header(#1, "cache-control"), disposition: header(#1, "content-disposition"), encoding: header(#1, "content-encoding") }, sha256: match sum_of(#1) {
     Some{_0: OfSha256{_0: #9 digits: String}} => Option[String].Some { _0: #9 }
@@ -5016,6 +4984,142 @@ fn watched[T, E](#0 body: fn() -> T does (E, Storage)) does (E, Storage, Watchin
 fn inside(#0 open: OpenObject) match source(#0) {
   Watched{_0: #1 open: OpenObject, _1: #2 reading: Cell[Reading]} => (#1, #2)
   _ => panic("this object is of another storage")
+}
+fn whole() "UTF-8''"
+fn most_in_word() 45usize
+fn encoded(#0 value: String) {
+  let #1 characters: Array[Char] = chars(#0)
+  let #2 is_lost: Bool = match match match String.not_equal(trim(#0), #0) {
+    true => true
+    false => contains(#0, "  ")
+  } {
+    true => true
+    false => impl Iter for Array[T].any[Char, ()](#1, is_control)
+  } {
+    true => true
+    false => String.not_equal(decoded(#0), #0)
+  }
+  match #2 {
+    true => return join(whole, encode(#0))
+    false => ()
+  }
+  match impl Iter for Array[T].all[Char, ()](#1, fn(#3 character: Char) u32.less(code(#3), 128u32)) {
+    true => return #0
+    false => ()
+  }
+  let mut #4 words: Array[String] = Array[String].of()
+  let mut #5 word: String = ""
+  {
+    let #6 items: Array[Char] = #1
+    let mut #7 state: usize = impl Iter for Array[T].start[Char](#6)
+    loop0 match impl Iter for Array[T].next[Char](#6, #7) {
+      Some{_0: (#9 character: Char, #8 next: usize)} => {
+        #7 = #8
+        {
+          let #10 longer: String = join(#5, Char.text(#9))
+          match usize.greater(byte_len(#10), most_in_word) {
+            true => {
+              let #11 item: String = word_of(#5)
+              #4 = array_push_owned(#4, #11)
+              #5 = join(Char.text(#9))
+              ()
+            }
+            false => {
+              #5 = #10
+              ()
+            }
+          }
+        }
+      }
+      _ => break loop0
+    }
+  }
+  join(push[String](array_share(#4), word_of(#5)), " ")
+}
+fn word_of(#0 text: String) join("=?UTF-8?B?", encode(to_bytes(#0)), "?=")
+fn decoded(#0 value: String) {
+  match strip_prefix(#0, whole) {
+    Some{_0: #1 codes: String} => return decode(#1)
+    _ => ()
+  }
+  match not(contains(#0, "=?")) {
+    true => return #0
+    false => ()
+  }
+  let mut #2 text: Array[String] = Array[String].of()
+  let mut #3 was_word: Bool = false
+  {
+    let #4 items: Array[(usize, String)] = enumerate[String](split(#0, " "))
+    let mut #5 state: usize = impl Iter for Array[T].start[(usize, String)](#4)
+    loop0 match impl Iter for Array[T].next[(usize, String)](#4, #5) {
+      Some{_0: ((#7 place: usize, #8 piece: String), #6 next: usize)} => {
+        #5 = #6
+        {
+          let #9 found: Option[String] = text_of(#8)
+          match match usize.greater(#7, 0usize) {
+            true => not(match #3 {
+              true => is_some[String](#9)
+              false => false
+            })
+            false => false
+          } {
+            true => {
+              let #10 item: String = " "
+              #2 = array_push_owned(#2, #10)
+              ()
+            }
+            false => ()
+          }
+          let #11 item: String = unwrap_or[String](#9, #8)
+          #2 = array_push_owned(#2, #11)
+          #3 = is_some[String](#9)
+          ()
+        }
+      }
+      _ => break loop0
+    }
+  }
+  join(array_share(#2), "")
+}
+fn text_of(#0 piece: String) {
+  let #2 inside: Option[String] = and_then[String, String, ()](strip_prefix(#0, "=?"), fn(#1 rest: String) strip_suffix(#1, "?="))
+  match unwrap_or[Array[String]](map[String, Array[String], ()](#2, fn(#3 inside: String) split(#3, "?")), Array[String].of()) {
+    [#4 alphabet: String, #5 form: String, #6 content: String] => {
+      let #7 bytes: Option[Array[u8]] = match (to_lower(#4), to_lower(#5)) {
+        (("utf-8" | "us-ascii"), "b") => decode(#6)
+        (("utf-8" | "us-ascii"), "q") => quoted(#6)
+        _ => Option[Array[u8]].None { }
+      }
+      and_then[Array[u8], String, ()](#7, from_bytes)
+    }
+    _ => return Option[String].None { }
+  }
+}
+fn quoted(#0 content: String) {
+  let #1 pieces: Array[String] = split(replace(#0, "_", " "), "=")
+  let mut #2 bytes: Array[u8] = to_bytes(array_element(#1, 0usize))
+  {
+    let #3 items: Array[String] = skip[String](#1, 1usize)
+    let mut #4 state: usize = impl Iter for Array[T].start[String](#3)
+    loop0 match impl Iter for Array[T].next[String](#3, #4) {
+      Some{_0: (#6 piece: String, #5 next: usize)} => {
+        #4 = #5
+        match decode(take(#6, 2usize)) {
+          Some{_0: #7 byte: Array[u8]} => {
+            match is_empty[u8](#7) {
+              true => return Option[Array[u8]].None { }
+              false => ()
+            }
+            #2 = array_concat_owned(#2, array_concat(#7, to_bytes(skip(#6, 2usize))))
+            ()
+          }
+          _ => return Option[Array[u8]].None { }
+        }
+      }
+      _ => break loop0
+    }
+  }
+  Option[Array[u8]].Some { _0: array_share(#2) }
 }
 fn put(#0 key: String, #1 bytes: Array[u8], #2 about: About, #3 only: PutCondition) does (Storage, Fail[StorageError]) {
   let #4 written: Result[Unit, StorageError] = perform Storage.put_object(checked_key(#0), #1, checked_about(#2), #3)
@@ -57101,6 +57205,8 @@ let least_part
 let alone
 let same_size
 let step
+let whole
+let most_in_word
 let digits_each
 let base
 let most_places

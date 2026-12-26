@@ -2095,8 +2095,8 @@ pub type About = {
   content_type: String,
 
   /// Names and values that the program keeps with it. A name has small letters, digits, and `-`, and a
-  /// value is any text. All of them together have at most 1900 bytes, where a character that is not ASCII
-  /// counts as its `%` codes: 6 for `é`.
+  /// value is any text. All of them together have at most 1900 bytes, where a value with
+  /// other characters than those of ASCII counts as a server keeps it, about a third longer and 12 more for each 45 bytes.
   metadata: Array[(String, String)],
 
   /// How long a browser keeps it, such as `max-age=3600`.

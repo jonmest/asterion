@@ -1,11 +1,11 @@
 /// What is said about an object, as headers of requests and answers.
 
-import std/cloud/storage/about with About, CheckedAbout, mark, plain
+import std/cloud/storage/about with About, CheckedAbout, mark
 import std/cloud/storage/kinds with ObjectInfo, PutCondition, Sum
+import std/cloud/storage/words with decoded, encoded
 import std/encoding/base64
 import std/encoding/hex
 import std/net/http with Response
-import std/net/urls
 import std/time with Time
 
 /// The headers of a request that writes an object about which this is said.
@@ -17,7 +17,7 @@ pub(pkg) fn headers_of(checked: CheckedAbout) -> Array[(String, String)] {
     ("content-disposition", about.disposition),
     ("content-encoding", about.encoding),
   ].filter_map(fn(header) header.1.map(fn(value) (header.0, value)))
-  usual.concat(about.metadata.map(fn(pair) ("x-amz-meta-${pair.0}", plain(pair.1))))
+  usual.concat(about.metadata.map(fn(pair) ("x-amz-meta-${pair.0}", encoded(pair.1))))
 }
 
 /// The header by which this program knows an object as the one that it wrote itself.
@@ -46,7 +46,7 @@ pub(pkg) fn version_of(etag: String) -> String {
 pub(pkg) fn info_of(key: String, response: Response, size: u64) -> ObjectInfo {
   let own = response.headers.filter_map(fn(header) {
     let name = header.name.to_lower().strip_prefix("x-amz-meta-")
-    name.filter(fn(name) name != mark).map(fn(name) (name, urls.decode(header.value)))
+    name.filter(fn(name) name != mark).map(fn(name) (name, decoded(header.value)))
   })
 
   ObjectInfo {
