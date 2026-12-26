@@ -1,0 +1,44 @@
+/// Which names Kafka can have. They are looked at before a server hears of them: one that closes the connection for a
+/// strange name would do so at each question that has it, and hold up everything else that the program asks.
+
+import std/net/kafka/error with KafkaError
+import std/net/kafka/message with Message
+
+/// The longest name of a topic. The servers make files with it.
+let longest: usize = 249
+
+/// Fails for what cannot be the name of a topic, with the code that a server has for it.
+pub(pkg) fn check_topic(name: String) -> Unit does Fail[KafkaError] {
+  let is_right = fn(one: Char) one.is_ascii_letter() || one.is_digit() || "._-".contains("${one}")
+  let is_name = name.chars().all(is_right) && name.byte_len() <= longest
+  if !is_name || ["", ".", ".."].contains(name) {
+    Fail.raise(Rejected {
+      code: "TOPIC_EXCEPTION",
+      message: "${name.take(80).debug()} cannot be the name of a topic, which has 1 to 249 letters of English, digits, `.`, `_`, and `-`",
+    })
+  }
+}
+
+/// Fails for messages to what is no topic, and for a header whose name would end at a zero character.
+pub(pkg) fn check_messages(messages: Array[Message]) -> Unit does Fail[KafkaError] {
+  let mut last = ""
+  for message in messages {
+    // Many messages go to the same topic.
+    if message.topic != last || last.is_empty() { check_topic(message.topic)? }
+    last = message.topic
+
+    for header in message.headers {
+      if header.name.contains("\u{0}") {
+        Fail.raise(Rejected {
+          code: "INVALID_RECORD",
+          message: "no header can have the name ${header.name.take(80).debug()}",
+        })
+      }
+    }
+  }
+}
+
+/// Whether a group can have the name. The client leaves spaces around it out.
+pub(pkg) fn is_group(name: String) -> Bool {
+  !name.is_blank() && !name.chars().any(fn(one) one.code() < 32 || one.code() == 127)
+}

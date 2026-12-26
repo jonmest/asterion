@@ -154,7 +154,10 @@ test "what makes no sense is a panic" {
   }
 
   let each = fn(_: Received) ()
-  assert(run(fn() kafka.consume("", ["b"], each: each)?).contains("needs a name"))
+  for group in ["", " ", "a\n", "a\u{0}b"] {
+    assert(run(fn() kafka.consume(group, ["b"], each: each)?).contains("needs a name"))
+  }
+
   assert(run(fn() kafka.consume("a", [], each: each)?).contains("at least one topic"))
   assert(run(fn() kafka.consume("a", ["b"], at_once: 0, each: each)?).contains("at least 1"))
 
@@ -167,4 +170,24 @@ test "what makes no sense is a panic" {
     run(fn() kafka.consume("a", ["b"], set_aside: Some("b"), each: each)?)
       .contains("again and again"),
   )
+}
+
+test "a topic that is named twice is read once, and one that cannot be is refused" {
+  let (values, _) = seen(numbers(2, fn(_) "a"), false) {
+    with received = kafka.consume("billing", ["orders", "orders"])?
+    Seen.add(value(received))
+  }?
+  assert(values == ["0", "1"])
+
+  let ask = fn(topics: Array[String], aside: Option[String]) {
+    let ended: Result[(Array[String], Array[Message]), KafkaError] = seen([], false) {
+      kafka.consume("billing", topics, set_aside: aside, each: fn(_) ())?
+    }
+    match ended {
+      Err(Rejected { code, .. }) => code
+      other => other.debug()
+    }
+  }
+  assert(ask(["orders", "a b"], None) == "TOPIC_EXCEPTION")
+  assert(ask(["orders"], Some("")) == "TOPIC_EXCEPTION")
 }

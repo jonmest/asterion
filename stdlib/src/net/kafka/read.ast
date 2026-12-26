@@ -2,6 +2,7 @@
 
 import std/core/stream with Stream
 import std/net/kafka/error with KafkaError
+import std/net/kafka/names with check_topic
 import std/net/kafka/operations with Followed, Kafka, KafkaStart
 import std/net/kafka/received with Received
 
@@ -24,7 +25,10 @@ pub(pkg) fn read[E](
   from: KafkaStart = Oldest,
 ) -> Stream[Received, (Kafka, Fail[KafkaError], E)] {
   Stream.new(
-    fn() Kafka.open_reader(topic, from, false)?,
+    fn() {
+      check_topic(topic)?
+      Kafka.open_reader(topic, from, false)?
+    },
     fn(reader) match Kafka.next_read(reader)? {
       Some(Came(received)) => Some(received)
       Some(CaughtUp) | None => None
@@ -54,7 +58,10 @@ pub(pkg) fn follow[E](
   from: KafkaStart = Oldest,
 ) -> Stream[Followed, (Kafka, Fail[KafkaError], E)] {
   Stream.new(
-    fn() Kafka.open_reader(topic, from, true)?,
+    fn() {
+      check_topic(topic)?
+      Kafka.open_reader(topic, from, true)?
+    },
     fn(reader) Kafka.next_read(reader)?,
     fn(reader) Kafka.close_reader(reader),
   )

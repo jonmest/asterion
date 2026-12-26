@@ -1,5 +1,5 @@
 import std/async
-import std/net/kafka with Kafka, KafkaError, Message
+import std/net/kafka with Kafka, KafkaError, Message, Received
 
 fn sent(body: fn() -> Unit does (Kafka, Fail[KafkaError])) -> Array[Message] {
   let all = fn() {
@@ -49,4 +49,37 @@ test "a small message that does not fit says that it is the batch" {
     text
       == "a message of 100 bytes is too large for the topic `orders`: messages go there in batches of up to 16384 bytes, and its setting `max.message.bytes` has to be larger",
   )
+}
+
+test "a name that no topic can have reaches no server" {
+  let long = "x".repeat(250)
+  let messages = sent {
+    for topic in ["", ".", "..", "a b", "orders\n", "orders\u{0}x", "ä", long] {
+      let one: Result[Unit, KafkaError] = kafka.send(kafka.text(topic, "a"))
+      let second: Result[Unit, KafkaError] =
+        kafka.send_all([kafka.text("orders", "a"), kafka.text(topic, "b")])
+      let read: Result[Option[Array[Received]], KafkaError] = attempt { kafka.read(topic).to_array()? }
+      for answer in [one, second, read.map(fn(_) ())] {
+        match answer {
+          Err(Rejected { code, .. }) => assert(code == "TOPIC_EXCEPTION")
+          other => panic("${topic.debug()}: ${other.debug()}")
+        }
+      }
+    }
+    kafka.send(kafka.text("x".repeat(249), "a"))?
+    kafka.send(kafka.text("A.b_c-1", "a"))?
+  }
+  assert(messages.len() == 2)
+}
+
+test "a header whose name would be cut is not sent" {
+  let messages = sent {
+    let message = kafka.text("orders", "a").with_header("trace\u{0}id", "1")
+    match kafka.send(message) {
+      Err(Rejected { code, .. }) => assert(code == "INVALID_RECORD")
+      other => panic(other.debug())
+    }
+    kafka.send(kafka.text("orders", "a").with_header("trace", "\u{0}"))?
+  }
+  assert(messages.len() == 1)
 }
