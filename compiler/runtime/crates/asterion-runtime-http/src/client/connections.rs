@@ -4,4 +4,4 @@ pub(crate) mod opening;
 #[cfg(feature = "tls")]
 mod sharing;
 #[cfg(feature = "tls")]
-mod together;
+pub(crate) mod together;

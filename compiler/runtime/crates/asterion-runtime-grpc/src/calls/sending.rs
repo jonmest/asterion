@@ -2,16 +2,18 @@
 //! for what the program sends, and for the other side to end the call. A message goes to it when the
 //! one before went out, so a slow reader makes the program wait.
 
-use std::future::poll_fn;
+use std::future::{Future, poll_fn};
 use std::sync::Arc;
 use std::task::Poll;
 
+use asterion_runtime_io::race;
 use bytes::Bytes;
 use h2::SendStream;
 use h2::server::SendResponse;
 use http::{HeaderMap, HeaderValue, Response, StatusCode};
-use tokio::sync::{mpsc, watch};
+use tokio::sync::{OwnedSemaphorePermit, mpsc, watch};
 
+use crate::calls::untaken::Untaken;
 use crate::status::{self, Status};
 
 /// What the program sends.
@@ -50,13 +52,22 @@ pub(crate) struct Answer {
     pub(crate) stream: Option<SendStream<Bytes>>,
     /// Whether its messages are made smaller with gzip, as those of the request.
     pub(crate) is_small: bool,
+    /// The answers of the server whose clients take nothing.
+    pub(crate) untaken: Arc<Untaken>,
+    /// The place of the call among those that the server takes at once, until all before its end was taken.
+    pub(crate) place: Option<OwnedSemaphorePermit>,
 }
 
-/// Sends the parts that come until the end. Says how the call ended.
-pub(crate) async fn run(mut body: Body, mut parts: mpsc::Receiver<Part>, telling: Telling) {
-    let state = match sent(&mut body, &mut parts).await {
-        Some(()) => State::Ended,
-        None => State::Left,
+/// Sends the parts that come until the end, or until `closed`. Says how the call ended.
+pub(crate) async fn run(
+    mut body: Body,
+    mut parts: mpsc::Receiver<Part>,
+    telling: Telling,
+    closed: impl Future<Output = ()>,
+) {
+    let state = match race::unless(sent(&mut body, &mut parts), closed).await {
+        Some(Some(())) => State::Ended,
+        Some(None) | None => State::Left,
     };
     // A request that was sent whole is not over: its answer comes.
     let is_answer = matches!(body, Body::Answer(..));
@@ -149,16 +160,19 @@ impl Body {
 
     /// Sends a message, in as many pieces as the other side has room for.
     async fn message(&mut self, bytes: Bytes) -> Option<()> {
-        let stream = match self {
-            Body::Request(stream) => stream,
-            Body::Answer(answer) => answer.stream.as_mut()?,
+        let (stream, untaken) = match self {
+            Body::Request(stream) => (stream, None),
+            Body::Answer(answer) => (answer.stream.as_mut()?, Some(&answer.untaken)),
         };
         let mut left = bytes;
         while !left.is_empty() {
             stream.reserve_capacity(left.len());
-            let room = poll_fn(|context| stream.poll_capacity(context))
-                .await?
-                .ok()?;
+            let room = poll_fn(|context| stream.poll_capacity(context));
+            let room = match untaken {
+                Some(untaken) => untaken.room(room).await?,
+                None => room.await,
+            };
+            let room = room?.ok()?;
             let piece = left.split_to(room.min(left.len()));
             stream.send_data(piece, false).ok()?;
         }
@@ -169,6 +183,8 @@ impl Body {
         match self {
             Body::Request(stream) => stream.send_data(Bytes::new(), true).ok(),
             Body::Answer(answer) => {
+                // Whoever hears the end can make the next call at once, and it finds this place.
+                drop(answer.place.take());
                 let trailers = trailers(*status?);
                 if let Some(stream) = &mut answer.stream {
                     return stream.send_trailers(trailers).ok();

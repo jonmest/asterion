@@ -1,0 +1,145 @@
+// What calls on one connection of gRPC do to each other. The Rust test beside it compares what the program prints. It gets
+// its own address, and those of three listeners of the test: two pass everything on to that address, and the third closes
+// each connection.
+
+import std/async with Async
+import std/core/stream with Stream
+import std/encoding/proto with ProtoMessage
+import std/net/grpc with Grpc, MessageStream, Status, Target
+import std/net/grpc/health
+import std/system/env with Env
+import std/time with Clock, Duration, duration
+
+import share with Part, Share
+
+fn part(text: String, count: i64) -> Part { { Part.empty() with text, count } }
+
+fn serving[T, E](body: fn() -> T does (Share, E)) -> T does Async, E {
+  handle body() {
+    Share.echo(request) => resume(Ok(request))
+
+    Share.pour(request) => {
+      let text = "x".repeat(request.count.try_to_usize().unwrap_or(1))
+      resume(Stream.unfold((), fn(_) Some((part(text, 0), ())), fn(_) ()))
+    }
+
+    Share.fill(parts) => {
+      let filled = attempt {
+        let mut count = 0
+        for one in parts? {
+          if one.count > 0 { Async.sleep(Duration.millis(one.count)) }
+          count += 1
+        }
+        part("", count)
+      }
+      resume(filled)
+    }
+  }
+}
+
+fn shown[T](result: Result[T, Status]) -> String {
+  match result {
+    Ok(_) => "ok"
+    Err(status) => "${status}"
+  }
+}
+
+/// A small call beside others.
+fn small(url: String, text: String = "small", within: Duration = duration"3s") -> String does Grpc, Async {
+  with share.share_at(Target.new(url, within:))
+  shown(Share.echo(part(text, 0)))
+}
+
+/// Holds `count` answers without an end, of which only the first message is taken.
+fn poured(url: String, count: usize) -> Array[MessageStream[Part]] does Grpc, Async, Fail[Status] {
+  with share.share_at(Target.new(url))
+  let mut open: Array[MessageStream[Part]] = []
+  for _ in 0..count {
+    let answers = Share.pour(part("", 60000))
+    let _ = answers.next()?
+    open = open.push(answers)
+  }
+  open
+}
+
+fn unread_answers(url: String) -> Unit does Grpc, Async, Console, Fail[Status] {
+  // Two hundred are more than the server takes on one connection.
+  for count in [6, 200] {
+    let open = poured(url, count)?
+    Async.sleep(Duration.millis(200))
+    print_line("beside ${count} answers that nobody reads: ${small(url)}")
+    for answers in open { answers.close()? }
+  }
+}
+
+fn unread_uploads(url: String) -> Unit does Grpc, Async, Console {
+  let endless = fn() {
+    // The service reads the first one, and then waits.
+    let next = fn(count: i64) Some((part("x".repeat(60000), count), 0))
+    Stream.unfold(60000, next, fn(_) ())
+  }
+  async.scope(fn(scope) {
+    let uploads = (0..6).to_array().map(fn(_) scope.spawn {
+      with share.share_at(Target.new(url))
+      let _ = Share.fill(endless())
+    })
+    Async.sleep(Duration.millis(500))
+    print_line("beside 6 uploads that nobody reads: ${small(url)}")
+    for upload in uploads { upload.cancel() }
+  })
+  print_line("after they were cancelled: ${small(url)}")
+}
+
+/// When all places are taken, a call gets the first one that is free, whichever connection has it.
+fn in_line(url: String) -> Unit does Grpc, Async, Console, Fail[Status] {
+  let open = poured(url, 8)?
+  async.scope(fn(scope) {
+    let waiting = scope.spawn { small(url) }
+    Async.sleep(Duration.millis(100))
+    if let Some(answers) = open.first() { let _ = answers.close() }
+    print_line("behind 8 calls that take all places: ${waiting.wait()}")
+  })
+  for answers in open { answers.close()? }
+}
+
+/// Four calls at once to a server that ends each connection after a while.
+fn refused_together(url: String) -> Unit does Grpc, Async, Clock, Console {
+  let said = async.map([1, 2, 3, 4], at_once: 4, change: fn(_) small(url))
+  print_line("to a server that closes: ${said.map(fn(said) said.contains("(UNAVAILABLE)")).debug()}")
+}
+
+fn served[E](
+  address: String,
+  most_calls: usize,
+  body: fn(String) -> Unit does (Grpc, Async, Fail[Status], E),
+) -> Unit does Grpc, Async, Fail[Status], E {
+  with scope = async.scope
+  let server = scope.spawn(fn() {
+    grpc.serve(address, health.with_health([share.share_service(serving)]), most_calls:)?
+  })
+  let url = "http://${address}"
+  while health.is_serving(Target.new(url)).is_err() { Async.sleep(Duration.millis(20)) }
+  body(url)?
+  server.cancel()
+}
+
+fn main() -> Unit does Grpc, Async, Clock, Console, Env, Fail[Status] {
+  let [address, narrow, silent, late, closing] = Env.arguments() else { return }
+
+  served(address, 100, fn(url) {
+    unread_answers(url)?
+    unread_uploads(url)
+
+    let within = Duration.millis(1200)
+    let first = small(silent)
+    let lost = small(silent, text: "say no more", within:)
+    print_line("on a connection that dies: ${first}, ${lost}, ${small(silent, within:)}")
+
+    let within = Duration.millis(400)
+    let said = [1, 2].map(fn(_) small(late, within:))
+    print_line("to a server that greets late: ${said.join(", ")}")
+    refused_together(closing)
+  })?
+
+  served(narrow, 1, in_line)?
+}

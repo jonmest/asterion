@@ -7,7 +7,6 @@ use std::io;
 use std::os::fd::AsFd;
 use std::time::Duration;
 
-use asterion_runtime_io::places::Seat;
 use asterion_runtime_io::race;
 use h2::{Ping, PingPong};
 use socket2::{SockRef, TcpKeepalive};
@@ -54,8 +53,12 @@ pub(crate) enum Over {
 }
 
 /// Ends when the connection of `pings` should end, whose other side is asked every `asking`.
-pub(crate) async fn over(pings: Option<PingPong>, seat: &Seat, asking: Duration) -> Over {
-    let gone = race::unless(gone(pings, asking), unused(seat)).await;
+pub(crate) async fn over(
+    pings: Option<PingPong>,
+    is_busy: impl Fn() -> bool,
+    asking: Duration,
+) -> Over {
+    let gone = race::unless(gone(pings, asking), unused(is_busy)).await;
     gone.map_or(Over::Unused, |()| Over::Gone)
 }
 
@@ -73,11 +76,11 @@ async fn gone(mut pings: Option<PingPong>, asking: Duration) {
 }
 
 /// Ends when the connection had no call for a while.
-async fn unused(seat: &Seat) {
+async fn unused(is_busy: impl Fn() -> bool) {
     let mut looks = 0;
     while looks < UNUSED {
         time::sleep(LOOKING).await;
-        looks = if seat.is_busy() { 0 } else { looks + 1 };
+        looks = if is_busy() { 0 } else { looks + 1 };
     }
 }
 

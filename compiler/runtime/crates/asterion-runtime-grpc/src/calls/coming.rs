@@ -81,10 +81,16 @@ impl Reader {
         })
     }
 
-    /// Reads the answer to a call.
-    pub(crate) fn of_answer(answer: ResponseFuture, most: usize) -> Reader {
+    /// Reads the answer to a call. `is_answered` hears when its first headers came, or its end.
+    pub(crate) fn of_answer(
+        answer: ResponseFuture,
+        most: usize,
+        is_answered: impl FnOnce() + Send + 'static,
+    ) -> Reader {
         Reader::filled(most, |inbox| async move {
-            let end = match answer.await {
+            let answer = answer.await;
+            is_answered();
+            let end = match answer {
                 Ok(answer) => inbox.answer(answer).await,
                 Err(error) => Status::of_h2(&error),
             };

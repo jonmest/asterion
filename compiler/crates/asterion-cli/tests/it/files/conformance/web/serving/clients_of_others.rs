@@ -128,6 +128,63 @@ fn a_client_that_ended_its_side_still_gets_a_quick_answer() {
     assert!(server.printed().contains(&"ended /late/60000".to_owned()));
 }
 
+/// A server that reads a body in parts, and says how many bytes it has.
+const COUNT: &str = r#"import std/net/http with HttpServer, HttpStream, Refusal, Request, Response, Route
+import std/net/tcp
+
+fn count(request: Request) -> Response does HttpStream, Fail[Refusal] {
+  let mut size: usize = 0
+  for part in request.body_stream()? { size += part.len() }
+  http.text("${size} bytes")
+}
+
+fn main() {
+  let address = tcp.served(fn(_) (), fn(address) address)?
+  print_line(address)
+  HttpServer.serve(address, [Route.post("/count", count).streamed()])?
+}
+"#;
+
+// [PRG-19]
+#[test]
+fn a_client_that_ended_its_side_gets_the_answer_to_a_body_that_was_not_read_yet() {
+    let server = serving("together_count", COUNT);
+    let answer_to = |length: usize| {
+        let mut connection = limits::connect(&server.port);
+        let head = format!("POST /count HTTP/1.1\r\nhost: a\r\ncontent-length: {length}\r\n\r\n");
+        connection.write_all(head.as_bytes()).unwrap();
+        connection.write_all(b"hello").unwrap();
+        connection.shutdown(Shutdown::Write).unwrap();
+        connection
+            .set_read_timeout(Some(Duration::from_secs(8)))
+            .unwrap();
+        let mut answer = String::new();
+        connection.read_to_string(&mut answer).unwrap();
+        answer
+    };
+    // The end comes while the body is on its way to the program: of 1000 answers, 200 were lost.
+    let lost = thread::scope(|scope| {
+        let clients: Vec<_> = (0..20)
+            .map(|_| {
+                scope.spawn(|| {
+                    let answers = (0..50).map(|_| answer_to(5));
+                    answers
+                        .filter(|answer| !answer.ends_with("5 bytes"))
+                        .count()
+                })
+            })
+            .collect();
+        clients
+            .into_iter()
+            .map(|client| client.join().unwrap())
+            .sum::<usize>()
+    });
+    assert_eq!(lost, 0, "of 1000");
+    // Of this one, the rest never comes.
+    let cut = answer_to(9);
+    assert!(!cut.contains("bytes"), "{cut:?}");
+}
+
 /// A web socket with a large message, which one task writes while another one reads.
 const TALK: &str = r#"import std/async with Async
 import std/net/http with HttpServer, HttpStream, Refusal, Request, Response, Route

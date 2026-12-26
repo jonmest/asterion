@@ -112,7 +112,7 @@ pub fn open(outgoing: u64) -> Pair {
         );
     };
     let asked = Asked {
-        address,
+        address: Arc::new(address),
         path: outgoing.path,
         headers,
         limit: outgoing.limit,

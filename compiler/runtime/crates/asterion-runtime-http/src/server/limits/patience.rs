@@ -54,14 +54,15 @@ impl<S> Patient<S> {
         }
     }
 
-    /// Whether the end of what the client sends has to wait, because its request is whole and its answer is not. hyper
-    /// ends the connection as soon as it knows of the end, and drops what it did not write yet.
+    /// Whether the end of what the client sends has to wait, because an answer is not whole. hyper ends the connection
+    /// as soon as it knows of the end, and drops what it did not write yet. It is the same while the program has not
+    /// read the body: all of it can be here. If it is not, the program hears of that a moment later.
     fn holds_the_end(&mut self, context: &mut Context<'_>) -> bool {
         let Some(seat) = &self.seat else {
             return false;
         };
         let is_writing = self.stuck.is_some();
-        if !is_writing && (!seat.is_busy() || self.unread.is_left()) {
+        if !is_writing && !seat.is_busy() {
             return false;
         }
         let half_closed = self
