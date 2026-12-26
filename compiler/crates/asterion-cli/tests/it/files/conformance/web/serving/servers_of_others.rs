@@ -180,3 +180,48 @@ fn a_connection_that_the_server_closes_soon_is_left_before() {
         same::printed_natively("together_soon", &POSTS.replace("PORT", &port.to_string()));
     assert_eq!(printed, "0\n1\n2\n2\n");
 }
+
+/// Two requests of which the server does the second one and goes away.
+const PUTS: &str = r#"import std/net/http with Http, Request
+
+fn main() {
+  for path in ["one", "two"] {
+    let request = Request.new(Put, "http://127.0.0.1:PORT/${path}").with_json(1)
+    match Http.send(request) {
+      Ok(answer) => print_line(answer.read_text()?)
+      Err({ problem: ConnectionLost(_), .. }) => print_line("lost")
+      Err(error) => print_line(error.problem.debug())
+    }
+  }
+}
+"#;
+
+/// Reads a request with the body `1`.
+fn read_whole(connection: &mut TcpStream) {
+    let mut request = Vec::new();
+    let mut part = [0; 1024];
+    while !request.ends_with(b"\r\n\r\n1") {
+        let count = connection.read(&mut part).unwrap();
+        assert!(count > 0);
+        request.extend_from_slice(part.get(..count).unwrap());
+    }
+}
+
+// [PRG-16]
+#[test]
+fn a_request_that_was_perhaps_done_is_not_told_as_one_that_never_left() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    let server = thread::spawn(move || {
+        let (mut connection, _) = listener.accept().unwrap();
+        // Nobody listens any more when the request comes again.
+        drop(listener);
+        read_whole(&mut connection);
+        let answer = b"HTTP/1.1 200 OK\r\ncontent-length: 4\r\n\r\ndone";
+        connection.write_all(answer).unwrap();
+        read_whole(&mut connection);
+    });
+    let printed = same::printed_natively("servers_gone", &PUTS.replace("PORT", &port.to_string()));
+    server.join().unwrap();
+    assert_eq!(printed, "done\nlost\n");
+}

@@ -79,6 +79,8 @@ async fn send_once(asked: &mut Asked) -> Result<Response<Incoming>, HttpProblem>
     } else {
         pool::FRESH
     };
+    // Whether the server may have done what a connection that broke carried to it.
+    let mut was_sent = false;
     if let Some(mut kept) = pool::take_ready(&origin, oldest).await {
         asked.is_sent.store(true, Ordering::SeqCst);
         match kept.send(request).await {
@@ -97,13 +99,20 @@ async fn send_once(asked: &mut Asked) -> Result<Response<Incoming>, HttpProblem>
                     asked.is_sent.store(!is_untouched, Ordering::SeqCst);
                     return Err(problem);
                 }
+                was_sent = !is_untouched;
                 request = asked.request()?;
             }
         }
     }
     let mut tries = 0;
     loop {
-        let mut connection = opening::open(&asked.target).await?;
+        let mut connection = match opening::open(&asked.target).await {
+            Err(HttpProblem::NotConnected(reason)) if was_sent => {
+                let reason = format!("the other side closed it, and then: {reason}");
+                return Err(HttpProblem::ConnectionLost(reason));
+            }
+            opened => opened?,
+        };
         asked.is_sent.store(true, Ordering::SeqCst);
         let unanswered = match connection.send(request).await {
             Ok(response) => return Ok(carried(origin, connection, response)),
