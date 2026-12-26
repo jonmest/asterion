@@ -1892,7 +1892,7 @@ Each effect is in the module of the standard library with its name, such as `std
   - **`within`** is how long commands that are sent together can take, without what they let the server wait. Then their connection is closed. The same goes for replies with more than `most_bytes`, and for a task that is cancelled.
   - **`connect`** opens the first connection, and tries for `wait`. A wrong password fails with `Rejected`, and an address that cannot be used with `BadValue`. The text of a failure names the host, and never the password.
   - **The address** begins with `redis://`, or with `rediss://` for TLS, as `tcp.connect` with `tls: true` does (`[PRG-17]`); `valkey://` and `valkeys://` mean the same. `user:password@`, with `%` codes, and `/` with the number of a database can be in it.
-  - **One server:** Clusters and the addresses of a Sentinel are not supported. A server of a cluster that does not have a key refuses the command, and the text of the `Rejected` says so.
+  - **One server:** Clusters and the addresses of a Sentinel are not supported. A server of a cluster that does not have a key refuses the command, and the text of the `Rejected` says so. So does the text for a command that the server does not know, as a Sentinel does not.
 - **[PRG-254]** **A cache in Redis:** `Redis.cached(key, expires) { ... }` gives the value of a key, or what the function gives, which is then kept under the key.
   - It SHALL NOT fail because of Redis: `RedisError` is not in its effects. If the value cannot be read as the type, as after a new version of the program, it is made again and takes the place of the old one. If Redis is away or refuses, the value is made and not kept.
   - Several who ask at the same time may each make the value.
