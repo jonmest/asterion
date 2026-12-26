@@ -90,19 +90,22 @@ fn pass(way: Way, client: &TcpStream, to: &str) {
         return;
     }
     let server = TcpStream::connect(to).unwrap();
+    let is_silent = AtomicBool::new(false);
     thread::scope(|scope| {
-        scope.spawn(|| copy(&server, client));
-        copy(client, &server);
+        scope.spawn(|| copy(&server, client, &is_silent));
+        copy(client, &server, &is_silent);
     });
 }
 
-/// Copies what comes until the end. After `say no more`, it drops what comes.
-fn copy(mut from: &TcpStream, mut to: &TcpStream) {
+/// Copies what comes until the end. After `say no more`, it drops what comes, and so does the copy for the other way: the
+/// server ends a call whose time is up by itself, and a connection on which that comes is not dead.
+fn copy(mut from: &TcpStream, mut to: &TcpStream, is_silent: &AtomicBool) {
     let mut part = vec![0; 65536];
-    let mut is_silent = false;
     while let Ok(count @ 1..) = from.read(&mut part) {
-        is_silent |= part[..count].windows(11).any(|text| text == b"say no more");
-        if !is_silent && to.write_all(&part[..count]).is_err() {
+        if part[..count].windows(11).any(|text| text == b"say no more") {
+            is_silent.store(true, Ordering::Release);
+        }
+        if !is_silent.load(Ordering::Acquire) && to.write_all(&part[..count]).is_err() {
             break;
         }
     }
