@@ -325,6 +325,36 @@ test "a failed save is a failure of the one who saves" {
 
 **Kubernetes and load balancers** ask how it is. `http.health(check)` gives two routes, which answer `/health/live` as long as the program answers at all, and `/health/ready` if `check` returns, which asks the database, for example. Put these routes beside the others.
 
+A new version replaces the old one without a failed request only if nobody sends the old one any more when it stops. Kubernetes tells a program to stop and those that send to it at the same moment, so let it wait a little first. The image has no shell and no `sleep`, but Kubernetes can wait by itself:
+
+```yaml
+containers:
+  - name: shop
+    image: ghcr.io/acme/shop:1.4.0
+    securityContext: { readOnlyRootFilesystem: true, runAsNonRoot: true }
+    readinessProbe: { httpGet: { path: /health/ready, port: 8080 } }
+    livenessProbe: { httpGet: { path: /health/live, port: 8080 } }
+    lifecycle: { preStop: { sleep: { seconds: 5 } } }
+```
+
+The five seconds and the ten in which requests can end fit into the 30 that Kubernetes gives a program.
+
+**Behind a proxy** such as nginx, the service sees the requests of the proxy. nginx sends its own address as the `host` unless it is told otherwise, and then the service takes each form and each web socket of its own pages for one of another site. These lines give it all that it needs, and send events at once and not when a buffer is full:
+
+```nginx
+location / {
+  proxy_pass http://127.0.0.1:8080;
+  proxy_http_version 1.1;
+  proxy_set_header Host $http_host;
+  proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+  proxy_set_header Upgrade $http_upgrade;
+  proxy_set_header Connection $connection_upgrade;
+  proxy_buffering off;
+}
+```
+
+`$connection_upgrade` is `map $http_upgrade $connection_upgrade { default upgrade; '' ''; }` beside the server. HAProxy, Caddy, and Traefik send the `host` as it came, and need nothing for events and web sockets. A connection without a request stays open for 620 seconds, longer than these keep theirs. For Envoy, which keeps one for an hour, set its `idle_timeout` to less, or `idle` of `HttpServer.serve` to more.
+
 **A panic ends one request.** If the function of a route runs into a bug, such as `items[9]`, that request gets the status 500 and nothing about why. Its `defer` expressions run, its locks are free, and a transaction that it began is taken back. The server goes on, and the standard error says what happened:
 
 ```text
