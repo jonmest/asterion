@@ -140,6 +140,9 @@ class Writer:
     def choice_(self, maybe, name, some, none):
         return "(match (%s) { Some(%s) => %s\n None => %s })" % (self.of(maybe), name, self.of(some), self.of(none))
 
+    def taken_(self, names, node, body):
+        return "match %s {\n[%s, ..] => { %s }\n_ => ()\n}" % (self.of(node), ", ".join(names), self.inside(body))
+
     def handle_(self, body, number, clause):
         return "(handle { %s } { Tick.tick(%s) => { %s } })" % (self.inside(body), number, self.inside(clause))
 

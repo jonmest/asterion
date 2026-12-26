@@ -268,7 +268,7 @@ class Maker:
         """A step of a block, whose names the rest of the block knows. `None` if there is nothing to do it with."""
         changing = [(name, ty) for name, ty, can_change in scope.names if can_change]
         kinds = {self.new: 16, self.assigned: 40, self.placed: 24, self.apart: 6, self.other_name: 8,
-                 self.named: 7 * self.named_often}
+                 self.named: 7 * self.named_often, self.taken: 5 * self.named_often}
         if depth > 0 and self.left > 0:
             kinds.update({self.loop: 16 * self.loops_often, self.condition_first: 6, self.deferred: 4 * self.deferred_often, self.closure: 7 * self.applied_often})
         if not changing:
@@ -301,6 +301,8 @@ class Maker:
             return ("put", old, [], new if self.often(0.6) else self.changed(scope, new, ty, 2), False, False)
 
         kind = self.random.random()
+        if self.often(0.3):
+            steps.append(self.read_first(inside, name, ty, back))
         if kind < 0.5:
             steps.append(back())
         elif kind < 0.6:
@@ -324,6 +326,42 @@ class Maker:
         if self.often(0.3):
             steps += self.steps(inside, 1, 0)
         return ("block", steps, None)
+
+    def read_first(self, scope, name, ty, back):
+        """An argument, a part, or a field that has the new value, before a later one changes the old variable."""
+        new, later = ("path", name, []), lambda ty: ("block", [back()], self.value(scope, ty, 1))
+        calls = [(call, result, given) for call, (result, given, _, _) in OPERATIONS.items() if given[0] == ty and len(given) > 1]
+        fields = [(record, at) for record, all_fields in RECORDS.items() for at, (_, part) in enumerate(all_fields) if part == ty]
+        kind = self.random.random()
+        if calls and kind < 0.4:
+            call, result, given = self.random.choice(calls)
+            made = ("op", call, [new, *(later(one) for one in given[1:])])
+        elif fields and kind < 0.7:
+            result, at = self.random.choice(fields)
+            others = [other for other in range(len(RECORDS[result])) if other != at]
+            changing = self.random.choice(others)
+            made = [(at, new)] + [(other, (later if other == changing else lambda one: self.value(scope, one, 1))(RECORDS[result][other][1])) for other in others]
+            made = ("record", result, made)
+        else:
+            result = (ty, INT)
+            made = ("tuple", [new, later(INT)])
+        kept = self.name("v")
+        scope.names.append((kept, result, False))
+        return ("let", False, kept, result, made)
+
+    def taken(self, scope, one, _depth):
+        """A pattern takes elements out of an array, and then the variable with it changes."""
+        found = []
+        for name, own, can_change in scope.names[-6:]:
+            nodes, types = self.paths(name, own)
+            found += [(node, ty, name, own, can_change) for node, ty in zip(nodes, types) if ty in INSIDE]
+        if not found:
+            return None
+        node, ty, name, own, can_change = self.random.choice(found)
+        names, inside = [self.name("p") for _ in range(self.random.randint(1, 2))], scope.inner()
+        inside.names += [(part, INSIDE[ty], False) for part in names]
+        steps = [self.assigned(inside, (name, own) if can_change else one, 0)] + self.steps(inside, self.random.randint(1, 2), 0)
+        return ("taken", names, node, ("block", steps, None))
 
     def assigned(self, scope, one, depth):
         name, ty = one

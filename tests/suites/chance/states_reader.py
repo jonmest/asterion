@@ -296,6 +296,14 @@ class Reader:
             inside.values[name] = found[0]
         return self.run(some if found else none, inside)
 
+    def do_taken(self, around, names, node, body):
+        """`match` with a pattern for the first elements of an array."""
+        items = self.run(node, around)
+        if len(items) >= len(names):
+            inside = Around(around)
+            inside.values.update(zip(names, items))
+            self.run(body, inside)
+
     def do_handle(self, around, body, number, clause):
         return Handler(self, around, number, clause).run(body, around)
 

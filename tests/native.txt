@@ -110,6 +110,7 @@ expressions/EXP_07_changes_in_place_in_arrays_of_records.ast
 expressions/EXP_07_changes_in_place_in_records.ast
 expressions/EXP_07_changes_of_shared_variables.ast
 expressions/EXP_07_copies_beside_changes_in_place.ast
+expressions/EXP_07_names_and_patterns_beside_changes.ast
 expressions/EXP_07_parameters_that_are_mut.ast
 expressions/EXP_07_states_of_a_fold.ast
 expressions/EXP_07_tuples_that_grow.ast
