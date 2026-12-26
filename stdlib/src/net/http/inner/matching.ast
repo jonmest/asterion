@@ -19,6 +19,7 @@ pub(pkg) fn steps_of(path: String) -> Steps {
   let Some(rest) = path.strip_prefix("/") else {
     return panic("the path `${path}` of a route has to start with `/`")
   }
+
   if rest.contains("?") || rest.contains("#") {
     panic("the path `${path}` of a route ends before a `?` or a `#`: `request.query` reads what comes after it")
   }

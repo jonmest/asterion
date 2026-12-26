@@ -58,15 +58,18 @@ pub fn new(
   if is_wrong(path) || domain.map(is_wrong).unwrap_or(false) {
     panic("the path or the domain of the cookie `${name}` has a character that it cannot have")
   }
+
   if !path.starts_with("/") {
     panic("the path of the cookie `${name}` has to begin with `/`: browsers take another one for that of the page")
   }
 
   let start = name.to_lower()
   let is_of_host = start.starts_with("__host-")
+
   if (is_of_host || start.starts_with("__secure-")) && !https_only && same_site != Anywhere {
     panic("browsers keep a cookie with the name `${name}` only if it is `https_only`")
   }
+
   if is_of_host && (path != "/" || domain.is_some()) {
     panic("browsers keep a cookie with the name `${name}` only with the path `/` and without a domain")
   }

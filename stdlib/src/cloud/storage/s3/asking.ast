@@ -97,6 +97,7 @@ pub(pkg) fn check_bucket(bucket: Bucket) -> Unit does Fail[StorageError] {
   let is_right = fn(character: Char) {
     character.is_ascii_letter() || character.is_digit() || "-._:".contains("${character}")
   }
+
   let { name, .. } = bucket
   if name.is_empty() || name.starts_with(".") || !name.chars().all(is_right) {
     Fail.raise(Invalid("${name.take(80).debug()} is not the name of a bucket"))
@@ -107,7 +108,9 @@ pub(pkg) fn check_bucket(bucket: Bucket) -> Unit does Fail[StorageError] {
     let is_web = url.map(fn(url) ["http", "https"].contains(url.scheme())).unwrap_or(false)
     if !is_web || address.contains("?") || address.contains("#") {
       let shown = without_password(address).debug()
-      Fail.raise(Invalid("${shown} is not the address of a storage, such as `https://storage.example.com`"))
+      Fail.raise(
+        Invalid("${shown} is not the address of a storage, such as `https://storage.example.com`"),
+      )
     }
   }
 }

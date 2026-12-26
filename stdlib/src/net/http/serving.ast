@@ -101,8 +101,11 @@ pub fn serve[E](
     clients,
   }
 
-  let wrong = fn(reason: String) HttpError { url: address, problem: Other(reason), repeatable: false }
-  if let Some(reason) = asked_in_vain(tls, clients) { Fail.raise(wrong(reason)) }
+  let wrong =
+    fn(reason: String) HttpError { url: address, problem: Other(reason), repeatable: false }
+  if let Some(reason) = asked_in_vain(tls, clients) {
+    Fail.raise(wrong(reason))
+  }
 
   let proxies = proxies_of(proxies).map_err(
     fn(text) wrong("`${text}` is no address and no range of addresses of a proxy"),

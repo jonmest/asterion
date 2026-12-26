@@ -326,6 +326,9 @@ fn a_name_that_would_be_cut_reaches_no_other_table() {
         for answer in answers {
             assert!(matches!(answer, Err(Problem::BadValue(_))), "{answer:?}");
         }
-        assert_eq!(schema.number(&format!("select count(*) from \"{fits}\"")), 1);
+        assert_eq!(
+            schema.number(&format!("select count(*) from \"{fits}\"")),
+            1
+        );
     });
 }

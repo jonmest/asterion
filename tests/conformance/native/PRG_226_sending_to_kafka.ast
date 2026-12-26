@@ -58,7 +58,9 @@ test "a name that no topic can have reaches no server" {
       let one: Result[Unit, KafkaError] = kafka.send(kafka.text(topic, "a"))
       let second: Result[Unit, KafkaError] =
         kafka.send_all([kafka.text("orders", "a"), kafka.text(topic, "b")])
-      let read: Result[Option[Array[Received]], KafkaError] = attempt { kafka.read(topic).to_array()? }
+      let read: Result[Option[Array[Received]], KafkaError] =
+        attempt { kafka.read(topic).to_array()? }
+
       for answer in [one, second, read.map(fn(_) ())] {
         match answer {
           Err(Rejected { code, .. }) => assert(code == "TOPIC_EXCEPTION")
@@ -66,9 +68,11 @@ test "a name that no topic can have reaches no server" {
         }
       }
     }
+
     kafka.send(kafka.text("x".repeat(249), "a"))?
     kafka.send(kafka.text("A.b_c-1", "a"))?
   }
+
   assert(messages.len() == 2)
 }
 

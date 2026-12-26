@@ -56,10 +56,13 @@ test "a cookie that browsers would throw away, or keep for another path, is a pa
 
   let plain = assert_panics { Cookie.new("__Host-a", "1", https_only: false) }
   assert(plain.contains("only if it is `https_only`"))
+
   let secure = assert_panics { Cookie.new("__secure-a", "1", https_only: false) }
   assert(secure.contains("only if it is `https_only`"))
+
   let deep = assert_panics { Cookie.new("__Host-a", "1", path: "/shop") }
   assert(deep.contains("only with the path `/`"))
+
   let wide = assert_panics { Cookie.new("__Host-a", "1", domain: Some("example.com")) }
   assert(wide.contains("without a domain"))
 

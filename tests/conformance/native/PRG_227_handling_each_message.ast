@@ -188,6 +188,7 @@ test "a topic that is named twice is read once, and one that cannot be is refuse
       other => other.debug()
     }
   }
+
   assert(ask(["orders", "a b"], None) == "TOPIC_EXCEPTION")
   assert(ask(["orders"], Some("")) == "TOPIC_EXCEPTION")
 }

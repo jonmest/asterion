@@ -24,7 +24,10 @@ pub(pkg) fn check_messages(messages: Array[Message]) -> Unit does Fail[KafkaErro
   let mut last = ""
   for message in messages {
     // Many messages go to the same topic.
-    if message.topic != last || last.is_empty() { check_topic(message.topic)? }
+    if message.topic != last || last.is_empty() {
+      check_topic(message.topic)?
+    }
+
     last = message.topic
 
     for header in message.headers {

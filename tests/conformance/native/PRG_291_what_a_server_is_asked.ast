@@ -52,13 +52,7 @@ fn against[T](
   let run = fn() {
     with http.answered(server)
     with aws.keys(Credentials.new("id", "secret"))
-    with storage.connect_s3(
-      address,
-      "photos",
-      region,
-      bucket_in_name: is_in_name,
-      link_address:,
-    )
+    with storage.connect_s3(address, "photos", region, bucket_in_name: is_in_name, link_address:)
     body()
   }
 
@@ -609,7 +603,14 @@ test "a server without an address gets no request, and no link leads to one" {
   let link = fn() {
     Storage.download_link("a", duration"1m")?
   }
-  for wrong in ["", "/", "storage.example", "ftp://storage.example", "https://storage.example?a=b"] {
+
+  for wrong in [
+    "",
+    "/",
+    "storage.example",
+    "ftp://storage.example",
+    "https://storage.example?a=b",
+  ] {
     for (answer, asked) in [
       against([], address: wrong, body: link),
       against([], link_address: Some(wrong), body: link),

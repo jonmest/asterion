@@ -91,7 +91,15 @@ test "a URL that somebody without keys can use" {
 
   // A variable that is set to nothing.
   let empty = Credentials.new("id", "secret", session: Some(""))
-  let without = aws.sign_url(request(Get, "test.txt"), empty, "s3", "us-east-1", midnight(), minute)
+  let without = aws.sign_url(
+    request(Get, "test.txt"),
+    empty,
+    "s3",
+    "us-east-1",
+    midnight(),
+    minute,
+  )
+
   assert(!without.contains("X-Amz-Security-Token"))
 }
 

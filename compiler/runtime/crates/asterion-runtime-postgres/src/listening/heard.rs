@@ -16,7 +16,7 @@ use crate::address::Target;
 use crate::connection::{Command, Connection, Memory, Work};
 use crate::login::{self, Unopened};
 use crate::problems::{Case, Place, Stage, Trouble};
-use crate::sql::check_name;
+use crate::sql;
 
 /// How often to ask the server whether it is still there.
 const ASK: Duration = Duration::from_secs(30);
@@ -86,7 +86,7 @@ impl Listening {
         wait: Duration,
     ) -> Result<Listening, Problem> {
         // A name that is cut would be that of another channel.
-        check_name(CHANNEL, channel)?;
+        sql::check_name(CHANNEL, channel)?;
         let target = Target::read(address)?;
         let until = Instant::now() + wait;
         let connection = connected(&target, channel, until).await?;
@@ -214,14 +214,17 @@ mod tests {
     use asterion_runtime_database::Problem;
 
     use super::CHANNEL;
-    use crate::sql::check_name;
+    use crate::sql;
 
     // [PRG-224]
     #[test]
     fn a_channel_whose_name_the_server_would_cut_is_refused() {
-        assert!(check_name(CHANNEL, &"x".repeat(63)).is_ok());
+        assert!(sql::check_name(CHANNEL, &"x".repeat(63)).is_ok());
         for name in [String::new(), "x".repeat(64), "é".repeat(32)] {
-            assert!(matches!(check_name(CHANNEL, &name), Err(Problem::BadValue(_))));
+            assert!(matches!(
+                sql::check_name(CHANNEL, &name),
+                Err(Problem::BadValue(_))
+            ));
         }
     }
 }

@@ -41,6 +41,7 @@ pub(pkg) fn serve[E](
   let settings = Settings { most, most_calls, most_bytes, tls, clients, ends_within }
   let server = Grpc.listen(address, settings)?
   defer Grpc.stop(server)
+
   async.scope(fn(scope) {
     while true {
       let arrived = Grpc.next(server)?
