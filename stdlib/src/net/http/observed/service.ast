@@ -77,7 +77,7 @@ let durations: Histogram = Histogram.new(
   "http_server_request_duration_seconds",
   "The time from a whole request to its answer.",
   ends,
-  labels: ["http_request_method", "http_response_status_code"],
+  labels: ["http_request_method", "http_route", "http_response_status_code"],
 )
 
 let active: Gauge = Gauge.new(
@@ -87,7 +87,7 @@ let active: Gauge = Gauge.new(
 )
 
 /// Answers a request with `body`, and measures it: the histogram `http_server_request_duration_seconds`
-/// with the labels `http_request_method` and `http_response_status_code`, whose `_count` is the number
+/// with the labels `http_request_method`, `http_route`, and `http_response_status_code`, whose `_count` is the number
 /// of requests, and the gauge `http_server_active_requests`. A failure of `body` counts as the status
 /// that its answer gets, 500 or 503, and goes on. A request that is stopped, as when the caller went away, is not in the histogram.
 pub(pkg) fn measured[X: CanRetry, E](
@@ -95,11 +95,12 @@ pub(pkg) fn measured[X: CanRetry, E](
   body: fn() -> Response does (Fail[Refusal], Fail[X], Metrics, E),
 ) -> Response does Metrics, Clock, Fail[X], E {
   let method = "${request.method}"
+  let route = request.route.unwrap_or("")
   let start = Clock.elapsed()
 
   let finished = fn(status: u16) {
     let seconds = (Clock.elapsed() - start).to_seconds_f64()
-    durations.observe(seconds, labels: [method, "${status}"])
+    durations.observe(seconds, labels: [method, route, "${status}"])
   }
 
   active.move_by(1.0, labels: [method])
@@ -136,7 +137,16 @@ pub(pkg) fn traced[E](
     Field.new("url.path", request.path().take(1000)),
   ]
 
-  with trace.span_of("${request.method}", Server, fields, parent)
+  // Never the path itself: each of them would be a name of its own.
+  let (name, fields) = match request.route {
+    Some(route) => (
+      "${request.method} ${route}",
+      fields.push(Field.new("http.route", route)),
+    )
+    None => ("${request.method}", fields)
+  }
+
+  with trace.span_of(name, Server, fields, parent)
   let place = match Trace.current() {
     Some(context) => [Field.new("trace_id", context.trace)]
     None => []

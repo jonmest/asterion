@@ -84,9 +84,11 @@ add("old-letters.zip", changed(python([("aaaa.txt", "x")]), b"aaaa.txt", b"caf\x
 
 for name, path in {
     "up": "../evil", "up-later": "a/../../evil", "root": "/etc/evil", "drive": "C:/evil",
-    "backslash": "..\\evil", "here": "./evil", "line": "a\nb", "no-name": "",
+    "backslash": "..\\evil", "line": "a\nb", "no-name": "",
 }.items():
     add(f"name-{name}.zip", python([(path, "x")]), None)
+# `bsdtar` writes such names for a folder, and every program reads them as the ones without it.
+add("name-here.zip", python([("./evil", "x")]), {"evil": "x"})
 add("name-zero.zip", changed(python([("aXb.txt", "x")]), b"aXb.txt", b"a\0b.txt"), None)
 add("twice.zip", python([("a.txt", "x"), ("a.txt", "y")]), None)
 add("file-and-folder.zip", python([("a", "x"), ("a/b", "y")]), {"a": "x", "a/b": "y"})

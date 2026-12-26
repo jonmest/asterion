@@ -1404,7 +1404,7 @@ fn sign_url(#0 request: Request, #1 credentials: Credentials, #2 service: String
     true => "UNSIGNED-PAYLOAD"
     false => sha256(#0.body)
   }
-  join(#11, "&X-Amz-Signature=", signature_of(Request { url: #11, method: #0.method, headers: #0.headers, body: #0.body, params: #0.params, arrival: #0.arrival }, #6, #12))
+  join(#11, "&X-Amz-Signature=", signature_of(Request { url: #11, method: #0.method, headers: #0.headers, body: #0.body, params: #0.params, route: #0.route, arrival: #0.arrival }, #6, #12))
 }
 fn algorithm() "AWS4-HMAC-SHA256"
 fn sha256(#0 bytes: Array[u8]) encode(digest(Hash.Sha256 { }, #0))
@@ -2034,7 +2034,7 @@ fn checked_about(#0 about: About) does Fail[StorageError] {
           let #21 item: String = #17
           let #22 place: usize = map_find(#13, #21, compare[String] by {impl Ord for String})
           #13 = map_put_owned(#13, #22, #21, ())
-          #12 = usize.add(#12, usize.add(byte_len(#17), byte_len(plain(#18))))
+          #12 = usize.add(#12, usize.add(byte_len(#17), byte_len(encoded(#18))))
           ()
         }
       }
@@ -2046,38 +2046,6 @@ fn checked_about(#0 about: About) does Fail[StorageError] {
     false => ()
   }
   CheckedAbout(About { metadata: sort[(String, String)] by {impl Ord for (A,B)[String, String] by {impl Ord for String, impl Ord for String}}(#0.metadata, false), content_type: #0.content_type, cache: #0.cache, disposition: #0.disposition, encoding: #0.encoding })
-}
-fn plain(#0 value: String) {
-  let #1 characters: Array[Char] = chars(#0)
-  let #2 last: usize = len[Char](#1)
-  let #8 written: Array[String] = impl Iter for Array[T].map[(usize, Char), String, ()](enumerate[Char](#1), fn(#3 entry: (usize, Char)) {
-    let (#4 place: usize, #5 character: Char) = #3
-    let #6 code: u32 = code(#5)
-    let #7 is_lost: Bool = match Char.equal(#5, ' ') {
-      true => match match usize.equal(#4, 0usize) {
-        true => true
-        false => usize.equal(usize.add(#4, 1usize), #2)
-      } {
-        true => true
-        false => Char.equal(array_element(#1, usize.subtract(#4, 1usize)), ' ')
-      }
-      false => false
-    }
-    match match match match u32.less(#6, 32u32) {
-      true => true
-      false => u32.greater(#6, 126u32)
-    } {
-      true => true
-      false => Char.equal(#5, '%')
-    } {
-      true => true
-      false => #7
-    } {
-      true => encode(join(Char.text(#5)))
-      false => join(Char.text(#5))
-    }
-  })
-  join(#8, "")
 }
 fn impl Eq for ObjectRange.eq(#0 self: ObjectRange, #1 other: ObjectRange) match u64.equal(#0.from, #1.from) {
   true => match impl Eq for Option[T].eq(#0.count, #1.count) {
@@ -3951,7 +3919,7 @@ fn begun(#0 bucket: Bucket, #1 request: Request) does (Http, Fail[HttpError]) {
     false => ()
   }
   let #5 sized: Request = with_header(#1, "content-length", join(usize.text(len[u8](#1.body))))
-  let #8 upload: HttpOpen = match perform Http.begin_call(prepared_call(Request { body: Array[u8].of(), method: #5.method, url: #5.url, headers: #5.headers, params: #5.params, arrival: #5.arrival }, #2, false)) {
+  let #8 upload: HttpOpen = match perform Http.begin_call(prepared_call(Request { body: Array[u8].of(), method: #5.method, url: #5.url, headers: #5.headers, params: #5.params, route: #5.route, arrival: #5.arrival }, #2, false)) {
     Ok{_0: #6 value: HttpOpen} => #6
     Err{_0: #7 error: HttpError} => perform Fail[HttpError].raise(#7)
   }
@@ -4107,7 +4075,7 @@ fn connect_s3[T, E](#0 address: String, #1 bucket: String, #2 region: String, #3
 fn headers_of(#0 checked: CheckedAbout) {
   let #1 about: About = about(#0)
   let #4 usual: Array[(String, String)] = impl Iter for Array[T].filter_map[(String, Option[String]), (String, String), ()](Array[(String, Option[String])].of(("content-type", Option[String].Some { _0: #1.content_type }), ("cache-control", #1.cache), ("content-disposition", #1.disposition), ("content-encoding", #1.encoding)), fn(#2 header: (String, Option[String])) map[String, (String, String), ()](#2.1, fn(#3 value: String) (#2.0, #3)))
-  concat[(String, String)](#4, impl Iter for Array[T].map[(String, String), (String, String), ()](#1.metadata, fn(#5 pair: (String, String)) (join("x-amz-meta-", #5.0), plain(#5.1))))
+  concat[(String, String)](#4, impl Iter for Array[T].map[(String, String), (String, String), ()](#1.metadata, fn(#5 pair: (String, String)) (join("x-amz-meta-", #5.0), encoded(#5.1))))
 }
 fn marked(#0 write: String) (join("x-amz-meta-", mark), #0)
 fn mark_of(#0 response: Response) header(#0, join("x-amz-meta-", mark))
@@ -4120,7 +4088,7 @@ fn version_of(#0 etag: String) replace(unwrap_or[String](strip_prefix(#0, "W/"),
 fn info_of(#0 key: String, #1 response: Response, #2 size: u64) {
   let #7 own: Array[(String, String)] = impl Iter for Array[T].filter_map[Header, (String, String), ()](#1.headers, fn(#3 header: Header) {
     let #4 name: Option[String] = strip_prefix(to_lower(#3.name), "x-amz-meta-")
-    map[String, (String, String), ()](filter[String, ()](#4, fn(#5 name: String) String.not_equal(#5, mark)), fn(#6 name: String) (#6, decode(#3.value)))
+    map[String, (String, String), ()](filter[String, ()](#4, fn(#5 name: String) String.not_equal(#5, mark)), fn(#6 name: String) (#6, decoded(#3.value)))
   })
   ObjectInfo { key: #0, size: #2, changed: unwrap_or[Time, TimeError](try #8 handler: Fail[TimeError] parse_http_date(unwrap_or[String](header(#1, "last-modified"), "")) with #8, from_unix_seconds(0i64)), version: version_of(unwrap_or[String](header(#1, "etag"), "")), about: About { content_type: unwrap_or[String](header(#1, "content-type"), "application/octet-stream"), metadata: sort[(String, String)] by {impl Ord for (A,B)[String, String] by {impl Ord for String, impl Ord for String}}(#7, false), cache: header(#1, "cache-control"), disposition: header(#1, "content-disposition"), encoding: header(#1, "content-encoding") }, sha256: match sum_of(#1) {
     Some{_0: OfSha256{_0: #9 digits: String}} => Option[String].Some { _0: #9 }
@@ -4520,7 +4488,7 @@ fn put_part(#0 bucket: Bucket, #1 upload: CheckedUpload, #2 number: usize, #3 by
   let #5 query: Array[(String, String)] = part_query(#1, #2)
   let #7 request: Request = {
     let #6 record: Request = request_for(#0, Method.Put { }, #1.key, #5, #4)
-    Request { body: #3, method: #6.method, url: #6.url, headers: #6.headers, params: #6.params, arrival: #6.arrival }
+    Request { body: #3, method: #6.method, url: #6.url, headers: #6.headers, params: #6.params, route: #6.route, arrival: #6.arrival }
   }
   let #8 response: Response = call(#0, #7, Array[u16].of(404u16))
   let #9 part: UploadedPart = part_written(#1, #2, convert_usize_to_u64(len[u8](#3)), #8)
@@ -4658,7 +4626,7 @@ fn put(#0 bucket: Bucket, #1 key: ObjectKey, #2 bytes: Array[u8], #3 about: Chec
   let #8 headers: Array[(String, String)] = array_concat(headers_of(#3), array_concat(Array[(String, String)].of(#7), #6))
   let #10 request: Request = {
     let #9 record: Request = request_for(#0, Method.Put { }, #1, Array[(String, String)].of(), #8)
-    Request { body: #2, method: #9.method, url: #9.url, headers: #9.headers, params: #9.params, arrival: #9.arrival }
+    Request { body: #2, method: #9.method, url: #9.url, headers: #9.headers, params: #9.params, route: #9.route, arrival: #9.arrival }
   }
   let #11 response: Response = call(#0, #10, Array[u16].of(404u16, 409u16, 412u16))
   match #11.status {
@@ -5016,6 +4984,142 @@ fn watched[T, E](#0 body: fn() -> T does (E, Storage)) does (E, Storage, Watchin
 fn inside(#0 open: OpenObject) match source(#0) {
   Watched{_0: #1 open: OpenObject, _1: #2 reading: Cell[Reading]} => (#1, #2)
   _ => panic("this object is of another storage")
+}
+fn whole() "UTF-8''"
+fn most_in_word() 45usize
+fn encoded(#0 value: String) {
+  let #1 characters: Array[Char] = chars(#0)
+  let #2 is_lost: Bool = match match match String.not_equal(trim(#0), #0) {
+    true => true
+    false => contains(#0, "  ")
+  } {
+    true => true
+    false => impl Iter for Array[T].any[Char, ()](#1, is_control)
+  } {
+    true => true
+    false => String.not_equal(decoded(#0), #0)
+  }
+  match #2 {
+    true => return join(whole, encode(#0))
+    false => ()
+  }
+  match impl Iter for Array[T].all[Char, ()](#1, fn(#3 character: Char) u32.less(code(#3), 128u32)) {
+    true => return #0
+    false => ()
+  }
+  let mut #4 words: Array[String] = Array[String].of()
+  let mut #5 word: String = ""
+  {
+    let #6 items: Array[Char] = #1
+    let mut #7 state: usize = impl Iter for Array[T].start[Char](#6)
+    loop0 match impl Iter for Array[T].next[Char](#6, #7) {
+      Some{_0: (#9 character: Char, #8 next: usize)} => {
+        #7 = #8
+        {
+          let #10 longer: String = join(#5, Char.text(#9))
+          match usize.greater(byte_len(#10), most_in_word) {
+            true => {
+              let #11 item: String = word_of(#5)
+              #4 = array_push_owned(#4, #11)
+              #5 = join(Char.text(#9))
+              ()
+            }
+            false => {
+              #5 = #10
+              ()
+            }
+          }
+        }
+      }
+      _ => break loop0
+    }
+  }
+  join(push[String](array_share(#4), word_of(#5)), " ")
+}
+fn word_of(#0 text: String) join("=?UTF-8?B?", encode(to_bytes(#0)), "?=")
+fn decoded(#0 value: String) {
+  match strip_prefix(#0, whole) {
+    Some{_0: #1 codes: String} => return decode(#1)
+    _ => ()
+  }
+  match not(contains(#0, "=?")) {
+    true => return #0
+    false => ()
+  }
+  let mut #2 text: Array[String] = Array[String].of()
+  let mut #3 was_word: Bool = false
+  {
+    let #4 items: Array[(usize, String)] = enumerate[String](split(#0, " "))
+    let mut #5 state: usize = impl Iter for Array[T].start[(usize, String)](#4)
+    loop0 match impl Iter for Array[T].next[(usize, String)](#4, #5) {
+      Some{_0: ((#7 place: usize, #8 piece: String), #6 next: usize)} => {
+        #5 = #6
+        {
+          let #9 found: Option[String] = text_of(#8)
+          match match usize.greater(#7, 0usize) {
+            true => not(match #3 {
+              true => is_some[String](#9)
+              false => false
+            })
+            false => false
+          } {
+            true => {
+              let #10 item: String = " "
+              #2 = array_push_owned(#2, #10)
+              ()
+            }
+            false => ()
+          }
+          let #11 item: String = unwrap_or[String](#9, #8)
+          #2 = array_push_owned(#2, #11)
+          #3 = is_some[String](#9)
+          ()
+        }
+      }
+      _ => break loop0
+    }
+  }
+  join(array_share(#2), "")
+}
+fn text_of(#0 piece: String) {
+  let #2 inside: Option[String] = and_then[String, String, ()](strip_prefix(#0, "=?"), fn(#1 rest: String) strip_suffix(#1, "?="))
+  match unwrap_or[Array[String]](map[String, Array[String], ()](#2, fn(#3 inside: String) split(#3, "?")), Array[String].of()) {
+    [#4 alphabet: String, #5 form: String, #6 content: String] => {
+      let #7 bytes: Option[Array[u8]] = match (to_lower(#4), to_lower(#5)) {
+        (("utf-8" | "us-ascii"), "b") => decode(#6)
+        (("utf-8" | "us-ascii"), "q") => quoted(#6)
+        _ => Option[Array[u8]].None { }
+      }
+      and_then[Array[u8], String, ()](#7, from_bytes)
+    }
+    _ => return Option[String].None { }
+  }
+}
+fn quoted(#0 content: String) {
+  let #1 pieces: Array[String] = split(replace(#0, "_", " "), "=")
+  let mut #2 bytes: Array[u8] = to_bytes(array_element(#1, 0usize))
+  {
+    let #3 items: Array[String] = skip[String](#1, 1usize)
+    let mut #4 state: usize = impl Iter for Array[T].start[String](#3)
+    loop0 match impl Iter for Array[T].next[String](#3, #4) {
+      Some{_0: (#6 piece: String, #5 next: usize)} => {
+        #4 = #5
+        match decode(take(#6, 2usize)) {
+          Some{_0: #7 byte: Array[u8]} => {
+            match is_empty[u8](#7) {
+              true => return Option[Array[u8]].None { }
+              false => ()
+            }
+            #2 = array_concat_owned(#2, array_concat(#7, to_bytes(skip(#6, 2usize))))
+            ()
+          }
+          _ => return Option[Array[u8]].None { }
+        }
+      }
+      _ => break loop0
+    }
+  }
+  Option[Array[u8]].Some { _0: array_share(#2) }
 }
 fn put(#0 key: String, #1 bytes: Array[u8], #2 about: About, #3 only: PutCondition) does (Storage, Fail[StorageError]) {
   let #4 written: Result[Unit, StorageError] = perform Storage.put_object(checked_key(#0), #1, checked_about(#2), #3)
@@ -27319,7 +27423,7 @@ fn answered[T, X, E](#0 answer: fn(Request) -> Response does (Fail[X], E, HttpSt
     match try #19 handler: Fail[UrlError] address(#18.url) with #19 {
       Ok{_0: #20 url: String} => match brought(#18.headers) {
         Some{_0: #21 headers: Array[Header]} => {
-          let #22 request: Request = Request { url: #20, headers: #21, method: #18.method, body: #18.body, params: #18.params, arrival: #18.arrival }
+          let #22 request: Request = Request { url: #20, headers: #21, method: #18.method, body: #18.body, params: #18.params, route: #18.route, arrival: #18.arrival }
           let #25 refused: fn(Response) -> HttpOpen = fn(#23 answer: Response) {
             let #24 body: Array[u8] = match impl Eq for Method.eq(#22.method, Method.Head { }) {
               true => Array[u8].of()
@@ -27713,7 +27817,7 @@ fn prepared(#0 client: Client, #1 request: Request) does Fail[HttpError] {
       false => false
     }
   }
-  let #8 request: Request = Request { url: #4, method: #1.method, headers: #1.headers, body: #1.body, params: #1.params, arrival: #1.arrival }
+  let #8 request: Request = Request { url: #4, method: #1.method, headers: #1.headers, body: #1.body, params: #1.params, route: #1.route, arrival: #1.arrival }
   let #9 rest: String = unwrap_or[String](strip_prefix(#4, #0.address), "")
   match match not(#7) {
     true => true
@@ -27728,7 +27832,7 @@ fn prepared(#0 client: Client, #1 request: Request) does Fail[HttpError] {
     false => #0.headers
   }
   let #13 more: Array[Header] = impl Iter for Array[T].filter[Header, ()](#11, fn(#12 header: Header) impl Eq for Option[T].eq[String] by {impl Eq for String}(header(#8, #12.name), Option[String].None { }))
-  Request { headers: concat[Header](#8.headers, #13), method: #8.method, url: #8.url, body: #8.body, params: #8.params, arrival: #8.arrival }
+  Request { headers: concat[Header](#8.headers, #13), method: #8.method, url: #8.url, body: #8.body, params: #8.params, route: #8.route, arrival: #8.arrival }
 }
 fn impl Eq for SameSite.eq(#0 self: SameSite, #1 other: SameSite) match #0 {
   Strict{} => match #1 {
@@ -29956,29 +30060,30 @@ fn write_request(#0 request: Request, #1 start: Duration, #2 ending: Option[Resp
     _ => return info("request stopped", push[Field](#4, new[f64] by {impl Debug for f64}("millis", #3)))
   }
 }
-fn durations() new("http_server_request_duration_seconds", "The time from a whole request to its answer.", ends, Array[String].of("http_request_method", "http_response_status_code"))
+fn durations() new("http_server_request_duration_seconds", "The time from a whole request to its answer.", ends, Array[String].of("http_request_method", "http_route", "http_response_status_code"))
 fn active() new("http_server_active_requests", "The requests that are being answered.", Array[String].of("http_request_method"))
 fn measured[X: CanRetry, E](#0 request: Request, #1 body: fn() -> Response does (Metrics, Fail[Refusal], E, Fail[X])) does (Clock, Metrics, E, Fail[X]) {
   let #2 method: String = join(impl Display for Method.display(#0.method))
-  let #3 start: Duration = perform Clock.elapsed()
-  let #6 finished: fn(u16) -> Unit does (Clock, Metrics) = fn(#4 status: u16) does (Clock, Metrics) {
-    let #5 seconds: f64 = to_seconds_f64(impl Sub for Duration.sub(perform Clock.elapsed(), #3))
-    observe(durations, #5, Array[String].of(#2, join(u16.text(#4))))
+  let #3 route: String = unwrap_or[String](#0.route, "")
+  let #4 start: Duration = perform Clock.elapsed()
+  let #7 finished: fn(u16) -> Unit does (Clock, Metrics) = fn(#5 status: u16) does (Clock, Metrics) {
+    let #6 seconds: f64 = to_seconds_f64(impl Sub for Duration.sub(perform Clock.elapsed(), #4))
+    observe(durations, #6, Array[String].of(#2, #3, join(u16.text(#5))))
   }
   move_by(active, 1.0f64, Array[String].of(#2))
   defer move_by(active, -1.0f64, Array[String].of(#2))
-  let #8 answered: Result[Response, X] = try #7 handler: Fail[X] or_refused[(Metrics, E, Fail[X])](#1) with #7
-  match #8 {
-    Ok{_0: #9 response: Response} => {
-      #6(#9.status)
-      #9
+  let #9 answered: Result[Response, X] = try #8 handler: Fail[X] or_refused[(Metrics, E, Fail[X])](#1) with #8
+  match #9 {
+    Ok{_0: #10 response: Response} => {
+      #7(#10.status)
+      #10
     }
-    Err{_0: #10 problem: X} => {
-      #6(match is_temporary[X] by {#0}(#10) {
+    Err{_0: #11 problem: X} => {
+      #7(match is_temporary[X] by {#0}(#11) {
         true => 503u16
         false => 500u16
       })
-      perform Fail[X].raise(#10)
+      perform Fail[X].raise(#11)
     }
   }
 }
@@ -29986,23 +30091,27 @@ fn traced[E](#0 request: Request, #1 body: fn() -> Response does (Trace, Log, E)
   let #2 state: String = join(header_values(#0, "tracestate"), ",")
   let #5 parent: Option[SpanContext] = and_then[String, SpanContext, ()](header(#0, "traceparent"), fn(#3 text: String) ok[SpanContext, String](try #4 handler: Fail[String] parse(#3, #2) with #4))
   let #6 fields: Array[Field] = Array[Field].of(new[String] by {impl Debug for String}("http.request.method", join(impl Display for Method.display(#0.method))), new[String] by {impl Debug for String}("url.path", take(path(#0), 1000usize)))
-  span_of[Response, (Log, E)](join(impl Display for Method.display(#0.method)), SpanKind.Server { }, #6, #5, fn() does (Trace, Log, E) {
-    let #8 place: Array[Field] = match perform Trace.current() {
-      Some{_0: #7 context: SpanContext} => Array[Field].of(new[String] by {impl Debug for String}("trace_id", #7.trace))
+  let (#8 name: String, #9 fields: Array[Field]) = match #0.route {
+    Some{_0: #7 route: String} => (join(impl Display for Method.display(#0.method), " ", #7), push[Field](#6, new[String] by {impl Debug for String}("http.route", #7)))
+    None{} => (join(impl Display for Method.display(#0.method)), #6)
+  }
+  span_of[Response, (Log, E)](#8, SpanKind.Server { }, #9, #5, fn() does (Trace, Log, E) {
+    let #11 place: Array[Field] = match perform Trace.current() {
+      Some{_0: #10 context: SpanContext} => Array[Field].of(new[String] by {impl Debug for String}("trace_id", #10.trace))
       None{} => Array[Field].of()
     }
-    let #9 response: Response = fields[Response, (Trace, E)](#8, #1)
-    let #10 has_failed: Bool = u16.greater_or_equal(#9.status, 500u16)
-    let mut #11 ending: Array[Field] = Array[Field].of(new[u16] by {impl Debug for u16}("http.response.status_code", #9.status))
-    match #10 {
+    let #12 response: Response = fields[Response, (Trace, E)](#11, #1)
+    let #13 has_failed: Bool = u16.greater_or_equal(#12.status, 500u16)
+    let mut #14 ending: Array[Field] = Array[Field].of(new[u16] by {impl Debug for u16}("http.response.status_code", #12.status))
+    match #13 {
       true => {
-        let #12 item: Field = new[String] by {impl Debug for String}("error.type", join(u16.text(#9.status)))
-        #11 = array_push_owned(#11, #12)
+        let #15 item: Field = new[String] by {impl Debug for String}("error.type", join(u16.text(#12.status)))
+        #14 = array_push_owned(#14, #15)
         ()
       }
       false => ()
     }
-    (#9, Ended { name: Option[String].None { }, fields: array_share(#11), has_failed: #10 })
+    (#12, Ended { name: Option[String].None { }, fields: array_share(#14), has_failed: #13 })
   })
 }
 fn servers_logged[T, E](#0 body: fn() -> T does (E, HttpServer)) does (E, HttpServer, Log) handle #0() with #5 {
@@ -30124,8 +30233,11 @@ fn impl Eq for Request.eq(#0 self: Request, #1 other: Request) match match impl 
   }
   false => false
 } {
-  true => match impl Eq for Array[T].eq(#0.body, #1.body) {
-    true => match impl Eq for Array[T].eq[(String, String)] by {impl Eq for (A,B)[String, String] by {impl Eq for String, impl Eq for String}}(#0.params, #1.params) {
+  true => match match impl Eq for Array[T].eq(#0.body, #1.body) {
+    true => impl Eq for Array[T].eq[(String, String)] by {impl Eq for (A,B)[String, String] by {impl Eq for String, impl Eq for String}}(#0.params, #1.params)
+    false => false
+  } {
+    true => match impl Eq for Option[T].eq[String] by {impl Eq for String}(#0.route, #1.route) {
       true => impl Eq for Option[T].eq[Arrival] by {impl Eq for Arrival}(#0.arrival, #1.arrival)
       false => false
     }
@@ -30133,19 +30245,19 @@ fn impl Eq for Request.eq(#0 self: Request, #1 other: Request) match match impl 
   }
   false => false
 }
-fn impl Debug for Request.debug(#0 self: Request) join("Request { method: ", impl Debug for Method.debug(#0.method), ", url: ", impl Debug for String.debug(#0.url), ", headers: ", impl Debug for Array[T].debug[Header] by {impl Debug for Header}(#0.headers), ", body: ", impl Debug for Array[T].debug[u8] by {impl Debug for u8}(#0.body), ", params: ", impl Debug for Array[T].debug[(String, String)] by {impl Debug for (A,B)[String, String] by {impl Debug for String, impl Debug for String}}(#0.params), ", arrival: ", impl Debug for Option[T].debug[Arrival] by {impl Debug for Arrival}(#0.arrival), " }")
-fn impl Debug for Request.debug_parts(#0 self: Request) DebugParts.Object { _0: Array[(String, DebugParts)].of(("method", impl Debug for Method.debug_parts(#0.method)), ("url", impl Debug for String.debug_parts(#0.url)), ("headers", impl Debug for Array[T].debug_parts[Header] by {impl Debug for Header}(#0.headers)), ("body", impl Debug for Array[T].debug_parts[u8] by {impl Debug for u8}(#0.body)), ("params", impl Debug for Array[T].debug_parts[(String, String)] by {impl Debug for (A,B)[String, String] by {impl Debug for String, impl Debug for String}}(#0.params)), ("arrival", impl Debug for Option[T].debug_parts[Arrival] by {impl Debug for Arrival}(#0.arrival))) }
-fn new(#0 method: Method, #1 url: String) Request { method: #0, url: #1, headers: Array[Header].of(), body: Array[u8].of(), params: Array[(String, String)].of(), arrival: Option[Arrival].None { } }
+fn impl Debug for Request.debug(#0 self: Request) join("Request { method: ", impl Debug for Method.debug(#0.method), ", url: ", impl Debug for String.debug(#0.url), ", headers: ", impl Debug for Array[T].debug[Header] by {impl Debug for Header}(#0.headers), ", body: ", impl Debug for Array[T].debug[u8] by {impl Debug for u8}(#0.body), ", params: ", impl Debug for Array[T].debug[(String, String)] by {impl Debug for (A,B)[String, String] by {impl Debug for String, impl Debug for String}}(#0.params), ", route: ", impl Debug for Option[T].debug[String] by {impl Debug for String}(#0.route), ", arrival: ", impl Debug for Option[T].debug[Arrival] by {impl Debug for Arrival}(#0.arrival), " }")
+fn impl Debug for Request.debug_parts(#0 self: Request) DebugParts.Object { _0: Array[(String, DebugParts)].of(("method", impl Debug for Method.debug_parts(#0.method)), ("url", impl Debug for String.debug_parts(#0.url)), ("headers", impl Debug for Array[T].debug_parts[Header] by {impl Debug for Header}(#0.headers)), ("body", impl Debug for Array[T].debug_parts[u8] by {impl Debug for u8}(#0.body)), ("params", impl Debug for Array[T].debug_parts[(String, String)] by {impl Debug for (A,B)[String, String] by {impl Debug for String, impl Debug for String}}(#0.params)), ("route", impl Debug for Option[T].debug_parts[String] by {impl Debug for String}(#0.route)), ("arrival", impl Debug for Option[T].debug_parts[Arrival] by {impl Debug for Arrival}(#0.arrival))) }
+fn new(#0 method: Method, #1 url: String) Request { method: #0, url: #1, headers: Array[Header].of(), body: Array[u8].of(), params: Array[(String, String)].of(), route: Option[String].None { }, arrival: Option[Arrival].None { } }
 fn with_json[T: Encode](#0 request: Request, #1 value: T) with_body(#0, to_bytes(encode[T] by {#0}(#1, 0usize)), "application/json")
 fn with_form[T: Encode](#0 request: Request, #1 value: T) {
   let #2 body: Array[u8] = to_bytes(encode_query(write[T] by {#0}(#1)))
   with_body(#0, #2, "application/x-www-form-urlencoded")
 }
-fn with_body(#0 request: Request, #1 body: Array[u8], #2 content_type: String) with_header(Request { body: #1, method: #0.method, url: #0.url, headers: #0.headers, params: #0.params, arrival: #0.arrival }, "content-type", #2)
+fn with_body(#0 request: Request, #1 body: Array[u8], #2 content_type: String) with_header(Request { body: #1, method: #0.method, url: #0.url, headers: #0.headers, params: #0.params, route: #0.route, arrival: #0.arrival }, "content-type", #2)
 fn header(#0 request: Request, #1 name: String) found(#0.headers, #1)
 fn header_values(#0 request: Request, #1 name: String) all(#0.headers, #1)
-fn with_header(#0 request: Request, #1 name: String, #2 value: String) Request { headers: replaced(#0.headers, #1, #2), method: #0.method, url: #0.url, body: #0.body, params: #0.params, arrival: #0.arrival }
-fn add_header(#0 request: Request, #1 name: String, #2 value: String) Request { headers: added(#0.headers, #1, #2), method: #0.method, url: #0.url, body: #0.body, params: #0.params, arrival: #0.arrival }
+fn with_header(#0 request: Request, #1 name: String, #2 value: String) Request { headers: replaced(#0.headers, #1, #2), method: #0.method, url: #0.url, body: #0.body, params: #0.params, route: #0.route, arrival: #0.arrival }
+fn add_header(#0 request: Request, #1 name: String, #2 value: String) Request { headers: added(#0.headers, #1, #2), method: #0.method, url: #0.url, body: #0.body, params: #0.params, route: #0.route, arrival: #0.arrival }
 fn path(#0 request: Request) {
   let #1 before: String = array_element(split(array_element(split(#0.url, "?"), 0usize), "#"), 0usize)
   match starts_with(#1, "/") {
@@ -30516,17 +30628,20 @@ fn on[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E](#0
 fn all[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E](#0 answer: fn(Request) -> Response does (Fail[Refusal], Fail[X], Fail[Y], Fail[Z], E)) made[X, Y, Z, E] by {#0, #1, #2, #3, #4, #5}(Option[Method].None { }, Option[Steps].Some { _0: steps_of("/*path") }, #0)
 fn at[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E](#0 path: String, #1 answer: fn(Request) -> Response does (Fail[Refusal], Fail[X], Fail[Y], Fail[Z], E)) made[X, Y, Z, E] by {#0, #1, #2, #3, #4, #5}(Option[Method].None { }, Option[Steps].Some { _0: steps_of(#0) }, #1)
 fn usual_body() 2097152usize
-fn made[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E](#0 method: Option[Method], #1 steps: Option[Steps], #2 answer: fn(Request) -> Response does (Fail[Refusal], Fail[X], Fail[Y], Fail[Z], E)) Route[E] { method: #0, steps: #1, most_bytes: Option[usize].Some { _0: usual_body }, is_streamed: false, answer: answering[X, Y, Z, E] by {#0, #1, #2, #3, #4, #5}(#2) }
-fn at_most[E](#0 route: Route[E], #1 most_bytes: usize) Route[E] { most_bytes: Option[usize].Some { _0: #1 }, method: #0.method, steps: #0.steps, is_streamed: #0.is_streamed, answer: #0.answer }
-fn streamed[E](#0 route: Route[E]) Route[E] { is_streamed: true, most_bytes: Option[usize].None { }, method: #0.method, steps: #0.steps, answer: #0.answer }
+fn made[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E](#0 method: Option[Method], #1 steps: Option[Steps], #2 answer: fn(Request) -> Response does (Fail[Refusal], Fail[X], Fail[Y], Fail[Z], E)) Route[E] { method: #0, steps: #1, path: map[Steps, String, ()](#1, fn(#3 steps: Steps) text_of(#3, true)), most_bytes: Option[usize].Some { _0: usual_body }, is_streamed: false, answer: answering[X, Y, Z, E] by {#0, #1, #2, #3, #4, #5}(#2) }
+fn at_most[E](#0 route: Route[E], #1 most_bytes: usize) Route[E] { most_bytes: Option[usize].Some { _0: #1 }, method: #0.method, steps: #0.steps, path: #0.path, is_streamed: #0.is_streamed, answer: #0.answer }
+fn streamed[E](#0 route: Route[E]) Route[E] { is_streamed: true, most_bytes: Option[usize].None { }, method: #0.method, steps: #0.steps, path: #0.path, answer: #0.answer }
 fn group[E](#0 path: String, #1 routes: Array[Route[E]]) {
   let #2 before: Steps = steps_of(#0)
-  impl Iter for Array[T].map[Route[E], Route[E], ()](#1, fn(#3 route: Route[E]) Route[E] { steps: map[Steps, Steps, ()](#3.steps, fn(#4 after: Steps) then(#2, #4)), method: #3.method, most_bytes: #3.most_bytes, is_streamed: #3.is_streamed, answer: #3.answer })
+  impl Iter for Array[T].map[Route[E], Route[E], ()](#1, fn(#3 route: Route[E]) {
+    let #5 steps: Option[Steps] = map[Steps, Steps, ()](#3.steps, fn(#4 after: Steps) then(#2, #4))
+    Route[E] { steps: #5, path: map[Steps, String, ()](#5, fn(#6 steps: Steps) text_of(#6, true)), method: #3.method, most_bytes: #3.most_bytes, is_streamed: #3.is_streamed, answer: #3.answer }
+  })
 }
 fn around[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E, F](#0 routes: Array[Route[E]], #1 wrap: fn(Request, fn() -> Response does (E, Fail[HttpError])) -> Response does (Fail[Refusal], Fail[X], Fail[Y], Fail[Z], F)) impl Iter for Array[T].map[Route[E], Route[F], ()](#0, fn(#2 route: Route[E]) {
-  let {method: #3 method: Option[Method], steps: #4 steps: Option[Steps], most_bytes: #5 most_bytes: Option[usize], is_streamed: #6 is_streamed: Bool, answer: #7 answer: fn(Request) -> Response does (E, Fail[HttpError])} = #2
-  let #9 wrapped: fn(Request) -> Response does (F, Fail[HttpError]) = answering[X, Y, Z, F] by {#0, #1, #2, #3, #4, #5}(fn(#8 request: Request) does (Fail[Refusal], Fail[X], Fail[Y], Fail[Z], F) #1(#8, fn() does (E, Fail[HttpError]) #7(#8)))
-  Route[F] { method: #3, steps: #4, most_bytes: #5, is_streamed: #6, answer: #9 }
+  let {method: #3 method: Option[Method], steps: #4 steps: Option[Steps], path: #5 path: Option[String], most_bytes: #6 most_bytes: Option[usize], is_streamed: #7 is_streamed: Bool, answer: #8 answer: fn(Request) -> Response does (E, Fail[HttpError])} = #2
+  let #10 wrapped: fn(Request) -> Response does (F, Fail[HttpError]) = answering[X, Y, Z, F] by {#0, #1, #2, #3, #4, #5}(fn(#9 request: Request) does (Fail[Refusal], Fail[X], Fail[Y], Fail[Z], F) #1(#9, fn() does (E, Fail[HttpError]) #8(#9)))
+  Route[F] { method: #3, steps: #4, path: #5, most_bytes: #6, is_streamed: #7, answer: #10 }
 })
 fn around_all[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E, F](#0 routes: Array[Route[E]], #1 wrap: fn(Request, fn() -> Response does (E, Fail[HttpError])) -> Response does (Fail[Refusal], Fail[X], Fail[Y], Fail[Z], F)) {
   let #3 has_one: Bool = impl Iter for Array[T].any[Route[E], ()](#0, fn(#2 route: Route[E]) is_none[Steps](#2.steps))
@@ -30537,7 +30652,7 @@ fn around_all[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetr
 }
 fn for_the_rest[E]() {
   let #1 answer: fn(Request) -> Response = fn(#0 request: Request) on_its_own(#0)
-  Route[E] { method: Option[Method].None { }, steps: Option[Steps].None { }, most_bytes: Option[usize].None { }, is_streamed: true, answer: #1 }
+  Route[E] { method: Option[Method].None { }, steps: Option[Steps].None { }, path: Option[String].None { }, most_bytes: Option[usize].None { }, is_streamed: true, answer: #1 }
 }
 fn answering[X: Display + CanRetry, Y: Display + CanRetry, Z: Display + CanRetry, E](#0 answer: fn(Request) -> Response does (E, Fail[Refusal], Fail[X], Fail[Y], Fail[Z])) fn(#1 request: Request) does (E, Fail[HttpError]) handle #0(#1) with #3, #5, #7, #9 {
   #3 handler: Fail[Refusal]
@@ -30576,7 +30691,7 @@ fn list[E](#0 routes: Array[Route[E]]) {
       let #8 item: String = #6
       let #9 place: usize = map_find(#1, #8, compare[String] by {impl Ord for String})
       #1 = map_put_owned(#1, #9, #8, ())
-      Option[String].Some { _0: join(#5, " ", text_of(#3, true)) }
+      Option[String].Some { _0: join(#5, " ", unwrap_or[String](#2.path, "")) }
     }
     _ => return Option[String].None { }
   })
@@ -30642,7 +30757,7 @@ fn chosen[E](#0 routes: Array[Route[E]], #1 request: Request) {
     }
   }
   match #3 {
-    Some{_0: (#16 route: Route[E], _, #17 params: Array[(String, String)])} => return Chosen[E] { route: #16, request: Request { params: #17, method: #1.method, url: #1.url, headers: #1.headers, body: #1.body, arrival: #1.arrival } }
+    Some{_0: (#16 route: Route[E], _, #17 params: Array[(String, String)])} => return Chosen[E] { route: #16, request: Request { params: #17, route: #16.path, method: #1.method, url: #1.url, headers: #1.headers, body: #1.body, arrival: #1.arrival } }
     _ => ()
   }
   let #18 params: Array[(String, String)] = match is_empty[Method](#4) {
@@ -30650,7 +30765,7 @@ fn chosen[E](#0 routes: Array[Route[E]], #1 request: Request) {
     false => Array[(String, String)].of(("allow", allow_text(#4)))
   }
   let #20 rest: Route[E] = unwrap_or_else[Route[E], ()](impl Iter for Array[T].find[Route[E], ()](#0, fn(#19 route: Route[E]) is_none[Steps](#19.steps)), for_the_rest[E])
-  Chosen[E] { route: #20, request: Request { params: #18, method: #1.method, url: #1.url, headers: #1.headers, body: #1.body, arrival: #1.arrival } }
+  Chosen[E] { route: #20, request: Request { params: #18, method: #1.method, url: #1.url, headers: #1.headers, body: #1.body, route: #1.route, arrival: #1.arrival } }
 }
 fn allow_text(#0 methods: Array[Method]) {
   let #1 all: Array[Method] = Array[Method].of(Method.Get { }, Method.Head { }, Method.Post { }, Method.Put { }, Method.Patch { }, Method.Delete { }, Method.Options { })
@@ -30734,7 +30849,7 @@ fn request_of(#0 call: HttpCall) {
   let {method: #1 method: Method, url: #2 url: String, headers: #3 headers: Array[Header], body: #4 body: Array[u8]} = #0
   {
     let #5 record: Request = new(#1, #2)
-    Request { headers: #3, body: #4, method: #5.method, url: #5.url, params: #5.params, arrival: #5.arrival }
+    Request { headers: #3, body: #4, method: #5.method, url: #5.url, params: #5.params, route: #5.route, arrival: #5.arrival }
   }
 }
 fn with_whole_body(#0 call: HttpCall, #1 body: Array[u8]) HttpCall { body: #1, method: #0.method, url: #0.url, headers: #0.headers, within: #0.within, is_whole: #0.is_whole, follows_redirects: #0.follows_redirects, certificate: #0.certificate, roots: #0.roots, proxy: #0.proxy }
@@ -30946,14 +31061,14 @@ fn served_by[E](#0 routes: Array[Route[E]], #1 proxies: Proxies, #2 request: Req
     match reads_itself[E](#4) {
       true => {
         let #9 arrival: Arrival = with_most_bytes(#6, #7)
-        let #10 response: Response = answered_by[E](#4, Request { arrival: Option[Arrival].Some { _0: #9 }, method: #5.method, url: #5.url, headers: #5.headers, body: #5.body, params: #5.params })
+        let #10 response: Response = answered_by[E](#4, Request { arrival: Option[Arrival].Some { _0: #9 }, method: #5.method, url: #5.url, headers: #5.headers, body: #5.body, params: #5.params, route: #5.route })
         return refused(#9, #5, #10)
       }
       false => ()
     }
-    let #11 request: Request = Request { arrival: Option[Arrival].Some { _0: #6 }, method: #5.method, url: #5.url, headers: #5.headers, body: #5.body, params: #5.params }
+    let #11 request: Request = Request { arrival: Option[Arrival].Some { _0: #6 }, method: #5.method, url: #5.url, headers: #5.headers, body: #5.body, params: #5.params, route: #5.route }
     match try #12 handler: Fail[HttpError] whole_body(#6, #11, unwrap_or[usize](#7, 0usize)) with #12 {
-      Ok{_0: Some{_0: #13 body: Array[u8]}} => for_method(#11, answered_by[E](#4, Request { body: #13, method: #11.method, url: #11.url, headers: #11.headers, params: #11.params, arrival: #11.arrival }))
+      Ok{_0: Some{_0: #13 body: Array[u8]}} => for_method(#11, answered_by[E](#4, Request { body: #13, method: #11.method, url: #11.url, headers: #11.headers, params: #11.params, route: #11.route, arrival: #11.arrival }))
       Ok{_0: None{}} => refused(#6, #11, too_large(unwrap_or[usize](#7, 0usize)))
       Err{_0: _} => answer_of(refusal(400u16, "the body did not come whole"))
     }
@@ -31163,7 +31278,7 @@ fn connect[T, E](#0 address: String, #1 headers: Array[Header], #2 most_bytes: u
   }
   let #11 request: Request = {
     let #10 record: Request = new(Method.Get { }, #9)
-    Request { headers: concat[Header](#6, #1), method: #10.method, url: #10.url, body: #10.body, params: #10.params, arrival: #10.arrival }
+    Request { headers: concat[Header](#6, #1), method: #10.method, url: #10.url, body: #10.body, params: #10.params, route: #10.route, arrival: #10.arrival }
   }
   let #13 no_answer: fn(HttpProblem) -> SocketError = fn(#12 problem: HttpProblem) SocketError.NoAnswer { _0: failed(#11, #12) }
   match String.equal(#9, #0) {
@@ -44165,8 +44280,7 @@ fn read_list[E](#0 size: u64, #1 read_at: fn(u64, usize) -> Array[u8] does E) do
   #26
 }
 fn counted_places(#0 list: Array[u8], #1 end: End) does Fail[ZipError] {
-  let #2 places: Array[Place] = places_in(#0)
-  let #3 found: u64 = convert_usize_to_u64(len[Place](#2))
+  let (#2 places: Array[Place], #3 found: u64) = places_in(#0)
   match match u64.not_equal(#3, #1.count) {
     true => match #1.is_large {
       true => true
@@ -44286,50 +44400,76 @@ fn refuse_overlaps(#0 places: Array[Place], #1 list: u64) does Fail[ZipError] {
   }
 }
 fn places_in(#0 list: Array[u8]) does Fail[ZipError] {
-  let mut #1 places: Array[Place] = Array[Place].of()
-  let mut #2 names: Map[String, Unit] = new[String, Unit]()
-  let mut #3 at: usize = 0usize
-  let #5 is_after: fn(usize) -> Bool = fn(#4 at: usize) contains(Array[u64].of(84233040u64, 101075792u64), number(#0, #4, 4usize))
-  loop0 match match usize.less(#3, len[u8](#0)) {
-    true => not(#5(#3))
+  let mut #1 found: u64 = 0u64
+  let mut #2 places: Array[Place] = Array[Place].of()
+  let mut #3 names: Map[String, Unit] = new[String, Unit]()
+  let mut #4 at: usize = 0usize
+  let #6 is_after: fn(usize) -> Bool = fn(#5 at: usize) contains(Array[u64].of(84233040u64, 101075792u64), number(#0, #5, 4usize))
+  loop0 match match usize.less(#4, len[u8](#0)) {
+    true => not(#6(#4))
     false => false
   } {
     true => {
-      match u64.not_equal(number(#0, #3, 4usize), 33639248u64) {
+      match u64.not_equal(number(#0, #4, 4usize), 33639248u64) {
         true => perform Fail[ZipError].raise(ZipError.NotZip { _0: "its list is broken" })
         false => ()
       }
-      let #6 name_end: usize = usize.add(usize.add(#3, 46usize), length(#0, usize.add(#3, 28usize)))
-      let #7 extra_end: usize = usize.add(#6, length(#0, usize.add(#3, 30usize)))
-      let #8 next: usize = usize.add(#7, length(#0, usize.add(#3, 32usize)))
-      match usize.greater(#8, len[u8](#0)) {
+      let #7 name_end: usize = usize.add(usize.add(#4, 46usize), length(#0, usize.add(#4, 28usize)))
+      let #8 extra_end: usize = usize.add(#7, length(#0, usize.add(#4, 30usize)))
+      let #9 next: usize = usize.add(#8, length(#0, usize.add(#4, 32usize)))
+      match usize.greater(#9, len[u8](#0)) {
         true => perform Fail[ZipError].raise(ZipError.NotZip { _0: "its list is not whole" })
         false => ()
       }
-      let #9 written: Array[u8] = slice[u8](#0, usize.add(#3, 46usize), #6)
-      let #10 extra: Array[u8] = slice[u8](#0, #6, #7)
-      let #11 name: String = name_of(#9, #10)
-      match not(is_inside(#11)) {
-        true => perform Fail[ZipError].raise(ZipError.BadName { _0: #11 })
+      let #10 written: Array[u8] = slice[u8](#0, usize.add(#4, 46usize), #7)
+      let #11 extra: Array[u8] = slice[u8](#0, #7, #8)
+      let #12 name: String = plain(name_of(#10, #11), array_element(#0, usize.add(#4, 5usize)))
+      #1 = u64.add(#1, 1u64)
+      match match is_empty(#12) {
+        true => not(is_empty[u8](#10))
+        false => false
+      } {
+        true => {
+          #4 = #9
+          continue loop0
+        }
         false => ()
       }
-      let #12 place: String = unwrap_or[String](strip_suffix(#11, "/"), #11)
-      match contains[String, Unit] by {impl Ord for String}(#2, #12) {
-        true => perform Fail[ZipError].raise(ZipError.Repeated { _0: #11 })
+      match not(is_inside(#12)) {
+        true => perform Fail[ZipError].raise(ZipError.BadName { _0: #12 })
         false => ()
       }
-      let #13 key: String = #12
-      let #14 value: Unit = ()
-      let #15 place: usize = map_find(#2, #13, compare[String] by {impl Ord for String})
-      #2 = map_put_owned(#2, #15, #13, #14)
-      let #16 item: Place = place_of(#0, #3, #9, #11, #10)
-      #1 = array_push_owned(#1, #16)
-      #3 = #8
+      let #13 place: String = unwrap_or[String](strip_suffix(#12, "/"), #12)
+      match contains[String, Unit] by {impl Ord for String}(#3, #13) {
+        true => perform Fail[ZipError].raise(ZipError.Repeated { _0: #12 })
+        false => ()
+      }
+      let #14 key: String = #13
+      let #15 value: Unit = ()
+      let #16 place: usize = map_find(#3, #14, compare[String] by {impl Ord for String})
+      #3 = map_put_owned(#3, #16, #14, #15)
+      let #17 item: Place = place_of(#0, #4, #10, #12, #11)
+      #2 = array_push_owned(#2, #17)
+      #4 = #9
       ()
     }
     false => break loop0
   }
-  array_share(#1)
+  (array_share(#2), #1)
+}
+fn plain(#0 name: String, #1 system: u8) {
+  let mut #2 name: String = match contains(Array[u8].of(0u8, 10u8, 11u8), #1) {
+    true => replace(#0, "\\", "/")
+    false => #0
+  }
+  loop0 match strip_prefix(#2, "./") {
+    Some{_0: #3 rest: String} => {
+      #2 = #3
+      ()
+    }
+    _ => break loop0
+  }
+  #2
 }
 fn place_of(#0 list: Array[u8], #1 at: usize, #2 written: Array[u8], #3 name: String, #4 extra: Array[u8]) {
   let #5 said: Said = Said { size: number(#0, usize.add(#1, 24usize), 4usize), packed_size: number(#0, usize.add(#1, 20usize), 4usize), start: number(#0, usize.add(#1, 42usize), 4usize), changed: time_of(number(#0, usize.add(#1, 14usize), 2usize), number(#0, usize.add(#1, 12usize), 2usize)) }
@@ -48990,7 +49130,7 @@ fn send_form(#0 app: App, #1 address: String, #2 form: Array[(String, String)]) 
   let (#3 headers: Array[Header], #4 more: Array[(String, String)]) = proof_of(#0, #1)
   let #7 more: Array[(String, String)] = impl Iter for Array[T].filter[(String, String), ()](#4, fn(#5 pair: (String, String)) not(impl Iter for Array[T].any[(String, String), ()](#2, fn(#6 other: (String, String)) String.equal(#6.0, #5.0))))
   let #8 request: Request = with_body(new(Method.Post { }, #1), to_bytes(encode_query(concat[(String, String)](#2, #7))), "application/x-www-form-urlencoded")
-  let #9 request: Request = Request { headers: concat[Header](#8.headers, #3), method: #8.method, url: #8.url, body: #8.body, params: #8.params, arrival: #8.arrival }
+  let #9 request: Request = Request { headers: concat[Header](#8.headers, #3), method: #8.method, url: #8.url, body: #8.body, params: #8.params, route: #8.route, arrival: #8.arrival }
   let (#10 at: Time, #11 asked_at: Duration) = (perform Clock.now(), perform Clock.elapsed())
   let #12 response: Response = asked(#9)
   let #13 is_empty: Bool = match u16.less(#12.status, 300u16) {
@@ -57090,6 +57230,8 @@ let least_part
 let alone
 let same_size
 let step
+let whole
+let most_in_word
 let digits_each
 let base
 let most_places

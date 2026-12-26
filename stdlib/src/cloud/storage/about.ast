@@ -2,6 +2,7 @@
 
 import std/cloud/storage/error with StorageError
 import std/cloud/storage/key with is_control
+import std/cloud/storage/words with encoded
 import std/net/urls
 
 /// What is said about an object when it is written, and to everybody who reads it. `About.new("image/png")` makes
@@ -12,8 +13,8 @@ pub(pkg) type About = {
   content_type: String,
 
   /// Names and values that the program keeps with it. A name has small letters, digits, and `-`, and a
-  /// value is any text. All of them together have at most 1900 bytes, where a character that is not ASCII
-  /// counts as its `%` codes: 6 for `é`.
+  /// value is any text. All of them together have at most 1900 bytes, where a value with
+  /// other characters than those of ASCII counts as a server keeps it, about a third longer and 12 more for each 45 bytes.
   metadata: Array[(String, String)],
 
   /// How long a browser keeps it, such as `max-age=3600`.
@@ -95,7 +96,7 @@ pub(pkg) fn checked_about(about: About) -> CheckedAbout does Fail[StorageError] 
       refuse("${name.take(80).debug()} cannot be a name in the metadata of an object, or is there twice")
     }
     names = names.insert(name)
-    size += name.byte_len() + plain(value).byte_len()
+    size += name.byte_len() + encoded(value).byte_len()
   }
 
   if size > most_metadata {
@@ -104,25 +105,4 @@ pub(pkg) fn checked_about(about: About) -> CheckedAbout does Fail[StorageError] 
 
   // The order is lost on the way.
   CheckedAbout({ about with metadata: about.metadata.sort() })
-}
-
-/// A value of the metadata with `%` codes for what a header cannot have, as a server keeps it.
-pub(pkg) fn plain(value: String) -> String {
-  let characters = value.chars()
-  let last = characters.len()
-
-  let written = characters.enumerate().map(fn(entry) {
-    let (place, character) = entry
-    let code = character.code()
-    // A space at an end or after another one would be lost on the way.
-    let is_lost =
-      character == ' ' && (place == 0 || place + 1 == last || characters[place - 1] == ' ')
-    if code < 32 || code > 126 || character == '%' || is_lost {
-      urls.encode("${character}")
-    } else {
-      "${character}"
-    }
-  })
-
-  written.join("")
 }

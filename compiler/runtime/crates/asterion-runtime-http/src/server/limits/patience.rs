@@ -11,6 +11,8 @@ use asterion_runtime_io::places::Seat;
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio::time::{self, Sleep};
 
+use super::unread::{Rest, Unread};
+
 /// How long the head of a request may take from its first byte on.
 const HEAD: Duration = Duration::from_secs(10);
 
@@ -26,15 +28,21 @@ pub(crate) struct Patient<S> {
     head: Option<Pin<Box<Sleep>>>,
     /// Ends when the client has to take something.
     stuck: Option<Pin<Box<Sleep>>>,
+    /// Whether the client may still send a body that nobody reads.
+    unread: Unread,
+    /// What still comes after the last answer.
+    rest: Option<Rest>,
 }
 
 impl<S> Patient<S> {
-    pub(crate) fn new(stream: S, seat: Option<Arc<Seat>>) -> Patient<S> {
+    pub(crate) fn new(stream: S, seat: Option<Arc<Seat>>, unread: Unread) -> Patient<S> {
         Patient {
             stream,
             seat,
             head: None,
             stuck: None,
+            unread,
+            rest: None,
         }
     }
 
@@ -83,7 +91,7 @@ impl<S: AsyncRead + Unpin> AsyncRead for Patient<S> {
     }
 }
 
-impl<S: AsyncWrite + Unpin> AsyncWrite for Patient<S> {
+impl<S: AsyncRead + AsyncWrite + Unpin> AsyncWrite for Patient<S> {
     fn poll_write(
         self: Pin<&mut Self>,
         context: &mut Context<'_>,
@@ -116,7 +124,16 @@ impl<S: AsyncWrite + Unpin> AsyncWrite for Patient<S> {
 
     fn poll_shutdown(self: Pin<&mut Self>, context: &mut Context<'_>) -> Poll<io::Result<()>> {
         let this = self.get_mut();
-        let polled = Pin::new(&mut this.stream).poll_shutdown(context);
-        this.after_writing(context, polled)
+        if this.rest.is_none() {
+            let polled = Pin::new(&mut this.stream).poll_shutdown(context);
+            ready!(this.after_writing(context, polled))?;
+        }
+        // Of HTTP/1.1 only: a client of HTTP/2 hears about each request that it can stop sending.
+        let is_left = this.unread.is_left() || this.head.is_some();
+        if this.seat.is_none() || !is_left {
+            return Poll::Ready(Ok(()));
+        }
+        let rest = this.rest.get_or_insert_with(Rest::new);
+        rest.poll_end(&mut this.stream, context).map(Ok)
     }
 }

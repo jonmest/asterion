@@ -70,6 +70,7 @@ fn writer(about: About, gone: Option<&Arc<Gone>>) -> (Outgoing, Writer) {
     let body = Outgoing::Parts {
         parts,
         broken: Arc::clone(&broken),
+        breaks: None,
         watch: gone.map(|gone| Watch::new(Arc::clone(gone))),
     };
     let writer = Writer {

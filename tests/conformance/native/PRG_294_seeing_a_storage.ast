@@ -88,7 +88,7 @@ test "the spans of a request are parts of its own" {
 
     http.answer(routes, Request.new(Get, "/")).expect("an answer")
   }
-  assert(spans.map(fn(span) span.name) == ["storage put", "storage get", "storage info", "GET"])
+  assert(spans.map(fn(span) span.name) == ["storage put", "storage get", "storage info", "GET /"])
 
   let request = spans[3].context
   assert(spans.take(3).all(fn(span) span.parent == Some(request.span) && !span.has_failed))

@@ -2095,8 +2095,8 @@ pub type About = {
   content_type: String,
 
   /// Names and values that the program keeps with it. A name has small letters, digits, and `-`, and a
-  /// value is any text. All of them together have at most 1900 bytes, where a character that is not ASCII
-  /// counts as its `%` codes: 6 for `é`.
+  /// value is any text. All of them together have at most 1900 bytes, where a value with
+  /// other characters than those of ASCII counts as a server keeps it, about a third longer and 12 more for each 45 bytes.
   metadata: Array[(String, String)],
 
   /// How long a browser keeps it, such as `max-age=3600`.
@@ -8631,12 +8631,20 @@ pub type Method =
 /// A request to a server. `Request.new(Put, "/books/7").with_json(book)` makes one.
 pub type Request = {
   method: Method,
+
   /// The whole URL, or for a request that came to a server, the path with the query.
   url: String,
   headers: Array[Header],
   body: Array[u8],
+
   /// The parts of the path that the route of a server names, with their texts: `param` reads one.
   params: Array[(String, String)],
+
+  /// The path of the route that answers it, as it was written, such as `/orders/:id`. So all requests of one kind can be
+  /// counted together. `None` if no route fits, and for a request that a program made.
+  /// also: pattern, matched_path
+  route: Option[String],
+
   /// What the server knows of the request that came. `None` for one that a program made.
   arrival: Option[Arrival],
 } deriving (Eq, Debug)
@@ -9323,7 +9331,7 @@ fn serve[E](
   tls: Option[Tls] = None,
   clients: ClientCertificates = NotAsked,
   most: usize = 10000,
-  idle: Duration = duration"75s",
+  idle: Duration = duration"620s",
   ends_within: Duration = duration"10s",
   proxies: Array[String] = [],
 ) -> Unit does HttpServer, Async, Fail[HttpError], E
@@ -9672,7 +9680,7 @@ fn logged[X: Display + CanRetry, E](
 ) -> Response does Log, Clock, Random, E
 
 /// Answers a request with `body`, and measures it: the histogram `http_server_request_duration_seconds`
-/// with the labels `http_request_method` and `http_response_status_code`, whose `_count` is the number
+/// with the labels `http_request_method`, `http_route`, and `http_response_status_code`, whose `_count` is the number
 /// of requests, and the gauge `http_server_active_requests`. A failure of `body` counts as the status
 /// that its answer gets, 500 or 503, and goes on. A request that is stopped, as when the caller went away, is not in the histogram.
 fn measured[X: CanRetry, E](

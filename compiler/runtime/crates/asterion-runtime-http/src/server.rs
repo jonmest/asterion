@@ -8,7 +8,7 @@ pub(crate) mod certificates;
 pub(crate) mod ending;
 pub(crate) mod freeing;
 mod lengths;
-mod limits;
+pub(crate) mod limits;
 mod open_files;
 pub(crate) mod requests;
 #[cfg(feature = "tls")]

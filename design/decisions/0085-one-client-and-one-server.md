@@ -25,7 +25,7 @@
 
 ## Limits that nobody has to know
 Each thing that somebody outside sends has a limit of size and of time (`[PRG-183]`), and none of them needs a setting to be safe. Four choices are not those of others:
-- **A connection waits 75 seconds** for the next request, not 5 as in Node. A load balancer keeps its connections for 60, so with 5 it sends requests to connections that were just closed, and people see 502 now and then.
+- **A connection waits 620 seconds** for the next request, not 5 as in Node. A load balancer keeps its connections for a while, and if the server closes one first, it sends a request to a connection that was just closed, and people see 502 now and then. It was 75 seconds at first, because nginx, HAProxy, and AWS take 60 or less. Tried with real ones: Traefik keeps them for 90 seconds, Caddy for 120, and the load balancer of Google for 600, for which Google says to take 620. A connection costs a few kilobytes, and a full server closes the longest idle ones anyway. The server of Go has no limit at all.
 - **A body has to come with 240 bytes in a second**, as in Kestrel, besides the pause of 10 seconds. Without it, a body of 2 MiB that comes one byte each nine seconds holds a request for half a year.
 - **An answer that nobody takes** ends after 60 seconds. The time runs only while bytes wait, so events over time and web sockets are not touched.
 - **A route has no limit of time.** Its work belongs to the program, which knows whether ten minutes are right, and `around.timeout` is one line.

@@ -159,8 +159,8 @@ test "what cannot be said about an object" {
     of("ä", "1"),
     of("asterion-write", "1"),
     of("a", "x".repeat(1900)),
-    // Each is six bytes on the way.
-    of("a", "é".repeat(317)),
+    // 22 of them are a word of 72 bytes on the way, and a space.
+    of("a", "é".repeat(573)),
     About.new("text/plain", metadata: [("a", "1"), ("a", "2")]),
     About.new(""),
     About.new("text/plain\r\nx: y"),
