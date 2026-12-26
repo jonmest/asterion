@@ -322,6 +322,7 @@ pub(super) const FILES: &[(&str, &str)] = &[
     ("std/net/kafka/lib", include_str!("../../../../../stdlib/src/net/kafka/lib.ast")),
     ("std/net/kafka/memory", include_str!("../../../../../stdlib/src/net/kafka/memory.ast")),
     ("std/net/kafka/message", include_str!("../../../../../stdlib/src/net/kafka/message.ast")),
+    ("std/net/kafka/names", include_str!("../../../../../stdlib/src/net/kafka/names.ast")),
     ("std/net/kafka/observed", include_str!("../../../../../stdlib/src/net/kafka/observed.ast")),
     ("std/net/kafka/operations", include_str!("../../../../../stdlib/src/net/kafka/operations.ast")),
     ("std/net/kafka/partitions", include_str!("../../../../../stdlib/src/net/kafka/partitions.ast")),
