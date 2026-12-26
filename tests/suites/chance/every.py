@@ -49,6 +49,49 @@ def quoted(text):
     return both.quoted(text)
 
 
+# Values of the other types, by hand.
+REQUESTS = [
+    'Request.new(Get, "")', 'Request.new(Get, "/")', 'Request.new(Get, "/a%2Fb//..?a=1&a=2&=x&b=%zz&c#f").with_header("cookie", "a=1; b; c=%zz; =x; a=2").with_header("authorization", "Bearer  x ")',
+    'Request.new(Post, "https://u:p@a.example/x?y").with_body("{}".to_bytes(), "application/json; charset=x")', 'Request.new(Post, "?a=b").with_body([255u8, 0u8], "application/x-www-form-urlencoded")',
+    'Request.new(Post, "a b").with_body("a=1&b=%00&a=2".to_bytes(), "application/x-www-form-urlencoded")', 'Request.new(Head, "*").with_header("content-encoding", "gzip")',
+    'Request.new(Post, "/f").with_body("--x\\r\\ncontent-disposition: form-data; name=a\\r\\n\\r\\n1\\r\\n--x--".to_bytes(), "multipart/form-data; boundary=x")',
+]
+KEYS = ["Key.from_bytes(Array.repeat(7u8, 32)).expect(\"a key\")"]
+OTHERS = {
+    "Request": REQUESTS,
+    "Response": ['http.empty(status: 0)', 'http.text("a", status: 65535)', 'http.bytes([255u8, 0u8], "").with_header("set-cookie", "a=1")', 'http.json(1).with_header("etag", "W/\\"a\\"")', 'http.redirect("\\u{0} ä")'],
+    "Refusal": ['http.refusal(0, "")', 'http.refusal(503, "\\n\\"")'],
+    "Header": ['Header { name: "a", value: "" }', 'Header { name: "X-Key", value: "b" }'],
+    "Method": ["Get", "Options"],
+    "Cookie": ['Cookie.new("a", "")', 'Cookie.new("a", "\\u{0};,ä", lives: Some(Duration.micros(1)), same_site: Anywhere, https_only: false)'],
+    "Key": KEYS,
+    "Hash": ["Sha1", "Sha256", "Sha512"],
+    "KeyKind": ["Ed25519", "P256"],
+    "PrivateKey": ["PrivateKey.from_bytes(Ed25519, Array.repeat(7u8, 32)).expect(\"a key\")", "PrivateKey.from_bytes(P256, Array.repeat(7u8, 32)).expect(\"a key\")"],
+    "PublicKey": ["PrivateKey.from_bytes(Ed25519, Array.repeat(7u8, 32)).expect(\"a key\").public_key()", "PrivateKey.from_bytes(P256, Array.repeat(7u8, 32)).expect(\"a key\").public_key()"],
+    "TokenKey": ['TokenKey.shared(Array.repeat(7u8, 32), "").expect("a key")', 'TokenKey.shared(Array.repeat(7u8, 32), "a", id: Some("")).expect("a key")'],
+    "Regex": ['regex.parse(%s).expect("a pattern")' % quoted(text) for text in ["", "a", "^a*$", "[a-b]", "(a)|b", "(?<x>a)?", "\\b", "."]],
+    "Match": ['regex.parse("(?<x>a)|(b)").expect("a pattern").find(%s).expect("a match")' % quoted(text) for text in ["a", "\U0001f600b", "\u0000a"]],
+    "LogLevel": ["Debug", "Error"],
+    "Field": ['Field.new("", "")', 'Field.new("a b\\n", f64.nan())'],
+    "Expiry": ["Never", "After(Duration.zero())", "After(Duration.micros(9223372036854775807))", "At(Time.from_unix_micros(-1))", "At(Time.from_unix_micros(9223372036854775807))", "Unchanged"],
+    "Topic": ['Named("")', 'Like("")', 'Like("[")'],
+    "RedisCommand": ['redis.cmd(["get ", ""], [redis.embed("")])', 'redis.cmd([""], [])', 'redis.cmd(["select 1"], [])', 'redis.cmd(["a\\u{0}b"], [])'],
+    "PutCondition": ["Always", "IfAbsent", 'IfVersion("")', 'IfVersion("*")', 'IfVersion("\\"")'],
+    "About": ['About.new("text/plain")', 'About.new("")', 'About.new("a", metadata: [("a", ""), ("b", " ä\\n")])', 'About.new("a", metadata: [("A", "")])', 'About.new("a", encoding: Some(""))'],
+    "FileMode": ["Read", "ReadWrite", "CreateNew", "Append"],
+    "LinkRule": ["Kept", "Followed"],
+    "Client": ['Client.new("https://a.example/b")', 'Client.new("")', 'Client.new("https://a.example/?q")'],
+    "Event": ['Event.text("")', '{ Event.text("a\\r\\nb\\rc") with id: Some("\\n"), name: Some("") }'],
+    "Command": ['Command.new("", [])', 'Command.new("a", ["", "\\u{0}"], variables: [("", "")])'],
+    "Query": ['Query.from_text("")', 'Query.from_text("select 1")', 'Query.from_text("select $1")', 'Query.from_text("select 1; select 2")', 'Query.from_text("\\u{0}")', "Query.from_text(\"select 'a\")", 'Query.list([1, 2])', "Query.list(empty_i32())"],
+    "Migration": ['Migration { name: "", sql: "" }', 'Migration { name: "a", sql: "create table a (b int)" }', 'Migration { name: "b", sql: "\\u{0}" }'],
+    "Array[Migration]": ["empty_migration()", '[Migration { name: "", sql: "create table a (b int)" }]', '[Migration { name: "a", sql: "" }, Migration { name: "a", sql: "select 1" }]', '[Migration { name: "b", sql: "\\u{0}" }]'],
+    "SpanContext": ['SpanContext { trace: "", span: "", is_kept: true, state: "" }'],
+    "Program": ['Program.new("")', 'Program.new("a\\u{1b}[31m")'],
+}
+
+
 class Maker(both.Maker):
     """Values at the edges in the place of those by chance."""
 
@@ -99,11 +142,26 @@ class Maker(both.Maker):
         if kind == "Range[i32]" and self.is_walked:
             # Those that a loop can go through, also at the ends of the type.
             return ["(0..0)", "(3..1)", "(0..=0)", "(0..5)", "(2147483645..=2147483647)", "(-2147483648..=-2147483647)", "(2147483640..=2147483647).step_by(5)", "(0..=5).step_by(9007199254740991)", "(-2147483648..=2147483647).step_by(2147483647)", "(2147483645..=2147483647).reverse()"]
+        if kind in OTHERS:
+            return OTHERS[kind]
+        made = re.fullmatch(r"Stream\[(.*), \(\)\]", kind, re.S)
+        if made:
+            name = both.slug(made[1], self)
+            self.streams = getattr(self, "streams", {})
+            self.streams[name] = made[1]
+            return ["stream_%s(%s)" % (name, value) for value in self.edges("Array[%s]" % made[1])]
+        made = re.fullmatch(r"Result\[(.*)\]", kind, re.S)
+        if made:
+            good, wrong = both.split(made[1])
+            name = both.slug("%s or %s" % (good, wrong), self)
+            self.results = getattr(self, "results", {})
+            self.results[name] = (good, wrong)
+            return ["good_%s(%s)" % (name, value) for value in self.edges(good)[:5]] + ["wrong_%s(%s)" % (name, value) for value in self.edges(wrong)[:5]]
         made = re.fullmatch(r"(Array|Option)\[(.*)\]", kind, re.S)
         if made:
             inside = self.edges(made[2])
             if made[1] == "Option":
-                return ["None"] + ["Some(%s)" % value for value in inside[:6] + inside[-2:]]
+                return ["none_%s()" % both.slug(made[2], self)] + ["Some(%s)" % value for value in inside[:6] + inside[-2:]]
             some = [value for value in inside if len(value) < 400]
             name = both.slug(made[2], self)
             return ["empty_%s()" % name, "[%s]" % some[0], "[%s, %s]" % (some[0], some[0]), "[%s]" % ", ".join(some[:9]), "[%s]" % ", ".join(some[-9:]), "[%s]" % ", ".join(reversed(some))]
@@ -123,14 +181,32 @@ MODULES = {
     "std/net/urls": ("urls", "urls"), "std/system/paths": ("paths", None), "std/encoding/base64": ("base64", "base64"), "std/encoding/hex": ("hex", "hex"),
     "std/text/encodings": ("encodings", None), "std/time": ("time", "time"), "std/encoding/json": ("json", "json"), "std/encoding/yaml": ("yaml", "yaml"), "std/encoding/toml": ("toml", "toml"),
     "std/encoding/csv": ("csv", "csv"), "std/text/regex": ("regex", "regex"), "std/text/html": ("html", None), "std/observe/log": ("log", None), "std/observe/trace": ("trace", "trace"),
-    "std/net/http": ("http", None), "std/database/redis": ("redis", None), "std/encoding/compress": ("compress", None), "std/crypto": ("crypto", None),
-    "std/web/page": ("page", None),
+    "std/net/http": ("http", None), "std/encoding/compress": ("compress", None), "std/crypto": ("crypto", None),
+    "std/system/files": ("files", None), "std/system/processes": ("processes", None), "std/system/random": ("random", None), "std/system/tar": ("tar", None), "std/system/zip": ("zip", None),
+    "std/database/redis": ("redis", None), "std/database/redis/hashes": ("hashes", None), "std/database/redis/lists": ("lists", None), "std/database/redis/sets": ("sets", None),
+    "std/database/redis/sorted_sets": ("sorted_sets", None), "std/database/redis/streams": ("streams", None), "std/net/http/events": ("events", None), "std/crypto/jwt": ("jwt", None),
+    "std/net/tcp": ("tcp", None), "std/database": ("database", None), "std/cloud/storage": ("storage", None),
 }
-NATIVE = {"std/encoding/compress", "std/crypto", "std/crypto/keys", "std/crypto/jwt", "std/system/tar", "std/system/zip", "std/database/redis", "std/database"}
+# The handlers for tests, by effect. The first ones are for both targets.
+HANDLERS = {
+    "Random": "with random.seeded(1)", "Async": "with async.simulate", "Clock": "with async.simulate", "Log": "with log.ignored",
+    "Trace": "with trace.ignored", "Metrics": "with metrics.in_memory",
+    "Http": "with http.answered(fn(request) http.bytes(request.body, \"text/plain\").with_header(\"x-url\", request.url))",
+}
+NATIVE_HANDLERS = {
+    "Files": "with files.in_memory([(\"a\", \"text\"), (\"/b/c.txt\", \"\")])", "Env": "with env.in_memory", "Redis": "with redis.in_memory", "Storage": "with storage.in_memory",
+    "Database": "with sqlite.in_memory", "HttpStream": "with http.without_server", "Processes": "with processes.answered(fn(command) Ok(processes.prints(command.program())))",
+    "Tcp": "with tcp.answered(fn(connection) { connection.write_text(\"a\\nb\")? })",
+}
 OWNERS = {"std/core/array": "Array", "std/core/char": "Char", "std/core/list": "List", "std/core/queue": "Queue", "std/core/string": "String", "std/core/decimal": "Decimal"}
 FITTING_OF = {"Url": "urls", "Date": "time", "Time": "time", "TimeOfDay": "time", "LocalDateTime": "time", "Duration": "time", "Zone": "time", "Uuid": "uuid", "Regex": "regex"}
+ENDLESS = {"listen", "follow", "watch", "consume"}
 # Lengths that nobody has the memory for. A test of its own says what they do.
 LONG = {"repeat", "pad_start", "pad_end", "to_fixed", "to_base"}
+
+
+# The modules that a page cannot have, as the documentation says.
+native = set()
 
 
 def functions(path):
@@ -146,6 +222,8 @@ def functions(path):
         elif not code and line.startswith("## "):
             head = re.match(r"## `(std/[\w/]+)`", line)
             module, owner = head[1] if head else "prelude", ""
+        elif line == "Works only in native programs.":
+            native.add(module)
         elif not code and line.startswith("### "):
             head = re.match(r"### Functions of `(\w+)`", line)
             owner = head[1] if head else ""
@@ -165,6 +243,9 @@ def functions(path):
                 while at + 1 < len(lines) and (text.count("(") > text.count(")") or text.count("[") > text.count("]") or lines[at + 1].strip().startswith("does ")):
                     at += 1
                     text += " " + lines[at].strip()
+                # One of an example has a body.
+                if "{" in text or re.search(r"\) = |\w = \w+\(|\] = ", text) and not re.search(r": [\w\[\]]+ = ", text):
+                    continue
                 yield dict(split_signature(text), module=module, owner=owner, around=around, comment=" ".join(comment))
 
 
@@ -202,9 +283,21 @@ def put(kinds, text):
 
 def calls_of(maker, one, most):
     """(expression, type of its result or None) for one function, or KeyError with the reason why there is none."""
-    does = [part for part in both.split(one["does"].strip("()")) if part and part != "E"]
-    if any(not part.startswith("Fail[") for part in does):
-        raise KeyError("it has the effect " + ", ".join(does))
+    does = [part for part in both.split(re.sub(r"^\((.*)\)$", r"\1", one["does"])) if part and part != "E"]
+    needs = [part for part in does if not part.startswith("Fail[")]
+    if one["result"].startswith("Stream["):
+        needs += [part for part in both.split(both.split(one["result"][7:-1])[1].strip("()")) if part != "E" and not part.startswith("Fail[")]
+    if any(part not in HANDLERS and part not in NATIVE_HANDLERS for part in needs):
+        raise KeyError("it has the effect " + ", ".join(needs))
+    one["is_native"] = one["module"] in native or one["module"] == "std/text/regex" or any(part in NATIVE_HANDLERS for part in needs)
+    # Those that need others go around them.
+    order = ["Async", "Clock", "Random"]
+    needed = sorted(set(needs) | ({"Async"} if "Redis" in needs else set()), key=lambda name: order.index(name) if name in order else 9)
+    around_it = " ".join(dict.fromkeys((HANDLERS | NATIVE_HANDLERS)[name] + "\n " for name in needed))
+    if one["name"] in ENDLESS:
+        raise KeyError("it waits for what others do")
+    if one["result"] == "Never":
+        raise KeyError("it only fails")
     around, owner = one["around"], one["owner"] or OWNERS.get(one["module"], "")
     where = MODULES.get(one["module"])
     maker.fitting = ()
@@ -226,7 +319,8 @@ def calls_of(maker, one, most):
         letter = re.match(r"\w+", generic)[0]
         if letter not in TYPES or TYPES[letter] is None:
             raise KeyError("nobody makes a " + letter)
-        choices = [dict(before, **{letter: each}) for before in choices for each in TYPES[letter]]
+        pool = ["i32", "u8", "Date"] if owner == "Range" else TYPES[letter]
+        choices = [dict(before, **{letter: each}) for before in choices for each in pool]
 
     made = []
     share = max(4, most // len(choices))
@@ -241,7 +335,7 @@ def calls_of(maker, one, most):
                 kind = kind.replace("Self.Bits", {"f32": "u32", "f64": "u64"}.get(plain.get("Self"), "u32"))
             kind = without_effects(put(plain, kind))
             values = maker.edges(kind)
-            if one["name"] in LONG and re.fullmatch(r"usize|u32", kind):
+            if (one["name"] in LONG or one["module"] == "std/system/random") and re.fullmatch(r"usize|u32", kind):
                 values = [value for value in values if len(value) < 8]
             if default:
                 values = ["%s: %s" % (label, value) for value in values] + [None]
@@ -258,16 +352,27 @@ def calls_of(maker, one, most):
             rows = [tuple(values[at % len(values)] for values in shuffled) for at in range(longest)][:max(share, 1)]
             rows += [tuple(maker.chance.choice(values) for values in lists) for _ in range(share - len(rows))]
         result = one["result"]
-        if item:
+        # The type of the result is only written where nothing else says a type parameter.
+        letters = [re.match(r"\w+", generic)[0] for generic in one["generics"]]
+        if all(any(re.search(r"\b%s\b" % letter, kind) for _, kind, _ in one["takes"]) for letter in letters):
+            result = None
+        if result and item:
             result = result.replace("Self.Item", item)
-        result = put(plain, result)
-        if "Self." in result:
+        result = put(plain, result) if result else None
+        if result and "Self." in result:
             result = None
         fails = [part for part in does if part.startswith("Fail[")]
+        if one["result"].startswith("Stream["):
+            item_of, effects = both.split(one["result"][7:-1])
+            fails = [part for part in both.split(effects.strip("()")) if part.startswith("Fail[")]
+            result = put(plain, "Option[Array[%s]]" % item_of)
         if result and fails:
             result = "Result[%s, %s]" % (result, fails[0][5:-1])
         for row in dict.fromkeys(rows):
             given = [value for value in row if value is not None]
+            before = after = ""
+            if one["result"].startswith("Stream["):
+                after = ".to_array()"
             if around:
                 before, given = ("(%s).%s" % (given[0], one["name"]), given[1:]) if one["takes"] and one["takes"][0][0] == "self" else ("%s.%s" % (plain["Self"], one["name"]), given)
                 made.append(("%s(%s)" % (before, ", ".join(given)), result))
@@ -280,12 +385,16 @@ def calls_of(maker, one, most):
                     made.append(("%s.%s(%s)" % (where[0], one["name"], ", ".join(given)), result))
             else:
                 raise KeyError("nobody calls functions of `%s`" % one["module"])
+            made[-1] = (around_it, made[-1][0] + after, made[-1][1])
     return made
 
 
-IMPORTS = """import std/core/decimal with Decimal
+IMPORTS = """import std/async with Async
+import std/core/decimal with Decimal
 import std/core/list with List
 import std/core/queue with Queue
+import std/core/stream with Stream
+import std/database with DatabaseError, Migration, Query
 import std/encoding with DecodeError, Mistake, Number, Value
 import std/encoding/base64
 import std/encoding/csv with CsvRow
@@ -293,11 +402,14 @@ import std/encoding/hex
 import std/encoding/json
 import std/encoding/toml with EncodeError
 import std/encoding/yaml
-import std/net/http with Cookie, Header, Request, Response
+import std/net/http with Client, Cookie, Header, HttpError, Refusal, Request, Response
+import std/net/http/events with Event, EventError
 import std/net/urls with Url, UrlError
-import std/observe/log with Field, LogLevel
+import std/observe/log with Field, Log, LogLevel
+import std/observe/metrics
 import std/observe/trace with SpanContext
 import std/system/paths
+import std/system/random with Random
 import std/system/uuid with Uuid, UuidError
 import std/text/encodings
 import std/text/html with Html
@@ -308,7 +420,24 @@ import std/time with
 
 
 NATIVE_IMPORTS = """import std/crypto with Hash, Key, KeyError
+import std/crypto/jwt with Claims, TokenError, TokenKey
+import std/cloud/storage with About, ObjectInfo, ObjectItem, ObjectPage, PutCondition, Storage, StorageError, StoredObject
+import std/crypto/keys with KeyKind, PrivateKey, PublicKey, Scheme
+import std/database/redis with Expiry, Redis, RedisCommand, RedisError, Reply, Topic, TopicEvent
+import std/database/redis/hashes
+import std/database/redis/lists
+import std/database/redis/sets
+import std/database/redis/sorted_sets
+import std/database/redis/streams with StreamEntry
+import std/database/sqlite
 import std/encoding/compress with CompressError, CompressLevel, Format
+import std/net/tcp with Tcp, TcpError
+import std/system/args with Program
+import std/system/env with Env, EnvError
+import std/system/files with FileEntry, FileError, FileInfo, FileMode, Files, LinkRule
+import std/system/processes with Command, Exit, Finished, ProcessError, Processes
+import std/system/zip with ZipError
+import std/system/tar with TarError
 """
 
 
@@ -345,8 +474,8 @@ def main():
             if only and only not in label:
                 continue
             try:
-                for call, result in calls_of(maker, one, most):
-                    groups[one["module"] in NATIVE].append((label, one["comment"], call, result))
+                for handlers, call, result in calls_of(maker, one, most):
+                    groups[one["is_native"]].append((label, one["comment"], call, result, handlers))
             except KeyError as why:
                 left_out[label] = why.args[0]
     print("left out:", len(left_out))
@@ -363,20 +492,34 @@ def main():
 
 def run(asterion, folder, maker, made, targets):
     path = os.path.join(folder, "both_test.ast")
-    helpers = "".join("fn empty_%s() -> Array[%s] { [] }\n" % pair for pair in sorted(getattr(maker, "empties", {}).items()))
-    if "fn empty_u8()" not in helpers:
-        helpers += "fn empty_u8() -> Array[u8] { [] }\n"
-    before = IMPORTS + (NATIVE_IMPORTS if len(targets) == 1 else "") + "\n" + helpers + "\n"
+    helpers = {}
+    for name, kind in sorted(getattr(maker, "empties", {}).items()):
+        helpers["empty_" + name] = "fn empty_%s() -> Array[%s] { [] }" % (name, kind)
+        helpers["none_" + name] = "fn none_%s() -> Option[%s] { None }" % (name, kind)
+    for name, kind in getattr(maker, "streams", {}).items():
+        helpers["stream_" + name] = "fn stream_%s(items: Array[%s]) -> Stream[%s, ()] { Stream.from_items(items) }" % (name, kind, kind)
+    helpers["empty_migration"] = "fn empty_migration() -> Array[Migration] { [] }"
+    for name, (good, wrong) in getattr(maker, "results", {}).items():
+        helpers["good_" + name] = "fn good_%s(value: %s) -> Result[%s, %s] { Ok(value) }" % (name, good, good, wrong)
+        helpers["wrong_" + name] = "fn wrong_%s(value: %s) -> Result[%s, %s] { Err(value) }" % (name, wrong, good, wrong)
+    helpers["empty_u8"] = "fn empty_u8() -> Array[u8] { [] }"
+    words = set(re.findall(r"\b(?:empty|none|good|wrong|stream)_\w+", " ".join(call for _, _, call, _, _ in made)))
+    helpers = [line for name, line in sorted(helpers.items()) if name in words]
+    imports = IMPORTS + NATIVE_IMPORTS if len(targets) == 1 else IMPORTS
+    if len(targets) == 1:
+        imports = imports.replace("import std/database with ", "import std/database with Database, ")
+    before = imports + "\n" + "".join(line + "\n" for line in helpers) + "\n"
     first = before.count("\n") + 1
     unfit = {}
     while made:
         with open(path, "w") as file:
             file.write(before)
-            for at, (_, _, call, result) in enumerate(made):
+            for at, (_, _, call, result, handlers) in enumerate(made):
+                handlers = handlers.replace("\n", ";")
                 if result and "Never" not in result:
-                    file.write('test "c%d" { let given: %s = %s; echo(given) }\n' % (at, result, call))
+                    file.write('test "c%d" { %s let given: %s = %s; echo(given) }\n' % (at, handlers, result, call))
                 else:
-                    file.write('test "c%d" { echo(%s) }\n' % (at, call))
+                    file.write('test "c%d" { %s echo(%s) }\n' % (at, handlers, call))
         checked = subprocess.run([asterion, "check", "--json", path], capture_output=True, text=True)
         wrong = {}
         for line in checked.stdout.split("\n") + checked.stderr.split("\n"):
@@ -387,9 +530,19 @@ def run(asterion, folder, maker, made, targets):
             if checked.returncode != 0:
                 print("cannot be checked:", checked.stdout[-500:], checked.stderr[-500:])
             break
+        # Only the first use of a name is told.
+        missing = {found[1] for found in map(re.compile(r"`(\w+)` is not imported").match, wrong.values()) if found}
+        blamed = {made[at][0]: why for at, why in wrong.items() if at >= 0 and "is not imported" in why}
+        for at, (label, _, call, _, _) in enumerate(made):
+            for name in missing:
+                if re.search(r"\b%s\b" % name, call) or label in blamed:
+                    wrong.setdefault(at, "`%s` is not imported here" % name)
+        wrong = {at: why for at, why in wrong.items() if at >= 0} or wrong
         if min(wrong) < 0:
             print(wrong)
             return 1
+        if os.environ.get("ROUNDS"):
+            print("round:", len(made), len(wrong), [(at, made[at][2][:150], why) for at, why in list(wrong.items())[:2]], flush=True)
         for at, why in wrong.items():
             unfit.setdefault(made[at][0], (made[at][2][:200], why))
         made = [call for at, call in enumerate(made) if at not in wrong]
@@ -399,7 +552,7 @@ def run(asterion, folder, maker, made, targets):
     print("%d calls of %d functions" % (len(made), len({one[0] for one in made})))
     ends = [both.results(asterion, target, path, first) for target in targets]
     bad, told = 0, set()
-    for at, (label, comment, call, _) in enumerate(made):
+    for at, (label, comment, call, _, _) in enumerate(made):
         found = [end.get(at, "nothing") for end in ends]
         if len(set(found)) > 1 and not is_near(label, found):
             bad += 1

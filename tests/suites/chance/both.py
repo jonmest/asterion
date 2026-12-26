@@ -158,7 +158,7 @@ class Maker:
         if kind == "Format":
             return self.chance.choice(["Gzip", "Zstd", "Brotli"])
         if kind == "CompressLevel":
-            return self.chance.choice(["Fastest", "Usual", "Smallest"])
+            return self.chance.choice(["Fast", "Usual", "Small"])
         made = re.fullmatch(r"(\w+)\[(.*)\]", kind, re.S)
         if made:
             name, inside = made.group(1), split(made.group(2))
