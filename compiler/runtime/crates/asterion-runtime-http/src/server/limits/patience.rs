@@ -19,6 +19,11 @@ const HEAD: Duration = Duration::from_secs(10);
 /// How long a client may take nothing of what waits for it.
 const STUCK: Duration = Duration::from_secs(60);
 
+/// How long the next bytes of an answer may take after the client ended its side of the connection. One that sends
+/// nothing more can still wait for the answer, as `nc -N` and some checks of load balancers do. One that went away looks
+/// the same until something is written to it, and nobody should work for it any more.
+const HALF_CLOSED: Duration = Duration::from_millis(100);
+
 /// A connection with limits of time.
 pub(crate) struct Patient<S> {
     stream: S,
@@ -28,6 +33,8 @@ pub(crate) struct Patient<S> {
     head: Option<Pin<Box<Sleep>>>,
     /// Ends when the client has to take something.
     stuck: Option<Pin<Box<Sleep>>>,
+    /// Ends when a client that sends nothing more counts as one that went away.
+    half_closed: Option<Pin<Box<Sleep>>>,
     /// Whether the client may still send a body that nobody reads.
     unread: Unread,
     /// What still comes after the last answer.
@@ -41,9 +48,28 @@ impl<S> Patient<S> {
             seat,
             head: None,
             stuck: None,
+            half_closed: None,
             unread,
             rest: None,
         }
+    }
+
+    /// Whether the end of what the client sends has to wait, because its request is whole and its answer is not. hyper
+    /// ends the connection as soon as it knows of the end, and drops what it did not write yet.
+    fn holds_the_end(&mut self, context: &mut Context<'_>) -> bool {
+        let Some(seat) = &self.seat else {
+            return false;
+        };
+        if self.stuck.is_some() {
+            return true;
+        }
+        if !seat.is_busy() || self.unread.is_left() {
+            return false;
+        }
+        let half_closed = self
+            .half_closed
+            .get_or_insert_with(|| Box::pin(time::sleep(HALF_CLOSED)));
+        half_closed.as_mut().poll(context).is_pending()
     }
 
     /// Notes whether writing went on, and fails when it did not for too long.
@@ -73,6 +99,10 @@ impl<S: AsyncRead + Unpin> AsyncRead for Patient<S> {
         let this = self.get_mut();
         let before = buffer.filled().len();
         let polled = Pin::new(&mut this.stream).poll_read(context, buffer);
+        let is_end = matches!(polled, Poll::Ready(Ok(()))) && buffer.filled().len() == before;
+        if is_end && buffer.remaining() > 0 && this.holds_the_end(context) {
+            return Poll::Pending;
+        }
         let seat = this.seat.as_ref().filter(|seat| !seat.is_busy());
         let Some(seat) = seat else {
             this.head = None;
@@ -98,6 +128,7 @@ impl<S: AsyncRead + AsyncWrite + Unpin> AsyncWrite for Patient<S> {
         bytes: &[u8],
     ) -> Poll<io::Result<usize>> {
         let this = self.get_mut();
+        this.half_closed = None;
         let polled = Pin::new(&mut this.stream).poll_write(context, bytes);
         this.after_writing(context, polled)
     }
@@ -108,6 +139,7 @@ impl<S: AsyncRead + AsyncWrite + Unpin> AsyncWrite for Patient<S> {
         parts: &[IoSlice<'_>],
     ) -> Poll<io::Result<usize>> {
         let this = self.get_mut();
+        this.half_closed = None;
         let polled = Pin::new(&mut this.stream).poll_write_vectored(context, parts);
         this.after_writing(context, polled)
     }

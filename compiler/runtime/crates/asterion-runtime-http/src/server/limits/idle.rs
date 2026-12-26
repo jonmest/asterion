@@ -17,8 +17,10 @@ use super::super::servers::{self, Around};
 use super::busy;
 use super::patience::Patient;
 use super::unread::Unread;
+use super::untaken::{STUCK, Untaken};
 use crate::executor::Reactor;
 use crate::io::Io;
+use crate::outgoing::Broken;
 use crate::timer;
 
 /// How long a client may take to close a connection after it heard that no more requests are taken.
@@ -26,6 +28,13 @@ const CLOSING: Duration = Duration::from_secs(5);
 
 /// How many requests a client may have open at once on a connection. It waits with more.
 const MOST_REQUESTS: u32 = 100;
+
+/// How much of the body of a request may come before the program reads it.
+const AHEAD: u32 = 256 * 1024;
+
+/// The same for all requests of a connection together. With less, some whose bodies the program does not read yet would
+/// keep those of all others from coming, and behind a proxy the others are those of other people.
+const AHEAD_TOGETHER: u32 = MOST_REQUESTS * AHEAD;
 
 /// Ends when no request was open for `limit`.
 async fn unused(seat: &Seat, limit: Duration) {
@@ -53,19 +62,30 @@ pub(crate) async fn serve_http2<S>(
     let Around { seat, finishing } = around;
     let idle = finishing.idle();
     let of_service = Arc::clone(&seat);
+    let untaken = Untaken::new();
+    let of_answers = Arc::clone(&untaken);
     let service = service_fn(move |request| {
         let answer = arrived::arrived(request, Arc::clone(&peer), Arc::clone(&arrival));
-        busy::counted(&of_service, answer)
+        let answer = busy::counted(&of_service, answer);
+        let waits = of_answers.request();
+        async move { Ok::<_, Broken>(answer.await?.map(|body| waits.answered(body))) }
     });
     let connection = http2::Builder::new(Reactor)
         .timer(timer::Tokio)
         .max_concurrent_streams(MOST_REQUESTS)
         .max_header_list_size(servers::MOST_OF_HEAD_HTTP2)
+        .initial_stream_window_size(AHEAD)
+        .initial_connection_window_size(AHEAD_TOGETHER)
         .serve_connection(Io(Patient::new(stream, None, Unread::default())), service);
     let mut connection = pin!(connection);
     let asked = finishing.asked_on(Instant::now(), || seat.is_unused());
     let over = race::either(unused(&seat, idle), race::either(asked, seat.leaves()));
-    let ended = race::unless(connection.as_mut(), over).await;
+    let ended = race::unless(
+        race::unless(connection.as_mut(), untaken.is_stuck(STUCK)),
+        over,
+    )
+    .await;
+    // Whoever took nothing for too long does not hear why.
     if ended.is_some() {
         return;
     }
@@ -74,6 +94,7 @@ pub(crate) async fn serve_http2<S>(
         time::sleep(CLOSING).await;
         unused(&seat, Duration::from_millis(1)).await;
     };
+    let unanswered = race::either(unanswered, untaken.is_stuck(STUCK));
     drop(race::unless(connection, unanswered).await);
 }
 

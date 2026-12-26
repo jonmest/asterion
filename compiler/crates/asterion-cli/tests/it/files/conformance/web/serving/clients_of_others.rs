@@ -1,0 +1,128 @@
+//! What a server does for clients of others: those that send much on one connection of HTTP/2, that fail for an answer
+//! which should have no body, and that end their side of a connection early.
+
+use std::net::Shutdown;
+use std::thread;
+use std::time::Duration;
+
+use super::programs::{by_node, serving};
+use crate::files::conformance::web::limits;
+
+/// A server over TLS with a route that waits before it reads anything, and answers whose status has no body.
+const SERVER: &str = r#"import std/async with Async
+import std/net/http with HttpServer, HttpStream, Route, Tls
+import std/net/tcp
+import std/time with Duration
+
+fn routes() -> Array[Route[(Async, HttpStream)]] {
+  [
+    Route.post("/waits", fn(_) {
+      Async.sleep(Duration.seconds(3))
+      http.text("waited")
+    }).streamed(),
+    Route.post("/reads", fn(request) http.text("${request.body.len()}")),
+    Route.get("/204", fn(_) http.text("no body", status: 204)),
+    Route.get("/205", fn(_) http.text("no body", status: 205)),
+    Route.get("/304", fn(_) http.text("no body", status: 304)),
+  ]
+}
+
+fn main() {
+  let tls = Tls { certificate: "CERTS/localhost.pem", key: "CERTS/key.pem" }
+  let address = tcp.served(fn(_) (), fn(address) address)?
+  print_line(address)
+  HttpServer.serve(address, routes(), tls: Some(tls))?
+}
+"#;
+
+/// Two uploads on one connection, of which the first is larger than the window that all of them share would be, and
+/// answers without a body. The client of Node fails for one with a body.
+const UPLOADS: &str = r#"
+const http2 = require("node:http2");
+const fs = require("node:fs");
+const ca = fs.readFileSync(`${process.env.CERTS}/root.pem`);
+const open = () =>
+  new Promise((done) => {
+    const attempt = () => {
+      const session = http2.connect(`https://localhost:${process.env.PORT}`, { ca });
+      session.on("error", () => setTimeout(attempt, 20));
+      session.on("remoteSettings", () => done(session));
+    };
+    attempt();
+  });
+const send = (session, method, path, size) =>
+  new Promise((done) => {
+    let data = "", status;
+    const request = session.request({ ":method": method, ":path": path }, { endStream: size === 0 });
+    request.on("response", (headers) => (status = `${headers[":status"]} ${headers["content-length"]}`));
+    request.on("data", (part) => (data += part));
+    request.on("error", (error) => done(error.code));
+    request.on("end", () => done(`${status} ${data}`));
+    if (size > 0) request.end(Buffer.alloc(size, 65));
+  });
+(async () => {
+  const session = await open();
+  const waits = send(session, "POST", "/waits", 3000000);
+  await new Promise((done) => setTimeout(done, 200));
+  const start = Date.now();
+  const beside = await send(session, "POST", "/reads", 200000);
+  console.log(beside, Date.now() - start < 2000);
+  console.log(await waits);
+  for (const path of ["/204", "/205", "/304"]) console.log(path, await send(session, "GET", path, 0));
+  session.destroy();
+})();
+"#;
+
+// [PRG-18], [PRG-183]
+#[test]
+fn a_server_of_http2_reads_an_upload_beside_one_that_waits_and_sends_no_body_where_none_can_be() {
+    let server = serving("together_server", SERVER);
+    let printed = by_node(UPLOADS, &server.port);
+    assert_eq!(
+        printed,
+        "200 6 200000 true\n200 6 waited\n/204 204 undefined \n/205 205 undefined \n/304 304 undefined \n"
+    );
+}
+
+/// A server whose answers take a while, or do not come in time.
+const LATE: &str = r#"import std/async with Async
+import std/net/http with HttpServer, Refusal, Request, Response, Route
+import std/net/tcp
+import std/time with Duration
+
+fn late(request: Request) -> Response does Async, Console, Fail[Refusal] {
+  defer print_line("ended ${request.url}")
+  let millis: i64 = request.param("millis")?
+  Async.sleep(Duration.millis(millis))
+  http.text("${"x".repeat(3000000)}${request.url}")
+}
+
+fn main() {
+  let address = tcp.served(fn(_) (), fn(address) address)?
+  print_line(address)
+  HttpServer.serve(address, [Route.get("/late/:millis", late)])?
+}
+"#;
+
+// [PRG-19]
+#[test]
+fn a_client_that_ended_its_side_still_gets_a_quick_answer() {
+    let server = serving("together_half", LATE);
+    for (path, comes) in [
+        ("/late/0", true),
+        ("/late/20", true),
+        ("/late/60000", false),
+    ] {
+        let mut connection = limits::connect(&server.port);
+        limits::ask(&mut connection, path);
+        connection.shutdown(Shutdown::Write).unwrap();
+        assert_eq!(
+            limits::answer(&mut connection, path, Duration::from_secs(8)),
+            comes,
+            "{path}"
+        );
+    }
+    // The route of the last one was cancelled.
+    thread::sleep(Duration::from_millis(200));
+    assert!(server.printed().contains(&"ended /late/60000".to_owned()));
+}

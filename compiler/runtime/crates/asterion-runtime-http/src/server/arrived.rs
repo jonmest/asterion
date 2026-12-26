@@ -199,9 +199,12 @@ fn url_and_headers<B>(request: &mut Request<B>) -> (String, u64) {
     (path, shapes::headers_of_map(map, host))
 }
 
-/// Whether an answer with `status` to a request with the method `asked` can have a body.
-fn has_body(asked: &Method, status: StatusCode) -> bool {
-    *asked != Method::HEAD && status != StatusCode::NO_CONTENT && status != StatusCode::NOT_MODIFIED
+/// Whether an answer with `status` can have a body (RFC 9110, 6.4.1 and 15.3.6). That of 101 is the connection.
+fn status_has_body(status: StatusCode) -> bool {
+    !matches!(
+        status,
+        StatusCode::NO_CONTENT | StatusCode::RESET_CONTENT | StatusCode::NOT_MODIFIED
+    )
 }
 
 /// Gives a request to the program, and gives back its answer. A method that `Method` does not have
@@ -243,12 +246,16 @@ pub(crate) async fn arrived(
     let watch = Watch::new(gone);
     let mut response = answered.await;
     if let Ok(response) = &mut response {
+        // hyper leaves the body out with HTTP/1.1 only, and a client of HTTP/2 can refuse the answer for it.
+        if !status_has_body(response.status()) {
+            *response.body_mut() = Outgoing::Whole(None);
+        }
         lengths::keep_right(response, &asked);
     }
     // A whole answer is sent now; a body in parts has a watch of its own.
     match &response {
         // hyper drops a body that such an answer cannot have, and the client is still there.
-        Ok(response) if response.body().is_in_parts() && has_body(&asked, response.status()) => {
+        Ok(response) if response.body().is_in_parts() && asked != Method::HEAD => {
             watch.pass_on();
         }
         Ok(_) | Err(_) => watch.sent(),

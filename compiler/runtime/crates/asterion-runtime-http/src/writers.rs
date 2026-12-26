@@ -53,6 +53,8 @@ pub(super) struct Writer {
     about: About,
     /// How long the other side may take for one part.
     patience: Option<Duration>,
+    /// The client of a server that this answers.
+    gone: Option<Arc<Gone>>,
     /// Takes the parts, until the body ends.
     parts: Option<mpsc::Sender<Bytes>>,
     broken: Arc<AtomicBool>,
@@ -76,6 +78,7 @@ fn writer(about: About, gone: Option<&Arc<Gone>>) -> (Outgoing, Writer) {
     let writer = Writer {
         about,
         patience: gone.is_some().then_some(STUCK),
+        gone: gone.map(Arc::clone),
         parts: Some(sender),
         broken,
         client: None,
@@ -109,6 +112,7 @@ pub(super) fn for_client_connection(about: About) -> (mpsc::Receiver<Bytes>, Wri
     let writer = Writer {
         about,
         patience: Some(STUCK),
+        gone: None,
         parts: Some(sender),
         broken: Arc::new(AtomicBool::new(false)),
         client: None,
@@ -200,10 +204,10 @@ pub fn write(writer: u64, bytes: u64) -> Pair {
             .client
             .as_ref()
             .map(|client| (Arc::clone(&client.failure), client.goes_on));
-        let of_part = (found.about.clone(), found.patience);
+        let of_part = (found.about.clone(), found.patience, found.gone.clone());
         Ok((parts.clone(), of_part, failed))
     });
-    let (parts, (about, patience), failed) = match used {
+    let (parts, (about, patience, gone), failed) = match used {
         Ok(used) => used,
         Err(misused) => return failure::raised(misused.message()),
     };
@@ -226,7 +230,13 @@ pub fn write(writer: u64, bytes: u64) -> Pair {
     results::answer(waited, |sent| match sent {
         Some(Ok(())) => results::ok_number(0),
         Some(Err(_)) => refused(&about, failed.as_ref()),
-        None => HttpProblem::TimedOut.failure(&about),
+        None => {
+            // Nobody waits for the next part either.
+            if let Some(gone) = gone {
+                gone.left();
+            }
+            HttpProblem::TimedOut.failure(&about)
+        }
     })
 }
 
