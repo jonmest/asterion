@@ -160,7 +160,12 @@ impl Asked {
             self.method,
             Method::GET | Method::HEAD | Method::OPTIONS | Method::PUT | Method::DELETE
         );
-        same && matches!(self.body, Sent::Whole(_))
+        same && self.is_whole()
+    }
+
+    /// Whether its body can be sent again.
+    pub(super) fn is_whole(&self) -> bool {
+        matches!(self.body, Sent::Whole(_))
     }
 }
 

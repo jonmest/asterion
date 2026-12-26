@@ -15,6 +15,7 @@ asterion-runtime-objects.workspace = true
 asterion-runtime-panics.workspace = true
 asterion-runtime-tasks.workspace = true
 asterion-runtime-values.workspace = true
+h2 = { workspace = true, optional = true }
 http-body-util.workspace = true
 hyper.workspace = true
 libc.workspace = true
@@ -26,7 +27,7 @@ tokio-rustls = { workspace = true, optional = true }
 # answers of the client, which only the start program with the client has (decision 0035).
 [features]
 default = ["tls", "compression"]
-tls = ["asterion-runtime-io/tls", "dep:rustls", "dep:tokio-rustls", "hyper/http2"]
+tls = ["asterion-runtime-io/tls", "dep:h2", "dep:rustls", "dep:tokio-rustls", "hyper/http2"]
 compression = ["asterion-runtime-compress/full"]
 
 [lints]

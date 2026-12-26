@@ -27,6 +27,8 @@ pub struct Places {
     /// Those that were idle when it was looked last, and the one that was so for longest at the end.
     idle: Vec<Idle>,
     full: Full,
+    /// The system gave no connection the last time, because the program has as many files open as it may.
+    is_out_of_files: bool,
 }
 
 /// The place of a connection, until this is dropped.
@@ -61,6 +63,7 @@ impl Places {
             seats: Arc::default(),
             idle: Vec::new(),
             full: Full::default(),
+            is_out_of_files: false,
         }
     }
 
@@ -77,7 +80,9 @@ impl Places {
             }
             let place = Arc::clone(&self.free).acquire_owned();
             if let Ok(place) = time::timeout(LOOK, place).await {
-                self.seats.crowd(Crowd::Nobody);
+                if !self.is_out_of_files {
+                    self.seats.crowd(Crowd::Nobody);
+                }
                 return place.ok();
             }
         }
@@ -90,16 +95,22 @@ impl Places {
 
     /// Gives a place to a connection that begins now.
     #[must_use]
-    pub fn taken(&self, permit: OwnedSemaphorePermit) -> Place {
+    pub fn taken(&mut self, permit: OwnedSemaphorePermit) -> Place {
+        self.is_out_of_files = false;
         Place {
             seat: self.seats.another(),
             _permit: permit,
         }
     }
 
-    /// The system gave no connection.
+    /// The system gave no connection. If the program can have no more, one is closed for the one that waits, as when all
+    /// places are taken.
     pub fn refused(&mut self, error: &io::Error) {
-        self.full.refused(&self.address, error);
+        if self.full.refused(&self.address, error) {
+            self.is_out_of_files = true;
+            self.seats.crowd(Crowd::Waits);
+            self.make_room();
+        }
     }
 
     /// Asks the connection that has been idle for longest to end. All are only looked at when none is left of

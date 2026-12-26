@@ -69,8 +69,8 @@ async fn exchange(mut asked: Asked, about: About) -> Result<Response<Incoming>, 
 }
 
 /// Sends a request on a kept connection to its origin if there is one, else on a new one. A
-/// request that a kept connection did not send, or that can be sent again after the connection
-/// broke, goes on a new connection once.
+/// request that a kept connection did not send, that the server says it did not begin, or that can be sent again after
+/// the connection broke, goes on a new connection.
 async fn send_once(asked: &mut Asked) -> Result<Response<Incoming>, HttpProblem> {
     let origin = Origin::of(&asked.target);
     let mut request = asked.request()?;
@@ -87,20 +87,41 @@ async fn send_once(asked: &mut Asked) -> Result<Response<Incoming>, HttpProblem>
                 unsent: Some(unsent),
                 ..
             }) => request = unsent,
-            Err(Unanswered { problem, .. }) => {
-                if !(asked.can_repeat() && matches!(problem, HttpProblem::ConnectionLost(_))) {
+            Err(Unanswered {
+                problem,
+                is_untouched,
+                ..
+            }) => {
+                let is_lost = matches!(problem, HttpProblem::ConnectionLost(_));
+                if !(is_untouched && asked.is_whole() || is_lost && asked.can_repeat()) {
+                    asked.is_sent.store(!is_untouched, Ordering::SeqCst);
                     return Err(problem);
                 }
                 request = asked.request()?;
             }
         }
     }
-    let mut connection = connections::open(&asked.target).await?;
-    asked.is_sent.store(true, Ordering::SeqCst);
-    let answered = connection.send(request).await;
-    let response = answered.map_err(|unanswered| unanswered.problem)?;
-    Ok(carried(origin, connection, response))
+    let mut tries = 0;
+    loop {
+        let mut connection = connections::open(&asked.target).await?;
+        asked.is_sent.store(true, Ordering::SeqCst);
+        let unanswered = match connection.send(request).await {
+            Ok(response) => return Ok(carried(origin, connection, response)),
+            Err(unanswered) => unanswered,
+        };
+        let is_untouched = unanswered.is_untouched;
+        asked.is_sent.store(!is_untouched, Ordering::SeqCst);
+        tries += 1;
+        if !(is_untouched && asked.is_whole()) || tries == TRIES {
+            return Err(unanswered.problem);
+        }
+        // A server that is just being replaced takes a connection, and then no request on it.
+        request = asked.request()?;
+    }
 }
+
+/// How many new connections a request gets while the server says that it did not begin it.
+const TRIES: usize = 3;
 
 /// The answer that came on `connection`, with what closes the connection if the program does not read
 /// the body to its end. The connection is kept once it did.

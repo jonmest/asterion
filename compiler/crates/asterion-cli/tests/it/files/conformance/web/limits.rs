@@ -6,7 +6,7 @@ use std::net::TcpStream;
 use std::thread;
 use std::time::Duration;
 
-use super::serving::programs::{by_node, serving};
+use super::serving::programs::{by_node, serving, serving_with_files};
 
 /// A server that has two connections open at once. The answer to a path with `slow` takes some time.
 const TWO: &str = r#"import std/async with Async
@@ -115,6 +115,29 @@ fn a_connection_that_says_nothing_ends_for_one_that_waits() {
     assert!(!answer(&mut third, "/third", Duration::from_secs(4)));
     assert!(answer(&mut third, "/third", Duration::from_secs(4)));
     drop(silent);
+}
+
+// [PRG-183]
+#[test]
+fn a_connection_ends_for_one_that_waits_when_the_program_may_open_no_more_files() {
+    let source = TWO.replace(", most: 2", "");
+    let server = serving_with_files("limit_files", &source, 40);
+    let mut kept = Vec::new();
+    for number in 0..80 {
+        let mut connection = connect(&server.port);
+        let path = format!("/{number}");
+        ask(&mut connection, &path);
+        assert!(
+            answer(&mut connection, &path, Duration::from_secs(4)),
+            "{path}"
+        );
+        kept.push(connection);
+    }
+    let problems = server.problems();
+    assert!(
+        problems.contains("the system gives the program no more connections"),
+        "{problems}"
+    );
 }
 
 /// A server over TLS whose answer to `/slow` takes longer than a connection may be unused.

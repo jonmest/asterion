@@ -30,8 +30,9 @@ impl Full {
         }
     }
 
-    /// The system gave no connection. A client that left before it was taken is nothing to say.
-    pub(super) fn refused(&mut self, address: &str, error: &io::Error) {
+    /// The system gave no connection. A client that left before it was taken is nothing to say. Gives back whether the
+    /// program has as many files open as it may, so that somebody waits.
+    pub(super) fn refused(&mut self, address: &str, error: &io::Error) -> bool {
         let is_ours = matches!(
             error.raw_os_error(),
             Some(libc::EMFILE | libc::ENFILE | libc::ENOBUFS | libc::ENOMEM)
@@ -41,6 +42,7 @@ impl Full {
                 "{address}: the system gives the program no more connections, and others wait: {error}"
             ));
         }
+        is_ours
     }
 }
 

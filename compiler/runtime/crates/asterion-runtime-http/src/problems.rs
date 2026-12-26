@@ -189,6 +189,9 @@ pub(super) fn of_hyper(error: &hyper::Error) -> HttpProblem {
     if let Some(problem) = of_alert(error) {
         return problem;
     }
+    if let Some(problem) = of_http2(error) {
+        return problem;
+    }
     if error.is_incomplete_message() || error.is_closed() || error.is_canceled() || is_reset(error)
     {
         return other_side_closed();
@@ -197,6 +200,44 @@ pub(super) fn of_hyper(error: &hyper::Error) -> HttpProblem {
         return HttpProblem::TimedOut;
     }
     HttpProblem::Other(format!("no answer came ({error})"))
+}
+
+/// Whether the server says that it did not begin the request, as when it takes no more of them on this connection
+/// (RFC 9113, 8.7). Servers do so in ordinary work: nginx after a thousand requests, and everyone who is replaced.
+#[cfg(feature = "tls")]
+pub(super) fn is_untouched(error: &hyper::Error) -> bool {
+    let cause = error.source();
+    let cause = cause.and_then(|cause| cause.downcast_ref::<h2::Error>());
+    cause.is_some_and(|cause| {
+        cause.is_remote()
+            && (cause.is_go_away()
+                || cause.is_reset() && cause.reason() == Some(h2::Reason::REFUSED_STREAM))
+    })
+}
+
+/// Only HTTP/2 can say it.
+#[cfg(not(feature = "tls"))]
+pub(super) fn is_untouched(_error: &hyper::Error) -> bool {
+    false
+}
+
+/// The problem of a request over HTTP/2 that the server ended, or whose connection broke.
+#[cfg(feature = "tls")]
+fn of_http2(error: &hyper::Error) -> Option<HttpProblem> {
+    let cause = error.source()?.downcast_ref::<h2::Error>()?;
+    if cause.is_io() {
+        return Some(other_side_closed());
+    }
+    let reason = cause.reason().filter(|_| cause.is_remote())?;
+    Some(HttpProblem::ConnectionLost(format!(
+        "the other side ended the request: {}",
+        reason.description()
+    )))
+}
+
+#[cfg(not(feature = "tls"))]
+fn of_http2(_error: &hyper::Error) -> Option<HttpProblem> {
+    None
 }
 
 /// The problem of a body that broke off before it ended.
