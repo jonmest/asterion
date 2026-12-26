@@ -80,6 +80,9 @@ test "the variables of the environment come first" {
   assert(found(of([secret, session])) == Ok(Credentials.new("a", "b", session: Some("c"))))
   assert(no_keys(of([])) == "`AWS_ACCESS_KEY_ID` is set without `AWS_SECRET_ACCESS_KEY`")
   assert(found({ of([]) with variables: [("HOME", "/home/ada")] }) == Ok(Credentials.new("x", "y")))
+
+  let nameless = { of([]) with variables: [("HOME", "/home/ada"), secret] }
+  assert(no_keys(nameless) == "`AWS_SECRET_ACCESS_KEY` is set without `AWS_ACCESS_KEY_ID`")
 }
 
 let settings: String = """

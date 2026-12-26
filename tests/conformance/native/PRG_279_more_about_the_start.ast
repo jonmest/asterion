@@ -212,3 +212,23 @@ test "a longest time that nobody could check is found when the program starts" {
   assert(assert_panics { start("5m") }.contains("`max_age` is a whole number of seconds"))
   assert(assert_panics { start("") }.contains("`max_age` is a whole number of seconds"))
 }
+
+test "a provider without an address and an app without an id are found when the program starts" {
+  for wrong in [
+    "",
+    " ",
+    "id.test",
+    "ftp://id.test",
+    "https://id.test?a=b",
+    "https://ada:pw@id.test#a",
+  ] {
+    for message in [
+      assert_panics { Provider.openid(wrong) },
+      assert_panics { Provider.keycloak(wrong, "shop") },
+    ] {
+      assert(message.contains("is not the address of a provider") && !message.contains("pw"))
+    }
+  }
+
+  assert(assert_panics { App.new(Provider.google(), "") }.contains("the id of an app is empty"))
+}

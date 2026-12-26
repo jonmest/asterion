@@ -33,6 +33,9 @@ pub(pkg) fn content(app: App) -> Registered {
 /// The app with the id and the secret that the provider gave it. Without a secret it is one that people have on
 /// their machines, as for the command line.
 pub fn new(provider: Provider, id: String, secret: Option[Secret[String]] = None) -> App {
+  if id.is_blank() {
+    panic("the id of an app is empty: the provider gives it, and calls it the client ID")
+  }
   let proof = match secret {
     Some(secret) => Shared(secret)
     None => Nothing

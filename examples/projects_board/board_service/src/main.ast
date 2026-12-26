@@ -32,11 +32,14 @@ import elsewhere with Elsewhere
 import routes
 import store with Store, Stored
 
-/// The keys for TLS, if both files are named.
-fn keys() -> Option[Tls] does Env {
-  match (Env.variable("BOARD_CERTIFICATE"), Env.variable("BOARD_KEY")) {
-    (Ok(certificate), Ok(key)) => Some(Tls { certificate, key })
-    _ => None
+/// The keys for TLS, if the environment names their files. Only one of the two is a mistake: the passwords of everybody
+/// would be sent as they are.
+fn keys() -> Option[Tls] does Env, Fail[String] {
+  match (elsewhere.set("BOARD_CERTIFICATE"), elsewhere.set("BOARD_KEY")) {
+    (Some(certificate), Some(key)) => Some(Tls { certificate, key })
+    (None, None) => None
+    _ =>
+      Fail.raise("`BOARD_CERTIFICATE` and `BOARD_KEY` belong together, and only one of them is set")
   }
 }
 
@@ -65,8 +68,12 @@ fn main() {
   // It seals what a browser keeps while somebody signs in at the provider, so a new one for each
   // start is enough.
   let key = Key.new()
-  let entrance = elsewhere.entrance(key)
+  let entrance = elsewhere.entrance(key)?
   let start = store.read(data)?
+
+  // A file that cannot be written is told now, and not when somebody changes something.
+  save(data, start)?
+
   with scope = async.scope
   let changes: Publisher[Versioned[Change]] = scope.publisher()
 
@@ -75,7 +82,7 @@ fn main() {
   with oauth.connect
   with elsewhere.named(entrance.map(fn(entrance) entrance.name))
 
-  let tls = keys()
+  let tls = keys()?
   let scheme = if tls == None { "http" } else { "https" }
   let is_open = Env.variable("BOARD_URL").unwrap_or("").starts_with("https://")
   let settings = SessionSettings.new(key, https_only: is_open || scheme == "https")
@@ -97,4 +104,12 @@ fn main() {
   })
 
   HttpServer.serve(address, board, tls:)?
+}
+
+test "only one of the two files for TLS is a mistake" {
+  let of = fn(variables: Array[(String, String)]) env.in_memory(variables:) { keys() }
+  let (certificate, key) = (("BOARD_CERTIFICATE", "a.pem"), ("BOARD_KEY", "b.pem"))
+  assert(of([]) == Ok(None) && of([("BOARD_KEY", "")]) == Ok(None))
+  assert(of([certificate, key]) == Ok(Some(Tls { certificate: "a.pem", key: "b.pem" })))
+  assert(of([certificate]).is_err() && of([key]).is_err())
 }

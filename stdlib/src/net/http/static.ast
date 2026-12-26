@@ -32,8 +32,18 @@ pub fn files[E](path: String, folder: String) -> Route[(Files, HttpStream, E)] {
   check_folder(folder)
   Route.get("${path.strip_suffix("/").unwrap_or(path)}/*path", fn(request) {
     let rest: String = request.param("path")?
-    file_in(folder, rest, request)?.ok_or(http.refusal(404, "there is nothing at this address"))?
+    file_in(folder, rest, request)?.ok_or(nothing(folder))?
   })
+}
+
+/// The refusal for an address without a file. The log says it if there is no folder either, as after a mistake in the
+/// settings, because then every address is one.
+fn nothing(folder: String) -> Refusal does Files {
+  let refusal = http.refusal(404, "there is nothing at this address")
+  match Files.info(folder) {
+    Err({ problem: NotFound, .. }) => refusal.with_cause("the folder `${folder}` is not there")
+    _ => refusal
+  }
 }
 
 /// Panics if `folder` is empty. What a browser asks for would be a path from the root of the machine then, so everybody

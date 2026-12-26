@@ -15076,7 +15076,8 @@ Works only in native programs.
 ```ml
 /// A provider that follows OpenID Connect, by its issuer: the address below which it has
 /// `.well-known/openid-configuration`, written as the provider itself writes it. For an API that only checks
-/// tokens, a provider of OAuth 2 that tells its addresses is enough (RFC 8414).
+/// tokens, a provider of OAuth 2 that tells its addresses is enough (RFC 8414). Panics for what is no address, such as
+/// an empty variable of the environment, so that a service does not start and then refuse everybody who signs in.
 ///
 /// Also known as `oidc`, `discover`.
 fn openid(issuer: String) -> Provider
@@ -15104,7 +15105,7 @@ fn github() -> Provider
 fn apple() -> Provider
 
 /// The accounts of `realm` on a server with Keycloak, such as `https://id.example.com`. Its tokens for an API name
-/// the API in `aud` only if the client has a mapper for its audience.
+/// the API in `aud` only if the client has a mapper for its audience. Panics for an address that is none.
 fn keycloak(address: String, realm: String) -> Provider
 
 /// The accounts of a tenant of Auth0, by its domain, such as `shop.eu.auth0.com`. Its tokens are for an API only if
