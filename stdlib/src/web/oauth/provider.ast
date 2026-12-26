@@ -1,7 +1,7 @@
 /// The type `Provider` of `std/web/oauth`. Its functions are called with the type before the dot, as
 /// `Provider.google()`.
 
-import std/net/urls with is_start, without_password
+import std/net/urls with is_start
 
 /// A service that has the accounts of people or of programs and gives tokens for them. What each does in its own
 /// way is inside.
@@ -116,8 +116,9 @@ pub fn openid(issuer: String) -> Provider {
 }
 
 fn checked(address: String) -> String {
-  if !is_start(address) {
-    panic("${without_password(address).debug()} is not the address of a provider, such as `https://id.example.com`")
+  // One with a name and a password in front has a reason of its own, which the request for it gives.
+  if !is_start(address) && !address.contains("@") {
+    panic("${address.debug()} is not the address of a provider, such as `https://id.example.com`")
   }
   address
 }

@@ -1497,7 +1497,8 @@ fn of_variables() does (Env, Fail[AwsError], Files) {
   match (variable("AWS_ACCESS_KEY_ID"), variable("AWS_SECRET_ACCESS_KEY")) {
     (Some{_0: #0 id: String}, Some{_0: #1 secret: String}) => return Option[Source].Some { _0: Source.Given { _0: new(#0, #1, variable("AWS_SESSION_TOKEN")) } }
     (Some{_0: _}, None{}) => perform Fail[AwsError].raise(AwsError.NotSet { _0: "`AWS_ACCESS_KEY_ID` is set without `AWS_SECRET_ACCESS_KEY`" })
-    (None{}, _) => ()
+    (None{}, Some{_0: _}) => perform Fail[AwsError].raise(AwsError.NotSet { _0: "`AWS_SECRET_ACCESS_KEY` is set without `AWS_ACCESS_KEY_ID`" })
+    (None{}, None{}) => ()
   }
   match variable("AWS_WEB_IDENTITY_TOKEN_FILE") {
     Some{_0: #2 token_file: String} => {
@@ -3934,22 +3935,12 @@ fn check_bucket(#0 bucket: Bucket) does Fail[StorageError] {
     loop0 match impl Iter for Array[T].next[String](#4, #5) {
       Some{_0: (#7 address: String, #6 next: usize)} => {
         #5 = #6
-        {
-          let #9 url: Option[Url] = ok[Url, UrlError](try #8 handler: Fail[UrlError] parse(#7) with #8)
-          let #11 is_web: Bool = unwrap_or[Bool](map[Url, Bool, ()](#9, fn(#10 url: Url) contains[String] by {impl Eq for String}(Array[String].of("http", "https"), scheme(#10))), false)
-          match match match not(#11) {
-            true => true
-            false => contains(#7, "?")
-          } {
-            true => true
-            false => contains(#7, "#")
-          } {
-            true => {
-              let #12 shown: String = impl Debug for String.debug(without_password(#7))
-              perform Fail[StorageError].raise(StorageError.Invalid { _0: join(#12, " is not the address of a storage, such as `https://storage.example.com`") })
-            }
-            false => ()
+        match not(is_start(#7)) {
+          true => {
+            let #8 shown: String = impl Debug for String.debug(without_password(#7))
+            perform Fail[StorageError].raise(StorageError.Invalid { _0: join(#8, " is not the address of a storage, such as `https://storage.example.com`") })
           }
+          false => ()
         }
       }
       _ => break loop0
@@ -30965,6 +30956,7 @@ fn request_of(#0 call: HttpCall) {
 }
 fn with_whole_body(#0 call: HttpCall, #1 body: Array[u8]) HttpCall { body: #1, method: #0.method, url: #0.url, headers: #0.headers, within: #0.within, is_whole: #0.is_whole, follows_redirects: #0.follows_redirects, certificate: #0.certificate, roots: #0.roots, proxy: #0.proxy }
 fn url_of(#0 call: HttpCall) #0.url
+fn without_end(#0 call: HttpCall) HttpCall { within: 0u64, method: #0.method, url: #0.url, headers: #0.headers, body: #0.body, is_whole: #0.is_whole, follows_redirects: #0.follows_redirects, certificate: #0.certificate, roots: #0.roots, proxy: #0.proxy }
 fn without_redirects(#0 call: HttpCall) HttpCall { follows_redirects: false, method: #0.method, url: #0.url, headers: #0.headers, body: #0.body, within: #0.within, is_whole: #0.is_whole, certificate: #0.certificate, roots: #0.roots, proxy: #0.proxy }
 fn with_call_header(#0 call: HttpCall, #1 name: String, #2 value: String) HttpCall { headers: replaced(#0.headers, #1, #2), method: #0.method, url: #0.url, body: #0.body, within: #0.within, is_whole: #0.is_whole, follows_redirects: #0.follows_redirects, certificate: #0.certificate, roots: #0.roots, proxy: #0.proxy }
 fn prepared_call(#0 request: Request, #1 ways: Ways, #2 is_whole: Bool) HttpCall { method: #0.method, url: #0.url, headers: #0.headers, body: #0.body, within: unwrap_or[u64](impl Numeric for i64.try_to_u64(impl Ord for i64.max(to_millis(#1.within), 1i64)), 1u64), is_whole: #2, follows_redirects: #1.follows_redirects, certificate: #1.certificate, roots: #1.roots, proxy: #1.proxy }
@@ -31664,11 +31656,18 @@ fn files[E](#0 path: String, #1 folder: String) {
   check_folder(#1)
   get[Unsent, Never, Never, (E, Files, HttpStream)] by {impl Display for Unsent, impl CanRetry for Unsent, impl Display for Never, impl CanRetry for Never, impl Display for Never, impl CanRetry for Never}(join(unwrap_or[String](strip_suffix(#0, "/"), #0), "/*path"), fn(#2 request: Request) does (Fail[Refusal], Fail[Unsent], Fail[Never], E, Files, HttpStream) {
     let #3 rest: String = param[String] by {impl Decode for String}(#2, "path")
-    match ok_or[Response, Refusal](file_in(#1, #3, #2), refusal(404u16, "there is nothing at this address")) {
+    match ok_or[Response, Refusal](file_in(#1, #3, #2), nothing(#1)) {
       Ok{_0: #4 value: Response} => #4
       Err{_0: #5 error: Refusal} => perform Fail[Refusal].raise(#5)
     }
   })
+}
+fn nothing(#0 folder: String) does Files {
+  let #1 refusal: Refusal = refusal(404u16, "there is nothing at this address")
+  match perform Files.info(#0) {
+    Err{_0: {problem: NotFound{}}} => with_cause(#1, join("the folder `", #0, "` is not there"))
+    _ => #1
+  }
 }
 fn check_folder(#0 folder: String) match is_empty(#0) {
   true => panic("the folder with the files to send is empty: write `.` for the current one")
@@ -35562,37 +35561,34 @@ fn heard[T](#0 api: Api, #1 decode: fn(Value) -> Result[T, String], #2 event: Ev
   Garbled{_0: #12 reason: String} => Heard[T].Lost { _0: CallProblem.Unreadable { _0: #12 } }
 }
 fn follow[E](#0 request: Request, #1 each: fn(Event) -> Unit does E) does (Http, E) {
-  let #3 ways: Ways = {
-    let #2 record: Ways = usual_ways()
-    Ways { within: millis(0i64), most_bytes: #2.most_bytes, follows_redirects: #2.follows_redirects, certificate: #2.certificate, roots: #2.roots, proxy: #2.proxy }
+  let #2 ways: Ways = usual_ways()
+  let #5 incoming: HttpOpen = match perform Http.ask(without_end(prepared_call(#0, #2, false))) {
+    Ok{_0: #3 incoming: HttpOpen} => #3
+    Err{_0: #4 error: HttpError} => return #1(Event.Broken { _0: #4 })
   }
-  let #6 incoming: HttpOpen = match perform Http.ask(prepared_call(#0, #3, false)) {
-    Ok{_0: #4 incoming: HttpOpen} => #4
-    Err{_0: #5 error: HttpError} => return #1(Event.Broken { _0: #5 })
-  }
-  match not(opens_stream(#6)) {
+  match not(opens_stream(#5)) {
     true => {
-      defer perform Http.drop_answer(#6)
-      return match try #7 handler: Fail[HttpError] whole(#0, #6, #3.most_bytes) with #7 {
-        Ok{_0: #8 response: Response} => #1(Event.Answered { _0: #8 })
-        Err{_0: #9 error: HttpError} => #1(Event.Broken { _0: #9 })
+      defer perform Http.drop_answer(#5)
+      return match try #6 handler: Fail[HttpError] whole(#0, #5, #2.most_bytes) with #6 {
+        Ok{_0: #7 response: Response} => #1(Event.Answered { _0: #7 })
+        Err{_0: #8 error: HttpError} => #1(Event.Broken { _0: #8 })
       }
     }
     false => ()
   }
-  let (#10 status: u16, #11 headers: Array[Header]) = (status(#6), headers(#6))
-  #1(Event.Answered { _0: Response { status: #10, headers: #11, body: Array[u8].of(), url: #0.url, cause: Option[String].None { } } })
-  let #12 coming: Reader = reader(body_of[()](#6))
+  let (#9 status: u16, #10 headers: Array[Header]) = (status(#5), headers(#5))
+  #1(Event.Answered { _0: Response { status: #9, headers: #10, body: Array[u8].of(), url: #0.url, cause: Option[String].None { } } })
+  let #11 coming: Reader = reader(body_of[()](#5))
   defer {
-    try #13 handler: Fail[HttpError] close(#12) with #13
+    try #12 handler: Fail[HttpError] close(#11) with #12
     ()
   }
   loop0 match true {
-    true => match try #14 handler: Fail[EventError] next_of(#12) with #14 {
-      Ok{_0: Some{_0: #15 event: Event}} => #1(Event.Data { _0: #15.data })
+    true => match try #13 handler: Fail[EventError] next_of(#11) with #13 {
+      Ok{_0: Some{_0: #14 event: Event}} => #1(Event.Data { _0: #14.data })
       Ok{_0: None{}} => return #1(Event.End { })
-      Err{_0: NoAnswer{_0: #16 error: HttpError}} => return #1(Event.Broken { _0: #16 })
-      Err{_0: #17 error: EventError} => return #1(Event.Garbled { _0: impl Display for EventError.display(#17) })
+      Err{_0: NoAnswer{_0: #15 error: HttpError}} => return #1(Event.Broken { _0: #15 })
+      Err{_0: #16 error: EventError} => return #1(Event.Garbled { _0: impl Display for EventError.display(#16) })
     }
     false => break loop0
   }
@@ -36273,6 +36269,16 @@ fn leads_up(#0 path: String) {
       false => String.equal(#6, "..")
     }
   })
+}
+fn is_start(#0 text: String) match try #1 handler: Fail[UrlError] parse(#0) with #1 {
+  Ok{_0: #2 url: Url} => match match contains[String] by {impl Eq for String}(Array[String].of("http", "https"), scheme(#2)) {
+    true => not(contains(#0, "?"))
+    false => false
+  } {
+    true => not(contains(#0, "#"))
+    false => false
+  }
+  Err{_0: _} => false
 }
 fn without_password(#0 text: String) {
   let (#3 scheme: String, #4 rest: String) = match split_once(#0, "://") {
@@ -48778,6 +48784,10 @@ fn content(#0 app: App) {
   #1
 }
 fn new(#0 provider: Provider, #1 id: String, #2 secret: Option[Secret[String]]) {
+  match is_blank(#1) {
+    true => panic("the id of an app is empty: the provider gives it, and calls it the client ID")
+    false => ()
+  }
   let #4 proof: Proof = match #2 {
     Some{_0: #3 secret: Secret[String]} => Proof.Shared { _0: #3 }
     None{} => Proof.Nothing { }
@@ -50125,7 +50135,17 @@ fn content(#0 provider: Provider) {
   let wrapped(#1 facts: Facts) = #0
   #1
 }
-fn openid(#0 issuer: String) Provider(facts_of(#0))
+fn openid(#0 issuer: String) Provider(facts_of(checked(#0)))
+fn checked(#0 address: String) {
+  match match not(is_start(#0)) {
+    true => not(contains(#0, "@"))
+    false => false
+  } {
+    true => panic(join(impl Debug for String.debug(#0), " is not the address of a provider, such as `https://id.example.com`"))
+    false => ()
+  }
+  #0
+}
 fn facts_of(#0 issuer: String) Facts { issuer: #0, addresses: Source.Told { }, person: PersonSource.InTokenAndAnswer { }, scopes: Array[String].of("openid", "profile", "email"), renewing: Renewing { scopes: Array[String].of("offline_access"), more: Array[(String, String)].of(("prompt", "consent")) }, secret_in_form: false, posts_back: false }
 fn google() Provider({
   let #0 record: Facts = facts_of("https://accounts.google.com")
@@ -50151,7 +50171,7 @@ fn apple() Provider({
   Facts { person: PersonSource.InToken { }, scopes: Array[String].of("openid", "name", "email"), renewing: Renewing { scopes: Array[String].of(), more: Array[(String, String)].of() }, secret_in_form: true, posts_back: true, issuer: #0.issuer, addresses: #0.addresses }
 })
 fn keycloak(#0 address: String, #1 realm: String) {
-  let #2 address: String = unwrap_or[String](strip_suffix(#0, "/"), #0)
+  let #2 address: String = checked(unwrap_or[String](strip_suffix(#0, "/"), #0))
   Provider({
     let #3 record: Facts = facts_of(join(#2, "/realms/", #1))
     Facts { person: PersonSource.InToken { }, renewing: Renewing { scopes: Array[String].of("offline_access"), more: Array[(String, String)].of() }, issuer: #3.issuer, addresses: #3.addresses, scopes: #3.scopes, secret_in_form: #3.secret_in_form, posts_back: #3.posts_back }
