@@ -1388,7 +1388,7 @@ curl -s http://127.0.0.1:8082/api/notes/add
 
 A text in the query has its quotes, `%22`, because each value is its JSON; `curl -G --data-urlencode 'query="tea"'` writes them. A read with `POST` and the arguments in the body works as well.
 
-A call of a page waits at most 30 seconds for its answer. A service that takes the connection and never answers then gives `OnTheWay(Unreachable(...))`, as a service that is not running does, and the notes page says, after 30.2 seconds:
+A call of a page waits at most 30 seconds for its answer. A service that takes the connection and never answers then gives `OnTheWay(Unreachable { .. })`, as a service that is not running does, and the notes page says, after 30.2 seconds:
 
 ```text
 The service cannot be reached: no answer within 30s, request bdb96a53f2a8e71f.

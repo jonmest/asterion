@@ -90,7 +90,7 @@ Every technical word we use, sorted by where you meet it.
 | **Header** | A name and a value sent with a request or a response: `content-type: text/plain` |
 | **Compressed**, **gzip**, **deflate**, **brotli**, **zstd** | A body that is packed smaller before it is sent, and unpacked after it comes. `gzip`, `deflate`, `brotli`, and `zstd` are formats for this; `deflate` is also the compression inside `gzip`. A server names it in the header `content-encoding`, and a client asks for it with `accept-encoding`. `std/encoding/compress` makes and reads all of them |
 | **Object storage**, **object**, **bucket** | A server that keeps files, each under a *key* such as `photos/tea.png`, for many programs at once. A file there is an *object*, and a *bucket* is a named collection of them. S3 of AWS was the first one that many people used, and others speak the same protocol. `std/cloud/storage` uses them |
-| **CORS** | The rule of browsers that a page can send requests to another server only if that server allows the address of the page |
+| **CORS** | The rule of browsers that a page can send requests to another server, and read its answers, only if headers of that server allow the address of the page |
 | **Zip file** | One file with many files in it, each of them packed smaller, and a list of them at its end. `std/system/zip` reads and writes them |
 | **Tar file** | One file with many files in it, one after the other, with their folders, permissions, and links. It has no list and nothing is packed, so it is often in a `gzip` file: `.tar.gz`. `std/system/tar` reads and writes them |
 | **CRC-32** | A number of four bytes made of many bytes, which shows that they were changed by accident. It shows nothing about a change on purpose, for which a digest is there |
@@ -125,7 +125,7 @@ Every technical word we use, sorted by where you meet it.
 | **IANA**, **TZif** | The organization that keeps the list of all time zones, their names, such as `Europe/Stockholm`, and every change of their clocks. *TZif* is the form of a file with the changes of one zone |
 | **Log**, **entry**, **field** | What a program writes about its work. An *entry* has a level, which says how much it matters, a message, and *fields*, which are names with values. `std/observe/log` writes them |
 | **Option**, **positional argument**, **command** (of a program) | What a person writes after the name of a program. An *option* has a name, as in `--port 80`, a *positional argument* has only its place, as the files of `cat a.txt b.txt`, and a *command* says what to do, as `add` in `notes add`. `std/system/args` reads them |
-| **Process**, **signal**, **session** | A *process* is a program that runs. A *signal* is a short message of the system to one: `SIGTERM` asks it to end, and `SIGKILL` ends it at once. A *session* is a process with those that it started and that did not leave it, so that a signal can reach all of them |
+| **Process**, **signal**, **session** | A *process* is a program that runs. A *signal* is a short message of the system to one, such as that of Ctrl-C: `SIGTERM` asks it to end, and `SIGKILL` ends it at once. `kill` sends one. A *session* is a process with those that it started and that did not leave it, so that a signal can reach all of them |
 | **Shell** | A program such as `sh` that reads commands as text, in which characters such as `*`, `;`, and `$` mean something. `std/system/processes` runs programs without one |
 | **Pipe** (of programs) | What `|` is in a shell: the output of one program is the input of the next one while both run |
 | **Completion** (in a shell) | What the Tab key offers for the rest of a word: options, commands, and files |
@@ -143,7 +143,6 @@ Every technical word we use, sorted by where you meet it.
 | **Counter**, **gauge**, **histogram** | A number that only grows, a number that goes up and down, and how often values were in each of several ranges |
 | **Trace**, **span**, **`traceparent`** | A *span* is a named piece of work with its start and its end, and a *trace* is all spans that belong to one request, also those of other services. The header `traceparent` names both on the way from one service to the next |
 | **Profile**, **sample**, **pprof** | A *profile* says where a program uses the processor or the memory. It is made of *samples*: looking a hundred times in a second is enough to see where most of the time goes. pprof is the format of a file for it, and the name of the tool of Go that shows it; speedscope shows it in a browser |
-| **Signal** | A short message from the system to a program, such as the one of Ctrl-C. `kill` sends one to a program with a number |
 | **OpenTelemetry**, **collector**, **OTLP** | A standard for traces and measurements, the program that takes them from services, and the form in which they are sent to it. Jaeger is a program that takes and shows traces |
 | **Checksum** | A digest of a file, written beside it, that shows whether the file came as it was made |
 | **Attestation** | A statement signed by GitHub that says which commit and which workflow a file was made from. `gh attestation verify <file> --repo jonmest/asterion` checks it |
@@ -183,14 +182,13 @@ Every technical word we use, sorted by where you meet it.
 | **State** (of a component) | A value that a component keeps from one draw to the next, as a `State` that `state` gives: read with `get`, changed with `set` or `update` |
 | **Draw** | One run of the components of a page, which says what is on it. A draw only reads; it changes nothing |
 | **App** | A workspace whose `asterion.toml` has `[app]`: a page and the service that it talks to, which `asterion dev` and `asterion build` put together |
-| **Session** | Everything that the components of a page keep, as one value: their states, the data that came, and the history. All code of the page shares it |
+| **Session** (of a page) | Everything that the components of a page keep, as one value: their states, the data that came, and the history. All code of the page shares it |
 | **Load**, **live data** | Data that a component asks a service for while it is drawn, as `load` and `live` of `std/web/page`, loaded again when its request changes. Live data also follows a stream of changes |
 | **Route** (of a server) | Which requests a function answers, as a value: `Route.get("/orders/:id", find)`. An array of routes is a server |
 | **Around** (of routes) | What a server does for several routes in the same way, such as writing a log or finding out who asks. Called middleware elsewhere |
 | **Refusal** | An answer that says why a request does not get what it asked for, with a status such as 404, as a failure of the function of a route |
 | **Multipart** | How a browser sends a form with files: each field is a part with a few headers and its content |
 | **Web socket** | A connection between a page or a program and a server on which both sides send messages whenever they want |
-| **CORS** | The headers with which a server lets pages of other sites read its answers |
 | **Route** (of a page), **link** | An address of an app and the page that it shows, as a value: `route("/", notes_page)`. A link goes to another address of the app without loading the page again |
 | **Version** (of a value that a page keeps live) | The number of changes that a service had made when it made a value, as a `Versioned[T]` of `std/net/remote`. A page compares versions to put a value that it loaded and the changes of a stream in the right order; a value that is older than what the page shows is *stale* |
 | **Address**, **port** | Where a server listens: a computer and a port, as in `127.0.0.1:8080`. The port is the number that tells the servers on one computer apart |
@@ -221,7 +219,7 @@ Every technical word we use, sorted by where you meet it.
 | **Signature** | The outside of a function: its parameters, result, and effects |
 | **Body** | The inside of a function |
 | **Resolve** | Find out what a name means |
-| **Scope** | The names that can be used at some place |
+| **Scope** (of names) | The names that can be used at some place |
 | **Lowering** | Turning code into a simpler form for the next step |
 | **Inference** | Finding out types that nobody wrote down |
 | **Unify** | Make two types equal, and thereby answer open questions: if `Option[?]` has to equal `Option[i32]`, then `?` is `i32` |
@@ -232,7 +230,7 @@ Every technical word we use, sorted by where you meet it.
 | **Interning** | Storing every name once, and using its number from then on |
 | **Target** | What a program is turned into: machine code, which `asterion.toml` calls `native`, or JavaScript for the `browser` |
 | **Core** | A smaller form of Asterion that a program is turned into after all checks. Every target starts from it |
-| **Stop signal** | The second of the two words that a function of machine code gives back: zero for a normal result, or the mark of a handler or a panic that stopped its code |
+| **Stop signal** | The second of the two words that a function of machine code gives back: zero for a normal result, or the mark of what stopped its code, such as a failure, a handler, or a panic inside `catch_panic` or a request |
 | **`Dup`, `Drop`** | The two steps of a reference count in MIR: `Dup` says that one more owner holds a value, and `Drop` says that one owner lets go of it |
 | **Runtime** | The JavaScript that the compiler adds to a program, such as the checks of arithmetic and the handlers of system effects. A program gets only the parts of it that it uses. On machine code, the **runtime library**: Rust code built once by us for each kind of machine and joined to every program |
 | **Evidence** | How a type implements a trait. A function with a bound gets it from its caller |
@@ -318,7 +316,6 @@ Every technical word we use, sorted by where you meet it.
 | **Upward call** | A call from a lower crate into a higher one, through a function pointer that the higher one installs at the start, so that the lower crate does not depend on it |
 | **`unsafe`** | Rust code that the Rust compiler cannot prove safe, such as reading memory at an address. The runtime library needs it; the compiler forbids it |
 | **`extern "C"`** | A Rust function that is called the way C calls functions, so that machine code from Cranelift can call it |
-| **Stop signal** | The second word that a function of native code gives back: zero, or what stops the code that called it, such as a failure, or a panic inside `catch_panic` or a request |
 | **Signal handler** | A function that the operating system calls when something goes wrong in a program, such as a read beyond the end of a stack |
 | **Guard area** | Memory at the end of a stack that may not be read or written, so that a stack that is full is noticed instead of overwriting other memory |
 | **Standard output**, **standard input** | Where a program prints text, and where it reads text that comes from outside. A panic writes standard output out before it ends the program |
