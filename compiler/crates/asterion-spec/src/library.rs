@@ -249,6 +249,36 @@ pub mod names {
     }
 }
 
+/// The effects that the system handles (PRG-06).
+pub const SYSTEM_EFFECTS: &[Known] = &[
+    // Files and folders (PRG-13, PRG-53).
+    names::FILES,
+    // Other programs (PRG-60).
+    names::PROCESSES,
+    // Network connections (PRG-17).
+    names::TCP,
+    // Requests to other services (PRG-16).
+    names::HTTP,
+    // Web servers that answer requests (PRG-18), and what comes and goes in parts.
+    names::HTTP_SERVER,
+    names::HTTP_STREAM,
+    names::POSTGRES,
+    names::GRPC,
+    names::SQLITE,
+    names::KAFKA,
+    names::BROWSER,
+    names::RANDOM,
+    names::CLOCK,
+    // Standard output, error, and input (PRG-11).
+    names::CONSOLE,
+    names::INSPECT,
+    names::ENV,
+    // Waiting without using the processor (EFF-20).
+    names::ASYNC,
+    // Calls to foreign code (PRG-08).
+    names::IO,
+];
+
 /// A function of a trait of the prelude.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct OfTrait {

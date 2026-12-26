@@ -6,6 +6,7 @@
 mod effect_functions;
 #[macro_use]
 mod functions;
+mod generated;
 mod image;
 mod layout;
 mod lines;

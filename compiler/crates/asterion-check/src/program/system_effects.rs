@@ -1,36 +1,7 @@
 //! The effects that the system handles, and what handles them in a test.
 
+pub(crate) use asterion_spec::library::SYSTEM_EFFECTS;
 use asterion_spec::library::{Known, names};
-
-/// The effects that the system handles (PRG-06).
-pub(crate) const SYSTEM_EFFECTS: &[Known] = &[
-    // Files and folders (PRG-13, PRG-53).
-    names::FILES,
-    // Other programs (PRG-60).
-    names::PROCESSES,
-    // Network connections (PRG-17).
-    names::TCP,
-    // Requests to other services (PRG-16).
-    names::HTTP,
-    // Web servers that answer requests (PRG-18), and what comes and goes in parts.
-    names::HTTP_SERVER,
-    names::HTTP_STREAM,
-    names::POSTGRES,
-    names::GRPC,
-    names::SQLITE,
-    names::KAFKA,
-    names::BROWSER,
-    names::RANDOM,
-    names::CLOCK,
-    // Standard output, error, and input (PRG-11).
-    names::CONSOLE,
-    names::INSPECT,
-    names::ENV,
-    // Waiting without using the processor (EFF-20).
-    names::ASYNC,
-    // Calls to foreign code (PRG-08).
-    names::IO,
-];
 
 /// What handles an effect of the system in a test (MOD-23).
 pub(crate) struct ForTests {

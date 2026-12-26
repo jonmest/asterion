@@ -1,11 +1,13 @@
-//! The records of the library that the runtime makes itself. It writes their fields one after the other, so a field
-//! that is new in the library has to be new in the runtime too: a program would read what lies behind the record.
+//! The records of the library that the runtime makes or reads itself. It counts their fields, so a field that is new in
+//! the library has to be new in the runtime too: somebody would read what lies behind the record. That a start program
+//! was built with the same library is told by the fingerprint, which has all of these types.
 
 use std::path::Path;
 
 use crate::files::folder;
 
-/// A record or a variant with names, the file that declares it, its fields, and what makes it in `compiler/runtime`.
+/// A record or a variant with names, the file that declares it, its fields, and what makes or reads it in
+/// `compiler/runtime`.
 struct Made {
     file: &'static str,
     name: &'static str,
@@ -27,7 +29,117 @@ const fn made(
     }
 }
 
-const RECORDS: [Made; 35] = [
+const RECORDS: [Made; 47] = [
+    made(
+        "net/http/sending",
+        "HttpCall",
+        &[
+            "method",
+            "url",
+            "headers",
+            "body",
+            "within",
+            "is_whole",
+            "follows_redirects",
+            "certificate",
+            "roots",
+            "proxy",
+        ],
+        "`call` in http/shapes.rs, which reads it",
+    ),
+    made(
+        "net/http/sending",
+        "Tls",
+        &["certificate", "key"],
+        "`tls_keys` in http/shapes.rs, which reads it",
+    ),
+    made(
+        "net/http/serving",
+        "HttpSettings",
+        &["most", "idle", "ends_within", "tls", "clients"],
+        "`settings` in http/shapes.rs, which reads it",
+    ),
+    made(
+        "net/grpc/network",
+        "Settings",
+        &[
+            "most",
+            "most_calls",
+            "most_bytes",
+            "tls",
+            "clients",
+            "ends_within",
+        ],
+        "grpc/shapes.rs, which reads it",
+    ),
+    made(
+        "net/grpc/network",
+        "Outgoing",
+        &[
+            "url",
+            "certificate",
+            "method",
+            "headers",
+            "limit",
+            "most_bytes",
+            "roots",
+        ],
+        "grpc/shapes.rs, which reads it",
+    ),
+    made(
+        "net/kafka/message",
+        "Message",
+        &["topic", "key", "value", "headers"],
+        "kafka/messages.rs, which reads it",
+    ),
+    made(
+        "net/kafka/operations",
+        "KafkaMembership",
+        &["group", "topics", "start", "within", "set_aside"],
+        "kafka/settings.rs, which reads it",
+    ),
+    made(
+        "database/migration",
+        "Migration",
+        &["name", "sql"],
+        "database/operations.rs, which reads it",
+    ),
+    made(
+        "database/query",
+        "Query",
+        &["text", "parts"],
+        "database/statements.rs, which reads it",
+    ),
+    made(
+        "system/processes/command",
+        "Command",
+        &[
+            "program",
+            "arguments",
+            "folder",
+            "variables",
+            "only_these_variables",
+            "input",
+            "output",
+            "errors",
+            "most_bytes",
+            "within",
+            "before",
+        ],
+        "io/processes/command.rs, which reads it",
+    ),
+    made(
+        "system/uuid",
+        "Uuid",
+        &["high", "low"],
+        "database/values.rs, which reads it",
+    ),
+    made(
+        "time/local",
+        "LocalDateTime",
+        &["date", "time"],
+        "database/values.rs, which reads it",
+    ),
     made(
         "database/cell",
         "Column",
@@ -294,7 +406,7 @@ fn declared(text: &str, name: &str) -> Option<Vec<String>> {
 }
 
 #[test]
-fn a_record_that_the_runtime_makes_has_the_fields_of_the_library() {
+fn a_record_that_the_runtime_makes_or_reads_has_the_fields_of_the_library() {
     let library = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../stdlib/src");
     let mut wrong = Vec::new();
     for Made {
