@@ -8,12 +8,12 @@ import std/cloud/storage/kinds with
   ObjectInfo, ObjectItem, ObjectPage, PartUpload, PutCondition, Sum, UploadLink, UploadedPart
 import std/cloud/storage/pages with page_of
 import std/cloud/storage/parts with checked_parts, unknown_upload, version_of
+import std/cloud/storage/s3/headers with headers_of_link
 import std/cloud/storage/source with OpenObject, next_of, object_of
 import std/core/cell with Cell
 import std/crypto with digest
 import std/encoding/compress with crc32
 import std/encoding/hex
-import std/net/http with Header
 import std/net/urls
 import std/time with Duration, Time
 
@@ -233,9 +233,10 @@ fn link(purpose: LinkPurpose, lives: Duration) -> UploadLink {
 
   match purpose {
     ToRead { key, .. } => UploadLink { method: Get, url: url(key, []), headers: [] }
-    ToWrite { key, about, .. } => {
-      let headers = [Header { name: "content-type", value: about.about().content_type }]
-      UploadLink { method: Put, url: url(key, []), headers }
+    ToWrite { key, about, only, .. } => UploadLink {
+      method: Put,
+      url: url(key, []),
+      headers: headers_of_link(about, only),
     }
     ToWritePart { upload, number, .. } => {
       let query = [("upload", upload.id), ("part", "${number}")]

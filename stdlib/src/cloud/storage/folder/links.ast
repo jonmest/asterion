@@ -5,7 +5,7 @@ import std/cloud/storage/effect with LinkPurpose, Storage
 import std/cloud/storage/error with StorageError
 import std/cloud/storage/key with text
 import std/cloud/storage/kinds with ObjectInfo, UploadLink
-import std/cloud/storage/s3/headers with condition_of, headers_of
+import std/cloud/storage/s3/headers with headers_of_link
 import std/crypto with Key, hmac, is_same
 import std/encoding/base64
 import std/encoding/json
@@ -48,15 +48,8 @@ pub(pkg) fn make(
   match purpose {
     ToRead { .. } => UploadLink { method: Get, url, headers: [] }
 
-    ToWrite { about, only, .. } => {
-      // The same as those of a server, so that a page that forgets one finds out on this machine.
-      let headers = headers_of(about).concat(condition_of(only))
-      UploadLink {
-        method: Put,
-        url,
-        headers: headers.map(fn(header) Header { name: header.0, value: header.1 }),
-      }
-    }
+    ToWrite { about, only, .. } =>
+      UploadLink { method: Put, url, headers: headers_of_link(about, only) }
 
     ToWritePart { .. } => UploadLink { method: Put, url, headers: [] }
   }
@@ -118,8 +111,8 @@ fn done(
     }
 
     ToWrite { key, about, only, size } => {
-      let headers = headers_of(about).concat(condition_of(only))
-      let has_all = headers.all(fn(header) request.header(header.0) == Some(header.1))
+      let headers = headers_of_link(about, only)
+      let has_all = headers.all(fn(header) request.header(header.name) == Some(header.value))
       if !fits(request, size) || !has_all { refuse() }
       Storage.put_object(key, request.body, about, only)?
       http.empty(status: 200)

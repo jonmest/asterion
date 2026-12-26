@@ -5,7 +5,7 @@ import std/cloud/storage/kinds with ObjectInfo, PutCondition, Sum
 import std/cloud/storage/words with decoded, encoded
 import std/encoding/base64
 import std/encoding/hex
-import std/net/http with Response
+import std/net/http with Header, Response
 import std/time with Time
 
 /// The headers of a request that writes an object about which this is said.
@@ -35,6 +35,13 @@ pub(pkg) fn condition_of(only: PutCondition) -> Array[(String, String)] {
     IfAbsent => [("if-none-match", "*")]
     IfVersion(version) => [("if-match", "\"${version}\"")]
   }
+}
+
+/// The headers of a link for an upload. A server, a folder, and a test ask for the same, so that a page that forgets one
+/// finds out before it is in use.
+pub(pkg) fn headers_of_link(about: CheckedAbout, only: PutCondition) -> Array[Header] {
+  let headers = headers_of(about).concat(condition_of(only))
+  headers.map(fn(header) Header { name: header.0, value: header.1 })
 }
 
 /// The version in the header `etag` or an element `ETag`. A proxy that packs answers puts `W/` before it.

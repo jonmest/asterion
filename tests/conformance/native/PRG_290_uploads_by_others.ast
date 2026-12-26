@@ -1,10 +1,13 @@
 //! Objects that others write in parts: a page with links, or several programs. In memory and in a folder.
 
 import std/async with Async
+import std/cloud/aws with Credentials
 import std/cloud/storage with About, PartUpload, Storage, StorageError, UploadedPart
 import std/encoding/json
+import std/net/http with Header
 import std/system/files with Files
-import std/time with duration
+import std/system/random
+import std/time with Time, duration
 
 /// Runs `body` with each of the storages that need no server.
 fn with_each(
@@ -99,4 +102,22 @@ test "a link lives from a second to seven days" {
   assert(
     Storage.download_link("a b", duration"168h")? == "https://storage.example/a%20b?lives=604800",
   )
+}
+
+/// The headers that a page has to send with a link.
+fn headers_of_a_link() -> Array[Header] does Storage, Fail[StorageError] {
+  let about = About.new("text/plain", metadata: [("by", "ä")])
+  Storage.upload_link("a", duration"1m", about, only: IfAbsent)?.headers
+}
+
+test "a link in memory asks for the same headers as that of a server" {
+  with random.seeded(7)
+  with async.simulate(Time.from_unix_seconds(1800000000))
+  with http.answered(fn(_) http.empty())
+  with aws.keys(Credentials.new("id", "secret"))
+  let memory = storage.in_memory { headers_of_a_link()? }?
+  let server = storage.connect_s3("https://storage.example", "photos", "us-east-1") {
+    headers_of_a_link()?
+  }?
+  assert(memory == server && memory.len() == 3)
 }

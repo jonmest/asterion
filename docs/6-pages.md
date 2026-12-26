@@ -460,7 +460,7 @@ fn query[T: Encode + Decode](name: String, first: T) -> State[T] does View
 /// A state that the browser keeps for the next visit, and for the other tabs with a page of the same
 /// server: `let me = stored("me", "")`. The same name is the same state everywhere on the page. The
 /// first page of a service has its first value. A browser may keep nothing, as when a person forbids
-/// it; the state is then as one of `state`.
+/// it; the state is then as one of `state`. Panics if the page has the name with another first value as well.
 fn stored[T: Encode + Decode](name: String, first: T) -> State[T] does View
 
 /// Draws `body` for each of `items`, with states of its own for each. `key` says which item it is,

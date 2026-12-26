@@ -9757,7 +9757,7 @@ fn calls_traced[T, E](body: fn() -> T does (Http, E)) -> T does Http, Trace, E
 /// `service` is the name of the program there, and `headers` go with each request, as for the key of a
 /// service that asks for one. The spans that are left are sent when `body` ends or is stopped.
 ///
-/// `part` is how many of all traces are kept, from 0 to 1. Whoever starts a trace decides: the traces of
+/// `part` is how many of all traces are kept, from 0 to 1, and any other number is a panic. Whoever starts a trace decides: the traces of
 /// a caller are kept if the caller keeps them, so all programs keep the same ones.
 ///
 /// While the collector is away, 10000 spans wait for it, and it is asked less and less often, at least
