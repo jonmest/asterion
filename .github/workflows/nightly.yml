@@ -53,6 +53,13 @@ jobs:
         env:
           NEXTEST_PROFILE: ci
       - run: just check-dynamodb
+  proxies:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: cargo install --locked just@1.46.0
+      - run: just check-proxies
   # The files of a release, made and installed, so that a tag does not end in an error that nobody has seen
   # (decision 0040). Nothing of this is published.
   release:

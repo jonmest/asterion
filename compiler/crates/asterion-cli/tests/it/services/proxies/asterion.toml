@@ -1,0 +1,3 @@
+# A service and its client with a proxy of others between them: `just check-proxies`.
+[package]
+name = "proxies"

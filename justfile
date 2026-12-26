@@ -165,6 +165,12 @@ check-dynamodb: runtime
     cargo build --package asterion-cli --locked
     ../packages/dynamodb/checks/with-server.sh target/debug/asterion
 
+# A service of ours and its client with nginx, HAProxy, Caddy, Traefik, and Envoy between them: what a client gets has to be
+# the same as without one (decision 0085). Needs Docker, and loads the images once, 500 MB.
+check-proxies: runtime
+    cargo build --package asterion-cli --locked
+    ./crates/asterion-cli/tests/it/services/proxies/with-proxies.sh target/debug/asterion
+
 # The tests of `std/web/oauth` with a real provider, Keycloak 26.4, or the version in `KEYCLOAK` (decision
 # 0091). Needs Docker, and loads the image once, 460 MB.
 check-sign-in: runtime
