@@ -342,9 +342,10 @@ pub(super) fn arrived_request(number: u64, came: &Came<'_>, peer: &Peer) -> u64 
         came.headers,
         shared.empty,
         shared.nothing,
+        shared.none,
         text::some_object(values::fields(0, &arrival, 0b11_1110)),
     ];
-    values::fields(0, &request, 0b11_1111)
+    values::fields(0, &request, 0b111_1111)
 }
 
 /// The number of a `Request` that arrived, or 0 for one that a program made.
@@ -355,7 +356,7 @@ pub(super) fn number_of(request: u64) -> u64 {
 /// The fields of `Request` with its method, its URL, and what the server knows of it.
 pub(super) const METHOD: u32 = 0;
 pub(super) const URL: u32 = 1;
-const ARRIVAL: u32 = 5;
+const ARRIVAL: u32 = 6;
 
 /// An `HttpCall` as Rust values.
 pub(super) fn call(call: u64) -> Call {

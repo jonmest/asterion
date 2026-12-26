@@ -8631,12 +8631,20 @@ pub type Method =
 /// A request to a server. `Request.new(Put, "/books/7").with_json(book)` makes one.
 pub type Request = {
   method: Method,
+
   /// The whole URL, or for a request that came to a server, the path with the query.
   url: String,
   headers: Array[Header],
   body: Array[u8],
+
   /// The parts of the path that the route of a server names, with their texts: `param` reads one.
   params: Array[(String, String)],
+
+  /// The path of the route that answers it, as it was written, such as `/orders/:id`. So all requests of one kind can be
+  /// counted together. `None` if no route fits, and for a request that a program made.
+  /// also: pattern, matched_path
+  route: Option[String],
+
   /// What the server knows of the request that came. `None` for one that a program made.
   arrival: Option[Arrival],
 } deriving (Eq, Debug)
@@ -9672,7 +9680,7 @@ fn logged[X: Display + CanRetry, E](
 ) -> Response does Log, Clock, Random, E
 
 /// Answers a request with `body`, and measures it: the histogram `http_server_request_duration_seconds`
-/// with the labels `http_request_method` and `http_response_status_code`, whose `_count` is the number
+/// with the labels `http_request_method`, `http_route`, and `http_response_status_code`, whose `_count` is the number
 /// of requests, and the gauge `http_server_active_requests`. A failure of `body` counts as the status
 /// that its answer gets, 500 or 503, and goes on. A request that is stopped, as when the caller went away, is not in the histogram.
 fn measured[X: CanRetry, E](
