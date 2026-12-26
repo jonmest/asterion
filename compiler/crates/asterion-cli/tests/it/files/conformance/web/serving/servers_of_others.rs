@@ -1,0 +1,182 @@
+//! What the client does with servers of others: many answers that are open on one connection of HTTP/2, connections that
+//! die or end soon, and answers in odd forms.
+
+use std::io::{Read, Write};
+use std::net::{TcpListener, TcpStream};
+use std::thread;
+
+use crate::files::conformance::same;
+use crate::files::conformance::tls::{self, Servers};
+
+/// A server of Node that speaks HTTP/2, and a way to it on which nothing goes on after `/freeze` was answered, while
+/// new connections work. Prints both ports.
+const SERVERS: &str = r#"
+const fs = require("node:fs");
+const http2 = require("node:http2");
+const net = require("node:net");
+const read = (name) => fs.readFileSync(`${process.argv[1]}/${name}`);
+const server = http2.createSecureServer({ key: read("key.pem"), cert: read("localhost.pem"), settings: { maxConcurrentStreams: 100 } });
+let connections = 0;
+const open = new Set();
+server.on("session", (session) => { connections += 1; session.on("error", () => {}); });
+server.on("stream", (stream, headers) => {
+  stream.on("error", () => {});
+  const path = headers[":path"];
+  stream.respond({ ":status": 200 });
+  if (path === "/large") {
+    const part = Buffer.alloc(65536, 97);
+    const more = () => { while (!stream.destroyed) if (!stream.write(part)) return stream.once("drain", more); };
+    return more();
+  }
+  if (path === "/open") return stream.write("open");
+  if (path === "/freeze") setTimeout(() => open.forEach((pair) => { pair.frozen = true; }), 100);
+  stream.end(path === "/connections" ? String(connections) : path);
+});
+const way = net.createServer((from) => {
+  const to = net.connect(server.address().port, "127.0.0.1");
+  const pair = { frozen: false };
+  open.add(pair);
+  for (const [one, other] of [[from, to], [to, from]]) {
+    one.on("data", (part) => pair.frozen || other.write(part)).on("error", () => {});
+  }
+});
+server.listen(0, "127.0.0.1", () => way.listen(0, "127.0.0.1", () => console.log(server.address().port, way.address().port)));
+"#;
+
+/// Holds answers open, and asks for something small beside them.
+const HOLDS: &str = r#"import std/async with Async
+import std/net/http with Client, Download, Http, Request
+import std/time with Duration
+
+fn told(client: Client, path: String) -> String does Http {
+  match client.get(path) {
+    Ok(answer) => answer.read_text().unwrap_or("?")
+    Err(error) => error.problem.debug()
+  }
+}
+
+fn main() {
+  let mut kept: Array[Download] = []
+  let client = Client.new("https://localhost:PORT", within: Duration.seconds(4))
+  for _ in 0..4 { kept = kept.push(client.open(Request.new(Get, "/large"))?) }
+  Async.sleep(Duration.millis(500))
+  print_line(told(client, "/beside-large-ones"))
+  for _ in 0..100 { kept = kept.push(client.open(Request.new(Get, "/open"))?) }
+  print_line(told(client, "/beside-a-hundred"))
+  print_line("${told(client, "/connections") == "1"} ${kept.len()}")
+
+  let far = Client.new("https://localhost:WAY", within: Duration.millis(1500))
+  print_line(told(far, "/freeze"))
+  Async.sleep(Duration.millis(300))
+  print_line(told(far, "/lost"))
+  print_line(told(far, "/on-a-new-connection"))
+}
+"#;
+
+// [PRG-186]
+#[test]
+fn answers_that_are_open_and_a_dead_connection_hold_up_no_other_request_over_http2() {
+    let servers = Servers::of(SERVERS);
+    let [port, way] = servers.ports.as_slice() else {
+        panic!("the servers gave no ports: {:?}", servers.ports);
+    };
+    let source = HOLDS.replace("PORT", port).replace("WAY", way);
+    let output = tls::run_natively("together_client", &source);
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        "/beside-large-ones\n/beside-a-hundred\nfalse 104\n\
+         /freeze\nTimedOut\n/on-a-new-connection\n",
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+}
+
+/// Asks for each path, and says how it ended.
+const ASKS: &str = r#"import std/net/http with Http
+
+fn main() {
+  for path in ["many", "chunk"] {
+    match Http.get("http://127.0.0.1:PORT/${path}") {
+      Ok(answer) => print_line("${answer.header("x-899").debug()} ${answer.read_text()?}")
+      Err(error) => print_line(error.problem.debug())
+    }
+  }
+}
+"#;
+
+// [PRG-16]
+#[test]
+fn an_answer_may_have_many_headers_and_one_that_breaks_the_rules_is_no_lost_connection() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    // This ends with the program of the tests.
+    drop(thread::spawn(move || {
+        for connection in listener.incoming() {
+            let mut connection = connection.unwrap();
+            let mut head = [0; 1024];
+            let count = connection.read(&mut head).unwrap();
+            let is_many = head.get(..count).unwrap().starts_with(b"GET /many");
+            let headers: Vec<_> = (0..900).map(|i| format!("x-{i}: {i}\r\n")).collect();
+            let headers = headers.concat();
+            let answer = if is_many {
+                format!(
+                    "HTTP/1.1 200 OK\r\nconnection: close\r\ncontent-length: 5\r\n{headers}\r\nhello"
+                )
+            } else {
+                "HTTP/1.1 200 OK\r\ntransfer-encoding: chunked\r\n\r\n5\r\nhello\r\nzz\r\n"
+                    .to_owned()
+            };
+            connection.write_all(answer.as_bytes()).unwrap();
+        }
+    }));
+    let printed = same::printed_natively("together_odd", &ASKS.replace("PORT", &port.to_string()));
+    assert_eq!(
+        printed,
+        "Some(\"899\") hello\n\
+         Other(\"the answer breaks the rules of HTTP (Invalid chunk size line: missing size digit)\")\n"
+    );
+}
+
+/// Two requests that must not be sent twice, with a second and a half between them.
+const POSTS: &str = r#"import std/async with Async
+import std/net/http with Http
+import std/time with Duration
+
+fn main() {
+  for path in ["short", "short", "long", "long"] {
+    print_line(Http.post("http://127.0.0.1:PORT/${path}", 1)?.read_text()?)
+    Async.sleep(Duration.millis(1500))
+  }
+}
+"#;
+
+/// Answers each request on a connection with its number, and says how long it waits for the next one: shorter for
+/// `/short`. It never closes the connection.
+fn say_how_long(mut connection: TcpStream, number: usize) {
+    let mut head = [0; 1024];
+    while let Ok(count @ 1..) = connection.read(&mut head) {
+        let is_short = head.get(..count).unwrap().starts_with(b"POST /short");
+        let waits = if is_short { 2 } else { 5 };
+        let answer = format!(
+            "HTTP/1.1 200 OK\r\nkeep-alive: timeout={waits}\r\ncontent-length: 1\r\n\r\n{number}"
+        );
+        connection.write_all(answer.as_bytes()).unwrap();
+    }
+}
+
+// [PRG-186]
+#[test]
+fn a_connection_that_the_server_closes_soon_is_left_before() {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    // This ends with the program of the tests.
+    drop(thread::spawn(move || {
+        for (number, connection) in listener.incoming().enumerate() {
+            let connection = connection.unwrap();
+            drop(thread::spawn(move || say_how_long(connection, number)));
+        }
+    }));
+    let printed =
+        same::printed_natively("together_soon", &POSTS.replace("PORT", &port.to_string()));
+    assert_eq!(printed, "0\n1\n2\n2\n");
+}

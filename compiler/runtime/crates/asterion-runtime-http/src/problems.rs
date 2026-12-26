@@ -242,6 +242,16 @@ fn of_http2(_error: &hyper::Error) -> Option<HttpProblem> {
 
 /// The problem of a body that broke off before it ended.
 pub(super) fn of_body(error: &hyper::Error) -> HttpProblem {
+    let cause = error.source();
+    if let Some(cause) = cause.and_then(|cause| cause.downcast_ref::<io::Error>())
+        && matches!(
+            cause.kind(),
+            io::ErrorKind::InvalidInput | io::ErrorKind::InvalidData
+        )
+    {
+        // The server is still there, and what it sends is no HTTP.
+        return HttpProblem::Other(format!("the answer breaks the rules of HTTP ({cause})"));
+    }
     if error.to_string() == "error reading a body from connection" {
         return other_side_closed();
     }

@@ -13,9 +13,10 @@ use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio::net::TcpStream;
 use tokio_rustls::{client, server};
 
+use super::connections::opening;
+use super::proxies;
 use super::target::{self, Scheme, Target};
 use super::tls::{self, Identity};
-use super::{connections, proxies};
 use crate::problems::HttpProblem;
 use crate::server::secure::{self, Keys};
 use crate::shapes::{self, Trust};
@@ -88,7 +89,7 @@ impl Address {
     ///
     /// Says why if the server cannot be reached, or its certificate is not accepted.
     pub async fn connect(&self) -> Result<Connection, Problem> {
-        let stream = connections::connect(&self.0).await.map_err(Problem)?;
+        let stream = opening::connect(&self.0).await.map_err(Problem)?;
         if self.0.scheme == Scheme::Plain {
             return Ok(Connection::Plain(stream));
         }

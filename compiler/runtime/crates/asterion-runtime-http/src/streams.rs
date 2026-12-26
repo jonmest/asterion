@@ -205,6 +205,9 @@ pub fn read(stream: u64, count: u64) -> Pair {
             }
             Of::Client(OfClient { leaving, limit }) => {
                 let read = limit.of(next(&mut reading, count)).await;
+                if let (Err(HttpProblem::TimedOut), Some(leaving)) = (&read, leaving) {
+                    leaving.is_late();
+                }
                 if reading.ended
                     && let Some(leaving) = leaving
                 {

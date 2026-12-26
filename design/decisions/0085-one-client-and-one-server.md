@@ -44,6 +44,10 @@ A request that two programs could read in two ways is refused before the program
 ## Connections of the client
 An HTTP/1.1 connection can take the next request a moment after its answer was read, when another thread has seen the end as well. The old library kept it only then, so a request in this moment opened a new one, and a program that asked one thing after the other had many of them under load. Now the connection is kept as soon as the program has read the answer to its end, and the next request waits up to 20 ms for the other thread. Waiting is only right because the bytes of the answer are all here: the connection is ready, or it is closed, without another word from the server.
 
+Requests over HTTP/2 share a connection, so what one does must not reach another. The answers of all of them have as much room as the protocol allows, 2 GB, while each has 2 MB: with 5 MB for all, as hyper has it, three that a program held open stopped every other one. A server gives the bodies of a hundred requests the room for a hundred, and each 256 KiB in place of 1 MB. So one upload is slower to a server that is far away: 2.5 MB in a second at 100 ms. The server of Go keeps 1 MB for one and for all, and there one upload that waits stops the others. More for all would let a client fill the memory.
+
+A connection that died without a word looks like one whose server is slow. The client asks nobody whether the server is still there, because some servers end a connection for too many such questions. It looks at what came: if a request was given up and nothing came for a second, the next one gets a new connection. If the server was only slow, that costs one handshake.
+
 A `Post` takes no connection that was idle for more than 4 seconds. If the server closes it in the same moment, nobody knows whether the request was taken, and it cannot be sent again.
 
 ## Tests with and without a network
