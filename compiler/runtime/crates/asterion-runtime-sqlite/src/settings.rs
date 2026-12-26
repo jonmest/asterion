@@ -3,6 +3,9 @@
 use std::path::PathBuf;
 use std::time::Duration;
 
+use asterion_runtime_database::Problem;
+use asterion_runtime_io::files;
+
 use crate::problems::LONGEST;
 
 /// Which file, and how much of it to use.
@@ -22,11 +25,27 @@ impl Settings {
     /// The settings of `Sqlite.open`.
     pub(crate) fn new(path: String, readers: u64, wait: Duration, limit: Duration) -> Settings {
         Settings {
-            path: Some(PathBuf::from(path)),
+            // One that no file can have is refused before it is opened.
+            path: Some(files::path_of_text(&path).unwrap_or_else(|| PathBuf::from(path))),
             readers: usize::try_from(readers).unwrap_or(usize::MAX).clamp(1, 100),
             wait: wait.min(LONGEST),
             limit,
         }
+    }
+
+    /// What is wrong with a path that `SQLite` does not take for one of a file. An empty one is a database that is
+    /// gone at the end, `:memory:` one in memory, and each connection would have its own.
+    pub(crate) fn path_of_no_file(&self) -> Option<Problem> {
+        let path = self.path.as_ref()?.to_str()?;
+        let message = match path {
+            "" => "the path of the database is empty, so nothing would be kept",
+            ":memory:" => {
+                "`:memory:` is no file: `with sqlite.in_memory` has a database that is only in memory"
+            }
+            _ if path.contains('\0') => "no path can have a zero character",
+            _ => return None,
+        };
+        Some(Problem::BadValue(message.to_owned()))
     }
 
     /// The settings of a database in memory.

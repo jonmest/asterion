@@ -22,13 +22,52 @@ const MOST: usize = 64 * 1024;
 /// An encoder or a decoder.
 enum Work {
     Pack(Encoder),
-    Unpack(Decoder),
+    Unpack(Decoder, Start),
     /// It met broken bytes, for this reason.
     Broken(String),
 }
 
+/// The first bytes that a decoder got.
+struct Start {
+    encoding: Encoding,
+    bytes: Vec<u8>,
+}
+
+impl Start {
+    /// Keeps what is needed of the next bytes.
+    fn note(&mut self, part: &[u8]) {
+        let missing = 4_usize.saturating_sub(self.bytes.len());
+        self.bytes.extend(part.iter().take(missing));
+    }
+
+    /// Why the bytes are broken, if the decoder says `problem`. It says that the end is missing also for a short text
+    /// that has nothing to do with the encoding, and nothing useful about brotli.
+    fn reason(&self, problem: Problem) -> Problem {
+        let begins = |expected: &[u8]| expected.iter().zip(&self.bytes).all(|(a, b)| a == b);
+        match (self.encoding, problem) {
+            (Encoding::Gzip, Problem::Cut) if !begins(&[0x1f, 0x8b]) => Problem::Other("gzip"),
+            // A part that decoders leave out begins in another way.
+            (Encoding::Zstd, Problem::Cut)
+                if !begins(&[0x28, 0xb5, 0x2f, 0xfd])
+                    && self
+                        .bytes
+                        .get(1..)
+                        .is_some_and(|rest| !rest.starts_with(&[0x2a])) =>
+            {
+                Problem::Other("zstd")
+            }
+            (Encoding::Brotli, Problem::Wrong(_)) => Problem::Brotli,
+            (_, problem) => problem,
+        }
+    }
+}
+
 /// Why bytes cannot be unpacked.
 enum Problem {
+    /// They are something else than this.
+    Other(&'static str),
+    /// They are not brotli, or their end is missing. The decoder does not say which.
+    Brotli,
     /// Other bytes come after the end.
     Rest,
     /// The end is missing.
@@ -40,6 +79,10 @@ enum Problem {
 impl Display for Problem {
     fn fmt(&self, formatter: &mut Formatter<'_>) -> fmt::Result {
         match self {
+            Problem::Other(name) => write!(formatter, "they do not begin as {name} does"),
+            Problem::Brotli => {
+                formatter.write_str("a part of them is wrong, or the end is missing")
+            }
             Problem::Rest => formatter.write_str("there are other bytes after the end"),
             Problem::Cut => formatter.write_str("they end too early"),
             Problem::Wrong(error) => Display::fmt(error, formatter),
@@ -64,7 +107,11 @@ fn encoding(name: u64) -> Encoding {
 pub fn start(name: u64, packs: u64, level: u64) -> u64 {
     let encoding = encoding(name);
     let work = if packs == 0 {
-        Work::Unpack(Decoder::new(vec![encoding]))
+        let start = Start {
+            encoding,
+            bytes: Vec::new(),
+        };
+        Work::Unpack(Decoder::new(vec![encoding]), start)
     } else {
         let level = match level {
             0 => Level::Fast,
@@ -113,7 +160,8 @@ pub fn add(worker: u64, part: u64, last: u64) -> bool {
                 added.and_then(|()| encoder.finish())
             }
         }
-        Work::Unpack(decoder) => {
+        Work::Unpack(decoder, start) => {
+            start.note(&part);
             decoder.feed(&part);
             if last != 0 {
                 decoder.finish();
@@ -139,7 +187,7 @@ pub fn take(worker: u64) -> u64 {
     let mut work = locked(&held);
     let made = match &mut *work {
         Work::Pack(encoder) => Ok(encoder.take()),
-        Work::Unpack(decoder) => unpacked(decoder),
+        Work::Unpack(decoder, start) => unpacked(decoder).map_err(|problem| start.reason(problem)),
         Work::Broken(_) => return text::none(),
     };
     match made {
@@ -172,7 +220,7 @@ pub fn problem(worker: u64) -> u64 {
     let held = held(worker);
     match &*locked(&held) {
         Work::Broken(problem) => text::new(problem),
-        Work::Pack(_) | Work::Unpack(_) => text::new(""),
+        Work::Pack(_) | Work::Unpack(..) => text::new(""),
     }
 }
 

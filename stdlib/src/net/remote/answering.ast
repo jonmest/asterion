@@ -6,7 +6,7 @@ import std/net/http with Request, Response
 import std/net/http/headers as header_values with kind_of
 import std/net/http/inner/origins with is_from_another_site
 import std/net/remote/answer as answers with Answer
-import std/net/remote/api with Api, CallProblem
+import std/net/remote/api with Api, CallProblem, start_of
 import std/net/remote/caller with Call, Caller
 import std/net/remote/feed with Feed
 import std/net/remote/inner/names with pascal, snake
@@ -276,7 +276,7 @@ pub(pkg) fn request_id(request: Request) -> Option[String] {
 /// service has such an operation, so that the log of a service names each call without reading
 /// paths. Its status says whether the service took the call.
 pub(pkg) fn operation_of(api: Api, request: Request) -> Option[String] {
-  match request.path().strip_prefix("${api.path}/") {
+  match request.path().strip_prefix(start_of(api)) {
     Some(operation) if !operation.is_empty() && !operation.contains("/") => Some(operation)
     _ => None
   }

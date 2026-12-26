@@ -10,6 +10,9 @@
 /// assert(date.replace(log, fn(found) found.group(2).unwrap_or("")) == "12 start, 01 stop")
 /// ```
 ///
+/// `${text}` stands for the characters of a text, whatever they mean in a pattern. A `*` after it repeats only the last
+/// of them, so all of it is repeated with `(?:${text})*`. A pattern in `${}` is repeated whole.
+///
 /// The syntax is that of the Rust crate `regex`. A search takes a time that grows with the length of the
 /// text and never faster, whatever the pattern and the text are. `find_all`, `replace`, and `split` search
 /// again after each match, so for a few unusual patterns, such as `.*[^A-Z]|[A-Z]`, their time grows with

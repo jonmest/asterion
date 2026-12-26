@@ -19,6 +19,7 @@ pub use copying::{copy_file, copy_tree};
 pub use facts::{info, link_info};
 pub use links::{create_hard_link, create_link, read_link, real_path};
 pub use moving::move_to;
+pub use names::path as path_of_text;
 pub(crate) use names::{bytes as bytes_of_text, text as text_of_bytes};
 pub use opened::{
     close, file_info, keep, lock, lock_now, open, position, read, read_at, read_line, replace,

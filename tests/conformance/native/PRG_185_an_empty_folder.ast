@@ -1,0 +1,66 @@
+//! A server that sends the files of a folder whose name is empty, as from a variable that is not set, does not send those
+//! of the whole machine.
+
+import std/net/http with HttpStream, Refusal, Request, Route
+import std/net/http/static
+import std/net/http/upload with SavedForm
+import std/system/files with FileError, Files
+import std/system/random
+import std/testing with assert_panics
+import std/web/page with View, text
+import std/web/page/server
+
+type Form = { title: String } deriving (Debug, Decode)
+
+fn home() -> Unit does View { text("home") }
+
+/// A machine with a file of its own beside those of the server.
+fn machine[T, E](body: fn() -> T does (Files, HttpStream, E)) -> T does E {
+  with files.in_memory([
+    ("/etc/secret", "key"),
+    ("web/index.html", "<main id=\"app\"></main>"),
+  ])
+  with http.without_server
+  body()
+}
+
+// [PRG-185], [PRG-211]
+test "an empty folder ends the program when the route is made" {
+  let files = assert_panics { let _: Route[(Files, HttpStream)] = static.files("/", "") }
+  assert(files.contains("the folder with the files to send is empty"))
+
+  let pages = assert_panics {
+    let _: Array[Route[(Files, HttpStream)]] = server.pages([page.route("/", home)], "", fn(_) None)
+  }
+  assert(pages.contains("the folder with the files to send is empty"))
+}
+
+// [PRG-185]
+test "no other folder leads to the root of the machine" {
+  for folder in [".", "web", "./web", "nowhere"] {
+    let answer = machine {
+      let routes: Array[Route[(Files, HttpStream)]] = [static.files("/", folder)]
+      http.answer(routes, Request.new(Get, "/etc/secret"))
+    }
+    assert(answer.map(fn(answer) answer.status) == Ok(404))
+  }
+}
+
+// [PRG-61]
+test "a form is not saved below an empty folder" {
+  let content = "--x\r\ncontent-disposition: form-data; name=\"photo\"; filename=\"a.png\"\r\n\r\nbytes\r\n--x--\r\n"
+  let request =
+    Request.new(Post, "/").with_body(content.to_bytes(), "multipart/form-data; boundary=x")
+
+  let (saved, left) = machine {
+    with random.seeded(1)
+    let saved: Result[Result[SavedForm[Form], Refusal], FileError] = attempt {
+      let saved: Result[SavedForm[Form], Refusal] = upload.save(request, "")?
+      saved
+    }
+    (saved.map(fn(_) ()), Files.list("/"))
+  }
+
+  assert(saved == Err(FileError { path: "", tried: "open", problem: NotFound }))
+  assert(left.map(fn(names) names.all(fn(name) name.char_len() < 24)) == Ok(true))
+}

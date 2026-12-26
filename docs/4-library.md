@@ -546,7 +546,7 @@ fn is_disjoint[T: Ord](set: local Set[T], other: local Set[T]) -> Bool
 ### More
 
 - `Map[K, V]`, an opaque type. Values by their keys, in the order of the keys. Also known as `HashMap`, `BTreeMap`, `Dict`, `Dictionary`, `TreeMap`, `Hash`, `Object`. Traits: `Eq`, `Ord`, `Iter`, `Debug`, `FromReply`, `Encode`, `Decode`, `Shaped`, `Arbitrary`.
-- `Range[T]`, an opaque type. The values from one to another, or every so many of them. `a..b` is from `a` up to, but not including, `b`, and `a..=b` is with `b`. If `last` is smaller than `first`, they go down. Also known as `Interval`. Traits: `Eq`, `Iter`, `Debug`.
+- `Range[T]`, an opaque type. The values from one to another, or every so many of them. `a..b` is from `a` up to, but not including, `b`, and `a..=b` is with `b`. Neither has a value if `b` is smaller than `a`; `(1..5).reverse()` goes down. Also known as `Interval`. Traits: `Eq`, `Iter`, `Debug`.
 - `Set[T]`, an opaque type. Values of which no two are equal, in their order. With pairs such as `(time, job)`, `first` and `remove` take the smallest one next. Also known as `HashSet`, `BTreeSet`, `TreeSet`, `SortedSet`, `Heap`, `PriorityQueue`. Traits: `Eq`, `Ord`, `Iter`, `Debug`, `Encode`, `Decode`, `Shaped`, `Arbitrary`.
 - `ExitCode`, an opaque type. The code a program ends with, from 0 to 255. `main` may return it. Traits: `Eq`, `Debug`, `ToExitCode`.
 
@@ -1779,12 +1779,12 @@ pub effect AwsKeys {
   /// Says that AWS refused these because their time was over. Gives whether there can be others.
   fn refused(credentials: Credentials) -> Bool
 
-  /// How far the clock of AWS is ahead of the one of this machine, as the last answer said that found the
-  /// difference too large.
-  fn clock_ahead() -> Duration
+  /// What the clock of AWS shows when the one of this machine shows `here`: the same, unless an answer said that
+  /// they differ by too much.
+  fn clock_there(here: Time) -> Time
 
-  /// Says how far it is.
-  fn note_clock_ahead(by: Duration) -> Unit
+  /// Says what the clock of AWS showed when the one of this machine showed `here`.
+  fn note_clock(here: Time, there: Time) -> Unit
 }
 ```
 
@@ -1832,8 +1832,8 @@ fn keys[T, E](credentials: Credentials, body: fn() -> T does (AwsKeys, E)) -> T 
 ### Services
 
 ```ml
-/// The address of a service in a region: `https://dynamodb.eu-north-1.amazonaws.com`. A region from outside that
-/// is none fails, so that no text leads the request to another server.
+/// The address of a service in a region: `https://dynamodb.eu-north-1.amazonaws.com`. A region or a service from
+/// outside that is none fails, so that no text leads the request to another server.
 ///
 /// Also known as `endpoint`.
 fn address(service: String, region: String) -> String does Fail[AwsError]
@@ -6422,7 +6422,8 @@ pub effect Sqlite {
 
 ```ml
 /// Opens the database in the file `path`, runs `body` with it, and closes the file however `body` ends.
-/// The file is made if it is not there, but its folder is not.
+/// The file is made if it is not there, but its folder is not. An empty path fails, and so does `:memory:`, for which
+/// there is `in_memory`.
 ///
 /// One statement or transaction that changes something runs at a time, and up to `readers` that only read
 /// run beside it. Others wait up to `wait`, also for another program that has the file open, and a
@@ -9263,7 +9264,8 @@ fn at_most[E](route: Route[E], most_bytes: usize) -> Route[E]
 /// limits it, or `at_most` after this.
 fn streamed[E](route: Route[E]) -> Route[E]
 
-/// The routes with `path` in front of the path of each, such as `/api`.
+/// The routes with `path` in front of the path of each, such as `/api`. The route `/` is `path` itself then, and a `/`
+/// at the end of `path` changes nothing for the others.
 ///
 /// Also known as `prefix`, `mount`, `nest`.
 fn group[E](path: String, routes: Array[Route[E]]) -> Array[Route[E]]
@@ -9890,6 +9892,8 @@ Works only in native programs.
 /// A browser keeps a file and asks each time whether it is still the same, with `etag` and `last-modified`. A
 /// request for a part, as for a video or a download that goes on, gets that part. A file goes out in parts, so a large
 /// one is never all in memory.
+///
+/// Panics for an empty `folder`, as from a variable that is not set: `.` is the current one.
 ///
 /// Also known as `serve_dir`, `public`, `file_server`.
 fn files[E](path: String, folder: String) -> Route[(Files, HttpStream, E)]
@@ -14073,6 +14077,9 @@ assert(date.find(log).map(fn(found) found.text()) == Some("2026-12-24"))
 assert(date.find_all(log).filter_map(fn(found) found.named("year")) == ["2026", "2027"])
 assert(date.replace(log, fn(found) found.group(2).unwrap_or("")) == "12 start, 01 stop")
 ```
+
+`${text}` stands for the characters of a text, whatever they mean in a pattern. A `*` after it repeats only the last
+of them, so all of it is repeated with `(?:${text})*`. A pattern in `${}` is repeated whole.
 
 The syntax is that of the Rust crate `regex`. A search takes a time that grows with the length of the
 text and never faster, whatever the pattern and the text are. `find_all`, `replace`, and `split` search

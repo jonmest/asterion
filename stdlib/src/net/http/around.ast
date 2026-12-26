@@ -30,7 +30,7 @@ import std/encoding/base64
 import std/net/http with Header, HttpStream, Method, Refusal, Request, Response
 import std/net/http/headers with with_missing
 import std/net/http/inner/conditions with is_known, of_no_body
-import std/net/http/inner/origins with is_from_another_site
+import std/net/http/inner/origins with is_from_another_site, is_named
 import std/net/http/inner/packing
 import std/net/http/refusals with answer_of
 import std/net/http/streaming with adding_headers
@@ -63,7 +63,7 @@ pub fn cors[E](
 
   // Caches must not give the answer for one site to another one.
   let vary = Header { name: "vary", value: "origin" }
-  if origin.is_empty() || !is_every && !origins.contains(origin) {
+  if origin.is_empty() || !is_every && !is_named(origin, origins) {
     return adding_headers([vary], body)
   }
 

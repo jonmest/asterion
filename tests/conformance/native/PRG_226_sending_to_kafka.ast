@@ -33,6 +33,16 @@ test "what is too large is not sent, and says of which topic and how large it is
   assert(messages.is_empty())
 }
 
+test "a message that is larger than any that is sent does not blame the topic" {
+  let text = fn(bytes: usize) "${KafkaError.TooLarge { topic: "orders", bytes }}"
+  let start = "a message of 100000000 bytes is too large for the topic `orders`: "
+  assert(
+    text(100000000)
+      == "${start}no message with more than 100000000 bytes is sent, whatever the topic takes",
+  )
+  assert(text(2000000).ends_with("its setting `max.message.bytes` is smaller"))
+}
+
 test "a small message that does not fit says that it is the batch" {
   let text = "${KafkaError.TooLarge { topic: "orders", bytes: 100 }}"
   assert(

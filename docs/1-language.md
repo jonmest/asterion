@@ -955,7 +955,7 @@ fn authors() -> String does Processes, Fail[ProcessError] {
 }
 ```
 
-No shell reads the arguments, so a name such as `a; rm -rf b` is only a strange name. A program that is not there, or that ends with another exit code than 0, is a failure with what it wrote to its error output. `Processes.run` gives every exit code as a result instead, with all that the program wrote. `within` and `most_bytes` of a `Command` are its limits. In a test, `processes.answered` answers in place of the programs, as in [`examples/repositories`](../examples/repositories).
+No shell reads the arguments, so a name such as `a; rm -rf b` is only a strange name. A program that is not there, or that ends with another exit code than 0, is a failure with what it wrote to its error output. `Processes.finish` gives every exit code as a result instead, with all that the program wrote. `within` and `most_bytes` of a `Command` are its limits. In a test, `processes.answered` answers in place of the programs, as in [`examples/repositories`](../examples/repositories).
 
 `processes.started` talks with a program while it runs, and stops it when the block ends:
 

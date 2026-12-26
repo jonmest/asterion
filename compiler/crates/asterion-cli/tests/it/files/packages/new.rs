@@ -226,6 +226,20 @@ fn a_folder_that_exists_is_kept() {
 
 // [PKG-20]
 #[test]
+fn new_here_refuses_a_workspace_and_says_so() {
+    let base = empty_for_new("workspace_here");
+    fs::write(base.join("asterion.toml"), "[workspace]\npackages = []\n").unwrap();
+    let made = asterion_in(&base, &["new", "."]);
+    assert_eq!(made.code, Some(1));
+    assert_eq!(
+        made.errors,
+        "this folder is a workspace: `asterion new <name>` makes a package in it\n"
+    );
+    assert_eq!(listed(&base), ["asterion.toml"]);
+}
+
+// [PKG-20]
+#[test]
 fn new_here_refuses_a_package() {
     let base = empty_for_new("package");
     fs::write(base.join("asterion.toml"), "[package]\nname = \"other\"\n").unwrap();

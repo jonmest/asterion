@@ -75,6 +75,10 @@ pub(pkg) fn begin(
   retry_for: Duration,
   set_aside: Option[String],
 ) -> Work does Kafka, Fail[KafkaError] {
+  if group.is_empty() {
+    panic("the group of `kafka.consume` needs a name")
+  }
+
   if topics.is_empty() {
     panic("the group `${group}` needs at least one topic")
   }

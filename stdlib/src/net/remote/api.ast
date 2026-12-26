@@ -12,6 +12,12 @@ pub(pkg) type Api = {
   version: String,
 } deriving (Eq, Debug)
 
+/// What stands before the name of the operation in the path of a call: the path of `api` with one `/` at its end,
+/// whether it is written with one or not.
+pub(pkg) fn start_of(api: Api) -> String {
+  "${api.path.strip_suffix("/").unwrap_or(api.path)}/"
+}
+
 /// Why a call gave no result that the caller can use. The failures that an operation declares are
 /// not here: they are part of its result.
 pub(pkg) type CallProblem =
