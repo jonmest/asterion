@@ -28537,8 +28537,11 @@ fn next_event(#0 reader: Reader) does (Http, Fail[HttpError]) {
           #7 = array_push_owned(#7, #18)
           ()
         }
-        "event" => #5 = Option[String].Some { _0: #16 }
-        "id" => #6 = Option[String].Some { _0: #16 }
+        "event" => #5 = match is_empty(#16) {
+          true => Option[String].None { }
+          false => Option[String].Some { _0: #16 }
+        }
+        "id" if not(contains(#16, "\0")) => #6 = Option[String].Some { _0: #16 }
         _ => ()
       }
     }

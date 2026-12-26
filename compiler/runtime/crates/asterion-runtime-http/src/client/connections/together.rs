@@ -64,7 +64,8 @@ impl Together {
         self.state().is_silent
     }
 
-    /// Something came.
+    /// Something came, whatever it is. A server that only answers or sends pings is there, and its answer is slow: the time
+    /// of the request ends the wait then, and the connection stays for others.
     fn heard(&self) {
         let now = Moment::now();
         let mut state = self.state();

@@ -171,6 +171,12 @@ check-proxies: runtime
     cargo build --package asterion-cli --locked
     ./crates/asterion-cli/tests/it/services/proxies/with-proxies.sh target/debug/asterion
 
+# Clients of others, curl, Node, Go, and Java, with a service of ours, and our client with our service while a proxy cuts
+# their connections by chance (decision 0085). Needs Docker and Node, and loads the images once, 830 MB.
+check-clients: runtime
+    cargo build --package asterion-cli --locked
+    ./crates/asterion-cli/tests/it/services/clients/with-clients.sh target/debug/asterion
+
 # The tests of `std/web/oauth` with a real provider, Keycloak 26.4, or the version in `KEYCLOAK` (decision
 # 0091). Needs Docker, and loads the image once, 460 MB.
 check-sign-in: runtime

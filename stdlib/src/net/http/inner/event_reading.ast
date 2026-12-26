@@ -114,8 +114,9 @@ pub(pkg) fn next_event(reader: Reader) -> Found does Http, Fail[HttpError] {
         if size > longest { return TooLong }
         data = data.push(value)
       }
-      "event" => name = Some(value)
-      "id" => id = Some(value)
+      // As in a browser: an empty name is none, and an ID that no header can have is left out.
+      "event" => name = if value.is_empty() { None } else { Some(value) }
+      "id" if !value.contains("\u{0}") => id = Some(value)
       _ => ()
     }
   }

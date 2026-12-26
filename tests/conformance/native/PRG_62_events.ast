@@ -56,6 +56,11 @@ test "comments, unknown fields, and an event without its end" {
   assert(seen == Ok([events.text("a"), second, events.text("last")]))
 }
 
+test "an empty name is none, and a number that no header can have is left out" {
+  let seen = heard("event: a\nevent:\ndata: one\n\nid: 1\nid: 2\u{0}3\ndata: two\n\n")
+  assert(seen == Ok([events.text("one"), { events.text("two") with id: Some("1") }]))
+}
+
 test "a name and a number cannot bring lines of their own" {
   let bad = { events.text("a\rb") with
     name: Some("x\ndata: evil"),

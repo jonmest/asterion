@@ -385,6 +385,11 @@ impl Stamp {
         let now = UNIX_EPOCH.elapsed();
         now.is_ok_and(|now| self.changed + time <= now)
     }
+
+    /// Whether the file is empty.
+    pub(crate) fn is_of_nothing(self) -> bool {
+        self.size == 0
+    }
 }
 
 /// The stamp of the file at `path`.

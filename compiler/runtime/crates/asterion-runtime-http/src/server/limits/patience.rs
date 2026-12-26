@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use asterion_runtime_io::places::Seat;
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
-use tokio::time::{self, Sleep};
+use tokio::time::{self, Instant, Sleep};
 
 use super::unread::{Rest, Unread};
 
@@ -60,16 +60,29 @@ impl<S> Patient<S> {
         let Some(seat) = &self.seat else {
             return false;
         };
-        if self.stuck.is_some() {
-            return true;
-        }
-        if !seat.is_busy() || self.unread.is_left() {
+        let is_writing = self.stuck.is_some();
+        if !is_writing && (!seat.is_busy() || self.unread.is_left()) {
             return false;
         }
         let half_closed = self
             .half_closed
             .get_or_insert_with(|| Box::pin(time::sleep(HALF_CLOSED)));
-        half_closed.as_mut().poll(context).is_pending()
+        if half_closed.as_mut().poll(context).is_pending() {
+            return true;
+        }
+        if is_writing {
+            // Whoever reads asks again later, also if somebody else writes, as on a web socket.
+            half_closed.as_mut().reset(Instant::now() + HALF_CLOSED);
+            return half_closed.as_mut().poll(context).is_pending();
+        }
+        false
+    }
+
+    /// Something is written, so the time for the next bytes begins again.
+    fn writes(&mut self) {
+        if let Some(half_closed) = &mut self.half_closed {
+            half_closed.as_mut().reset(Instant::now() + HALF_CLOSED);
+        }
     }
 
     /// Notes whether writing went on, and fails when it did not for too long.
@@ -128,7 +141,7 @@ impl<S: AsyncRead + AsyncWrite + Unpin> AsyncWrite for Patient<S> {
         bytes: &[u8],
     ) -> Poll<io::Result<usize>> {
         let this = self.get_mut();
-        this.half_closed = None;
+        this.writes();
         let polled = Pin::new(&mut this.stream).poll_write(context, bytes);
         this.after_writing(context, polled)
     }
@@ -139,7 +152,7 @@ impl<S: AsyncRead + AsyncWrite + Unpin> AsyncWrite for Patient<S> {
         parts: &[IoSlice<'_>],
     ) -> Poll<io::Result<usize>> {
         let this = self.get_mut();
-        this.half_closed = None;
+        this.writes();
         let polled = Pin::new(&mut this.stream).poll_write_vectored(context, parts);
         this.after_writing(context, polled)
     }
