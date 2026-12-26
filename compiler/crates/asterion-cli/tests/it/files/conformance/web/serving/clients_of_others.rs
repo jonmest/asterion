@@ -1,6 +1,7 @@
 //! What a server does for clients of others: those that send much on one connection of HTTP/2, that fail for an answer
 //! which should have no body, and that end their side of a connection early.
 
+use std::io::{Read, Write};
 use std::net::Shutdown;
 use std::thread;
 use std::time::Duration;
@@ -125,4 +126,53 @@ fn a_client_that_ended_its_side_still_gets_a_quick_answer() {
     // The route of the last one was cancelled.
     thread::sleep(Duration::from_millis(200));
     assert!(server.printed().contains(&"ended /late/60000".to_owned()));
+}
+
+/// A web socket with a large message, which one task writes while another one reads.
+const TALK: &str = r#"import std/async with Async
+import std/net/http with HttpServer, HttpStream, Refusal, Request, Response, Route
+import std/net/http/socket
+import std/net/tcp
+
+fn talk(request: Request) -> Response does Async, Console, HttpStream, Fail[Refusal] {
+  socket.accept(request, fn(chat) {
+    with tasks = async.scope
+    let _ = tasks.spawn { chat.send_text("x".repeat(20000000)) }
+    let heard = attempt { for message in chat.messages()? { print_line(message.debug()) } }
+    print_line("the client left: ${heard.is_err()}")
+  })?
+}
+
+fn main() {
+  let address = tcp.served(fn(_) (), fn(address) address)?
+  print_line(address)
+  HttpServer.serve(address, [Route.get("/talk", talk)])?
+}
+"#;
+
+// [PRG-63]
+#[test]
+fn a_web_socket_hears_that_its_client_left_while_a_message_was_written() {
+    let server = serving("together_talk", TALK);
+    let mut connection = limits::connect(&server.port);
+    let head = "GET /talk HTTP/1.1\r\nhost: a\r\nupgrade: websocket\r\nconnection: upgrade\r\n\
+                sec-websocket-version: 13\r\nsec-websocket-key: dGhlIHNhbXBsZSBub25jZQ==\r\n\r\n";
+    connection.write_all(head.as_bytes()).unwrap();
+    // The message does not fit into what the system keeps, so the server waits with the rest of it.
+    thread::sleep(Duration::from_millis(500));
+    connection.shutdown(Shutdown::Write).unwrap();
+    thread::sleep(Duration::from_millis(500));
+    // The server asks whether the client is there only after 30 seconds without a word.
+    connection
+        .set_read_timeout(Some(Duration::from_secs(10)))
+        .unwrap();
+    let mut left = 20_000_000_usize;
+    let mut part = [0; 8192];
+    while left > 0 {
+        let length = connection.read(&mut part).unwrap();
+        assert!(length > 0, "{left} bytes did not come");
+        left = left.saturating_sub(length);
+    }
+    thread::sleep(Duration::from_secs(2));
+    assert_eq!(server.printed().last().unwrap(), "the client left: true");
 }
