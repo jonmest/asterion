@@ -10,11 +10,12 @@ use asterion_runtime_io::handles::{self, Handle};
 use asterion_runtime_io::places::Busy;
 use asterion_runtime_io::race::{self, Stopper};
 use http::HeaderMap;
-use tokio::sync::{Mutex as Lock, OwnedSemaphorePermit, mpsc, watch};
+use tokio::sync::{Mutex as Lock, mpsc, watch};
 use tokio::time::{self, Instant};
 
 use crate::calls::coming::{Came, Reader};
 use crate::calls::sending::{Part, State, Telling};
+use crate::client::Place;
 use crate::status::{self, Status};
 
 /// How much earlier than here the time of a call can be up on the other side.
@@ -33,10 +34,13 @@ pub(crate) struct Call {
     deadline: Option<Instant>,
     /// Ends what waits when the program ends the use of the call.
     closed: Stopper,
-    /// Counts it for its connection.
-    _busy: Busy,
-    /// Its place among the calls that a server takes at once, until its answer ends.
-    place: Mutex<Option<OwnedSemaphorePermit>>,
+    counted: Counted,
+}
+
+/// What counts a call for its connection, until it is dropped.
+pub(crate) enum Counted {
+    ByClient(Arc<Place>),
+    ByServer { _busy: Busy },
 }
 
 /// The state of what comes.
@@ -50,8 +54,8 @@ enum Coming {
 pub(crate) struct Around {
     pub(crate) telling: Telling,
     pub(crate) deadline: Option<Instant>,
-    pub(crate) busy: Busy,
-    pub(crate) place: Option<OwnedSemaphorePermit>,
+    pub(crate) counted: Counted,
+    pub(crate) closed: Stopper,
 }
 
 /// The calls that are open.
@@ -88,9 +92,8 @@ impl Call {
             telling: around.telling,
             trailers: Mutex::new(HeaderMap::new()),
             deadline: around.deadline,
-            closed: Stopper::new(),
-            _busy: around.busy,
-            place: Mutex::new(around.place),
+            closed: around.closed,
+            counted: around.counted,
         }
     }
 
@@ -104,7 +107,12 @@ impl Call {
         match done {
             Ok(Some(done)) => Ok(done),
             Ok(None) => Err(Status::over()),
-            Err(_) => Err(Status::late()),
+            Err(_) => {
+                if let Counted::ByClient(place) = &self.counted {
+                    place.ride.is_late();
+                }
+                Err(Status::late())
+            }
         }
     }
 
@@ -146,15 +154,6 @@ impl Call {
 
     /// Sends a part once the one before went out. False if the other side takes no more.
     pub(crate) async fn send(&self, part: Part) -> bool {
-        // Whoever hears the end can make the next call at once, and it finds this place.
-        if matches!(part, Part::End(_)) {
-            drop(
-                self.place
-                    .lock()
-                    .unwrap_or_else(PoisonError::into_inner)
-                    .take(),
-            );
-        }
         let sent = self.in_time(self.parts.send(part)).await;
         sent.is_ok_and(|sent| sent.is_ok())
     }

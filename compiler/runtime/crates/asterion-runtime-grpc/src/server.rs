@@ -24,16 +24,23 @@ use tokio::time::{self, Instant};
 use crate::alive::{self, Over};
 use crate::calls::coming::{self, Reader};
 use crate::calls::sending::{self, Answer, Body, Part, State};
-use crate::calls::{Around, Call};
+use crate::calls::untaken::Untaken;
+use crate::calls::{Around, Call, Counted};
 use crate::ending::{self, Ending};
 use crate::shapes::{Arrived, Settings};
 use crate::status::{self, Status};
 use crate::times;
 
-/// How many bytes of a call, and of all calls of a connection, may come before the program takes
-/// them.
+/// How many bytes of a call may come before the program takes them. All calls of a connection together have as many times
+/// this as there may be calls. With less, some that the program does not read yet would keep those of all others from
+/// coming, and behind a proxy the others are those of other people.
 const WINDOW: u32 = 256 * 1024;
-const CONNECTION_WINDOW: u32 = 1024 * 1024;
+
+/// The largest room that HTTP/2 has.
+const LARGEST: u32 = 0x7fff_ffff;
+
+/// How many bytes in the smallest messages may be on their way through `h2`.
+const SMALL: u32 = 4 * WINDOW;
 
 /// How large the headers of a call may be.
 const HEADERS: u32 = 16 * 1024;
@@ -66,6 +73,7 @@ struct Shared {
     /// How many calls a client can have open at once on a connection. It waits with more.
     most_calls: u32,
     calls: Arc<Semaphore>,
+    untaken: Arc<Untaken>,
     queue: mpsc::UnboundedSender<Came>,
 }
 
@@ -89,6 +97,7 @@ pub(crate) fn begin(listener: TcpListener, settings: Settings) -> (u64, String) 
             .unwrap_or(u32::MAX)
             .max(1),
         calls: Arc::new(Semaphore::new(places(settings.most))),
+        untaken: Arc::default(),
         queue: sender,
     };
     let taking = Taking {
@@ -236,8 +245,8 @@ async fn serve(
     builder
         .max_concurrent_streams(shared.most_calls)
         .initial_window_size(WINDOW)
-        .initial_connection_window_size(CONNECTION_WINDOW)
-        .data_frame_budget(coming::budget(CONNECTION_WINDOW))
+        .initial_connection_window_size(shared.most_calls.saturating_mul(WINDOW).min(LARGEST))
+        .data_frame_budget(coming::budget(SMALL))
         .max_header_list_size(HEADERS);
     let greeting = time::timeout(PATIENCE, builder.handshake(stream));
     let asked = race::either(ending.end.asked_on(began, || true), seat.leaves());
@@ -249,7 +258,7 @@ async fn serve(
     {
         let pings = connection.ping_pong();
         let end = async {
-            let alive = alive::over(pings, seat, alive::OF_A_SERVER);
+            let alive = alive::over(pings, || seat.is_busy(), alive::OF_A_SERVER);
             // Its first call can still be on its way after the greeting.
             let asked = ending.end.asked_on(began, || seat.is_unused());
             let asked = race::either(asked, seat.leaves());
@@ -308,6 +317,7 @@ fn arrived(
     let Ok(place) = Arc::clone(&shared.calls).try_acquire_owned() else {
         // This says that nothing of the call was done, so a client can make it again by itself.
         answer.send_reset(Reason::REFUSED_STREAM);
+        shared.untaken.make_room();
         return;
     };
     let (sender, receiver) = mpsc::channel(1);
@@ -317,28 +327,30 @@ fn arrived(
         respond: answer,
         stream: None,
         is_small,
+        untaken: Arc::clone(&shared.untaken),
+        place: Some(place),
     });
-    let sending = sending::run(body_of_answer, receiver, Arc::clone(&telling));
+    // Its end is sent also when the program is done with the call.
+    let sending = sending::run(
+        body_of_answer,
+        receiver,
+        Arc::clone(&telling),
+        future::pending(),
+    );
     drop(reactor::tokio().spawn(sending));
-    let limit = parts.headers.get(times::HEADER);
-    let limit = limit.map(|limit| limit.to_str().ok().and_then(times::read));
-    let refusal = if limit == Some(None) {
-        let text = "the header `grpc-timeout` cannot be read";
-        Some(Status::new(status::INVALID_ARGUMENT, text))
-    } else {
-        unknown_encoding(&parts.headers)
+    let limit = match limit(&parts.headers) {
+        Ok(limit) => limit,
+        Err(refusal) => {
+            // Nothing was sent yet, so there is room for it.
+            drop(sender.try_send(Part::End(Some(Box::new(refusal)))));
+            return;
+        }
     };
-    if let Some(refusal) = refusal {
-        // Nothing was sent yet, so there is room for it.
-        drop(sender.try_send(Part::End(Some(Box::new(refusal)))));
-        return;
-    }
-    let limit = limit.flatten();
     let around = Around {
         telling,
         deadline: limit.and_then(|limit| Instant::now().checked_add(limit)),
-        busy,
-        place: Some(place),
+        counted: Counted::ByServer { _busy: busy },
+        closed: Stopper::new(),
     };
     let came = Came {
         arrived: Arrived {
@@ -352,6 +364,17 @@ fn arrived(
         call: Call::new(Reader::of_request(body, shared.most_bytes), sender, around),
     };
     drop(shared.queue.send(came));
+}
+
+/// How long the client waits for a call, or the refusal of one with headers that cannot be read.
+fn limit(headers: &HeaderMap) -> Result<Option<Duration>, Status> {
+    let limit = headers.get(times::HEADER);
+    let limit = limit.map(|limit| limit.to_str().ok().and_then(times::read));
+    if limit == Some(None) {
+        let text = "the header `grpc-timeout` cannot be read";
+        return Err(Status::new(status::INVALID_ARGUMENT, text));
+    }
+    unknown_encoding(headers).map_or(Ok(limit.flatten()), Err)
 }
 
 /// Whether the messages of the answer are made smaller: if those of the request are, and the client

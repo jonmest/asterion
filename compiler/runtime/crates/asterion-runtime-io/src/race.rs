@@ -55,7 +55,7 @@ impl Stopper {
     }
 
     /// Ends when `stop` was called.
-    pub fn stopped(&self) -> impl Future<Output = ()> + Send + 'static {
+    pub fn stopped(&self) -> impl Future<Output = ()> + Send + use<> {
         let mut receiver = self.0.subscribe();
         async move {
             receiver.wait_for(|stopped| *stopped).await.ok();

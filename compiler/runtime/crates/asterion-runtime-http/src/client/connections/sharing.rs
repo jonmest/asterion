@@ -72,7 +72,7 @@ impl Shared {
         request: Request<Outgoing>,
     ) -> Result<Response<Incoming>, TrySendError<Request<Outgoing>>> {
         let answered = self.sender.try_send_request(request).await;
-        if let Some(ride) = &mut self.ride {
+        if let Some(ride) = &self.ride {
             ride.is_answered();
         }
         answered

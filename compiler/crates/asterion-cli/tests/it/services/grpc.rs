@@ -18,7 +18,7 @@ fn built(name: &str) -> PathBuf {
 }
 
 /// The executable of a copy of `package`, whose `.proto` file is `messages`.
-fn built_from(package: &str, messages: &str, name: &str) -> PathBuf {
+pub(super) fn built_from(package: &str, messages: &str, name: &str) -> PathBuf {
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/it/services/grpc");
     let source = source.join(package);
     let folder = folder::empty(name);
@@ -70,7 +70,7 @@ fn a_handler_that_fails_ends_only_its_call() {
 }
 
 /// An address of this machine whose port nobody uses.
-fn free_address() -> String {
+pub(super) fn free_address() -> String {
     let listener = TcpListener::bind("127.0.0.1:0").unwrap();
     listener.local_addr().unwrap().to_string()
 }

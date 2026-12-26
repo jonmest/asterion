@@ -17,9 +17,12 @@ bytes, and `std/encoding/proto` reads them.
     length is known.
   - **`calls/sending.rs`.** The task that sends the body of a call. It waits for the program and for the
     other side at the same time, so it knows at once when the other side leaves.
+  - **`calls/untaken.rs`.** The answers whose clients take nothing, one of which ends when a call finds no place.
 - **`server.rs`.** Listening, connections, and calls that arrive.
-- **`client.rs`.** Connections to servers, which calls share. A call that finds its connection ended
-  goes on another one, because nothing of it was sent.
+- **`client/opening.rs`.** How a call begins. One that finds its connection ended goes on another one, because nothing of it was
+  sent. **`client/connections.rs`** has the connections, which calls share: who gets a place, who waits, and when
+  another one is made. What the calls on a connection know of each other is in `Together` of `asterion-runtime-http`, as
+  for requests.
 - **`alive.rs`.** Ends connections whose other side is gone, which the system or a question of HTTP/2
   finds out, and those that nobody uses.
 - **`ending.rs`.** The end of the servers when the system asks the program to stop (PRG-237).
