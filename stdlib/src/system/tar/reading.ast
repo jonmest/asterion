@@ -6,7 +6,8 @@ import std/system/paths
 import std/system/tar/entry with TarEntry, TarError, TarKind
 import std/system/tar/inner/blocks with Blocks
 import std/system/tar/inner/head with Head, block, name_of, read_head, read_records
-import std/system/zip/inner/unpacking with is_inside, place_for, write_file
+import std/system/zip/inner/unpacking with
+  is_inside, make_links, make_room, place_for, stays_inside, write_file
 import std/time with Time
 
 /// How many bytes a head with a longer name may have.
@@ -287,7 +288,11 @@ pub(pkg) fn extract[E](
     }
   }
 
-  make_links(folder, links)?
+  match make_links(folder, links)? {
+    Ok(_) => ()
+    Err(NoPlace(name)) => Fail.raise(TarError.BadName(name))
+    Err(LeadsOut(name)) => Fail.raise(leads_out(name))
+  }
 
   // Writing into a folder changes its date, and one that nobody may write to takes no file.
   for (path, entry) in folders.reverse() {
@@ -319,51 +324,9 @@ fn make_second_name(
   }
 }
 
-/// Makes the links of an archive in `folder`, each with where it leads.
-fn make_links(
-  folder: String,
-  links: Map[String, String],
-) -> Unit does Files, Fail[TarError], Fail[FileError] {
-  let root = Files.real_path(folder)?
-  for (name, to) in links {
-    let path = place_for(folder, name)?.ok_or(TarError.BadName(name))?
-
-    // The folder of a link can be a link itself, and then `..` starts somewhere else.
-    let place = Files.real_path(paths.parent(path).unwrap_or(folder))?
-    let below = paths.relative(place, root).unwrap_or(place)
-    if !stays_inside(paths.join(below, "link"), to) {
-      Fail.raise(leads_out(name))
-    }
-
-    make_room(path)?
-    Files.create_link(path, to)?
-  }
-}
-
 /// A name in which bytes that are no UTF-8 are only characters, for `is_inside`.
 fn shown(name: String) -> String { name.replace("\u{0}", "x") }
 
 fn leads_out(name: String) -> TarError {
   TarError.Unsupported { name, reason: "it is a link out of the folder" }
-}
-
-/// Whether a link with this name leads to something below the folder that it is unpacked into. A
-/// `..` can only stand at the start: after another name, which can be a link itself, nobody knows
-/// where it leads.
-fn stays_inside(name: String, to: String) -> Bool {
-  if to.is_empty() || paths.is_absolute(to) { return false }
-  let parts = paths.parts(to)
-  let up = parts.take_while(fn(part) part == "..").len()
-  let depth = paths.parts(name).len() - 1
-  up <= depth && !parts.skip(up).contains("..")
-}
-
-/// Removes a file or link that is in the way. A folder stays, and is a failure then.
-fn make_room(path: String) -> Unit does Files, Fail[FileError] {
-  match Files.link_info(path) {
-    Ok({ kind: Folder, .. }) => ()
-    Ok(_) => Files.remove(path)?
-    Err({ problem: NotFound, .. }) => ()
-    Err(error) => Fail.raise(error)
-  }
 }

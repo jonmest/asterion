@@ -43,3 +43,54 @@ pub(pkg) fn write_file[E](
   Files.set_permissions(path, permissions)?
   Files.set_dates(path, changed:)?
 }
+
+/// Whether a link with this name leads to something below the folder that it is unpacked into. A
+/// `..` can only stand at the start: after another name, which can be a link itself, nobody knows
+/// where it leads.
+pub(pkg) fn stays_inside(name: String, to: String) -> Bool {
+  if to.is_empty() || paths.is_absolute(to) { return false }
+  let parts = paths.parts(to)
+  let up = parts.take_while(fn(part) part == "..").len()
+  let depth = paths.parts(name).len() - 1
+  up <= depth && !parts.skip(up).contains("..")
+}
+
+/// Why a link of an archive is not made, with its name.
+pub(pkg) type BadLink =
+  /// A link that is in the folder already leads out of it.
+  | NoPlace(String)
+  | LeadsOut(String)
+
+/// Makes the links of an archive in `folder`, each with where it leads. They come after all files, so that no file is
+/// written through one of them.
+pub(pkg) fn make_links(
+  folder: String,
+  links: Map[String, String],
+) -> Result[Unit, BadLink] does Files, Fail[FileError] {
+  let root = Files.real_path(folder)?
+  for (name, to) in links {
+    let Some(path) = place_for(folder, name)? else { return Err(NoPlace(name)) }
+
+    // The folder of a link can be a link itself, and then `..` starts somewhere else.
+    let place = Files.real_path(paths.parent(path).unwrap_or(folder))?
+    let below = paths.relative(place, root).unwrap_or(place)
+    if !stays_inside(paths.join(below, "link"), to) {
+      return Err(LeadsOut(name))
+    }
+
+    make_room(path)?
+    Files.create_link(path, to)?
+  }
+
+  Ok(())
+}
+
+/// Removes a file or link that is in the way. A folder stays, and is a failure then.
+pub(pkg) fn make_room(path: String) -> Unit does Files, Fail[FileError] {
+  match Files.link_info(path) {
+    Ok({ kind: Folder, .. }) => ()
+    Ok(_) => Files.remove(path)?
+    Err({ problem: NotFound, .. }) => ()
+    Err(error) => Fail.raise(error)
+  }
+}

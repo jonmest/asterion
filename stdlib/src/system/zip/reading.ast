@@ -6,7 +6,7 @@ import std/system/files with FileError, Files
 import std/system/zip/entry with ZipEntry, ZipError
 import std/system/zip/inner/list with Place, read_list
 import std/system/zip/inner/numbers with number
-import std/system/zip/inner/unpacking with place_for, write_file
+import std/system/zip/inner/unpacking with make_links, place_for, stays_inside, write_file
 import std/time with Time
 
 /// A zip file that is read. `E` is what reading its bytes needs.
@@ -248,9 +248,11 @@ fn packed_parts[E](
 
 /// Unpacks every file into `folder`, which is created if it is missing, with its date, and so that
 /// a program can be run. A file that is there already is replaced, and one of the zip file is never
-/// there by half. Fails with `TooLarge` before the files have more than `most_bytes` together. A
-/// link is a failure, because it could lead out of the folder. After a failure, the files before it
-/// are there.
+/// there by half. Fails with `TooLarge` before the files have more than `most_bytes` together. After a
+/// failure, the files before it are there.
+///
+/// Links are made at the end, so that no file is written through one of them. One that leads out of the
+/// folder is a failure.
 /// also: unzip, extractall, unpack
 pub fn extract[E](
   archive: ZipArchive[E],
@@ -259,21 +261,25 @@ pub fn extract[E](
 ) -> Unit does Files, Fail[FileError], Fail[ZipError], E {
   let mut left = most_bytes.to_u64()
   for place in archive.places {
-    let { name, size, .. } = place.entry
-    if place.is_link {
-      Fail.raise(ZipError.Unsupported { name, reason: "it is a link" })
-    }
+    let { size, .. } = place.entry
     if size > left { Fail.raise(ZipError.TooLarge { most_bytes }) }
     left -= size
   }
 
   let mut folders: Array[(String, Option[Time])] = []
+  let mut links: Map[String, String] = Map.new()
   Files.create_folder(folder)?
 
-  for entry in archive.entries() {
+  for { entry, is_link, .. } in archive.places {
     let { name, changed, .. } = entry
     let path = place_for(folder, name)?.ok_or(ZipError.BadName(name))?
-    if entry.is_folder {
+
+    if is_link {
+      // What such a file has in it is where it leads.
+      let to = String.from_bytes(archive.read(name, most_bytes: 4096)?).unwrap_or("")
+      if !stays_inside(name, to) { Fail.raise(leads_out(name)) }
+      links = links.insert(name, to)
+    } else if entry.is_folder {
       Files.create_folder(path)?
       folders = folders.push((path, changed))
     } else {
@@ -282,8 +288,18 @@ pub fn extract[E](
     }
   }
 
+  match make_links(folder, links)? {
+    Ok(_) => ()
+    Err(NoPlace(name)) => Fail.raise(ZipError.BadName(name))
+    Err(LeadsOut(name)) => Fail.raise(leads_out(name))
+  }
+
   // Writing into a folder changes its date.
   for (path, changed) in folders.reverse() {
     Files.set_dates(path, changed:)?
   }
+}
+
+fn leads_out(name: String) -> ZipError {
+  ZipError.Unsupported { name, reason: "it is a link out of the folder" }
 }
