@@ -32,7 +32,10 @@ pub fn files[E](path: String, folder: String) -> Route[(Files, HttpStream, E)] {
   check_folder(folder)
   Route.get("${path.strip_suffix("/").unwrap_or(path)}/*path", fn(request) {
     let rest: String = request.param("path")?
-    file_in(folder, rest, request)?.ok_or(nothing(folder))?
+    match file_in(folder, rest, request)? {
+      Some(answer) => answer
+      None => Fail.raise(nothing(folder))
+    }
   })
 }
 
