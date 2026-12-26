@@ -50,7 +50,7 @@ class Handler:
     def __init__(self, reader, outside, number, clause):
         self.reader, self.outside, self.number, self.clause = reader, outside, number, clause
         self.told, self.answered = threading.Semaphore(0), threading.Semaphore(0)
-        self.news, self.answer = None, None
+        self.news, self.answer, self.thread = None, None, None
 
     def run(self, body, around):
         def work():
@@ -60,15 +60,19 @@ class Handler:
                 self.news = ("left", problem)
             self.told.release()
 
-        thread = threading.Thread(target=work, daemon=True)
-        thread.start()
+        self.thread = threading.Thread(target=work, daemon=True)
+        self.thread.start()
         try:
             return self.wait()
         finally:
-            if thread.is_alive():
-                self.answer = Stopped()
-                self.answered.release()
-                thread.join()
+            self.stop()
+
+    def stop(self):
+        """Ends the code where it waits. What it deferred runs before anybody gets the value of the clause [EFF-13]."""
+        if self.thread.is_alive():
+            self.answer = Stopped()
+            self.answered.release()
+            self.thread.join()
 
     def wait(self):
         """Goes on until the code ends, and gives the value of the whole `handle`."""
@@ -78,9 +82,17 @@ class Handler:
             return value
         if kind == "left":
             raise value
-        inside = Around(self.outside)
-        inside.values.update({self.number: value, "resume": self.resume})
-        return self.reader.run(self.clause, inside)
+        inside, goes_on = Around(self.outside), []
+
+        def resume(answer):
+            goes_on.append(True)
+            return self.resume(answer)
+
+        inside.values.update({self.number: value, "resume": resume})
+        value = self.reader.run(self.clause, inside)
+        if not goes_on:
+            self.stop()
+        return value
 
     def resume(self, value):
         self.answer = value
