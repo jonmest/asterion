@@ -31656,9 +31656,9 @@ fn files[E](#0 path: String, #1 folder: String) {
   check_folder(#1)
   get[Unsent, Never, Never, (E, Files, HttpStream)] by {impl Display for Unsent, impl CanRetry for Unsent, impl Display for Never, impl CanRetry for Never, impl Display for Never, impl CanRetry for Never}(join(unwrap_or[String](strip_suffix(#0, "/"), #0), "/*path"), fn(#2 request: Request) does (Fail[Refusal], Fail[Unsent], Fail[Never], E, Files, HttpStream) {
     let #3 rest: String = param[String] by {impl Decode for String}(#2, "path")
-    match ok_or[Response, Refusal](file_in(#1, #3, #2), nothing(#1)) {
-      Ok{_0: #4 value: Response} => #4
-      Err{_0: #5 error: Refusal} => perform Fail[Refusal].raise(#5)
+    match file_in(#1, #3, #2) {
+      Some{_0: #4 answer: Response} => #4
+      None{} => perform Fail[Refusal].raise(nothing(#1))
     }
   })
 }

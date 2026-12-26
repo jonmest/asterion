@@ -75,3 +75,17 @@ test "a form is not saved below an empty folder" {
   assert(saved == Err(FileError { path: "", tried: "open", problem: NotFound }))
   assert(left.map(fn(names) names.all(fn(name) name.char_len() < 24)) == Ok(true))
 }
+
+// [PRG-185]
+test "nobody looks for the folder of a file that is there" {
+  let mut looks: Array[String] = []
+  let status = machine {
+    with files.checked(fn(use) {
+      looks = looks.push(use.path)
+      Ok(())
+    })
+    let routes: Array[Route[(Files, HttpStream)]] = [static.files("/", "web")]
+    http.answer(routes, Request.new(Get, "/index.html")).map(fn(answer) answer.status)
+  }
+  assert(status == Ok(200) && looks.contains("web/index.html") && !looks.contains("web"))
+}
