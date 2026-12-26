@@ -1,6 +1,6 @@
 //! The variables whose arrays may be changed in place, and the code that keeps the mark right.
 
-use asterion_span::{ItemId, UnorderedMap};
+use asterion_span::{ItemId, UnorderedMap, UnorderedSet};
 
 use crate::built_in::BuiltIn;
 use crate::copies::Inside;
@@ -295,7 +295,10 @@ impl<'body> Code<'body> {
                 plan.places.extend(planned.places);
                 continue;
             }
-            let receivers: Vec<ExprId> = changes.iter().map(|change| change.receiver).collect();
+            let mut receivers = UnorderedSet::default();
+            for change in &changes {
+                receivers.insert(change.receiver);
+            }
             // A text has no mark, and needs none: targets with one never change a text.
             let is_text = self.body.variables[variable].ty == Ty::String;
             let reads = self.reads.get(&variable).into_iter().flatten();

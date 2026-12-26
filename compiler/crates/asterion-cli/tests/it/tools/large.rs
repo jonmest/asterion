@@ -116,6 +116,24 @@ fn a_long_table_in_the_program_takes_time_for_each_row_once() {
     assert_grows_with_the_text("run", "long_table", table, 500);
 }
 
+// [ARC-20], [EXP-07]
+#[test]
+fn a_long_loop_takes_time_for_each_change_of_an_array_once() {
+    let changes = |count: usize| {
+        let mut text =
+            "fn main() {\n  let mut all: Array[i32] = []\n  for _ in 0..2 {\n".to_owned();
+        for number in 0..count {
+            writeln!(
+                text,
+                "    let more{number} = all.push({number})\n    all = more{number}\n    all = all.push(1)"
+            )
+            .unwrap();
+        }
+        text + "  }\n  print_line(\"${all.len()}\")\n}\n"
+    };
+    assert_grows_with_the_text("check", "changes_in_a_loop", changes, 700);
+}
+
 // [ARC-20]
 #[test]
 fn a_match_with_many_arms_takes_time_for_each_of_them_once() {

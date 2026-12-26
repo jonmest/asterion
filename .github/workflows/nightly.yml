@@ -116,3 +116,4 @@ jobs:
       - run: just runtime
       - run: just states $RANDOM 100000 browser
       - run: just states $RANDOM 20000 native
+      - run: just long

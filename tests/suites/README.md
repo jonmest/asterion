@@ -75,6 +75,7 @@ To take a new version, copy the same files, write `SHA256SUMS` again with the ne
 | `files.py` | Files on the disk with those of `files.in_memory`, step by step, with links, open files, and failures |
 | `requests.py` | Requests to a server on this machine with those that `http.answered` and `http.answer` answer in a test |
 | `connections.py` | A connection of this machine with one of `tcp.answered`, step by step |
+| `long.py` | Functions of 10,000 and 100,000 lines: the time of the compiler grows with the lines and not with their square, and the programs do what they say. `just long` runs it, each night |
 | `races.py` | Programs in which tasks, handlers, and the code around them use the same variables, with what the compiler has to say to each: it refuses those with a race, and takes the others, which run with the right result |
 | `editor.py` | A file after hundreds of changes in an editor with the same text opened anew, for all that the language server says |
 | `renamed.py` | A program before and after something in it got another name in an editor |
