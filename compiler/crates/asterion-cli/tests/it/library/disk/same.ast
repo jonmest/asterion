@@ -113,8 +113,91 @@ fn contents() -> Unit does Console, Files, Fail[FileError] {
   while let Some(line) = file.read_line()? { print_line(line.debug()) }
 }
 
+/// Paths that no disk has, that are too long, and that are only for a folder.
+fn ends() -> Unit does Console, Files, Fail[FileError] {
+  let long = "x".repeat(255)
+  let names = [
+    "a\u{0}b",
+    "a\u{0}2f",
+    "a\u{0}e9",
+    long,
+    "${long}y",
+    "ä".repeat(128),
+    "${"x".repeat(199)}/".repeat(20),
+    "${"x".repeat(199)}/".repeat(21),
+    "f/",
+    "f/.",
+    "n/",
+    "d/",
+    "d/.",
+    "d/../d",
+    "l",
+    "l/",
+    "l/.",
+    "g",
+    "g/",
+    "e/.",
+    "e/../e/",
+  ]
+
+  for name in names {
+    let step = fn(act: fn(String) -> String does (Files, Fail[FileError])) {
+      Files.create_folder("e/d")?
+      Files.create_folder("e/e")?
+      Files.write_text("e/f", "tea")?
+      Files.write_text("e/d/in", "1")?
+      Files.create_link("e/l", "d")?
+      Files.create_link("e/g", "nothing")?
+      let result: Result[String, FileError] = attempt { act("e/${name}")? }
+      tell(result)
+      print_line(Files.walk("e").map(fn(entry) entry.path).to_array()?.debug())
+      Files.remove_all("e")?
+    }
+    step(fn(path) Files.read_text(path)?)?
+
+    if name != "f/" {
+      step(fn(path) {
+        Files.append_text(path, "new")?
+        ""
+      })?
+    }
+
+    step(fn(path) Files.exists(path)?.debug())?
+    step(fn(path) Files.link_info(path)?.kind.debug())?
+    step(fn(path) Files.read_link(path)?)?
+
+    step(fn(path) {
+      Files.create_link(path, "f")?
+      ""
+    })?
+
+    if name != "f/." {
+      step(fn(path) {
+        Files.create_folder(path)?
+        ""
+      })?
+    }
+
+    step(fn(path) {
+      Files.move("e/f", path)?
+      ""
+    })?
+
+    step(fn(path) {
+      Files.remove(path)?
+      ""
+    })?
+
+    step(fn(path) {
+      Files.remove_all(path)?
+      ""
+    })?
+  }
+}
+
 fn all() -> Unit does Console, Files, Fail[FileError] {
   paths()?
+  ends()?
   contents()?
 }
 

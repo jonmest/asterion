@@ -20,16 +20,19 @@ fn new_files() -> Unit does Console, Files, Fail[FileError] {
     Files.open("d/p${mode.debug()}", Private(mode))?.write_text("a")?
     tell("new, private, ${mode.debug()}", "d/p${mode.debug()}")?
   }
+
   Files.write_text("d/text", "a")?
   tell("new, write_text", "d/text")?
   Files.write_text("d/ptext", "a", private: true)?
   tell("new, private, write_text", "d/ptext")?
   Files.write_bytes("d/pbytes", [1], private: true)?
   tell("new, private, save_bytes", "d/pbytes")?
+
   {
     with file = files.write("d/psave", private: true)?
     file.write_text("a")?
   }
+
   tell("new, private, save", "d/psave")?
   Files.append_text("d/log", "a")?
   tell("new, append_text", "d/log")?
@@ -45,11 +48,16 @@ fn files_there() -> Unit does Console, Files, Fail[FileError] {
   tell("there, private, write_text", "d/run")?
   Files.write_text("d/run", "new")?
   tell("private there, write_text", "d/run")?
+
   for mode in [FileMode.Read, Write, Append] {
     old("d/there", 0o644)?
     let _ = Files.open("d/there", Private(mode))?.write_text("new")
-    tell("there, private, ${mode.debug()}: ${Files.read_text("d/there")?}", "d/there")?
+    tell(
+      "there, private, ${mode.debug()}: ${Files.read_text("d/there")?}",
+      "d/there",
+    )?
   }
+
   print_line(Files.open("d/there", Private(Private(Read)))?.read(1)?.debug())
   print_line(Files.open("d/there", Private(CreateNew)).is_err().debug())
 }

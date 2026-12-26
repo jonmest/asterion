@@ -1,8 +1,10 @@
 /// The state of `files.in_memory`: a disk, and what is open on it. Each function is an operation of
 /// `Files`.
 
+import std/system/files/inner/asked
 import std/system/files/inner/content
-import std/system/files/inner/disk with Access, Disk
+import std/system/files/inner/disk with Disk
+import std/system/files/inner/permissions with Access
 import std/system/files/inner/trees with Walk, Watch
 import std/system/files/kinds with
   DiskSpace, FileChange, FileEntry, FileError, FileInfo, FileMode, FileProblem, LockKind, UserFolder
@@ -410,7 +412,7 @@ pub(pkg) fn create_temporary_folder(memory: Memory) -> (Memory, String) does Fai
 /// The path of a folder that every system has for its users.
 pub(pkg) fn folder(place: UserFolder) -> String {
   match place {
-    Current => disk.current
+    Current => asked.current
     Home => disk.home
     Settings => "${disk.home}/.config"
     Data => "${disk.home}/.local/share"

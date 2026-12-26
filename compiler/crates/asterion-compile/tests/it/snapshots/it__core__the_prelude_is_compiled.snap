@@ -39571,6 +39571,56 @@ fn kept_in_memory[T, E](#0 contents: Array[(String, String)], #1 body: fn() -> T
       }
   }
 }
+fn current() "/work"
+fn from_root(#0 path: String) match is_absolute(#0) {
+  true => #0
+  false => join(current, #0)
+}
+fn check_names(#0 path: String) does Fail[FileProblem] {
+  match not(is_path(#0)) {
+    true => perform Fail[FileProblem].raise(FileProblem.Other { _0: "no path can have a zero character" })
+    false => ()
+  }
+  let #2 size: fn(String) -> usize = fn(#1 text: String) usize.subtract(byte_len(#1), usize.multiply(2usize, usize.subtract(len[String](split(#1, "\0")), 1usize)))
+  match match usize.greater(#2(#0), 4095usize) {
+    true => true
+    false => match usize.greater(byte_len(#0), 255usize) {
+      true => impl Iter for Array[T].any[String, ()](split(#0, "/"), fn(#3 name: String) usize.greater(#2(#3), 255usize))
+      false => false
+    }
+  } {
+    true => perform Fail[FileProblem].raise(FileProblem.Other { _0: "the name is too long" })
+    false => ()
+  }
+}
+fn check_target(#0 to: String) does Fail[FileError] {
+  let #2 refuse: fn(FileProblem) -> Never does Fail[FileError] = fn(#1 problem: FileProblem) does Fail[FileError] perform Fail[FileError].raise(FileError { path: #0, tried: "create a link to", problem: #1 })
+  match is_empty(#0) {
+    true => #2(FileProblem.NotFound { })
+    false => ()
+  }
+  match not(is_path(#0)) {
+    true => #2(FileProblem.Other { _0: "no path can have a zero character" })
+    false => ()
+  }
+}
+fn asks_for_folder(#0 path: String) match ends_with(#0, "/") {
+  true => true
+  false => ends_with(#0, "/.")
+}
+fn itself(mut #5 path: String) loop0 {
+  let #0 path: String = #5
+  return {
+    let #2 end: Option[String] = impl Iter for Array[T].find_map[String, String, ()](Array[String].of("/.", "/"), fn(#1 end: String) strip_suffix(#0, #1))
+    match filter[String, ()](#2, fn(#3 short: String) not(is_empty(#3))) {
+      Some{_0: #4 short: String} => {
+        #5 = #4
+        continue loop0
+      }
+      None{} => #0
+    }
+  }
+}
 fn block_size() 1024usize
 fn empty() Content { size: 0usize, blocks: new[usize, Array[u8]]() }
 fn from_bytes(#0 bytes: Array[u8]) Content { size: len[u8](#0), blocks: from_array[Array[u8]](enumerate[Array[u8]](chunks[u8](#0, block_size))) }
@@ -39688,7 +39738,6 @@ fn impl Eq for Last.eq(#0 self: Last, #1 other: Last) match #0 {
     _ => false
   }
 }
-fn current() "/work"
 fn home() "/home/user"
 fn with_files(#0 files: Array[(String, String)]) {
   let mut #1 disk: Disk = Disk { places: nothing(), nodes: new[usize, Node](), changes: 0i64 }
@@ -39724,10 +39773,6 @@ fn with_files(#0 files: Array[(String, String)]) {
     }
   }
   #1
-}
-fn from_root(#0 path: String) match is_absolute(#0) {
-  true => #0
-  false => join(current, #0)
 }
 fn refuse(#0 tried: String, #1 path: String, #2 problem: FileProblem) does Fail[FileError] perform Fail[FileError].raise(FileError { path: #1, tried: #0, problem: #2 })
 fn later(#0 disk: Disk) Disk { changes: i64.add(#0.changes, 1i64), places: #0.places, nodes: #0.nodes }
@@ -39771,46 +39816,51 @@ fn find(#0 disk: Disk, #1 path: String, #2 last: Last) does Fail[FileProblem] {
     true => perform Fail[FileProblem].raise(FileProblem.NotFound { })
     false => ()
   }
+  check_names(#1)
   let mut #3 left: List[String] = from_array[String](skip[String](parts(from_root(#1)), 1usize))
   let mut #4 at: String = "/"
   let mut #5 links: i32 = 0i32
+  let #6 is_of_folder: Bool = asks_for_folder(#1)
   loop0 match #3 {
-    Link{_0: #6 name: String, _1: #7 rest: List[String]} => {
-      let #8 place: String = join(#4, #6)
-      #3 = #7
-      match map[Node, Body, ()](node_at(#0, #8), fn(#9 node: Node) #9.body) {
-        _ if String.equal(#6, "..") => #4 = unwrap_or[String](parent(#4), "/")
-        Some{_0: Leads{_0: #10 to: String}} if match not(is_empty[String](#7)) {
+    Link{_0: #7 name: String, _1: #8 rest: List[String]} => {
+      let #9 place: String = join(#4, #7)
+      #3 = #8
+      match map[Node, Body, ()](node_at(#0, #9), fn(#10 node: Node) #10.body) {
+        _ if String.equal(#7, "..") => #4 = unwrap_or[String](parent(#4), "/")
+        Some{_0: Leads{_0: #11 to: String}} if match match not(is_empty[String](#8)) {
           true => true
           false => impl Eq for Last.eq(#2, Last.Through { })
+        } {
+          true => true
+          false => #6
         } => {
           #5 = i32.add(#5, 1i32)
           match i32.greater(#5, 40i32) {
             true => perform Fail[FileProblem].raise(FileProblem.Other { _0: "its links lead in a circle" })
             false => ()
           }
-          match is_absolute(#10) {
+          match is_absolute(#11) {
             true => {
               #4 = "/"
               ()
             }
             false => ()
           }
-          let #12 names: Array[String] = impl Iter for Array[T].filter[String, ()](parts(#10), fn(#11 name: String) String.not_equal(#11, "/"))
+          let #13 names: Array[String] = impl Iter for Array[T].filter[String, ()](parts(#11), fn(#12 name: String) String.not_equal(#12, "/"))
           #3 = {
-            let #15 self: Array[String] = reverse[String](#12)
+            let #16 self: Array[String] = reverse[String](#13)
             {
-              let mut #16 all: List[String] = #7
+              let mut #17 all: List[String] = #8
               {
-                let #17 items: Array[String] = #15
-                let mut #18 state: usize = impl Iter for Array[T].start[String](#17)
-                loop1 match impl Iter for Array[T].next[String](#17, #18) {
-                  Some{_0: (#19 item: String, #20 next: usize)} => {
-                    #18 = #20
+                let #18 items: Array[String] = #16
+                let mut #19 state: usize = impl Iter for Array[T].start[String](#18)
+                loop1 match impl Iter for Array[T].next[String](#18, #19) {
+                  Some{_0: (#20 item: String, #21 next: usize)} => {
+                    #19 = #21
                     {
                       {
-                        let #14 name: String = #19
-                        #16 = List[String].of(#14).before(#16)
+                        let #15 name: String = #20
+                        #17 = List[String].of(#15).before(#17)
                       }
                       ()
                     }
@@ -39818,18 +39868,19 @@ fn find(#0 disk: Disk, #1 path: String, #2 last: Last) does Fail[FileProblem] {
                   _ => break loop1
                 }
               }
-              #16
+              #17
             }
           }
           ()
         }
-        Some{_0: Inside{}} => #4 = #8
+        Some{_0: Inside{}} => #4 = #9
+        Some{_0: Bytes{_0: _}} if #6 => perform Fail[FileProblem].raise(FileProblem.NotFound { })
         (Some{_0: Bytes{_0: _}} | Some{_0: Leads{_0: _}} | None{}) => {
-          match not(is_empty[String](#7)) {
+          match not(is_empty[String](#8)) {
             true => perform Fail[FileProblem].raise(FileProblem.NotFound { })
             false => ()
           }
-          #4 = #8
+          #4 = #9
           ()
         }
       }
@@ -39970,10 +40021,7 @@ fn create_folder(#0 disk: Disk, #1 path: String) does Fail[FileError] {
   #3
 }
 fn create_link(#0 disk: Disk, #1 path: String, #2 to: String) does Fail[FileError] {
-  match is_empty(#2) {
-    true => refuse("create a link to", #2, FileProblem.NotFound { })
-    false => ()
-  }
+  check_target(#2)
   let #3 place: String = place_for_link(#0, #1)
   let (#4 next: Disk, #5 number: usize) = with_node(#0, Body.Leads { _0: #2 }, 511u32)
   put(#4, #3, #5)
@@ -39988,12 +40036,23 @@ fn create_hard_link(#0 disk: Disk, #1 path: String, #2 to: String) does Fail[Fil
   change(put(#0, #5, #4), #4, fn(#6 node: Node) #6)
 }
 fn place_for_link(#0 disk: Disk, #1 path: String) does Fail[FileError] {
-  let #2 place: String = new_place(#0, "create the link", #1, Last.Itself { })
-  match has(#0.places, #2) {
+  let #2 taken: Bool = match ends_with(#1, "/") {
+    true => not(is_free(#0, itself(#1)))
+    false => false
+  }
+  let #3 place: String = match #2 {
+    true => "/"
+    false => new_place(#0, "create the link", #1, Last.Itself { })
+  }
+  match has(#0.places, #3) {
     true => refuse("create the link", #1, FileProblem.Exists { })
     false => ()
   }
-  #2
+  match asks_for_folder(#1) {
+    true => refuse("create the link", #1, FileProblem.NoFolder { })
+    false => ()
+  }
+  #3
 }
 fn read_link(#0 disk: Disk, #1 path: String) does Fail[FileError] match node(#0, known(#0, "read the link", #1, Last.Itself { }).1).body {
   Leads{_0: #2 to: String} => #2
@@ -40006,6 +40065,16 @@ fn move(#0 disk: Disk, #1 from: String, #2 to: String) does Fail[FileError] {
   let #6 new: String = new_place(#0, #5, #2, Last.Itself { })
   match impl Eq for Option[T].eq(at(#0.places, #6), Option[usize].Some { _0: #4 }) {
     true => return #0
+    false => ()
+  }
+  match match match asks_for_folder(#2) {
+    true => not(has(#0.places, #6))
+    false => false
+  } {
+    true => not(is_folder(#0, #3))
+    false => false
+  } {
+    true => refuse(#5, #2, FileProblem.NoFolder { })
     false => ()
   }
   match is_inside(#6, #3) {
@@ -40059,21 +40128,25 @@ fn move(#0 disk: Disk, #1 from: String, #2 to: String) does Fail[FileError] {
   later(Disk { places: #8, nodes: #0.nodes, changes: #0.changes })
 }
 fn remove(#0 disk: Disk, #1 path: String) does Fail[FileError] {
-  let (#2 place: String, _) = known(#0, "remove", #1, Last.Itself { })
+  known(#0, "remove", #1, Last.Itself { })
+  let (#2 place: String, _) = known(#0, "remove", itself(#1), Last.Itself { })
   match not(is_empty[String](inside(#0.places, #2))) {
     true => refuse("remove", #1, FileProblem.NotEmpty { })
     false => ()
   }
   later(Disk { places: without(#0.places, #2), nodes: #0.nodes, changes: #0.changes })
 }
-fn remove_all(#0 disk: Disk, #1 path: String) does Fail[FileError] match try #2 handler: Fail[FileProblem] find(#0, #1, Last.Itself { }) with #2 {
-  Ok{_0: "/"} => refuse("remove", #1, FileProblem.Other { _0: "that would remove everything" })
-  Ok{_0: #3 place: String} => {
-    let #4 places: Placed = impl Iter for Array[T].fold[String, Placed, ()](below(#0.places, #3), #0.places, without)
-    later(Disk { places: #4, nodes: #0.nodes, changes: #0.changes })
+fn remove_all(#0 disk: Disk, #1 path: String) does Fail[FileError] {
+  let #5 found: Result[(String, usize), FileError] = and_then[(String, usize), (String, usize), FileError, ()](try #2 handler: Fail[FileError] known(#0, "remove", #1, Last.Itself { }) with #2, fn(#3 value: (String, usize)) try #4 handler: Fail[FileError] known(#0, "remove", itself(#1), Last.Itself { }) with #4)
+  match #5 {
+    Ok{_0: ("/", _)} => refuse("remove", #1, FileProblem.Other { _0: "that would remove everything" })
+    Ok{_0: (#6 place: String, _)} => {
+      let #7 places: Placed = impl Iter for Array[T].fold[String, Placed, ()](below(#0.places, #6), #0.places, without)
+      later(Disk { places: #7, nodes: #0.nodes, changes: #0.changes })
+    }
+    Err{_0: {problem: NotFound{}}} => #0
+    Err{_0: #8 error: FileError} => perform Fail[FileError].raise(#8)
   }
-  Err{_0: NotFound{}} => #0
-  Err{_0: #5 problem: FileProblem} => refuse("remove", #1, #5)
 }
 fn set_permissions(#0 disk: Disk, #1 path: String, #2 permissions: u32) does Fail[FileError] {
   let #3 tried: String = "change the permissions of"
@@ -41175,6 +41248,79 @@ fn copy(#0 from: String, #1 to: String, #2 keep_dates: Bool) does (Files, Fail[F
   Err{_0: #4 error: FileError} => perform Fail[FileError].raise(#4)
 }
 fn impl ToHtml for Uuid.to_html(#0 self: Uuid) impl ToHtml for String.to_html(join(impl Display for Uuid.display(#0)))
+fn name_of(#0 bytes: Array[u8]) {
+  match from_bytes(#0) {
+    Some{_0: #1 name: String} => return #1
+    _ => ()
+  }
+  let mut #2 parts: Array[String] = Array[String].of()
+  let mut #3 at: usize = 0usize
+  loop0 match usize.less(#3, len[u8](#0)) {
+    true => {
+      let #4 lengths: Array[usize] = Array[usize].of(1usize, 2usize, 3usize, 4usize)
+      let #6 found: Option[String] = first[String](impl Iter for Array[T].filter_map[usize, String, ()](#4, fn(#5 length: usize) {
+        match usize.greater(usize.add(#3, #5), len[u8](#0)) {
+          true => return Option[String].None { }
+          false => ()
+        }
+        from_bytes(slice[u8](#0, #3, usize.add(#3, #5)))
+      }))
+      let #8 part: String = unwrap_or_else[String, ()](#6, fn() {
+        let #7 byte: usize = convert_u8_to_usize(array_element(#0, #3))
+        join("\0", take(skip(digits, usize.divide(#7, 16usize)), 1usize), take(skip(digits, usize.remainder(#7, 16usize)), 1usize))
+      })
+      #3 = usize.add(#3, unwrap_or[usize](map[String, usize, ()](#6, fn(#9 part: String) byte_len(#9)), 1usize))
+      let #10 item: String = #8
+      #2 = array_push_owned(#2, #10)
+      ()
+    }
+    false => break loop0
+  }
+  join(array_share(#2), "")
+}
+fn digits() "0123456789abcdef"
+fn bytes_of(#0 name: String) {
+  let #1 parts: Array[String] = split(#0, "\0")
+  {
+    let #8 self: Array[String] = skip[String](#1, 1usize)
+    let #9 start: Array[u8] = to_bytes(array_element(#1, 0usize))
+    {
+      let mut #10 all: Array[u8] = #9
+      {
+        let #11 items: Array[String] = #8
+        let mut #12 state: usize = impl Iter for Array[T].start[String](#11)
+        loop0 match impl Iter for Array[T].next[String](#11, #12) {
+          Some{_0: (#13 item: String, #14 next: usize)} => {
+            #12 = #14
+            {
+              {
+                let #3 part: String = #13
+                {
+                  let #7 byte: usize = impl Iter for Array[T].fold[Char, usize, ()](chars(take(#3, 2usize)), 0usize, fn(#4 sum: usize, #5 digit: Char) usize.add(usize.multiply(#4, 16usize), unwrap_or[usize](position[Char, ()](chars(digits), fn(#6 other: Char) Char.equal(#6, #5)), 0usize)))
+                  #10 = array_concat_owned(#10, array_concat(Array[u8].of(impl Numeric for usize.to_u8(usize.remainder(#7, 256usize))), to_bytes(skip(#3, 2usize))))
+                }
+              }
+              ()
+            }
+          }
+          _ => break loop0
+        }
+      }
+      array_share(#10)
+    }
+  }
+}
+fn is_path(#0 text: String) {
+  match not(contains(#0, "\0")) {
+    true => return true
+    false => ()
+  }
+  let #1 bytes: Array[u8] = bytes_of(#0)
+  match String.equal(name_of(#1), #0) {
+    true => not(contains(#1, 0u8))
+    false => false
+  }
+}
 fn fits_name(#0 name: String, #1 pattern: String) {
   match match starts_with(#0, ".") {
     true => not(starts_with(#1, "."))
@@ -43513,68 +43659,6 @@ fn read_records(#0 bytes: Array[u8]) does Fail[TarError] {
   }
   array_share(#2)
 }
-fn name_of(#0 bytes: Array[u8]) {
-  match from_bytes(#0) {
-    Some{_0: #1 name: String} => return #1
-    _ => ()
-  }
-  let mut #2 parts: Array[String] = Array[String].of()
-  let mut #3 at: usize = 0usize
-  loop0 match usize.less(#3, len[u8](#0)) {
-    true => {
-      let #4 lengths: Array[usize] = Array[usize].of(1usize, 2usize, 3usize, 4usize)
-      let #6 found: Option[String] = first[String](impl Iter for Array[T].filter_map[usize, String, ()](#4, fn(#5 length: usize) {
-        match usize.greater(usize.add(#3, #5), len[u8](#0)) {
-          true => return Option[String].None { }
-          false => ()
-        }
-        from_bytes(slice[u8](#0, #3, usize.add(#3, #5)))
-      }))
-      let #8 part: String = unwrap_or_else[String, ()](#6, fn() {
-        let #7 byte: usize = convert_u8_to_usize(array_element(#0, #3))
-        join("\0", take(skip(digits, usize.divide(#7, 16usize)), 1usize), take(skip(digits, usize.remainder(#7, 16usize)), 1usize))
-      })
-      #3 = usize.add(#3, unwrap_or[usize](map[String, usize, ()](#6, fn(#9 part: String) byte_len(#9)), 1usize))
-      let #10 item: String = #8
-      #2 = array_push_owned(#2, #10)
-      ()
-    }
-    false => break loop0
-  }
-  join(array_share(#2), "")
-}
-fn digits() "0123456789abcdef"
-fn bytes_of(#0 name: String) {
-  let #1 parts: Array[String] = split(#0, "\0")
-  {
-    let #8 self: Array[String] = skip[String](#1, 1usize)
-    let #9 start: Array[u8] = to_bytes(array_element(#1, 0usize))
-    {
-      let mut #10 all: Array[u8] = #9
-      {
-        let #11 items: Array[String] = #8
-        let mut #12 state: usize = impl Iter for Array[T].start[String](#11)
-        loop0 match impl Iter for Array[T].next[String](#11, #12) {
-          Some{_0: (#13 item: String, #14 next: usize)} => {
-            #12 = #14
-            {
-              {
-                let #3 part: String = #13
-                {
-                  let #7 byte: usize = impl Iter for Array[T].fold[Char, usize, ()](chars(take(#3, 2usize)), 0usize, fn(#4 sum: usize, #5 digit: Char) usize.add(usize.multiply(#4, 16usize), unwrap_or[usize](position[Char, ()](chars(digits), fn(#6 other: Char) Char.equal(#6, #5)), 0usize)))
-                  #10 = array_concat_owned(#10, array_concat(Array[u8].of(impl Numeric for usize.to_u8(usize.remainder(#7, 256usize))), to_bytes(skip(#3, 2usize))))
-                }
-              }
-              ()
-            }
-          }
-          _ => break loop0
-        }
-      }
-      array_share(#10)
-    }
-  }
-}
 fn most_of_records() 1048576u64
 fn read[E](#0 bytes: Stream[Array[u8], E]) {
   let #1 blocks: Blocks[E] = new[E](#0)
@@ -44068,15 +44152,7 @@ fn fill[E](#0 archive: TarWriter[E], #1 size: u64) does E write_bytes[E](#0, zer
 fn most_zeros() impl Iter for Array[T].map[i32, u8, ()](impl Iter for Range[i32].to_array(range[i32] by {impl Step for i32}(0i32, 1024i32)), fn(#0 value: i32) 0u8)
 fn zeros(#0 count: usize) take[u8](most_zeros, #0)
 fn check_name(#0 name: String, #1 kind: TarKind) does Fail[TarError] {
-  let #2 bytes: Array[u8] = bytes_of(#0)
-  let #3 is_itself: Bool = match not(contains(#0, "\0")) {
-    true => true
-    false => match String.equal(name_of(#2), #0) {
-      true => not(contains(#2, 0u8))
-      false => false
-    }
-  }
-  match match not(#3) {
+  match match not(is_path(#0)) {
     true => true
     false => not(is_inside(replace(#0, "\0", "x")))
   } {
@@ -57696,12 +57772,12 @@ let for_zsh
 let for_fish
 let widest
 let asking
-let block_size
 let current
+let block_size
 let home
+let digits
 let usual
 let block
-let digits
 let most_of_records
 let holes
 let most_zeros

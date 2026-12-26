@@ -12585,7 +12585,7 @@ pub effect Files {
   /// also: delete, unlink, rmdir
   fn remove(path: String) -> Unit does Fail[FileError]
 
-  /// Removes a file, or a folder with everything in it. A link is removed, and what it points to
+  /// Removes a file, or a folder with everything in it. A link is removed, also as `link/`, and what it points to
   /// stays. Does nothing if there is nothing at the path. Fails for `/`.
   /// also: remove_dir_all, delete_all, rmtree
   fn remove_all(path: String) -> Unit does Fail[FileError]
