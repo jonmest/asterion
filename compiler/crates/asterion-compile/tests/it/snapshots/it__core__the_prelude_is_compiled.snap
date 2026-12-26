@@ -13453,32 +13453,32 @@ fn reason(#0 command: RedisCommand, #1 code: String, #2 message: String) {
   }
   let #4 start: Option[String] = map[(String, String), String, ()](split_once(#2, ", with args beginning with"), fn(#3 halves: (String, String)) #3.0)
   let #5 words: Array[String] = split(text(#0), " ")
-  let #6 names: usize = match starts_with(#2, "unknown command") {
-    true => 0usize
-    false => 1usize
-  }
-  {
-    let #12 self: Array[Array[u8]] = skip[Array[u8]](#0.parts, #6)
-    let #13 start: String = unwrap_or[String](#4, #2)
+  let #6 is_unknown: Bool = starts_with(#2, "unknown command")
+  let #12 said: String = {
+    let #13 self: Array[Array[u8]] = skip[Array[u8]](#0.parts, match #6 {
+      true => 0usize
+      false => 1usize
+    })
+    let #14 start: String = unwrap_or[String](#4, #2)
     {
-      let mut #14 message: String = #13
+      let mut #15 message: String = #14
       {
-        let #15 items: Array[Array[u8]] = #12
-        let mut #16 state: usize = impl Iter for Array[T].start[Array[u8]](#15)
-        loop0 match impl Iter for Array[T].next[Array[u8]](#15, #16) {
-          Some{_0: (#17 item: Array[u8], #18 next: usize)} => {
-            #16 = #18
+        let #16 items: Array[Array[u8]] = #13
+        let mut #17 state: usize = impl Iter for Array[T].start[Array[u8]](#16)
+        loop0 match impl Iter for Array[T].next[Array[u8]](#16, #17) {
+          Some{_0: (#18 item: Array[u8], #19 next: usize)} => {
+            #17 = #19
             {
               {
-                let #8 part: Array[u8] = #17
-                #14 = {
+                let #8 part: Array[u8] = #18
+                #15 = {
                   let #10 start: Option[String] = impl Iter for Array[T].find_map[usize, String, ()](Array[usize].of(1000usize, 999usize, 998usize, 997usize), fn(#9 most: usize) from_bytes(take[u8](#8, #9)))
                   match #10 {
                     Some{_0: #11 value: String} if match not(is_empty(#11)) {
                       true => not(contains[String] by {impl Eq for String}(#5, #11))
                       false => false
-                    } => without(#14, #11)
-                    _ => #14
+                    } => without(#15, #11)
+                    _ => #15
                   }
                 }
               }
@@ -13488,8 +13488,12 @@ fn reason(#0 command: RedisCommand, #1 code: String, #2 message: String) {
           _ => break loop0
         }
       }
-      #14
+      #15
     }
+  }
+  match #6 {
+    true => join(#12, ": the server is too old for it, or it is a Sentinel, which keeps no keys")
+    false => #12
   }
 }
 fn without(#0 message: String, #1 value: String) {
@@ -27456,11 +27460,8 @@ fn answered[T, X, E](#0 answer: fn(Request) -> Response does (Fail[X], E, HttpSt
           match #29 {
             Ok{_0: Ok{_0: {status: #30 status: u16, headers: #31 headers: Array[Header], body: #32 body: Array[u8]}}} => Result[HttpOpen, HttpError].Ok { _0: match brought(#31) {
               Some{_0: #33 headers: Array[Header]} => {
-                let #34 has_body: Bool = match match not(impl Eq for Method.eq(#22.method, Method.Head { })) {
-                  true => u16.not_equal(#30, 204u16)
-                  false => false
-                } {
-                  true => u16.not_equal(#30, 304u16)
+                let #34 has_body: Bool = match not(impl Eq for Method.eq(#22.method, Method.Head { })) {
+                  true => not(contains(Array[u16].of(204u16, 205u16, 304u16), #30))
                   false => false
                 }
                 made(#6(Option[HttpCall].None { }, match #34 {
@@ -43629,9 +43630,9 @@ fn extract[E](#0 bytes: Stream[Array[u8], E], #1 folder: String, #2 most_bytes: 
               Some{_0: #12 value: String} => #12
               None{} => perform Fail[TarError].raise(TarError.BadName { _0: #11 })
             }
-            let #26 key: String = #11
-            let #27 place: usize = map_find(#4, #26, compare[String] by {impl Ord for String})
-            #4 = map_without_owned(#4, #27)
+            let #28 key: String = #11
+            let #29 place: usize = map_find(#4, #28, compare[String] by {impl Ord for String})
+            #4 = map_without_owned(#4, #29)
             match #9.kind {
               PlainFile{} => {
                 match u64.greater(#9.size, #3) {
@@ -43647,8 +43648,8 @@ fn extract[E](#0 bytes: Stream[Array[u8], E], #1 folder: String, #2 most_bytes: 
                   Ok{_0: #15 value: Unit} => #15
                   Err{_0: #16 error: FileError} => perform Fail[FileError].raise(#16)
                 }
-                let #28 item: (String, TarEntry) = (#13, #9)
-                #5 = array_push_owned(#5, #28)
+                let #30 item: (String, TarEntry) = (#13, #9)
+                #5 = array_push_owned(#5, #30)
                 ()
               }
               Link{_0: #17 to: String} => {
@@ -43656,10 +43657,10 @@ fn extract[E](#0 bytes: Stream[Array[u8], E], #1 folder: String, #2 most_bytes: 
                   true => perform Fail[TarError].raise(leads_out(#11))
                   false => ()
                 }
-                let #29 key: String = #11
-                let #30 value: String = #17
-                let #31 place: usize = map_find(#4, #29, compare[String] by {impl Ord for String})
-                #4 = map_put_owned(#4, #31, #29, #30)
+                let #31 key: String = #11
+                let #32 value: String = #17
+                let #33 place: usize = map_find(#4, #31, compare[String] by {impl Ord for String})
+                #4 = map_put_owned(#4, #33, #31, #32)
                 ()
               }
               HardLink{_0: #18 to: String} => make_second_name(#1, #11, #13, #18)
@@ -43677,19 +43678,23 @@ fn extract[E](#0 bytes: Stream[Array[u8], E], #1 folder: String, #2 most_bytes: 
     }
     ()
   }
-  make_links(#1, array_share(#4))
+  match make_links(#1, array_share(#4)) {
+    Ok{_0: _} => ()
+    Err{_0: NoPlace{_0: #19 name: String}} => perform Fail[TarError].raise(TarError.BadName { _0: #19 })
+    Err{_0: LeadsOut{_0: #20 name: String}} => perform Fail[TarError].raise(leads_out(#20))
+  }
   {
-    let #19 items: Array[(String, TarEntry)] = reverse[(String, TarEntry)](array_share(#5))
-    let mut #20 state: usize = impl Iter for Array[T].start[(String, TarEntry)](#19)
-    loop1 match impl Iter for Array[T].next[(String, TarEntry)](#19, #20) {
-      Some{_0: ((#22 path: String, #23 entry: TarEntry), #21 next: usize)} => {
-        #20 = #21
+    let #21 items: Array[(String, TarEntry)] = reverse[(String, TarEntry)](array_share(#5))
+    let mut #22 state: usize = impl Iter for Array[T].start[(String, TarEntry)](#21)
+    loop1 match impl Iter for Array[T].next[(String, TarEntry)](#21, #22) {
+      Some{_0: ((#24 path: String, #25 entry: TarEntry), #23 next: usize)} => {
+        #22 = #23
         {
-          match perform Files.set_permissions(#22, bit_or_u32(bit_and_u32(#23.permissions, 493u32), 448u32)) {
-            Ok{_0: #24 value: Unit} => #24
-            Err{_0: #25 error: FileError} => perform Fail[FileError].raise(#25)
+          match perform Files.set_permissions(#24, bit_or_u32(bit_and_u32(#25.permissions, 493u32), 448u32)) {
+            Ok{_0: #26 value: Unit} => #26
+            Err{_0: #27 error: FileError} => perform Fail[FileError].raise(#27)
           }
-          set_dates(#22, Option[Time].Some { _0: #23.changed }, Option[Time].None { })
+          set_dates(#24, Option[Time].Some { _0: #25.changed }, Option[Time].None { })
         }
       }
       _ => break loop1
@@ -43720,90 +43725,8 @@ fn make_second_name(#0 folder: String, #1 name: String, #2 path: String, #3 to: 
     false => ()
   }
 }
-fn make_links(#0 folder: String, #1 links: Map[String, String]) does (Files, Fail[FileError], Fail[TarError]) {
-  let #4 root: String = match perform Files.real_path(#0) {
-    Ok{_0: #2 value: String} => #2
-    Err{_0: #3 error: FileError} => perform Fail[FileError].raise(#3)
-  }
-  {
-    let #5 items: Map[String, String] = #1
-    let mut #6 state: usize = impl Iter for Map[K,V].start[String, String](#5)
-    let mut #18 keys: Array[String] = Array[String].of()
-    let mut #19 values: Array[String] = Array[String].of()
-    let mut #20 position: usize = 0usize
-    loop0 {
-      match usize.equal(#20, array_length(#18)) {
-        true => {
-          match usize.equal(#6, 0usize) {
-            true => break loop0
-            _ => ()
-          }
-          match map_leaf(#5, #6) {
-            Leaf{_0: #21 others: Array[String], _1: #22 others: Array[String]} => {
-              #18 = #21
-              #19 = #22
-              #6 = map_next_leaf(#5, #6)
-              #20 = 0usize
-              ()
-            }
-            _ => break loop0
-          }
-        }
-        _ => ()
-      }
-      let #8 name: String = array_element(#18, #20)
-      let #9 to: String = array_element(#19, #20)
-      #20 = wrapping_add_usize(#20, 1usize)
-      {
-        let #11 path: String = match place_for(#0, #8) {
-          Some{_0: #10 value: String} => #10
-          None{} => perform Fail[TarError].raise(TarError.BadName { _0: #8 })
-        }
-        let #14 place: String = match perform Files.real_path(unwrap_or[String](parent(#11), #0)) {
-          Ok{_0: #12 value: String} => #12
-          Err{_0: #13 error: FileError} => perform Fail[FileError].raise(#13)
-        }
-        let #15 below: String = unwrap_or[String](relative(#14, #4), #14)
-        match not(stays_inside(join(#15, "link"), #9)) {
-          true => perform Fail[TarError].raise(leads_out(#8))
-          false => ()
-        }
-        make_room(#11)
-        match perform Files.create_link(#11, #9) {
-          Ok{_0: #16 value: Unit} => #16
-          Err{_0: #17 error: FileError} => perform Fail[FileError].raise(#17)
-        }
-      }
-    }
-  }
-}
 fn shown(#0 name: String) replace(#0, "\0", "x")
 fn leads_out(#0 name: String) TarError.Unsupported { name: #0, reason: "it is a link out of the folder" }
-fn stays_inside(#0 name: String, #1 to: String) {
-  match match is_empty(#1) {
-    true => true
-    false => is_absolute(#1)
-  } {
-    true => return false
-    false => ()
-  }
-  let #2 parts: Array[String] = parts(#1)
-  let #4 up: usize = len[String](take_while[String, ()](#2, fn(#3 part: String) String.equal(#3, "..")))
-  let #5 depth: usize = usize.subtract(len[String](parts(#0)), 1usize)
-  match usize.less_or_equal(#4, #5) {
-    true => not(contains[String] by {impl Eq for String}(skip[String](#2, #4), ".."))
-    false => false
-  }
-}
-fn make_room(#0 path: String) does (Files, Fail[FileError]) match perform Files.link_info(#0) {
-  Ok{_0: {kind: Folder{}}} => ()
-  Ok{_0: _} => match perform Files.remove(#0) {
-    Ok{_0: #1 value: Unit} => #1
-    Err{_0: #2 error: FileError} => perform Fail[FileError].raise(#2)
-  }
-  Err{_0: {problem: NotFound{}}} => ()
-  Err{_0: #3 error: FileError} => perform Fail[FileError].raise(#3)
-}
 fn create[T, E](#0 out: Writer[E], #1 body: fn(TarWriter[E]) -> T does (E, Fail[TarError])) does (E, Fail[TarError]) {
   let #2 archive: TarWriter[E] = TarWriter[E] { out: #0, state: new[Written](Written { broken: Option[String].None { } }) }
   let #3 result: T = #1(#2)
@@ -44798,6 +44721,88 @@ fn write_file[E](#0 path: String, #1 permissions: u32, #2 changed: Option[Time],
   }
   set_dates(#0, #2, Option[Time].None { })
 }
+fn stays_inside(#0 name: String, #1 to: String) {
+  match match is_empty(#1) {
+    true => true
+    false => is_absolute(#1)
+  } {
+    true => return false
+    false => ()
+  }
+  let #2 parts: Array[String] = parts(#1)
+  let #4 up: usize = len[String](take_while[String, ()](#2, fn(#3 part: String) String.equal(#3, "..")))
+  let #5 depth: usize = usize.subtract(len[String](parts(#0)), 1usize)
+  match usize.less_or_equal(#4, #5) {
+    true => not(contains[String] by {impl Eq for String}(skip[String](#2, #4), ".."))
+    false => false
+  }
+}
+fn make_links(#0 folder: String, #1 links: Map[String, String]) does (Files, Fail[FileError]) {
+  let #4 root: String = match perform Files.real_path(#0) {
+    Ok{_0: #2 value: String} => #2
+    Err{_0: #3 error: FileError} => perform Fail[FileError].raise(#3)
+  }
+  {
+    let #5 items: Map[String, String] = #1
+    let mut #6 state: usize = impl Iter for Map[K,V].start[String, String](#5)
+    let mut #17 keys: Array[String] = Array[String].of()
+    let mut #18 values: Array[String] = Array[String].of()
+    let mut #19 position: usize = 0usize
+    loop0 {
+      match usize.equal(#19, array_length(#17)) {
+        true => {
+          match usize.equal(#6, 0usize) {
+            true => break loop0
+            _ => ()
+          }
+          match map_leaf(#5, #6) {
+            Leaf{_0: #20 others: Array[String], _1: #21 others: Array[String]} => {
+              #17 = #20
+              #18 = #21
+              #6 = map_next_leaf(#5, #6)
+              #19 = 0usize
+              ()
+            }
+            _ => break loop0
+          }
+        }
+        _ => ()
+      }
+      let #8 name: String = array_element(#17, #19)
+      let #9 to: String = array_element(#18, #19)
+      #19 = wrapping_add_usize(#19, 1usize)
+      match place_for(#0, #8) {
+        Some{_0: #10 path: String} => {
+          let #13 place: String = match perform Files.real_path(unwrap_or[String](parent(#10), #0)) {
+            Ok{_0: #11 value: String} => #11
+            Err{_0: #12 error: FileError} => perform Fail[FileError].raise(#12)
+          }
+          let #14 below: String = unwrap_or[String](relative(#13, #4), #13)
+          match not(stays_inside(join(#14, "link"), #9)) {
+            true => return Result[Unit, BadLink].Err { _0: BadLink.LeadsOut { _0: #8 } }
+            false => ()
+          }
+          make_room(#10)
+          match perform Files.create_link(#10, #9) {
+            Ok{_0: #15 value: Unit} => #15
+            Err{_0: #16 error: FileError} => perform Fail[FileError].raise(#16)
+          }
+        }
+        _ => return Result[Unit, BadLink].Err { _0: BadLink.NoPlace { _0: #8 } }
+      }
+    }
+  }
+  Result[Unit, BadLink].Ok { _0: () }
+}
+fn make_room(#0 path: String) does (Files, Fail[FileError]) match perform Files.link_info(#0) {
+  Ok{_0: {kind: Folder{}}} => ()
+  Ok{_0: _} => match perform Files.remove(#0) {
+    Ok{_0: #1 value: Unit} => #1
+    Err{_0: #2 error: FileError} => perform Fail[FileError].raise(#2)
+  }
+  Err{_0: {problem: NotFound{}}} => ()
+  Err{_0: #3 error: FileError} => perform Fail[FileError].raise(#3)
+}
 fn open(#0 bytes: Array[u8]) does Fail[ZipError] open_with[()](convert_usize_to_u64(len[u8](#0)), fn(#1 from: u64, #2 count: usize) {
   let #3 start: usize = impl Ord for usize.min(unwrap_or[usize](impl Numeric for u64.try_to_usize(#1), len[u8](#0)), len[u8](#0))
   slice[u8](#0, #3, usize.add(#3, impl Ord for usize.min(#2, usize.subtract(len[u8](#0), #3))))
@@ -44983,55 +44988,66 @@ fn extract[E](#0 archive: ZipArchive[E], #1 folder: String, #2 most_bytes: usize
       Some{_0: (#7 place: Place, #6 next: usize)} => {
         #5 = #6
         {
-          let {name: #8 name: String, size: #9 size: u64} = #7.entry
-          match #7.is_link {
-            true => perform Fail[ZipError].raise(ZipError.Unsupported { name: #8, reason: "it is a link" })
-            false => ()
-          }
-          match u64.greater(#9, #3) {
+          let {size: #8 size: u64} = #7.entry
+          match u64.greater(#8, #3) {
             true => perform Fail[ZipError].raise(ZipError.TooLarge { most_bytes: #2 })
             false => ()
           }
-          #3 = u64.subtract(#3, #9)
+          #3 = u64.subtract(#3, #8)
           ()
         }
       }
       _ => break loop0
     }
   }
-  let mut #10 folders: Array[(String, Option[Time])] = Array[(String, Option[Time])].of()
+  let mut #9 folders: Array[(String, Option[Time])] = Array[(String, Option[Time])].of()
+  let mut #10 links: Map[String, String] = new[String, String]()
   match perform Files.create_folder(#1) {
     Ok{_0: #11 value: Unit} => #11
     Err{_0: #12 error: FileError} => perform Fail[FileError].raise(#12)
   }
   {
-    let #13 items: Array[ZipEntry] = entries[E](#0)
-    let mut #14 state: usize = impl Iter for Array[T].start[ZipEntry](#13)
-    loop1 match impl Iter for Array[T].next[ZipEntry](#13, #14) {
-      Some{_0: (#16 entry: ZipEntry, #15 next: usize)} => {
+    let #13 items: Array[Place] = #0.places
+    let mut #14 state: usize = impl Iter for Array[T].start[Place](#13)
+    loop1 match impl Iter for Array[T].next[Place](#13, #14) {
+      Some{_0: ({entry: #16 entry: ZipEntry, is_link: #17 is_link: Bool}, #15 next: usize)} => {
         #14 = #15
         {
-          let {name: #17 name: String, changed: #18 changed: Option[Time]} = #16
-          let #20 path: String = match place_for(#1, #17) {
-            Some{_0: #19 value: String} => #19
-            None{} => perform Fail[ZipError].raise(ZipError.BadName { _0: #17 })
+          let {name: #18 name: String, changed: #19 changed: Option[Time]} = #16
+          let #21 path: String = match place_for(#1, #18) {
+            Some{_0: #20 value: String} => #20
+            None{} => perform Fail[ZipError].raise(ZipError.BadName { _0: #18 })
           }
-          match #16.is_folder {
+          match #17 {
             true => {
-              match perform Files.create_folder(#20) {
-                Ok{_0: #21 value: Unit} => #21
-                Err{_0: #22 error: FileError} => perform Fail[FileError].raise(#22)
+              let #22 to: String = unwrap_or[String](from_bytes(read[E](#0, #18, 4096usize)), "")
+              match not(stays_inside(#18, #22)) {
+                true => perform Fail[ZipError].raise(leads_out(#18))
+                false => ()
               }
-              let #29 item: (String, Option[Time]) = (#20, #18)
-              #10 = array_push_owned(#10, #29)
+              let #33 key: String = #18
+              let #34 value: String = #22
+              let #35 place: usize = map_find(#10, #33, compare[String] by {impl Ord for String})
+              #10 = map_put_owned(#10, #35, #33, #34)
               ()
             }
-            false => {
-              let #23 permissions: u32 = match #16.is_executable {
-                true => 493u32
-                false => 420u32
+            false => match #16.is_folder {
+              true => {
+                match perform Files.create_folder(#21) {
+                  Ok{_0: #23 value: Unit} => #23
+                  Err{_0: #24 error: FileError} => perform Fail[FileError].raise(#24)
+                }
+                let #36 item: (String, Option[Time]) = (#21, #19)
+                #9 = array_push_owned(#9, #36)
+                ()
               }
-              write_file[(E, Fail[ZipError])](#20, #23, #18, read_stream[E](#0, #17, #2))
+              false => {
+                let #25 permissions: u32 = match #16.is_executable {
+                  true => 493u32
+                  false => 420u32
+                }
+                write_file[(E, Fail[ZipError])](#21, #25, #19, read_stream[E](#0, #18, #2))
+              }
             }
           }
         }
@@ -45039,18 +45055,24 @@ fn extract[E](#0 archive: ZipArchive[E], #1 folder: String, #2 most_bytes: usize
       _ => break loop1
     }
   }
+  match make_links(#1, array_share(#10)) {
+    Ok{_0: _} => ()
+    Err{_0: NoPlace{_0: #26 name: String}} => perform Fail[ZipError].raise(ZipError.BadName { _0: #26 })
+    Err{_0: LeadsOut{_0: #27 name: String}} => perform Fail[ZipError].raise(leads_out(#27))
+  }
   {
-    let #24 items: Array[(String, Option[Time])] = reverse[(String, Option[Time])](array_share(#10))
-    let mut #25 state: usize = impl Iter for Array[T].start[(String, Option[Time])](#24)
-    loop2 match impl Iter for Array[T].next[(String, Option[Time])](#24, #25) {
-      Some{_0: ((#27 path: String, #28 changed: Option[Time]), #26 next: usize)} => {
-        #25 = #26
-        set_dates(#27, #28, Option[Time].None { })
+    let #28 items: Array[(String, Option[Time])] = reverse[(String, Option[Time])](array_share(#9))
+    let mut #29 state: usize = impl Iter for Array[T].start[(String, Option[Time])](#28)
+    loop2 match impl Iter for Array[T].next[(String, Option[Time])](#28, #29) {
+      Some{_0: ((#31 path: String, #32 changed: Option[Time]), #30 next: usize)} => {
+        #29 = #30
+        set_dates(#31, #32, Option[Time].None { })
       }
       _ => break loop2
     }
   }
 }
+fn leads_out(#0 name: String) ZipError.Unsupported { name: #0, reason: "it is a link out of the folder" }
 fn create[T, E](#0 out: Writer[E], #1 body: fn(ZipWriter[E]) -> T does (E, Fail[ZipError])) does (E, Fail[ZipError]) {
   let #2 archive: ZipWriter[E] = ZipWriter[E] { out: #0, state: new[Written](Written { at: 0u64, names: new[String, Unit](), list: Array[Array[u8]].of() }), turn: new[Turn](Turn.Turn { _0: () }) }
   let #3 result: T = #1(#2)
