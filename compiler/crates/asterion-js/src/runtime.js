@@ -1748,10 +1748,10 @@ const $ = (() => {
   // zone keeps its own.
   const zoneFormats = new Map();
   // How the database writes the second name of a zone. A browser takes a name in any letters, and only says
-  // how the first one is written. It also takes `IST` and others that no database has.
+  // how the first one is written. It also takes `PST` and others that no database has.
   const SECOND_NAME = new RegExp(
     "^(?:(?:Africa|America|Antarctica|Arctic|Asia|Atlantic|Australia|Brazil|Canada|Chile|Europe|Indian|Mexico|Pacific|US)" +
-      "(?:[/_-](?:[A-Z][a-z]+|au|es|of|IN|ACT|LHI|NSW|McMurdo|DumontDUrville|ComodRivadavia|DeNoronha|EasterIsland|Baja(?:Norte|Sur)))+" +
+      "(?:[/_-](?:[A-Z][a-z]+|au|es|of|IN|ACT|LHI|NSW|McMurdo|DumontDUrville|ComodRivadavia|DeNoronha|EasterIsland|Baja[A-Z][a-z]+))+" +
       "|Etc/(?:GMT(?:0|[+-]\\d\\d?)?|UCT|UTC|Greenwich|Universal|Zulu)" +
       "|CET|CST6CDT|Cuba|EET|EST(?:5EDT)?|Egypt|Eire|GB(?:-Eire)?|GMT(?:[+-]?0)?|Greenwich|HST|Hongkong|Iceland|Iran|Israel" +
       "|Jamaica|Japan|Kwajalein|Libya|MET|MST(?:7MDT)?|NZ(?:-CHAT)?|Navajo|PRC|PST8PDT|Poland|Portugal|ROC|ROK|Singapore" +
