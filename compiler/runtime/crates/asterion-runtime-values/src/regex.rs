@@ -8,17 +8,56 @@ use std::sync::{PoisonError, RwLock};
 
 use asterion_abi::Kind;
 use asterion_runtime_objects::objects;
-use regex::Regex;
+use regex::{Regex, RegexBuilder};
 
 use crate::{text, values};
 
-/// How many compiled patterns are kept.
+/// How many compiled patterns are kept that have [`SMALL`] bytes at most, as nearly all have.
 const KEPT: usize = 256;
 
-/// A compiled pattern, and whether it was used since the last time that there were too many.
+/// How many larger ones are kept. One can have 10 MiB, which is the limit of the crate, though its text is
+/// as short as `\w{300}`, and in a program that searches for others, somebody else has written it.
+const KEPT_LARGE: usize = 16;
+
+/// The most bytes of a small one.
+const SMALL: usize = 1 << 20;
+
+/// A compiled pattern, whether it was used since the last time that there were too many, and whether it
+/// has more than [`SMALL`] bytes.
 struct Compiled {
     regex: Regex,
     is_used: AtomicBool,
+    is_large: bool,
+}
+
+impl Compiled {
+    fn new(pattern: &str) -> Result<Self, regex::Error> {
+        let small = RegexBuilder::new(pattern).size_limit(SMALL).build();
+        let (regex, is_large) = match small {
+            Err(regex::Error::CompiledTooBig(_)) => (Regex::new(pattern)?, true),
+            small => (small?, false),
+        };
+        Ok(Self {
+            regex,
+            is_used: AtomicBool::new(false),
+            is_large,
+        })
+    }
+}
+
+/// Makes room for one more pattern that is large or not: those that nobody used for long go first.
+fn make_room(kept: &mut BTreeMap<String, Compiled>, is_large: bool) {
+    let most = if is_large { KEPT_LARGE } else { KEPT };
+    let is_full = |kept: &BTreeMap<String, Compiled>| {
+        let same = kept.values().filter(|one| one.is_large == is_large);
+        same.count() >= most
+    };
+    if is_full(kept) {
+        kept.retain(|_, one| one.is_large != is_large || mem::take(one.is_used.get_mut()));
+    }
+    if is_full(kept) {
+        kept.retain(|_, one| one.is_large != is_large);
+    }
 }
 
 /// The patterns that the program used, by their text, for all threads. Compiling one takes some hundred
@@ -37,18 +76,10 @@ fn compiled(pattern: &str) -> Result<Regex, regex::Error> {
         return Ok(known.regex.clone());
     }
     drop(kept);
-    let regex = Regex::new(pattern)?;
+    let new = Compiled::new(pattern)?;
+    let regex = new.regex.clone();
     let mut kept = COMPILED.write().unwrap_or_else(PoisonError::into_inner);
-    if kept.len() >= KEPT {
-        kept.retain(|_, one| mem::take(one.is_used.get_mut()));
-    }
-    if kept.len() >= KEPT {
-        kept.clear();
-    }
-    let new = Compiled {
-        regex: regex.clone(),
-        is_used: AtomicBool::new(false),
-    };
+    make_room(&mut kept, new.is_large);
     kept.insert(pattern.to_owned(), new);
     Ok(regex)
 }
@@ -217,5 +248,13 @@ mod tests {
             }
         }
         assert!(COMPILED.read().unwrap().len() <= KEPT);
+        // Of large ones, only some are kept, and they take the place of no small one.
+        let small = COMPILED.read().unwrap().len();
+        for number in 0..KEPT_LARGE * 2 {
+            let pattern = format!("\\w{{60}}x{number}");
+            assert!(!compiled(&pattern).unwrap().is_match("word") && is_kept(&pattern));
+            let kept = COMPILED.read().unwrap().len();
+            assert!(kept > small && kept <= small + KEPT_LARGE);
+        }
     }
 }
