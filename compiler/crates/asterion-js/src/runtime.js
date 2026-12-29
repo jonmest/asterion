@@ -4468,13 +4468,19 @@ const $ = (() => {
   const isShown = (node, attribute) =>
     isField(node) && (attribute.name === "value" || attribute.name === "checked");
 
+  // SVG finds `xlink:href` only with the name of its space, which a browser adds where it reads HTML.
+  const setAttribute = (node, name, value) => {
+    if (name.startsWith("xlink:")) node.setAttributeNS("http://www.w3.org/1999/xlink", name, value);
+    else node.setAttribute(name, value);
+  };
+
   const slowlySetAttributes = (node, old, wanted) => {
     const before = new Map();
     for (const { tag, name, value } of old) if (tag === "Property") before.set(name, value);
     for (const attribute of wanted) {
       if (attribute.tag !== "Property" || isShown(node, attribute)) continue;
       const { name, value } = attribute;
-      if (before.get(name) !== value) node.setAttribute(name, value);
+      if (before.get(name) !== value) setAttribute(node, name, value);
       before.delete(name);
     }
     for (const name of before.keys()) if (!isShown(node, { name })) node.removeAttribute(name);
@@ -4489,45 +4495,64 @@ const $ = (() => {
         return slowlySetAttributes(node, old, wanted);
       }
       if (attribute.tag === "Property" && attribute.value !== before.value && !isShown(node, attribute)) {
-        node.setAttribute(attribute.name, attribute.value);
+        setAttribute(node, attribute.name, attribute.value);
       }
     }
   };
 
-  // What a choice of the server shows before anybody chooses.
-  const firstChoice = (node) =>
-    ([...node.options].find((option) => option.defaultSelected) ?? node.options[0])?.value;
+  // Whether a person used a field of the server before the script ran. What the server wrote says what the
+  // field began with, so this is asked before anything of it changes.
+  const isUsed = (node) => {
+    if (node.nodeName === "SELECT") {
+      const first = Math.max(0, [...node.options].findIndex((option) => option.defaultSelected));
+      return node.options.length > 0 && node.selectedIndex !== first;
+    }
+    if (node.type === "file") return node.files.length > 0;
+    if (node.type === "checkbox" || node.type === "radio") return node.checked !== node.defaultChecked;
+    return node.value !== node.defaultValue;
+  };
+
+  // The field in which an input method, as for Japanese, puts a word together. Writing into it would end that
+  // in the middle of the word, so the field gets its text afterwards.
+  let composing = null;
 
   // Makes a field show what the page says. What people typed, ticked, or chose in a field of the
-  // server before the script ran is kept, and the page hears it as if it had happened now.
-  const setShown = (node, html, adopting) => {
-    if (node.type === "file") return;
+  // server before the script ran (`wasUsed`) is kept, and the page hears it as if it had happened now.
+  const setShown = (node, html, wasUsed) => {
+    if (node.type === "file") {
+      if (wasUsed) hearChange({ target: node });
+      return;
+    }
     const property = (name) =>
       html.attributes.find((attribute) => attribute.tag === "Property" && attribute.name === name);
     if (node.type === "checkbox" || node.type === "radio") {
       const checked = property("checked") !== undefined;
       if (node.checked === checked) return;
       const heard = attributeOf(node, "OnCheck");
-      if (adopting && node.checked !== node.defaultChecked && heard) post(heard._0(node.checked));
+      if (wasUsed && heard) post(heard._0(node.checked));
       else node.checked = checked;
       return;
     }
     const value = property("value")?.value;
-    if (value === undefined || node.value === value) return;
-    const first = node.nodeName === "SELECT" ? firstChoice(node) : node.defaultValue;
+    if (node.value === value || node === composing) return;
     const heard = attributeOf(node, "OnInput");
-    if (adopting && node.value !== first && heard) post(heard._0(node.value));
-    else setText(node, value);
+    if (wasUsed && heard) post(heard._0(node.value));
+    else if (value !== undefined) setText(node, value);
   };
 
   // Another text moves the cursor to the end. If a person types into the field and the page writes it
   // in another way, as in capital letters, the cursor stays before what it was before.
   const setText = (node, value) => {
+    // A field has some texts in another form, such as one with line ends of Windows. It has this one already
+    // if nobody changed it since, and writing it again would only take the selection away.
+    const known = node.asterionText;
+    if (known?.wanted === value && known.shown === node.value && known.type === node.type) return;
     const isOpen = node === document.activeElement && isTyped(node) && node.selectionEnd !== null;
     const after = isOpen ? node.value.length - node.selectionEnd : 0;
     node.value = value;
+    node.asterionText = { wanted: value, shown: node.value, type: node.type };
     if (after > 0) {
-      const cursor = Math.max(0, value.length - after);
+      const cursor = Math.max(0, node.value.length - after);
       node.setSelectionRange(cursor, cursor);
     }
   };
@@ -4562,9 +4587,10 @@ const $ = (() => {
       if (node.data !== html._0) node.data = html._0;
       return;
     }
+    const wasUsed = adopting && isField(node) && isUsed(node);
     setAttributes(node, old?.attributes ?? (adopting ? readNode(node).attributes : []), html.attributes);
     showChildren(node, html.children, adopting);
-    if (isField(node)) setShown(node, html, adopting);
+    if (isField(node)) setShown(node, html, wasUsed);
   };
 
   // Puts `node` before `next`. Moving an element takes the focus from what is inside of it, unless the
@@ -4723,6 +4749,17 @@ const $ = (() => {
   // The field or button that is to get the focus once the page shows it.
   let wantedFocus = null;
 
+  // What has the focus, or had it last, and the elements around it, the innermost first. A button that puts a
+  // field in its place is gone when the field is there.
+  let focusedIn = [];
+  const noteFocus = () => {
+    const around = upFrom(document.activeElement);
+    if (around.length > 0) focusedIn = around;
+  };
+
+  // A title as `document.title` gives it.
+  const collapsed = (title) => title.replace(/[\t\n\f\r ]+/g, " ").replace(/^ | $/g, "");
+
   const showScreen = ({ nodes, title, orders }) => {
     if (isFirst) {
       if (container() === null) {
@@ -4731,6 +4768,7 @@ const $ = (() => {
       ownTitle = document.querySelector("title")?.dataset.own ?? document.title;
       listen();
     }
+    noteFocus();
     isDrawing = true;
     showChildren(container(), nodes, isFirst);
     for (const dialog of container().querySelectorAll("dialog:not([open])")) dialog.showModal();
@@ -4738,7 +4776,7 @@ const $ = (() => {
     isFirst = false;
     const wantedTitle = title.tag === "Some" ? title._0 : ownTitle;
     // The same title written again is another one for programs that read the page aloud.
-    if (document.title !== wantedTitle) document.title = wantedTitle;
+    if (document.title !== collapsed(wantedTitle)) document.title = wantedTitle;
     for (const order of orders) {
       try {
         obey[order.tag](order);
@@ -4973,7 +5011,8 @@ const $ = (() => {
   };
 
   const hearKey = (event) => {
-    if (event.isComposing) return;
+    // Safari sends the Enter that ends an input method after it, and only this old number says so.
+    if (event.isComposing || event.keyCode === 229) return;
     const name = nameOfKey(event);
     const { target } = event;
     if ((isTyped(target) || target.isContentEditable) && [...name].length === 1) return;
@@ -5010,6 +5049,14 @@ const $ = (() => {
     hear("click", hearClick);
     hear("keydown", hearKey);
     hear("change", hearChange);
+    hear("compositionstart", ({ target }) => {
+      composing = target;
+    });
+    hear("compositionend", () => {
+      composing = null;
+      // Firefox tells of the new text after this, so the field shows its state once that was heard.
+      postSoon({ tag: "Quiet" });
+    });
     hear("input", ({ target }) => {
       const heard = attributeOf(target, "OnInput");
       if (heard !== undefined) post(heard._0(target.value));
@@ -5039,9 +5086,12 @@ const $ = (() => {
       }, { capture: true });
     }
     globalThis.addEventListener("storage", ({ key, newValue, storageArea }) => {
-      if (key === null || storageArea !== storage()) return;
+      if (storageArea !== storage()) return;
       const content = newValue === null ? { tag: "None" } : { tag: "Some", _0: newValue };
-      post({ tag: "Kept", name: key, content });
+      // Without a key, all of it was taken away.
+      for (const name of key === null ? [...keptNames] : [key]) post({ tag: "Kept", name, content });
+      if (key === null) keptNames.clear();
+      else keptNames.add(key);
     });
   };
 
@@ -5074,8 +5124,8 @@ const $ = (() => {
     }
   };
 
-  // Puts the focus on the field or the button `label` that is nearest to what has it now. Gives
-  // whether there is one.
+  // Puts the focus on the field or the button `label` that is nearest to what has it now, or had it until
+  // the page took that away. Gives whether there is one.
   const focusOn = (label) => {
     const all = [...container().querySelectorAll("input, textarea, select, button")]
       .filter((node) => node.asterionHtml !== undefined);
@@ -5083,8 +5133,8 @@ const $ = (() => {
     const best = Math.min(...kinds.filter((kind) => kind >= 0));
     const named = all.filter((_, index) => kinds[index] === best);
     if (named.length === 0) return false;
-    let around = document.activeElement;
-    while (around !== null && !named.some((node) => around.contains(node))) around = around.parentElement;
+    noteFocus();
+    const around = focusedIn.find((one) => one.isConnected && named.some((node) => one.contains(node)));
     giveFocus(named.find((node) => around?.contains(node)) ?? named[0]);
     return true;
   };
@@ -5144,7 +5194,17 @@ const $ = (() => {
     }
   };
 
+  // The names of the texts that the page knows of what is kept.
+  const keptNames = new Set();
+
+  const readStored = () => {
+    const all = Object.entries(storage() ?? {});
+    for (const [name] of all) keptNames.add(name);
+    return all;
+  };
+
   const store = (name, content) => {
+    keptNames.add(name);
     try {
       if (content.tag === "None") storage()?.removeItem(name);
       else storage()?.setItem(name, content._0);
@@ -5175,7 +5235,7 @@ const $ = (() => {
   Object.assign(system, {
     Browser: {
       address: startHistory,
-      stored: () => Object.entries(storage() ?? {}),
+      stored: readStored,
       show: showScreen,
       next: nextHappenings,
       post,

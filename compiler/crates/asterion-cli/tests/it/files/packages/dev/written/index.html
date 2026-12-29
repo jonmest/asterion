@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en">
+  <title>Written</title>
+  <main id="app">FIRST PAGE</main>
+  <script>
+    // What a person does before the script of the page is there.
+    const field = (name) => document.querySelector(`[name="${name}"], [aria-label="${name}"]`);
+    window.old = document.getElementById("names");
+    field("long").value = "";
+    field("size").selectedIndex = 0;
+    field("Raw").value = "typed";
+    field("box").click();
+    const chosen = new DataTransfer();
+    chosen.items.add(new File(["abc"], "a.txt"));
+    field("files").files = chosen.files;
+  </script>
+  <script type="module" src="/dist/main.js"></script>
+</html>

@@ -81,6 +81,8 @@ function page(socket) {
     // Types into what has the focus.
     type: (text) => send("Input.insertText", { text }),
     focus: (find) => run(`${find}.focus()`),
+    // Shows what an input method has of a word that is not ready.
+    compose: (text) => send("Input.imeSetComposition", { text, selectionStart: text.length, selectionEnd: text.length }),
     // Puts this tab in front of the others, which nobody sees then.
     show_tab: () => send("Page.bringToFront"),
     // The label or the text of what has the focus.
