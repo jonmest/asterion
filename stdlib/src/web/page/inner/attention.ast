@@ -1,0 +1,75 @@
+/// What has the focus on the page of a test, as a browser would move it.
+
+import std/web/page/inner/find with Spot
+import std/web/page/inner/tree with Html
+
+/// An element by its label and the row that it is in, which it keeps when the page is drawn again, and where it
+/// was, for when it is gone.
+pub(pkg) type Focused = { row: Option[String], label: String, path: Array[usize] }
+
+pub(pkg) type Attention = {
+  now: Option[Focused],
+
+  /// What had the focus when each of the open dialogs appeared, the outermost first.
+  behind: Array[Option[Focused]],
+
+  /// The field or the button that gets the focus once the page shows it.
+  wanted: Option[String],
+}
+
+pub(pkg) fn nowhere() -> Attention {
+  Attention { now: None, behind: [], wanted: None }
+}
+
+/// The attention on `to`, one of the elements `all`.
+pub(pkg) fn on(attention: Attention, all: Array[Spot], to: Option[Spot]) -> Attention {
+  { attention with now: to.map(fn(spot) focused(all, spot)) }
+}
+
+fn focused(all: Array[Spot], spot: Spot) -> Focused {
+  Focused {
+    row: find.row_of(spot),
+    label: find.best_name(all, spot),
+    path: spot.path,
+  }
+}
+
+/// The element with the focus, if it is still among `all`.
+pub(pkg) fn spot(attention: Attention, all: Array[Spot]) -> Option[Spot] {
+  let Some(focus) = attention.now else { return None }
+  let some = all.filter(fn(spot) find.is_focusable(spot.node))
+  find.called(all, some, focus.label).find(fn(spot) find.row_of(spot) == focus.row)
+}
+
+/// The one of `named` that is nearest to what has the focus, or had it until the page took it away.
+pub(pkg) fn nearest(attention: Attention, all: Array[Spot], named: Array[Spot]) -> Option[Spot] {
+  let Some(last) = attention.now else { return named.first() }
+  let path = attention.spot(all).map(fn(spot) spot.path).unwrap_or(last.path)
+  let is_near = fn(spot: Spot) (
+    last.row.is_some() && find.row_of(spot) == last.row,
+    find.shared(path, spot.path),
+  )
+  named.fold(named.first(), fn(best, spot) match best {
+    Some(best) if is_near(spot) <= is_near(best) => Some(best)
+    _ => Some(spot)
+  })
+}
+
+/// The attention after the page became `nodes`. A dialog that appears takes the focus to the first thing in it
+/// that can have it, and gives it back when it goes.
+pub(pkg) fn after_draw(attention: Attention, nodes: Array[Html]) -> Attention {
+  let (known, open) = (attention.behind.len(), find.count_dialogs(nodes))
+  if open > known {
+    let all = find.all(nodes)
+    let first = all.find(fn(spot) find.is_focusable(spot.node))
+    let behind = attention.behind.concat(Array.repeat(attention.now, open - known))
+    { attention with behind, now: first.map(fn(spot) focused(all, spot)) }
+  } else if open < known {
+    { attention with
+      behind: attention.behind.take(open),
+      now: attention.behind[open],
+    }
+  } else {
+    attention
+  }
+}

@@ -523,6 +523,7 @@ programs/PRG_207_data.ast
 programs/PRG_208_history.ast
 programs/PRG_209_dialogs.ast
 programs/PRG_210_files.ast
+programs/PRG_213_as_in_a_browser.ast
 programs/PRG_213_visits.ast
 programs/PRG_297_jobs.ast
 programs/PRG_221_trying_again.ast

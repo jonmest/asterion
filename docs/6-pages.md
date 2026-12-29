@@ -481,7 +481,8 @@ fn stored[T: Encode + Decode](name: String, first: T) -> State[T] does View
 /// }
 /// ```
 ///
-/// Two items with one key are a panic.
+/// Two items with one key are a panic, which ends the page. So a key is an id, and not a text that people
+/// write: a list without ids is drawn with `for`.
 fn each[I: Iter, K: Display, E](
   items: I,
   key: fn(I.Item) -> K,
@@ -585,7 +586,7 @@ fn load[T: Encode + Decode, R](
 ///
 /// ```ml
 /// import std/net/remote with Api, Feed, Versioned
-/// import std/web/page with View, changes, each, li, live, show, text, ul
+/// import std/web/page with View, changes, li, live, show, text, ul
 ///
 /// type Change = | Added(String) deriving (Codec)
 ///
@@ -603,7 +604,7 @@ fn load[T: Encode + Decode, R](
 /// fn guests() -> Unit does View {
 ///   let others = changes(Guests.listen) { Guests.changes() }
 ///   show(live(Guests.exchange, others, after) { Guests.names() }, fn(names) {
-///     ul { each(names, fn(name) name, fn(name) { li { text(name) } }) }
+///     ul { for name in names { li { text(name) } } }
 ///   })
 /// }
 /// ```
@@ -1193,7 +1194,8 @@ fn type_into(page: Visit, label: String, text: String, in_row: String = "") -> V
 /// The page after a person chose `option` in the choice `label`.
 fn choose(page: Visit, label: String, option: String, in_row: String = "") -> Visit does Http
 
-/// The page after a person chose the files with these names and bytes in the field `label`.
+/// The page after a person chose the files with these names and bytes in the field `label`. Each has the media
+/// type that a browser guesses from its name.
 fn choose_files(
   page: Visit,
   label: String,
@@ -1203,8 +1205,9 @@ fn choose_files(
 
 /// The page after a press on the key `key`, named as for `on_key`, where the focus is:
 /// `page.type_into("Title", "Tea").press("Enter")`. The code of `on_key` hears it, Escape closes a
-/// dialog, Enter sends the form of a field and presses a button, and Tab goes to the next field,
-/// button, or link. A key that nothing hears is a mistake of the test.
+/// dialog, Enter sends the form of a field and presses a button, the space ` ` presses a button and ticks a box,
+/// and Tab goes to the next field, button, or link, and Shift+Tab to the one before. A key that nothing hears is
+/// a mistake of the test.
 fn press(page: Visit, key: String) -> Visit does Http
 
 /// The page after the button of the browser that goes back.
