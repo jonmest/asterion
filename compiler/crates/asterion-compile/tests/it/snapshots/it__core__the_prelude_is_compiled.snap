@@ -20054,27 +20054,43 @@ fn pieces[S, P, T, E](#0 bytes: Stream[Array[u8], E], #1 most_bytes: usize, #2 s
   let #5 window: Window = Window { text: new(""), base: Position { line: 1usize, column: 1usize }, from: 0usize }
   let #6 nothing: Reading[S] = Reading[S] { window: #5, at: 0usize, state: #2, cut: Array[u8].of(), is_first: true, is_last: false }
   let #9 source: Stream[Array[u8], (E, Fail[DecodeError])] = new[Unit, Array[u8], (E, Fail[DecodeError])](fn() does (E, Fail[DecodeError]) (), fn(#7 value: Unit) does (E, Fail[DecodeError]) next[Array[u8], E](#0), fn(#8 value: Unit) does (E, Fail[DecodeError]) close[Array[u8], E](#0))
-  unfold_from[Array[u8], Reading[S], T, (E, Fail[DecodeError])](#9, #6, fn(#10 before: Reading[S], #11 ask: fn() -> Option[Array[u8]] does (E, Fail[DecodeError])) does (E, Fail[DecodeError]) {
-    let mut #12 reading: Reading[S] = #10
+  let #10 ending: Cell[Ending] = Cell[Ending] { value: Ending { is_over: false } }
+  let #12 fail: fn(DecodeError) -> Never does Fail[DecodeError] = fn(#11 mistake: DecodeError) does Fail[DecodeError] {
+    swap[Ending](#10, Ending { is_over: true })
+    perform Fail[DecodeError].raise(#11)
+  }
+  unfold_from[Array[u8], Reading[S], T, (E, Fail[DecodeError])](#9, #6, fn(#13 before: Reading[S], #14 ask: fn() -> Option[Array[u8]] does (E, Fail[DecodeError])) does (E, Fail[DecodeError]) {
+    match now[Ending](#10).is_over {
+      true => return Option[(T, Reading[S])].None { }
+      false => ()
+    }
+    let mut #15 reading: Reading[S] = #13
     loop0 match true {
       true => {
-        let {window: #13 window: Window, at: #14 at: usize, state: #15 state: S, is_last: #16 is_last: Bool} = #12
-        match #3(#13, #14, #15, #16) {
-          Found{value: #17 value: T, begin: #18 begin: usize, end: #19 end: usize, state: #20 state: S} => {
-            match is_longer(#13.text, #18, #19, #1) {
-              true => perform Fail[DecodeError].raise(too_large(position(#13, #18), #1))
+        let {window: #16 window: Window, at: #17 at: usize, state: #18 state: S, is_last: #19 is_last: Bool} = #15
+        let #23 found: Step[S, P, T] = match try #20 handler: Fail[DecodeError] #3(#16, #17, #18, #19) with #20 {
+          Ok{_0: #21 found: Step[S, P, T]} => #21
+          Err{_0: #22 mistake: DecodeError} => #12(#22)
+        }
+        match #23 {
+          Found{value: #24 value: T, begin: #25 begin: usize, end: #26 end: usize, state: #27 state: S} => {
+            match is_longer(#16.text, #25, #26, #1) {
+              true => #12(too_large(position(#16, #25), #1))
               false => ()
             }
-            return Option[(T, Reading[S])].Some { _0: (#17, {
-              let #21 record: Reading[S] = #12
-              Reading[S] { window: moved_to(#13, #19), at: #19, state: #20, cut: #21.cut, is_first: #21.is_first, is_last: #21.is_last }
+            return Option[(T, Reading[S])].Some { _0: (#24, {
+              let #28 record: Reading[S] = #15
+              Reading[S] { window: moved_to(#16, #26), at: #26, state: #27, cut: #28.cut, is_first: #28.is_first, is_last: #28.is_last }
             }) }
           }
           Over{} => return Option[(T, Reading[S])].None { }
-          More{} if #16 => return Option[(T, Reading[S])].None { }
-          More{at: #22 at: usize, state: #23 state: S, open: #24 open: Option[P]} => {
-            #12 = Reading[S] { at: #22, state: #23, window: #12.window, cut: #12.cut, is_first: #12.is_first, is_last: #12.is_last }
-            #12 = longer[S, P, (E, Fail[DecodeError])](#12, #24, #1, #4, #11)
+          More{} if #19 => return Option[(T, Reading[S])].None { }
+          More{at: #29 at: usize, state: #30 state: S, open: #31 open: Option[P]} => {
+            #15 = Reading[S] { at: #29, state: #30, window: #15.window, cut: #15.cut, is_first: #15.is_first, is_last: #15.is_last }
+            #15 = match try #33 handler: Fail[DecodeError] longer[S, P, (E, Fail[DecodeError])](#15, #31, #1, #4, #14) with #33 {
+              Ok{_0: #34 reading: Reading[S]} => #34
+              Err{_0: #35 mistake: DecodeError} => #12(#35)
+            }
             ()
           }
         }

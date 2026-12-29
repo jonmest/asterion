@@ -1,6 +1,7 @@
 /// Reads values one after the other from bytes that come in parts, for the streams of JSON and CSV.
 /// The same reader as for a whole text sees a window of it, which has whole values.
 
+import std/core/cell with Cell
 import std/core/stream with Stream
 import std/core/units with Position, Source
 import std/encoding/error with DecodeError, at_position, problem
@@ -29,6 +30,9 @@ type Reading[S] = {
   is_first: Bool,
   is_last: Bool,
 }
+
+/// Whether a mistake was found.
+type Ending = { is_over: Bool }
 
 /// The values that `step` finds. It gets a window, a position in it, what it remembered, and whether
 /// the window ends with the text. `goes_on` says what is known of an open value after some more text,
@@ -59,15 +63,29 @@ pub(pkg) fn pieces[S, P, T, E](
   let source: Stream[Array[u8], (Fail[DecodeError], E)] =
     Stream.new(fn() (), fn(_) bytes.next(), fn(_) bytes.close())
 
+  // Nothing comes after a mistake. The state is still that before it, so it would come again and again.
+  let ending = Cell { value: Ending { is_over: false } }
+  let fail = fn(mistake: DecodeError) -> Never does Fail[DecodeError] {
+    let _ = ending.swap(Ending { is_over: true })
+    Fail.raise(mistake)
+  }
+
   Stream.unfold_from(source, nothing, fn(before, ask) {
+    if ending.now().is_over { return None }
+
     let mut reading = before
     while true {
       let { window, at, state, is_last, .. } = reading
-      match step(window, at, state, is_last)? {
+      let found = match step(window, at, state, is_last) {
+        Ok(found) => found
+        Err(mistake) => fail(mistake)
+      }
+
+      match found {
         Found { value, begin, end, state } => {
           // Whether one is too large does not depend on how the bytes come.
           if is_longer(window.text, begin, end, most_bytes) {
-            Fail.raise(too_large(window.position(begin), most_bytes))
+            fail(too_large(window.position(begin), most_bytes))
           }
           return Some((
             value,
@@ -80,7 +98,10 @@ pub(pkg) fn pieces[S, P, T, E](
 
         More { at, state, open } => {
           let from = { reading with at: at, state: state }
-          reading = longer(from, open, most_bytes, goes_on, ask)?
+          reading = match longer(from, open, most_bytes, goes_on, ask) {
+            Ok(reading) => reading
+            Err(mistake) => fail(mistake)
+          }
         }
       }
     }
