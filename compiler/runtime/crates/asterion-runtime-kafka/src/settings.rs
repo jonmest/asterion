@@ -154,6 +154,12 @@ impl Settings {
                            `login` of `kafka.connect` takes them";
             return Err(Problem::NotConnected(message.to_owned()));
         }
+        // Nobody would ask for it, and the program would be let in as nobody or not at all.
+        if plain.is_some() && matches!(login, Login::Certificate(..)) {
+            let message = "a certificate is only shown on an encrypted connection: leave out \
+                           `plaintext://`, or take another `login`";
+            return Err(Problem::NotConnected(message.to_owned()));
+        }
         Ok(Settings {
             servers: list.to_owned(),
             is_encrypted: plain.is_none(),
@@ -448,6 +454,20 @@ mod tests {
             };
             assert!(message.contains("`login`") && !message.contains("secret"));
         }
+    }
+
+    // [PRG-31]
+    #[test]
+    fn a_certificate_needs_an_encrypted_connection() {
+        let made = |servers| {
+            let login = Login::Certificate("chain".to_owned(), "key".to_owned());
+            Settings::new(servers, login, Duration::ZERO)
+        };
+        assert!(made("a:9092").is_ok());
+        let Err(Problem::NotConnected(message)) = made("plaintext://a:9092") else {
+            panic!("it connects without showing the certificate");
+        };
+        assert!(message.contains("`plaintext://`"));
     }
 
     // [PRG-31]
