@@ -331,7 +331,7 @@ fn long_field(
   disabled: Bool = false,
 ) -> Unit does View
 
-/// A box that is ticked while `state` is true.
+/// A box that is ticked while `state` is true. One of a draft says below it why its value is refused.
 fn checkbox(label: String, state: State[Bool], disabled: Bool = false) -> Unit does View
 
 /// A list of `all`, in which the value of `state` is chosen. Each value is shown as its `Display`

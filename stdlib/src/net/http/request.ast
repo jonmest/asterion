@@ -51,7 +51,7 @@ pub fn with_json[T: Encode](request: Request, value: T) -> Request {
 }
 
 /// The request with the fields of the record `value` as its body, as a form of a page sends them. A record in it is its
-/// JSON, which `read_form` does not read. Panics for a value that is no record and no map.
+/// JSON. Panics for a value that is no record and no map.
 pub fn with_form[T: Encode](request: Request, value: T) -> Request {
   let body = encode_query(fields.write(value)).to_bytes()
   request.with_body(body, "application/x-www-form-urlencoded")

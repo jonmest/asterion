@@ -518,6 +518,7 @@ programs/PRG_203_html.ast
 programs/PRG_204_events.ast
 programs/PRG_205_fields.ast
 programs/PRG_206_drafts.ast
+programs/PRG_206_values_with_values.ast
 programs/PRG_207_data.ast
 programs/PRG_208_history.ast
 programs/PRG_209_dialogs.ast

@@ -9050,7 +9050,7 @@ fn new(method: Method, url: String) -> Request
 fn with_json[T: Encode](request: Request, value: T) -> Request
 
 /// The request with the fields of the record `value` as its body, as a form of a page sends them. A record in it is its
-/// JSON, which `read_form` does not read. Panics for a value that is no record and no map.
+/// JSON. Panics for a value that is no record and no map.
 fn with_form[T: Encode](request: Request, value: T) -> Request
 
 /// The request with these bytes as its body. `content_type` says what they are, such as `image/png` or
