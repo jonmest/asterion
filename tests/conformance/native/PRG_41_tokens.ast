@@ -319,6 +319,13 @@ test "a token for one use is not taken for another" {
   let made = fn(kind: String) signed(ada(), secret(), kind:)
   assert(found(made("refresh+jwt"), secret(), "refresh+jwt") == None)
   assert(found(made("application/Refresh+JWT"), secret(), "refresh+jwt") == None)
+
+  let whole = "application/refresh+jwt"
+  assert(
+    found(made(whole), secret(), whole) == None
+      && found(made("refresh+jwt"), secret(), whole) == None,
+  )
+
   assert(found(made("refresh+jwt"), secret(), "JWT") == Some(WrongKind))
   assert(found(made("jwt"), secret(), "refresh+jwt") == Some(WrongKind))
   assert(found(made("jwt"), secret(), "JWT") == None)

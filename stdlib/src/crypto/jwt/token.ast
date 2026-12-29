@@ -121,18 +121,19 @@ pub(pkg) fn check(
   claims
 }
 
-/// Whether the `typ` of a header is this kind. It can have `application/` in front (RFC 7515), and one
-/// that is missing is `JWT`.
+/// Whether the `typ` of a header is this kind. One that is missing is `JWT`.
 fn is_kind(found: local Option[Value], kind: local String) -> Bool {
-  let small = kind.to_lower()
   match found {
-    None => small == "jwt"
-    Some(Text(text)) => {
-      let text = text.to_lower()
-      text.strip_prefix("application/").unwrap_or(text) == small
-    }
+    None => short(kind) == "jwt"
+    Some(Text(text)) => short(text) == short(kind)
     Some(_) => false
   }
+}
+
+/// A kind in small letters without `application/`, which can stand in front of each (RFC 7515).
+fn short(kind: local String) -> String {
+  let small = kind.to_lower()
+  small.strip_prefix("application/").unwrap_or(small)
 }
 
 /// Whether the times of a genuine token are right now.
