@@ -15,10 +15,16 @@ pub effect Logs {
 /// The logs cannot be reached at the moment.
 pub type Unavailable = { reason: String } deriving (Eq, Debug)
 
+impl Display for Unavailable {
+  fn display(self) -> String {
+    "the logs cannot be reached: ${self.reason}"
+  }
+}
+
 /// Whether an organization can use an app. Two logs are enough to know that.
-pub fn access(org_id: OrgId, app_id: AppId) -> Access does Logs, Fail[Unavailable] {
-  let events = Logs.read(OfOrg(org_id))?.concat(Logs.read(OfApp(app_id))?)
-  events.fold(registry.new(), registry.apply).access(org_id, app_id)
+pub fn access(org: OrgId, app: AppId) -> Access does Logs, Fail[Unavailable] {
+  let events = Logs.read(OfOrg(org))?.concat(Logs.read(OfApp(app))?)
+  registry.after(events).access(org, app)
 }
 
 /// Runs `body` with logs that are gone afterwards.
@@ -28,11 +34,10 @@ pub fn in_memory[T, E](body: fn() -> T does (Logs, E)) -> T does E {
   handle body() {
     Logs.add(events) => {
       for event in events {
-        let log = event.log()
-        let before = logs.get(log).unwrap_or([])
-        if !before.contains(event) {
-          logs = logs.insert(log, before.push(event))
-        }
+        logs = logs.update(event.log(), fn(log) {
+          let known = log.unwrap_or([])
+          if known.contains(event) { known } else { known.push(event) }
+        })
       }
 
       resume(Ok(()))

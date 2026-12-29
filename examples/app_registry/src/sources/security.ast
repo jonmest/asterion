@@ -1,10 +1,11 @@
 /// The topic of the security team. An app with a severe finding is off until it is resolved.
 
-import std/clock with Time
-import std/json with DecodeError
+import std/encoding with DecodeError
+import std/encoding/json
+import std/time with Time
 
 import core/names
-import core/org with Position, Switched
+import core/orgs with Position, Switched
 import core/registry with Event
 
 type Severity = Low | High | Critical deriving (Decode)
@@ -19,11 +20,12 @@ type Finding = {
 type SecurityEvent =
   | Opened as "finding.opened.v2" { time: Time, data: Finding }
   | Resolved as "finding.resolved.v2" { time: Time, data: Finding }
+  | Other as _
   deriving (Decode)
 
 pub fn read(message: local String) -> Array[Event] does Fail[DecodeError] {
-  match json.decode_text(message)? {
-    Opened { data: { severity: Low, .. }, .. } => []
+  match json.decode(message)? {
+    Opened { data: { severity: Low, .. }, .. } | Other => []
     Opened { time, data } => [switched(data, time, Off)]
     Resolved { time, data } => [switched(data, time, Neutral)]
   }

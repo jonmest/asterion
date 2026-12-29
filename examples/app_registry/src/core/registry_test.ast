@@ -1,0 +1,19 @@
+import std/testing with forall
+
+import core/made_up with all_apps, all_orgs
+import core/registry with Event
+
+test "the order of events does not matter, and neither do repeats" {
+  forall(fn(events: Array[Event]) {
+    assert(registry.after(events.reverse()) == registry.after(events))
+    assert(registry.after(events.concat(events)) == registry.after(events))
+  })
+}
+
+test "a retired app does not come back" {
+  forall(fn(events: Array[Event]) {
+    let app = all_apps()[0]
+    let known = registry.after(events.push(AppChanged(app, Retired)))
+    for org in all_orgs() { assert(known.access(org, app) == NoSuchApp) }
+  })
+}

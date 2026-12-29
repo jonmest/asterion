@@ -3,7 +3,7 @@
 /// It can be renamed as often as one likes, and only be retired once: what comes after that, or
 /// arrives late, does not bring it back.
 
-import std/clock with Time
+import std/time with Time
 
 /// What happens to an app.
 pub type AppEvent =
@@ -24,7 +24,7 @@ pub fn unknown() -> App { App { name: None, is_retired: false } }
 
 pub fn apply(app: App, event: AppEvent) -> App {
   match event {
-    Named { name, at } => { app with name: later(app.name, Some(Name { given: at, name })) }
+    Named { name, at } => { app with name: app.name.max(Some(Name { given: at, name })) }
     Retired => { app with is_retired: true }
   }
 }
@@ -36,13 +36,4 @@ pub fn exists(app: local App) -> Bool {
 
 pub fn name(app: local App) -> Option[String] {
   app.name.map(fn(known) known.name)
-}
-
-/// Waits for `max` on everything that can be ordered, also on an `Option`: `STOPPED-BY.md`, 1 and 8.
-fn later(one: Option[Name], other: Option[Name]) -> Option[Name] {
-  match (one, other) {
-    (Some(one), Some(other)) if other > one => Some(other)
-    (Some(one), _) => Some(one)
-    (None, other) => other
-  }
 }

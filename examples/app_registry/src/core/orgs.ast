@@ -3,7 +3,7 @@
 /// Every source has a switch of its own for every app. Only where a switch was moved last counts,
 /// so it does not matter in which order events arrive, or how often.
 
-import std/clock with Time
+import std/time with Time
 
 import core/names with AppId, Source
 
@@ -33,9 +33,8 @@ pub fn new() -> Org { Org(Map.new()) }
 
 pub fn apply(org: Org, event: Switched) -> Org {
   let Org(switches) = org
-  let moved = Switch { moved: event.at, position: event.to }
-
-  Org(switches.update((event.app, event.by), fn(before) later(moved, before.unwrap_or(moved))))
+  let { app, by, at, to } = event
+  Org(switches.insert_with((app, by), Switch { moved: at, position: to }, Ord.max))
 }
 
 /// The sources whose switch for `app` stands at `position`.
@@ -46,9 +45,4 @@ pub fn sources(org: local Org, app: local AppId, position: local Position) -> Ar
     .to_array()
     .filter(fn(((named, _), switch)) named == app && switch.position == position)
     .map(fn(((_, source), _)) source)
-}
-
-/// Waits for `max` on everything that can be ordered: `STOPPED-BY.md`, 1.
-fn later(one: Switch, other: Switch) -> Switch {
-  if other > one { other } else { one }
 }

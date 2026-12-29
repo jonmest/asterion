@@ -1,0 +1,36 @@
+/// Events that the computer makes up, for tests. Few names and few moments, so that they meet.
+
+import std/testing with Arbitrary, Choices, one_of
+import std/time with Time
+
+import core/names with AppId, OrgId
+import core/orgs with Position, Switched
+import core/registry with Event
+
+pub fn all_apps() -> Array[AppId] {
+  ["mail", "calendar"].map(names.app)
+}
+
+pub fn all_orgs() -> Array[OrgId] {
+  ["acme", "globex"].map(names.org)
+}
+
+impl Arbitrary for Event {
+  fn arbitrary() -> Event does Choices {
+    let app = one_of(all_apps())
+    let at = Time.from_unix_seconds(one_of([0, 1, 2, 3]))
+
+    match one_of([Rename, Retire, Switch, Switch, Switch]) {
+      Rename => AppChanged(app, Named { name: one_of(["Mail", "Post"]), at })
+      Retire => AppChanged(app, Retired)
+      Switch => {
+        let by = names.source("subscription", one_of(["1", "2", "3"]))
+        let to = one_of([Position.Neutral, On, Off])
+        SwitchMoved(one_of(all_orgs()), Switched { app, by, at, to })
+      }
+    }
+  }
+}
+
+/// Switches move much more often than apps change.
+type Kind = Rename | Retire | Switch

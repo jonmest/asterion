@@ -1,42 +1,15 @@
-import std/clock with Time
-import std/property with Arbitrary, Choices, forall, variant
+import std/testing with forall
 
-import core/names with AppId, OrgId
-import core/org with Position, Switched
+import core/made_up with all_apps, all_orgs
 import core/registry with Event
 import logs with Logs, Unavailable
 
-/// What can happen to two apps and two organizations. Few names and few moments, so that events meet.
-impl Arbitrary for Event {
-  fn arbitrary() -> Event does Choices {
-    let app = apps()[variant(2)]
-    let at = Time.from_unix_millis(variant(4).to_i64())
-
-    match variant(8) {
-      0 => AppChanged(app, Retired)
-      1 | 2 => AppChanged(app, Named { name: "name-${variant(2)}", at })
-      _ => {
-        let by = names.source("subscription", "${variant(3)}")
-        let to = [Position.Neutral, On, Off][variant(3)]
-
-        SwitchMoved(orgs()[variant(2)], Switched { app, by, at, to })
-      }
-    }
-  }
-}
-
-fn apps() -> Array[AppId] {
-  [names.app("mail"), names.app("calendar")]
-}
-
-fn orgs() -> Array[OrgId] { [names.org("acme"), names.org("globex")] }
-
 /// Every adapter has to answer as the core does when it sees all events at once.
 fn answers_like_the_core(events: Array[Event]) -> Unit does Logs, Fail[Unavailable] {
-  let model = events.fold(registry.new(), registry.apply)
+  let model = registry.after(events)
 
-  for org in orgs() {
-    for app in apps() {
+  for org in all_orgs() {
+    for app in all_apps() {
       assert(logs.access(org, app)? == model.access(org, app))
     }
   }
@@ -45,17 +18,15 @@ fn answers_like_the_core(events: Array[Event]) -> Unit does Logs, Fail[Unavailab
 test "the logs answer like the core" {
   forall(fn(events: Array[Event]) {
     with logs.in_memory
-    Logs.add(events).expect("memory is always there")
-    answers_like_the_core(events).expect("memory is always there")
+    Logs.add(events)?
+    answers_like_the_core(events)?
   })
 }
 
 test "parts that come again, and in another order, change nothing" {
   forall(fn((first, second): (Array[Event], Array[Event])) {
     with logs.in_memory
-    for part in [second, first, second] {
-      Logs.add(part).expect("memory is always there")
-    }
-    answers_like_the_core(first.concat(second)).expect("memory is always there")
+    for part in [second, first, second] { Logs.add(part)? }
+    answers_like_the_core(first.concat(second))?
   })
 }

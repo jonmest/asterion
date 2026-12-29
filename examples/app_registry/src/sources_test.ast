@@ -1,6 +1,6 @@
 /// What the topics really send, from the messages to the answer. All of it happens in December.
 
-import std/json with DecodeError
+import std/encoding with DecodeError
 
 import core/names
 import core/registry with Access, Event
@@ -47,10 +47,7 @@ fn finding(
 
 /// Whether Acme can use an app after all of this.
 fn access(history: Array[Array[Event]], app: String = "mail") -> Access {
-  history
-    .flat_map(fn(events) events)
-    .fold(registry.new(), registry.apply)
-    .access(names.org("acme"), names.app(app))
+  registry.after(history.flatten()).access(names.org("acme"), names.app(app))
 }
 
 test "an app is active once somebody pays for it" {
@@ -83,4 +80,12 @@ test "a finding that is resolved gives nobody an app" {
 
 test "messages can arrive in the wrong order" {
   assert(access([subscription("ended", 3)?, subscription("started", 2)?, created()?]) == NotAsked)
+}
+
+test "a message of a kind that is not for us says nothing, and a broken one is a failure" {
+  let message = fn(kind: String) """
+    { "type": "${kind}", "time": "2026-12-01T09:00:00Z", "data": {} }
+    """
+  assert(catalog.read(message("app.reviewed")) == Ok([]))
+  assert(catalog.read(message("app.created")).is_err())
 }
