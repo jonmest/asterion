@@ -75,7 +75,7 @@ pub fn new(most: usize, each: Duration, keys: usize = 100000) -> Rate does Async
   Rate { most, each, keys, state: Cell { value: state } }
 }
 
-/// Counts one for `key`, or fails without counting if there were `most` already.
+/// Counts one for `key`, or fails without counting if there were `most` already. It can come before tasks that `wait`.
 /// also: allow, hit, consume, check
 pub fn take(rate: Rate, key: String) -> Unit does Async, Clock, Fail[TooMany] {
   if let Some(wait) = rate.counted_now(key) {
@@ -117,7 +117,7 @@ fn counted(rate: Rate, state: State, key: String, now: Duration) -> (State, Opti
   // A key whose newest time is over says nothing any more.
   let is_over = fn(times: Times) since(times.newest(), now) >= rate.each
   let room = (1 + key.byte_len() / 1024).min(rate.keys)
-  let taken = state.taken.insert(key, after, room).trim(rate.keys, is_over)
+  let taken = state.taken.keep(key, after, room, rate.keys, is_over)
   ({ state with taken }, None)
 }
 

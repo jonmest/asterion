@@ -70,3 +70,8 @@ test "a job that seldom runs keeps its pause after a failure" {
   )
   assert(count == 1 && entries.len() == 1)
 }
+
+test "a job without a pause that fails is not begun all the time" {
+  let (count, entries) = runs(duration"10m", 1, 1000000, each: Duration.zero())
+  assert(count == entries.len().to_i32() && count > 20 && count < 60)
+}

@@ -2,8 +2,10 @@
 
 use std::collections::BTreeMap;
 use std::future::{Future, ready};
+use std::pin::Pin;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
+use std::task::{Context, Waker};
 use std::time::Duration;
 
 use asterion_runtime_objects::objects;
@@ -44,6 +46,15 @@ pub(super) struct Connection {
     /// The connection was lost: reading fails from then on.
     lost: AtomicBool,
     closed: Stopper,
+}
+
+impl Drop for Connection {
+    /// Says good-bye, which TLS asks for: without it, the other side cannot tell the end from a connection that
+    /// somebody cut. It waits for nobody, so a side that takes nothing any more does not hear it.
+    fn drop(&mut self) {
+        let writer = Pin::new(self.writer.get_mut());
+        let _is_said = writer.poll_shutdown(&mut Context::from_waker(Waker::noop()));
+    }
 }
 
 /// The connections that are open, by their number.

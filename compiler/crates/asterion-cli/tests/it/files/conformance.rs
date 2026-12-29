@@ -11,6 +11,6 @@ mod parts;
 mod rules;
 pub(crate) mod same;
 mod stopping;
-mod tls;
+pub(crate) mod tls;
 mod tls_server;
 mod web;

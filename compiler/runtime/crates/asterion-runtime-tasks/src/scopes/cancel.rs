@@ -121,7 +121,9 @@ fn stop_waiting(world: &mut World, cell: &Arc<Cell>) {
         hot.state
     };
     if let State::Waiting(reason) = state {
-        unhook(world, cell, reason);
+        if !unhook(world, cell, reason) {
+            return;
+        }
         let mut stops = false;
         let woken = cell.wake_if(|hot| {
             stops = matches!(hot.state, State::Waiting(_)) && hot.defers == 0;
@@ -135,8 +137,9 @@ fn stop_waiting(world: &mut World, cell: &Arc<Cell>) {
     stop_ready(world, cell);
 }
 
-/// Gives the stop signal to a task that is ready. A task that never started never does, and a value that
-/// a channel handed it goes back.
+/// Gives the stop signal to a task that is ready. A task that never started never does, a value that a channel handed
+/// it goes back, and one that has the result of work outside of the program goes on with it to its next operation of
+/// `Async`.
 fn stop_ready(world: &mut World, cell: &Arc<Cell>) {
     let mut hot = cell.hot();
     if hot.defers > 0 {
@@ -156,6 +159,7 @@ fn stop_ready(world: &mut World, cell: &Arc<Cell>) {
         }
         // A panic of its scope goes on, whatever happens to the task (EFF-35).
         State::Ready if hot.answer.status == PANICKED => {}
+        State::Ready if hot.outside.is_some() => {}
         State::Ready => {
             let old = mem::replace(&mut hot.answer, cancelled(signal));
             let results = mem::replace(&mut hot.answer_results, Results::Numbers);
@@ -214,8 +218,8 @@ pub(crate) fn stop_stuck(world: &mut World, scheduler: Id) -> bool {
 }
 
 /// Takes a task that is cancelled out of the line that it waits in, unless it waits in deferred code by
-/// now.
-fn unhook(world: &mut World, task: &Cell, reason: Reason) {
+/// now. Gives back `false` if it goes on with what it waited for.
+fn unhook(world: &mut World, task: &Cell, reason: Reason) -> bool {
     match reason {
         Reason::Timer(key) => scheduler::remove_timer(world, task.scheduler, key),
         Reason::Task(target) => {
@@ -230,9 +234,7 @@ fn unhook(world: &mut World, task: &Cell, reason: Reason) {
                 let hot = task.hot();
                 hot.outside.clone().filter(|_| hot.defers == 0)
             };
-            if let Some(work) = work {
-                outside::unhook(&work);
-            }
+            return work.is_none_or(|work| outside::unhook(&work));
         }
         Reason::Send(channel) | Reason::Receive(channel) => {
             if let Some(found) = world.channels.get(&channel).cloned() {
@@ -240,6 +242,7 @@ fn unhook(world: &mut World, task: &Cell, reason: Reason) {
             }
         }
     }
+    true
 }
 
 /// The failure of a scope that goes on, of the one it had and a new one, and the one that does not.

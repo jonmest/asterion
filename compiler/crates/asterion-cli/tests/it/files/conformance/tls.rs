@@ -153,14 +153,14 @@ fn main() {
 "#;
 
 /// The folder of the certificates.
-pub(super) fn certificates() -> PathBuf {
+pub(crate) fn certificates() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/it/files/conformance/certificates")
 }
 
 /// The servers of Node, which end when the test ends, and their ports.
-pub(super) struct Servers {
+pub(crate) struct Servers {
     node: Child,
-    pub(super) ports: Vec<String>,
+    pub(crate) ports: Vec<String>,
 }
 
 impl Servers {
@@ -169,7 +169,7 @@ impl Servers {
     }
 
     /// The servers of a script that prints their ports.
-    pub(super) fn of(script: &str) -> Servers {
+    pub(crate) fn of(script: &str) -> Servers {
         let mut node = Command::new("node")
             .arg("-e")
             .arg(script)

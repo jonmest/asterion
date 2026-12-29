@@ -118,15 +118,15 @@ fn nonce(work: local Work, number: u32, is_last: Bool) -> Array[u8] {
   work.prefix.concat([byte(16777216), byte(65536), byte(256), byte(1), end])
 }
 
-/// `held` with more of the stream, so that there are more than `count` bytes, or all of it.
+/// `held` with more of what `next` gives, so that there are more than `count` bytes, or all of it.
 fn filled[E](
-  bytes: Stream[Array[u8], E],
+  next: fn() -> Option[Array[u8]] does E,
   held: Array[u8],
   count: usize,
 ) -> (Array[u8], Bool) does E {
   let mut held = held
   while held.len() <= count {
-    let Some(part) = bytes.next() else { return (held, true) }
+    let Some(part) = next() else { return (held, true) }
     held = held.concat(part)
   }
   (held, false)
@@ -137,12 +137,12 @@ fn filled[E](
 /// than a segment shows that it is not the last one, so the last segment waits for the end.
 fn changed[E](
   work: Work,
-  bytes: Stream[Array[u8], E],
+  next: fn() -> Option[Array[u8]] does E,
   first: usize,
   count: usize,
   change: fn(Array[u8], Array[u8]) -> Option[Array[u8]],
 ) -> Option[(Array[u8], Work)] does E {
-  let (held, is_over) = filled(bytes, work.held, first.max(count))
+  let (held, is_over) = filled(next, work.held, first.max(count))
   let mut number = work.number
   let mut size = if number == 0 { first } else { count }
   let mut at: usize = 0
@@ -174,29 +174,34 @@ pub(pkg) fn sealed_stream[E](
   bound: String,
 ) -> Stream[Array[u8], (Random, E)] {
   let count = segment_length - tag_length
-  let sealed = fn(work: Work) {
+  let sealed = fn(work: Work, ask: fn() -> Option[Array[u8]] does (Random, E)) {
     let seal = fn(nonce, bytes) crypto_seal(work.secret, nonce, [], bytes)
-    changed(work, bytes, count - start_length, count, seal).expect("the key fits")
+    changed(work, ask, count - start_length, count, seal).expect("the key fits")
   }
 
-  let next = fn(before: Option[Work]) match before {
+  let next = fn(
+    before: Option[Work],
+    ask: fn() -> Option[Array[u8]] does (Random, E),
+  ) match before {
     Some(work) if work.is_over => None
 
     Some(work) => {
-      let (made, work) = sealed(work)
+      let (made, work) = sealed(work, ask)
       Some((made, Some(work)))
     }
 
     None => {
       let salt = Random.bytes(key_length)
       let prefix = Random.bytes(prefix_length)
-      let (made, work) = sealed(begun(secret, salt, prefix, bound, []))
+      let (made, work) = sealed(begun(secret, salt, prefix, bound, []), ask)
       let start: Array[u8] = [40]
       Some((start.concat(salt).concat(prefix).concat(made), Some(work)))
     }
   }
 
-  Stream.unfold(None, next, fn(_) bytes.close())
+  let source: Stream[Array[u8], (Random, E)] =
+    Stream.new(fn() (), fn(_) bytes.next(), fn(_) bytes.close())
+  Stream.unfold_from(source, None, next)
 }
 
 fn begun(
@@ -222,21 +227,24 @@ pub(pkg) fn opened_stream[E](
   bound: String,
 ) -> Stream[Array[u8], (Fail[Unit], E)] {
   let first = segment_length - start_length
-  let opened = fn(work: Work) {
+  let opened = fn(work: Work, ask: fn() -> Option[Array[u8]] does (Fail[Unit], E)) {
     let open = fn(nonce, bytes) crypto_open(work.secret, nonce, [], bytes)
-    changed(work, sealed, first, segment_length, open).ok_or(())?
+    changed(work, ask, first, segment_length, open)?.ok_or(())?
   }
 
-  let next = fn(before: Option[Work]) match before {
+  let next = fn(
+    before: Option[Work],
+    ask: fn() -> Option[Array[u8]] does (Fail[Unit], E),
+  ) match before {
     Some(work) if work.is_over => None
 
     Some(work) => {
-      let (made, work) = opened(work)?
+      let (made, work) = opened(work, ask)?
       Some((made, Some(work)))
     }
 
     None => {
-      let (held, is_whole) = filled(sealed, [], segment_length)
+      let (held, is_whole) = filled(ask, [], segment_length)?
       if held.get(0) != Some(40) || held.len() < start_length {
         Fail.raise(())
       }
@@ -252,10 +260,12 @@ pub(pkg) fn opened_stream[E](
         crypto_open(work.secret, nonce(work, 0, is_last), [], rest.take(first)).map(fn(_) work)
       })
 
-      let (made, work) = opened(work.ok_or(())?)?
+      let (made, work) = opened(work.ok_or(())?, ask)?
       Some((made, Some(work)))
     }
   }
 
-  Stream.unfold(None, next, fn(_) sealed.close())
+  let source: Stream[Array[u8], (Fail[Unit], E)] =
+    Stream.new(fn() (), fn(_) sealed.next(), fn(_) sealed.close())
+  Stream.unfold_from(source, None, next)
 }

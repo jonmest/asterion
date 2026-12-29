@@ -23,20 +23,12 @@ pub(pkg) fn in_memory[T, E](most: usize = 2000, body: fn() -> T does (Metrics, E
         panic("two metrics have the name `${metric.name()}`")
       }
 
-      let changed = match family.series.get(labels) {
-        Some(before) => with_series(family, labels, after(before, metric, change))
-
-        None if family.series.len() < most => {
-          with_series(family, labels, after(fresh(metric), metric, change))
-        }
-
-        None => {
-          let before = match family.others {
-            Some(before) => before
-            None => fresh(metric)
-          }
-          { family with others: Some(after(before, metric, change)) }
-        }
+      let changed = match change {
+        Replaced(numbers) => numbers.fold(
+          Family { metric, series: Map.new(), others: None },
+          fn(family, one) changed(family, one.0, Set(one.1), most),
+        )
+        _ => changed(family, labels, change, most)
       }
 
       families = families.insert(metric.name(), changed)
@@ -53,6 +45,23 @@ type Family = {
   metric: Metric,
   series: Map[Array[String], Series],
   others: Option[Series],
+}
+
+/// The numbers after a change of one of them, for which there is room if there are fewer than `most`.
+fn changed(family: Family, labels: Array[String], change: MetricChange, most: usize) -> Family {
+  let metric = family.metric
+  match family.series.get(labels) {
+    Some(before) => with_series(family, labels, after(before, metric, change))
+
+    None if family.series.len() < most => {
+      with_series(family, labels, after(fresh(metric), metric, change))
+    }
+
+    None => {
+      let before = family.others.unwrap_or_else(fn() fresh(metric))
+      { family with others: Some(after(before, metric, change)) }
+    }
+  }
 }
 
 fn with_series(family: Family, labels: Array[String], series: Series) -> Family {
@@ -76,6 +85,9 @@ fn after(series: Series, metric: Metric, change: MetricChange) -> Series {
   match change {
     Added(amount) => { series with number: series.number + amount }
     Set(number) => { series with number }
+
+    // `changed` takes these apart.
+    Replaced(_) => series
 
     Observed(number) => {
       let last = series.counts.len() - 1

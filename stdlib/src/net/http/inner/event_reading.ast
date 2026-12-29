@@ -11,8 +11,20 @@ pub(pkg) opaque type Reader = {
   unread: Cell[Unread],
 }
 
-/// The bytes from `at` on, and what came before them.
-type Unread = { bytes: Array[u8], at: usize, before: Before }
+/// The bytes from `at` on, what came before them, and what is known of the event that they belong to.
+type Unread = { bytes: Array[u8], at: usize, before: Before, event: Event }
+
+/// An event whose end did not come yet, with how many bytes its data has.
+type Event = {
+  name: Option[String],
+  id: Option[String],
+  data: Array[String],
+  size: usize,
+}
+
+let nothing: Event = Event { name: None, id: None, data: [], size: 0 }
+
+let read: Unread = Unread { bytes: [], at: 0, before: ALine, event: nothing }
 
 type Before =
   | Nothing
@@ -32,7 +44,7 @@ pub(pkg) type Found =
 pub(pkg) fn reader(body: Stream[Array[u8], (Http, Fail[HttpError])]) -> Reader {
   Reader {
     body,
-    unread: Cell { value: Unread { bytes: [], at: 0, before: Nothing } },
+    unread: Cell { value: { read with before: Nothing } },
   }
 }
 
@@ -45,19 +57,27 @@ pub(pkg) fn close(reader: Reader) -> Unit does Http, Fail[HttpError] {
 let longest: usize = 1048576
 
 /// Waits for the next event. Comments and fields that nobody knows are left out, and a line may end with `\n`, `\r\n`, or `\r`. At the
-/// end, a last event without its empty line is still read.
+/// end, a last event without its empty line is still read. A task that is cancelled while it waits leaves what came to
+/// the next one.
 pub(pkg) fn next_event(reader: Reader) -> Found does Http, Fail[HttpError] {
-  let unread = reader.unread.swap(Unread { bytes: [], at: 0, before: ALine })
+  let unread = reader.unread.swap(read)
   let mut bytes = unread.bytes
 
   // The line that is read starts at `start`, and has no line end before `scanned`.
   let mut start = unread.at
   let mut scanned = start
-  let mut name: Option[String] = None
-  let mut id: Option[String] = None
-  let mut data: Array[String] = []
-  let mut size = 0
+  let mut name = unread.event.name
+  let mut id = unread.event.id
+  let mut data = unread.event.data
+  let mut size = unread.event.size
   let mut before = unread.before
+
+  // Whether the task waits for more. If it stops there, the next one goes on with what came.
+  let mut waits = false
+  defer if waits {
+    let event = Event { name, id, data, size }
+    let _ = reader.unread.swap(Unread { bytes, at: start, before, event })
+  }
 
   while true {
     if before == HalfAnEnd && start < bytes.len() {
@@ -69,7 +89,12 @@ pub(pkg) fn next_event(reader: Reader) -> Found does Http, Fail[HttpError] {
     let end = line_end(bytes, scanned)
     if end == bytes.len() {
       if size + (end - start) > longest { return TooLong }
-      match reader.body.next()? {
+      waits = true
+
+      let part = reader.body.next()?
+      waits = false
+
+      match part {
         Some(part) => {
           if start > 0 { bytes = bytes.skip(start) }
           bytes = bytes.concat(part)
@@ -97,7 +122,7 @@ pub(pkg) fn next_event(reader: Reader) -> Found does Http, Fail[HttpError] {
 
     if line.is_empty() {
       if !data.is_empty() {
-        let _ = reader.unread.swap(Unread { bytes, at: start, before })
+        let _ = reader.unread.swap(Unread { bytes, at: start, before, event: nothing })
         return One(name, id, data.join("\n"))
       }
       name = None

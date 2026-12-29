@@ -153,3 +153,28 @@ test "the stream of each can fail as well" {
   }
   assert(failed.is_err())
 }
+
+test "one that fails right after the first has ended changes nothing" {
+  let found = async.simulate {
+    let first: Result[String, String] = async.first([
+      fn() after(5, "tea"),
+      fn() {
+        let _ = failing(5, "late")?
+        "never"
+      },
+      fn() after(100000, "slow"),
+    ])
+
+    let at_once: Result[String, String] = async.first([
+      fn() "now",
+      fn() {
+        let _ = failing(0, "late")?
+        "never"
+      },
+    ])
+
+    (first, at_once, millis())
+  }
+
+  assert(found == (Ok("tea"), Ok("now"), 5))
+}

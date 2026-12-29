@@ -138,3 +138,16 @@ test "what is no CloudEvent says why" {
   let broken = came(Some("{".to_bytes()), [("ce_id", "1")])
   assert(problem(broken.cloud_event()) != "none")
 }
+
+test "of two headers of a CloudEvent the last one counts, and its type stays as it was written" {
+  let headers = [
+    ("ce_id", "1"),
+    ("ce_id", "2"),
+    ("ce_data", "from a header"),
+    ("content-type", "application/vnd.Shop+JSON; charset=UTF-8"),
+  ]
+  assert(
+    came(Some("7".to_bytes()), headers).cloud_event()
+      == Ok("{\"id\":\"2\",\"data\":7,\"datacontenttype\":\"application/vnd.Shop+JSON; charset=UTF-8\"}"),
+  )
+}

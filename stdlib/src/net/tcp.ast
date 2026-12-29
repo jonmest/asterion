@@ -15,7 +15,7 @@
 /// }
 /// ```
 
-import std/async with Async, CanRetry, Channel, Scope
+import std/async with Async, CanRetry, Channel, Scope, Task
 import std/core/cell with Cell
 import std/core/stream/text_lines as lines
 import std/time with Duration, duration
@@ -76,7 +76,7 @@ pub type TcpProblem =
 
 impl CanRetry for TcpError {
   fn can_retry(self) -> Bool {
-    self.problem == Refused || self.problem == InUse
+    self.problem == Refused || self.problem == InUse || self.problem == TimedOut
   }
 
   /// Also a name that was not found: the service that knows the names can be away.
@@ -128,12 +128,14 @@ pub effect Tcp {
 
 /// Listens at `address`, such as `0.0.0.0:7000`, and runs `handler` for each connection in a task of its
 /// own, at most `most` at once. A connection that fails ends only itself: the reason goes to the standard
-/// error, unless the other side went away. A panic ends the program, as everywhere but in a web server.
+/// error, unless the other side went away. A panic ends the program, as everywhere but in a web server. While the
+/// program has as many files open as the system allows, new connections wait. Panics if `most` is zero.
 pub fn serve[X: Display, E](
   address: String,
   most: usize = 10000,
   handler: kept fn(Connection) -> Unit does (Tcp, Async, Fail[TcpError], Fail[X], E),
 ) -> Unit does Tcp, Async, Fail[TcpError], E {
+  if most == 0 { panic("`tcp.serve` needs room for a connection") }
   let listener = Tcp.listen(address)?
   defer Tcp.stop(listener)
   serve_on(listener, most, handler)?
@@ -191,7 +193,8 @@ fn treated[X: Display, E](
 }
 
 /// For a test without a network: runs `body`, in which every connection that it opens is treated by `handler`, whatever its
-/// address. `peer` is that address on both sides. A `handler` that fails closes its connection.
+/// address. `peer` is that address on both sides. A `handler` that fails closes its connection, and one that still runs
+/// when `body` ends is cancelled, as by `served`.
 ///
 /// ```ml
 /// import std/async
@@ -257,32 +260,26 @@ fn in_memory[T, E](
   body: fn() -> T does (Tcp, Async, E),
 ) -> T does Async, E {
   let mut own: Array[i32] = []
+  let mut others: Array[Task[Unit]] = []
+
   let opened = fn(address: String) {
     let (there, back): (Channel[Array[u8]], Channel[Array[u8]]) =
       (tasks.channel(on_the_way), tasks.channel(on_the_way))
-    let number = ends.change(fn(before) {
-      let mine = End { number: before.count, incoming: back, outgoing: there, left: [] }
-      let other = End {
-        number: before.count + 1,
-        incoming: there,
-        outgoing: back,
-        left: [],
-      }
-
-      (
-        Ends { all: before.all.push(mine).push(other), count: before.count + 2 },
-        before.count,
-      )
+    let number = ends.change(fn({ all, count }) {
+      let mine = End { number: count, incoming: back, outgoing: there, left: [] }
+      let other = { mine with number: count + 1, incoming: there, outgoing: back }
+      (Ends { all: all.push(mine).push(other), count: count + 2 }, count)
     })
     own = own.push(number)
 
     let open = fn(number: i32) TcpOpen { number, peer: address, held: Held { number: 0 } }
     let taken = open(number + 1)
 
-    tasks.spawn {
+    let other = tasks.spawn {
       async.scope(fn(tasks) in_memory(tasks, ends, treat, fn() treat(taken)))
     }
 
+    others = others.push(other)
     open(number)
   }
 
@@ -293,6 +290,8 @@ fn in_memory[T, E](
     } else {
       end.left
     }
+    // Another task can have closed it meanwhile.
+    let _ = end_of(ends, open)?
     set_left(ends, end.number, bytes.skip(count))
     bytes.take(count)
   }
@@ -334,6 +333,7 @@ fn in_memory[T, E](
       for end in ends.now().all {
         if own.contains(end.number) { end.shut() }
       }
+      for other in others { other.cancel() }
       value
     }
   }
@@ -394,12 +394,14 @@ fn with_buffer(open: TcpOpen) -> Connection {
   Connection { open, unread: Cell { value: Unread { part: [], at: 0 } } }
 }
 
-/// The next bytes, at least one and at most `most_bytes`, or none if the other side has ended.
+/// The next bytes, at least one and at most `most_bytes`, or none if the other side has ended. An `async.timeout`
+/// around it loses nothing: what came is there for the next one. Panics if `most_bytes` is zero.
 /// also: receive, recv
 pub fn read(
   connection: Connection,
   most_bytes: usize = 65536,
 ) -> Array[u8] does Tcp, Fail[TcpError] {
+  if most_bytes == 0 { panic("`read` needs room for a byte") }
   let Unread { part, at } = taken(connection)
   if at == part.len() {
     return Tcp.read_some(connection.open, most_bytes)?
@@ -410,39 +412,43 @@ pub fn read(
 }
 
 /// The next line without its end, which is `\n` or `\r\n`, or `None` if the other side has ended. A line of
-/// more than `most_bytes` fails with `TooLong`, so that nobody can fill the memory.
+/// more than `most_bytes` fails with `TooLong`, so that nobody can fill the memory. An `async.timeout` around it loses
+/// nothing: the beginning of a line that came is there for the next one.
 pub fn read_line(
   connection: Connection,
   most_bytes: usize = 65536,
 ) -> Option[String] does Tcp, Fail[TcpError] {
+  let Unread { part, at } = taken(connection)
+  let mut part = part
+  let mut at = at
   let mut line: Array[u8] = []
-  while true {
-    let Unread { part, at } = taken(connection)
-    let (part, at) = if at < part.len() {
-      (part, at)
-    } else {
-      (Tcp.read_some(connection.open, 16384)?, 0)
-    }
 
-    if part.is_empty() {
-      return if line.is_empty() { None } else { Some(connection.text_of(line)?) }
+  // Whether the task waits for more. If it is cancelled there, the next one goes on with what came.
+  let mut waits = false
+  defer if waits { put_back(connection, line, 0) }
+
+  while true {
+    if at == part.len() {
+      waits = true
+      part = Tcp.read_some(connection.open, 16384)?
+      waits = false
+      at = 0
     }
 
     let end = at + lines.until_end(part, at, part.len() - at)
     line = line.concat(part.slice(at, end))
 
     let is_whole = end < part.len()
-    let length = if is_whole && line.last() == Some(13) {
-      line.len() - 1
-    } else {
-      line.len()
-    }
+    let is_last = part.is_empty()
+    at = end
 
-    if length > most_bytes {
-      Fail.raise(connection.failed(TooLong))
-    }
+    // A `\r` belongs to the end of the line, and at the end of what came it may do so.
+    let has_return = line.last() == Some(13) && !is_last
+    let length = line.len() - if has_return { 1 } else { 0 }
+    if length > most_bytes { Fail.raise(connection.failed(TooLong)) }
 
-    if is_whole {
+    if is_last && line.is_empty() { return None }
+    if is_whole || is_last {
       put_back(connection, part, end + 1)
       return Some(connection.text_of(line.take(length))?)
     }
@@ -470,7 +476,8 @@ fn failed(connection: Connection, problem: TcpProblem) -> TcpError {
   TcpError { address: connection.peer(), problem }
 }
 
-/// Writes all bytes, and returns when the system has taken them.
+/// Writes all bytes, and returns when the system has taken them. If the task is cancelled meanwhile, as by
+/// `async.timeout`, a part of them can be on its way, so nothing that follows makes sense to the other side: close it.
 /// also: send
 pub fn write(connection: Connection, bytes: Array[u8]) -> Unit does Tcp, Fail[TcpError] {
   Tcp.write_all(connection.open, bytes)?

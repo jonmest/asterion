@@ -23,6 +23,9 @@ pub(pkg) type MetricChange =
   | Set(f64)
   /// A histogram has one value more.
   | Observed(f64)
+  /// The metric has these numbers now, each with the values of its labels, and no others. The labels of the change
+  /// are empty.
+  | Replaced(Array[(Array[String], f64)])
   deriving (Eq, Debug)
 
 /// The numbers of a program, wherever its handler keeps them.
@@ -105,8 +108,12 @@ pub(pkg) fn changed(
   labels: Array[String],
   change: MetricChange,
 ) -> Unit does Metrics {
+  check_count(metric, labels)
+  Metrics.change(metric, labels, change)
+}
+
+pub(pkg) fn check_count(metric: local Metric, labels: local Array[String]) -> Unit {
   if labels.len() != metric.labels.len() {
     panic("`${metric.name}` has ${metric.labels.len()} labels and was given ${labels.len()} values")
   }
-  Metrics.change(metric, labels, change)
 }

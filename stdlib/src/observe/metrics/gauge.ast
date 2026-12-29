@@ -18,6 +18,13 @@ pub fn set(gauge: Gauge, number: f64, labels: Array[String] = []) -> Unit does M
   metric.changed(gauge.of, labels, Set(number))
 }
 
+/// Sets all numbers of the gauge at once, each with the values of its labels. Those that it had with others are gone,
+/// as for a database that is closed.
+pub(pkg) fn replace(gauge: Gauge, numbers: Array[(Array[String], f64)]) -> Unit does Metrics {
+  for (labels, _) in numbers { metric.check_count(gauge.of, labels) }
+  Metrics.change(gauge.of, [], Replaced(numbers))
+}
+
 /// Adds `amount`, which can be negative, to the number. Panics as `set` does.
 /// also: inc, dec, add
 pub fn move_by(gauge: Gauge, amount: f64, labels: Array[String] = []) -> Unit does Metrics {

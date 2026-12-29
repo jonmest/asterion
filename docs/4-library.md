@@ -1327,7 +1327,8 @@ fn first[T, E](bodies: Array[fn() -> T does (Async, E)]) -> T does (Async, E)
 
 /// Runs `body`, and gives `Some` with its result, or `None` when the time is up. Then `body` is
 /// cancelled where it waits, as by `cancel`: its `defer` expressions run, its tasks end, and its
-/// locks and files are free again. `timeout` waits for this, so nothing of `body` goes on after it.
+/// locks and files are free again. `timeout` waits for this, so nothing of `body` goes on after it. A `body` that ended
+/// before it could be cancelled has its result, so a value that it received is not lost.
 ///
 /// ```ml
 /// import std/async with Async
@@ -1706,7 +1707,7 @@ pub type TooMany = { wait: Duration } deriving (Eq, Debug)
 /// 8 bytes for every one of its last `most`, so a limit of many thousands needs fewer `keys`.
 fn new(most: usize, each: Duration, keys: usize = 100000) -> Rate does Async
 
-/// Counts one for `key`, or fails without counting if there were `most` already.
+/// Counts one for `key`, or fails without counting if there were `most` already. It can come before tasks that `wait`.
 ///
 /// Also known as `allow`, `hit`, `consume`, `check`.
 fn take(rate: Rate, key: String) -> Unit does Async, Clock, Fail[TooMany]
@@ -3653,8 +3654,8 @@ fn map_err[T, X, Y, E](
   change: kept fn(X) -> Y,
 ) -> Stream[T, (Fail[Y], E)]
 
-/// Arrays of `size` values each, and what is left in the last one. Panics if `size` is zero. If the stream fails, the values
-/// that it gave for an array that is not full yet are lost.
+/// Arrays of `size` values each, and what is left in the last one. Panics if `size` is zero. If the stream fails, or a task
+/// stops waiting in the middle of an array, as by `async.timeout` around `next`, the values that came are in the next one.
 ///
 /// Also known as `batch`, `window`, `buffer`.
 fn chunks[T, E](stream: Stream[T, E], size: usize) -> Stream[Array[T], E]
@@ -3680,7 +3681,8 @@ fn to_bytes[E](
 
 /// The lines of a text in UTF-8 that comes in parts, without their ends, which are `\n` or `\r\n`.
 /// Bytes that are no UTF-8 become `U+FFFD`. A line of more than `most_bytes` comes in several pieces,
-/// so that a text without line ends does not fill the memory. Panics if `most_bytes` is 0.
+/// so that a text without line ends does not fill the memory. A task that stops waiting in the middle of a line, as by
+/// `async.timeout` around `next`, loses nothing of it. Panics if `most_bytes` is 0.
 ///
 /// Also known as `read_lines`, `split_lines`.
 fn lines[E](bytes: Stream[Array[u8], E], most_bytes: usize = 1048576) -> Stream[String, E]
@@ -10618,7 +10620,8 @@ fn decode[T: Decode](received: local Received) -> T does Fail[DecodeError]
 
 /// The value without what programs with a schema registry put in front of it: a zero and the number
 /// of the schema, and for Protocol Buffers which message of the schema it is. For Avro, take `value` and leave out
-/// five bytes, because its data can look like the numbers of Protocol Buffers.
+/// five bytes, because its data can look like the numbers of Protocol Buffers. Take `value` as well for bytes of a form of
+/// your own, which can begin with a zero, such as a number of eight bytes.
 ///
 /// Also known as `value`, `payload`.
 fn content(received: local Received) -> Array[u8] does Fail[DecodeError]
@@ -11191,7 +11194,8 @@ pub effect Tcp {
 ```ml
 /// Listens at `address`, such as `0.0.0.0:7000`, and runs `handler` for each connection in a task of its
 /// own, at most `most` at once. A connection that fails ends only itself: the reason goes to the standard
-/// error, unless the other side went away. A panic ends the program, as everywhere but in a web server.
+/// error, unless the other side went away. A panic ends the program, as everywhere but in a web server. While the
+/// program has as many files open as the system allows, new connections wait. Panics if `most` is zero.
 fn serve[X: Display, E](
   address: String,
   most: usize = 10000,
@@ -11206,7 +11210,8 @@ fn served[T, X: Display, E](
 ) -> T does Tcp, Async, Fail[TcpError], E
 
 /// For a test without a network: runs `body`, in which every connection that it opens is treated by `handler`, whatever its
-/// address. `peer` is that address on both sides. A `handler` that fails closes its connection.
+/// address. `peer` is that address on both sides. A `handler` that fails closes its connection, and one that still runs
+/// when `body` ends is cancelled, as by `served`.
 ///
 /// ```ml
 /// import std/async
@@ -11255,7 +11260,8 @@ fn open(
 /// Closes a connection of `open`. Reading and writing fail from then on.
 fn close(connection: Connection) -> Unit does Tcp
 
-/// The next bytes, at least one and at most `most_bytes`, or none if the other side has ended.
+/// The next bytes, at least one and at most `most_bytes`, or none if the other side has ended. An `async.timeout`
+/// around it loses nothing: what came is there for the next one. Panics if `most_bytes` is zero.
 ///
 /// Also known as `receive`, `recv`.
 fn read(
@@ -11264,13 +11270,15 @@ fn read(
 ) -> Array[u8] does Tcp, Fail[TcpError]
 
 /// The next line without its end, which is `\n` or `\r\n`, or `None` if the other side has ended. A line of
-/// more than `most_bytes` fails with `TooLong`, so that nobody can fill the memory.
+/// more than `most_bytes` fails with `TooLong`, so that nobody can fill the memory. An `async.timeout` around it loses
+/// nothing: the beginning of a line that came is there for the next one.
 fn read_line(
   connection: Connection,
   most_bytes: usize = 65536,
 ) -> Option[String] does Tcp, Fail[TcpError]
 
-/// Writes all bytes, and returns when the system has taken them.
+/// Writes all bytes, and returns when the system has taken them. If the task is cancelled meanwhile, as by
+/// `async.timeout`, a part of them can be on its way, so nothing that follows makes sense to the other side: close it.
 ///
 /// Also known as `send`.
 fn write(connection: Connection, bytes: Array[u8]) -> Unit does Tcp, Fail[TcpError]
@@ -11498,7 +11506,8 @@ pub type DatabaseUsage = {
 
 ```ml
 /// Sets gauges whose names start with `asterion_` to the numbers of now. Called right before
-/// `Metrics.text()`, it puts them on the page for Prometheus.
+/// `Metrics.text()`, it puts them on the page for Prometheus. What a program has several times open, such as one
+/// database, counts together, and a database that is closed is not there any more.
 fn measure() -> Unit does Inspect, Metrics
 ```
 
@@ -11765,6 +11774,9 @@ pub type MetricChange =
   | Set(f64)
   /// A histogram has one value more.
   | Observed(f64)
+  /// The metric has these numbers now, each with the values of its labels, and no others. The labels of the change
+  /// are empty.
+  | Replaced(Array[(Array[String], f64)])
   deriving (Eq, Debug)
 // Traits: Eq, Debug
 

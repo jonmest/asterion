@@ -9,7 +9,7 @@ use super::quiet;
 
 /// Says the reasons of one server, each at most once in a minute.
 #[derive(Debug, Default)]
-pub(super) struct Full {
+pub(crate) struct Full {
     most: Option<Instant>,
     system: Option<Instant>,
 }
@@ -32,7 +32,7 @@ impl Full {
 
     /// The system gave no connection. A client that left before it was taken is nothing to say. Gives back whether the
     /// program has as many files open as it may, so that somebody waits.
-    pub(super) fn refused(&mut self, address: &str, error: &io::Error) -> bool {
+    pub(crate) fn refused(&mut self, address: &str, error: &io::Error) -> bool {
         let is_ours = matches!(
             error.raw_os_error(),
             Some(libc::EMFILE | libc::ENFILE | libc::ENOBUFS | libc::ENOMEM)

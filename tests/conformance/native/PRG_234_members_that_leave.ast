@@ -1,0 +1,62 @@
+// A member of a group in memory that ends in the middle of its work leaves it to the next one.
+
+import std/async with Async, CanRetry
+import std/net/kafka with Kafka, KafkaError, Message, Received
+import std/time with Duration, duration
+
+type Broken = | Broken deriving (Eq, Debug)
+
+impl Display for Broken { fn display(self) -> String { "broken" } }
+
+impl CanRetry for Broken {}
+
+fn numbers(count: i32) -> Array[Message] {
+  (0..count).map(fn(number) kafka.text("in", "${number}").with_key("same")).to_array()
+}
+
+fn text(received: Received) -> String {
+  String.from_bytes(received.value.unwrap_or([])).unwrap_or("?")
+}
+
+/// All messages that a new member of the group gets, or `None` if it waits for an hour.
+fn rest() -> Option[Array[String]] does Kafka, Async, Fail[KafkaError] {
+  let mut came: Array[String] = []
+  async.timeout(duration"1h") {
+    with batch = kafka.consume_batches("group", ["in"], most: 2)?
+    came = came.concat(batch.map(text))
+  }?.map(fn(_) came)
+}
+
+test "after a failure, the message comes to the next member, and those before it do not" {
+  let (found, _) = async.simulate {
+    with kafka.collected(numbers(5))
+    let failed: Result[Unit, Broken] = kafka.consume("group", ["in"], each: fn(received: Received) {
+      if text(received) == "2" { Fail.raise(Broken) }
+    })?
+    (failed, rest()?)
+  }?
+  assert(found == (Err(Broken), Some(["2", "3", "4"])))
+}
+
+test "after a limit of time, what was in work comes again, and nobody waits for it" {
+  let (found, _) = async.simulate {
+    with kafka.collected(numbers(4))
+    let given_up = async.timeout(duration"1s") {
+      kafka.consume_batches("group", ["in"], most: 3, each: fn(_) Async.sleep(duration"10s"))?
+    }?
+    (given_up, rest()?)
+  }?
+  assert(found == (None, Some(["0", "1", "2", "3"])))
+}
+
+test "a message that waited for its next try does not hold up the next member" {
+  let (found, _) = async.simulate {
+    with kafka.collected(numbers(1))
+    let away = fn(_: Received) Async.sleep(Duration.days(1))
+    let _ = async.timeout(duration"10m") {
+      kafka.consume("group", ["in"], within: duration"1s", each: away)?
+    }?
+    rest()?
+  }?
+  assert(found == Some(["0"]))
+}
