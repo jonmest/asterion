@@ -232,6 +232,30 @@ fn takes_text(form: &Form) -> bool {
 }
 
 /// The shortest text that gives the same number.
+/// The texts that the server can have for a value that has more than one: the one that is sent to it, and the one that
+/// it makes itself.
+pub(crate) fn as_told(value: &Value) -> Vec<String> {
+    match value {
+        Value::Float(number) => vec![float(*number), number.to_string()],
+        Value::Moment(micros) => vec![times::moment_text(*micros)],
+        Value::Day(day) => vec![times::day_text(*day)],
+        Value::Hours(micros) => vec![asterion_runtime_database::hours_text(*micros)],
+        Value::Shown { day, micros } => vec![times::shown_text(*day, *micros)],
+        Value::Length(micros) => vec![asterion_runtime_database::length_text(0, 0, *micros)],
+        Value::Bytes(bytes) => vec![hex(bytes)],
+        Value::Null
+        | Value::Flag(_)
+        | Value::Whole(_)
+        | Value::Large(_)
+        | Value::Exact(_)
+        | Value::Text(_)
+        | Value::Id(_)
+        | Value::Document(_)
+        | Value::Items(_)
+        | Value::Unread => Vec::new(),
+    }
+}
+
 fn float(number: f64) -> String {
     if number.is_nan() {
         "NaN".to_owned()

@@ -1,0 +1,13 @@
+inet true true
+point true true
+int4range true true
+timetz true true
+macaddr true true
+tsvector true true
+xml true true
+text true true
+["10.0.0.1", "10.0.0.2"] {{10.0.0.1},{10.0.0.2}}
+Err("\"...\" is out of range for type real")
+Err("invalid input syntax for type bigint: \"...\" (22P02)")
+Err("invalid input syntax for type bigint: \"...\" (22P02)")
+Err("invalid input syntax for type bigint: \"...\" (22P02)")
