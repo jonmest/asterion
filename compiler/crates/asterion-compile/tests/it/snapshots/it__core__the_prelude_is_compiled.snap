@@ -229,7 +229,7 @@ fn ended[K: Ord, V, X](#0 cache: Cache[K, V, X], #1 state: State[K, V, X], #2 ke
   let #8 kept: Recent[K, Value[V]] = match #4 {
     Some{_0: #5 found: Value[V]} if i64.greater(#0.lives, impl Zero for Duration.zero()) => {
       let #7 is_over: fn(Value[V]) -> Bool = fn(#6 kept: Value[V]) i64.greater_or_equal(since(#6.made, #5.made), #0.lives)
-      trim[K, Value[V]] by {#0}(insert[K, Value[V]] by {#0}(#1.kept, #2, #5, 1usize), #0.most, #7)
+      keep[K, Value[V]] by {#0}(#1.kept, #2, #5, 1usize, #0.most, #7)
     }
     _ => #1.kept
   }
@@ -353,7 +353,7 @@ fn counted(#0 rate: Rate, #1 state: State, #2 key: String, #3 now: Duration) {
   }
   let #12 is_over: fn(Times) -> Bool = fn(#11 times: Times) i64.greater_or_equal(since(newest(#11), #3), #0.each)
   let #13 room: usize = impl Ord for usize.min(usize.add(1usize, usize.divide(byte_len(#2), 1024usize)), #0.keys)
-  let #14 taken: Recent[String, Times] = trim[String, Times] by {impl Ord for String}(insert[String, Times] by {impl Ord for String}(#1.taken, #2, #10, #13), #0.keys, #12)
+  let #14 taken: Recent[String, Times] = keep[String, Times] by {impl Ord for String}(#1.taken, #2, #10, #13, #0.keys, #12)
   (State { taken: #14, lines: #1.lines }, Option[Duration].None { })
 }
 fn at(#0 times: Times, #1 place: usize) array_element(array_element(#0.rows, usize.divide(#1, row)), usize.remainder(#1, row))
@@ -388,6 +388,13 @@ fn get[K: Ord, V](#0 recent: Recent[K, V], #1 key: K) get[K, Kept[V]] by {#0}(#0
 fn use[K: Ord, V](#0 recent: Recent[K, V], #1 key: K) match get[K, Kept[V]] by {#0}(#0.values, #1) {
   Some{_0: #2 kept: Kept[V]} if not(#2.is_used) => Recent[K, V] { values: insert[K, Kept[V]] by {#0}(#0.values, #1, Kept[V] { is_used: true, value: #2.value, room: #2.room, place: #2.place }), line: #0.line, next: #0.next, room: #0.room }
   _ => #0
+}
+fn keep[K: Ord, V](#0 recent: Recent[K, V], #1 key: K, #2 value: V, #3 room: usize, #4 most: usize, #5 is_over: fn(V) -> Bool) {
+  match contains[K, Kept[V]] by {#0}(#0.values, #1) {
+    true => return trim[K, V] by {#0}(insert[K, V] by {#0}(#0, #1, #2, #3), #4, #5)
+    false => ()
+  }
+  insert[K, V] by {#0}(trim[K, V] by {#0}(#0, unwrap_or[usize](impl Integer for usize.try_sub(#4, #3), 0usize), #5), #1, #2, #3)
 }
 fn insert[K: Ord, V](#0 recent: Recent[K, V], #1 key: K, #2 value: V, #3 room: usize) {
   match get[K, Kept[V]] by {#0}(#0.values, #1) {
@@ -56355,6 +56362,16 @@ fn impl Ord for usize.min(#0 self: usize, #1 other: usize) match usize.less(#0, 
   true => #0
   false => #1
 }
+fn impl Integer for usize.try_sub(#0 self: usize, #1 other: usize) {
+  let #2 fits: Bool = match usize.less(#1, 0usize) {
+    true => usize.less_or_equal(#0, usize.add(impl Numeric for usize.largest(), #1))
+    false => usize.greater_or_equal(#0, usize.add(impl Numeric for usize.smallest(), #1))
+  }
+  match #2 {
+    true => Option[usize].Some { _0: usize.subtract(#0, #1) }
+    false => Option[usize].None { }
+  }
+}
 fn insert[V](#0 map: Map[u64, V], #1 key: u64, #2 value: V) {
   let #3 place: usize = map_find(#0, #1, impl Ord for u64.compare)
   map_put(#0, #3, #1, #2)
@@ -57905,16 +57922,6 @@ fn get[V](#0 map: Map[i32, V], #1 key: i32) {
 fn remove[V](#0 map: Map[i32, V], #1 key: i32) {
   let #2 place: usize = map_find(#0, #1, impl Ord for i32.compare)
   map_without(#0, #2)
-}
-fn impl Integer for usize.try_sub(#0 self: usize, #1 other: usize) {
-  let #2 fits: Bool = match usize.less(#1, 0usize) {
-    true => usize.less_or_equal(#0, usize.add(impl Numeric for usize.largest(), #1))
-    false => usize.greater_or_equal(#0, usize.add(impl Numeric for usize.smallest(), #1))
-  }
-  match #2 {
-    true => Option[usize].Some { _0: usize.subtract(#0, #1) }
-    false => Option[usize].None { }
-  }
 }
 fn impl Numeric for usize.to_u8(#0 self: usize) impl Numeric for usize._to_u8_at("", #0)
 fn impl Numeric for u32.to_i32(#0 self: u32) impl Numeric for u32._to_i32_at("", #0)

@@ -188,3 +188,13 @@ test "a value is never older than its time, nor than the last removal" {
     }
   })
 }
+
+test "the value that was just made is not the one that goes, also if all others were used" {
+  let (_, asked) = with_shop {
+    let prices: Prices = Cache.new(most: 2, lives: Duration.hours(1))
+    for name in ["tea", "milk", "tea", "milk", "bread", "bread"] {
+      let _ = price(prices, name)
+    }
+  }
+  assert(asked == ["tea", "milk", "bread"])
+}

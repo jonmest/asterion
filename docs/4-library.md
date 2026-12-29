@@ -1706,7 +1706,7 @@ pub type TooMany = { wait: Duration } deriving (Eq, Debug)
 /// 8 bytes for every one of its last `most`, so a limit of many thousands needs fewer `keys`.
 fn new(most: usize, each: Duration, keys: usize = 100000) -> Rate does Async
 
-/// Counts one for `key`, or fails without counting if there were `most` already.
+/// Counts one for `key`, or fails without counting if there were `most` already. It can come before tasks that `wait`.
 ///
 /// Also known as `allow`, `hit`, `consume`, `check`.
 fn take(rate: Rate, key: String) -> Unit does Async, Clock, Fail[TooMany]

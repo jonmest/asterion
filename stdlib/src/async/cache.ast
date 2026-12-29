@@ -235,7 +235,7 @@ fn ended[K: Ord, V, X](
   let kept = match found {
     Some(found) if cache.lives > Duration.zero() => {
       let is_over = fn(kept: Value[V]) since(kept.made, found.made) >= cache.lives
-      state.kept.insert(key, found, 1).trim(cache.most, is_over)
+      state.kept.keep(key, found, 1, cache.most, is_over)
     }
     _ => state.kept
   }

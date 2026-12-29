@@ -41,8 +41,25 @@ pub(pkg) fn use[K: Ord, V](recent: Recent[K, V], key: K) -> Recent[K, V] {
   }
 }
 
-/// Keeps a value, which takes this much `room`, in place of an older one.
-pub(pkg) fn insert[K: Ord, V](recent: Recent[K, V], key: K, value: V, room: usize) -> Recent[K, V] {
+/// Keeps a value, which takes this much `room`, in place of an older one, and at most `most` together with the
+/// others. It also takes away some of those of which `is_over` says so.
+pub(pkg) fn keep[K: Ord, V](
+  recent: Recent[K, V],
+  key: K,
+  value: V,
+  room: usize,
+  most: usize,
+  is_over: fn(V) -> Bool,
+) -> Recent[K, V] {
+  if recent.values.contains(key) {
+    return recent.insert(key, value, room).trim(most, is_over)
+  }
+
+  // The room is made before, so that the new one is not what goes when all others were used.
+  recent.trim(most.try_sub(room).unwrap_or(0), is_over).insert(key, value, room)
+}
+
+fn insert[K: Ord, V](recent: Recent[K, V], key: K, value: V, room: usize) -> Recent[K, V] {
   if let Some(old) = recent.values.get(key) {
     let kept = Kept { value, room, place: old.place, is_used: true }
     return { recent with
@@ -74,11 +91,7 @@ pub(pkg) fn remove[K: Ord, V](recent: Recent[K, V], key: K) -> Recent[K, V] {
 
 /// Makes room until everything takes at most `most`. It also looks at two more of the line each time,
 /// and removes those of which `is_over` says so, so that what nobody asks for does not stay for ever.
-pub(pkg) fn trim[K: Ord, V](
-  recent: Recent[K, V],
-  most: usize,
-  is_over: fn(V) -> Bool,
-) -> Recent[K, V] {
+fn trim[K: Ord, V](recent: Recent[K, V], most: usize, is_over: fn(V) -> Bool) -> Recent[K, V] {
   let mut left = recent
   let mut looks = 0
 
