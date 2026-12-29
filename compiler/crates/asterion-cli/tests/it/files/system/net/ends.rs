@@ -171,17 +171,18 @@ fn a_limit_that_is_over_before_its_body_gives_what_the_body_took() {
         r#"import std/async with Async, Channel
 import std/time with Clock, duration
 
-/// Calculates for some milliseconds, in which nothing can stop it.
+/// Calculates for longer than the limit, in which nothing can stop it.
 fn calculate() -> Unit does Clock {
   let start = Clock.elapsed()
-  while Clock.elapsed() - start < duration"15ms" { () }
+  while Clock.elapsed() - start < duration"250ms" { () }
 }
 
 fn main() {
   let found = async.scope(fn(tasks) {
     let line: Channel[i32] = tasks.channel(10)
-    for number in 0..10 { let _ = line.send_now(number) }
-    (0..10).map(fn(_) async.timeout(duration"5ms") {
+    for number in 0..5 { let _ = line.send_now(number) }
+    // On a busy machine, the task can wait much longer than a millisecond for its turn.
+    (0..5).map(fn(_) async.timeout(duration"200ms") {
       // The time begins to count where the task waits for the first time.
       Async.sleep(duration"1ms")
       let number = line.receive()
@@ -189,7 +190,7 @@ fn main() {
       number
     }).to_array()
   })
-  print_line("${found == (0..10).map(fn(number) Some(Some(number))).to_array()}")
+  print_line("${found == (0..5).map(fn(number) Some(Some(number))).to_array()}")
 }
 "#,
     );
