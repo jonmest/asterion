@@ -38,9 +38,14 @@ extern "intrinsic" {
   fn text_join(separator: local String, parts: local Array[String]) -> String does ()
 }
 
+/// The most elements that an array can have in a native program.
+let most_elements: usize = 268435452
+
 /// An array with `item` in each of `count` places.
 /// also: fill, filled, replicate
 pub fn repeat[T](item: T, count: usize) -> Array[T] {
+  // Otherwise it would fill the memory first, and then say the same.
+  if count > most_elements { panic("the array is too large") }
   let mut result: Array[T] = []
   for _ in 0..count { result = array_grow(result, item) }
   result
