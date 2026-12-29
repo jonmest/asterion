@@ -272,3 +272,13 @@ test "a clock that is wrong is found out, and the request sent again with the ti
   let right = Some("20130524T020000Z")
   assert(dates == [Some("20130524T000000Z"), right, right])
 }
+
+test "white space around a key, as the line end of the file that it is from, is no part of it" {
+  let asked = request(Get, "tea")
+  let signed = fn(credentials: Credentials) {
+    aws.sign(asked, credentials, "s3", "us-east-1", midnight())
+  }
+  let plain = signed(Credentials.new("AKID", "a secret", session: Some("token")))
+  assert(signed(Credentials.new("AKID\n", " a secret\r\n", session: Some("token\n"))) == plain)
+  assert(Credentials.new("a", "b", session: Some("\n")) == Credentials.new("a", "b"))
+}
