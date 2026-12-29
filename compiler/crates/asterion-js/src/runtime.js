@@ -1747,12 +1747,20 @@ const $ = (() => {
   // Time zones, from the database of the browser (PRG-58). A format of it is slow to make, so each
   // zone keeps its own.
   const zoneFormats = new Map();
-  // How the database writes names. A browser takes one in any letters, and only for some of them it says
-  // how they are written, so this finds `us/eastern` and `US/EASTERN`.
-  const ZONE_NAME = /^(?!ETC|.*(?!CHAT)[A-Z]{4})[A-Z][^/]*(?:\/[A-Z][^/]*)*$/;
+  // How the database writes the second name of a zone. A browser takes a name in any letters, and only says
+  // how the first one is written. It also takes `IST` and others that no database has.
+  const SECOND_NAME = new RegExp(
+    "^(?:(?:Africa|America|Antarctica|Arctic|Asia|Atlantic|Australia|Brazil|Canada|Chile|Europe|Indian|Mexico|Pacific|US)" +
+      "(?:[/_-](?:[A-Z][a-z]+|au|es|of|IN|ACT|LHI|NSW|McMurdo|DumontDUrville|ComodRivadavia|DeNoronha|EasterIsland|Baja(?:Norte|Sur)))+" +
+      "|Etc/(?:GMT(?:0|[+-]\\d\\d?)?|UCT|UTC|Greenwich|Universal|Zulu)" +
+      "|CET|CST6CDT|Cuba|EET|EST(?:5EDT)?|Egypt|Eire|GB(?:-Eire)?|GMT(?:[+-]?0)?|Greenwich|HST|Hongkong|Iceland|Iran|Israel" +
+      "|Jamaica|Japan|Kwajalein|Libya|MET|MST(?:7MDT)?|NZ(?:-CHAT)?|Navajo|PRC|PST8PDT|Poland|Portugal|ROC|ROK|Singapore" +
+      "|Turkey|UCT|UTC|Universal|W-SU|WET|Zulu)$",
+  );
   const zoneFormat = (name) => {
     const known = zoneFormats.get(name);
-    if (known !== undefined || !ZONE_NAME.test(name)) return known;
+    // `+01:00` and `SystemV/PST8` are zones for a browser too.
+    if (known !== undefined || !/^(?!SystemV)[A-Z]/.test(name)) return known;
     const parts = ["year", "month", "day", "hour", "minute", "second"];
     const options = Object.fromEntries(parts.map((part) => [part, "numeric"]));
     let format;
@@ -1767,7 +1775,7 @@ const $ = (() => {
       return undefined;
     }
     const found = format.resolvedOptions().timeZone;
-    if (found !== name && found.toLowerCase() === name.toLowerCase()) return undefined;
+    if (found !== name && (found.toLowerCase() === name.toLowerCase() || !SECOND_NAME.test(name))) return undefined;
     zoneFormats.set(name, format);
     return format;
   };

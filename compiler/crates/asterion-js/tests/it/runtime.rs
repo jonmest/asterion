@@ -442,7 +442,8 @@ fn a_zone_that_the_browser_does_not_know_is_a_failure() {
 fn zones_have_the_names_of_the_database_and_their_offsets_in_far_years() {
     // January and July of the year 294246.
     let run = "\nconst names = ['US/Eastern', 'us/eastern', 'US/EASTERN', 'NZ-CHAT', 'EST5EDT', 'etc/utc',\n\
-                 'ETC/UTC', 'Etc/UTC', 'europe/stockholm', 'Asia/Calcutta', 'asia/calcutta', '+01:00'];\n\
+                 'ETC/UTC', 'Etc/UTC', 'europe/stockholm', 'Asia/Calcutta', 'asia/calcutta', '+01:00',\n\
+                 'IST', 'PST', 'Est', 'GB-eire', 'SystemV/PST8PDT', 'America/Buenos_aires', 'US/EAstern'];\n\
                console.log(names.filter((name) => $.zone_is_known(name)).join(' '));\n\
                for (const seconds of [9223340500000n, 9223356100000n]) {\n\
                  console.log(String($.zone_offset('America/New_York', seconds)));\n\
