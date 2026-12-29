@@ -6,8 +6,7 @@ import std/core/cell with Cell
 import std/net/kafka/error with KafkaError
 import std/net/kafka/message with Message
 import std/net/kafka/operations with
-  Followed, KafkaMember, KafkaMembership, KafkaNotice, KafkaReader, KafkaStart, member_number,
-  reader_number
+  Followed, KafkaMember, KafkaMembership, KafkaNotice, KafkaReader, KafkaStart, reader_number
 import std/net/kafka/received with KafkaPlace, Received
 import std/net/kafka/state as inside with Found, State, Wanted
 import std/time with Clock, Duration, duration
@@ -127,10 +126,7 @@ pub(pkg) fn join(memory: Memory, membership: KafkaMembership) -> KafkaMember doe
 }
 
 pub(pkg) fn leave(memory: Memory, member: KafkaMember) -> Unit does Async {
-  memory.change(fn(state) (
-    { state with members: state.members.remove(member_number(member)) },
-    (),
-  ))
+  memory.change(fn(state) (inside.leave(state, member), ()))
 }
 
 pub(pkg) fn next(

@@ -1465,6 +1465,7 @@ Each effect is in the module of the standard library with its name, such as `std
   - **As on real servers:** Every topic has three partitions, and a key has the same one as there. Messages without a key go to one partition after the other. The members of a group share out the partitions. A message above 1 MB is `TooLarge`. Trying again, limits of time, setting aside, ten in a row, batches, and streams are those of the rules above, and the time is that of `Clock`, so in `async.simulate` nothing waits.
   - **`twice: true`** gives every message a second time after it was done, as after a crash, so that a test shows whether the block is safe to repeat.
   - **The end:** `consume`, `consume_batches`, and `follow` end when no message is in work anywhere in `body` and none waits for one of them, so a chain of readers comes to its end.
+  - **A member that leaves**, because `consume` failed or was cancelled, leaves what it did not finish to the next one, which gets it as for the first time.
   - **Not as on real servers:** Every topic is there, no server is ever away, no partition moves, and nothing is deleted.
 - **[PRG-130]** **What a program says about Kafka:** Servers, groups, and partitions change without the code of a program, so the program writes a line to the standard error that begins with `kafka: ` and says what to do, if something can be done:
   ```text

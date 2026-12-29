@@ -33900,7 +33900,7 @@ fn keep(#0 memory: Memory, #1 messages: Array[Message]) does (Clock, Async) {
 }
 fn sent(#0 memory: Memory) does Async impl Iter for List[T].to_array[Message](reverse[Message](now(#0).sent))
 fn join(#0 memory: Memory, #1 membership: KafkaMembership) does Async change[KafkaMember](#0, fn(#2 state: State) join(#2, #1))
-fn leave(#0 memory: Memory, #1 member: KafkaMember) does Async change[Unit](#0, fn(#2 state: State) (State { members: remove[KafkaMembership](#2.members, member_number(#1)), kept: #2.kept, sent: #2.sent, without_key: #2.without_key, lines: #2.lines, readers: #2.readers, notices: #2.notices, is_taken: #2.is_taken, last: #2.last, version: #2.version, is_twice: #2.is_twice }, ()))
+fn leave(#0 memory: Memory, #1 member: KafkaMember) does Async change[Unit](#0, fn(#2 state: State) (leave(#2, #1), ()))
 fn next(#0 memory: Memory, #1 member: KafkaMember) does (Async, Clock) {
   let #2 wanted: Wanted = Wanted { most: 1usize, is_one: true, due: Option[i64].None { } }
   let #5 found: Option[(Array[Received], usize)] = wait_for[(Array[Received], usize)](#0, fn(#3 state: State, #4 time: i64) take(#3, #1, #2, #4))
@@ -34826,7 +34826,7 @@ fn join(#0 state: State, #1 membership: KafkaMembership) {
                   let #16 partition: Partition = Partition { group: #2, topic: #9, number: #15 }
                   match not(contains[Partition, Line] by {impl Ord for Partition}(#5, #16)) {
                     true => {
-                      let #17 line: Line = Line { next: array_element(#10, #14), once: array_element(#10, #14), work: Option[Work].None { }, tries: 0usize, first: Option[i64].None { }, from: 0i64 }
+                      let #17 line: Line = Line { next: array_element(#10, #14), by: 0i64, once: array_element(#10, #14), work: Option[Work].None { }, tries: 0usize, first: Option[i64].None { }, from: 0i64 }
                       let #20 key: Partition = #16
                       let #21 value: Line = #17
                       let #22 place: usize = map_find(#5, #20, compare[Partition] by {impl Ord for Partition})
@@ -34848,6 +34848,53 @@ fn join(#0 state: State, #1 membership: KafkaMembership) {
   let #18 number: i64 = i64.add(#0.last, 1i64)
   let #19 members: Map[i64, KafkaMembership] = insert[KafkaMembership](#0.members, #18, #1)
   (State { lines: array_share(#5), members: #19, last: #18, kept: #0.kept, sent: #0.sent, without_key: #0.without_key, readers: #0.readers, notices: #0.notices, is_taken: #0.is_taken, version: #0.version, is_twice: #0.is_twice }, new_member(#18, #2))
+}
+fn leave(#0 state: State, #1 member: KafkaMember) {
+  let #2 number: i64 = member_number(#1)
+  let mut #3 lines: Map[Partition, Line] = #0.lines
+  {
+    let #4 items: Map[Partition, Line] = #0.lines
+    let mut #5 state: usize = impl Iter for Map[K,V].start[Partition, Line](#4)
+    let mut #10 keys: Array[Partition] = Array[Partition].of()
+    let mut #11 values: Array[Line] = Array[Line].of()
+    let mut #12 position: usize = 0usize
+    loop0 {
+      match usize.equal(#12, array_length(#10)) {
+        true => {
+          match usize.equal(#5, 0usize) {
+            true => break loop0
+            _ => ()
+          }
+          match map_leaf(#4, #5) {
+            Leaf{_0: #13 others: Array[Partition], _1: #14 others: Array[Line]} => {
+              #10 = #13
+              #11 = #14
+              #5 = map_next_leaf(#4, #5)
+              #12 = 0usize
+              ()
+            }
+            _ => break loop0
+          }
+        }
+        _ => ()
+      }
+      let #7 partition: Partition = array_element(#10, #12)
+      let #8 line: Line = array_element(#11, #12)
+      #12 = wrapping_add_usize(#12, 1usize)
+      match i64.equal(#8.by, #2) {
+        true => {
+          let #9 after: Line = Line { work: Option[Work].None { }, tries: 0usize, first: Option[i64].None { }, from: 0i64, by: 0i64, next: #8.next, once: #8.once }
+          let #15 key: Partition = #7
+          let #16 value: Line = #9
+          let #17 place: usize = map_find(#3, #15, compare[Partition] by {impl Ord for Partition})
+          #3 = map_put_owned(#3, #17, #15, #16)
+          ()
+        }
+        false => ()
+      }
+    }
+  }
+  State { lines: array_share(#3), members: remove[KafkaMembership](#0.members, #2), kept: #0.kept, sent: #0.sent, without_key: #0.without_key, readers: #0.readers, notices: #0.notices, is_taken: #0.is_taken, last: #0.last, version: #0.version, is_twice: #0.is_twice }
 }
 fn partitions_of(#0 membership: KafkaMembership) {
   let {group: #1 group: String, topics: #2 topics: Array[String]} = #0
@@ -34962,7 +35009,7 @@ fn take(#0 state: State, #1 member: KafkaMember, #2 wanted: Wanted, #3 now: i64)
               #8 = impl Ord for usize.max(#8, #13.tries)
               let #19 work: Option[Work] = Option[Work].Some { _0: Work { from: #13.next, to: #16, since: #3 } }
               let #24 key: Partition = #12
-              let #25 value: Line = Line { work: #19, next: #13.next, once: #13.once, tries: #13.tries, first: #13.first, from: #13.from }
+              let #25 value: Line = Line { work: #19, by: member_number(#1), next: #13.next, once: #13.once, tries: #13.tries, first: #13.first, from: #13.from }
               let #26 place: usize = map_find(#5, #24, compare[Partition] by {impl Ord for Partition})
               #5 = map_put_owned(#5, #26, #24, #25)
               ()
@@ -35038,7 +35085,7 @@ fn done(#0 state: State, #1 member: KafkaMember, #2 place: KafkaPlace) match lin
       }, once: impl Ord for usize.max(#4.once, #6), work: match usize.less(#6, #5.to) {
         true => Option[Work].Some { _0: Work { from: #6, to: #5.to, since: #5.since } }
         false => Option[Work].None { }
-      }, tries: 0usize, first: Option[i64].None { }, from: #4.from }
+      }, tries: 0usize, first: Option[i64].None { }, by: #4.by, from: #4.from }
       (State { lines: insert[Partition, Line] by {impl Ord for Partition}(#0.lines, #3, #8), kept: #0.kept, sent: #0.sent, without_key: #0.without_key, members: #0.members, readers: #0.readers, notices: #0.notices, is_taken: #0.is_taken, last: #0.last, version: #0.version, is_twice: #0.is_twice }, Option[i64].Some { _0: #5.since })
     }
     _ => return (#0, Option[i64].None { })
@@ -35057,7 +35104,7 @@ fn again(#0 state: State, #1 member: KafkaMember, #2 messages: Array[Received], 
           Some{_0: (#9 partition: Partition, #10 line: Line)} => match #10.work {
             Some{_0: #11 work: Work} => {
               let #12 key: Partition = #9
-              let #13 value: Line = Line { work: Option[Work].None { }, tries: usize.add(#10.tries, 1usize), first: or[i64](#10.first, Option[i64].Some { _0: #11.since }), from: #3, next: #10.next, once: #10.once }
+              let #13 value: Line = Line { work: Option[Work].None { }, tries: usize.add(#10.tries, 1usize), first: or[i64](#10.first, Option[i64].Some { _0: #11.since }), from: #3, next: #10.next, by: #10.by, once: #10.once }
               let #14 place: usize = map_find(#4, #12, compare[Partition] by {impl Ord for Partition})
               #4 = map_put_owned(#4, #14, #12, #13)
               ()

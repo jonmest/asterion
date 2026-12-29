@@ -45,6 +45,8 @@ pub(pkg) type Partition = { group: String, topic: String, number: i32 } deriving
 /// How far a group is with a partition.
 pub(pkg) type Line = {
   next: usize,
+  /// The number of the member that had it last, which work and tries belong to.
+  by: i64,
   /// The messages before this one were done once, and come again if every message comes twice.
   once: usize,
   work: Option[Work],
@@ -146,6 +148,7 @@ pub(pkg) fn join(state: State, membership: KafkaMembership) -> (State, KafkaMemb
       if !lines.contains(partition) {
         let line = Line {
           next: starts[at],
+          by: 0,
           once: starts[at],
           work: None,
           tries: 0,
@@ -164,6 +167,19 @@ pub(pkg) fn join(state: State, membership: KafkaMembership) -> (State, KafkaMemb
     { state with lines, members, last: number },
     new_member(number, group),
   )
+}
+
+/// Takes a member away. What it did not finish comes to the next one, for which it is new, as on real servers.
+pub(pkg) fn leave(state: State, member: KafkaMember) -> State {
+  let number = member_number(member)
+  let mut lines = state.lines
+  for (partition, line) in state.lines {
+    if line.by == number {
+      let after = { line with work: None, tries: 0, first: None, from: 0, by: 0 }
+      lines = lines.insert(partition, after)
+    }
+  }
+  { state with lines, members: state.members.remove(number) }
 }
 
 /// The partitions that a member reads.
@@ -235,7 +251,7 @@ pub(pkg) fn take(
     if to > line.next {
       tries = tries.max(line.tries)
       let work = Some(Work { from: line.next, to, since: now })
-      lines = lines.insert(partition, { line with work })
+      lines = lines.insert(partition, { line with work, by: member_number(member) })
     }
   }
 
