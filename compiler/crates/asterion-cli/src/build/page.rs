@@ -20,7 +20,7 @@ const INDEX: &str = "<!doctype html>
 /// The path that the script of `asterion dev` listens to.
 pub(crate) const EVENTS: &str = "/.asterion/events";
 
-/// Loads the page again after a good build, and shows the messages of a failed one over it, or the
+/// Loads the page again after a good build, also one that came while nobody saw it, and shows the messages of a failed one over it, or the
 /// panic that ended the program of the page (PRG-94). It is no module, so that it runs before the
 /// program does.
 const SCRIPT: &str = "<script>
@@ -37,9 +37,21 @@ const SCRIPT: &str = "<script>
     }
     shown.textContent = text;
   };
-  const events = new EventSource(\"/.asterion/events\");
-  events.addEventListener(\"reload\", () => location.reload());
-  events.addEventListener(\"errors\", (event) => show(event.data));
+  // A browser has six connections for all tabs together, so one that nobody sees gives its own back.
+  let events, builds;
+  const listen = () => {
+    events?.close();
+    if (document.visibilityState !== \"visible\") return;
+    events = new EventSource(\"/.asterion/events?builds\");
+    events.addEventListener(\"reload\", () => location.reload());
+    events.addEventListener(\"errors\", (event) => show(event.data));
+    events.addEventListener(\"builds\", ({ data }) => {
+      if (builds !== undefined && builds !== data) location.reload();
+      builds = data;
+    });
+  };
+  document.addEventListener(\"visibilitychange\", listen);
+  listen();
   addEventListener(\"asterion-ended\", (event) => {
     event.preventDefault();
     show(event.detail);
@@ -95,7 +107,7 @@ mod tests {
         assert!(page.starts_with("<html><BODY><p>hi</p><script"), "{page}");
         assert!(page.ends_with("</script>\n</BODY></html>"), "{page}");
         assert!(with_script("<p>").starts_with("<p><script"));
-        assert!(SCRIPT.contains(&format!("new EventSource(\"{EVENTS}\")")));
+        assert!(SCRIPT.contains(&format!("new EventSource(\"{EVENTS}?builds\")")));
     }
 
     // [PKG-21]

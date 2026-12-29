@@ -99,7 +99,7 @@ fn respond(stream: TcpStream, request: &Request, server: &mut Server) {
     }
     match files::answer(request, &server.folder, command::api_of(server)) {
         Answer::Response(response) => command::send(stream, &response),
-        Answer::Events => server.pages.add(stream, &server.outcome),
+        Answer::Events => server.pages.add(stream, &request.target, &server.outcome),
         Answer::Forward => match &server.behind {
             Behind::Api(api) => {
                 let forwarded = api.forward(request, stream);

@@ -14,3 +14,4 @@ mod ending;
 mod forms;
 pub(crate) mod helpers;
 mod serving;
+mod tabs;
