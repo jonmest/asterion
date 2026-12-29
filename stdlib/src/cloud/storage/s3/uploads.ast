@@ -49,14 +49,26 @@ pub(pkg) fn begin(
 /// The mark of an object in parts, whether its parts have sums, and the id that the server gave it.
 type Ids = { write: String, has_sums: Bool, id: String }
 
-fn ids_of(upload: CheckedUpload) -> Ids {
+fn ids_of(upload: CheckedUpload) -> Ids does Fail[StorageError] {
   let (write, rest) = upload.id.split_once(".").unwrap_or(("", upload.id))
   let (sums, id) = rest.split_once(".").unwrap_or(("", rest))
+  if !can_be_id(id) { Fail.raise(unknown_upload(upload)) }
   Ids { write, has_sums: sums == "s", id }
 }
 
-pub(pkg) fn part_query(upload: CheckedUpload, number: usize) -> Array[(String, String)] {
-  [("partNumber", "${number}"), ("uploadId", ids_of(upload).id)]
+/// Whether a server can have given this id. An upload can come from outside, and MinIO keeps the parts in a folder with
+/// the name of the id: for one without a text or `..`, it would remove those of all others.
+fn can_be_id(id: String) -> Bool {
+  id.chars().all(fn(character) character.code() >= 32 && character.code() < 127)
+    && id.chars().any(fn(character) character.is_ascii_letter() || character.is_digit())
+    && id.split("/").all(fn(step) step.trim() != "." && step.trim() != "..")
+}
+
+pub(pkg) fn part_query(
+  upload: CheckedUpload,
+  number: usize,
+) -> Array[(String, String)] does Fail[StorageError] {
+  [("partNumber", "${number}"), ("uploadId", ids_of(upload)?.id)]
 }
 
 pub(pkg) fn put_part(
@@ -65,16 +77,18 @@ pub(pkg) fn put_part(
   number: usize,
   bytes: Array[u8],
 ) -> UploadedPart does Asking, Fail[StorageError] {
-  let headers = if ids_of(upload).has_sums {
+  let { has_sums, .. } = ids_of(upload)?
+  let headers = if has_sums {
     [("x-amz-checksum-crc32", crc32_text(crc32(bytes)))]
   } else {
     []
   }
-  let query = part_query(upload, number)
+
+  let query = part_query(upload, number)?
   let request = { request_for(bucket, Put, upload.key, query:, headers:) with body: bytes }
   let response = call(bucket, request, expected: [404])?
   let part = part_written(upload, number, bytes.len().to_u64(), response)?
-  { part with crc32: if ids_of(upload).has_sums { Some(crc32(bytes)) } else { None } }
+  { part with crc32: if has_sums { Some(crc32(bytes)) } else { None } }
 }
 
 /// What the answer to a part says about it.
@@ -105,12 +119,13 @@ pub(pkg) fn list(
   bucket: Bucket,
   upload: CheckedUpload,
 ) -> Array[UploadedPart] does Asking, Fail[StorageError] {
+  let { id, .. } = ids_of(upload)?
   let mut found: Array[UploadedPart] = []
   let mut next = Some("")
 
   while let Some(after) = next {
     let more = if after.is_empty() { [] } else { [("part-number-marker", after)] }
-    let query = more.push(("uploadId", ids_of(upload).id))
+    let query = more.push(("uploadId", id))
     let response = call(bucket, request_for(bucket, Get, upload.key, query:), expected: [404])?
     if response.status == 404 { Fail.raise(gone(upload, response)) }
 
@@ -150,7 +165,7 @@ pub(pkg) fn finish(
   only: PutCondition,
   crc32: Option[u32],
 ) -> Unit does Asking, Fail[StorageError] {
-  let { write, id, .. } = ids_of(upload)
+  let { write, id, .. } = ids_of(upload)?
   match check(bucket, upload.key, only) {
     // Who got no answer asks again, and then the object can be there already.
     Err(Changed(_)) => return check_written(bucket, upload.key, write)?
@@ -202,6 +217,8 @@ pub(pkg) fn finish(
 }
 
 pub(pkg) fn cancel(bucket: Bucket, upload: CheckedUpload) -> Unit does Asking, Fail[StorageError] {
-  let query = [("uploadId", ids_of(upload).id)]
+  // Of an upload that no server began, there is nothing to remove.
+  let Ok({ id, .. }) = ids_of(upload) else { return }
+  let query = [("uploadId", id)]
   let _ = call(bucket, request_for(bucket, Delete, upload.key, query:), expected: [404])?
 }

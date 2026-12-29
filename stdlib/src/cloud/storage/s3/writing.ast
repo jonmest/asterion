@@ -136,7 +136,7 @@ fn copy_parts(
     let end = (from + part_of_copy).min(found.size)
     let number = parts.len() + 1
     let headers = source.push(("x-amz-copy-source-range", "bytes=${from}-${end - 1}"))
-    let request = request_for(bucket, Put, to, query: part_query(upload, number), headers:)
+    let request = request_for(bucket, Put, to, query: part_query(upload, number)?, headers:)
     let response = copied(bucket, request, checked_key(found.key)?)?
     parts = parts.push(part_written(upload, number, end - from, response)?)
     from = end

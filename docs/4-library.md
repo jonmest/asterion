@@ -1862,7 +1862,7 @@ fn send(
 
 ### Signatures alone
 
-- `PartSigner`, an opaque type. Signs one part after the other. `write` runs a block with it.
+- `PartSigner`, an opaque type. Signs one part after the other. `write` runs a block with it. One task writes, because each signature needs the one before.
 
 ```ml
 /// A request whose body is still to be written, and what signs the parts of that.
@@ -1888,7 +1888,8 @@ fn sign(
 
 /// The URL of `request` with a signature in its query, so that somebody without keys, such as a browser,
 /// can send the request until `lives` after `time`, or until temporary keys end. The method and the
-/// headers have to be the same. For `s3`, the body is not signed.
+/// headers have to be the same. For `s3`, the body is not signed. Panics if `lives` is less than a second or more than
+/// seven days, because AWS takes no such URL.
 ///
 /// Also known as `presign`, `presigned_url`.
 fn sign_url(
@@ -1933,7 +1934,8 @@ fn sign_stream(
 ```ml
 /// The key that AWS or another server gave a program: what they call the access key ID, the secret access
 /// key, and for a temporary one the session token. An empty token, as from a variable that is set to nothing, is none.
-/// White space around the three, as the line end of a file, is no part of them.
+/// White space around the three is no part of them, as the line end of a file, and neither are line ends inside, which a
+/// terminal puts into a long token.
 fn new(id: String, secret: String, session: Option[String] = None) -> Credentials
 
 /// The name of the key, which stands in every signature.
@@ -1994,6 +1996,9 @@ Works only in native programs.
 /// - `within` is how long the server may be silent. A large object can take as long as it needs.
 ///
 /// What can pass, such as a lost connection or a server with too much to do, is tried 5 times.
+///
+/// At AWS, keys that may read and write objects need the right to list them (`s3:ListBucket`) as well: without it, AWS
+/// does not say that an object is not there, so `find` and a write with a condition fail with `NotAllowed`.
 ///
 /// ```ml
 /// import std/cloud/aws
@@ -2391,7 +2396,7 @@ pub effect Storage {
   ) -> PartUpload does Fail[StorageError]
 
   /// Writes one part, or writes it again.
-  fn put_part(
+  fn write_part(
     upload: CheckedUpload,
     number: usize,
     bytes: Array[u8],
@@ -2546,7 +2551,8 @@ fn new(
 
 ```ml
 /// Links to `address`, such as `http://localhost:8080/files`, where the server of this program has the `routes`. After a
-/// start with another `key`, old links are not valid any more.
+/// start with another `key`, old links are not valid any more. Panics for an `address` without `http` or `https`, or with a
+/// query: its links would lead to an address of the page that shows them.
 fn new(address: String, key: Key) -> FolderLinks
 
 /// The routes for the address of the links. What somebody sends has at most `most_bytes`. A link that this program
@@ -2584,7 +2590,7 @@ fn only_reading[T, E](body: fn() -> T does (Storage, E)) -> T does Storage, E {
     Storage.copy_object(_, _, _) => resume(Err(no))
     Storage.remove_object(_) => resume(Err(no))
     Storage.begin_upload(_, _, _) => resume(Err(no))
-    Storage.put_part(_, _, _) => resume(Err(no))
+    Storage.write_part(_, _, _) => resume(Err(no))
     Storage.list_parts(_) => resume(Err(no))
     Storage.finish_upload(_, _, _, _) => resume(Err(no))
     Storage.cancel_upload(_) => resume(Err(no))
@@ -4395,7 +4401,8 @@ fn to_der(key: local PublicKey) -> Array[u8]
 
 /// A key from its plain bytes: 32 for `Ed25519`, the point with the byte 4 in front for `P256` (65
 /// bytes) and `P384` (97 bytes), and the DER of PKCS#1 for `Rsa`. `None` if they do not have this
-/// form.
+/// form, or if they are RSA numbers with which nothing can be checked. That a point lies on its curve is not looked at:
+/// with one that does not, `verify` is always `false`.
 fn from_bytes(kind: KeyKind, bytes: local Array[u8]) -> Option[PublicKey]
 
 /// The plain bytes, as `from_bytes` reads them.
@@ -4425,7 +4432,8 @@ pub type KeyKind =
   /// The same on the larger curve P-384.
   | P384
 
-  /// Keys of 2048 to 4096 bits can sign, and those of up to 8192 bits can check.
+  /// Keys of 2048 to 4096 bits can sign, if their exponent is 65537 or more and the bits are a multiple of 512, as
+  /// `openssl` makes them. Those of up to 8192 bits can check.
   | Rsa
   deriving (Eq, Debug)
 // Traits: Eq, Debug
@@ -7909,10 +7917,12 @@ pub effect GrpcCaller {
   /// The name in the certificate that the caller presented, if the server asks for one.
   fn name() -> Option[String]
 
-  /// Says something before the answer. It goes out at once, and only the first time counts.
+  /// Says something before the answer. It goes out at once, and only the first time counts. Here and at the end, a
+  /// header that cannot be sent is left out, as is one about the connection such as `te`. The value of a name that ends
+  /// in `-bin` is base64.
   fn send_headers(headers: Array[Header]) -> Unit
 
-  /// Says something after the answer.
+  /// Says something after the answer, in addition to what was said before.
   fn add_trailers(trailers: Array[Header]) -> Unit
 }
 ```
@@ -7938,7 +7948,8 @@ fn serve[E](
   ends_within: Duration = duration"10s",
 ) -> Unit does Grpc, Async, Fail[Status], E
 
-/// Runs the code of a service in a test, as if a caller said these headers.
+/// Runs the code of a service in a test, as if a caller said these headers. Their names arrive in small letters, as from
+/// a real one.
 fn called_with[T, E](
   headers: Array[Header],
   body: fn() -> T does (GrpcCaller, E),
@@ -8123,7 +8134,7 @@ pub type Settings = {
 ### Functions of `Target`
 
 ```ml
-/// The service at a URL with a port, which begins with `https://`, or with `http://` for one without
+/// The service at a URL with a port and no path, which begins with `https://`, or with `http://` for one without
 /// TLS. Nothing connects before the first call, and all calls to a server share its connections.
 ///
 /// `headers` go with each call. A call that sends one message and gets one may take as long as `within`.
@@ -8157,7 +8168,8 @@ fn new(
 fn renamed[E](service: Service[E], name: String) -> Service[E]
 
 /// The services with `wrap` around the answer to each call, such as a log. `next` answers the call, and what `wrap`
-/// gives back has to come from it. A call for a service that is not in the list never gets here.
+/// gives back has to come from it. The caller has the answer already when `next` ends, so a failure after it does not
+/// get there: what can refuse a call stands before. A call for a service that is not in the list never gets here.
 ///
 /// ```ml
 /// import std/net/grpc with Service
@@ -8531,7 +8543,8 @@ fn answer_with_many[Q: ProtoMessage, A: ProtoMessage, E](
 
 ```ml
 /// The services with `wrap` around the answer to each call, such as a log. `next` answers the call, and what `wrap`
-/// gives back has to come from it. A call for a service that is not in the list never gets here.
+/// gives back has to come from it. The caller has the answer already when `next` ends, so a failure after it does not
+/// get there: what can refuse a call stands before. A call for a service that is not in the list never gets here.
 ///
 /// ```ml
 /// import std/net/grpc with Service

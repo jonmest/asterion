@@ -112,7 +112,7 @@ fn begin(
 
     Ok(answer) => match extent_of(answer.head, range) {
       // Some servers do not know the condition, and say nothing about it.
-      Some(_) if version.is_some() && version != version_in(answer.head) => {
+      Some(_) if range.version.is_some() && range.version != Some(version_in(answer.head)) => {
         let _ = answer.body.close()
         Fail.raise(refused(Changed(key.text())))
       }
@@ -139,8 +139,9 @@ fn begin(
   }
 }
 
-fn version_in(head: Response) -> Option[String] {
-  head.header("etag").map(version_of)
+/// The version of an answer, which is empty if the server gives none.
+fn version_in(head: Response) -> String {
+  version_of(head.header("etag").unwrap_or(""))
 }
 
 /// Which part of the object an answer has, if it is what `range` asks for, as far as the object goes, and nothing

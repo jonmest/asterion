@@ -4,7 +4,7 @@ import std/cloud/storage/effect with ObjectRange, ObjectSearch
 import std/cloud/storage/error with StorageError
 import std/cloud/storage/folder/notes
 import std/cloud/storage/folder/places with inner, is_file, is_unfinished, key_of, path_of
-import std/cloud/storage/folder/writing with Disk, StorageFolder
+import std/cloud/storage/folder/writing with Disk, Listed, StorageFolder
 import std/cloud/storage/key with ObjectKey, checked_key, text
 import std/cloud/storage/kinds with ObjectInfo, ObjectItem, ObjectPage
 import std/cloud/storage/pages with page_of
@@ -13,6 +13,7 @@ import std/core/cell with Cell
 import std/core/list with List
 import std/system/files with File, FileError, Files
 import std/system/paths
+import std/time with Clock, Duration
 
 /// Opens the file of an object. What is read from then on is this one, also if another one takes its place.
 pub(pkg) fn open(
@@ -64,8 +65,28 @@ pub(pkg) fn info(folder: StorageFolder, key: ObjectKey) -> ObjectInfo does Disk 
   notes.look(folder.path, key)?.info
 }
 
+/// How long the keys that a page left count for the next one.
+let fresh: Duration = Duration.seconds(10)
+
 pub(pkg) fn page(folder: StorageFolder, search: ObjectSearch) -> ObjectPage does Disk {
-  let found = page_of(keys_with(folder.path, search.prefix)?, search)?
+  let { prefix, by_folder, .. } = search
+  let now = Clock.elapsed()
+
+  let keys = match folder.listed.swap(None) {
+    Some(listed) if listed.prefix == prefix
+      && listed.by_folder == by_folder
+      && Some(listed.next) == search.after
+      && now < listed.until => listed.keys
+    _ => keys_with(folder.path, prefix)?
+  }
+
+  let found = page_of(keys, search)?
+
+  if let Some(next) = found.next {
+    let until = Clock.elapsed() + fresh
+    let left = Listed { prefix, by_folder, next, keys: keys.skip(found.seen), until }
+    let _ = folder.listed.swap(Some(left))
+  }
 
   let items = found.keys.filter_map(fn(key) {
     let object: Result[ObjectInfo, StorageError] = info(folder, checked_key(key)?)?
@@ -75,6 +96,7 @@ pub(pkg) fn page(folder: StorageFolder, search: ObjectSearch) -> ObjectPage does
       ObjectItem { key, size, changed, version }
     })
   })?
+
   ObjectPage { items, folders: found.folders, next: found.next }
 }
 

@@ -124,7 +124,7 @@ fn take_part(
   })
 
   if bytes.len() >= alone {
-    let part = Storage.put_part(upload, number, bytes)?
+    let part = Storage.write_part(upload, number, bytes)?
     sending.parts.change(fn(parts) ({ parts with sent: [part, ..parts.sent] }, ()))
   } else {
     let _ = line.send(SentPart { upload, number, bytes })
@@ -141,7 +141,7 @@ pub(pkg) fn send_each(
 ) -> Array[UploadedPart] does Storage, Async, Fail[StorageError] {
   let mut sent: Array[UploadedPart] = []
   for { upload, number, bytes } in line {
-    sent = sent.push(Storage.put_part(upload, number, bytes)?)
+    sent = sent.push(Storage.write_part(upload, number, bytes)?)
   }
   sent
 }

@@ -86,6 +86,8 @@ pub(pkg) fn in_memory[T, E](body: fn() -> T does (Storage, E)) -> T does E {
     Storage.copy_object(from, to, about) => resume(memory.change(fn(memory) {
       match found(memory, from) {
         Err(error) => (memory, Err(error))
+        // As on a server, an object that is there with all of this stays as it is.
+        Ok(_) if from == to && about.is_none() => (memory, Ok(()))
         Ok(stored) => {
           let about = about.unwrap_or(kept(stored.info.about))
           (with_object(memory, to, stored.bytes, about, None), Ok(()))
@@ -102,7 +104,7 @@ pub(pkg) fn in_memory[T, E](body: fn() -> T does (Storage, E)) -> T does E {
       ({ memory with begun, count: memory.count + 1 }, Ok(upload))
     }))
 
-    Storage.put_part(upload, number, bytes) => resume(memory.change(fn(memory) {
+    Storage.write_part(upload, number, bytes) => resume(memory.change(fn(memory) {
       match upload_of(memory, upload) {
         Err(error) => (memory, Err(error))
 

@@ -5,6 +5,7 @@ import std/cloud/storage with About, FolderLinks, Storage, StorageError, UploadL
 import std/crypto with Key
 import std/net/http with HttpStream, Request, Response
 import std/system/files with Files
+import std/testing with assert_panics
 import std/time with Clock, Duration, duration
 
 fn key(text: String) -> Key {
@@ -55,6 +56,9 @@ test "a link writes and reads an object until its time is over" {
     assert(follow(up, "teas").status == 403)
     assert(follow({ up with headers: [] }, "tea").status == 403)
     assert(follow({ up with method: Get }, "").status == 403)
+
+    // The signature of a server does not cover it.
+    assert(follow(up, "tea", more: [("X-Amz-Meta-By", "me")]).status == 403)
     assert(Storage.find("a")? == None)
     Async.sleep(duration"59s")
     assert(follow(up, "tea").status == 200)
@@ -136,6 +140,19 @@ test "parts by links" {
     upload.finish(upload.uploaded_parts()?)?
     assert(Storage.get("large")?.read_text()? == "tea")
   }?
+}
+
+test "links that would lead to a page of somebody else are not made" {
+  for address in [
+    "",
+    "/files",
+    "localhost/files",
+    "ftp://localhost/files",
+    "http://localhost/files?a=1",
+  ] {
+    let found = assert_panics { FolderLinks.new(address, key("a")) }
+    assert(found.contains("is not the address of links"))
+  }
 }
 
 test "a folder without links says so" {

@@ -222,15 +222,56 @@ test "a version that no storage gives does not go into a header" {
   let (answer, asked) = against([is_there]) { Storage.get_range("a", 0, 1, version: Some(odd))? }
   assert(answer == Err(Changed("a")) && lines(asked) == ["HEAD /photos/a"])
 
+  // An empty one is that of a server which gives none, and of no other.
+  let part = fn(more: Array[(String, String)]) {
+    let headers = [("content-range", "bytes 0-0/3"), ("content-length", "1")].concat(more)
+    let (answer, _) = against([Says(206, headers, "a")]) {
+      Storage.get_range("a", 0, 1, version: Some(""))?.bytes
+    }
+    answer
+  }
+  assert(part([("etag", "\"v\"")]) == Err(Changed("a")) && part([]) == Ok([97]))
+
   let (answer, asked) = against([]) {
     Storage.upload_link("a", duration"1m", About.new("text/plain"), only: IfVersion(odd))?
   }
+
   assert(
     answer == Err(Invalid("${odd.debug()} is not the version of an object")) && asked.is_empty(),
   )
 }
 
-let upload: PartUpload = PartUpload { key: "a", id: "" }
+let upload: PartUpload = PartUpload { key: "a", id: "u" }
+
+// [PRG-290]
+test "an upload that no server began ends no other one" {
+  let part = UploadedPart { number: 1, version: "v", size: 1, crc32: None }
+
+  // MinIO keeps the parts in a folder with this name, so the first ones would be all uploads of the key, or of everybody.
+  for id in [
+    "",
+    ".",
+    "..",
+    "../..",
+    "a/../..",
+    "/",
+    " ",
+    "\n",
+    "é",
+    "x.n.",
+    "x.n...",
+  ] {
+    let odd = { upload with id }
+    let (answer, asked) = against([]) { odd.cancel()? }
+    assert(answer == Ok(()) && asked.is_empty())
+
+    let (answer, asked) = against([]) {
+      assert(odd.put_part(1, [1]).is_err() && odd.uploaded_parts().is_err())
+      assert(odd.finish([part]).is_err() && odd.part_link(1, duration"1m").is_err())
+    }
+    assert(answer == Ok(()) && asked.is_empty())
+  }
+}
 
 test "an object in parts whose last answer was lost" {
   let part = UploadedPart { number: 1, version: "v", size: 1, crc32: None }

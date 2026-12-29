@@ -36,7 +36,7 @@ pub(pkg) fn link(
     }
 
     ToWritePart { upload, number, size } => (
-      request_for(bucket, Put, upload.key, query: part_query(upload, number)),
+      request_for(bucket, Put, upload.key, query: part_query(upload, number)?),
       size,
     )
   }
