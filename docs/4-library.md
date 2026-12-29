@@ -10606,7 +10606,8 @@ fn decode[T: Decode](received: local Received) -> T does Fail[DecodeError]
 
 /// The value without what programs with a schema registry put in front of it: a zero and the number
 /// of the schema, and for Protocol Buffers which message of the schema it is. For Avro, take `value` and leave out
-/// five bytes, because its data can look like the numbers of Protocol Buffers.
+/// five bytes, because its data can look like the numbers of Protocol Buffers. Take `value` as well for bytes of a form of
+/// your own, which can begin with a zero, such as a number of eight bytes.
 ///
 /// Also known as `value`, `payload`.
 fn content(received: local Received) -> Array[u8] does Fail[DecodeError]

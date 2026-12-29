@@ -34542,36 +34542,36 @@ fn content(#0 received: Received) does Fail[DecodeError] match #0.value {
   _ => return refused("it has no value: it removes its key")
 }
 fn cloud_event(#0 received: Received) does Fail[DecodeError] {
-  let #1 kind: String = kind_of(#0)
-  match starts_with(#1, "application/cloudevents-batch") {
+  let #1 written: String = kind_of(#0)
+  let #2 kind: String = to_lower(#1)
+  match starts_with(#2, "application/cloudevents-batch") {
     true => return refused("it holds several CloudEvents, which messages of Kafka do not")
     false => ()
   }
-  match starts_with(#1, "application/cloudevents") {
+  match starts_with(#2, "application/cloudevents") {
     true => {
-      let #2 text: Option[String] = from_bytes(content(#0))
-      return match ok_or[String, DecodeError](#2, mistake("the CloudEvent is not UTF-8")) {
-        Ok{_0: #3 value: String} => #3
-        Err{_0: #4 error: DecodeError} => perform Fail[DecodeError].raise(#4)
+      let #3 text: Option[String] = from_bytes(content(#0))
+      return match ok_or[String, DecodeError](#3, mistake("the CloudEvent is not UTF-8")) {
+        Ok{_0: #4 value: String} => #4
+        Err{_0: #5 error: DecodeError} => perform Fail[DecodeError].raise(#5)
       }
     }
     false => ()
   }
-  let mut #5 fields: Array[(String, Value)] = Array[(String, Value)].of()
+  let mut #6 fields: Array[(String, Value)] = Array[(String, Value)].of()
   {
-    let #6 items: Array[KafkaHeader] = #0.headers
-    let mut #7 state: usize = impl Iter for Array[T].start[KafkaHeader](#6)
-    loop0 match impl Iter for Array[T].next[KafkaHeader](#6, #7) {
-      Some{_0: (#9 header: KafkaHeader, #8 next: usize)} => {
-        #7 = #8
-        match strip_prefix(#9.name, "ce_") {
-          Some{_0: #10 name: String} => match from_bytes(#9.value) {
-            Some{_0: #11 value: String} => {
-              let #13 item: (String, Value) = (#10, Value.Text { _0: #11 })
-              #5 = array_push_owned(#5, #13)
+    let #7 items: Array[KafkaHeader] = #0.headers
+    let mut #8 state: usize = impl Iter for Array[T].start[KafkaHeader](#7)
+    loop0 match impl Iter for Array[T].next[KafkaHeader](#7, #8) {
+      Some{_0: (#10 header: KafkaHeader, #9 next: usize)} => {
+        #8 = #9
+        match strip_prefix(#10.name, "ce_") {
+          Some{_0: #11 name: String} => match from_bytes(#10.value) {
+            Some{_0: #12 value: String} => {
+              #6 = with_field(#6, #11, Value.Text { _0: #12 })
               ()
             }
-            _ => return refused(join("the header `", #9.name, "` is not UTF-8"))
+            _ => return refused(join("the header `", #10.name, "` is not UTF-8"))
           }
           _ => continue loop0
         }
@@ -34579,27 +34579,26 @@ fn cloud_event(#0 received: Received) does Fail[DecodeError] {
       _ => break loop0
     }
   }
-  match is_empty[(String, Value)](#5) {
+  match is_empty[(String, Value)](#6) {
     true => return refused("it is no CloudEvent: it has no `content-type` that begins with `application/cloudevents`, and no headers that begin with `ce_`")
     false => ()
   }
-  match not(is_empty(#1)) {
+  match not(is_empty(#2)) {
     true => {
-      let #14 item: (String, Value) = ("datacontenttype", Value.Text { _0: #1 })
-      #5 = array_push_owned(#5, #14)
+      #6 = with_field(#6, "datacontenttype", Value.Text { _0: #1 })
       ()
     }
     false => ()
   }
   match #0.value {
-    Some{_0: #12 value: Array[u8]} => {
-      let #15 item: (String, Value) = data(#1, without_schema(#12))
-      #5 = array_push_owned(#5, #15)
+    Some{_0: #13 value: Array[u8]} => {
+      let (#14 name: String, #15 value: Value) = data(#2, without_schema(#13))
+      #6 = with_field(#6, #14, #15)
       ()
     }
     _ => ()
   }
-  encode[Value] by {impl Encode for Value}(Value.Object { _0: array_share(#5) }, 0usize)
+  encode[Value] by {impl Encode for Value}(Value.Object { _0: #6 }, 0usize)
 }
 fn key_text(#0 received: Received) and_then[Array[u8], String, ()](#0.key, fn(#1 key: Array[u8]) from_bytes(#1))
 fn header(#0 received: Received, #1 name: String) {
@@ -34627,6 +34626,10 @@ fn forward(#0 received: Received, #1 topic: String) {
   let {key: #2 key: Option[Array[u8]], value: #3 value: Option[Array[u8]], headers: #4 headers: Array[KafkaHeader]} = #0
   Message { topic: #1, key: #2, value: #3, headers: #4 }
 }
+fn with_field(#0 fields: Array[(String, Value)], #1 name: String, #2 value: Value) match position[(String, Value), ()](#0, fn(#3 field: (String, Value)) String.equal(#3.0, #1)) {
+  Some{_0: #4 at: usize} => set[(String, Value)](#0, #4, (#1, #2))
+  None{} => push[(String, Value)](#0, (#1, #2))
+}
 fn kind_of(#0 received: Received) {
   let mut #1 kind: String = ""
   {
@@ -34637,7 +34640,7 @@ fn kind_of(#0 received: Received) {
         #3 = #4
         match String.equal(to_lower(#5.name), "content-type") {
           true => {
-            #1 = to_lower(trim(unwrap_or[String](from_bytes(#5.value), "")))
+            #1 = trim(unwrap_or[String](from_bytes(#5.value), ""))
             ()
           }
           false => ()

@@ -39,7 +39,8 @@ pub fn decode[T: Decode](received: local Received) -> T does Fail[DecodeError] {
 
 /// The value without what programs with a schema registry put in front of it: a zero and the number
 /// of the schema, and for Protocol Buffers which message of the schema it is. For Avro, take `value` and leave out
-/// five bytes, because its data can look like the numbers of Protocol Buffers.
+/// five bytes, because its data can look like the numbers of Protocol Buffers. Take `value` as well for bytes of a form of
+/// your own, which can begin with a zero, such as a number of eight bytes.
 /// also: value, payload
 pub fn content(received: local Received) -> Array[u8] does Fail[DecodeError] {
   let Some(value) = received.value else {
@@ -66,7 +67,9 @@ pub fn content(received: local Received) -> Array[u8] does Fail[DecodeError] {
 /// }
 /// ```
 pub fn cloud_event(received: local Received) -> String does Fail[DecodeError] {
-  let kind = kind_of(received)
+  let written = kind_of(received)
+  let kind = written.to_lower()
+
   if kind.starts_with("application/cloudevents-batch") {
     return refused("it holds several CloudEvents, which messages of Kafka do not")
   }
@@ -76,13 +79,14 @@ pub fn cloud_event(received: local Received) -> String does Fail[DecodeError] {
     return text.ok_or(mistake("the CloudEvent is not UTF-8"))?
   }
 
+  // Of two headers with one name the last one counts, as for `header`.
   let mut fields: Array[(String, Value)] = []
   for header in received.headers {
     let Some(name) = header.name.strip_prefix("ce_") else { continue }
     let Some(value) = String.from_bytes(header.value) else {
       return refused("the header `${header.name}` is not UTF-8")
     }
-    fields = fields.push((name, Text(value)))
+    fields = with_field(fields, name, Text(value))
   }
 
   if fields.is_empty() {
@@ -90,11 +94,12 @@ pub fn cloud_event(received: local Received) -> String does Fail[DecodeError] {
   }
 
   if !kind.is_empty() {
-    fields = fields.push(("datacontenttype", Text(kind)))
+    fields = with_field(fields, "datacontenttype", Text(written))
   }
 
   if let Some(value) = received.value {
-    fields = fields.push(data(kind, without_schema(value))?)
+    let (name, value) = data(kind, without_schema(value))?
+    fields = with_field(fields, name, value)
   }
 
   format.encode(Value.Object(fields))
@@ -120,12 +125,24 @@ pub fn forward(received: Received, topic: String) -> Message {
   Message { topic, key, value, headers }
 }
 
-/// The `content-type` in small letters, or an empty text.
+/// The fields with one more, or with another value for one that is there.
+fn with_field(
+  fields: Array[(String, Value)],
+  name: String,
+  value: Value,
+) -> Array[(String, Value)] {
+  match fields.position(fn(field) field.0 == name) {
+    Some(at) => fields.set(at, (name, value))
+    None => fields.push((name, value))
+  }
+}
+
+/// The `content-type`, or an empty text.
 fn kind_of(received: local Received) -> String {
   let mut kind = ""
   for header in received.headers {
     if header.name.to_lower() == "content-type" {
-      kind = String.from_bytes(header.value).unwrap_or("").trim().to_lower()
+      kind = String.from_bytes(header.value).unwrap_or("").trim()
     }
   }
   kind
