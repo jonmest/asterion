@@ -14033,6 +14033,8 @@ pub effect Choices {
 /// `asterion test --seed` gives another seed.
 ///
 /// ```ml
+/// import std/testing with forall
+///
 /// test "the order of a sum" {
 ///   forall(inputs: 1000, property: fn((a, b): (i16, i16)) assert(a.wrapping_add(b) == b.wrapping_add(a)))
 /// }
