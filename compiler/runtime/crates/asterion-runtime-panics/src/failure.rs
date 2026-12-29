@@ -137,8 +137,7 @@ pub fn panic_from_signal(message: &'static [u8], context: *const c_void) -> ! {
         limit::start();
         fibers::leave_task();
     }
-    // SAFETY: `_exit` ends the process at once and is safe in a signal handler.
-    unsafe { libc::_exit(PANICKED) }
+    limit::end_now()
 }
 
 /// A panic of compiled code with a message: inside `catch_panic` or a request, gives back the
