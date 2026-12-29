@@ -23,7 +23,7 @@ pub(crate) enum FileProblem {
     Exists,
     NotEmpty,
     NotText,
-    DiskFull,
+    NoSpace,
     /// Another problem, in words.
     Other(String),
 }
@@ -41,7 +41,7 @@ impl FileProblem {
             FileProblem::Exists => results::problem(6, None),
             FileProblem::NotEmpty => results::problem(7, None),
             FileProblem::NotText => results::problem(8, None),
-            FileProblem::DiskFull => results::problem(9, None),
+            FileProblem::NoSpace => results::problem(9, None),
             FileProblem::Other(message) => results::problem(10, Some(message)),
         }
     }
@@ -148,7 +148,7 @@ pub(crate) fn of(error: &io::Error) -> FileProblem {
         libc::EISDIR => FileProblem::IsFolder,
         libc::EEXIST => FileProblem::Exists,
         libc::ENOTEMPTY => FileProblem::NotEmpty,
-        libc::ENOSPC | libc::EDQUOT => FileProblem::DiskFull,
+        libc::ENOSPC | libc::EDQUOT => FileProblem::NoSpace,
         other => {
             let words = words(other).map_or_else(|| error.to_string(), str::to_owned);
             FileProblem::Other(words)
@@ -183,14 +183,42 @@ fn words(number: i32) -> Option<&'static str> {
 mod tests {
     use std::io;
 
+    use asterion_abi::is_variant;
+    use asterion_runtime_values::values;
+
     use super::{Failed, FileProblem, of};
+
+    // [PRG-13]
+    #[test]
+    fn a_problem_has_the_number_of_its_variant_in_the_library() {
+        for problem in [
+            FileProblem::NotFound,
+            FileProblem::NoFolder,
+            FileProblem::NotAllowed,
+            FileProblem::WrongMode,
+            FileProblem::IsFolder,
+            FileProblem::NotFolder,
+            FileProblem::Exists,
+            FileProblem::NotEmpty,
+            FileProblem::NotText,
+            FileProblem::NoSpace,
+            FileProblem::Other(String::new()),
+        ] {
+            let number = values::tag(problem.object());
+            let name = format!("{problem:?}");
+            assert!(
+                is_variant("system/files/kinds FileProblem", number, &name),
+                "{name}"
+            );
+        }
+    }
 
     // [PRG-13]
     #[test]
     fn errors_of_the_system_are_problems_in_plain_words() {
         let error = io::Error::from_raw_os_error;
         assert_eq!(of(&error(libc::ENOENT)), FileProblem::NotFound);
-        assert_eq!(of(&error(libc::ENOSPC)), FileProblem::DiskFull);
+        assert_eq!(of(&error(libc::ENOSPC)), FileProblem::NoSpace);
         let circle = FileProblem::Other("its links lead in a circle".to_owned());
         assert_eq!(of(&error(libc::ELOOP)), circle);
     }

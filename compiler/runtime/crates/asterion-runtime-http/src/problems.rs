@@ -262,7 +262,31 @@ pub(super) fn of_body(error: &hyper::Error) -> HttpProblem {
 mod tests {
     use std::io;
 
+    use asterion_abi::is_variant;
+    use asterion_runtime_values::values;
+
     use super::{HttpProblem, of_alert, of_listening};
+
+    // [PRG-16]
+    #[test]
+    fn a_problem_has_the_number_of_its_variant_in_the_library() {
+        for problem in [
+            HttpProblem::NotConnected(String::new()),
+            HttpProblem::ConnectionLost(String::new()),
+            HttpProblem::TimedOut,
+            HttpProblem::BadUrl,
+            HttpProblem::NotAllowed,
+            HttpProblem::InUse,
+            HttpProblem::Other(String::new()),
+        ] {
+            let number = values::tag(problem.object());
+            let name = format!("{problem:?}");
+            assert!(
+                is_variant("net/http/response HttpProblem", number, &name),
+                "{name}"
+            );
+        }
+    }
 
     // [PRG-16]
     #[test]

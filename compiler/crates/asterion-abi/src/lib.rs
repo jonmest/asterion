@@ -14,6 +14,7 @@ mod machine;
 mod places;
 mod signals;
 mod table;
+mod variants;
 
 pub use image::{HEADER_SIZE, Header, IMAGE_MAGIC, TRAILER_MAGIC, TRAILER_SIZE, Trailer};
 pub use layout::{
@@ -25,3 +26,4 @@ pub use machine::Machine;
 pub use places::PlaceStep;
 pub use signals::{FAILED, FIBER_MARK, PANICKED, TOKEN_MARK};
 pub use table::{FINGERPRINT, Returns, RuntimeFunction, StartMark};
+pub use variants::{is_variant, variant};

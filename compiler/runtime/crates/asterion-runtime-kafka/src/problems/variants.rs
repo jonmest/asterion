@@ -220,12 +220,49 @@ impl Problem {
 mod tests {
     use std::time::Duration;
 
+    use asterion_abi::is_variant;
+    use asterion_runtime_objects::objects;
+    use asterion_runtime_values::values;
     use rdkafka::error::{KafkaError, RDKafkaErrorCode};
 
     use super::super::reasons::Reason;
-    use super::{Damage, Fate, Problem, Sent};
+    use super::{Damage, Fate, Place, Problem, Sent};
     use crate::member::Partition;
     use crate::notices::End;
+
+    // [PRG-31]
+    #[test]
+    fn a_problem_has_the_number_of_its_variant_in_the_library() {
+        let text = String::new;
+        for problem in [
+            Problem::NotConnected(text()),
+            Problem::TimedOut(text()),
+            Problem::NoTopic(text()),
+            Problem::TooLarge {
+                topic: text(),
+                size: 0,
+            },
+            Problem::Damaged {
+                place: Place {
+                    topic: "a".into(),
+                    partition: 0,
+                    offset: 0,
+                },
+                reason: text(),
+            },
+            Problem::Rejected {
+                code: text(),
+                message: text(),
+            },
+        ] {
+            let number = values::tag(objects::field(problem.failure(), 0));
+            let name = format!("{problem:?}");
+            assert!(
+                is_variant("net/kafka/error KafkaError", number, &name),
+                "{name}"
+            );
+        }
+    }
 
     // [PRG-31] [PRG-133]
     #[test]

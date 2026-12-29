@@ -152,3 +152,66 @@ impl Problem {
         results::err(made)
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use asterion_abi::is_variant;
+    use asterion_runtime_objects::objects;
+    use asterion_runtime_values::values;
+
+    use super::{Constraint, Problem};
+
+    fn violated(constraint: Constraint) -> Problem {
+        Problem::Violated {
+            constraint,
+            name: String::new(),
+            table: String::new(),
+            message: String::new(),
+        }
+    }
+
+    // [PRG-221]
+    #[test]
+    fn a_problem_has_the_number_of_its_variant_in_the_library() {
+        let text = String::new;
+        for problem in [
+            Problem::NotConnected(text()),
+            Problem::ConnectionLost(text()),
+            Problem::TimedOut(text()),
+            Problem::Conflict(text()),
+            violated(Constraint::Unique),
+            Problem::Rejected {
+                code: text(),
+                message: text(),
+            },
+            Problem::BadValue(text()),
+            Problem::BadInput(text()),
+            Problem::BadMigration {
+                name: text(),
+                problem: text(),
+            },
+        ] {
+            let number = values::tag(objects::field(problem.failure(), 0));
+            let name = format!("{problem:?}");
+            assert!(
+                is_variant("database/error DatabaseError", number, &name),
+                "{name}"
+            );
+        }
+        for constraint in [
+            Constraint::Unique,
+            Constraint::ForeignKey,
+            Constraint::Check,
+            Constraint::NotNull,
+            Constraint::Exclusion,
+        ] {
+            let made = objects::field(violated(constraint).failure(), 0);
+            let number = values::tag(objects::field(made, 0));
+            let name = format!("{constraint:?}");
+            assert!(
+                is_variant("database/error Constraint", number, &name),
+                "{name}"
+            );
+        }
+    }
+}

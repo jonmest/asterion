@@ -61,3 +61,34 @@ pub(super) fn of_start(error: &io::Error, folder: Option<&OsStr>) -> Problem {
         Problem::Other(error.to_string())
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use asterion_abi::is_variant;
+    use asterion_runtime_values::values;
+
+    use super::Problem;
+
+    // [PRG-60]
+    #[test]
+    fn a_problem_has_the_number_of_its_variant_in_the_library() {
+        for problem in [
+            Problem::NotFound,
+            Problem::NotAllowed,
+            Problem::NoFolder(String::new()),
+            Problem::TooMuchOutput(0),
+            Problem::TimedOut(Duration::ZERO),
+            Problem::InputEnded,
+            Problem::Other(String::new()),
+        ] {
+            let number = values::tag(problem.object());
+            let name = format!("{problem:?}");
+            assert!(
+                is_variant("system/processes/problem ProcessProblem", number, &name),
+                "{name}"
+            );
+        }
+    }
+}
