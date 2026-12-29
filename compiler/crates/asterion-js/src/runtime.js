@@ -2007,9 +2007,14 @@ const $ = (() => {
     const found = search(node._0, 0, key, sign);
     return path + (found < 0 ? ~found * 2 + 1 : found * 2);
   };
+  // The way to a place of another map can end at a branch, which is the answer then.
   const leafAt = (map, place) => {
     let node = map.root;
-    for (let path = pathOf(place); node.tag === "Branch"; path = belowOf(path)) node = node._1[childOf(path)];
+    for (let path = pathOf(place); node.tag === "Branch"; path = belowOf(path)) {
+      const child = node._1[childOf(path)];
+      if (child === undefined) break;
+      node = child;
+    }
     return node;
   };
 

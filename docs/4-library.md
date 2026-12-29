@@ -104,7 +104,8 @@ fn contains[K: Ord, V](map: local Map[K, V], key: local K) -> Bool
 /// Also known as `set`, `put`, `add`.
 fn insert[K: Ord, V](map: local Map[K, V], key: K, value: V) -> Map[K, V]
 
-/// The map with `value` for `key`, or with `combine(old, value)` if the key has a value already.
+/// The map with `value` for `key`, or with `combine(old, value)` if the key has a value already. As with
+/// `update`, an array that is a value is copied each time that `combine` adds to it.
 ///
 /// ```ml
 /// let mut latest = Map.from_array([("ada", 3)])

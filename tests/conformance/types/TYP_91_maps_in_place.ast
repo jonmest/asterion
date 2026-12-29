@@ -213,6 +213,43 @@ test "a change in the middle of another one" {
   assert(map.to_array() == [(1, 8), (2, 9)])
 }
 
+test "a state of another map gives an entry that is there, or none" {
+  let large = numbers(1024)
+  let mut small = large
+  let mut state = Iter.start(large)
+  let mut seen = 0
+
+  // Goes through a map by hand that gets smaller meanwhile, from its end.
+  while let Some(((key, _), next)) = Iter.next(small, state) {
+    assert(small.contains(key))
+    small = small.filter(fn((other, _)) other < 1024 - 40 * seen)
+    state = next
+    seen += 1
+  }
+
+  for map in [Map.new(), numbers(1), numbers(40), large] {
+    for place in [
+      1usize,
+      2,
+      63,
+      65,
+      127,
+      129,
+      4095,
+      4097,
+      131073,
+      4294967297,
+      9007199254740991,
+    ] {
+      let entry = Iter.next(map, place).map(fn((entry, _)) entry)
+      assert(entry.map(fn((key, value)) map.get(key) == Some(value)).unwrap_or(true))
+    }
+  }
+
+  assert(Iter.next(numbers(3), 9007199254740991) == None)
+  assert(Iter.next(Set.from_array([1, 2]), 9007199254740991) == None)
+}
+
 test "`NaN` is a key as every other, also between many" {
   let mut all: Map[f64, i32] = Map.new()
   for i in 0..200 { all = all.insert(i.to_f64() * 0.5, i) }
