@@ -59,7 +59,8 @@ pub fn cancel[T](task: Task[T]) -> Unit does Async {
 
 /// Runs `body`, and gives `Some` with its result, or `None` when the time is up. Then `body` is
 /// cancelled where it waits, as by `cancel`: its `defer` expressions run, its tasks end, and its
-/// locks and files are free again. `timeout` waits for this, so nothing of `body` goes on after it.
+/// locks and files are free again. `timeout` waits for this, so nothing of `body` goes on after it. A `body` that ended
+/// before it could be cancelled has its result, so a value that it received is not lost.
 /// also: with_timeout, deadline, within
 ///
 /// ```ml

@@ -1327,7 +1327,8 @@ fn first[T, E](bodies: Array[fn() -> T does (Async, E)]) -> T does (Async, E)
 
 /// Runs `body`, and gives `Some` with its result, or `None` when the time is up. Then `body` is
 /// cancelled where it waits, as by `cancel`: its `defer` expressions run, its tasks end, and its
-/// locks and files are free again. `timeout` waits for this, so nothing of `body` goes on after it.
+/// locks and files are free again. `timeout` waits for this, so nothing of `body` goes on after it. A `body` that ended
+/// before it could be cancelled has its result, so a value that it received is not lost.
 ///
 /// ```ml
 /// import std/async with Async
@@ -11180,7 +11181,8 @@ pub effect Tcp {
 ```ml
 /// Listens at `address`, such as `0.0.0.0:7000`, and runs `handler` for each connection in a task of its
 /// own, at most `most` at once. A connection that fails ends only itself: the reason goes to the standard
-/// error, unless the other side went away. A panic ends the program, as everywhere but in a web server.
+/// error, unless the other side went away. A panic ends the program, as everywhere but in a web server. While the
+/// program has as many files open as the system allows, new connections wait. Panics if `most` is zero.
 fn serve[X: Display, E](
   address: String,
   most: usize = 10000,
@@ -11195,7 +11197,8 @@ fn served[T, X: Display, E](
 ) -> T does Tcp, Async, Fail[TcpError], E
 
 /// For a test without a network: runs `body`, in which every connection that it opens is treated by `handler`, whatever its
-/// address. `peer` is that address on both sides. A `handler` that fails closes its connection.
+/// address. `peer` is that address on both sides. A `handler` that fails closes its connection, and one that still runs
+/// when `body` ends is cancelled, as by `served`.
 ///
 /// ```ml
 /// import std/async
@@ -11244,7 +11247,8 @@ fn open(
 /// Closes a connection of `open`. Reading and writing fail from then on.
 fn close(connection: Connection) -> Unit does Tcp
 
-/// The next bytes, at least one and at most `most_bytes`, or none if the other side has ended.
+/// The next bytes, at least one and at most `most_bytes`, or none if the other side has ended. An `async.timeout`
+/// around it loses nothing: what came is there for the next one. Panics if `most_bytes` is zero.
 ///
 /// Also known as `receive`, `recv`.
 fn read(
@@ -11253,13 +11257,15 @@ fn read(
 ) -> Array[u8] does Tcp, Fail[TcpError]
 
 /// The next line without its end, which is `\n` or `\r\n`, or `None` if the other side has ended. A line of
-/// more than `most_bytes` fails with `TooLong`, so that nobody can fill the memory.
+/// more than `most_bytes` fails with `TooLong`, so that nobody can fill the memory. An `async.timeout` around it loses
+/// nothing: the beginning of a line that came is there for the next one.
 fn read_line(
   connection: Connection,
   most_bytes: usize = 65536,
 ) -> Option[String] does Tcp, Fail[TcpError]
 
-/// Writes all bytes, and returns when the system has taken them.
+/// Writes all bytes, and returns when the system has taken them. If the task is cancelled meanwhile, as by
+/// `async.timeout`, a part of them can be on its way, so nothing that follows makes sense to the other side: close it.
 ///
 /// Also known as `send`.
 fn write(connection: Connection, bytes: Array[u8]) -> Unit does Tcp, Fail[TcpError]

@@ -1,7 +1,9 @@
 //! What a failure of a connection says. What needs a network is tested by programs.
 
-import std/async
-import std/net/tcp with TcpError, TcpProblem
+import std/async with Async
+import std/net/tcp with Connection, Tcp, TcpError, TcpProblem
+import std/testing with assert_panics
+import std/time with Clock, duration
 
 test "TcpError shows its address and problem" {
   let shown = fn(problem) TcpError { address: "127.0.0.1:80", problem }.display()
@@ -44,4 +46,81 @@ test "nothing is read from a closed connection, also not what had come" {
   assert(connection.read_line()? == Some("a"))
   connection.close()
   assert(connection.read_line().map_err(fn(error) error.problem) == Err(Closed))
+}
+
+/// Sends the parts, with a pause after each.
+fn parts(connection: Connection, parts: Array[String]) -> Unit does Tcp, Async, Fail[TcpError] {
+  for part in parts {
+    connection.write_text(part)?
+    Async.sleep(duration"1s")
+  }
+}
+
+test "a line whose reader was stopped in its middle is whole the next time" {
+  with async.simulate
+  with tcp.answered(fn(connection) parts(connection, ["hel", "lo\r", "\nwor", "ld", "\nend"])?)
+  with connection = tcp.connect("shop.example.com:7000")?
+
+  let mut lines: Array[Option[String]] = []
+  for _ in 0..30 {
+    match async.timeout(duration"250ms", fn() connection.read_line()?)? {
+      Some(line) => lines = lines.push(line)
+      None => ()
+    }
+  }
+
+  assert(lines.take(4) == [Some("hello"), Some("world"), Some("end"), None])
+}
+
+test "what was read of a line is there for `read`" {
+  with async.simulate
+  with tcp.answered(fn(connection) parts(connection, ["hel", "lo\n"])?)
+  with connection = tcp.connect("shop.example.com:7000")?
+  assert(async.timeout(duration"500ms", fn() connection.read_line()?)? == None)
+  assert(connection.read(most_bytes: 2)? == "he".to_bytes())
+  assert(connection.read_line()? == Some("llo"))
+}
+
+test "the end of a line does not count, also if it comes in two parts" {
+  let read = fn(most_bytes: usize, sent: Array[String]) async.simulate {
+    with tcp.answered(fn(connection) parts(connection, sent)?)
+    with connection = tcp.connect("shop.example.com:7000")?
+    connection.read_line(most_bytes:).map_err(fn(error) error.problem)
+  }
+  assert(read(5, ["hello\r", "\n"]) == Ok(Ok(Some("hello"))))
+  assert(read(5, ["hello\r\n"]) == Ok(Ok(Some("hello"))))
+  assert(read(4, ["hello\r", "\n"]) == Ok(Err(TooLong)))
+  assert(read(5, ["hello\r"]) == Ok(Err(TooLong)))
+  assert(read(6, ["hello\r"]) == Ok(Ok(Some("hello\r"))))
+}
+
+test "nothing to read, and no room for a connection, are mistakes of the program" {
+  let nothing = assert_panics {
+    async.simulate {
+      tcp.answered(
+        fn(_) (),
+        fn() tcp.connect("a:1", body: fn(connection) connection.read(most_bytes: 0)),
+      )
+    }
+  }
+  assert(nothing.contains("room for a byte"))
+}
+
+test "a connection in memory acts as a real one when it is closed, and its server ends with the test" {
+  let (read, took) = async.simulate {
+    let read = tcp.answered(
+      fn(_) while true { Async.sleep(duration"1s") },
+      fn() tcp.connect("shop.example.com:7000", body: fn(connection) {
+        let close = fn() {
+          Async.sleep(duration"3s")
+          connection.close()
+        }
+        async.both(fn() connection.read().map_err(fn(error) error.problem), close).0
+      }),
+    )
+
+    (read, Clock.elapsed())
+  }
+
+  assert(read == Ok(Err(Closed)) && took == duration"3s")
 }

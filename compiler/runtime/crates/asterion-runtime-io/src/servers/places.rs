@@ -18,6 +18,10 @@ use super::seats::{Crowd, Idle, Seats};
 /// How often a full server looks whether somebody waits for a place.
 const LOOK: Duration = Duration::from_millis(50);
 
+/// How long a server waits before it takes connections again after the system refused one, as when the program has as
+/// many files open as it may.
+pub const AFTER_A_REFUSAL: Duration = Duration::from_millis(50);
+
 /// The places of a server.
 pub struct Places {
     free: Arc<Semaphore>,

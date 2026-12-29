@@ -6,12 +6,11 @@ use std::future::{self, Future};
 use std::net::SocketAddr;
 use std::pin::pin;
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::Duration;
 
 use asterion_runtime_io::addresses;
 use asterion_runtime_io::ending;
 use asterion_runtime_io::handles::{self, Handle};
-use asterion_runtime_io::places::{Place, Places, Seat};
+use asterion_runtime_io::places::{AFTER_A_REFUSAL, Place, Places, Seat};
 use asterion_runtime_io::race::{self, Stopper};
 use asterion_runtime_io::reactor::{self, Waited, Work};
 use asterion_runtime_io::results;
@@ -68,10 +67,6 @@ pub(super) const MOST_OF_HEAD_HTTP2: u32 = 64 * 1024;
 
 /// How many headers a request may have. One with more gets 431.
 const MOST_HEADERS: usize = 100;
-
-/// How long the server waits before it takes connections again after the system refused one, as
-/// when the program has as many files open as it may.
-const AFTER_A_REFUSAL: Duration = Duration::from_millis(50);
 
 /// The servers that listen, by their number.
 static OPEN: Mutex<BTreeMap<u64, Arc<Server>>> = Mutex::new(BTreeMap::new());
