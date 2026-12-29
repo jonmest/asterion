@@ -196,12 +196,13 @@ fn made(
   session: Option[String],
   ends: Option[String],
 ) -> Loaded does Fail[AwsError] {
-  let (Some(id), Some(secret)) = (id, secret) else {
-    return Fail.raise(NoKeys("the answer has none"))
+  let credentials = Credentials.new(id.unwrap_or(""), secret.unwrap_or(""), session:)
+  if !credentials.is_whole() {
+    Fail.raise(NoKeys("the answer has none"))
   }
   let until = match ends {
     Some(text) => Some(Time.parse(text).map_err(fn(error) NoKeys("${error}"))?)
     None => None
   }
-  Loaded { credentials: Credentials.new(id, secret, session:), until }
+  Loaded { credentials, until }
 }

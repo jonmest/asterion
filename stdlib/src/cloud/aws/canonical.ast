@@ -49,7 +49,8 @@ pub(pkg) fn signed_headers(request: Request) -> Map[String, String] {
   let headers = request.headers.fold(start, fn(headers, header) {
     let name = header.name.to_lower()
     if unsigned.contains(name) { return headers }
-    let value = header.value.split(" ").filter(fn(word) !word.is_empty()).join(" ")
+    let words = header.value.replace("\t", " ").split(" ")
+    let value = words.filter(fn(word) !word.is_empty()).join(" ")
     headers.insert(name, match headers.get(name) {
       Some(before) => "${before},${value}"
       None => value

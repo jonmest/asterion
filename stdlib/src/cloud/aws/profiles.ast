@@ -11,10 +11,9 @@ pub(pkg) type Profile = Map[String, String]
 pub(pkg) fn all_profiles() -> Map[String, Profile] does Env, Files, Fail[FileError] {
   let settings = sections(file("AWS_CONFIG_FILE", "config")?).map(fn(section) {
     let (name, profile) = section
-    (
-      name.strip_prefix("profile ").unwrap_or(name).trim().replace("\"", ""),
-      profile,
-    )
+    // `aws configure` writes a name with a space as `[profile 'b c']`.
+    let name = name.strip_prefix("profile ").unwrap_or(name).trim()
+    (name.replace("\"", "").replace("'", ""), profile)
   })
 
   let mut found: Map[String, Profile] = Map.new()
@@ -24,14 +23,33 @@ pub(pkg) fn all_profiles() -> Map[String, Profile] does Env, Files, Fail[FileErr
     "AWS_SHARED_CREDENTIALS_FILE",
     "credentials",
   )?)) {
-    let before = found.get(name).unwrap_or(Map.new())
-    found = found.insert(
-      name,
-      profile.to_array().fold(before, fn(all, pair) all.insert(pair.0, pair.1)),
-    )
+    found = found.insert(name, joined(found.get(name).unwrap_or(Map.new()), profile))
   }
 
   found
+}
+
+/// The three parts of a key, which are of no use with those of another one.
+let of_key: Array[String] = [
+  "aws_access_key_id",
+  "aws_secret_access_key",
+  "aws_session_token",
+]
+
+/// What two files say of a profile. If the second one has a key, nothing of a key in the first one counts, and a token
+/// alone is none.
+fn joined(first: Profile, second: Profile) -> Profile {
+  let has_key = second.contains("aws_access_key_id") || second.contains("aws_secret_access_key")
+  let (first, second) = if has_key {
+    (without_key(first), second)
+  } else {
+    (first, without_key(second))
+  }
+  second.to_array().fold(first, fn(all, pair) all.insert(pair.0, pair.1))
+}
+
+fn without_key(profile: Profile) -> Profile {
+  of_key.fold(profile, fn(left, name) left.remove(name))
 }
 
 /// The value of a variable that is set and not empty.

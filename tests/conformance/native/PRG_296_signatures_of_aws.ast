@@ -4,6 +4,7 @@
 import std/cloud/aws with AwsError, AwsKeys, Credentials
 import std/core/stream with Writer
 import std/net/http with HttpError, Method, Request, Response
+import std/testing with assert_panics
 import std/time with Clock, Duration, Time
 
 fn example() -> Credentials {
@@ -101,6 +102,21 @@ test "a URL that somebody without keys can use" {
   )
 
   assert(!without.contains("X-Amz-Security-Token"))
+
+  // What comes after a `#` never gets to the server.
+  let of = fn(rest: String, lives: Duration) {
+    aws.sign_url(request(Get, rest), example(), "s3", "us-east-1", midnight(), lives)
+  }
+  assert(of("test.txt#a?b", day) == url && of("a?b=c#d", day) == of("a?b=c", day))
+
+  for lives in [Duration.zero(), Duration.seconds(604801)] {
+    assert(assert_panics { of("test.txt", lives) }.contains("at most 7 days"))
+  }
+}
+
+test "white space in a header is one space, whatever it is" {
+  let of = fn(value: String) signature(request(Get, "a").with_header("x-a", value))
+  assert(of("a \t b") == of("a b") && of("a\tb") == of("a b") && of("ab") != of("a b"))
 }
 
 /// Where the bytes of a body go in a test.
@@ -216,7 +232,16 @@ test "a request is signed and sent, and only to AWS" {
   assert(answer.map(fn(answer) answer.map_err(fn(error) error.status())) == Ok(Err(Some(400))))
   assert(asked.len() == 1)
 
-  assert(aws.address("sqs", "cn-north-1") == Ok("https://sqs.cn-north-1.amazonaws.com.cn"))
+  for (region, domain) in [
+    ("cn-north-1", "amazonaws.com.cn"),
+    ("eusc-de-east-1", "amazonaws.eu"),
+    ("us-iso-east-1", "c2s.ic.gov"),
+    ("us-isob-east-1", "sc2s.sgov.gov"),
+    ("us-gov-west-1", "amazonaws.com"),
+  ] {
+    assert(aws.address("sqs", region) == Ok("https://sqs.${region}.${domain}"))
+  }
+
   for region in ["evil.test/x?", "", "eu-north-1.evil", "a@b", "EU"] {
     assert(aws.address("sqs", region) == Err(NotSet("${region.debug()} is not a region of AWS")))
   }
@@ -281,4 +306,8 @@ test "white space around a key, as the line end of the file that it is from, is 
   let plain = signed(Credentials.new("AKID", "a secret", session: Some("token")))
   assert(signed(Credentials.new("AKID\n", " a secret\r\n", session: Some("token\n"))) == plain)
   assert(Credentials.new("a", "b", session: Some("\n")) == Credentials.new("a", "b"))
+
+  // A terminal breaks a long token where a line ends, and no header can carry that.
+  let broken = signed(Credentials.new("AK\nID", "a secret", session: Some("to\r\n  ken\u{0}")))
+  assert(broken == plain)
 }

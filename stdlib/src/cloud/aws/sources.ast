@@ -106,7 +106,13 @@ fn of_profile(
   ) {
     (Some(id), Some(secret)) =>
       Some(Given(Credentials.new(id, secret, session: profile.get("aws_session_token"))))
-    _ => None
+    (Some(_), None) => Fail.raise(
+      NotSet("the profile `${name}` has `aws_access_key_id` without `aws_secret_access_key`"),
+    )
+    (None, Some(_)) => Fail.raise(
+      NotSet("the profile `${name}` has `aws_secret_access_key` without `aws_access_key_id`"),
+    )
+    (None, None) => None
   }
 
   if let Some(arn) = profile.get("role_arn") {
