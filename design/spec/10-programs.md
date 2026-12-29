@@ -403,7 +403,7 @@ Each effect is in the module of the standard library with its name, such as `std
   | `is_absolute(path)` | Whether it starts at the root |
   | `normalize(path)` | The path without `.`, `//`, and a `/` at the end, and without `..` where a name comes before it. `.` if nothing is left |
   | `relative(path, folder)` | The way from `folder` to `path`: `../c` for `a/c` from `a/b`. `None` if only one starts at the root, or if `folder` goes up further than `path` |
-  | `common(paths)` | The folder that all paths have in common: `/a` for `/a/b` and `/a/c/d`, or `None` |
+  | `common(paths)` | The folder that all paths have in common: `/a` for `/a/b` and `/a/c/d`, or `None`. Each path `is_inside` it, and their order does not matter |
   | `is_inside(path, folder)` | Whether `path` is `folder` or in it |
   | `inside(folder, path)` | `Some` with `path` in `folder`, or `None` if it starts at the root or leads out with `..` |
   | `matches(path, pattern)` | Whether the path fits the pattern |

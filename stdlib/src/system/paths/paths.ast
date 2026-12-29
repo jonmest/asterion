@@ -62,7 +62,8 @@ pub(pkg) fn stem(path: String) -> String {
 pub(pkg) fn with_name(path: String, name: String) -> String {
   match parent(path) {
     Some(folder) => join(folder, name)
-    None => name
+    None if is_absolute(path) => join("/", name)
+    None => without_start(name)
   }
 }
 
@@ -100,9 +101,13 @@ pub(pkg) fn common(paths: Array[String]) -> Option[String] {
   }
 
   let shared = first.take(count)
+  let is_outside = fn(parts: Array[String]) {
+    parts.get(count) == Some("..") || parts.get(count) == Some("/")
+  }
+
   if shared.first() == Some("/") {
     Some("/${shared.skip(1).join("/")}")
-  } else if shared.is_empty() && !first.is_empty() {
+  } else if all.any(is_outside) || shared.is_empty() && !all.any(Array.is_empty) {
     None
   } else {
     Some(normalize(shared.join("/")))
