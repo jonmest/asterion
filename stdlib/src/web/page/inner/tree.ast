@@ -1,7 +1,7 @@
 /// What a page consists of, and the one writer of it as HTML.
 
 import std/text/html/addresses
-import std/text/html as safe
+import std/text/html/markup as safe
 import std/web/page/inner/effects with Attribute
 import std/web/page/inner/names
 

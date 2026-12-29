@@ -1,16 +1,4 @@
-/// HTML that a service writes itself. No value can change what stands around it: `<` in a value is shown
-/// as `<`, and begins nothing.
-///
-/// ```ml
-/// import std/text/html
-///
-/// let guests = ["Ada", "<script>"]
-/// let rows = guests.map(fn(name) html"<li>${name}</li>")
-/// let page = html"<ul class=\"guests\">${rows}</ul>"
-/// assert("${page}" == "<ul class=\"guests\"><li>Ada</li><li>&lt;script&gt;</li></ul>")
-/// ```
-///
-/// A page that does something in the browser is made with `std/web/page`.
+/// The type `Html` of `std/text/html`, the values that can stand in it, and the tag that makes it.
 
 import std/core/decimal with Decimal
 import std/core/list with List
@@ -19,7 +7,7 @@ import std/text/html/places with At, is_letter, name_of
 import std/time with Date, Duration, LocalDateTime, Time, TimeOfDay
 
 /// HTML. `html"..."` makes it, and `"${page}"` is its text.
-pub opaque type Html = {
+pub(pkg) opaque type Html = {
   /// The parts of the text, the last one first, and each shorter than the one before it in the text. What
   /// is put after them joins those that are not longer, so a loop that adds to a page does not copy all of
   /// it each time.
@@ -58,7 +46,7 @@ fn followed(html: Html, text: String) -> Html {
 }
 
 /// What stands in a `${}` of `html"..."`.
-pub opaque type HtmlPart =
+pub(pkg) opaque type HtmlPart =
   /// Text without anything that means something in HTML.
   | Text(String)
 
@@ -67,7 +55,7 @@ pub opaque type HtmlPart =
 
 /// Types whose values can stand in a `${}` of `html"..."`. An own type says so with
 /// `impl ToHtml for Price { fn to_html(self) -> HtmlPart { html"<b>${self.cents} ct</b>".to_html() } }`.
-pub trait ToHtml {
+pub(pkg) trait ToHtml {
   /// What `self` is in HTML.
   fn to_html(self) -> HtmlPart
 }
@@ -163,12 +151,12 @@ pub fn join(pieces: Array[Html]) -> Html {
 
 /// Text that is HTML already, such as what another library made. Nothing of it is changed, so it
 /// must not have anything in it that somebody else could write.
-pub fn trusted(text: String) -> Html {
+pub(pkg) fn trusted(text: String) -> Html {
   followed(Html { parts: [] }, text)
 }
 
 /// Makes a part of what stands in a `${}` of `html"..."`.
-pub fn embed[T: ToHtml](value: T) -> HtmlPart { value.to_html() }
+pub(pkg) fn embed[T: ToHtml](value: T) -> HtmlPart { value.to_html() }
 
 /// Makes HTML of a template such as `html"<p class=\"note\">${text}</p>"`. A value can stand where an
 /// element has text, and in an attribute between quotes. Anywhere else it would be a part of the
@@ -182,7 +170,7 @@ pub fn embed[T: ToHtml](value: T) -> HtmlPart { value.to_html() }
 /// `;` or `(`, could add a rule, and becomes `invalid`.
 ///
 /// A template ends where text can go on, so that it can stand in another one.
-pub fn html(fragments: Array[String], values: Array[HtmlPart]) -> Html {
+pub(pkg) fn html(fragments: Array[String], values: Array[HtmlPart]) -> Html {
   let mut before = Html { parts: [] }
   let mut texts: Array[String] = []
   let mut at = places.start()

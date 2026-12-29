@@ -1,0 +1,15 @@
+/// HTML that a service writes itself. No value can change what stands around it: `<` in a value is shown
+/// as `<`, and begins nothing.
+///
+/// ```ml
+/// import std/text/html
+///
+/// let guests = ["Ada", "<script>"]
+/// let rows = guests.map(fn(name) html"<li>${name}</li>")
+/// let page = html"<ul class=\"guests\">${rows}</ul>"
+/// assert("${page}" == "<ul class=\"guests\"><li>Ada</li><li>&lt;script&gt;</li></ul>")
+/// ```
+///
+/// A page that does something in the browser is made with `std/web/page`.
+
+pub import std/text/html/markup with Html, HtmlPart, ToHtml, embed, html, trusted

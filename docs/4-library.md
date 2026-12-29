@@ -14093,6 +14093,23 @@ assert("${page}" == "<ul class=\"guests\"><li>Ada</li><li>&lt;script&gt;</li></u
 
 A page that does something in the browser is made with `std/web/page`.
 
+### Functions of `Html`
+
+```ml
+/// Pieces one after the other. An array of them can also stand in a `${}`.
+///
+/// ```ml
+/// import std/text/html with Html
+///
+/// assert("${Html.join([html"<br>", html"<hr>"])}" == "<br><hr>")
+/// ```
+///
+/// Also known as `concat`.
+fn join(pieces: Array[Html]) -> Html
+```
+
+### More
+
 - `Html`, an opaque type. HTML. `html"..."` makes it, and `"${page}"` is its text. Traits: `Eq`, `Display`, `Debug`, `ToHtml`.
 - `HtmlPart`, an opaque type. What stands in a `${}` of `html"..."`.
 
@@ -14106,21 +14123,6 @@ pub trait ToHtml {
 ```
 
 ```ml
-/// Pieces one after the other. An array of them can also stand in a `${}`.
-///
-/// ```ml
-/// import std/text/html with Html
-///
-/// assert("${Html.join([html"<br>", html"<hr>"])}" == "<br><hr>")
-/// ```
-///
-/// Also known as `concat`.
-fn join(pieces: Array[Html]) -> Html
-
-/// Text that is HTML already, such as what another library made. Nothing of it is changed, so it
-/// must not have anything in it that somebody else could write.
-fn trusted(text: String) -> Html
-
 /// Makes a part of what stands in a `${}` of `html"..."`.
 fn embed[T: ToHtml](value: T) -> HtmlPart
 
@@ -14137,6 +14139,10 @@ fn embed[T: ToHtml](value: T) -> HtmlPart
 ///
 /// A template ends where text can go on, so that it can stand in another one.
 fn html(fragments: Array[String], values: Array[HtmlPart]) -> Html
+
+/// Text that is HTML already, such as what another library made. Nothing of it is changed, so it
+/// must not have anything in it that somebody else could write.
+fn trusted(text: String) -> Html
 ```
 
 ## `std/text/regex`

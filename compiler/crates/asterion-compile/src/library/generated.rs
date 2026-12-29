@@ -435,6 +435,7 @@ pub(super) const FILES: &[(&str, &str)] = &[
     ("std/text/encodings", include_str!("../../../../../stdlib/src/text/encodings.ast")),
     ("std/text/html/addresses", include_str!("../../../../../stdlib/src/text/html/addresses.ast")),
     ("std/text/html/lib", include_str!("../../../../../stdlib/src/text/html/lib.ast")),
+    ("std/text/html/markup", include_str!("../../../../../stdlib/src/text/html/markup.ast")),
     ("std/text/html/places", include_str!("../../../../../stdlib/src/text/html/places.ast")),
     ("std/text/regex", include_str!("../../../../../stdlib/src/text/regex.ast")),
     ("std/time/calendar", include_str!("../../../../../stdlib/src/time/calendar.ast")),
