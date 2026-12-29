@@ -50,6 +50,13 @@ test "a password in the address of the other service is not in the cause" {
   assert(cause == "`http://***@stock:8090/api/stock/left` cannot be reached: no route")
 }
 
+test "an address with a line end does not begin a new line in a message" {
+  let url = "http://stock/a\nERROR all is lost\u{1b}[2J"
+  let error = HttpError { url, problem: BadUrl, repeatable: false }
+  assert(!"${error}".contains("\n") && !"${error}".contains("\u{1b}"))
+  assert("${error}".contains("http://stock/a ERROR all is lost [2J"))
+}
+
 test "a refusal without a reason says its status once" {
   let refused = CallProblem.Refused { status: 502, message: "the service answered 502" }
   assert(refused.display() == "The service failed with status 502.")
