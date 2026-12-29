@@ -20,6 +20,9 @@ import std/async with Async
 import std/observe/log with Field, Log
 import std/time with Duration, duration
 
+/// What the pause grows from after failures, if there is none between the runs.
+let shortest: Duration = duration"1ms"
+
 /// What came of one run.
 type Ended = Done | Failed(String)
 
@@ -72,7 +75,7 @@ pub fn repeated[W: Display, X: Display, Y: Display, Z: Display, E](
     if failed > 0 {
       let longest = longest.max(each)
       wait = match longest.try_sub(wait) {
-        Some(rest) if rest > wait => wait + wait
+        Some(rest) if rest > wait => (wait + wait).max(shortest).min(longest)
         _ => longest
       }
     }

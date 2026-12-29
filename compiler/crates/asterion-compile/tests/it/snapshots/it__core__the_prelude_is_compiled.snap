@@ -37202,6 +37202,7 @@ fn database_connections() new("asterion_database_connections", "The open connect
 fn database_busy() new("asterion_database_busy", "The connections to a database that are used now.", Array[String].of("database"))
 fn database_waiting() new("asterion_database_waiting", "The tasks that wait for a connection to a database.", Array[String].of("database"))
 fn database_most() new("asterion_database_most", "How many connections to a database can be open.", Array[String].of("database"))
+fn shortest() duration(Array[String].of("1ms"), Array[Never].of())
 fn repeated[W: Display, X: Display, Y: Display, Z: Display, E](#0 name: String, #1 each: Duration, #2 longest: Duration, #3 body: fn() -> Unit does (E, Async, Log, Fail[W], Fail[X], Fail[Y], Fail[Z])) does (E, Async, Log) {
   let mut #4 failed: usize = 0usize
   let mut #5 wait: Duration = #1
@@ -37241,7 +37242,7 @@ fn repeated[W: Display, X: Display, Y: Display, Z: Display, E](#0 name: String, 
         true => {
           let #17 longest: Duration = impl Ord for Duration.max(#2, #1)
           #5 = match try_sub(#17, #5) {
-            Some{_0: #18 rest: Duration} if i64.greater(#18, #5) => impl Add for Duration.add(#5, #5)
+            Some{_0: #18 rest: Duration} if i64.greater(#18, #5) => impl Ord for Duration.min(impl Ord for Duration.max(impl Add for Duration.add(#5, #5), shortest), #17)
             _ => #17
           }
           ()
@@ -59215,6 +59216,7 @@ let empty
 let longest_body
 let longest_url
 let on_the_way
+let shortest
 let taken
 let times
 let sizes

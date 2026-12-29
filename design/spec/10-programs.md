@@ -1556,7 +1556,7 @@ Each effect is in the module of the standard library with its name, such as `std
   ) -> Never does Async, Log, E
   ```
   - The time `each` passes after a run, as a wait of `Async.sleep_about` (`[EFF-57]`), so two runs of one job are never at the same time.
-  - A failure is no end. The log gets the warning `a job failed` with the fields `job` and `failure`, and the pause doubles with each failure after another one, up to `longest`, or `each` if that is longer. So a service that is away for a day gives about 1440 entries and not one each second. The first run that works again gives the entry `a job works again`, with the number of those that `failed`, and then the pause is `each` again.
+  - A failure is no end. The log gets the warning `a job failed` with the fields `job` and `failure`, and the pause doubles with each failure after another one, up to `longest`, or `each` if that is longer. If `each` is nothing, it grows from a millisecond. So a service that is away for a day gives about 1440 entries and not one each second. The first run that works again gives the entry `a job works again`, with the number of those that `failed`, and then the pause is `each` again.
 - **[PRG-34]** **Measurements:** `std/observe/metrics` has the application effect `Metrics`, which `in_memory` handles by keeping the numbers in memory. A route of the program gives them to Prometheus with `Metrics.text()`:
   ```ml
   let orders: Counter = Counter.new("orders_total", "Orders placed.", labels: ["item"])
