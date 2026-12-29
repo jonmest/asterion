@@ -17,6 +17,7 @@ import std/net/kafka
 import std/observe/log with Field
 import std/observe/trace
 import std/system/args with Arguments, Program, Stop
+import std/system/console
 import std/system/env with Env
 import std/system/files
 import std/system/settings with Settings, SettingsError
@@ -202,6 +203,18 @@ fn cases() -> Array[(String, fn(usize) -> usize)] {
           let _ = sorted_sets.set("a", number, (number % 9).to_f64())?
         }
         for number in 0..n { let _ = sorted_sets.rank("a", number)? }
+      },
+    ),
+    (
+      "input",
+      fn(n) {
+        let input = "a line\n".repeat(n)
+        let (count, _) = console.collected(input:) {
+          let mut count: usize = 0
+          while Console.read_line().is_some() && !Console.read_bytes(7).is_empty() { count += 1 }
+          count
+        }
+        count
       },
     ),
     (

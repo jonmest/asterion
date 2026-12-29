@@ -15,7 +15,7 @@
 /// ```
 
 import std/core/output with Terminal
-import std/core/stream/text_lines with text
+import std/core/stream/text_lines with text, until_end
 
 /// What a function wrote to the standard output and to the standard error. Bytes that are no UTF-8
 /// are `U+FFFD` here.
@@ -32,15 +32,21 @@ pub fn collected[T, E](
 ) -> (T, Written) does E {
   let mut output: Array[u8] = []
   let mut errors = ""
-  let mut input = input.to_bytes()
+  let input = input.to_bytes()
+
+  // How many of its bytes were read.
+  let mut at: usize = 0
 
   let next_line = fn() {
-    if input.is_empty() { return None }
-    let end = input.position(fn(byte) byte == 10)
-    let line = text(input.take(end.unwrap_or(input.len())))
-    input = input.skip(end.unwrap_or(input.len()) + 1)
+    if at == input.len() { return None }
+
+    let end = at + until_end(input, at, input.len() - at)
+    let line = text(input.slice(at, end))
+    let is_ended = end < input.len()
+    at = if is_ended { end + 1 } else { end }
+
     // The last line has no line end that this could be a part of.
-    Some(if end.is_some() {
+    Some(if is_ended {
       line.strip_suffix("\r").unwrap_or(line)
     } else {
       line
@@ -67,9 +73,9 @@ pub fn collected[T, E](
     Console.read_secret() => resume(next_line())
 
     Console.read_bytes(count) => {
-      let part = input.take(count)
-      input = input.skip(count)
-      resume(part)
+      let from = at
+      at += count.min(input.len() - at)
+      resume(input.slice(from, at))
     }
 
     Console.terminal(_) => {
