@@ -27542,7 +27542,10 @@ fn answered[T, X, E](#0 answer: fn(Request) -> Response does (Fail[X], E, HttpSt
           }
           match #29 {
             Ok{_0: Ok{_0: {status: #30 status: u16, headers: #31 headers: Array[Header], body: #32 body: Array[u8]}}} => Result[HttpOpen, HttpError].Ok { _0: match brought(#31) {
-              Some{_0: #33 headers: Array[Header]} => {
+              Some{_0: #33 headers: Array[Header]} if match u16.greater_or_equal(#30, 200u16) {
+                true => u16.less_or_equal(#30, 999u16)
+                false => false
+              } => {
                 let #34 has_body: Bool = match not(impl Eq for Method.eq(#22.method, Method.Head { })) {
                   true => not(contains(Array[u16].of(204u16, 205u16, 304u16), #30))
                   false => false
@@ -27552,7 +27555,7 @@ fn answered[T, X, E](#0 answer: fn(Request) -> Response does (Fail[X], E, HttpSt
                   false => Array[u8].of()
                 }), #30, #33)
               }
-              None{} => made(#6(Option[HttpCall].None { }, Array[u8].of()), 500u16, Array[Header].of())
+              _ => #25(failed_answer())
             } }
             Err{_0: _} => Result[HttpOpen, HttpError].Ok { _0: #25(failed_answer()) }
             Ok{_0: Err{_0: #35 error: HttpError}} => match #35.problem {
@@ -27608,7 +27611,7 @@ fn redirect(#0 location: String, #1 status: u16) {
   })
   with_header(empty(#1), "location", #3)
 }
-fn kinds() Array[(String, String)].of(("html", "text/html; charset=utf-8"), ("htm", "text/html; charset=utf-8"), ("css", "text/css; charset=utf-8"), ("js", "text/javascript; charset=utf-8"), ("mjs", "text/javascript; charset=utf-8"), ("json", "application/json"), ("map", "application/json"), ("webmanifest", "application/manifest+json"), ("txt", "text/plain; charset=utf-8"), ("md", "text/markdown; charset=utf-8"), ("csv", "text/csv; charset=utf-8"), ("svg", "image/svg+xml"), ("png", "image/png"), ("jpg", "image/jpeg"), ("jpeg", "image/jpeg"), ("gif", "image/gif"), ("webp", "image/webp"), ("avif", "image/avif"), ("ico", "image/x-icon"), ("wasm", "application/wasm"), ("xml", "application/xml"), ("pdf", "application/pdf"), ("zip", "application/zip"), ("gz", "application/gzip"), ("woff", "font/woff"), ("woff2", "font/woff2"), ("ttf", "font/ttf"), ("mp4", "video/mp4"), ("webm", "video/webm"), ("mp3", "audio/mpeg"))
+fn kinds() Array[(String, String)].of(("html", "text/html; charset=utf-8"), ("htm", "text/html; charset=utf-8"), ("css", "text/css; charset=utf-8"), ("js", "text/javascript; charset=utf-8"), ("mjs", "text/javascript; charset=utf-8"), ("json", "application/json"), ("map", "application/json"), ("webmanifest", "application/manifest+json"), ("txt", "text/plain; charset=utf-8"), ("md", "text/markdown; charset=utf-8"), ("csv", "text/csv; charset=utf-8"), ("svg", "image/svg+xml"), ("png", "image/png"), ("jpg", "image/jpeg"), ("jpeg", "image/jpeg"), ("gif", "image/gif"), ("webp", "image/webp"), ("avif", "image/avif"), ("ico", "image/x-icon"), ("wasm", "application/wasm"), ("xml", "application/xml"), ("pdf", "application/pdf"), ("zip", "application/zip"), ("gz", "application/gzip"), ("woff", "font/woff"), ("woff2", "font/woff2"), ("ttf", "font/ttf"), ("mp4", "video/mp4"), ("webm", "video/webm"), ("mov", "video/quicktime"), ("mp3", "audio/mpeg"), ("m4a", "audio/mp4"), ("ogg", "audio/ogg"), ("wav", "audio/wav"), ("flac", "audio/flac"), ("bmp", "image/bmp"), ("otf", "font/otf"), ("log", "text/plain; charset=utf-8"), ("yaml", "application/yaml"), ("yml", "application/yaml"), ("ics", "text/calendar; charset=utf-8"), ("tar", "application/x-tar"), ("epub", "application/epub+zip"), ("docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"), ("xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"), ("pptx", "application/vnd.openxmlformats-officedocument.presentationml.presentation"))
 fn media_type(#0 path: String) {
   let #1 name: String = to_lower(unwrap_or[String](last[String](split(#0, "/")), ""))
   let #2 end: String = unwrap_or[String](last[String](split(#1, ".")), "")
@@ -27617,7 +27620,7 @@ fn media_type(#0 path: String) {
     false => false
   }), fn(#4 kind: (String, String)) #4.1), "application/octet-stream")
 }
-fn cors[E](#0 request: Request, #1 origins: Array[String], #2 methods: Array[Method], #3 headers: Array[String], #4 shown: Array[String], #5 cookies: Bool, #6 lives: Duration, #7 body: fn() -> Response does E) does E {
+fn cors[E](#0 request: Request, #1 origins: Array[String], #2 methods: Array[Method], #3 headers: Array[String], #4 shown: Array[String], #5 cookies: Bool, #6 lives: Duration, #7 body: fn() -> Response does (E, Fail[Refusal])) does E {
   let #8 is_every: Bool = contains[String] by {impl Eq for String}(#1, "*")
   match match #5 {
     true => #8
@@ -27635,7 +27638,7 @@ fn cors[E](#0 request: Request, #1 origins: Array[String], #2 methods: Array[Met
       false => false
     }
   } {
-    true => return adding_headers[E](Array[Header].of(#10), #7)
+    true => return adding_headers[E](Array[Header].of(#10), fn() does E or_refused[E](#7))
     false => ()
   }
   let #13 allow: fn(String, String) -> Header = fn(#11 name: String, #12 value: String) Header { name: join("access-control-", #11), value: #12 }
@@ -27678,7 +27681,7 @@ fn cors[E](#0 request: Request, #1 origins: Array[String], #2 methods: Array[Met
     }
     false => ()
   }
-  adding_headers[E](array_share(#14), #7)
+  adding_headers[E](array_share(#14), fn() does E or_refused[E](#7))
 }
 fn same_site[E](#0 request: Request, #1 origins: Array[String], #2 body: fn() -> Response does (Fail[Refusal], E)) does (Fail[Refusal], E) {
   let #3 only_reads: Bool = contains[Method] by {impl Eq for Method}(Array[Method].of(Method.Get { }, Method.Head { }, Method.Options { }), #0.method)
@@ -27695,7 +27698,7 @@ fn timeout[E](#0 within: Duration, #1 body: fn() -> Response does (Async, E)) do
   let #2 late: Response = answer_of(refusal(503u16, join("this took longer than ", impl Display for Duration.display(#0))))
   unwrap_or[Response](timeout[Response, E](#0, #1), #2)
 }
-fn secure_headers[E](#0 body: fn() -> Response does E) does E adding_headers[E](Array[Header].of(Header { name: "x-content-type-options", value: "nosniff" }, Header { name: "x-frame-options", value: "SAMEORIGIN" }, Header { name: "referrer-policy", value: "strict-origin-when-cross-origin" }), fn() does E #0())
+fn secure_headers[E](#0 body: fn() -> Response does (E, Fail[Refusal])) does E adding_headers[E](Array[Header].of(Header { name: "x-content-type-options", value: "nosniff" }, Header { name: "x-frame-options", value: "SAMEORIGIN" }, Header { name: "referrer-policy", value: "strict-origin-when-cross-origin" }), fn() does E or_refused[E](#0))
 fn compressed[E](#0 request: Request, #1 body: fn() -> Response does (HttpStream, E)) does (HttpStream, E) packed[E](#0, #1)
 fn cached[E](#0 request: Request, #1 lives: Duration, #2 body: fn() -> Response does E) does E {
   let #3 response: Response = #2()
@@ -27841,15 +27844,16 @@ fn with_basic(#0 client: Client, #1 name: String, #2 password: String) {
   with_header(#0, "authorization", join("Basic ", #3))
 }
 fn get(#0 client: Client, #1 path: String, #2 query: Array[(String, String)]) does (Http, Fail[HttpError]) {
-  let #3 mark: String = match contains(#1, "?") {
+  let #3 sent: String = array_element(split(#1, "#"), 0usize)
+  let #4 mark: String = match contains(#3, "?") {
     true => "&"
     false => "?"
   }
-  let #4 path: String = match is_empty[(String, String)](#2) {
+  let #5 path: String = match is_empty[(String, String)](#2) {
     true => #1
-    false => join(#1, #3, encode_query(#2))
+    false => join(#3, #4, encode_query(#2))
   }
-  send(#0, new(Method.Get { }, #4))
+  send(#0, new(Method.Get { }, #5))
 }
 fn post[T: Encode](#0 client: Client, #1 path: String, #2 value: T) does (Http, Fail[HttpError]) send(#0, with_json[T] by {#0}(new(Method.Post { }, #1), #2))
 fn put[T: Encode](#0 client: Client, #1 path: String, #2 value: T) does (Http, Fail[HttpError]) send(#0, with_json[T] by {#0}(new(Method.Put { }, #1), #2))
@@ -27925,9 +27929,15 @@ fn prepared(#0 client: Client, #1 request: Request) does Fail[HttpError] {
   }
   let #8 request: Request = Request { url: #4, method: #1.method, headers: #1.headers, body: #1.body, params: #1.params, route: #1.route, arrival: #1.arrival }
   let #9 rest: String = unwrap_or[String](strip_prefix(#4, #0.address), "")
-  match match not(#7) {
+  match match match not(#7) {
     true => true
     false => leads_up(#9)
+  } {
+    true => true
+    false => match is_empty(#0.address) {
+      true => names_server(#9)
+      false => false
+    }
   } {
     true => perform Fail[HttpError].raise(failed(#8, HttpProblem.BadUrl { }))
     false => ()
@@ -27999,9 +28009,13 @@ fn new(#0 name: String, #1 value: String, #2 path: String, #3 domain: Option[Str
     true => true
     false => u8.greater(#9, 126u8)
   })
+  let #13 is_no_host: fn(String) -> Bool = fn(#11 text: String) impl Iter for Array[T].any[u8, ()](to_bytes(#11), fn(#12 byte: u8) match not(is_plain(#12)) {
+    true => not(contains(Array[u8].of(45u8, 46u8, 95u8), #12))
+    false => false
+  })
   match match #10(#2) {
     true => true
-    false => unwrap_or[Bool](map[String, Bool, ()](#3, #10), false)
+    false => unwrap_or[Bool](map[String, Bool, ()](#3, #13), false)
   } {
     true => panic(join("the path or the domain of the cookie `", #0, "` has a character that it cannot have"))
     false => ()
@@ -28010,7 +28024,7 @@ fn new(#0 name: String, #1 value: String, #2 path: String, #3 domain: Option[Str
     true => panic(join("the path of the cookie `", #0, "` has to begin with `/`: browsers take another one for that of the page"))
     false => ()
   }
-  let #11 is_of_host: Bool = starts_with(to_lower(#0), "__host-")
+  let #14 is_of_host: Bool = starts_with(to_lower(#0), "__host-")
   match match match is_only_for_https(#0) {
     true => not(#6)
     false => false
@@ -28021,7 +28035,7 @@ fn new(#0 name: String, #1 value: String, #2 path: String, #3 domain: Option[Str
     true => panic(join("browsers keep a cookie with the name `", #0, "` only if it is `https_only`"))
     false => ()
   }
-  match match #11 {
+  match match #14 {
     true => match String.not_equal(#2, "/") {
       true => true
       false => is_some[String](#3)
@@ -28031,8 +28045,14 @@ fn new(#0 name: String, #1 value: String, #2 path: String, #3 domain: Option[Str
     true => panic(join("browsers keep a cookie with the name `", #0, "` only with the path `/` and without a domain"))
     false => ()
   }
+  let #15 size: usize = usize.add(byte_len(#0), byte_len(encode(#1)))
+  match usize.greater(#15, most_bytes) {
+    true => panic(join("the cookie `", #0, "` has ", usize.text(#15), " bytes, and browsers throw one with more than ", usize.text(most_bytes), " away"))
+    false => ()
+  }
   Cookie { name: #0, value: #1, path: #2, domain: #3, lives: #4, same_site: #5, https_only: #6, hidden_from_scripts: #7 }
 }
+fn most_bytes() 4096usize
 fn is_only_for_https(#0 name: String) {
   let #1 start: String = to_lower(#0)
   match starts_with(#1, "__host-") {
@@ -28044,41 +28064,46 @@ fn text_of(#0 cookie: Cookie) {
   let mut #1 parts: Array[String] = Array[String].of(join(#0.name, "=", encode(#0.value)), join("Path=", #0.path))
   match #0.domain {
     Some{_0: #2 domain: String} => {
-      let #4 item: String = join("Domain=", #2)
-      #1 = array_push_owned(#1, #4)
+      let #6 item: String = join("Domain=", #2)
+      #1 = array_push_owned(#1, #6)
       ()
     }
     _ => ()
   }
   match #0.lives {
     Some{_0: #3 lives: Duration} => {
-      let #5 item: String = join("Max-Age=", i64.text(to_seconds(#3)))
-      #1 = array_push_owned(#1, #5)
+      let #4 seconds: i64 = to_seconds(#3)
+      let #5 is_more: Bool = i64.greater(#3, seconds(#4))
+      let #7 item: String = join("Max-Age=", i64.text(match #5 {
+        true => i64.add(#4, 1i64)
+        false => #4
+      }))
+      #1 = array_push_owned(#1, #7)
       ()
     }
     _ => ()
   }
-  let #6 item: String = match #0.same_site {
+  let #8 item: String = match #0.same_site {
     Strict{} => "SameSite=Strict"
     Lax{} => "SameSite=Lax"
     Anywhere{} => "SameSite=None"
   }
-  #1 = array_push_owned(#1, #6)
+  #1 = array_push_owned(#1, #8)
   match match #0.https_only {
     true => true
     false => impl Eq for SameSite.eq(#0.same_site, SameSite.Anywhere { })
   } {
     true => {
-      let #7 item: String = "Secure"
-      #1 = array_push_owned(#1, #7)
+      let #9 item: String = "Secure"
+      #1 = array_push_owned(#1, #9)
       ()
     }
     false => ()
   }
   match #0.hidden_from_scripts {
     true => {
-      let #8 item: String = "HttpOnly"
-      #1 = array_push_owned(#1, #8)
+      let #10 item: String = "HttpOnly"
+      #1 = array_push_owned(#1, #10)
       ()
     }
     false => ()
@@ -28154,32 +28179,36 @@ fn written(#0 event: Event) {
 }
 fn heartbeat() duration(Array[String].of("15s"), Array[Never].of())
 fn answer[E](#0 stream: Stream[Event, (Async, E)], #1 headers: Array[Header]) does (HttpStream, Async, E) {
-  let #2 headers: Array[Header] = push[Header](#1, Header { name: "cache-control", value: "no-cache" })
-  stream_answer[(Async, E)]("text/event-stream", 200u16, #2, fn(#3 out: Writer[HttpStream]) does (HttpStream, Async, E) scope[Unit, (HttpStream, E)](fn(#4 tasks: Scope[(HttpStream, E)]) does (HttpStream, Async, E) {
-    let #5 sent: Channel[Unit] = channel[Unit, (HttpStream, E)](#4, 1usize)
+  let #2 no_cache: Header = Header { name: "cache-control", value: "no-cache" }
+  let #3 headers: Array[Header] = match impl Eq for Option[T].eq[String] by {impl Eq for String}(found(#1, "cache-control"), Option[String].None { }) {
+    true => push[Header](#1, #2)
+    false => #1
+  }
+  stream_answer[(Async, E)]("text/event-stream", 200u16, #3, fn(#4 out: Writer[HttpStream]) does (HttpStream, Async, E) scope[Unit, (HttpStream, E)](fn(#5 tasks: Scope[(HttpStream, E)]) does (HttpStream, Async, E) {
+    let #6 sent: Channel[Unit] = channel[Unit, (HttpStream, E)](#5, 1usize)
     {
-      spawn[Unit, (HttpStream, E)](#4, fn() does (HttpStream, Async, E) keep_alive(#3, #5))
+      spawn[Unit, (HttpStream, E)](#5, fn() does (HttpStream, Async, E) keep_alive(#4, #6))
       ()
     }
-    write_text[HttpStream](#3, ":\n\n")
+    write_text[HttpStream](#4, ":\n\n")
     {
-      let #6 source: Stream[Event, (Async, E)] = #0
-      defer (which a handler can stop) end[Event, (Async, E)](#6)
-      loop0 match read[Event, (Async, E)](#6) {
-        Some{_0: #7 event: Event} => {
-          write_text[HttpStream](#3, written(#7))
-          send_now[Unit](#5, ())
+      let #7 source: Stream[Event, (Async, E)] = #0
+      defer (which a handler can stop) end[Event, (Async, E)](#7)
+      loop0 match read[Event, (Async, E)](#7) {
+        Some{_0: #8 event: Event} => {
+          write_text[HttpStream](#4, written(#8))
+          send_now[Unit](#6, ())
           ()
         }
         _ => break loop0
       }
       {
-        defer (which can fail) end[Event, (Async, E)](#6)
+        defer (which can fail) end[Event, (Async, E)](#7)
         ()
       }
       ()
     }
-    close[Unit](#5)
+    close[Unit](#6)
   }))
 }
 fn keep_alive(#0 out: Writer[HttpStream], #1 sent: Channel[Unit]) does (Async, HttpStream) loop0 match true {
@@ -28191,17 +28220,30 @@ fn keep_alive(#0 out: Writer[HttpStream], #1 sent: Channel[Unit]) does (Async, H
   false => break loop0
 }
 fn listen[E](#0 client: Client, #1 path: String) {
-  let #7 open: fn() -> Reader does (Http, Fail[EventError]) = fn() does (Http, Fail[EventError]) {
+  let #11 open: fn() -> Reader does (Http, Fail[EventError]) = fn() does (Http, Fail[EventError]) {
     let #2 request: Request = with_header(new(Method.Get { }, #1), "accept", "text/event-stream")
     let #6 answer: Download = handle open(#0, #2) with #5 {
       #5 handler: Fail[HttpError]
         raise(#3 error: HttpError) => perform Fail[EventError].raise(fn(#4 value: HttpError) EventError.NoAnswer { _0: #4 }(#3))
     }
+    let #7 kind: String = kind_of(#6.headers)
+    match match u16.not_equal(#6.status, 204u16) {
+      true => String.not_equal(#7, "text/event-stream")
+      false => false
+    } {
+      true => {
+        try #8 handler: Fail[HttpError] close[Array[u8], (Http, Fail[HttpError])](#6.body) with #8
+        let #9 reason: String = join("the answer is no stream of events, but `", take(#7, 100usize), "`")
+        let #10 problem: HttpProblem = HttpProblem.Other { _0: #9 }
+        perform Fail[EventError].raise(EventError.NoAnswer { _0: HttpError { url: #6.url, problem: #10, repeatable: false } })
+      }
+      false => ()
+    }
     reader(#6.body)
   }
-  new[Reader, Event, (Http, Fail[EventError], E)](#7, next_of, fn(#8 reader: Reader) does (Http, Fail[EventError], E) handle close(#8) with #11 {
-    #11 handler: Fail[HttpError]
-      raise(#9 error: HttpError) => perform Fail[EventError].raise(fn(#10 value: HttpError) EventError.NoAnswer { _0: #10 }(#9))
+  new[Reader, Event, (Http, Fail[EventError], E)](#11, next_of, fn(#12 reader: Reader) does (Http, Fail[EventError], E) handle close(#12) with #15 {
+    #15 handler: Fail[HttpError]
+      raise(#13 error: HttpError) => perform Fail[EventError].raise(fn(#14 value: HttpError) EventError.NoAnswer { _0: #14 }(#13))
   })
 }
 fn next_of(#0 reader: Reader) does (Http, Fail[EventError]) {
@@ -30336,14 +30378,15 @@ fn answer_of(#0 refusal: Refusal) {
   let mut #4 told: Array[(String, Value)] = Array[(String, Value)].of(("title", Value.Text { _0: title(#0.status) }), ("status", impl Encode for u16.encode(#0.status)), ("detail", Value.Text { _0: #0.message }))
   match not(is_empty[Value](#3)) {
     true => {
-      let #6 item: (String, Value) = ("mistakes", Value.List { _0: #3 })
-      #4 = array_push_owned(#4, #6)
+      let #8 item: (String, Value) = ("mistakes", Value.List { _0: #3 })
+      #4 = array_push_owned(#4, #8)
       ()
     }
     false => ()
   }
   let #5 kind: Header = Header { name: "content-type", value: "application/problem+json" }
-  Response { status: #0.status, headers: concat[Header](Array[Header].of(#5), #0.headers), body: to_bytes(encode[Value] by {impl Encode for Value}(Value.Object { _0: array_share(#4) }, 0usize)), url: "", cause: or[String](#0.cause, match u16.greater_or_equal(#0.status, 500u16) {
+  let #7 others: Array[Header] = impl Iter for Array[T].filter[Header, ()](#0.headers, fn(#6 header: Header) String.not_equal(to_lower(#6.name), "content-type"))
+  Response { status: #0.status, headers: concat[Header](Array[Header].of(#5), #7), body: to_bytes(encode[Value] by {impl Encode for Value}(Value.Object { _0: array_share(#4) }, 0usize)), url: "", cause: or[String](#0.cause, match u16.greater_or_equal(#0.status, 500u16) {
     true => Option[String].Some { _0: #0.message }
     false => Option[String].None { }
   }) }
@@ -30445,8 +30488,8 @@ fn param[T: Decode](#0 request: Request, #1 name: String) does Fail[Refusal] mat
 }
 fn query(#0 request: Request, #1 name: String) map[(String, String), String, ()](impl Iter for Array[T].find[(String, String), ()](pairs_of_query(#0), fn(#2 pair: (String, String)) String.equal(#2.0, #1)), fn(#3 pair: (String, String)) #3.1)
 fn pairs_of_query(#0 request: Request) {
-  let (_, #1 rest: String) = unwrap_or[(String, String)](split_once(#0.url, "?"), ("", ""))
-  decode_query(array_element(split(#1, "#"), 0usize))
+  let (_, #1 query: String) = unwrap_or[(String, String)](split_once(array_element(split(#0.url, "#"), 0usize), "?"), ("", ""))
+  decode_query(#1)
 }
 fn cookie(#0 request: Request, #1 name: String) sent(#0.headers, #1)
 fn read_query[T: Decode](#0 request: Request) does Fail[Refusal] read_pairs[T] by {#0}(400u16, "the query does not fit", pairs_of_query(#0))
@@ -30504,6 +30547,16 @@ fn refuse_packed(#0 request: Request) does Fail[Refusal] {
 }
 fn read_text(#0 request: Request) does Fail[Refusal] {
   refuse_packed(#0)
+  match match match is_empty[u8](#0.body) {
+    true => is_some[Arrival](#0.arrival)
+    false => false
+  } {
+    true => usize.greater(unwrap_or[usize](length_of(#0.headers), 0usize), 0usize)
+    false => false
+  } {
+    true => panic(join("the route of `", path(#0), "` is `streamed`, so its body is only in `request.body_stream()`"))
+    false => ()
+  }
   match ok_or[String, Refusal](from_bytes(#0.body), refusal(400u16, "the body is not text in UTF-8")) {
     Ok{_0: #1 value: String} => #1
     Err{_0: #2 error: Refusal} => perform Fail[Refusal].raise(#2)
@@ -31201,7 +31254,7 @@ fn serve_on[E](#0 server: HttpOpen, #1 routes: Array[Route[E]], #2 proxies: Prox
           join(impl Display for HttpError.display(#10))
         }))
         match (#11, #6.arrival) {
-          (Some{_0: #12 response: Response}, Some{_0: #13 arrival: Arrival}) => send(#6, #13, unwrap_or[Response](now[Option[Response]](#7), #12))
+          (Some{_0: #12 response: Response}, Some{_0: #13 arrival: Arrival}) => send(#6, #13, with_added(unwrap_or[Response](now[Option[Response]](#7), #12), #13))
           _ => ()
         }
       })
@@ -31210,6 +31263,10 @@ fn serve_on[E](#0 server: HttpOpen, #1 routes: Array[Route[E]], #2 proxies: Prox
   }
   false => break loop0
 })
+fn with_added(#0 answer: Response, #1 arrival: Arrival) {
+  let #3 added: Array[Header] = impl Iter for Array[T].filter[Header, ()](added_headers(#1), fn(#2 header: Header) String.not_equal(to_lower(#2.name), "set-cookie"))
+  Response { headers: with_missing(#0.headers, #3), status: #0.status, body: #0.body, url: #0.url, cause: #0.cause }
+}
 fn send(#0 request: Request, #1 arrival: Arrival, #2 response: Response) does HttpServer {
   match is_ok[Unit, HttpError](perform HttpServer.send_answer(#1, #2)) {
     true => return ()
@@ -32191,6 +32248,11 @@ fn has(#0 range: Range, #1 address: Address) {
   true
 }
 fn without_port(#0 text: String) {
+  let #1 address: String = before_port(#0)
+  let #3 inside: Option[String] = filter[String, ()](strip_prefix(to_lower(#1), "::ffff:"), fn(#2 rest: String) is_some[(u16, u16)](four_numbers(#2)))
+  unwrap_or[String](#3, #1)
+}
+fn before_port(#0 text: String) {
   match and_then[String, (String, String), ()](strip_prefix(#0, "["), fn(#1 text: String) split_once(#1, "]")) {
     Some{_0: (#2 address: String, _)} => return #2
     _ => ()
@@ -32622,7 +32684,8 @@ fn one(#0 word: String, #1 shape: Shape) {
 }
 fn write[T: Encode](#0 value: T) match encode[T] by {#0}(#0) {
   Object{_0: #1 fields: Array[(String, Value)]} => impl Iter for Array[T].flat_map[(String, Value), (String, String), ()](#1, fn(#2 field: (String, Value)) impl Iter for Array[T].map[String, (String, String), ()](texts_of(#2.1), fn(#3 text: String) (#2.0, #3)))
-  _ => Array[(String, String)].of()
+  Null{} => Array[(String, String)].of()
+  _ => panic("a form or a query is made of a record or a map, and this value has no names")
 }
 fn texts_of(#0 value: Value) match #0 {
   Null{} => Array[String].of()
@@ -32631,7 +32694,8 @@ fn texts_of(#0 value: Value) match #0 {
 }
 fn text_of(#0 value: Value) match #0 {
   (Text{_0: #1 text: String} | Moment{_0: #1 text: String}) => #1
-  #2 other: Value => encode[Value] by {impl Encode for Value}(#2, 0usize)
+  Bytes{_0: #2 bytes: Array[u8]} => encode(#2)
+  #3 other: Value => encode[Value] by {impl Encode for Value}(#3, 0usize)
 }
 fn worded(#0 error: DecodeError, #1 word: fn(Array[String]) -> Array[String]) DecodeError { mistakes: impl Iter for Array[T].map[Mistake, Mistake, ()](#0.mistakes, fn(#2 mistake: Mistake) match (split_once(#2.problem, ", found "), #1(#2.path)) {
   (Some{_0: (#3 expected: String, _)}, [#4 word: String]) => {
@@ -36296,22 +36360,30 @@ fn decode_query(#0 text: String) impl Iter for Array[T].map[String, (String, Str
   (decoded(#3, 32u8), decoded(#4, 32u8))
 })
 fn pairs[T: Encode](#0 value: T) write[T] by {#0}(#0)
-fn leads_up(#0 path: String) {
+fn leads_up(#0 path: String) impl Iter for Array[T].any[String, ()](split(as_browsers_read(#0), "/"), fn(#1 step: String) {
+  let #2 step: String = decode(#1)
+  match String.equal(#2, ".") {
+    true => true
+    false => String.equal(#2, "..")
+  }
+})
+fn names_server(#0 link: String) starts_with(as_browsers_read(#0), "//")
+fn as_browsers_read(#0 link: String) {
   let #1 path: String = replace(array_element(split(array_element(split(#0, "?"), 0usize), "#"), 0usize), "\\", "/")
-  let #4 path: String = {
-    let #7 self: Array[String] = Array[String].of("\n", "\r", "\t")
+  {
+    let #4 self: Array[String] = Array[String].of("\n", "\r", "\t")
     {
-      let mut #8 path: String = #1
+      let mut #5 path: String = #1
       {
-        let #9 items: Array[String] = #7
-        let mut #10 state: usize = impl Iter for Array[T].start[String](#9)
-        loop0 match impl Iter for Array[T].next[String](#9, #10) {
-          Some{_0: (#11 item: String, #12 next: usize)} => {
-            #10 = #12
+        let #6 items: Array[String] = #4
+        let mut #7 state: usize = impl Iter for Array[T].start[String](#6)
+        loop0 match impl Iter for Array[T].next[String](#6, #7) {
+          Some{_0: (#8 item: String, #9 next: usize)} => {
+            #7 = #9
             {
               {
-                let #3 end: String = #11
-                #8 = replace(#8, #3, "")
+                let #3 end: String = #8
+                #5 = replace(#5, #3, "")
               }
               ()
             }
@@ -36319,16 +36391,9 @@ fn leads_up(#0 path: String) {
           _ => break loop0
         }
       }
-      #8
+      #5
     }
   }
-  impl Iter for Array[T].any[String, ()](split(#4, "/"), fn(#5 step: String) {
-    let #6 step: String = decode(#5)
-    match String.equal(#6, ".") {
-      true => true
-      false => String.equal(#6, "..")
-    }
-  })
 }
 fn is_start(#0 text: String) match try #1 handler: Fail[UrlError] parse(#0) with #1 {
   Ok{_0: #2 url: Url} => match match contains[String] by {impl Eq for String}(Array[String].of("http", "https"), scheme(#2)) {
@@ -43156,16 +43221,20 @@ fn text[T: Decode](#0 settings: Settings[T], #1 name: String, #2 text: String) {
     false => match #4 {
       true => {
         let #9 whole: Result[T, DecodeError] = try #8 handler: Fail[DecodeError] decode[T] by {#0}(#2, true) with #8
-        with_layer[T](with_lines[T](#0, #1, err[T, DecodeError](#9)), #1, try #10 handler: Fail[DecodeError] parse(#2) with #10)
+        let #12 read: Result[Value, DecodeError] = map[Value, Value, DecodeError, ()](try #10 handler: Fail[DecodeError] parse(#2) with #10, fn(#11 value: Value) match impl Eq for Value.eq(#11, Value.Null { }) {
+          true => Value.Object { _0: Array[(String, Value)].of() }
+          false => #11
+        })
+        with_layer[T](with_lines[T](#0, #1, err[T, DecodeError](#9)), #1, #12)
       }
       false => match ends_with(#3, ".json") {
         true => {
-          let #12 whole: Result[T, DecodeError] = try #11 handler: Fail[DecodeError] decode[T] by {#0}(#2, true) with #11
-          with_layer[T](with_lines[T](#0, #1, err[T, DecodeError](#12)), #1, try #13 handler: Fail[DecodeError] parse(#2) with #13)
+          let #14 whole: Result[T, DecodeError] = try #13 handler: Fail[DecodeError] decode[T] by {#0}(#2, true) with #13
+          with_layer[T](with_lines[T](#0, #1, err[T, DecodeError](#14)), #1, try #15 handler: Fail[DecodeError] parse(#2) with #15)
         }
         false => {
-          let #14 problem: String = "the name does not end with `.toml`, `.yaml`, `.yml`, or `.json`"
-          without_source[T](#0, #1, "", #14)
+          let #16 problem: String = "the name does not end with `.toml`, `.yaml`, `.yml`, or `.json`"
+          without_source[T](#0, #1, "", #16)
         }
       }
     }
@@ -43746,19 +43815,26 @@ fn read_head(#0 bytes: Array[u8]) does Fail[TarError] {
     true => array_concat(#13, array_concat(Array[u8].of(47u8), #12))
     false => #12
   }
-  Option[Head].Some { _0: Head { name: #15, target: text(#0, 157usize, 100usize), permissions: impl Numeric for u64.to_u32(bit_and_u64(number(#0, 100usize, 8usize), 511u64)), size: number(#0, 124usize, 12usize), seconds: unwrap_or[i64](impl Numeric for u64.try_to_i64(number(#0, 136usize, 12usize)), 0i64), kind: array_element(#0, 156usize) } }
+  Option[Head].Some { _0: Head { name: #15, target: text(#0, 157usize, 100usize), permissions: impl Numeric for u64.to_u32(bit_and_u64(number(#0, 100usize, 8usize), 511u64)), size: number(#0, 124usize, 12usize), seconds: date(#0, 136usize, 12usize), kind: array_element(#0, 156usize) } }
 }
 fn text(#0 bytes: Array[u8], #1 at: usize, #2 count: usize) take_while[u8, ()](slice[u8](#0, #1, usize.add(#1, #2)), fn(#3 byte: u8) u8.not_equal(#3, 0u8))
+fn date(#0 bytes: Array[u8], #1 at: usize, #2 count: usize) does Fail[TarError] {
+  match u8.not_equal(array_element(#0, #1), 255u8) {
+    true => return unwrap_or[i64](impl Numeric for u64.try_to_i64(number(#0, #1, #2)), 0i64)
+    false => ()
+  }
+  let #7 below: Option[i64] = impl Iter for Array[T].fold[u8, Option[i64], ()](slice[u8](#0, #1, usize.add(#1, #2)), Option[i64].Some { _0: 0i64 }, fn(#3 sum: Option[i64], #4 byte: u8) and_then[i64, i64, ()](and_then[i64, i64, ()](#3, fn(#5 sum: i64) impl Integer for i64.try_mul(#5, 256i64)), fn(#6 sum: i64) impl Integer for i64.try_add(#6, i64.subtract(255i64, convert_u8_to_i64(#4)))))
+  i64.subtract(-1i64, match #7 {
+    Some{_0: #8 value: i64} => #8
+    None{} => perform Fail[TarError].raise(TarError.NotTar { _0: "a number in it is broken" })
+  })
+}
 fn number(#0 bytes: Array[u8], #1 at: usize, #2 count: usize) does Fail[TarError] {
   let #3 field: Array[u8] = slice[u8](#0, #1, usize.add(#1, #2))
   let #4 first: u8 = array_element(#3, 0usize)
   let #5 wrong: TarError = TarError.NotTar { _0: "a number in it is broken" }
   match u8.greater_or_equal(#4, 128u8) {
     true => {
-      match u8.equal(#4, 255u8) {
-        true => return 0u64
-        false => ()
-      }
       let #10 rest: Option[u64] = impl Iter for Array[T].fold[u8, Option[u64], ()](skip[u8](#3, 1usize), Option[u64].Some { _0: convert_u8_to_u64(u8.subtract(#4, 128u8)) }, fn(#6 sum: Option[u64], #7 byte: u8) and_then[u64, u64, ()](and_then[u64, u64, ()](#6, fn(#8 sum: u64) impl Integer for u64.try_mul(#8, 256u64)), fn(#9 sum: u64) impl Integer for u64.try_add(#9, convert_u8_to_u64(#7))))
       return match #10 {
         Some{_0: #11 value: u64} => #11
@@ -44020,7 +44096,7 @@ fn entry_of(#0 head: Head, #1 kind: TarKind, #2 found: fn(String) -> Option[Arra
       Ok{_0: #17 value: i64} => #17
       Err{_0: #18 error: TarError} => perform Fail[TarError].raise(#18)
     }
-    None{} => i64.multiply(impl Ord for i64.min(#0.seconds, 253402300799i64), 1000000i64)
+    None{} => i64.multiply(impl Ord for i64.min(impl Ord for i64.max(#0.seconds, -62135596800i64), 253402300799i64), 1000000i64)
   }
   TarEntry { name: #4, kind: #8, permissions: #0.permissions, size: match impl Eq for TarKind.eq(#8, TarKind.PlainFile { }) {
     true => #15
@@ -44089,13 +44165,17 @@ fn extract[E](#0 bytes: Stream[Array[u8], E], #1 folder: String, #2 most_bytes: 
               true => perform Fail[TarError].raise(TarError.BadName { _0: #11 })
               false => ()
             }
-            let #13 path: String = match place_for(#1, #11) {
-              Some{_0: #12 value: String} => #12
+            let #12 place: Option[String] = match impl Eq for TarKind.eq(#9.kind, TarKind.Folder { }) {
+              true => folder_for(#1, #11)
+              false => place_for(#1, #11)
+            }
+            let #14 path: String = match #12 {
+              Some{_0: #13 value: String} => #13
               None{} => perform Fail[TarError].raise(TarError.BadName { _0: #11 })
             }
-            let #28 key: String = #11
-            let #29 place: usize = map_find(#4, #28, compare[String] by {impl Ord for String})
-            #4 = map_without_owned(#4, #29)
+            let #29 key: String = #11
+            let #30 place: usize = map_find(#4, #29, compare[String] by {impl Ord for String})
+            #4 = map_without_owned(#4, #30)
             match #9.kind {
               PlainFile{} => {
                 match u64.greater(#9.size, #3) {
@@ -44103,30 +44183,34 @@ fn extract[E](#0 bytes: Stream[Array[u8], E], #1 folder: String, #2 most_bytes: 
                   false => ()
                 }
                 #3 = u64.subtract(#3, #9.size)
-                let #14 permissions: u32 = bit_and_u32(#9.permissions, 493u32)
-                write_file[(E, Fail[TarError])](#13, #14, Option[Time].Some { _0: #9.changed }, #10)
+                let #15 permissions: u32 = bit_and_u32(#9.permissions, 493u32)
+                write_file[(E, Fail[TarError])](#14, #15, Option[Time].Some { _0: #9.changed }, #10)
               }
               Folder{} => {
-                match perform Files.create_folder(#13) {
-                  Ok{_0: #15 value: Unit} => #15
-                  Err{_0: #16 error: FileError} => perform Fail[FileError].raise(#16)
-                }
-                let #30 item: (String, TarEntry) = (#13, #9)
-                #5 = array_push_owned(#5, #30)
-                ()
+                let #31 item: (String, TarEntry) = (#14, #9)
+                #5 = array_push_owned(#5, #31)
               }
-              Link{_0: #17 to: String} => {
-                match not(stays_inside(#11, #17)) {
+              Link{_0: #16 to: String} => {
+                match not(stays_inside(#11, #16)) {
                   true => perform Fail[TarError].raise(leads_out(#11))
                   false => ()
                 }
-                let #31 key: String = #11
-                let #32 value: String = #17
-                let #33 place: usize = map_find(#4, #31, compare[String] by {impl Ord for String})
-                #4 = map_put_owned(#4, #33, #31, #32)
+                let #32 key: String = #11
+                let #33 value: String = #16
+                let #34 place: usize = map_find(#4, #32, compare[String] by {impl Ord for String})
+                #4 = map_put_owned(#4, #34, #32, #33)
                 ()
               }
-              HardLink{_0: #18 to: String} => make_second_name(#1, #11, #13, #18)
+              HardLink{_0: #17 second: String} => match get[String, String] by {impl Ord for String}(#4, #17) {
+                Some{_0: #18 to: String} if not(stays_inside(#11, #18)) => perform Fail[TarError].raise(leads_out(#11))
+                Some{_0: #19 to: String} => {
+                  let #35 key: String = #11
+                  let #36 value: String = #19
+                  let #37 place: usize = map_find(#4, #35, compare[String] by {impl Ord for String})
+                  #4 = map_put_owned(#4, #37, #35, #36)
+                }
+                None{} => make_second_name(#1, #11, #14, #17)
+              }
               Special{} => perform Fail[TarError].raise(TarError.Unsupported { name: #11, reason: "it is a device or a pipe" })
             }
           }
@@ -44143,21 +44227,21 @@ fn extract[E](#0 bytes: Stream[Array[u8], E], #1 folder: String, #2 most_bytes: 
   }
   match make_links(#1, array_share(#4)) {
     Ok{_0: _} => ()
-    Err{_0: NoPlace{_0: #19 name: String}} => perform Fail[TarError].raise(TarError.BadName { _0: #19 })
-    Err{_0: LeadsOut{_0: #20 name: String}} => perform Fail[TarError].raise(leads_out(#20))
+    Err{_0: NoPlace{_0: #20 name: String}} => perform Fail[TarError].raise(TarError.BadName { _0: #20 })
+    Err{_0: LeadsOut{_0: #21 name: String}} => perform Fail[TarError].raise(leads_out(#21))
   }
   {
-    let #21 items: Array[(String, TarEntry)] = reverse[(String, TarEntry)](array_share(#5))
-    let mut #22 state: usize = impl Iter for Array[T].start[(String, TarEntry)](#21)
-    loop1 match impl Iter for Array[T].next[(String, TarEntry)](#21, #22) {
-      Some{_0: ((#24 path: String, #25 entry: TarEntry), #23 next: usize)} => {
-        #22 = #23
+    let #22 items: Array[(String, TarEntry)] = reverse[(String, TarEntry)](array_share(#5))
+    let mut #23 state: usize = impl Iter for Array[T].start[(String, TarEntry)](#22)
+    loop1 match impl Iter for Array[T].next[(String, TarEntry)](#22, #23) {
+      Some{_0: ((#25 path: String, #26 entry: TarEntry), #24 next: usize)} => {
+        #23 = #24
         {
-          match perform Files.set_permissions(#24, bit_or_u32(bit_and_u32(#25.permissions, 493u32), 448u32)) {
-            Ok{_0: #26 value: Unit} => #26
-            Err{_0: #27 error: FileError} => perform Fail[FileError].raise(#27)
+          match perform Files.set_permissions(#25, bit_or_u32(bit_and_u32(#26.permissions, 493u32), 448u32)) {
+            Ok{_0: #27 value: Unit} => #27
+            Err{_0: #28 error: FileError} => perform Fail[FileError].raise(#28)
           }
-          set_dates(#24, Option[Time].Some { _0: #25.changed }, Option[Time].None { })
+          set_dates(#25, Option[Time].Some { _0: #26.changed }, Option[Time].None { })
         }
       }
       _ => break loop1
@@ -44720,7 +44804,7 @@ fn read_list[E](#0 size: u64, #1 read_at: fn(u64, usize) -> Array[u8] does E) do
       Ok{_0: #23 value: u64} => #23
       Err{_0: #24 error: ZipError} => perform Fail[ZipError].raise(#24)
     }
-    Place { start: #25, entry: #22.entry, written: #22.written, method: #22.method, is_hidden: #22.is_hidden, is_link: #22.is_link, crc: #22.crc }
+    Place { start: #25, entry: #22.entry, written: #22.written, method: #22.method, is_hidden: #22.is_hidden, is_link: #22.is_link, permissions: #22.permissions, crc: #22.crc }
   })
   refuse_overlaps(#26, #19)
   #26
@@ -44924,10 +45008,10 @@ fn place_of(#0 list: Array[u8], #1 at: usize, #2 written: Array[u8], #3 name: St
     true => number(#0, usize.add(#1, 40usize), 2usize)
     false => 0u64
   }
-  Place { entry: ZipEntry { name: #3, is_folder: ends_with(#3, "/"), is_executable: match u64.equal(u64.divide(#10, 4096u64), 8u64) {
+  Place { entry: ZipEntry { name: #3, is_folder: ends_with(#3, "/"), is_executable: match contains(Array[u64].of(0u64, 8u64), u64.divide(#10, 4096u64)) {
     true => u64.not_equal(bit_and_u64(#10, 73u64), 0u64)
     false => false
-  }, size: #6, packed_size: #7, changed: #9 }, written: #2, method: number(#0, usize.add(#1, 10usize), 2usize), is_hidden: u64.equal(u64.remainder(number(#0, usize.add(#1, 8usize), 2usize), 2u64), 1u64), is_link: u64.equal(u64.divide(#10, 4096u64), 10u64), crc: impl Numeric for u64.to_u32(number(#0, usize.add(#1, 16usize), 4usize)), start: #8 }
+  }, size: #6, packed_size: #7, changed: #9 }, written: #2, method: number(#0, usize.add(#1, 10usize), 2usize), is_hidden: u64.equal(u64.remainder(number(#0, usize.add(#1, 8usize), 2usize), 2u64), 1u64), is_link: u64.equal(u64.divide(#10, 4096u64), 10u64), permissions: filter[u32, ()](Option[u32].Some { _0: impl Numeric for u64.to_u32(bit_and_u64(#10, 511u64)) }, fn(#11 permissions: u32) u32.not_equal(#11, 0u32)), crc: impl Numeric for u64.to_u32(number(#0, usize.add(#1, 16usize), 4usize)), start: #8 }
 }
 fn with_extra(#0 said: Said, #1 extra: Array[u8]) {
   let mut #2 said: Said = #0
@@ -44977,13 +45061,30 @@ fn with_extra(#0 said: Said, #1 extra: Array[u8]) {
       } {
         true => {
           let #12 seconds: i64 = impl Numeric for u64.to_i64(number(#1, usize.add(#5, 1usize), 4usize))
-          let #13 seconds: i64 = match i64.greater(#12, 2147483647i64) {
+          let #14 is_late: Bool = unwrap_or[Bool](map[Time, Bool, ()](#2.changed, fn(#13 time: Time) i64.greater(to_unix_seconds(#13), 2145916800i64)), false)
+          let #15 seconds: i64 = match match i64.greater(#12, 2147483647i64) {
+            true => not(#14)
+            false => false
+          } {
             true => i64.subtract(#12, 4294967296i64)
             false => #12
           }
           {
-            let #14 old: Said = #2
-            #2 = Said { changed: Option[Time].Some { _0: from_unix_seconds(#13) }, size: #14.size, packed_size: #14.packed_size, start: #14.start }
+            let #16 old: Said = #2
+            #2 = Said { changed: Option[Time].Some { _0: from_unix_seconds(#15) }, size: #16.size, packed_size: #16.packed_size, start: #16.start }
+          }
+          ()
+        }
+        false => ()
+      }
+      match match u64.equal(#4, 10u64) {
+        true => u64.equal(number(#1, usize.add(#5, 4usize), 2usize), 1u64)
+        false => false
+      } {
+        true => {
+          {
+            let #17 old: Said = #2
+            #2 = Said { changed: or[Time](time_of_windows(number(#1, usize.add(#5, 8usize), 8usize)), #2.changed), size: #17.size, packed_size: #17.packed_size, start: #17.start }
           }
           ()
         }
@@ -44995,6 +45096,17 @@ fn with_extra(#0 said: Said, #1 extra: Array[u8]) {
     false => break loop0
   }
   #2
+}
+fn time_of_windows(#0 ticks: u64) {
+  let #1 micros: u64 = u64.divide(#0, 10u64)
+  match match u64.equal(#1, 0u64) {
+    true => true
+    false => u64.greater(#1, 265046774399999999u64)
+  } {
+    true => return Option[Time].None { }
+    false => ()
+  }
+  Option[Time].Some { _0: from_unix_micros(i64.subtract(impl Numeric for u64.to_i64(#1), 11644473600000000i64)) }
 }
 fn time_of(#0 date: u64, #1 time: u64) {
   let #3 two: fn(u64) -> String = fn(#2 value: u64) pad_start(join(u64.text(#2)), 2usize, '0')
@@ -45134,9 +45246,22 @@ fn is_inside(#0 name: String) {
     false => false
   }
 }
-fn place_for(#0 folder: String, #1 name: String) does (Files, Fail[FileError]) match inside(#0, #1) {
+fn place_for(#0 folder: String, #1 name: String) does (Files, Fail[FileError]) {
+  let #2 above: String = unwrap_or[String](parent(#1), ".")
+  match inside(#0, #2) {
+    Some{_0: #3 place: String} => {
+      match perform Files.create_folder(#3) {
+        Ok{_0: #4 value: Unit} => #4
+        Err{_0: #5 error: FileError} => perform Fail[FileError].raise(#5)
+      }
+      inside(#0, #1)
+    }
+    _ => return Option[String].None { }
+  }
+}
+fn folder_for(#0 folder: String, #1 name: String) does (Files, Fail[FileError]) match inside(#0, #1) {
   Some{_0: #2 path: String} => {
-    match perform Files.create_folder(unwrap_or[String](parent(#2), #0)) {
+    match perform Files.create_folder(#2) {
       Ok{_0: #3 value: Unit} => #3
       Err{_0: #4 error: FileError} => perform Fail[FileError].raise(#4)
     }
@@ -45145,36 +45270,43 @@ fn place_for(#0 folder: String, #1 name: String) does (Files, Fail[FileError]) m
   _ => return Option[String].None { }
 }
 fn write_file[E](#0 path: String, #1 permissions: u32, #2 changed: Option[Time], #3 bytes: Stream[Array[u8], E]) does (Files, Fail[FileError], E) {
-  let #6 file: OpenFile = match perform Files.replace_file(#0, true) {
-    Ok{_0: #4 value: OpenFile} => #4
-    Err{_0: #5 error: FileError} => perform Fail[FileError].raise(#5)
+  match impl Eq for Result[T,E].eq[FileKind, FileError] by {impl Eq for FileKind, impl Eq for FileError}(map[FileInfo, FileKind, FileError, ()](perform Files.link_info(#0), fn(#4 info: FileInfo) #4.kind), Result[FileKind, FileError].Ok { _0: FileKind.Link { } }) {
+    true => match perform Files.remove(#0) {
+      Ok{_0: #5 value: Unit} => #5
+      Err{_0: #6 error: FileError} => perform Fail[FileError].raise(#6)
+    }
+    false => ()
   }
-  defer perform Files.close_file(#6)
+  let #9 file: OpenFile = match perform Files.replace_file(#0, true) {
+    Ok{_0: #7 value: OpenFile} => #7
+    Err{_0: #8 error: FileError} => perform Fail[FileError].raise(#8)
+  }
+  defer perform Files.close_file(#9)
   {
-    let #7 source: Stream[Array[u8], E] = #3
-    defer (which a handler can stop) end[Array[u8], E](#7)
-    loop0 match read[Array[u8], E](#7) {
-      Some{_0: #8 part: Array[u8]} => match perform Files.write_part(#6, #8) {
-        Ok{_0: #9 value: Unit} => #9
-        Err{_0: #10 error: FileError} => perform Fail[FileError].raise(#10)
+    let #10 source: Stream[Array[u8], E] = #3
+    defer (which a handler can stop) end[Array[u8], E](#10)
+    loop0 match read[Array[u8], E](#10) {
+      Some{_0: #11 part: Array[u8]} => match perform Files.write_part(#9, #11) {
+        Ok{_0: #12 value: Unit} => #12
+        Err{_0: #13 error: FileError} => perform Fail[FileError].raise(#13)
       }
       _ => break loop0
     }
     {
-      defer (which can fail) end[Array[u8], E](#7)
+      defer (which can fail) end[Array[u8], E](#10)
       ()
     }
     ()
   }
-  match perform Files.keep_file(#6, false) {
-    Ok{_0: #11 value: Unit} => #11
-    Err{_0: #12 error: FileError} => perform Fail[FileError].raise(#12)
-  }
-  match perform Files.set_permissions(#0, #1) {
-    Ok{_0: #13 value: Unit} => #13
-    Err{_0: #14 error: FileError} => perform Fail[FileError].raise(#14)
+  match perform Files.keep_file(#9, false) {
+    Ok{_0: #14 value: Unit} => #14
+    Err{_0: #15 error: FileError} => perform Fail[FileError].raise(#15)
   }
   set_dates(#0, #2, Option[Time].None { })
+  match perform Files.set_permissions(#0, #1) {
+    Ok{_0: #16 value: Unit} => #16
+    Err{_0: #17 error: FileError} => perform Fail[FileError].raise(#17)
+  }
 }
 fn stays_inside(#0 name: String, #1 to: String) {
   match match is_empty(#1) {
@@ -45455,7 +45587,7 @@ fn extract[E](#0 archive: ZipArchive[E], #1 folder: String, #2 most_bytes: usize
       _ => break loop0
     }
   }
-  let mut #9 folders: Array[(String, Option[Time])] = Array[(String, Option[Time])].of()
+  let mut #9 folders: Array[(String, Option[Time], Option[u32])] = Array[(String, Option[Time], Option[u32])].of()
   let mut #10 links: Map[String, String] = new[String, String]()
   match perform Files.create_folder(#1) {
     Ok{_0: #11 value: Unit} => #11
@@ -45465,43 +45597,44 @@ fn extract[E](#0 archive: ZipArchive[E], #1 folder: String, #2 most_bytes: usize
     let #13 items: Array[Place] = #0.places
     let mut #14 state: usize = impl Iter for Array[T].start[Place](#13)
     loop1 match impl Iter for Array[T].next[Place](#13, #14) {
-      Some{_0: ({entry: #16 entry: ZipEntry, is_link: #17 is_link: Bool}, #15 next: usize)} => {
+      Some{_0: ({entry: #16 entry: ZipEntry, is_link: #17 is_link: Bool, permissions: #18 permissions: Option[u32]}, #15 next: usize)} => {
         #14 = #15
         {
-          let {name: #18 name: String, changed: #19 changed: Option[Time]} = #16
-          let #21 path: String = match place_for(#1, #18) {
-            Some{_0: #20 value: String} => #20
-            None{} => perform Fail[ZipError].raise(ZipError.BadName { _0: #18 })
+          let {name: #19 name: String, changed: #20 changed: Option[Time]} = #16
+          let #21 is_folder: Bool = match #16.is_folder {
+            true => not(#17)
+            false => false
+          }
+          let #22 place: Option[String] = match #21 {
+            true => folder_for(#1, #19)
+            false => place_for(#1, #19)
+          }
+          let #24 path: String = match #22 {
+            Some{_0: #23 value: String} => #23
+            None{} => perform Fail[ZipError].raise(ZipError.BadName { _0: #19 })
           }
           match #17 {
             true => {
-              let #22 to: String = unwrap_or[String](from_bytes(read[E](#0, #18, 4096usize)), "")
-              match not(stays_inside(#18, #22)) {
-                true => perform Fail[ZipError].raise(leads_out(#18))
+              let #25 to: String = unwrap_or[String](from_bytes(read[E](#0, #19, 4096usize)), "")
+              match not(stays_inside(#19, #25)) {
+                true => perform Fail[ZipError].raise(leads_out(#19))
                 false => ()
               }
-              let #33 key: String = #18
-              let #34 value: String = #22
-              let #35 place: usize = map_find(#10, #33, compare[String] by {impl Ord for String})
-              #10 = map_put_owned(#10, #35, #33, #34)
+              let #38 key: String = #19
+              let #39 value: String = #25
+              let #40 place: usize = map_find(#10, #38, compare[String] by {impl Ord for String})
+              #10 = map_put_owned(#10, #40, #38, #39)
               ()
             }
-            false => match #16.is_folder {
+            false => match #21 {
               true => {
-                match perform Files.create_folder(#21) {
-                  Ok{_0: #23 value: Unit} => #23
-                  Err{_0: #24 error: FileError} => perform Fail[FileError].raise(#24)
-                }
-                let #36 item: (String, Option[Time]) = (#21, #19)
-                #9 = array_push_owned(#9, #36)
+                let #41 item: (String, Option[Time], Option[u32]) = (#24, #20, #18)
+                #9 = array_push_owned(#9, #41)
                 ()
               }
               false => {
-                let #25 permissions: u32 = match #16.is_executable {
-                  true => 493u32
-                  false => 420u32
-                }
-                write_file[(E, Fail[ZipError])](#21, #25, #19, read_stream[E](#0, #18, #2))
+                let #26 permissions: u32 = bit_and_u32(unwrap_or[u32](#18, 420u32), 493u32)
+                write_file[(E, Fail[ZipError])](#24, #26, #20, read_stream[E](#0, #19, #2))
               }
             }
           }
@@ -45512,16 +45645,25 @@ fn extract[E](#0 archive: ZipArchive[E], #1 folder: String, #2 most_bytes: usize
   }
   match make_links(#1, array_share(#10)) {
     Ok{_0: _} => ()
-    Err{_0: NoPlace{_0: #26 name: String}} => perform Fail[ZipError].raise(ZipError.BadName { _0: #26 })
-    Err{_0: LeadsOut{_0: #27 name: String}} => perform Fail[ZipError].raise(leads_out(#27))
+    Err{_0: NoPlace{_0: #27 name: String}} => perform Fail[ZipError].raise(ZipError.BadName { _0: #27 })
+    Err{_0: LeadsOut{_0: #28 name: String}} => perform Fail[ZipError].raise(leads_out(#28))
   }
   {
-    let #28 items: Array[(String, Option[Time])] = reverse[(String, Option[Time])](array_share(#9))
-    let mut #29 state: usize = impl Iter for Array[T].start[(String, Option[Time])](#28)
-    loop2 match impl Iter for Array[T].next[(String, Option[Time])](#28, #29) {
-      Some{_0: ((#31 path: String, #32 changed: Option[Time]), #30 next: usize)} => {
-        #29 = #30
-        set_dates(#31, #32, Option[Time].None { })
+    let #29 items: Array[(String, Option[Time], Option[u32])] = reverse[(String, Option[Time], Option[u32])](array_share(#9))
+    let mut #30 state: usize = impl Iter for Array[T].start[(String, Option[Time], Option[u32])](#29)
+    loop2 match impl Iter for Array[T].next[(String, Option[Time], Option[u32])](#29, #30) {
+      Some{_0: ((#32 path: String, #33 changed: Option[Time], #34 permissions: Option[u32]), #31 next: usize)} => {
+        #30 = #31
+        {
+          match #34 {
+            Some{_0: #35 permissions: u32} => match perform Files.set_permissions(#32, bit_or_u32(bit_and_u32(#35, 493u32), 448u32)) {
+              Ok{_0: #36 value: Unit} => #36
+              Err{_0: #37 error: FileError} => perform Fail[FileError].raise(#37)
+            }
+            _ => ()
+          }
+          set_dates(#32, #33, Option[Time].None { })
+        }
       }
       _ => break loop2
     }
@@ -45558,7 +45700,17 @@ fn pack(#0 files: Array[(String, Array[u8])]) does Fail[ZipError] in_memory[Fail
     _ => break loop0
   }
 }))
-fn add[E](#0 archive: ZipWriter[E], #1 name: String, #2 bytes: Array[u8], #3 changed: Option[Time], #4 executable: Bool) does (Fail[ZipError], E) {
+fn add[E](#0 archive: ZipWriter[E], #1 name: String, #2 bytes: Array[u8], #3 changed: Option[Time], #4 executable: Bool) does (E, Fail[ZipError]) {
+  let #5 permissions: u32 = match match #4 {
+    true => true
+    false => ends_with(#1, "/")
+  } {
+    true => 493u32
+    false => 420u32
+  }
+  add_whole[E](#0, #1, #2, #3, #5)
+}
+fn add_whole[E](#0 archive: ZipWriter[E], #1 name: String, #2 bytes: Array[u8], #3 changed: Option[Time], #4 permissions: u32) does (Fail[ZipError], E) {
   let #5 size: u64 = convert_usize_to_u64(len[u8](#2))
   match match ends_with(#1, "/") {
     true => u64.greater(#5, 0u64)
@@ -45568,7 +45720,7 @@ fn add[E](#0 archive: ZipWriter[E], #1 name: String, #2 bytes: Array[u8], #3 cha
     false => ()
   }
   match not(fits(#5)) {
-    true => return add_stream[E](#0, #1, from_items[E](Array[Array[u8]].of(#2)), #3, #4)
+    true => return add_parts[E](#0, #1, from_items[E](Array[Array[u8]].of(#2)), #3, #4)
     false => ()
   }
   alone[Turn, Unit, (Fail[ZipError], E)](#0.turn, fn() does (Fail[ZipError], E) {
@@ -45585,7 +45737,11 @@ fn add[E](#0 archive: ZipWriter[E], #1 name: String, #2 bytes: Array[u8], #3 cha
     finish[E](#0, #6, #11, false)
   })
 }
-fn add_stream[E](#0 archive: ZipWriter[E], #1 name: String, #2 bytes: Stream[Array[u8], E], #3 changed: Option[Time], #4 executable: Bool) does (E, Fail[ZipError]) alone[Turn, Unit, (E, Fail[ZipError])](#0.turn, fn() does (E, Fail[ZipError]) {
+fn add_stream[E](#0 archive: ZipWriter[E], #1 name: String, #2 bytes: Stream[Array[u8], E], #3 changed: Option[Time], #4 executable: Bool) does (E, Fail[ZipError]) add_parts[E](#0, #1, #2, #3, match #4 {
+  true => 493u32
+  false => 420u32
+})
+fn add_parts[E](#0 archive: ZipWriter[E], #1 name: String, #2 bytes: Stream[Array[u8], E], #3 changed: Option[Time], #4 permissions: u32) does (E, Fail[ZipError]) alone[Turn, Unit, (E, Fail[ZipError])](#0.turn, fn() does (E, Fail[ZipError]) {
   let #5 packing: Packing = begin_stream[E](#0, #1, #3, #4)
   let #8 packing: Packing = {
     {
@@ -45619,26 +45775,25 @@ fn add_file[E](#0 archive: ZipWriter[E], #1 name: String, #2 path: String) does 
     Ok{_0: #3 value: FileInfo} => #3
     Err{_0: #4 error: FileError} => perform Fail[FileError].raise(#4)
   }
-  let #6 is_executable: Bool = u32.not_equal(bit_and_u32(#5.permissions, 73u32), 0u32)
   alone[Turn, Unit, (Files, Fail[FileError], E, Fail[ZipError])](#0.turn, fn() does (Files, Fail[FileError], E, Fail[ZipError]) {
-    let mut #7 packing: Packing = begin_stream[E](#0, #1, Option[Time].Some { _0: #5.changed }, #6)
+    let mut #6 packing: Packing = begin_stream[E](#0, #1, Option[Time].Some { _0: #5.changed }, #5.permissions)
     {
-      let #8 source: Stream[Array[u8], (Files, Fail[FileError])] = parts[()](#2, 65536usize)
-      defer (which a handler can stop) end[Array[u8], (Files, Fail[FileError])](#8)
-      loop0 match read[Array[u8], (Files, Fail[FileError])](#8) {
-        Some{_0: #9 part: Array[u8]} => {
-          #7 = pack_part[E](#0, #7, #9)
+      let #7 source: Stream[Array[u8], (Files, Fail[FileError])] = parts[()](#2, 65536usize)
+      defer (which a handler can stop) end[Array[u8], (Files, Fail[FileError])](#7)
+      loop0 match read[Array[u8], (Files, Fail[FileError])](#7) {
+        Some{_0: #8 part: Array[u8]} => {
+          #6 = pack_part[E](#0, #6, #8)
           ()
         }
         _ => break loop0
       }
       {
-        defer (which can fail) end[Array[u8], (Files, Fail[FileError])](#8)
+        defer (which can fail) end[Array[u8], (Files, Fail[FileError])](#7)
         ()
       }
       ()
     }
-    end_stream[E](#0, #7)
+    end_stream[E](#0, #6)
   })
 }
 fn add_folder[E](#0 archive: ZipWriter[E], #1 name: String, #2 path: String, #3 leave_out: Array[String]) does (Files, Fail[FileError], E, Fail[ZipError]) {
@@ -45650,10 +45805,13 @@ fn add_folder[E](#0 archive: ZipWriter[E], #1 name: String, #2 path: String, #3 
       let #7 name: String = join(#1, #6)
       match #5.kind {
         PlainFile{} => add_file[E](#0, #7, #5.path)
-        Folder{} => add[E](#0, join(#7, "/"), Array[u8].of(), Option[Time].Some { _0: match perform Files.info(#5.path) {
-          Ok{_0: #8 value: FileInfo} => #8
-          Err{_0: #9 error: FileError} => perform Fail[FileError].raise(#9)
-        }.changed }, false)
+        Folder{} => {
+          let #10 info: FileInfo = match perform Files.info(#5.path) {
+            Ok{_0: #8 value: FileInfo} => #8
+            Err{_0: #9 error: FileError} => perform Fail[FileError].raise(#9)
+          }
+          add_whole[E](#0, join(#7, "/"), Array[u8].of(), Option[Time].Some { _0: #10.changed }, #10.permissions)
+        }
         Link{} => perform Fail[ZipError].raise(ZipError.Unsupported { name: #7, reason: "it is a link" })
         (Pipe{} | Socket{} | Device{}) => perform Fail[ZipError].raise(ZipError.Unsupported { name: #7, reason: "it is no file" })
       }
@@ -45666,7 +45824,7 @@ fn add_folder[E](#0 archive: ZipWriter[E], #1 name: String, #2 path: String, #3 
   }
   ()
 }
-fn begin_stream[E](#0 archive: ZipWriter[E], #1 name: String, #2 changed: Option[Time], #3 is_executable: Bool) does (Fail[ZipError], E) {
+fn begin_stream[E](#0 archive: ZipWriter[E], #1 name: String, #2 changed: Option[Time], #3 permissions: u32) does (Fail[ZipError], E) {
   match ends_with(#1, "/") {
     true => perform Fail[ZipError].raise(ZipError.Unsupported { name: #1, reason: "a folder has no bytes" })
     false => ()
@@ -45695,27 +45853,23 @@ fn end_stream[E](#0 archive: ZipWriter[E], #1 packing: Packing) does E {
   give[E](#0, flatten[u8](#9))
   finish[E](#0, #2, Sizes { size: #5, packed_size: #7, crc: #6, method: 8u64 }, true)
 }
-fn begin[E](#0 archive: ZipWriter[E], #1 name: String, #2 changed: Option[Time], #3 is_executable: Bool) does Fail[ZipError] {
+fn begin[E](#0 archive: ZipWriter[E], #1 name: String, #2 changed: Option[Time], #3 permissions: u32) does Fail[ZipError] {
   match not(is_inside(#1)) {
     true => perform Fail[ZipError].raise(ZipError.BadName { _0: #1 })
     false => ()
   }
   let #4 state: Written = take[Written](#0.state)
+  put[Written](#0.state, #4)
   let #5 place: String = unwrap_or[String](strip_suffix(#1, "/"), #1)
-  let #6 is_new: Bool = not(contains[String, Unit] by {impl Ord for String}(#4.names, #5))
-  put[Written](#0.state, Written { names: insert[String, Unit] by {impl Ord for String}(#4.names, #5, ()), at: #4.at, list: #4.list })
-  match not(#6) {
+  match contains[String, Unit] by {impl Ord for String}(#4.names, #5) {
     true => perform Fail[ZipError].raise(ZipError.Repeated { _0: #1 })
     false => ()
   }
-  let #7 mode: u64 = match ends_with(#1, "/") {
-    true => 16877u64
-    false => match #3 {
-      true => 33261u64
-      false => 33188u64
-    }
+  let #6 kind: u64 = match ends_with(#1, "/") {
+    true => 16384u64
+    false => 32768u64
   }
-  Head { name: to_bytes(#1), time: dos_time(#2), extra: exact_time(#2), mode: #7, start: #4.at }
+  Head { name: to_bytes(#1), place: #5, time: dos_time(#2), extra: exact_time(#2), mode: u64.add(#6, convert_u32_to_u64(bit_and_u32(#3, 511u32))), start: #4.at }
 }
 fn give[E](#0 archive: ZipWriter[E], #1 bytes: Array[u8]) does E {
   match is_empty[u8](#1) {
@@ -45771,11 +45925,19 @@ fn finish[E](#0 archive: ZipWriter[E], #1 head: Head, #2 sizes: Sizes, #3 is_lat
   let mut #16 state: Written = take[Written](#0.state)
   {
     let #17 old: Written = #16
-    let #18 item: Array[u8] = flatten[u8](#15)
-    #16 = Written { list: array_push_owned(#16.list, #18), at: #17.at, names: #17.names }
+    let #19 item: Array[u8] = flatten[u8](#15)
+    #16 = Written { list: array_push_owned(#16.list, #19), at: #17.at, names: #17.names }
+  }
+  {
+    let #18 old: Written = #16
+    let #20 key: String = #1.place
+    let #21 value: Unit = ()
+    let #22 place: usize = map_find(#16.names, #20, compare[String] by {impl Ord for String})
+    #16 = Written { names: map_put_owned(#16.names, #22, #20, #21), at: #18.at, list: #18.list }
   }
   put[Written](#0.state, {
     array_share(#16.list)
+    array_share(#16.names)
     #16
   })
 }
@@ -45823,10 +45985,13 @@ fn dos_time(#0 changed: Option[Time]) {
   }
 }
 fn exact_time(#0 changed: Option[Time]) {
-  let #2 seconds: Option[i64] = map[Time, i64, ()](#0, fn(#1 time: Time) impl Ord for i64.max(to_unix_seconds(#1), 0i64))
-  match filter[i64, ()](#2, fn(#3 seconds: i64) i64.less_or_equal(#3, 2147483647i64)) {
+  let #2 seconds: Option[i64] = map[Time, i64, ()](#0, fn(#1 time: Time) to_unix_seconds(#1))
+  match filter[i64, ()](#2, fn(#3 seconds: i64) match i64.greater_or_equal(#3, -2147483648i64) {
+    true => i64.less_or_equal(#3, 4294967295i64)
+    false => false
+  }) {
     Some{_0: #4 seconds: i64} => {
-      let #5 seconds: u64 = impl Numeric for i64.to_u64(#4)
+      let #5 seconds: u64 = impl Numeric for i64.to_u64(impl Numeric for i64.modulo(#4, 4294967296i64))
       flatten[u8](Array[Array[u8]].of(as_bytes(21589u64, 2usize), as_bytes(5u64, 2usize), Array[u8].of(1u8), as_bytes(#5, 4usize)))
     }
     None{} => Array[u8].of()
@@ -56718,6 +56883,23 @@ fn impl Integer for usize.saturating_add(#0 self: usize, #1 other: usize) match 
     false => impl Numeric for usize.largest()
   }
 }
+fn contains(#0 items: Array[u8], #1 item: u8) {
+  {
+    let #2 items: Array[u8] = #0
+    let mut #3 state: usize = impl Iter for Array[T].start[u8](#2)
+    loop0 match impl Iter for Array[T].next[u8](#2, #3) {
+      Some{_0: (#5 other: u8, #4 next: usize)} => {
+        #3 = #4
+        match u8.equal(#5, #1) {
+          true => return true
+          false => ()
+        }
+      }
+      _ => break loop0
+    }
+  }
+  false
+}
 fn impl Integer for u8.bit_xor(#0 self: u8, #1 other: u8) bit_xor_u8(#0, #1)
 fn impl Numeric for u8.to_u16(#0 self: u8) convert_u8_to_u16(#0)
 fn impl Numeric for u16.to_usize(#0 self: u16) convert_u16_to_usize(#0)
@@ -56741,23 +56923,6 @@ fn impl Eq for Array[T].eq(#0 self: Array[u16], #1 other: Array[u16]) {
   true
 }
 fn impl Integer for u16.shift_right(#0 self: u16, #1 count: usize) shift_right_u16(#0, #1)
-fn contains(#0 items: Array[u8], #1 item: u8) {
-  {
-    let #2 items: Array[u8] = #0
-    let mut #3 state: usize = impl Iter for Array[T].start[u8](#2)
-    loop0 match impl Iter for Array[T].next[u8](#2, #3) {
-      Some{_0: (#5 other: u8, #4 next: usize)} => {
-        #3 = #4
-        match u8.equal(#5, #1) {
-          true => return true
-          false => ()
-        }
-      }
-      _ => break loop0
-    }
-  }
-  false
-}
 fn impl Integer for u64.shift_right(#0 self: u64, #1 count: usize) shift_right_u64(#0, #1)
 fn impl Debug for Secret[T].debug_parts[T](#0 self: Secret[T]) DebugParts.Text { _0: impl Debug for Secret[T].debug[T](#0) }
 fn impl Numeric for usize.try_to_u32(#0 self: usize) match usize.less_or_equal(#0, 4294967295usize) {
@@ -57910,6 +58075,7 @@ let other
 let codes
 let kinds
 let there_is_one
+let most_bytes
 let heartbeat
 let longest
 let most_of_head
