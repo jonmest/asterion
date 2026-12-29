@@ -8,13 +8,14 @@
 //! result into Asterion values after, on its own thread.
 
 use std::future::{Future, poll_fn};
+use std::pin::Pin;
 use std::task::{Context, Poll, Waker};
 
 use asterion_runtime_objects::pair::Pair;
 use asterion_runtime_panics::failure;
 use asterion_runtime_tasks as tasks;
-use asterion_runtime_tasks::Parked;
 pub use asterion_runtime_tasks::Work;
+use asterion_runtime_tasks::{Deliver, Parked};
 use tokio::runtime::{Handle, Runtime};
 use tokio::task;
 
@@ -45,6 +46,29 @@ pub fn block_on<T>(future: impl Future<Output = T>) -> T {
     }
 }
 
+/// Polls the future once for the task that waits for it, and gives it the result. It is over when that came, and when
+/// the task was cancelled. A cancel cannot come between the two, or what the future took would be lost.
+fn step<T: Send + 'static>(
+    deliver: &Deliver,
+    future: Pin<&mut impl Future<Output = T>>,
+    context: &mut Context<'_>,
+) -> Poll<()> {
+    {
+        let Some(_running) = deliver.step() else {
+            return Poll::Ready(());
+        };
+        if let Poll::Ready(value) = future.poll(context) {
+            deliver.give(Box::new(value));
+            return Poll::Ready(());
+        }
+    }
+    if deliver.is_wanted() {
+        Poll::Pending
+    } else {
+        Poll::Ready(())
+    }
+}
+
 /// Waits until `future`, which does `work`, is done, and gives back what it gave.
 pub fn wait<T, F>(work: Work, future: F) -> Waited<T>
 where
@@ -59,17 +83,13 @@ where
         // Work that can be done at once, such as a part that fits into its channel, is done here,
         // on the stack of the task, without a task of Tokio. Otherwise Tokio polls it again.
         let mut future = Box::pin(future);
-        if let Poll::Ready(value) = future
-            .as_mut()
-            .poll(&mut Context::from_waker(Waker::noop()))
-        {
-            deliver(Box::new(value));
+        let mut there = Context::from_waker(Waker::noop());
+        if step(&deliver, future.as_mut(), &mut there).is_ready() {
             return Box::new(|| {});
         }
-        let handle = tokio().spawn(async move {
-            let value = future.await;
-            deliver(Box::new(value));
-        });
+        let handle = tokio().spawn(poll_fn(move |context| {
+            step(&deliver, future.as_mut(), context)
+        }));
         let abort = handle.abort_handle();
         Box::new(move || abort.abort())
     });

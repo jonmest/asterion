@@ -163,6 +163,77 @@ fn main() {
     assert_eq!(String::from_utf8_lossy(&output.stdout), expected);
 }
 
+// The time is often up while a thread of the runtime reads at this moment: what it takes then comes only once.
+// [EFF-36]
+#[test]
+fn a_limit_that_is_over_in_the_middle_of_a_read_loses_nothing() {
+    let program = built(
+        "net_limits_in_a_read",
+        r#"import std/async with Async
+import std/net/tcp with Connection, Tcp, TcpError
+import std/system/env with Env
+import std/system/files with FileError, Files
+import std/time with duration
+
+let numbers: usize = 3000
+
+fn line_of(number: usize) -> String { "number ${number}" }
+
+fn from_a_connection() -> Unit does Tcp, Async, Console, Fail[TcpError] {
+  let server = fn(connection: Connection) {
+    for number in 0..numbers {
+      let text = "${line_of(number)}\n"
+      for part in [text.take(3), text.skip(3).take(number % 7), text.skip(3 + number % 7)] {
+        connection.write_text(part)?
+        if number % 5 == 0 { Async.sleep(duration"20us") }
+      }
+    }
+  }
+
+  with address = tcp.served(server)?
+  with connection = tcp.connect(address)?
+  let mut lines: Array[String] = []
+  while true {
+    match async.timeout(duration"30us", fn() connection.read_line()?)? {
+      Some(Some(line)) => lines = lines.push(line)
+      Some(None) => break
+      None => ()
+    }
+  }
+  print_line("${lines == (0..numbers).map(line_of).to_array()}")
+}
+
+fn from_a_file(path: String) -> Unit does Files, Async, Console, Fail[FileError] {
+  let file = files.open(path, Read)?
+  let mut bytes: Array[u8] = []
+  while true {
+    match async.timeout(duration"20us", fn() file.read(100)?)? {
+      Some([]) => break
+      Some(part) => bytes = bytes.concat(part)
+      None => ()
+    }
+  }
+  print_line("${bytes == files.read_bytes(path)?}")
+}
+
+fn main() {
+  from_a_connection()?
+  from_a_file(Env.arguments()[0])?
+}
+"#,
+    );
+    let path = program.with_extension("txt");
+    let lines: Vec<String> = (0..20_000).map(|number| format!("{number}\n")).collect();
+    fs::write(&path, lines.concat()).unwrap();
+    let output = Command::new(program).arg(&path).output().unwrap();
+    let failure = String::from_utf8_lossy(&output.stderr);
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        "true\ntrue\n",
+        "{failure}"
+    );
+}
+
 // [EFF-46]
 #[test]
 fn a_limit_that_is_over_before_its_body_gives_what_the_body_took() {

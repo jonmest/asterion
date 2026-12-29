@@ -12,6 +12,7 @@ use crate::files::facts::{self, Facts};
 use crate::files::problems::{self, Failed, FileProblem};
 use crate::files::replacing::Replacing;
 use crate::handles::Table;
+use crate::reactor::{self, Waited, Work};
 use crate::results;
 
 /// A file that is open.
@@ -40,7 +41,7 @@ pub(super) enum LockKind {
 /// Bytes between the program and the system.
 #[derive(Default)]
 pub(super) struct Waiting {
-    /// Bytes that were read for `read_line`, of which the first `used` were given to the program.
+    /// Bytes that were read, of which the first `used` were given to the program.
     pub(super) read: Vec<u8>,
     pub(super) used: usize,
     /// Bytes for a file that nobody else can see yet, which are written together.
@@ -117,6 +118,26 @@ pub(super) fn with_file<T: Send + 'static>(
     };
     let work = move || work(&mut file.lock().unwrap_or_else(PoisonError::into_inner));
     problems::wait(work, make)
+}
+
+/// Runs work on an open file as [`with_file`] does, and gives back what it gave, or the answer of an operation that
+/// ends without it.
+pub(super) fn wait_for<T: Send + 'static>(
+    file: u64,
+    work: impl FnOnce(&mut OpenFile) -> Result<T, Failed> + Send + 'static,
+) -> Result<T, Pair> {
+    let Some(file) = file_of(file) else {
+        return Err(failure::raised(CLOSED));
+    };
+    let work = move || work(&mut file.lock().unwrap_or_else(PoisonError::into_inner));
+    match reactor::wait_blocking(Work::File, work) {
+        Waited::Done(Ok(found)) => Ok(found),
+        Waited::Done(Err(failed)) => Err(Pair {
+            value: results::err(failed.object()),
+            status: 0,
+        }),
+        Waited::Stopped(stop) => Err(stop),
+    }
 }
 
 /// The same for work that changes the file, which a task that is cancelled does not leave.
