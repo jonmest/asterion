@@ -114,6 +114,10 @@ test "a line that is too long comes in pieces, and no character is cut" {
   }
 }
 
+test "the largest number stands for no limit" {
+  assert(lines_of(text_in_parts("a\r\nbc", 2), usize.largest()) == ["a", "bc"])
+}
+
 test "bytes that are no UTF-8" {
   assert(lines_of([[97, 255, 98]], 100) == ["a\u{fffd}b"])
   assert(lines_of([[226, 130, 65]], 100) == ["\u{fffd}A"])

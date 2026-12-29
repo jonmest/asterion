@@ -3556,7 +3556,9 @@ fn next[T, E](stream: Stream[T, E]) -> Option[T] does E
 /// that calls `next` itself needs it. Closing a stream that has ended does nothing.
 fn close[T, E](stream: Stream[T, E]) -> Unit does E
 
-/// A stream of `change` of each value.
+/// A stream of `change` of each value. If `change` fails, or a task stops waiting for it, as by `async.timeout` around
+/// `next`, it gets the same value again when the stream is asked again. So do the functions of `filter`, `take_while`,
+/// and `flat_map`.
 fn map[A, B, E](stream: Stream[A, E], change: kept fn(A) -> B does E) -> Stream[B, E]
 
 /// The values for which `condition` holds.
@@ -3681,8 +3683,8 @@ fn to_bytes[E](
 
 /// The lines of a text in UTF-8 that comes in parts, without their ends, which are `\n` or `\r\n`.
 /// Bytes that are no UTF-8 become `U+FFFD`. A line of more than `most_bytes` comes in several pieces,
-/// so that a text without line ends does not fill the memory. A task that stops waiting in the middle of a line, as by
-/// `async.timeout` around `next`, loses nothing of it. Panics if `most_bytes` is 0.
+/// so that a text without line ends does not fill the memory; with less than 4, characters are cut. A task that stops
+/// waiting in the middle of a line, as by `async.timeout` around `next`, loses nothing of it. Panics if `most_bytes` is 0.
 ///
 /// Also known as `read_lines`, `split_lines`.
 fn lines[E](bytes: Stream[Array[u8], E], most_bytes: usize = 1048576) -> Stream[String, E]

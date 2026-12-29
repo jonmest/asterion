@@ -2450,7 +2450,7 @@ Each effect is in the module of the standard library with its name, such as `std
   - **One value at a time** is in memory, and each comes once. After the end, `next` gives `None`.
   - **`Iter` or `Stream`:** What is in memory implements `Iter` (`[TYP-34]`): an `Array`, `List`, `Map`, `Set`, or `Range`. Going through it changes nothing, has no effects, and can be done again. A stream changes with each value, can wait and fail, and has to be closed, which `next` of `Iter` can do none of. `Stream.from_items(items)` makes a stream of everything with `Iter`, and `to_array` goes the other way.
   - A stream is used by one task at a time. If two ask it for a value at the same moment, the second one panics, because the values would go to them by chance. A channel hands values to several tasks (`[EFF-23]`).
-  - If a task is cancelled while `next` waits, as by `async.timeout`, the stream can be asked again. What was read for that one value, such as a half line, can be lost.
+  - If a task is cancelled while `next` waits, as by `async.timeout`, the stream can be asked again, and what was read for that one value, such as a half line, is in the next one (`[PRG-122]`). Only what the `next` of a program's own stream reads in several steps can be lost.
 - **[PRG-121]** **Making a stream:** `next(stream)` gives `Some` with the next value or `None`, and `close(stream)` ends its use. The effects of all three functions are `E`:
 
   | Function | Type |
@@ -2480,7 +2480,7 @@ Each effect is in the module of the standard library with its name, such as `std
   | `to_array(most: 100000)`, `to_bytes(most_bytes: 16777216)` | All of it together, or `None` if there is more |
 
   - If reading fails and the stream is asked again, nothing is counted twice and no pair is shifted: `skip` skips only what is left, and `zip` keeps the value that it has for the next pair.
-  - **Stopping in the middle:** A task can stop waiting for the next value, as with `async.timeout(limit) { stream.next() }`, and ask again later. `lines`, `chunks`, the streams of values of JSON and CSV, those that a `Key` seals and opens, and the events of a server (`[PRG-62]`) read several parts for one value. What came of it until then is in the next one, and nothing is lost.
+  - **Stopping in the middle:** A task can stop waiting for the next value, as with `async.timeout(limit) { stream.next() }`, and ask again later. `lines`, `chunks`, the streams of values of JSON and CSV, those that a `Key` seals and opens, and the events of a server (`[PRG-62]`) read several parts for one value. What came of it until then is in the next one, and nothing is lost. The functions that `map`, `filter`, `take_while`, and `flat_map` take can wait and fail as well: one that was stopped or that failed gets the same value again.
   - `take_while` reads the first value that does not fit, which is lost, and nothing after it.
   - `take` reads no value more than it gives. Everything else that `Array` can do is there after `to_array`, or as a line in the loop.
   - The function that `map` and `filter` take has the effects of the stream. If it can fail in another way, its `Result` is the value: `for number in lines.map(fn(line) i32.parse(line))? { sum += number? }`.

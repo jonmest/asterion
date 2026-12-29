@@ -14,14 +14,17 @@ pub(pkg) fn next_line[E](
   let mut part = rest.part
   let mut at = rest.at
 
+  // Two bytes more than `most` say whether only the end of the line is left. No line has as many bytes as the
+  // largest number, which stands for no limit.
+  let enough = most.min(usize.largest() - 2) + 2
+
   while true {
-    let length = until_end(part, at, (part.len() - at).min(most + 2 - line.len()))
+    let length = until_end(part, at, (part.len() - at).min(enough - line.len()))
     line = line.concat(part.slice(at, at + length))
     at += length
 
-    // Two bytes more than `most` say whether only the end of the line is left.
     let is_whole = at < part.len() && part[at] == 10
-    if is_whole || line.len() == most + 2 {
+    if is_whole || line.len() == enough {
       let without_end = without_return(line)
       return Some(if is_whole && without_end.len() <= most {
         (text(without_end), Rest { part, at: at + 1 })

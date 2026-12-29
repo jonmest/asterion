@@ -406,7 +406,7 @@ pub fn read(
   if at == part.len() {
     return Tcp.read_some(connection.open, most_bytes)?
   }
-  let end = part.len().min(at + most_bytes)
+  let end = at + most_bytes.min(part.len() - at)
   put_back(connection, part, end)
   part.slice(at, end)
 }

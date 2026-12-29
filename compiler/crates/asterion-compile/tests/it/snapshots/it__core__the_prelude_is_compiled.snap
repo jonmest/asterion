@@ -8862,39 +8862,97 @@ fn unfold[S, T, E](#0 start: S, #1 next: fn(S) -> Option[(T, S)] does E, #2 clos
   }
   Stream[T, E] { ask: #9, end: fn() does E close_state[S, E](#3, #2) }
 }
+fn take_unused[A](#0 unused: Cell[Unused[A]]) {
+  let {values: #1 values: Array[A]} = now[Unused[A]](#0)
+  match not(is_empty[A](#1)) {
+    true => {
+      swap[Unused[A]](#0, Unused[A] { values: Array[A].of() })
+      ()
+    }
+    false => ()
+  }
+  #1
+}
 fn unfold_from[A, S, T, E](#0 source: Stream[A, E], #1 start: S, #2 next: fn(S, fn() -> Option[A] does E) -> Option[(T, S)] does E) {
   let #3 unused: Cell[Unused[A]] = Cell[Unused[A]] { value: Unused[A] { values: Array[A].of() } }
-  let #11 step: fn(S) -> Option[(T, S)] does E = fn(#4 state: S) does E {
-    let mut #5 values: Array[A] = swap[Unused[A]](#3, Unused[A] { values: Array[A].of() }).values
+  let #12 step: fn(S) -> Option[(T, S)] does E = fn(#4 state: S) does E {
+    let mut #5 values: Array[A] = take_unused[A](#3)
     let mut #6 used: usize = 0usize
     let mut #7 is_over: Bool = false
-    defer match not(#7) {
+    defer match match not(#7) {
+      true => not(is_empty[A](#5))
+      false => false
+    } {
       true => {
         swap[Unused[A]](#3, Unused[A] { values: array_share(#5) })
         ()
       }
       false => ()
     }
-    let #9 ask: fn() -> Option[A] does E = fn() does E {
-      match usize.equal(#6, len[A](#5)) {
-        true => match read[A, E](#0) {
-          Some{_0: #8 value: A} => {
-            let #13 item: A = #8
-            #5 = array_push_owned(#5, #13)
+    let #10 ask: fn() -> Option[A] does E = fn() does E {
+      let #8 found: Option[A] = match usize.less(#6, len[A](#5)) {
+        true => get[A](#5, #6)
+        false => read[A, E](#0)
+      }
+      match #8 {
+        Some{_0: #9 value: A} => {
+          match usize.equal(#6, len[A](#5)) {
+            true => {
+              let #14 item: A = #9
+              #5 = array_push_owned(#5, #14)
+              ()
+            }
+            false => ()
+          }
+          #6 = usize.add(#6, 1usize)
+          #8
+        }
+        _ => return Option[A].None { }
+      }
+    }
+    let #11 found: Option[(T, S)] = #2(#4, #10)
+    #7 = true
+    #11
+  }
+  unfold[S, T, E](#1, #12, fn(#13 value: S) does E end[A, E](#0))
+}
+fn changed[A, B, E](#0 stream: Stream[A, E], #1 change: fn(A) -> B does E) {
+  let {ask: #2 ask: fn() -> Option[A] does E, end: #3 end: fn() -> Unit does E} = #0
+  let #4 waiting: Cell[Option[A]] = Cell[Option[A]] { value: Option[A].None { } }
+  let #9 ask: fn() -> Option[B] does E = fn() does E {
+    let mut #5 value: Option[A] = now[Option[A]](#4)
+    match is_some[A](#5) {
+      true => {
+        swap[Option[A]](#4, Option[A].None { })
+        ()
+      }
+      false => {
+        #5 = #2()
+        ()
+      }
+    }
+    match #5 {
+      Some{_0: #6 before: A} => {
+        let mut #7 is_over: Bool = false
+        defer match not(#7) {
+          true => {
+            swap[Option[A]](#4, #5)
             ()
           }
-          _ => return Option[A].None { }
+          false => ()
         }
-        false => ()
+        let #8 after: B = #1(#6)
+        #7 = true
+        Option[B].Some { _0: #8 }
       }
-      #6 = usize.add(#6, 1usize)
-      get[A](#5, usize.subtract(#6, 1usize))
+      _ => return Option[B].None { }
     }
-    let #10 found: Option[(T, S)] = #2(#4, #9)
-    #7 = true
-    #10
   }
-  unfold[S, T, E](#1, #11, fn(#12 value: S) does E end[A, E](#0))
+  let #10 end: fn() -> Unit does E = fn() does E {
+    swap[Option[A]](#4, Option[A].None { })
+    #3()
+  }
+  Stream[B, E] { ask: #9, end: #10 }
 }
 fn from_items[I: Iter, E](#0 items: I) unfold[I.State, I.Item, E](start[I] by {#0}(#0), fn(#1 state: I.State) does E next[I] by {#0}(#0, #1), fn(#2 value: I.State) does E ())
 fn read[T, E](#0 stream: Stream[T, E]) does E {
@@ -8948,27 +9006,23 @@ fn close[T, E](#0 stream: Stream[T, E]) does E {
     ()
   }
 }
-fn map[A, B, E](#0 stream: Stream[A, E], #1 change: fn(A) -> B does E) {
-  let {ask: #2 ask: fn() -> Option[A] does E, end: #3 end: fn() -> Unit does E} = #0
-  let #5 ask: fn() -> Option[B] does E = fn() does E match #2() {
-    Some{_0: #4 value: A} => Option[B].Some { _0: #1(#4) }
-    None{} => Option[B].None { }
-  }
-  Stream[B, E] { ask: #5, end: #3 }
-}
+fn map[A, B, E](#0 stream: Stream[A, E], #1 change: fn(A) -> B does E) changed[A, B, E](#0, #1)
 fn filter[T, E](#0 stream: Stream[T, E], #1 condition: fn(T) -> Bool does E) {
-  let {ask: #2 ask: fn() -> Option[T] does E, end: #3 end: fn() -> Unit does E} = #0
-  let #5 ask: fn() -> Option[T] does E = fn() does E {
-    loop0 match #2() {
-      Some{_0: #4 value: T} => match #1(#4) {
-        true => return Option[T].Some { _0: #4 }
+  let {ask: #3 ask: fn() -> Option[Option[T]] does E, end: #4 end: fn() -> Unit does E} = changed[T, Option[T], E](#0, fn(#2 value: T) does E match #1(#2) {
+    true => Option[T].Some { _0: #2 }
+    false => Option[T].None { }
+  })
+  let #6 ask: fn() -> Option[T] does E = fn() does E {
+    loop0 match #3() {
+      Some{_0: #5 found: Option[T]} => match is_some[T](#5) {
+        true => return #5
         false => ()
       }
       _ => break loop0
     }
     Option[T].None { }
   }
-  Stream[T, E] { ask: #5, end: #3 }
+  Stream[T, E] { ask: #6, end: #4 }
 }
 fn take[T, E](#0 stream: Stream[T, E], #1 count: usize) {
   let {ask: #2 ask: fn() -> Option[T] does E, end: #3 end: fn() -> Unit does E} = #0
@@ -9004,15 +9058,11 @@ fn skip[T, E](#0 stream: Stream[T, E], #1 count: usize) {
   Stream[T, E] { ask: #5, end: #3 }
 }
 fn take_while[T, E](#0 stream: Stream[T, E], #1 condition: fn(T) -> Bool does E) {
-  let {ask: #2 ask: fn() -> Option[T] does E, end: #3 end: fn() -> Unit does E} = #0
-  let #6 next: fn(Unit) -> Option[(T, Unit)] does E = fn(#4 value: Unit) does E match #2() {
-    Some{_0: #5 value: T} => match #1(#5) {
-      true => Option[(T, Unit)].Some { _0: (#5, ()) }
-      false => Option[(T, Unit)].None { }
-    }
-    _ => return Option[(T, Unit)].None { }
-  }
-  unfold[Unit, T, E]((), #6, fn(#7 value: Unit) does E #3())
+  let {ask: #3 ask: fn() -> Option[Option[(T, Unit)]] does E, end: #4 end: fn() -> Unit does E} = changed[T, Option[(T, Unit)], E](#0, fn(#2 value: T) does E match #1(#2) {
+    true => Option[(T, Unit)].Some { _0: (#2, ()) }
+    false => Option[(T, Unit)].None { }
+  })
+  unfold[Unit, T, E]((), fn(#5 value: Unit) does E flatten[(T, Unit)](#3()), fn(#6 value: Unit) does E #4())
 }
 fn enumerate[T, E](#0 stream: Stream[T, E]) {
   let {ask: #1 ask: fn() -> Option[T] does E, end: #2 end: fn() -> Unit does E} = #0
@@ -9023,7 +9073,7 @@ fn enumerate[T, E](#0 stream: Stream[T, E]) {
   unfold[usize, (usize, T), E](0usize, #5, fn(#6 value: usize) does E #2())
 }
 fn flat_map[A, B, E](#0 stream: Stream[A, E], #1 change: fn(A) -> Array[B] does E) {
-  let {ask: #2 ask: fn() -> Option[A] does E, end: #3 end: fn() -> Unit does E} = #0
+  let {ask: #2 ask: fn() -> Option[Array[B]] does E, end: #3 end: fn() -> Unit does E} = changed[A, Array[B], E](#0, #1)
   let #4 start: (Array[B], usize) = (Array[B].of(), 0usize)
   let #11 next: fn((Array[B], usize)) -> Option[(B, (Array[B], usize))] does E = fn(#5 value: (Array[B], usize)) does E {
     let (#6 before: Array[B], #7 position: usize) = #5
@@ -9032,8 +9082,8 @@ fn flat_map[A, B, E](#0 stream: Stream[A, E], #1 change: fn(A) -> Array[B] does 
       let mut #9 at: usize = #7
       loop0 match usize.equal(#9, len[B](#8)) {
         true => match #2() {
-          Some{_0: #10 value: A} => {
-            #8 = #1(#10)
+          Some{_0: #10 found: Array[B]} => {
+            #8 = #10
             #9 = 0usize
             ()
           }
@@ -9097,25 +9147,43 @@ fn chunks[T, E](#0 stream: Stream[T, E], #1 size: usize) {
     true => panic("a part of a stream has at least one value")
     false => ()
   }
-  let #6 step: fn(Unit, fn() -> Option[T] does E) -> Option[(Array[T], Unit)] does E = fn(#2 value: Unit, #3 ask: fn() -> Option[T] does E) does E {
-    let mut #4 items: Array[T] = Array[T].of()
-    loop0 match usize.less(len[T](#4), #1) {
-      true => match #3() {
-        Some{_0: #5 item: T} => {
-          let #7 item: T = #5
-          #4 = array_push_owned(#4, #7)
+  let {ask: #2 ask: fn() -> Option[T] does E, end: #3 end: fn() -> Unit does E} = #0
+  let #4 begun: Cell[Unused[T]] = Cell[Unused[T]] { value: Unused[T] { values: Array[T].of() } }
+  let #8 ask: fn() -> Option[Array[T]] does E = fn() does E {
+    let mut #5 items: Array[T] = take_unused[T](#4)
+    let mut #6 is_over: Bool = false
+    defer match match not(#6) {
+      true => not(is_empty[T](#5))
+      false => false
+    } {
+      true => {
+        swap[Unused[T]](#4, Unused[T] { values: array_share(#5) })
+        ()
+      }
+      false => ()
+    }
+    loop0 match usize.less(len[T](#5), #1) {
+      true => match #2() {
+        Some{_0: #7 item: T} => {
+          let #10 item: T = #7
+          #5 = array_push_owned(#5, #10)
           ()
         }
         _ => break loop0
       }
       false => break loop0
     }
-    match is_empty[T](#4) {
-      true => Option[(Array[T], Unit)].None { }
-      false => Option[(Array[T], Unit)].Some { _0: (array_share(#4), ()) }
+    #6 = true
+    match is_empty[T](#5) {
+      true => Option[Array[T]].None { }
+      false => Option[Array[T]].Some { _0: array_share(#5) }
     }
   }
-  unfold_from[T, Unit, Array[T], E](#0, (), #6)
+  let #9 end: fn() -> Unit does E = fn() does E {
+    take_unused[T](#4)
+    #3()
+  }
+  Stream[Array[T], E] { ask: #8, end: #9 }
 }
 fn fold[T, B, E](#0 stream: Stream[T, E], #1 start: B, #2 add: fn(B, T) -> B does E) does E {
   let mut #3 result: B = #1
@@ -9214,35 +9282,36 @@ fn next_line[E](#0 rest: Rest, #1 most: usize, #2 more: fn() -> Option[Array[u8]
   let mut #3 line: Array[u8] = Array[u8].of()
   let mut #4 part: Array[u8] = #0.part
   let mut #5 at: usize = #0.at
+  let #6 enough: usize = usize.add(impl Ord for usize.min(#1, usize.subtract(impl Numeric for usize.largest(), 2usize)), 2usize)
   loop0 match true {
     true => {
-      let #6 length: usize = until_end(#4, #5, impl Ord for usize.min(usize.subtract(len[u8](#4), #5), usize.subtract(usize.add(#1, 2usize), len[u8](#3))))
-      let #10 others: Array[u8] = slice[u8](#4, #5, usize.add(#5, #6))
-      #3 = array_concat_owned(#3, #10)
-      #5 = usize.add(#5, #6)
-      let #7 is_whole: Bool = match usize.less(#5, len[u8](#4)) {
+      let #7 length: usize = until_end(#4, #5, impl Ord for usize.min(usize.subtract(len[u8](#4), #5), usize.subtract(#6, len[u8](#3))))
+      let #11 others: Array[u8] = slice[u8](#4, #5, usize.add(#5, #7))
+      #3 = array_concat_owned(#3, #11)
+      #5 = usize.add(#5, #7)
+      let #8 is_whole: Bool = match usize.less(#5, len[u8](#4)) {
         true => u8.equal(array_element(#4, #5), 10u8)
         false => false
       }
-      match match #7 {
+      match match #8 {
         true => true
-        false => usize.equal(len[u8](#3), usize.add(#1, 2usize))
+        false => usize.equal(len[u8](#3), #6)
       } {
         true => {
-          let #8 without_end: Array[u8] = without_return(array_share(#3))
-          return Option[(String, Rest)].Some { _0: match match #7 {
-            true => usize.less_or_equal(len[u8](#8), #1)
+          let #9 without_end: Array[u8] = without_return(array_share(#3))
+          return Option[(String, Rest)].Some { _0: match match #8 {
+            true => usize.less_or_equal(len[u8](#9), #1)
             false => false
           } {
-            true => (text(#8), Rest { part: #4, at: usize.add(#5, 1usize) })
+            true => (text(#9), Rest { part: #4, at: usize.add(#5, 1usize) })
             false => piece(array_share(#3), #1, Rest { part: #4, at: #5 })
           } }
         }
         false => ()
       }
       match #2() {
-        Some{_0: #9 next: Array[u8]} => {
-          #4 = #9
+        Some{_0: #10 next: Array[u8]} => {
+          #4 = #10
           #5 = 0usize
           ()
         }
@@ -36810,7 +36879,7 @@ fn read(#0 connection: Connection, #1 most_bytes: usize) does (Tcp, Fail[TcpErro
     }
     false => ()
   }
-  let #6 end: usize = impl Ord for usize.min(len[u8](#2), usize.add(#3, #1))
+  let #6 end: usize = usize.add(#3, impl Ord for usize.min(#1, usize.subtract(len[u8](#2), #3)))
   put_back(#0, #2, #6)
   slice[u8](#2, #3, #6)
 }
@@ -57600,6 +57669,7 @@ fn impl Iter for Set[T].any[T, E](#0 self: Set[T], #1 condition: fn(T) -> Bool d
   }
   false
 }
+fn impl Numeric for usize.largest() 9007199254740991usize
 fn impl Float for f64.floor(#0 self: f64) floor_f64(#0)
 fn impl Numeric for f64.try_to_i64(#0 self: f64) match match f64.greater_or_equal(#0, -9223372036854775808.0f64) {
   true => f64.less(#0, 9223372036854775808.0f64)
@@ -58453,7 +58523,6 @@ fn get_or[V](#0 map: Map[usize, V], #1 key: usize, #2 default: V) {
   }
 }
 fn impl Numeric for i64.largest() 9223372036854775807i64
-fn impl Numeric for usize.largest() 9007199254740991usize
 fn impl Numeric for u32.largest() 4294967295u32
 fn update[V, E](#0 map: Map[usize, V], #1 key: usize, #2 change: fn(Option[V]) -> V does E) does E {
   let #3 place: usize = map_find(#0, #1, impl Ord for usize.compare)

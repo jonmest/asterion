@@ -81,6 +81,14 @@ test "what was read of a line is there for `read`" {
   assert(connection.read_line()? == Some("llo"))
 }
 
+test "the largest number stands for no limit, also in the middle of what came" {
+  with async.simulate
+  with tcp.answered(fn(connection) connection.write_text("one\ntwo\nthree")?)
+  with connection = tcp.connect("shop.example.com:7000")?
+  assert(connection.read_line(most_bytes: usize.largest())? == Some("one"))
+  assert(connection.read(most_bytes: usize.largest())? == "two\nthree".to_bytes())
+}
+
 test "the end of a line does not count, also if it comes in two parts" {
   let read = fn(most_bytes: usize, sent: Array[String]) async.simulate {
     with tcp.answered(fn(connection) parts(connection, sent)?)

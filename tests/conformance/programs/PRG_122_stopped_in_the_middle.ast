@@ -59,6 +59,80 @@ test "parts of so many values" {
   assert(found == ([[1, 2, 3], [4, 5, 6], [7]], true))
 }
 
+/// Works on each number until so many seconds of the clock, however often it begins.
+fn work(number: i32) -> Unit does Waiting {
+  while Clock.elapsed() < Duration.seconds(number.to_i64()) {
+    Async.sleep(Duration.millis(100))
+  }
+}
+
+test "a function that waits gets the same value again" {
+  let numbers = fn() -> Stream[i32, Waiting] { Stream.from_items(1..=5) }
+  let changed = async.simulate {
+    all(numbers().map(fn(number) {
+      work(number)
+      number * 10
+    }))
+  }
+  assert(changed == ([10, 20, 30, 40, 50], true))
+
+  let some = async.simulate {
+    all(numbers().filter(fn(number) {
+      work(number)
+      number != 2
+    }))
+  }
+  assert(some == ([1, 3, 4, 5], true))
+
+  let first = async.simulate {
+    all(numbers().take_while(fn(number) {
+      work(number)
+      number < 4
+    }))
+  }
+  assert(first == ([1, 2, 3], true))
+
+  let several = async.simulate {
+    all(
+      numbers().flat_map(fn(number) {
+        work(number)
+        [number, 0]
+      }).chunks(4),
+    ).0
+  }
+
+  assert(several == [[1, 0, 2, 0], [3, 0, 4, 0], [5, 0]])
+}
+
+effect Luck { fn holds() -> Bool }
+
+test "a function that fails gets the same value again, but not after `close`" {
+  let mut tries = 0
+  handle {
+    let numbers: Stream[i32, (Luck, Fail[String])] = Stream.from_items(1..=3)
+    let changed = numbers.map(fn(number) if Luck.holds() { number } else { Fail.raise("no") })
+    assert([changed.next(), changed.next(), changed.next()] == [Err("no"), Ok(Some(1)), Err("no")])
+    assert(changed.close() == Ok(()))
+    assert(changed.next() == Ok(None))
+  } {
+    Luck.holds() => {
+      tries += 1
+      resume(tries % 2 == 0)
+    }
+  }
+}
+
+test "parts that were begun are gone after `close`" {
+  let found = async.simulate {
+    let source: Stream[i32, Waiting] = slow([1, 2, 3])
+    let parts = source.chunks(3)
+    let early = async.timeout(Duration.millis(1500), fn() parts.next())
+    parts.close()
+    (early, parts.next())
+  }
+  assert(found == (None, None))
+}
+
 type Pair = { a: i32, b: String } deriving (Eq, Debug, Codec)
 
 let pairs: Array[Pair] = [
